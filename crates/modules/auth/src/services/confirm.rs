@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::repo;
 use crate::services::authz::requires_pin;
 use crate::services::login::pin_attempt;
+use crate::services::security;
 
 /// Кто и чем подтвердил действие — для аудита.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +45,7 @@ pub async fn confirm(
         tx.commit().await?;
         return Ok(Confirmed::None);
     }
-    let c = confirmation.ok_or(AppError::ConfirmRequired)?;
+    let c = given(confirmation).ok_or(AppError::ConfirmRequired)?;
     if let Confirmation::Pin {
         user_id: Some(other), ..
     } = c
@@ -61,8 +62,13 @@ pub async fn confirm(
     Ok(who.by)
 }
 
-/// Подтверждение любым сотрудником, у которого есть право (с отметкой «PIN» или без).
-/// Подтверждение обязательно всегда.
+/// Окно без PIN-кода присылает пустой PIN — это «без подтверждения».
+fn given(c: Option<&Confirmation>) -> Option<&Confirmation> {
+    c.filter(|c| !matches!(c, Confirmation::Pin { pin, .. } if pin.is_empty()))
+}
+
+/// Подтверждение любым сотрудником, у которого есть право (с отметкой «PIN» или без). Подтверждение обязательно, кроме
+/// действий, для которых магазин его выключил (ADR-0068): тогда право должно быть у самого сотрудника сессии.
 pub async fn confirm_by_any(
     db: &Db,
     ctx: &Ctx,
@@ -71,7 +77,20 @@ pub async fn confirm_by_any(
     now: DateTime<Utc>,
 ) -> AppResult<Confirmer> {
     let session_user = ctx.user()?;
-    let c = confirmation.ok_or(AppError::ConfirmRequired)?;
+    let Some(c) = given(confirmation) else {
+        let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+        let off = security::confirms(&mut tx, permission).await? == Some(false);
+        let free = off && requires_pin(&mut tx, session_user, permission).await?.is_some();
+        tx.commit().await?;
+        return if free {
+            Ok(Confirmer {
+                by: Confirmed::None,
+                user_id: session_user,
+            })
+        } else {
+            Err(AppError::ConfirmRequired)
+        };
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let who = check(&mut tx, ctx, c, session_user, now).await;
     tx.commit().await?;
@@ -100,7 +119,7 @@ async fn check(
             let id = user_id.unwrap_or(session_user);
             let user = repo::user_auth(conn, id)
                 .await?
-                .filter(|u| u.access_closed_at.is_none() && !u.pin_temporary);
+                .filter(|u| u.access_closed_at.is_none());
             let Some(user) = user else {
                 return Err(AppError::Validation(i18n::tr("confirm-employee-not-found").into()));
             };
@@ -109,6 +128,10 @@ async fn check(
                     AppError::WrongPin => AppError::ConfirmWrongPin,
                     other => other,
                 });
+            }
+            // PIN-код верный, но временный: сказать, что сделать, а не «неверный» (замечание 466).
+            if user.pin_temporary {
+                return Err(AppError::Validation(i18n::tr("confirm-pin-temporary").into()));
             }
             Ok(Confirmer {
                 by: Confirmed::Pin,

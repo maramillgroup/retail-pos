@@ -1,3 +1,5 @@
+import { latinText } from "@retail/ui-kit";
+import { tr } from "../i18n";
 /**
  * Где скан штрихкода товара открывает его карточку (ТЗ 8.8, ADR-0027 п. 6): на всех экранах, кроме кассы и документов
  * склада — у них свой сканер (в чек, в окно позиции). Экран блокировки — вне
@@ -10,3 +12,9 @@ export function scanOpensCard(hash: string, code: string): boolean {
   if (/^stock\/(receipts|writeoffs|revaluations|inventory)\/[^/]+/.test(path)) return false;
   return true;
 }
+
+/** Метка места хранения «LA1-1», в поле — и набранная сканером в русской раскладке (замечания 473, 474). */
+export const isPlaceLabel = (code: string) => /^L[A-Z]\d+(-\d+)?$/i.test(latinText(code.trim()));
+
+/** Товара с таким кодом нет: про метку места — «это метка места», иначе — свой текст экрана (замечание 474). */
+export const noBarcodeText = (code: string, text: string) => (isPlaceLabel(code) ? tr("common.place_label_scanned", { code: latinText(code.trim()).toUpperCase() }) : text);

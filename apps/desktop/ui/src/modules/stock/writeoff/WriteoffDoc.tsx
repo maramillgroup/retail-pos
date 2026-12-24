@@ -30,6 +30,7 @@ import {
 import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
@@ -46,6 +47,7 @@ import { PrintExport } from "../../print/PrintExport";
 import { docParts } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
 import { REASON_DEFECT, REASON_OTHER } from "../../../i18n/data";
+import { ActionConfirm } from "../../../app/security";
 
 /**
  * Черновик списания (макет WriteoffDoc; ТЗ 7.1, 7.6, 9.4; ADR-0018, ADR-0019): позиции с поставщиком партии,
@@ -298,7 +300,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         try {
           b = await api.barcode(session, code);
         } catch {
-          setNote(tr("common.barcode_not_found_search", { q: code }));
+          setNote(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
           return;
         }
         try {
@@ -584,8 +586,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
               {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
           )}
-{/* До вехи В5 сумма в расходы не записывается — без «Деньги › Расходы» (ADR-0020 п. 1). */}
-      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>{tr("writeoff.posted_note")}</DoneBanner>}
+      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
+          {tr("writeoff.posted_note")} {can(env, "money.expenses.manage") ? <a href="#/money/expenses">{tr("money.expenses_path")}</a> : tr("money.expenses_path")}.
+        </DoneBanner>}
       {draft && doc.unposted_at && (
         <DoneBanner tone="warn" strong={tr("common.unposted_by", { replace: shortDateTime(doc.unposted_at).replace(",", tr("common.at_time")) })}>
           {doc.unpost_reason ?? ""}
@@ -697,7 +700,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
       )}
       {dialog === "unpost" && (
-        <ConfirmDialog
+        <ActionConfirm group="unpost"
           title={tr("writeoff.unpost_question")}
           text={tr("writeoff.unpost_text")}
           okLabel={tr("common.unpost")}
@@ -709,7 +712,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ConfirmDialog variant="pin" title={tr("writeoff.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? tr("writeoff.cost_line", { totalCost: formatMoney(doc.total_cost) }) : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ActionConfirm group="writeoff" variant="pin" title={tr("writeoff.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? tr("writeoff.cost_line", { totalCost: formatMoney(doc.total_cost) }) : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
         <ConfirmDialog title={tr("writeoff.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("writeoff.delete_draft_text", { photoFileIds: lines.some((l) => l.photo_file_ids.length > 0) ? tr("writeoff.with_photos_suffix") : "" })} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
@@ -721,7 +724,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           title={title}
           subtitle={metaText}
           forms={[
-            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
+            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(lines.map(reasonLabel))].join(", ") }) },
           ]}
           parts={docParts(histHead, histRows, lines)}
           onError={setNote}

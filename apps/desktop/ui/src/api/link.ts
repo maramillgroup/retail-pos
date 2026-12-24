@@ -8,10 +8,13 @@ import { useEffect, useSyncExternalStore } from "react";
 /**
  * `local` — программа работает со своим сервером на ПК (ADR-0044 п. 1): «нет связи» — связь ПК с сервером учёта, она
  * ничего не блокирует; `since` — с какого времени связи нет («Нет связи · с ЧЧ:ММ», замечание 313).
+  *
+ * `localFailed` — сервер на ПК есть в программе, но не запустился (ADR-0074): работа идёт напрямую с сервером учёта, без
+ * интернета её нет.
  */
-type State = { offline: boolean; lastOk: Date | null; since: Date | null; local: boolean };
+type State = { offline: boolean; lastOk: Date | null; since: Date | null; local: boolean; localFailed: boolean };
 
-let state: State = { offline: false, lastOk: null, since: null, local: false };
+let state: State = { offline: false, lastOk: null, since: null, local: false, localFailed: false };
 const subs = new Set<() => void>();
 let probe: number | null = null;
 let base = "";
@@ -22,9 +25,17 @@ function emit(next: State) {
   subs.forEach((f) => f());
 }
 
+/** Данные магазина заменены данными из резервной копии. */
+export const RESTORED_EVENT = "retail:restored";
+
 /** Адрес сервера для проверки связи — задаёт клиент API. */
 export function setLinkBase(url: string) {
   base = url;
+}
+
+/** Сервер на ПК не запустился. */
+export function markLocalFailed() {
+  emit({ ...state, localFailed: true });
 }
 
 export function markOnline() {
@@ -63,11 +74,15 @@ if (typeof window !== "undefined") {
  * Сервер на ПК: связь с сервером учёта — из его состояния обмена (раз в 5 с). Связь вернулась — событие
  * `retail:online` (экраны перечитывают данные, как раньше).
  */
-export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null }>) {
+export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null; epoch: string | null }>) {
   state = { ...state, local: true };
+  let epoch: string | null = null;
   const tick = async () => {
     try {
       const s = await read();
+      // Номер данных сменился — магазин восстановили из копии: войти нужно заново (ADR-0068).
+      if (epoch !== null && s.epoch !== null && s.epoch !== epoch) window.dispatchEvent(new Event(RESTORED_EVENT));
+      epoch = s.epoch ?? epoch;
       if (!s.linked) return;
       const offline = !s.online;
       const since = s.offline_since ? new Date(s.offline_since) : null;
@@ -86,9 +101,15 @@ export function watchLocalSync(read: () => Promise<{ linked: boolean; online: bo
   window.setInterval(() => void tick(), 5000);
 }
 
-/** Проверить связь сейчас, не дожидаясь очередной проверки. */
-export function recheckLink() {
-  void recheck();
+/**
+ * Выход в сеть закрыли или открыли: проверять связь каждые полсекунды, пока она не станет такой, не дольше 10 с. Одной
+ * проверки мало — сервер ПК сначала заканчивает начатый обмен.
+ */
+export async function recheckLink(offline: boolean) {
+  for (let i = 0; i < 20 && state.offline !== offline; i++) {
+    await new Promise((ok) => window.setTimeout(ok, 500));
+    await recheck();
+  }
 }
 
 /** Связь сейчас и время последнего ответа сервера — для плашки «Нет связи — данные на 13:49». */

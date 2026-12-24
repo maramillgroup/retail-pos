@@ -10,7 +10,8 @@ use serde_json::Value;
 use sqlx::{Connection, PgConnection, PgPool, Row};
 use uuid::Uuid;
 
-use crate::local::{Upstream, load_order, parents_first, self_refs};
+use crate::data::{load_order, self_refs};
+use crate::local::{self, Upstream, parents_first};
 use crate::tables::{self, Shape};
 
 /// Строк в одной транзакции при сверке со всей копией: дольше она держала бы кассу.
@@ -31,14 +32,16 @@ pub async fn pull_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     else {
         return Ok(0);
     };
+    let started = chrono::Utc::now();
     let mut before: HashMap<Uuid, i32> = HashMap::new();
     let schema: String = sqlx::query_scalar(SCHEMA).fetch_one(owner).await?;
+    let epoch = local::epoch(owner).await?;
     let mut total = 0;
     let known: Option<i64> = state.get("pulled");
     let mut cursor = match known {
         Some(c) if state.get::<Option<String>, _>("pulled_schema").as_ref() == Some(&schema) => c,
         _ => {
-            let Some((rows, top)) = whole(owner, up).await? else {
+            let Some((rows, top)) = whole(owner, up, epoch).await? else {
                 // Прежний сервер учёта изменений не выдаёт.
                 return Ok(0);
             };
@@ -54,13 +57,17 @@ pub async fn pull_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
         }
     };
     loop {
-        let p = up.pull(cursor).await?;
+        let p = up.pull(cursor, epoch).await?;
         total += p.rows.len();
         remember(owner, &p.rows, &mut before).await?;
         apply(owner, p.rows, Some(p.cursor)).await?;
         cursor = p.cursor;
         if !p.more {
             went_negative(owner, &before).await?;
+            sqlx::query("UPDATE sync_state SET pulled_at = $1 WHERE id = 1")
+                .bind(started)
+                .execute(owner)
+                .await?;
             return Ok(total);
         }
     }
@@ -105,8 +112,11 @@ async fn went_negative(owner: &PgPool, before: &HashMap<Uuid, i32>) -> AppResult
 }
 
 /// Сверка со всей копией магазина: компьютер связали раньше, чем появилась выдача, или обновилась программа.
-async fn whole(owner: &PgPool, up: &dyn Upstream) -> AppResult<Option<(usize, i64)>> {
+async fn whole(owner: &PgPool, up: &dyn Upstream, epoch: Option<Uuid>) -> AppResult<Option<(usize, i64)>> {
     let snap = up.snapshot().await?;
+    if snap.epoch != epoch {
+        return Err(AppError::DataRestored);
+    }
     let Some(top) = snap.cursor else {
         return Ok(None);
     };
@@ -352,7 +362,9 @@ async fn write(conn: &mut PgConnection, rows: Vec<&PulledRow>) -> AppResult<()> 
             .execute(&mut *conn)
             .await?;
     }
-    let mut skus: Vec<Uuid> = skus.into_iter().collect();
-    skus.sort_unstable();
-    module_stock::services::recount::recount(conn, &skus).await
+    let delivered: Vec<Uuid> = rows
+        .iter()
+        .filter_map(|r| crate::central::delivered_batch(&r.tbl, &r.pk))
+        .collect();
+    module_stock::services::recount::recount_with(conn, skus.into_iter().collect(), &delivered).await
 }

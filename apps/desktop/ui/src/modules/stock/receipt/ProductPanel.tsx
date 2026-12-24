@@ -34,6 +34,7 @@ import {
   Button,
 } from "@retail/ui-kit";
 import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { useServerValue } from "../totals";
@@ -371,7 +372,7 @@ export function ProductPanel({
       const stock = (await api.searchProducts(session, c.article)).find((p) => p.product_id === c.id) ?? null;
       await showFound(c, stock, b.sku_id);
     } catch {
-      setError(tr("receipt.barcode_find_or_create", { code }));
+      setError(noBarcodeText(code, tr("receipt.barcode_find_or_create", { code })));
     } finally {
       setLoading(false);
     }

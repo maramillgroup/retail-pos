@@ -40,17 +40,22 @@ pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid) -> AppResult<Grant
     Ok(Granted { permissions, own })
 }
 
-/// Нужен ли для действия бейдж или PIN-код; `None` — права нет. Ручная скидка — из карточки сотрудника (ADR-0055) и
-/// всегда с подтверждением.
+/// Нужен ли для действия бейдж или PIN-код; `None` — права нет. Право на ручную скидку — из карточки сотрудника
+/// (ADR-0055). Подтверждать ли действие, решает магазин в «PIN и защите» (ADR-0068), остальное — матрица прав.
 pub(crate) async fn requires_pin(
     conn: &mut sqlx::PgConnection,
     user_id: Uuid,
     permission: Permission,
 ) -> AppResult<Option<bool>> {
-    if permission.by_employee() {
-        return Ok(repo::discount_max_bp(conn, user_id).await?.map(|_| true));
-    }
-    repo::permission_requires_pin(conn, user_id, permission.code()).await
+    let granted = if permission.by_employee() {
+        repo::discount_max_bp(conn, user_id).await?.map(|_| true)
+    } else {
+        repo::permission_requires_pin(conn, user_id, permission.code()).await?
+    };
+    let Some(by_role) = granted else { return Ok(None) };
+    Ok(Some(
+        super::security::confirms(conn, permission).await?.unwrap_or(by_role),
+    ))
 }
 
 /// Сотрудник — владелец магазина (встроенная роль `owner`): то, что ТЗ разрешает только владельцу без отдельного
@@ -73,4 +78,15 @@ pub async fn role_name(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResul
     )
     .fetch_optional(conn)
     .await?)
+}
+
+/// Блоки «Главной» роли сотрудника (ТЗ §5.3).
+pub async fn home_blocks(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar::<_, Vec<String>>(
+        "SELECT r.home_blocks FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await?
+    .unwrap_or_default())
 }

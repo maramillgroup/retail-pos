@@ -11,6 +11,7 @@ import {
   PosCard,
   PosChoice,
   PosConfirm,
+  latinText,
   PosError,
   PosDateField,
   PosField,
@@ -82,6 +83,7 @@ import {
   type LockScreenUser,
   type Me,
   type PosState,
+  type CashPayees,
   type QuoteView,
   type ReasonView,
   type ReturnQuote,
@@ -89,6 +91,7 @@ import {
   type StaffPerson,
   type StockProduct,
 } from "../../api/client";
+import { isPlaceLabel, noBarcodeText } from "../../app/scan";
 import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
@@ -96,6 +99,7 @@ import { setHashQuietly } from "../../app/nav";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { tr, trForms } from "../../i18n";
+import { PosActionConfirm, useNeedsPin } from "../../app/security";
 
 /**
  * Касса — строго по макету RMK, кассовый размер (ТЗ §9.1; ADR-0038, ADR-0041): открытие смены → продажа (скан или поиск
@@ -130,6 +134,7 @@ type Modal =
   | { kind: "crew" }
   | { kind: "start" }
   | { kind: "discount"; sku: string }
+  | { kind: "remove"; sku: string }
   | { kind: "nostock" }
   | { kind: "return"; check: CheckView }
   | { kind: "find" }
@@ -314,6 +319,8 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
   const [error, setError] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const pin = useNeedsPin("shift");
+  const [start, setStart] = useState<number | null>(null);
   const today = cap(new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
   const open = async (zero: boolean) => {
     const empty = cash.trim() === "";
@@ -321,8 +328,9 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
     const v = empty ? 0 : parseMoneyField(cash, rules);
     if (v === null) return setError(tr("pos.enter_till_cash"));
     setAsk(false);
-    setBusy(true);
     setError(null);
+    if (pin) return setStart(v);
+    setBusy(true);
     try {
       onOpened(await api.openShift(env.session, v, crew.map((c) => c.by)));
     } catch (e) {
@@ -331,9 +339,18 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
       setBusy(false);
     }
   };
-  useEnter(() => void open(false), !ask);
+  useEnter(() => void open(false), !ask && start === null);
   return (
     <div className="uk-rmk" data-mode="sale">
+      {start !== null && (
+        <PosConfirm
+          title={tr("pos.shift_opening")}
+          text={tr("pos.start_cash_sum", { sum: formatMoney(start) })}
+          okLabel={tr("pos.open_shift")}
+          onConfirm={async (by) => onOpened(await api.openShift(env.session, start, crew.map((c) => c.by), confirmation(by)))}
+          onClose={() => setStart(null)}
+        />
+      )}
       <PosModal
         title={tr("pos.shift_opening")}
         center
@@ -630,7 +647,7 @@ function Sale({
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
       // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
-      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: tr("pos.barcode_missing", { code }), until: "action" });
+      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: noBarcodeText(code, tr("pos.barcode_missing", { code })), until: "action" });
     }
   };
   // «Штрихкод не найден» — до следующего действия (замечание 387).
@@ -650,6 +667,8 @@ function Sale({
     setCheckId(crypto.randomUUID());
   };
   const refresh = async () => setPos(await api.posState(env.session));
+  const askRemove = useNeedsPin("remove_line");
+  const drop = (sku: string) => setLines((ls) => ls.filter((x) => x.sku_id !== sku));
   // Идёт полная инвентаризация — продажи и возвраты остановлены (ADR-0052): касса сама видит начало и конец. Возврат к продаже
   // не ждёт перезахода в кассу.
   const stopped = pos.inventory;
@@ -766,7 +785,9 @@ function Sale({
     const t = q.trim();
     // Пустое поле — Enter оплачивает (ADR-0041).
     if (!t) return payNow();
-    if (/^\d{6,}$/.test(t) || BADGE.test(t.toUpperCase())) return void scan(t);
+    // Сканер в русской раскладке набирает бейдж и метку места русскими буквами (замечание 468).
+    const latin = latinText(t);
+    if (/^\d{6,}$/.test(t) || BADGE.test(latin.toUpperCase()) || (found.length === 0 && isPlaceLabel(t))) return void scan(latin);
     const only = found.length === 1 ? found[0].skus.filter((s) => s.qty > 0) : [];
     if (only.length === 1) add(only[0].sku_id, `${found[0].name} · ${only[0].size_label ?? "—"}`);
   };
@@ -801,7 +822,7 @@ function Sale({
             <PosBack label={tr("pos.to_home")} onClick={() => (window.location.hash = "#/home")} />
             <h1>{tr("pos.title.sale")}</h1>
             <PosFill />
-            <PosLink online={!link.offline} />
+            <PosLink online={!link.offline} onlineOnly={link.localFailed} />
             <span className="uk-rmk__icons uk-rmk__wide-only">
               <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
               <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />
@@ -862,7 +883,7 @@ function Sale({
               lines={cart}
               onDec={(sku) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}
               onInc={(sku) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: x.qty + 1 } : x)))}
-              onRemove={(sku) => setLines((ls) => ls.filter((x) => x.sku_id !== sku))}
+              onRemove={(sku) => (askRemove ? setModal({ kind: "remove", sku }) : drop(sku))}
               onDisc={can("pos.discount.manual") ? (sku) => setModal({ kind: "discount", sku }) : undefined}
             />
           </>
@@ -974,6 +995,20 @@ function Sale({
           onClose={() => setModal(null)}
         />
       )}
+      {modal?.kind === "remove" && (
+        <PosConfirm
+          title={tr("pos.remove_line_question")}
+          text={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
+          okLabel={tr("kit.remove")}
+          tone="close"
+          onConfirm={async (by) => {
+            await api.removeLine(env.session, { check_id: checkId, sku_id: modal.sku, qty: lines.find((x) => x.sku_id === modal.sku)?.qty ?? 0, confirmation: confirmation(by) });
+            drop(modal.sku);
+            setModal(null);
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
       {modal?.kind === "discount" && (
         <DiscountDialog
           env={env}
@@ -1080,7 +1115,12 @@ function Sale({
           }}
         />
       )}
-      {modal?.kind === "close" && <CloseDialog env={env} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => void refresh()} />}
+      {modal?.kind === "close" && <CloseDialog env={env} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => {
+            // Смена закрыта — программа ждёт следующего сотрудника («PIN и защита», ADR-0068).
+            if (env.me.security.lock_after_shift) env.onLock(tr("pos.locked_after_shift"));
+            else void refresh();
+          }}
+        />}
       {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onClose={() => setModal(null)} />}
       {modal?.kind === "start" && (
         <StartDialog
@@ -1328,6 +1368,8 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       </div>
       <PrintArea className="uk-print-area--receipt">
         <CheckTape check={check} store={env.me.store_name} look={look} fiscal={fiscal} />
+        {/* Возврат: вторая лента — для магазина («Настройки › Печать», ТЗ 10.3). */}
+        {ret && look?.settings.return_copy && <CheckTape check={check} store={env.me.store_name} look={look} copy fiscal={fiscal} />}
       </PrintArea>
     </PosModal>
   );
@@ -1407,20 +1449,28 @@ function DiscountDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, how]);
+  const pin = useNeedsPin("discount");
+  // Без подтверждения PIN-кодом скидка применяется сразу («PIN и защита», ADR-0068).
+  const apply = (v: number) => {
+    if (pin) return setAsk(true);
+    void onApply(v, { by: "pin", pin: "", user_id: null }).catch((e: unknown) => setErr(errText(env, e, tr("pos.discount_invalid")) ?? null));
+  };
   useEffect(() => {
     if (!wait || amount === null) return;
     setWait(false);
-    if (amount > 0) setAsk(true);
+    if (amount > 0) apply(amount);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wait, amount]);
   const next = () => {
     if (amount === null && !err && parsed()) return setWait(true);
     if (amount === null || amount <= 0) return setErr(err ?? (how === "sum" ? tr("pos.enter_discount_sum") : tr("pos.enter_discount_percent")));
-    setAsk(true);
+    apply(amount);
   };
   useEnter(next, !ask);
   if (ask && amount !== null)
     return (
-      <PosConfirm
+      <PosActionConfirm
+        group="discount"
         title={tr("pos.manual_discount")}
         text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
         okLabel={tr("pos.apply")}
@@ -1730,7 +1780,8 @@ function ReturnDialog({
   useEnter(next, !ask);
   if (ask)
     return (
-      <PosConfirm
+      <PosActionConfirm
+        group="return"
         title={tr("pos.return_sum", { sum: formatMoney(sum), how }).trim()}
         text={[tr("pos.return_confirm", { check: noText(check.number) }), splitText].filter(Boolean).join(" ")}
         okLabel={tr("pos.do_return")}
@@ -1834,6 +1885,13 @@ function CashDialog({
   const [comment, setComment] = useState("");
   const [ask, setAsk] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
+  // Аванс или зарплата — кому выдали: сумма вычтется из «К выплате» (ADR-0070).
+  const [payees, setPayees] = useState<CashPayees | null>(null);
+  const [payee, setPayee] = useState("");
+  useEffect(() => {
+    api.cashPayees(env.session).then(setPayees, () => setPayees(null));
+  }, [env.session]);
+  const salary = kind === "out" && Boolean(payees?.reasons.includes(reason));
   const id = useMemo(() => crypto.randomUUID(), []);
   const list = reasons.filter((r) => r.operation === (kind === "in" ? "cash_in" : "cash_out"));
   const other = list.find((r) => r.id === reason)?.name === REASON_OTHER;
@@ -1844,17 +1902,19 @@ function CashDialog({
     else if (kind === "out" && v > drawer) e.amount = tr("pos.withdraw_max", { drawer: formatMoney(drawer) });
     if (!reason) e.reason = tr("kit.choose_reason");
     else if (other && !comment.trim()) e.comment = tr("pos.other_reason_note");
+    if (salary && !payee) e.payee = tr("pos.choose_payee");
     setErrs(e);
     if (Object.keys(e).length === 0) setAsk(true);
   };
   useEnter(next, !ask);
   if (ask && v !== null)
     return (
-      <PosConfirm
+      <PosActionConfirm
+        group="cash"
         title={kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
         onConfirm={async (by) => {
-          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, comment: comment.trim() || null, confirmation: confirmation(by) });
+          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, staff_id: salary ? payee : null, comment: comment.trim() || null, confirmation: confirmation(by) });
           onDone(p, kind === "in" ? tr("pos.cash_in_done", { v: formatMoney(v) }) : tr("pos.cash_out_done", { v: formatMoney(v) }));
         }}
         onClose={() => setAsk(false)}
@@ -1901,6 +1961,24 @@ function CashDialog({
         }}
       />
       <PosError>{errs.reason}</PosError>
+      {salary && payees && (
+        <>
+          <PosLabel htmlFor="pos-cash-payee">{tr("pos.payee")}</PosLabel>
+          <PickList
+            id="pos-cash-payee"
+            label={tr("pos.payee")}
+            value={payee}
+            placeholder={tr("pos.choose_payee")}
+            options={payees.people.map((p) => [p.user_id, p.name])}
+            invalid={Boolean(errs.payee)}
+            onChange={(x) => {
+              setPayee(x);
+              clear("payee");
+            }}
+          />
+          <PosError>{errs.payee}</PosError>
+        </>
+      )}
       <PosField
         label={tr("pos.note")}
         size={44}
@@ -1955,6 +2033,8 @@ function CloseDialog({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [ask, setAsk] = useState<"" | "z" | "held">("");
   const [done, setDone] = useState<ShiftReport | null>(null);
+  const pin = useNeedsPin("shift");
+  const [sign, setSign] = useState(false);
   const countedT = counted.trim() ? parseMoneyField(counted, rules) : null;
   const zT = zSum.trim() ? parseMoneyField(zSum, rules) : null;
   useEffect(() => {
@@ -1993,9 +2073,9 @@ function CloseDialog({
     setErrs(e);
     return Object.keys(e).length === 0;
   };
-  const close = async () => {
-    try {
-      const r = await api.closeShift(env.session, {
+  const send = async (by: Confirmation | null) =>
+    setDone(
+      await api.closeShift(env.session, {
         cash_counted: countedT ?? 0,
         // Размен на завтра не ввели — в кассе остаётся всё посчитанное, оно и размен новой смены (замечание 354).
         cash_next: nextT ?? countedT ?? 0,
@@ -2004,8 +2084,13 @@ function CloseDialog({
         z_sum: zT,
         z_number: zNo.trim() || null,
         drop_held: true,
-      });
-      setDone(r);
+        confirmation: by,
+      }),
+    );
+  const close = async () => {
+    if (pin) return setSign(true);
+    try {
+      await send(null);
     } catch (e) {
       setAsk("");
       setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
@@ -2017,7 +2102,21 @@ function CloseDialog({
     if ((from === "" || from === "z") && rep && rep.held > 0) return setAsk("held");
     void close();
   };
-  useEnter(() => (done ? onClosed() : go("")), ask === "");
+  useEnter(() => (done ? onClosed() : go("")), ask === "" && !sign);
+  if (sign && !done)
+    return (
+      <PosConfirm
+        title={tr("pos.shift_closing")}
+        text={tr("pos.counted_sum", { sum: formatMoney(countedT ?? 0) })}
+        okLabel={tr("pos.close_shift")}
+        tone="close"
+        onConfirm={(by) => send(confirmation(by))}
+        onClose={() => {
+          setAsk("");
+          setSign(false);
+        }}
+      />
+    );
   if (done)
     return (
       <PosModal view title={tr("pos.shift_closed_no", { shift: noText(done.shift.number) })} width={560} onClose={onClosed}>

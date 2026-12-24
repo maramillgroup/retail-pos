@@ -258,7 +258,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
     };
     let counting = d.status == "counting";
     let counter = match counting {
-        true => r::counter(conn, id, ctx.device()?.device_id).await?,
+        true => r::counter(conn, id, ctx.device()?.device_id, ctx.user()?).await?,
         false => None,
     };
     let mine = counter
@@ -664,7 +664,13 @@ async fn check_running(conn: &mut PgConnection, store: Uuid, except: Option<Uuid
 
 /// Полную не начать, пока касса без связи: она не узнает, что продажи остановлены (ADR-0062). Владелец начинает и без
 /// неё — тогда возвращается отметка для документа. Компьютер в магазине один — связь не нужна.
-async fn check_registers(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, force: bool) -> AppResult<Option<String>> {
+async fn check_registers(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    store: Uuid,
+    force: bool,
+    by: Confirmed,
+) -> AppResult<Option<String>> {
     if links::cut_off(conn, store).await? {
         return Err(AppError::Conflict(i18n::tr("inventory-offline-here").to_owned()));
     }
@@ -674,7 +680,8 @@ async fn check_registers(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, force:
     }
     let names: Vec<String> = silent.into_iter().map(|(name, _)| format!("«{name}»")).collect();
     let names = names.join(", ");
-    if force && module_auth::is_owner(conn, ctx.user()?).await? {
+    // Обход кассы без связи — всегда с бейджем или PIN-кодом, даже если счёт начинают без подтверждения (ADR-0062).
+    if force && by != Confirmed::None && module_auth::is_owner(conn, ctx.user()?).await? {
         return Ok(Some(i18n::t!("inventory-audit-forced", names = names)));
     }
     Err(AppError::RegistersOffline(i18n::t!(
@@ -700,7 +707,7 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &InventoryStart) -> AppResult<Inv
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_running(&mut tx, store, None, &input.kind).await?;
     let mark = match input.kind.as_str() {
-        "full" => check_registers(&mut tx, ctx, store, input.force).await?,
+        "full" => check_registers(&mut tx, ctx, store, input.force, confirmed).await?,
         _ => None,
     };
     let id = Uuid::now_v7();
@@ -749,7 +756,7 @@ pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart) -> Ap
     let d = in_status(&mut tx, ctx, id, "draft").await?;
     check_running(&mut tx, d.store_id, Some(id), &d.kind).await?;
     let mark = match d.kind.as_str() {
-        "full" => check_registers(&mut tx, ctx, d.store_id, input.force).await?,
+        "full" => check_registers(&mut tx, ctx, d.store_id, input.force, by).await?,
         _ => None,
     };
     r::set_status(&mut tx, id, "counting", ctx.user()?).await?;
@@ -815,7 +822,7 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
-/// Кто считает на этом компьютере: бейдж или PIN-код.
+/// Кто считает на этом компьютере: бейдж или PIN-код. Действует, пока в программе тот же сотрудник (замечание 471).
 pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> AppResult<InventoryView> {
     let who = module_auth::confirm_by_any(db, ctx, Permission::StockInventoryCount, c, Utc::now()).await?;
     let device = ctx.device()?.device_id;
@@ -826,6 +833,7 @@ pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> 
         ctx.tenant_id,
         id,
         device,
+        ctx.user()?,
         who.user_id,
         who.by.as_str(),
         now_micros(),
@@ -837,7 +845,7 @@ pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> 
 }
 
 async fn need_counter(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<r::Counter> {
-    r::counter(conn, id, ctx.device()?.device_id)
+    r::counter(conn, id, ctx.device()?.device_id, ctx.user()?)
         .await?
         .ok_or_else(|| AppError::Validation(i18n::tr("inventory-badge-first").to_owned()))
 }

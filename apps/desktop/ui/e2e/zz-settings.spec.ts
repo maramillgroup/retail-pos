@@ -1,0 +1,123 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { apiAs, pick, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/** Остальные вкладки «Настроек», резервные копии и печать (веха В8, ADR-0068). */
+const seed = readSeed();
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+const go = (page: Page, hash: string) =>
+  page.evaluate((h) => {
+    window.location.hash = h;
+  }, hash);
+
+async function confirmPin(page: Page) {
+  const dialog = page.getByRole("dialog").last();
+  await dialog.locator("input").first().click();
+  await page.keyboard.type("4821");
+  return dialog;
+}
+
+test("«PIN и защита»: выключили подтверждение — окно без PIN-кода сразу, без повторного входа", async ({ page }) => {
+  await enter(page);
+  const api = await apiAs(page, seed.users["Дарья"].badge);
+  const before = await api<Record<string, unknown>>("GET", "/auth/security");
+  await go(page, "#/settings/security");
+  const cash = page.getByRole("checkbox", { name: "Внесение и изъятие наличных" });
+  await expect(cash).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Удаление товара из чека" })).not.toBeChecked();
+  await cash.click();
+  await pick(page, "Блокировать через", "15 минут");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Сохранено")).toBeVisible();
+  await go(page, "#/settings/company");
+  await go(page, "#/settings/security");
+  await expect(cash).not.toBeChecked();
+  await expect(page.getByLabel("Блокировать через")).toContainText("15 минут");
+  await api("POST", "/auth/security", before);
+});
+
+test("«Компания»: контакты, часы работы, НДС и счёт сохраняются; ошибка счёта — текстом", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/settings/company");
+  const org = page.locator(".uk-set-card", { has: page.getByRole("heading", { name: "Организация" }) });
+  await page.getByLabel("Город").fill("Степногорск");
+  await page.getByRole("textbox", { name: "Телефон" }).fill("8 701 000 00 00");
+  const hours = page.getByRole("checkbox", { name: "Указать часы работы" });
+  if (!(await hours.isChecked())) await hours.click();
+  await page.getByLabel("Открывается в").fill("09:30");
+  const sunday = page.getByRole("checkbox", { name: "Вс" });
+  if (!(await sunday.isChecked())) await sunday.click();
+  const vat = page.getByRole("checkbox", { name: "Плательщик НДС" });
+  if (!(await vat.isChecked())) await vat.click();
+  await page.getByLabel("Ставка НДС, %").fill("16");
+  await page.getByLabel("Номер счёта (IBAN)").fill("KZ86125KZT5004100101");
+  const save = org.getByRole("button", { name: "Сохранить" });
+  await save.click();
+  await expect(org.getByRole("alert")).toContainText("Номер счёта с ошибкой");
+  await page.getByLabel("Номер счёта (IBAN)").fill("KZ86125KZT5004100100");
+  await save.click();
+  await expect(org.getByText("Сохранено")).toBeVisible();
+  await go(page, "#/home");
+  await go(page, "#/settings/company");
+  await expect(page.getByLabel("Открывается в")).toHaveValue("09:30");
+  await expect(page.getByLabel("Ставка НДС, %")).toHaveValue("16");
+  await expect(page.getByRole("textbox", { name: "Телефон" })).toHaveValue("+77010000000");
+});
+
+test("«Связь и копии»: копия создаётся, скачивается с PIN-кодом и загружается обратно; выгрузка — архив Excel", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/settings/sync");
+  await page.getByRole("button", { name: "Скачать копию сейчас" }).click();
+  await expect(page.getByRole("dialog", { name: "Скачать копию" })).toBeVisible({ timeout: 30_000 });
+  const [copy] = await Promise.all([page.waitForEvent("download"), confirmPin(page).then((d) => d.getByRole("button", { name: "Скачать" }).click())]);
+  expect(copy.suggestedFilename()).toMatch(/^Копия магазина \d{4}-\d\d-\d\d\.retailcopy$/);
+  const file = readFileSync(await copy.path());
+  // Содержимое зашифровано: ни архива, ни названий таблиц в файле не видно.
+  expect(file.subarray(0, 2).toString()).not.toBe("PK");
+  expect(file.includes("products")).toBe(false);
+  await expect(page.getByRole("table", { name: "Резервные копии" }).locator("tbody tr").first()).toContainText("вручную");
+
+  await page.getByRole("button", { name: "Восстановить из копии" }).click();
+  const panel = page.getByRole("dialog", { name: "Восстановить из копии" });
+  await panel.locator("input[type=file]").setInputFiles({ name: "копия.retailcopy", mimeType: "application/octet-stream", buffer: file });
+  await expect(panel.getByRole("button", { name: "Копия" })).toContainText("из файла");
+  await panel.locator("input[type=file]").setInputFiles({ name: "чужое.txt", mimeType: "text/plain", buffer: Buffer.from("не копия") });
+  await expect(panel.getByRole("alert").first()).toContainText("не резервная копия");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: "Выгрузить все данные" }).click();
+  const [zip] = await Promise.all([page.waitForEvent("download"), confirmPin(page).then((d) => d.getByRole("button", { name: "Выгрузить" }).click())]);
+  expect(zip.suggestedFilename()).toMatch(/\.zip$/);
+  expect(readFileSync(await zip.path()).subarray(0, 2).toString()).toBe("PK");
+});
+
+test("«Печать»: форма приёмки по умолчанию — сразу в окне печати; копия чека при возврате включена", async ({ page }) => {
+  await enter(page);
+  const api = await apiAs(page, seed.users["Дарья"].badge);
+  const before = await api<Record<string, unknown>>("GET", "/core/settings/print");
+  await go(page, "#/settings/print");
+  await expect(page.getByRole("checkbox", { name: "Копия чека для магазина при возврате" })).toBeChecked();
+  await pick(page, "Форма сразу: Приёмка", "Приходный ордер (З-1)");
+  const docs = page.locator(".uk-set-card", { has: page.getByRole("heading", { name: "Документы на А4" }) });
+  await docs.getByRole("button", { name: "Сохранить" }).click();
+  await expect(docs.getByText("Сохранено")).toBeVisible();
+  const list = await api<{ rows: { id: string; status: string }[] }>("GET", "/stock/receipts");
+  const posted = list.rows.find((r) => r.status === "posted");
+  if (!posted) throw new Error("нет проведённой приёмки: её создаёт stock.spec.ts");
+  await go(page, `#/stock/receipts/${posted.id}`);
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: /Приходный ордер/ })).toBeChecked();
+  await api("POST", "/core/settings/print", before);
+});

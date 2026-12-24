@@ -1,6 +1,6 @@
 import { Button, SelectBox } from "./components";
 import { useBackdropClose } from "./backdrop";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
 import { PinBox, PinEntry } from "./pin";
 import { tr } from "./i18n";
@@ -9,6 +9,14 @@ const OTHER = tr("kit.other");
 
 /** Подтверждение для сервера: PIN сотрудника или его бейдж (ТЗ 4.3). */
 export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string };
+
+/** Кто может подтвердить: сотрудники магазина, вошедший и обновление списка — даёт программа (`app/ConfirmStaff.tsx`). */
+export interface ConfirmPeople {
+  people: { id: string; label: string }[];
+  me: string;
+  refresh: () => void;
+}
+export const ConfirmPeopleContext = createContext<ConfirmPeople | null>(null);
 
 /**
  * Окно подтверждения — один вид для всех (замечание 103 к b1.6): значок, заголовок и текст по центру,
@@ -30,6 +38,8 @@ export function ConfirmDialog({
   danger = true,
   pin = true,
   other,
+  anyone = false,
+  person,
   onConfirm,
   onClose,
 }: {
@@ -48,6 +58,12 @@ export function ConfirmDialog({
   pin?: boolean;
   /** Третья кнопка между «Отменой» и действием: «Не сохранять» в «Сохранить изменения?» (замечание 335). */
   other?: { label: string; onClick: () => void };
+  /**
+   * Подтвердить может любой сотрудник с правом (на сервере `confirm_by_any`): его выбирают из списка, и PIN-код
+   * сверяется с выбранным, а не с вошедшим (замечание 470). `person` — кто выбран сразу, иначе — вошедший.
+   */
+  anyone?: boolean;
+  person?: string;
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -58,19 +74,29 @@ export function ConfirmDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pinRef = useRef<HTMLInputElement>(null);
+  const staff = useContext(ConfirmPeopleContext);
+  const people = anyone ? (staff?.people ?? []) : [];
+  const [who, setWho] = useState(person ?? staff?.me ?? "");
+  const refresh = staff?.refresh;
+  useEffect(() => {
+    if (anyone) refresh?.();
+  }, [anyone, refresh]);
 
+  // Курсор ставится один раз при открытии: перерисовка экрана не забирает его из причины или списка (замечание 467).
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     pinRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") close.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
       prev?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const run = async (by: ConfirmBy) => {
     if (reasons ? !choice : reasonLabel && !reason.trim()) {
@@ -111,7 +137,7 @@ export function ConfirmDialog({
       setError(tr("kit.pin_or_badge"));
       return;
     }
-    void run({ by: "pin", pin: code, user_id: null });
+    void run({ by: "pin", pin: code, user_id: people.some((p) => p.id === who) ? who : null });
   };
 
   const typed = (v: string) => {
@@ -216,7 +242,26 @@ export function ConfirmDialog({
           </div>
         )}
         {pin && !blocked && (
-          <PinBox>{pinInput}</PinBox>
+          <PinBox>
+            {people.length > 1 && (
+              <SelectBox
+                aria-label={tr("kit.employee")}
+                value={who}
+                onChange={(e) => {
+                  setWho(e.target.value);
+                  typed("");
+                  pinRef.current?.focus();
+                }}
+              >
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </SelectBox>
+            )}
+            {pinInput}
+          </PinBox>
         )}
         {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}
         {!blocked && (

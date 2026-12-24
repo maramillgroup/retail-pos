@@ -2,10 +2,28 @@
 import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import type { ApiError } from "./generated/ApiError";
+import type { CashPayees } from "./generated/CashPayees";
+import type { PayEntry } from "./generated/PayEntry";
+import type { PayInput } from "./generated/PayInput";
+import type { PayLine } from "./generated/PayLine";
+import type { PayScheme } from "./generated/PayScheme";
+import type { PayrollReopen } from "./generated/PayrollReopen";
+import type { Timesheet } from "./generated/Timesheet";
+import type { TimesheetDay } from "./generated/TimesheetDay";
+import type { TimesheetDayView } from "./generated/TimesheetDayView";
+import type { TimesheetFixInput } from "./generated/TimesheetFixInput";
+import type { TimesheetRow } from "./generated/TimesheetRow";
 import type { NumberSettings } from "./generated/NumberSettings";
 import type { OutputInput } from "./generated/OutputInput";
 import type { PrintSettings } from "./generated/PrintSettings";
 import type { ReceiptSettings } from "./generated/ReceiptSettings";
+import type { BackupBlocker } from "./generated/BackupBlocker";
+import type { BackupList } from "./generated/BackupList";
+import type { BackupView } from "./generated/BackupView";
+import type { CompanyDetails } from "./generated/CompanyDetails";
+import type { RemoveLineInput } from "./generated/RemoveLineInput";
+import type { RestoreInput } from "./generated/RestoreInput";
+import type { SecuritySettings } from "./generated/SecuritySettings";
 import type { CompanyInput } from "./generated/CompanyInput";
 import type { CompanyView } from "./generated/CompanyView";
 import type { SupportInfo } from "./generated/SupportInfo";
@@ -58,6 +76,33 @@ import type { ReceiptRow } from "./generated/ReceiptRow";
 import type { ShiftList } from "./generated/ShiftList";
 import type { ShiftRowView } from "./generated/ShiftRowView";
 import type { ShiftDetail } from "./generated/ShiftDetail";
+import type { ExpenseCategory } from "./generated/ExpenseCategory";
+import type { ExpenseDue } from "./generated/ExpenseDue";
+import type { ExpenseEvent } from "./generated/ExpenseEvent";
+import type { ExpenseInput } from "./generated/ExpenseInput";
+import type { ExpenseList } from "./generated/ExpenseList";
+import type { ExpenseReceipt } from "./generated/ExpenseReceipt";
+import type { ExpenseRow } from "./generated/ExpenseRow";
+import type { ExpenseView } from "./generated/ExpenseView";
+import type { PlanMonth } from "./generated/PlanMonth";
+import type { AnalyticsQuery } from "./generated/AnalyticsQuery";
+import type { GoodsReport } from "./generated/GoodsReport";
+import type { GoodsRow } from "./generated/GoodsRow";
+import type { HomeEvent } from "./generated/HomeEvent";
+import type { HomeView } from "./generated/HomeView";
+import type { IdleRow } from "./generated/IdleRow";
+import type { Metric } from "./generated/Metric";
+import type { OverviewReport } from "./generated/OverviewReport";
+import type { SalesKpi } from "./generated/SalesKpi";
+import type { SellerRow } from "./generated/SellerRow";
+import type { SellersReport } from "./generated/SellersReport";
+import type { ShareRow } from "./generated/ShareRow";
+import type { SizesReport } from "./generated/SizesReport";
+import type { Span } from "./generated/Span";
+import type { StockReport } from "./generated/StockReport";
+import type { ChartPoint } from "./generated/ChartPoint";
+import type { ProfitMonth } from "./generated/ProfitMonth";
+import type { ProfitReport } from "./generated/ProfitReport";
 import type { CashMove } from "./generated/CashMove";
 import type { StaffPerson } from "./generated/StaffPerson";
 import type { LinkedCheck } from "./generated/LinkedCheck";
@@ -170,7 +215,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -198,6 +243,14 @@ export type {
   EmployeeEvent,
   EmployeeChange,
   EmployeeInput,
+  CashPayees,
+  PayEntry,
+  PayLine,
+  PayScheme,
+  Timesheet,
+  TimesheetDay,
+  TimesheetDayView,
+  TimesheetRow,
   NewEmployee,
   TemporaryPin,
   StaffConfirm,
@@ -249,6 +302,33 @@ export type {
   ShiftRowView,
   ShiftDetail,
   CashMove,
+  ExpenseCategory,
+  ExpenseDue,
+  ExpenseEvent,
+  ExpenseInput,
+  ExpenseList,
+  ExpenseReceipt,
+  ExpenseRow,
+  ExpenseView,
+  PlanMonth,
+  AnalyticsQuery,
+  GoodsReport,
+  GoodsRow,
+  HomeEvent,
+  HomeView,
+  IdleRow,
+  Metric,
+  OverviewReport,
+  SalesKpi,
+  SellerRow,
+  SellersReport,
+  ShareRow,
+  SizesReport,
+  Span,
+  StockReport,
+  ChartPoint,
+  ProfitMonth,
+  ProfitReport,
   StaffPerson,
   LinkedCheck,
   CartLineInput,
@@ -429,7 +509,43 @@ const lastGet = new Map<string, unknown>();
 const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ?? ""} ${path}`;
 const basePath = (path: string) => `${path.split("?")[0]}?*`;
 
+/** Вкладка «Аналитики» → её отчёт. */
+export interface AnalyticsReports {
+  overview: OverviewReport;
+  goods: GoodsReport;
+  stock: StockReport;
+  sizes: SizesReport;
+  sellers: SellersReport;
+}
+
+/** Запрос с файлом в теле или в ответе: копии магазина и выгрузка в Excel. */
+async function transfer(path: string, session: string, body: BodyInit, type: string): Promise<Response> {
+  let resp: Response;
+  try {
+    resp = await fetch(`${base}/api/v1${path}`, { method: "POST", headers: { "accept-language": lang(), authorization: `Bearer ${session}`, "content-type": type }, body });
+  } catch {
+    markOffline();
+    throw new RequestError(0, "offline", tr("app.offline_check_internet"));
+  }
+  markOnline();
+  if (resp.ok) return resp;
+  const e = (await resp.json().catch(() => ({}))) as Partial<ApiError>;
+  journal("api", `POST ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
+  throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
+}
+
+const fileOf = async (path: string, session: string, confirmation: Confirmation) =>
+  new Uint8Array(await (await transfer(path, session, JSON.stringify({ confirmation }), "application/json")).arrayBuffer());
+
 export const api = {
+  /** Резервные копии магазина и выгрузка (ADR-0068). */
+  backups: (session: string) => request<BackupList>("GET", "/backup/list", { session }),
+  createBackup: (session: string) => request<BackupView>("POST", "/backup/create", { session }, {}),
+  uploadBackup: async (session: string, file: File) => (await (await transfer("/backup/upload", session, file, "application/octet-stream")).json()) as BackupView,
+  downloadBackup: (session: string, id: string, by: Confirmation) => fileOf(`/backup/${id}/download`, session, by),
+  restoreReady: (session: string) => request<BackupBlocker[]>("GET", "/backup/ready", { session }),
+  restoreBackup: (session: string, id: string, input: RestoreInput) => request<unknown>("POST", `/backup/${id}/restore`, { session }, input),
+  exportAll: (session: string, by: Confirmation) => fileOf("/backup/export", session, by),
   // Регистрация — всегда на сервере учёта: компьютер связывает с магазином он (ADR-0044 п. 1).
   registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req, API_BASE),
   /** Связать базу ПК с сервером учёта: начальная копия данных магазина. */
@@ -465,8 +581,40 @@ export const api = {
   telegramCode: (session: string) => request<TelegramCode>("POST", "/notify/telegram/code", { session }, {}),
   telegramUnlink: (session: string) => request<undefined>("POST", "/notify/telegram/unlink", { session }, {}),
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
-  clientNotify: (session: string, event: "system.printer" | "system.export_ready", title: string, sub = "") =>
+  clientNotify: (session: string, event: "system.printer" | "system.export_ready" | "system.pc_server", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
+  /** «Деньги › Расходы» (ТЗ §9.5; ADR-0067). */
+  expenses: (session: string, q: { from?: string; to?: string; month?: string; category?: string; method?: string; q?: string } = {}) => {
+    const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
+    const qs = p.toString();
+    return request<ExpenseList>("GET", `/money/expenses${qs ? `?${qs}` : ""}`, { session });
+  },
+  expense: (session: string, id: string) => request<ExpenseView>("GET", `/money/expenses/${id}`, { session }),
+  expenseReceipts: (session: string) => request<ExpenseReceipt[]>("GET", "/money/expenses/receipts", { session }),
+  /** Новый расход (`version` пуст) или исправление. */
+  saveExpense: (session: string, body: ExpenseInput) =>
+    request<ExpenseView>("POST", body.version === null ? "/money/expenses" : `/money/expenses/${body.id}`, { session }, body),
+  deleteExpense: (session: string, id: string, confirmation: Confirmation | null) =>
+    request<undefined>("POST", `/money/expenses/${id}/delete`, { session }, { confirmation }),
+  skipExpense: (session: string, plan: PlanMonth) => request<undefined>("POST", "/money/expense-plans/skip", { session }, plan),
+  stopExpense: (session: string, planId: string) => request<undefined>("POST", `/money/expense-plans/${planId}/stop`, { session }, {}),
+  addExpenseCategory: (session: string, name: string) => request<ExpenseCategory[]>("POST", "/money/expense-categories", { session }, { name }),
+  hideExpenseCategory: (session: string, id: string, hidden: boolean) =>
+    request<ExpenseCategory[]>("POST", `/money/expense-categories/${id}`, { session }, { hidden }),
+  /** «Деньги › Прибыль»; `period` — «ГГГГ-ММ», `quarter`, `year`. */
+  profit: (session: string, period: string, compare: string) =>
+    request<ProfitReport>("GET", `/money/profit?${new URLSearchParams({ period, compare }).toString()}`, { session }),
+  closeMonth: (session: string, month: string, confirmation: Confirmation) =>
+    request<ProfitReport>("POST", `/money/months/${month}/close`, { session }, { confirmation }),
+  reopenMonth: (session: string, month: string, reason: string, confirmation: Confirmation) =>
+    request<ProfitReport>("POST", `/money/months/${month}/reopen`, { session }, { reason, confirmation }),
+  /** «Главная» (ТЗ §9.2; ADR-0071): блоки по роли и правам. */
+  home: (session: string, period: "day" | "week" | "month") => request<HomeView>("GET", `/home?period=${period}`, { session }),
+  /** Отчёты «Аналитики» (ТЗ §9.6). */
+  analytics: <K extends keyof AnalyticsReports>(session: string, report: K, q: Partial<AnalyticsQuery>) => {
+    const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
+    return request<AnalyticsReports[K]>("GET", `/analytics/${report}?${p.toString()}`, { session });
+  },
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   /** «Деньги › Касса» — смены (замечания 274 / 324). */
@@ -511,6 +659,10 @@ export const api = {
   savePrintSettings: (session: string, p: PrintSettings) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
   /** Печать, файл, «Поделиться» — в журнал действий (ТЗ 10.1). */
   output: (session: string, o: OutputInput) => request<undefined>("POST", "/core/output", { session }, o),
+  security: (session: string) => request<SecuritySettings>("GET", "/auth/security", { session }),
+  saveSecurity: (session: string, s: SecuritySettings) => request<SecuritySettings>("POST", "/auth/security", { session }, s),
+  companyDetails: (session: string) => request<CompanyDetails>("GET", "/core/company/details", { session }),
+  saveCompanyDetails: (session: string, d: CompanyDetails) => request<CompanyDetails>("POST", "/core/company/details", { session }, d),
   company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
   saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
@@ -563,8 +715,10 @@ export const api = {
   },
   // Касса (ADR-0038, ADR-0041) — расчёты и проверки на сервере.
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
-  openShift: (session: string, cashStart: number, staff: Confirmation[] = []) =>
-    request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff }),
+  openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
+    request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
+  /** «Удаление товара из чека» с подтверждением — в журнал (ADR-0068). */
+  removeLine: (session: string, body: RemoveLineInput) => request<undefined>("POST", "/pos/removed-lines", { session }, body),
   /** Кто это — бейдж или PIN сотрудника → имя; ничего не меняет (ADR-0041). */
   identifyStaff: (session: string, confirmation: Confirmation) => request<StaffPerson>("POST", "/pos/staff/identify", { session }, { confirmation }),
   shiftReport: (session: string, typed: { counted?: number | null; z_sum?: number | null } = {}) => {
@@ -597,6 +751,8 @@ export const api = {
   /** Сколько и чем вернуть — до подтверждения (замечание 417). */
   quoteReturn: (session: string, body: ReturnQuoteInput) => request<ReturnQuote>("POST", "/pos/returns/quote", { session }, body),
   returnCheck: (session: string, body: ReturnInput) => request<CheckView>("POST", "/pos/returns", { session }, body),
+  /** Причины изъятия, у которых выбирают сотрудника, и сотрудники (ADR-0070). */
+  cashPayees: (session: string) => request<CashPayees>("GET", "/pos/cash-ops/payees", { session }),
   cashOp: (session: string, body: CashOpInput) => request<PosState>("POST", "/pos/cash-ops", { session }, body),
   /** Итоги выбранных товаров при тех же фильтрах — считает сервер (замечание 227). */
   productTotals: (session: string, f: Partial<ProductFilter>, ids: string[]) => {
@@ -629,6 +785,20 @@ export const api = {
   disablePlace: (session: string, id: string) => request<undefined>("POST", `/catalog/locations/${id}/disable`, { session }, {}),
   placeLabelsPrinted: (session: string, ids: string[]) => request<undefined>("POST", "/catalog/locations/labels-printed", { session }, { ids }),
   // Персонал (ADR-0050): временный PIN-код и новые бейджи сервер отдаёт один раз.
+  /** «Табель и зарплата» (ТЗ §9.7; ADR-0070); месяц «ГГГГ-ММ», пусто — текущий. */
+  timesheet: (session: string, month: string) => request<Timesheet>("GET", `/staff/timesheet${month ? `?month=${month}` : ""}`, { session }),
+  timesheetDay: (session: string, user: string, day: string) => request<TimesheetDayView>("GET", `/staff/timesheet/${user}/${day}`, { session }),
+  fixTimesheetDay: (session: string, user: string, day: string, body: TimesheetFixInput) => request<undefined>("POST", `/staff/timesheet/${user}/${day}`, { session }, body),
+  savePayScheme: (session: string, user: string, body: PayScheme) => request<undefined>("POST", `/staff/employees/${user}/schemes`, { session }, body),
+  deletePayScheme: (session: string, user: string, id: string) => request<undefined>("POST", `/staff/employees/${user}/schemes/${id}/delete`, { session }, {}),
+  /** Выплата, премия или удержание. */
+  payEntry: (session: string, body: PayInput) => request<undefined>("POST", "/staff/payroll/entries", { session }, body),
+  cancelPayEntry: (session: string, id: string, confirmation: Confirmation) =>
+    request<undefined>("POST", `/staff/payroll/entries/${id}/cancel`, { session }, { confirmation } satisfies StaffConfirm),
+  closePayroll: (session: string, month: string, confirmation: Confirmation) =>
+    request<Timesheet>("POST", `/staff/payroll/months/${month}/close`, { session }, { confirmation } satisfies StaffConfirm),
+  reopenPayroll: (session: string, month: string, reason: string, confirmation: Confirmation) =>
+    request<Timesheet>("POST", `/staff/payroll/months/${month}/reopen`, { session }, { reason, confirmation } satisfies PayrollReopen),
   employees: (session: string) => request<EmployeeList>("GET", "/staff/employees", { session }),
   employee: (session: string, id: string) => request<EmployeeView>("GET", `/staff/employees/${id}`, { session }),
   createEmployee: (session: string, body: EmployeeInput) => request<NewEmployee>("POST", "/staff/employees", { session }, body),

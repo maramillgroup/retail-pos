@@ -8,11 +8,13 @@
 \set article A-124
 \endif
 
--- @check Остаток размера = сумма его движений (количество и себестоимость)
+-- @check Остаток размера = сумма его движений по нынешней себестоимости партий: с доставкой (количество и себестоимость)
 SELECT count(*) AS mismatches
 FROM stock_balances b
-FULL JOIN (SELECT store_id, sku_id, sum(qty) AS qty, sum(cost_amount) AS cost
-           FROM stock_moves GROUP BY store_id, sku_id) m USING (store_id, sku_id)
+FULL JOIN (SELECT store_id, sku_id, sum(qty) AS qty, sum(cost) AS cost
+           FROM (SELECT v.store_id, v.sku_id, v.qty, coalesce(v.qty * b.unit_cost_total, v.cost_amount) AS cost
+                 FROM stock_moves v LEFT JOIN batches b ON b.id = v.batch_id) x
+           GROUP BY store_id, sku_id) m USING (store_id, sku_id)
 WHERE coalesce(b.qty, 0) <> coalesce(m.qty, 0) OR coalesce(b.cost_amount, 0) <> coalesce(m.cost, 0);
 
 -- Размеры, проданные без остатка с одобрения сотрудника с правом (ADR-0038 п. 8): остаток уходит в минус, партий

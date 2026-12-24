@@ -5,7 +5,7 @@ import { tr } from "./i18n";
  * В WKWebView (macOS) `window.print()` из страницы окно печати не открывает, а ссылка `blob:` с `download`
  * файл не сохраняет — поэтому программа зовёт свои команды `print_page` и `save_file` (src-tauri/src/main.rs).
  */
-type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
+type Internals = { invoke: (cmd: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }) => Promise<unknown> };
 
 function app(): Internals | null {
   return (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__ ?? null;
@@ -173,7 +173,8 @@ export async function saveFile(name: string, bytes: Uint8Array, mime: string): P
     return true;
   }
   try {
-    return (await t.invoke("save_file", { name, data: Array.from(bytes) })) as boolean;
+    // Файл — как есть, а не списком чисел: резервная копия занимает десятки мегабайт (ADR-0068).
+    return (await t.invoke("save_bytes", bytes, { headers: { "x-file-name": encodeURIComponent(name) } })) as boolean;
   } catch {
     browserDownload(name, bytes, mime);
     return true;
@@ -262,6 +263,12 @@ export async function localApi(failed: (e: unknown) => void): Promise<string | n
     failed(e);
     return null;
   }
+}
+
+/** «Попробовать снова» (ADR-0074): не запустившийся сервер на ПК запускается ещё раз, окно открывается заново. */
+export async function localRetry(): Promise<void> {
+  await app()?.invoke("local_retry");
+  window.location.reload();
 }
 
 /**

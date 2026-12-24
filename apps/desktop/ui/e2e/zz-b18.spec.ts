@@ -390,8 +390,11 @@ test("184, 185: продавец в чужом черновике — сразу
 test("187: продавец в «Персонале» видит только про себя", async ({ page }) => {
   await enter(page, "Татьяна — Продавец", "5937");
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Персонал" }).click();
-  await expect(page.getByText("Здесь будут ваш табель и начисления")).toBeVisible();
-  await expect(page.getByText(/сотрудники, табель и зарплата/)).toHaveCount(0);
+  // Свой табель вместо «скоро» (ADR-0070); вкладки «Сотрудники» и чужих строк нет.
+  const sheet = page.getByRole("table", { name: "Табель" });
+  await expect(sheet.getByRole("rowheader")).toHaveText([/^Татьяна/]);
+  await expect(page.getByRole("link", { name: "Сотрудники" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Выплатить" })).toHaveCount(0);
 });
 
 test("179: у владельца раздел «Главная» полный — блок продавца не считается недостающим", async ({ page }) => {

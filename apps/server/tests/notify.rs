@@ -560,7 +560,7 @@ async fn staff_and_system_events() {
     let since = now - chrono::Duration::hours(2);
     assert!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap() >= 3);
     assert_eq!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap(), 0);
-    assert!(module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap() >= 3);
+    assert!(module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap() >= 3);
     let (_, items) = unread(&app, &seller).await;
     assert_eq!(
         of(&items, "system.offline")[0]["title"],
@@ -586,6 +586,15 @@ async fn staff_and_system_events() {
     )
     .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    // Работа без связи не запустилась (ADR-0074) — владельцу и управляющему, продавец видит это у точки связи.
+    let r = post(
+        &app,
+        &seller,
+        "/api/v1/notify/client-events",
+        json!({ "event": "system.pc_server", "title": "Работа без связи не запустилась" }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     let bad = post(
         &app,
         &seller,
@@ -598,6 +607,10 @@ async fn staff_and_system_events() {
     let (_, m) = unread(&app, &manager).await;
     assert_eq!(of(&o, "system.printer").len(), 1);
     assert_eq!(of(&m, "system.printer").len(), 1);
+    assert_eq!(of(&o, "system.pc_server")[0]["level"], "error");
+    assert_eq!(of(&m, "system.pc_server").len(), 1);
+    let (_, items) = unread(&app, &seller).await;
+    assert!(of(&items, "system.pc_server").is_empty());
     assert_eq!(of(&o, "system.export_ready").len(), 0);
     assert_eq!(of(&m, "system.export_ready").len(), 1);
     assert_eq!(of(&m, "system.export_ready")[0]["level"], "info");
@@ -655,7 +668,7 @@ async fn notify_settings_by_role() {
     let own = get(&app, &owner, "/api/v1/notify/settings").await;
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
     assert_eq!(own.body["can_manage"], true);
-    assert_eq!(own.body["events"].as_array().unwrap().len(), 17);
+    assert_eq!(own.body["events"].as_array().unwrap().len(), 18);
     assert!(own.body["roles"].as_array().unwrap().len() >= 3);
     assert_eq!(own.body["mine"]["quiet_from"].as_i64(), Some(22 * 60));
     assert_eq!(own.body["mine"]["quiet_to"].as_i64(), Some(8 * 60));
@@ -896,7 +909,7 @@ async fn telegram_binding_and_delivery() {
     );
     let r = post(&app, &owner, "/api/v1/notify/client-events", json!({ "event": "system.printer", "title": "Принтер не отвечает", "sub": "Позвонить покупателю +7 701 234 56 78" })).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
-    module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap();
+    module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap();
     fake.calls.lock().unwrap().clear();
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 1);
     let sent = fake.sent();
@@ -935,7 +948,7 @@ async fn telegram_binding_and_delivery() {
         get(&app, &owner, "/api/v1/notify/settings").await.body["mine"]["telegram"],
         Value::Null
     );
-    module_notify::backup_failed(&t.db, s.tenant_id).await.unwrap();
+    module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap();
     close_short(&app, &owner).await;
     run_outbox(&t).await;
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);

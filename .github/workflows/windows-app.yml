@@ -36,3 +36,53 @@ jobs:
         run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
       - name: Сборка приложения (debug, без установщика)
         run: pnpm --filter @retail/desktop tauri build --debug --no-bundle
+
+  # Сервер ПК со встроенной базой: своя Visual C++ Runtime, чистая Windows, обновление прежней сборки (ADR-0074) — и
+  # пробный установщик. Раньше это собиралось только по метке релиза.
+  installer:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'windows')
+    name: Сервер ПК и пробный установщик
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop/src-tauri
+            .
+      - name: Адрес сервера (переменная Actions API_BASE)
+        shell: bash
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: node infra/desktop/set-api-base.mjs
+      - name: Сервер на ПК со встроенной базой
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: infra/desktop/build-local-server.sh
+      - name: Сервер ПК на Windows без Visual C++ Runtime
+        shell: powershell
+        run: infra/desktop/check-clean-windows.ps1 -Exe apps/desktop/src-tauri/binaries/retail-server-x86_64-pc-windows-msvc.exe
+      - name: Иконки из app-icon.svg
+        run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
+      - name: Пробный установщик
+        shell: bash
+        env:
+          RETAIL_BUILD_LABEL: проба-${{ github.run_number }}
+        run: |
+          pnpm --filter @retail/desktop tauri build --config ../../infra/desktop/tauri.local-server.json
+          python infra/desktop/trim-postgresql.py --static apps/desktop/src-tauri/target/release/retail-desktop.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probnyj-ustanovshik-windows
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 7

@@ -10,7 +10,11 @@ use platform::Routes;
 use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
+pub use repo::products::keep_used_barcodes;
 pub use services::defaults::setup_defaults;
+pub use services::expense_categories::{
+    create as create_expense_category, list as expense_categories, set_hidden as hide_expense_category,
+};
 pub use services::locations::{list_in as places_list, mark_counted as mark_places_counted};
 pub use services::products::{
     ChangedProduct, CreatedProduct, CreatedSku, FoundProduct, FoundSkuView, LabelRow, NewProduct, NewSku,

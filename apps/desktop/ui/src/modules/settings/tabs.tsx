@@ -6,7 +6,7 @@ import { tr } from "../../i18n";
 /** Права сотрудника для вкладок «Настроек»: вкладка без права не показывается (замечания 138, 303, 304). */
 export const SettingsAccess = createContext<string[]>([]);
 
-export type SettingsTab = "company" | "roles" | "notify" | "sync" | "print" | "look" | "assist";
+export type SettingsTab = "company" | "roles" | "security" | "notify" | "sync" | "print" | "look" | "assist";
 
 /**
  * Вкладки «Настроек» (макет Roles). Вкладка без права не показывается вовсе (замечание 138 к b1.6); «скоро» — только
@@ -20,8 +20,8 @@ export function settingsTabs(can: string[]): SectionTab[] {
   return [
     ...(company ? [{ key: "company", label: tr("settings.company"), href: "#/settings/company" }] : []),
     ...(can.includes("settings.roles") ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
-    // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350); экрана ещё нет — «скоро».
-    ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security") }] : []),
+    // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350).
+    ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security"), href: "#/settings/security" }] : []),
     // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
     { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
     { key: "print", label: tr("kit.print"), href: "#/settings/print" },

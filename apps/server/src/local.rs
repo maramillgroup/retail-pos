@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, PgConnection, PgPool};
 
+use crate::pg_install::PgInstall;
 use crate::{local_app, migrations, state_with_files};
 
 /// Версия PostgreSQL на ПК — как на сервере учёта (16).
@@ -95,8 +96,7 @@ async fn prepare(port: u16, s: &Secrets) -> AppResult<()> {
 }
 
 /// Копия базы `pg_dump -Fc` в папку копий; старше последних `KEEP_BACKUPS` — удаляются.
-async fn backup(pg: &PostgreSQL, s: &Secrets, dir: &Path, why: &str) -> AppResult<PathBuf> {
-    let settings = pg.settings();
+async fn backup(settings: &Settings, superuser: &str, dir: &Path, why: &str) -> AppResult<PathBuf> {
     std::fs::create_dir_all(dir).map_err(io)?;
     let file = dir.join(format!(
         "retail-{}-{why}.dump",
@@ -119,7 +119,7 @@ async fn backup(pg: &PostgreSQL, s: &Secrets, dir: &Path, why: &str) -> AppResul
             "-f",
         ])
         .arg(&file)
-        .env("PGPASSWORD", &s.superuser)
+        .env("PGPASSWORD", superuser)
         .output()
         .await
         .map_err(io)?;
@@ -142,6 +142,26 @@ async fn backup(pg: &PostgreSQL, s: &Secrets, dir: &Path, why: &str) -> AppResul
     }
     tracing::info!(file = %file.display(), "local: копия базы");
     Ok(file)
+}
+
+/// Перед заменой данных после восстановления магазина (ADR-0068): копия базы ПК и отдельный файл с изменениями,
+/// которые не успели уйти на сервер.
+fn keep_before_reload(settings: Settings, superuser: String, owner: PgPool, dir: PathBuf) -> module_sync::local::Keep {
+    std::sync::Arc::new(move || {
+        let (settings, superuser, owner, dir) = (settings.clone(), superuser.clone(), owner.clone(), dir.clone());
+        Box::pin(async move {
+            backup(&settings, &superuser, &dir, "before-restore").await?;
+            let rows: Vec<serde_json::Value> = sqlx::query_scalar("SELECT to_jsonb(l) FROM sync_log l ORDER BY seq")
+                .fetch_all(&owner)
+                .await?;
+            if !rows.is_empty() {
+                let file = dir.join(format!("unsent-{}.json", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
+                std::fs::write(&file, serde_json::to_vec_pretty(&rows).map_err(io)?).map_err(io)?;
+                tracing::warn!(file = %file.display(), rows = rows.len(), "local: неотправленные изменения сохранены");
+            }
+            Ok(())
+        })
+    })
 }
 
 /// Есть ли миграции, которые ещё не применены к базе ПК (тогда перед ними — копия базы).
@@ -198,18 +218,50 @@ async fn stdin_closed() {
     }
 }
 
-/// В распакованной PostgreSQL есть всё, что нужно миграциям. Сборки b1.12 и b1.13 распаковали её без pg_trgm —
-/// такая папка программ удаляется и распаковывается заново; данные лежат отдельно.
-fn complete(installation: &Path) -> bool {
-    std::fs::read_dir(installation).is_ok_and(|versions| {
-        versions
-            .filter_map(Result::ok)
-            .all(|v| v.path().join("share/extension/pg_trgm.control").exists())
-    })
+/// Что обязательно есть в распакованной PostgreSQL. Сборки b1.12 и b1.13 распаковали её без pg_trgm (поиск товаров),
+/// сборки до b1.16 — в Windows без Visual C++ Runtime рядом с программами (замечание 460, ADR-0074).
+const PG_FILES: &[&str] = if cfg!(all(windows, feature = "local-bundled")) {
+    &[
+        "share/extension/pg_trgm.control",
+        "bin/postgres.exe",
+        "bin/msvcp140.dll",
+        "bin/vcruntime140.dll",
+        "bin/vcruntime140_1.dll",
+    ]
+} else {
+    &["share/extension/pg_trgm.control"]
+};
+
+/// Программы PostgreSQL в папке данных — от этой версии программы. Прежние заменяются, папка базы остаётся как есть.
+/// `true` — отметку о версии пора записать: программы будут распакованы сейчас.
+async fn refresh_programs(install: &PgInstall, settings: &Settings) -> AppResult<bool> {
+    if install.current() {
+        return Ok(false);
+    }
+    // Программа закрылась аварийно — прежняя база ещё работает и держит свои файлы.
+    if settings.data_dir.join("postmaster.pid").exists()
+        && let Some(old) = install.versions().pop()
+    {
+        let mut settings = settings.clone();
+        settings.installation_dir = old;
+        PostgreSQL::new(settings).stop().await.ok();
+    }
+    install.set_aside().await?;
+    Ok(install.versions().is_empty())
 }
 
-/// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия.
+/// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия. Причина отказа — в
+/// выводе: программа переписывает её в журнал.
 pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
+    let result = start(data, port).await;
+    if let Err(e) = &result {
+        // Подробно: «ошибка базы данных» без причины не разобрать.
+        tracing::error!(error = ?e, "local: сервер ПК остановлен с ошибкой");
+    }
+    result
+}
+
+async fn start(data: PathBuf, port: u16) -> AppResult<()> {
     std::fs::create_dir_all(&data).map_err(io)?;
     let s = secrets(&data)?;
     let free = std::net::TcpListener::bind("127.0.0.1:0").map_err(io)?;
@@ -230,20 +282,20 @@ pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     settings
         .configuration
         .insert("listen_addresses".into(), "127.0.0.1".into());
-    if !complete(&settings.installation_dir) {
-        std::fs::remove_dir_all(&settings.installation_dir).ok();
-    }
+    let install = PgInstall::new(
+        &settings.installation_dir,
+        postgresql_embedded::bundled_archive_id(),
+        PG_FILES,
+    );
+    let fresh = refresh_programs(&install, &settings).await?;
     let mut pg = PostgreSQL::new(settings);
     pg.setup().await.map_err(io)?;
+    install.mark(fresh);
     // Программа могла закрыться аварийно — прежний процесс базы останавливается, прежде чем стартовать.
     pg.stop().await.ok();
     pg.start().await.map_err(io)?;
 
     let result = serve(&pg, &s, &data, pg_port, port).await;
-    if let Err(e) = &result {
-        // Подробно — в журнал сервера ПК: «ошибка базы данных» без причины не разобрать.
-        tracing::error!(error = ?e, "local: сервер ПК остановлен с ошибкой");
-    }
     pg.stop().await.ok();
     result
 }
@@ -300,11 +352,11 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
         .connect_with(options(pg_port, "retail_owner", &s.owner, "retail"))
         .await?;
     if pending(&owner).await? {
-        backup(pg, s, &backups, "before-update").await?;
+        backup(pg.settings(), &s.superuser, &backups, "before-update").await?;
     }
     migrate::run_all(&owner, &migrations()).await?;
     if backup_due(&backups) {
-        backup(pg, s, &backups, "daily").await?;
+        backup(pg.settings(), &s.superuser, &backups, "daily").await?;
     }
 
     // Подключения сервера ПК пишут журнал изменений (retail.node = 'local').
@@ -320,9 +372,15 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     module_core::outbox::spawn_worker(db.clone(), crate::outbox_handlers());
     module_notify::spawn_cleanup(db.clone());
     let net = module_sync::net::Net::open(&data.join("net.json"));
-    module_sync::local::spawn_pusher(owner.clone(), net.clone());
     module_assistant::spawn_cleanup(db.clone());
     spawn_support(db.clone(), owner.clone(), net.clone());
+    let keep = keep_before_reload(
+        pg.settings().clone(),
+        s.superuser.clone(),
+        owner.clone(),
+        backups.clone(),
+    );
+    module_sync::local::spawn_pusher(owner.clone(), net.clone(), keep);
 
     let files = platform::files::FileStore::new(data.join("files"));
     module_sync::files::spawn(owner.clone(), files.clone(), net.clone());
@@ -340,19 +398,12 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(3600)).await;
-            if backup_due(&daily_dir) {
-                let pg = PostgreSQL::new(daily_pg.clone());
-                let s = Secrets {
-                    superuser: daily_secret.clone(),
-                    owner: String::new(),
-                    app: String::new(),
-                    session: String::new(),
-                };
-                if let Err(e) = backup(&pg, &s, &daily_dir, "daily").await {
-                    tracing::warn!(error = %e, "local: копия базы не сделана");
-                    if let Some((tenant, _)) = linked(&daily_owner).await {
-                        let _ = module_notify::backup_failed(&daily_db, tenant).await;
-                    }
+            if backup_due(&daily_dir)
+                && let Err(e) = backup(&daily_pg, &daily_secret, &daily_dir, "daily").await
+            {
+                tracing::warn!(error = %e, "local: копия базы не сделана");
+                if let Some((tenant, _)) = linked(&daily_owner).await {
+                    let _ = module_notify::backup_failed(&daily_db, tenant, true).await;
                 }
             }
         }

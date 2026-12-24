@@ -29,14 +29,16 @@ const ALLOW = {
   "crates/modules/catalog/src/services/suppliers.rs": ["тоо", "ип", "ао", "ооо"], // поиск двойников без формы
   "crates/modules/notify/src/services.rs": [/^Демо/, /^Пример для проверки/],
   "crates/modules/notify/src/telegram.rs": ["ответ {status}"], // журнал сервера
+  "crates/modules/pos/src/services/expenses.rs": [/^SELECT id FROM reasons /], // причина изъятия из справочника
   "crates/modules/pos/src/services/mod.rs": ["другое"],
   "crates/modules/stock/src/services/import.rs": [/^[а-яёәғқңөұүһі.\-/ ]+$/], // заголовки и слова в файлах Excel
   "crates/modules/stock/src/services/inventory/posting.rs": ["недостача по инвентаризации"], // причина списания из справочника
   "crates/modules/stock/src/services/lookup.rs": ["ошибка в цене"],
   "crates/platform/src/error.rs": [/^ошибка |^внутренняя ошибка/], // подробности — в журнал, сотруднику — общий текст
+  "crates/platform/src/text.rs": [/^йцукенг/], // буквы клавиш раскладки, а не текст
 };
-/** Ключи, которые код собирает сам: раздел, право, событие, источник ответа, раздел базы знаний, вид и статус обращения. */
-const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^ai-(source|card)-/, /^kb-section-/, /^ticket-(kind|status)-/];
+/** Ключи, которые код собирает сам: раздел, право, событие; книги и столбцы выгрузки (их проверяет тест crate backup). */
+const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^export-/, /^ai-(source|card)-/, /^kb-section-/, /^ticket-(kind|status)-/];
 const LOG = /(tracing::\w+!|\b(e?println|debug|info|warn|error)!|AppError::(Internal|Config)\()[^;]*$/;
 
 /** Строковые литералы Rust и код, где комментарии заменены пробелами. */

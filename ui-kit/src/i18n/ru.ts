@@ -154,6 +154,8 @@ export const ru = {
   "kit.since_suffix": " · с {at}",
   "kit.online": "На связи",
   "kit.offline_hint": "Работа продолжается — данные отправятся, когда связь вернётся",
+  "kit.online_only": "Без интернета не работает",
+  "kit.online_only_hint": "Работа без связи не запустилась на этом компьютере. Пока есть интернет, всё работает",
   "kit.online_hint": "Связь с сервером учёта есть",
   "kit.leave_question": "Уйти со страницы? Несохранённые изменения пропадут.",
   "kit.leave": "Уйти без сохранения",
@@ -246,6 +248,7 @@ export const ru = {
   "kit.search_in": "{label}: поиск",
   "kit.enter": "Войти",
   "kit.erase_digit": "Стереть цифру",
+  "kit.employee": "Сотрудник",
   "kit.show_digits": "Показать цифры",
   "kit.hide_digits": "Скрыть цифры",
   "kit.total_and_payment": "Итог и оплата",
@@ -326,6 +329,11 @@ export const ru = {
   "kit.voice_done": "Закончить запись",
   "kit.listening": "Говорите…",
   "kit.send": "Отправить",
+  "kit.approve": "Утверждаю",
+  "kit.approve_sign": "____________ / ____________",
+  "kit.approve_date": "«____» ____________ 20____ г.",
+  "kit.commission_head": "Председатель комиссии ____________ / ____________",
+  "kit.commission_member": "Член комиссии ____________ / ____________",
 } as const;
 
 export type KitKey = keyof typeof ru;

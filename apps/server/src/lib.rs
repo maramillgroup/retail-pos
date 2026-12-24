@@ -3,6 +3,7 @@
 pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
+pub mod pg_install;
 pub mod relay;
 pub mod seed;
 
@@ -41,6 +42,9 @@ pub fn manifests() -> Vec<Manifest> {
         module_pos::MANIFEST,
         module_sync::MANIFEST,
         module_notify::MANIFEST,
+        module_backup::MANIFEST,
+        module_money::MANIFEST,
+        module_analytics::MANIFEST,
         module_staff::MANIFEST,
         module_assistant::MANIFEST,
         module_search::MANIFEST,
@@ -64,8 +68,10 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_pos::migrations(),
         module_sync::migrations(),
         module_notify::migrations(),
+        module_money::migrations(),
         module_staff::migrations(),
         module_assistant::migrations(),
+        module_backup::migrations(),
         module_billing::migrations(),
         module_fx::migrations(),
         module_storefront::migrations(),
@@ -116,6 +122,12 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
     with_cors(app(state), origins)
 }
 
+/// То же с резервными копиями магазинов — рабочий сервер учёта.
+pub fn app_with_backups(state: AppState, origins: &[String], backups: module_backup::Backups) -> Router {
+    let router = module_backup::nest_into(modules(Assistant::central()), module_backup::Place::Server(backups));
+    with_cors(finish(router, state), origins)
+}
+
 fn with_cors(router: Router, origins: &[String]) -> Router {
     let allowed: Vec<HeaderValue> = origins.iter().filter_map(|o| HeaderValue::from_str(o).ok()).collect();
     let cors = CorsLayer::new()
@@ -134,8 +146,13 @@ fn with_cors(router: Router, origins: &[String]) -> Router {
 /// HTTP-приложение сервера ПК: маршруты сервера учёта и обмен с ним (`/api/v1/sync/local`) — с теми же CORS и языком.
 pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: module_sync::net::Net) -> Router {
     let assistant = relay::Relay::assistant(owner.clone(), net.clone());
+    let place = module_backup::Place::Pc {
+        owner: owner.clone(),
+        net: net.clone(),
+    };
+    let router = module_backup::nest_into(modules(assistant), place);
     with_cors(
-        finish(module_sync::local::nest_into(modules(assistant), owner, net), state),
+        finish(module_sync::local::nest_into(router, owner, net), state),
         origins,
     )
 }
@@ -165,6 +182,9 @@ fn modules(assistant: Assistant) -> Router<AppState> {
     router = module_notify::routes().nest_into(router, "notify");
     router = module_staff::routes().nest_into(router, "staff");
     router = module_assistant::routes().nest_into(router, "assistant");
+    router = module_money::routes().nest_into(router, "money");
+    router = module_analytics::home_routes().nest_into(router, "home");
+    router = module_analytics::routes().nest_into(router, "analytics");
     module_search::routes()
         .nest_into(router, "search")
         .layer(Extension(assistant))

@@ -6,8 +6,8 @@ use contracts::api::Confirmation;
 use contracts::pos::{
     ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckEvent, CheckInput, CheckLineView,
     CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView,
-    PosState, QuoteInput, QuoteView, ReturnInput, ReturnLineInput, ReturnQuote, ReturnQuoteInput, ShiftDetail,
-    ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
+    PosState, QuoteInput, QuoteView, RemoveLineInput, ReturnInput, ReturnLineInput, ReturnQuote, ReturnQuoteInput,
+    ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -22,7 +22,9 @@ use uuid::Uuid;
 
 use crate::repo as r;
 
+pub mod expenses;
 pub mod lists;
+pub mod payees;
 
 /// Событие шины: чек проведён (ТЗ §3.6 `pos.check.created`).
 const CHECK_CREATED: &str = "pos.check.created";
@@ -216,6 +218,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
             crew.push(who);
         }
     }
+    let confirmed = confirm_opt(db, ctx, Permission::PosShiftOpenClose, input.confirmation.as_ref(), now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if r::open_shift(&mut tx, d.device_id).await?.is_some() {
         return Err(AppError::Validation(i18n::tr("shift-already-open").into()));
@@ -259,7 +262,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         "shifts",
         id,
         Action::Create,
-        Confirmed::None,
+        confirmed.by,
         serde_json::json!({ "number": number, "cash_start": input.cash_start }),
     )
     .await?;
@@ -467,6 +470,16 @@ pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> Ap
     .await?;
     tx.commit().await?;
     view(db, ctx, id).await
+}
+
+/// Товар убрали из набираемого чека с подтверждением сотрудника на кассе: сам чек ещё на компьютере, остаётся запись.
+pub async fn remove_line(db: &Db, ctx: &Ctx, input: &RemoveLineInput) -> AppResult<()> {
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let diff = serde_json::json!({ "removed_sku": input.sku_id, "qty": input.qty, "approved_by": who.user_id });
+    record(&mut tx, ctx, "pos_checks", input.check_id, Action::Delete, who.by, diff).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 async fn confirm_opt(
@@ -1284,6 +1297,7 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     if reason == "другое" && comment.is_none() {
         return Err(AppError::Validation(i18n::tr("reason-other-note").into()));
     }
+    let payee = payees::check(&mut tx, input).await?;
     if kind == "out" {
         let sums = r::shift_sums(&mut tx, shift.id).await?;
         let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
@@ -1307,6 +1321,9 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     )
     .await?
     {
+        if let Some(payee) = payee {
+            payees::set(&mut tx, input.id, payee).await?;
+        }
         record(
             &mut tx,
             ctx,
@@ -1376,6 +1393,7 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
     }
     let by = ctx.user()?;
     let now = Utc::now();
+    let confirmed = confirm_opt(db, ctx, Permission::PosShiftOpenClose, input.confirmation.as_ref(), now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     let id = shift.id;
@@ -1431,7 +1449,7 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
         "shifts",
         id,
         Action::Update,
-        Confirmed::None,
+        confirmed.by,
         serde_json::json!({ "closed": true, "number": shift.number, "expected": expected, "counted": input.cash_counted,
             "diff": diff, "z_sum": input.z_sum }),
     )
@@ -1595,8 +1613,11 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     .fetch_one(&mut *tx)
     .await?;
     let ops: Vec<CashRow> = sqlx::query_as(
-        "SELECT o.at, o.kind, o.amount, rs.name AS reason, o.comment, u.first_name, u.last_name
+        "SELECT o.at, o.kind, o.amount,
+                rs.name || coalesce(' · ' || w.first_name || coalesce(' ' || left(w.last_name, 1) || '.', ''), '') AS reason,
+                o.comment, u.first_name, u.last_name
          FROM cash_operations o JOIN reasons rs ON rs.id = o.reason_id JOIN users u ON u.id = o.user_id
+              LEFT JOIN users w ON w.id = o.staff_id
          WHERE o.shift_id = $1 ORDER BY o.at",
     )
     .bind(id)

@@ -23,6 +23,8 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<CompanyView> {
         ui_lang: c.ui_lang,
         region: country::pack().region(),
         new_product_gender: c.new_product_gender,
+        city: c.city,
+        legal_name: c.legal_name,
     })
 }
 

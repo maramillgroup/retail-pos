@@ -2,9 +2,6 @@
 
 use platform::secret;
 
-pub const PIN_ATTEMPTS: i16 = 5;
-pub const PIN_PAUSE_MINUTES: i64 = 5;
-
 pub fn is_well_formed(pin: &str) -> bool {
     pin.len() == 4 && pin.bytes().all(|b| b.is_ascii_digit())
 }

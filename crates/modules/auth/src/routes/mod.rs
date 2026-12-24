@@ -8,7 +8,7 @@ use contracts::Permission;
 use contracts::api::{
     BadgeLoginRequest, ChangePinRequest, CreateRoleRequest, DeleteRoleRequest, LockScreenUser, LoginResponse, Me,
     PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary,
-    SaveRoleRequest,
+    SaveRoleRequest, SecuritySettings,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -40,6 +40,16 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsRoles),
             rename_role,
         )
+        .get(
+            "/security",
+            Access::Permission(Permission::SettingsSecurity),
+            get_security,
+        )
+        .post(
+            "/security",
+            Access::Permission(Permission::SettingsSecurity),
+            save_security,
+        )
         .post("/roles", Access::Permission(Permission::SettingsRoles), create_role)
         .post("/roles/{id}", Access::Permission(Permission::SettingsRoles), save_role)
         .post(
@@ -47,6 +57,18 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsRoles),
             delete_role,
         )
+}
+
+async fn get_security(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<SecuritySettings>> {
+    Ok(Json(crate::services::security::get(&s.db, &ctx).await?))
+}
+
+async fn save_security(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<SecuritySettings>,
+) -> AppResult<Json<SecuritySettings>> {
+    Ok(Json(crate::services::security::save(&s.db, &ctx, &b).await?))
 }
 
 /// «Отвязать этот компьютер» из меню магазина — с PIN-кодом владельца (§8.3; замечание 5 к b1.5).
