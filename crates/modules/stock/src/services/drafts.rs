@@ -613,8 +613,19 @@ pub(crate) async fn lock_draft(
 pub(crate) async fn lock_doc(conn: &mut PgConnection, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<r::Header> {
     let store = ctx.device()?.store_id;
     match r::lock(conn, id).await? {
-        Some(h) if h.store_id == store && h.doc_type == t.code() => Ok(h),
+        Some(h) if h.store_id == store && h.doc_type == t.code() => {
+            here(conn, id).await?;
+            Ok(h)
+        }
         _ => Err(AppError::NotFound),
+    }
+}
+
+/// Документ меняют, проводят и отменяют только на компьютере, где он начат (вопрос 129, ADR-0063).
+pub(crate) async fn here(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    match r::elsewhere(conn, id).await? {
+        Some(name) => Err(AppError::Conflict(i18n::t!("document-elsewhere", name = name))),
+        None => Ok(()),
     }
 }
 
@@ -1064,12 +1075,15 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
             }),
         }
     }
+    let elsewhere = r::elsewhere(conn, id).await?;
     let editable = d.status == "draft"
+        && elsewhere.is_none()
         && DocType::from_code(&d.doc_type).is_some_and(|t| {
             ctx.granted.has(t.draft_permission())
                 && (ctx.granted.all(t.draft_permission()) || (d.created_by.is_some() && d.created_by == ctx.user_id))
         });
     Ok(DocumentView {
+        elsewhere,
         qty_units: units,
         lines: lines
             .into_iter()

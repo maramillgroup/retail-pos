@@ -15,6 +15,7 @@ use domain::{Currency, Money};
 use module_auth::Confirmer;
 use module_core::audit::{self, Action, Confirmed};
 use module_stock::services::sales::{self, ReturnLine, SaleLine};
+use platform::http::DeviceCtx;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -1094,12 +1095,21 @@ async fn sale_of(conn: &mut PgConnection, store_id: Uuid, id: Uuid) -> AppResult
         .ok_or_else(|| AppError::Validation(i18n::tr("sale-receipt-not-found").into()))
 }
 
+/// Без связи — возврат только по чекам этого компьютера: по чужому чеку товар могли уже вернуть там (вопрос 130).
+async fn sold_here_or_online(conn: &mut PgConnection, d: &DeviceCtx, sale: &r::CheckHead) -> AppResult<()> {
+    if sale.device_id != d.device_id && module_core::links::cut_off(conn, d.store_id).await? {
+        return Err(AppError::Validation(i18n::tr("return-other-register").into()));
+    }
+    Ok(())
+}
+
 /// Суммы возврата по способам — в окне, до подтверждения (замечание 417).
 pub async fn quote_return(db: &Db, ctx: &Ctx, input: &ReturnQuoteInput) -> AppResult<ReturnQuote> {
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
     let sale = sale_of(&mut tx, store, input.original_check_id).await?;
+    sold_here_or_online(&mut tx, &ctx.device()?, &sale).await?;
     let sold = r::lines(&mut tx, sale.id).await?;
     let plan = plan_return(&mut tx, cur, sale.id, &sold, &input.lines).await?;
     let q = ReturnQuote {
@@ -1131,6 +1141,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     not_counting(&mut tx, d.store_id).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
     let sale = sale_of(&mut tx, d.store_id, input.original_check_id).await?;
+    sold_here_or_online(&mut tx, &d, &sale).await?;
     let reason = r::reason_of(&mut tx, input.reason_id, "return")
         .await?
         .ok_or_else(|| AppError::Validation(i18n::tr("return-reason-required").into()))?;

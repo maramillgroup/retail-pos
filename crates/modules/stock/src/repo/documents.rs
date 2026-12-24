@@ -69,6 +69,18 @@ pub async fn lock(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Header>
     .await?)
 }
 
+/// Название компьютера, на котором документ начат, если это не этот компьютер (вопрос 129). На сервере учёта и у
+/// документов без номера компьютера — пусто.
+pub async fn elsewhere(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT v.name FROM documents d JOIN devices v ON v.store_id = d.store_id AND v.number = d.node
+         WHERE d.id = $1 AND d.node <> 0 AND node_no() NOT IN (0, d.node)",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?)
+}
+
 pub struct HeaderUpdate<'a> {
     pub id: Uuid,
     pub doc_date: NaiveDate,

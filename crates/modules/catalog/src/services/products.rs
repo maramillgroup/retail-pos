@@ -103,6 +103,12 @@ pub struct CreatedProduct {
     pub skus: Vec<CreatedSku>,
 }
 
+/// Id нового размера существующего товара: тот же на любом компьютере.
+async fn same_sku_id(conn: &mut PgConnection, product: Uuid, size: Option<Uuid>) -> AppResult<Uuid> {
+    let size = size.map(|v| v.to_string()).unwrap_or_default();
+    repo::same_id(conn, "skus", &[&product.to_string(), &size]).await
+}
+
 /// Создаёт товар, его размеры (SKU) и штрихкоды в транзакции вызывающего; пишет аудит.
 pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -> AppResult<CreatedProduct> {
     let by = ctx.user()?;
@@ -965,7 +971,7 @@ pub async fn update_product(
     let labels = check_sizes(conn, category.size_scale_id, &all).await?;
     let mut added = Vec::with_capacity(new_sizes.len());
     for (s, label) in new_sizes.iter().zip(labels.into_iter().skip(existing.len())) {
-        let sku_id = Uuid::now_v7();
+        let sku_id = same_sku_id(conn, id, s.size_value_id).await?;
         r::insert_sku(conn, sku_id, tenant_id, id, s.size_value_id, None, None, by)
             .await
             .map_err(sku_error)?;
@@ -1156,7 +1162,7 @@ pub async fn add_sizes(
     let labels = check_sizes(conn, category.size_scale_id, &sizes).await?;
     let mut out = Vec::with_capacity(sizes.len());
     for (s, label) in sizes.iter().zip(labels) {
-        let sku_id = Uuid::now_v7();
+        let sku_id = same_sku_id(conn, product_id, s.size_value_id).await?;
         r::insert_sku(conn, sku_id, ctx.tenant_id, product_id, s.size_value_id, None, None, by)
             .await
             .map_err(sku_error)?;

@@ -90,13 +90,14 @@ h1, h2, h3 { margin: 0; }
   min-height: 64px; border: 0; border-radius: var(--radius-lg);
   background: var(--key); color: var(--ink); font: inherit; font-size: var(--text-24); font-weight: 600; cursor: pointer;
 }
+.uk-pinpad[data-place="dialog"] .uk-pinpad__key { min-height: 48px; }
 .uk-pinpad__key:hover:not(:disabled) { background: var(--line); }
-.uk-pinpad__key--text { font-size: var(--text-14); background: var(--neutral-soft); }
-.uk-pinpad__key--submit { font-size: var(--text-14); font-weight: 700; background: var(--accent); color: var(--on-accent); }
-.uk-pinpad__key--submit:hover:not(:disabled) { background: var(--accent-hover); }
 .uk-pinpad__key:disabled { opacity: 0.5; cursor: default; }
 
 /* Сообщения и состояния (8.6). */
+/* Группа, которую отключают целиком, без вида рамки. */
+.uk-plain-fieldset { display: contents; }
+
 .uk-banner {
   display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
   padding: var(--space-3) var(--space-4); border-radius: var(--radius);

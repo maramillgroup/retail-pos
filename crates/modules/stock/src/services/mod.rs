@@ -6,6 +6,7 @@ pub mod places;
 pub mod posting;
 pub mod product_card;
 pub mod products;
+pub mod recount;
 pub mod sales;
 pub mod suppliers;
 

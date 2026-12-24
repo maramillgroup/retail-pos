@@ -599,6 +599,8 @@ export const api = {
   },
   inventory: (session: string, id: string) => request<InventoryView>("GET", `/stock/inventories/${id}`, { session }),
   startInventory: (session: string, body: InventoryStart) => request<InventoryView>("POST", "/stock/inventories", { session }, body),
+  /** «Продолжить здесь» (ADR-0063): забрать документ, начатый на другом компьютере. */
+  takeDocument: (session: string, id: string) => request<undefined>("POST", "/sync/local/take", { session }, { document_id: id }),
   inventoryStep: (session: string, id: string, step: InventoryStep, body: unknown = {}) =>
     request<InventoryView>("POST", `/stock/inventories/${id}/${step}`, { session }, body),
   deleteInventory: (session: string, id: string) => request<undefined>("POST", `/stock/inventories/${id}/delete`, { session }, {}),

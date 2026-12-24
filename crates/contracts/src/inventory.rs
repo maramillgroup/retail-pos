@@ -89,6 +89,8 @@ pub struct InventoryView {
     pub finished_at: Option<String>,
     pub posted_at: Option<String>,
     pub author: String,
+    /// Начата на другом компьютере — его название (вопрос 129).
+    pub elsewhere: Option<String>,
     /// «Весь склад», «A1–A4», «A1, A2».
     pub places_text: String,
     pub places: Vec<InventoryPlace>,
@@ -240,6 +242,18 @@ pub struct InventoryMoved {
 pub struct InventoryStart {
     /// `full`, `partial`.
     pub kind: String,
+    /// Владелец начинает полную, хотя касса с открытой сменой без связи: отметка остаётся в документе.
+    #[serde(default)]
+    pub force: bool,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Начать заново отменённый счёт.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryRestart {
+    #[serde(default)]
+    pub force: bool,
     pub confirmation: Option<Confirmation>,
 }
 

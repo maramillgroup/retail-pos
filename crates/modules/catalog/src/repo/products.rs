@@ -41,7 +41,7 @@ pub async fn insert_type(
     name: &str,
     by: Uuid,
 ) -> AppResult<Uuid> {
-    let id = Uuid::now_v7();
+    let id = super::same_id(conn, "product_types", &[&category_id.to_string(), name]).await?;
     sqlx::query!(
         "INSERT INTO product_types (id, tenant_id, category_id, name, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $5)",
         id,

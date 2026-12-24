@@ -134,10 +134,10 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   const openDlg = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(openDlg.or(sale)).toBeVisible();
   if (await openDlg.isVisible()) {
-    // 282: дата, «‹ На главную», поле «бейдж или PIN», вошедший — «✓ Имя»; «Открыть смену» 60 px, сумма 52 px / 20 px.
+    // 282: дата, «‹ На главную», бейдж или PIN-код кружками, как в окнах подтверждения (447), вошедший — «✓ Имя»; «Открыть смену» 60 px, сумма 52 px / 20 px.
     await expect(openDlg.getByText(/^[А-ЯЁ][а-яё]+, \d{1,2} [а-яё]+$/)).toBeVisible();
     await expect(openDlg.getByRole("button", { name: "‹ На главную" })).toBeVisible();
-    await expect(openDlg.getByPlaceholder("Отсканируйте бейдж или введите PIN-код")).toBeVisible();
+    await expect(openDlg.getByText("Отсканируйте свой бейдж или введите PIN-код")).toBeVisible();
     await expect(openDlg.getByText("✓ Дарья С.")).toBeVisible();
     const cashStart = openDlg.getByLabel("Наличные в кассе на начало (размен)");
     expect((await box(cashStart)).height).toBeGreaterThanOrEqual(52);

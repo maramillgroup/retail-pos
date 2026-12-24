@@ -319,6 +319,7 @@ dependencies = [
 name = "contracts"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "i18n",
  "serde",
  "serde_json",
@@ -1496,6 +1497,9 @@ dependencies = [
  "contracts",
  "i18n",
  "module-auth",
+ "module-core",
+ "module-pos",
+ "module-stock",
  "platform",
  "reqwest",
  "serde",

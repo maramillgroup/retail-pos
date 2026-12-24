@@ -9,6 +9,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use platform::files::FileStore;
 use platform::session::SessionKeys;
 use platform::{Db, migrate};
 use serde_json::Value;
@@ -67,7 +68,12 @@ impl TestDb {
 
     pub fn app(&self) -> Router {
         let keys = SessionKeys::new(b"test-secret-test-secret-test-secret!".to_vec(), 12);
-        retail_server::app(retail_server::state(self.db.clone(), keys))
+        retail_server::app(retail_server::state_with_files(self.db.clone(), keys, self.files()))
+    }
+
+    /// Папка файлов — своя у каждой базы: у сервера и у каждого компьютера свой диск.
+    pub fn files(&self) -> FileStore {
+        FileStore::new(std::env::temp_dir().join("retail-pos-files").join(&self.name))
     }
 }
 

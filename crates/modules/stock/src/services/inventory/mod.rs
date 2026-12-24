@@ -13,10 +13,12 @@ use contracts::api::Confirmation;
 use contracts::inventory::{
     DocLink, InventoryAdd, InventoryCurrent, InventoryDiff, InventoryFilter, InventoryFound, InventoryHandover,
     InventoryLine, InventoryList, InventoryMoved, InventoryPlace, InventoryRecount, InventoryRegrade, InventoryRelease,
-    InventoryReview, InventoryRow, InventorySheetRow, InventoryStart, InventoryTurn, InventoryView, PlaceRef,
+    InventoryRestart, InventoryReview, InventoryRow, InventorySheetRow, InventoryStart, InventoryTurn, InventoryView,
+    PlaceRef,
 };
 use contracts::stock::{PersonRef, QtyByUnit};
 use module_core::audit::{Action, Confirmed};
+use module_core::links;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -79,10 +81,14 @@ fn sees_cost(ctx: &Ctx) -> bool {
 /// Документ своего магазина; `lock` — до конца транзакции.
 async fn own(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, lock: bool) -> AppResult<Doc> {
     let store = ctx.device()?.store_id;
-    r::doc(conn, id, lock)
+    let d = r::doc(conn, id, lock)
         .await?
         .filter(|d| d.store_id == store)
-        .ok_or(AppError::NotFound)
+        .ok_or(AppError::NotFound)?;
+    if lock {
+        super::drafts::here(conn, id).await?;
+    }
+    Ok(d)
 }
 
 /// Документ под блокировкой и в нужном статусе.
@@ -345,8 +351,10 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
             .filter(|(c, _, _)| done.iter().any(|x| x.id == *c))
             .map(|(_, u, n)| (u.clone(), *n)),
     );
+    let elsewhere = crate::repo::documents::elsewhere(conn, id).await?;
     Ok(InventoryView {
         id,
+        elsewhere,
         number: d.number,
         created_at: d.created_at.to_rfc3339(),
         started_at: done.iter().map(|c| c.started_at).min().map(|t| t.to_rfc3339()),
@@ -633,6 +641,15 @@ async fn check_running(conn: &mut PgConnection, store: Uuid, except: Option<Uuid
             n = contracts::numbering::text(*n)
         )));
     }
+    if let Some(n) = links::full_elsewhere(conn, store).await? {
+        return Err(AppError::Conflict(i18n::t!(
+            "inventory-full-elsewhere",
+            n = contracts::numbering::text(n)
+        )));
+    }
+    if let Some(n) = links::full_elsewhere(conn, store).await? {
+        return Err(AppError::Conflict(i18n::t!("inventory-full-elsewhere", n = n)));
+    }
     if let (Some((n, _)), "full") = (running.first(), kind) {
         return Err(AppError::Conflict(i18n::t!(
             "inventory-other-running",
@@ -643,6 +660,27 @@ async fn check_running(conn: &mut PgConnection, store: Uuid, except: Option<Uuid
         return Err(AppError::Validation(i18n::tr("inventory-no-places").to_owned()));
     }
     Ok(())
+}
+
+/// Полную не начать, пока касса без связи: она не узнает, что продажи остановлены (ADR-0062). Владелец начинает и без
+/// неё — тогда возвращается отметка для документа. Компьютер в магазине один — связь не нужна.
+async fn check_registers(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, force: bool) -> AppResult<Option<String>> {
+    if links::cut_off(conn, store).await? {
+        return Err(AppError::Conflict(i18n::tr("inventory-offline-here").to_owned()));
+    }
+    let silent = links::silent_registers(conn, store).await?;
+    if silent.is_empty() {
+        return Ok(None);
+    }
+    let names: Vec<String> = silent.into_iter().map(|(name, _)| format!("«{name}»")).collect();
+    let names = names.join(", ");
+    if force && module_auth::is_owner(conn, ctx.user()?).await? {
+        return Ok(Some(i18n::t!("inventory-audit-forced", names = names)));
+    }
+    Err(AppError::RegistersOffline(i18n::t!(
+        "inventory-registers-offline",
+        names = names
+    )))
 }
 
 pub async fn create(db: &Db, ctx: &Ctx, input: &InventoryStart) -> AppResult<InventoryView> {
@@ -661,6 +699,10 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &InventoryStart) -> AppResult<Inv
     .await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_running(&mut tx, store, None, &input.kind).await?;
+    let mark = match input.kind.as_str() {
+        "full" => check_registers(&mut tx, ctx, store, input.force).await?,
+        _ => None,
+    };
     let id = Uuid::now_v7();
     let number = docs::next_number(&mut tx, ctx.tenant_id, store, "inventory").await?;
     let currency = module_core::tenants::currency(&mut tx, ctx.tenant_id).await?;
@@ -688,7 +730,7 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &InventoryStart) -> AppResult<Inv
         Action::Create,
         confirmed,
         serde_json::json!({ "doc_type": "inventory", "kind": input.kind, "number": number }),
-        None,
+        mark.as_deref(),
     )
     .await?;
     let v = view_in(&mut tx, ctx, id).await?;
@@ -701,13 +743,24 @@ async fn confirmed(db: &Db, ctx: &Ctx, c: Option<&Confirmation>) -> AppResult<Co
 }
 
 /// Начать заново отменённый счёт.
-pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> AppResult<InventoryView> {
-    let by = confirmed(db, ctx, c).await?;
+pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart) -> AppResult<InventoryView> {
+    let by = confirmed(db, ctx, input.confirmation.as_ref()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = in_status(&mut tx, ctx, id, "draft").await?;
     check_running(&mut tx, d.store_id, Some(id), &d.kind).await?;
+    let mark = match d.kind.as_str() {
+        "full" => check_registers(&mut tx, ctx, d.store_id, input.force).await?,
+        _ => None,
+    };
     r::set_status(&mut tx, id, "counting", ctx.user()?).await?;
-    note(&mut tx, ctx, id, by, i18n::tr("inventory-audit-started")).await?;
+    note(
+        &mut tx,
+        ctx,
+        id,
+        by,
+        mark.as_deref().unwrap_or(i18n::tr("inventory-audit-started")),
+    )
+    .await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)

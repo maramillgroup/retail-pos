@@ -1,12 +1,16 @@
 //! Сервер учёта: приём пакетов с ПК и начальная копия данных магазина (ADR-0044 п. 1).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use contracts::sync::{PushInput, PushResult, Snapshot, SnapshotTable};
+use chrono::{DateTime, TimeDelta, Utc};
+use contracts::sync::{Presence, PresenceInput, PushFailed, PushInput, PushResult, Snapshot, SnapshotTable, SyncRow};
+use module_core::links;
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::Value;
-use sqlx::Row;
+use sqlx::{Connection, PgConnection, Row};
+use uuid::Uuid;
 
+use crate::feed;
 use crate::tables::{self, Shape};
 
 /// Не больше строк в одном пакете: пакет применяется одной транзакцией.
@@ -18,32 +22,166 @@ fn same_tenant(t: &str, row: &Value, tenant: &str) -> bool {
     row.get(key).and_then(Value::as_str) == Some(tenant)
 }
 
-/// Пакет с ПК: строки применяются по порядку в одной транзакции; пакет с уже принятым `batch_id` не применяется.
-pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult> {
-    let d = ctx.device()?;
-    if input.rows.len() > MAX_ROWS {
-        return Err(AppError::Validation(i18n::t!("sync-rows-max", max = MAX_ROWS)));
+/// Операции пакета в порядке завершения: на ПК следующая операция меняет строку только после завершения предыдущей,
+/// поэтому порядок — по последней строке.
+fn operations(rows: &[SyncRow]) -> Vec<(i64, Vec<&SyncRow>)> {
+    let mut by_tx: HashMap<i64, Vec<&SyncRow>> = HashMap::new();
+    for r in rows {
+        by_tx.entry(r.tx.unwrap_or(0)).or_default().push(r);
     }
-    let tenant = d.tenant_id.to_string();
-    let mut tx = db.tenant_tx(d.tenant_id).await?;
-    let seen: Option<i32> = sqlx::query_scalar("SELECT ops_count FROM sync_batches WHERE id = $1")
-        .bind(input.batch_id)
-        .fetch_optional(&mut *tx)
+    let mut out: Vec<(i64, Vec<&SyncRow>)> = by_tx.into_iter().collect();
+    out.sort_by_key(|(_, rows)| rows.iter().map(|r| r.seq).max());
+    out
+}
+
+fn lost_parent(e: &AppError) -> bool {
+    matches!(e, AppError::Db(sqlx::Error::Database(d)) if d.is_foreign_key_violation())
+}
+
+/// Откуда пришёл пакет: для соединения правок (вопрос 128).
+struct Sender {
+    tenant: Uuid,
+    device: Uuid,
+    /// На сколько часы сервера впереди часов ПК.
+    ahead: TimeDelta,
+    pulled: i64,
+}
+
+/// На сколько часы ПК отстают. Передача пакета тоже занимает время (до минуты, дольше не ждёт сам ПК): такая разница —
+/// ещё не отставание, иначе у долгого пакета правки стали бы «позже», чем были.
+fn clock_gap(seen: TimeDelta) -> TimeDelta {
+    if seen.abs() < TimeDelta::seconds(90) {
+        TimeDelta::zero()
+    } else {
+        seen
+    }
+}
+
+/// Поля, которые меняются при любой правке: сами по себе они не правка.
+const MARKS: [&str; 3] = ["updated_at", "updated_by", "version"];
+
+/// Соединить правку с тем, что уже на сервере: по каждому полю действует последняя по времени. `false` — строки нет.
+async fn merge(
+    conn: &mut PgConnection,
+    from: &Sender,
+    s: &Shape,
+    r: &SyncRow,
+    row: &Value,
+    cols: &[String],
+) -> AppResult<bool> {
+    let Some(now) = tables::read(conn, &r.tbl, s, &r.pk).await? else {
+        return Ok(false);
+    };
+    let at = r.at.map_or_else(Utc::now, |t| t + from.ahead).min(Utc::now());
+    sqlx::query("SELECT set_config('retail.sync_at', $1, true)")
+        .bind(at.to_rfc3339())
+        .execute(&mut *conn)
         .await?;
-    if seen.is_some() {
-        tx.commit().await?;
-        return Ok(PushResult {
-            applied: 0,
-            duplicate: true,
-        });
+    let feed: Option<(Value, bool)> = sqlx::query_as(
+        "SELECT cols, seq IS NULL OR seq > $4 FROM sync_feed WHERE tenant_id = $1 AND tbl = $2 AND pk = $3",
+    )
+    .bind(from.tenant)
+    .bind(&r.tbl)
+    .bind(&r.pk)
+    .bind(from.pulled)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let (last, unseen) = feed.unwrap_or((Value::Null, false));
+    let me = from.device.to_string();
+    let mut keep: Vec<String> = Vec::new();
+    let mut lost = false;
+    for c in cols.iter().filter(|c| !MARKS.contains(&c.as_str())) {
+        let other = last
+            .get(c)
+            .filter(|l| l.get("dev").and_then(Value::as_str) != Some(&me));
+        let later = other
+            .and_then(|l| l.get("at")?.as_str()?.parse::<DateTime<Utc>>().ok())
+            .is_some_and(|t| t > at);
+        let (mine, theirs) = (row.get(c), now.get(c));
+        if other.is_some() && unseen && r.tbl == "products" && c == "sale_price" && mine != theirs {
+            let (won, second) = if later { (theirs, mine) } else { (mine, theirs) };
+            let about = serde_json::json!({ "product_id": row.get("id"), "now": won, "other": second });
+            module_core::outbox::publish(conn, from.tenant, "catalog.price.conflict", about).await?;
+        }
+        if later {
+            lost = true;
+        } else {
+            keep.push(c.clone());
+        }
     }
-    let mut shapes: HashMap<String, Shape> = HashMap::new();
-    for r in &input.rows {
+    let mut row = row.clone();
+    // Ничего не уступило — отметки правки (версия, время) принимаются и сами по себе.
+    if !keep.is_empty() || !lost {
+        keep.extend(cols.iter().filter(|c| MARKS.contains(&c.as_str())).cloned());
+        // Версия после соединения новая: открытая где-то карточка с прежней версией не сохранится поверх чужой правки.
+        let version = |v: &Value| v.get("version").and_then(Value::as_i64);
+        if let (Some(theirs), Some(mine)) = (version(&now), version(&row))
+            && theirs >= mine
+        {
+            row["version"] = (theirs + 1).into();
+            lost = true;
+        }
+        tables::update(conn, &r.tbl, s, &row, &keep).await?;
+    }
+    if lost {
+        echo(conn, from, r).await?;
+    }
+    Ok(true)
+}
+
+/// Итог отличается от строки на этом ПК — она нужна и ему.
+async fn echo(conn: &mut PgConnection, from: &Sender, r: &SyncRow) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE sync_feed SET device_id = NULL, seq = NULL, n = nextval('sync_feed_n_seq')
+         WHERE tenant_id = $1 AND tbl = $2 AND pk = $3",
+    )
+    .bind(from.tenant)
+    .bind(&r.tbl)
+    .bind(&r.pk)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Эти записи два компьютера без связи заводят под одним ключом: вид, размер товара, место, штрихкод.
+const SAME: [&str; 5] = ["product_types", "skus", "location_zones", "locations", "barcodes"];
+
+/// Запись под этим ключом уже завёл другой компьютер — остаётся она. Один штрихкод у двух разных товаров — ошибка.
+async fn made_before(conn: &mut PgConnection, s: &Shape, r: &SyncRow, row: &Value) -> AppResult<bool> {
+    if !SAME.contains(&r.tbl.as_str()) {
+        return Ok(false);
+    }
+    let Some(now) = tables::read(conn, &r.tbl, s, &r.pk).await? else {
+        return Ok(false);
+    };
+    if r.tbl == "barcodes" && now.get("sku_id") != row.get("sku_id") {
+        return Err(AppError::Validation(i18n::t!(
+            "barcode-taken",
+            code = r.pk.get("code").and_then(Value::as_str).unwrap_or_default()
+        )));
+    }
+    Ok(now.get("created_at") != row.get("created_at"))
+}
+
+/// Применить строки одной операции. `lost_refs` — строки, где часть ссылок может вести к уже удалённому.
+async fn apply(
+    conn: &mut PgConnection,
+    shapes: &mut HashMap<String, Shape>,
+    from: &Sender,
+    rows: &[&SyncRow],
+    lost_refs: bool,
+) -> AppResult<()> {
+    let tenant = from.tenant.to_string();
+    for r in rows {
+        // ПК прежней версии присылает готовый остаток: он считается по движениям.
+        if tables::COUNTED.contains(&r.tbl.as_str()) {
+            continue;
+        }
         if !tables::PUSHED.contains(&r.tbl.as_str()) {
             return Err(AppError::Validation(i18n::t!("sync-table-rejected", table = r.tbl)));
         }
         if !shapes.contains_key(&r.tbl) {
-            shapes.insert(r.tbl.clone(), tables::shape(&mut tx, &r.tbl).await?);
+            shapes.insert(r.tbl.clone(), tables::shape(conn, &r.tbl).await?);
         }
         let s = shapes
             .get(&r.tbl)
@@ -53,33 +191,185 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
                 if !same_tenant(&r.tbl, row, &tenant) {
                     return Err(AppError::Forbidden);
                 }
-                tables::upsert(&mut tx, &r.tbl, s, row).await?;
+                let fixed;
+                let row = if lost_refs {
+                    fixed = tables::without_lost_refs(conn, &r.tbl, row).await?;
+                    &fixed
+                } else {
+                    row
+                };
+                let merged = match &r.cols {
+                    Some(cols) => merge(conn, from, s, r, row, cols).await?,
+                    None => false,
+                };
+                if merged {
+                    continue;
+                }
+                if made_before(conn, s, r, row).await? {
+                    echo(conn, from, r).await?;
+                    continue;
+                }
+                // Основной штрихкод у размера один: первый пришедший.
+                if r.tbl == "barcodes" && tables::other_primary(conn, row).await? {
+                    let mut second = row.clone();
+                    second["is_primary"] = false.into();
+                    tables::upsert(conn, &r.tbl, s, &second).await?;
+                    echo(conn, from, r).await?;
+                    continue;
+                }
+                tables::upsert(conn, &r.tbl, s, row).await?;
             }
-            ("delete", _) => tables::delete(&mut tx, &r.tbl, s, &r.pk).await?,
+            ("delete", _) => tables::delete(conn, &r.tbl, s, &r.pk).await?,
             _ => return Err(AppError::Validation(i18n::tr("sync-bad-row").into())),
         }
     }
-    let n = i32::try_from(input.rows.len()).unwrap_or(i32::MAX);
-    sqlx::query("INSERT INTO sync_batches (id, tenant_id, device_id, ops_count, status) VALUES ($1, $2, $3, $4, 'ok')")
-        .bind(input.batch_id)
-        .bind(d.tenant_id)
-        .bind(d.device_id)
-        .bind(n)
+    Ok(())
+}
+
+/// Строки проданного, по которым есть возвраты среди принятых строк.
+fn returned_lines(rows: &[&SyncRow]) -> impl Iterator<Item = Uuid> {
+    rows.iter()
+        .filter(|r| r.tbl == "pos_check_lines")
+        .filter_map(|r| r.row.as_ref()?.get("original_line_id")?.as_str()?.parse().ok())
+}
+
+/// Чьи изменения записываются в журнал выдачи: `None` — самого сервера, их получат все компьютеры.
+async fn sent_by(conn: &mut PgConnection, device: Option<Uuid>) -> AppResult<()> {
+    sqlx::query("SELECT set_config('retail.sync_device', $1, true), set_config('retail.sync_at', '', true)")
+        .bind(device.map(|d| d.to_string()).unwrap_or_default())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Варианты товара, чьи движения или партии есть среди строк.
+fn moved_skus(rows: &[&SyncRow]) -> impl Iterator<Item = Uuid> {
+    rows.iter()
+        .filter(|r| matches!(r.tbl.as_str(), "stock_moves" | "batches"))
+        .filter_map(|r| r.row.as_ref()?.get("sku_id")?.as_str()?.parse().ok())
+}
+
+/// Пакет с ПК: каждая операция применяется целиком или не применяется совсем; непринятые возвращаются в `failed` и
+/// остальным не мешают. Пакет с уже принятым `batch_id` не применяется. Остатки пересчитываются по движениям.
+pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult> {
+    let d = ctx.device()?;
+    if input.rows.len() > MAX_ROWS {
+        return Err(AppError::Validation(i18n::t!("sync-rows-max", max = MAX_ROWS)));
+    }
+    let tenant = d.tenant_id.to_string();
+    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    // Компьютеры одного магазина — по очереди: иначе два пакета с одним товаром ждали бы друг друга.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sync:' || $1, 0))")
+        .bind(&tenant)
         .execute(&mut *tx)
         .await?;
+    let seen: Option<Option<Value>> = sqlx::query_scalar("SELECT errors FROM sync_batches WHERE id = $1")
+        .bind(input.batch_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(errors) = seen {
+        tx.commit().await?;
+        return Ok(PushResult {
+            applied: 0,
+            duplicate: true,
+            failed: errors.and_then(|e| serde_json::from_value(e).ok()).unwrap_or_default(),
+        });
+    }
+    // ПК прежней версии не знает об отложенных операциях и удалил бы их у себя: для него — всё или ничего.
+    let old_pc = input.rows.iter().any(|r| r.tx.is_none());
+    let from = Sender {
+        tenant: d.tenant_id,
+        device: d.device_id,
+        ahead: input.sent_at.map_or(TimeDelta::zero(), |t| clock_gap(Utc::now() - t)),
+        pulled: input.pulled.unwrap_or(0),
+    };
+    sqlx::query("SELECT set_config('retail.sync_from', $1, true)")
+        .bind(d.device_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+    let mut returned: HashSet<Uuid> = HashSet::new();
+    let mut shapes: HashMap<String, Shape> = HashMap::new();
+    let mut failed: Vec<PushFailed> = Vec::new();
+    let mut skus: HashSet<Uuid> = HashSet::new();
+    let mut applied = 0;
+    for (id, rows) in operations(&input.rows) {
+        let mut part = tx.begin().await?;
+        // Строки применяются как есть — этому компьютеру они в выдаче не нужны.
+        sent_by(&mut part, Some(d.device_id)).await?;
+        let mut done = apply(&mut part, &mut shapes, &from, &rows, false).await;
+        if done.as_ref().is_err_and(lost_parent) {
+            part.rollback().await?;
+            part = tx.begin().await?;
+            sent_by(&mut part, None).await?;
+            done = apply(&mut part, &mut shapes, &from, &rows, true).await;
+        }
+        match done {
+            Ok(()) => {
+                part.commit().await?;
+                applied += rows.len();
+                skus.extend(moved_skus(&rows));
+                returned.extend(returned_lines(&rows));
+            }
+            Err(e) if !old_pc && tables::is_data_error(&e) => {
+                part.rollback().await?;
+                let error = tables::error_text(&e);
+                tracing::warn!(device = %d.device_id, tx = id, %error, "sync: операция не принята");
+                failed.push(PushFailed { tx: id, error });
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    sent_by(&mut tx, None).await?;
+    let mut skus: Vec<Uuid> = skus.into_iter().collect();
+    skus.sort_unstable();
+    module_stock::services::recount::recount(&mut tx, &skus).await?;
+    let returned: Vec<Uuid> = returned.into_iter().collect();
+    for (line, back) in module_pos::recount_returned(&mut tx, &returned).await? {
+        let about = serde_json::json!({ "line_id": line, "returned": back });
+        module_core::outbox::publish(&mut tx, d.tenant_id, "pos.return.twice", about).await?;
+    }
+    let n = i32::try_from(applied).unwrap_or(i32::MAX);
+    let status = match (failed.is_empty(), applied) {
+        (true, _) => "ok",
+        (false, 0) => "error",
+        (false, _) => "partial",
+    };
+    let errors = if failed.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_value(&failed).map_err(|e| AppError::Internal(e.to_string()))?)
+    };
+    sqlx::query(
+        "INSERT INTO sync_batches (id, tenant_id, device_id, ops_count, status, errors) VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(input.batch_id)
+    .bind(d.tenant_id)
+    .bind(d.device_id)
+    .bind(n)
+    .bind(status)
+    .bind(errors)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(PushResult {
         applied: n,
         duplicate: false,
+        failed,
     })
 }
 
 /// Начальная копия для базы ПК: все строки магазина из копируемых таблиц (строки других магазинов скрывает RLS).
 pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
     let d = ctx.device()?;
+    // Место берётся до чтения: изменённое во время чтения придёт ещё раз, а не потеряется.
+    let cursor = feed::number(db, d.tenant_id).await?;
     let mut tx = db.tenant_tx(d.tenant_id).await?;
     let mut out = Vec::new();
-    for t in tables::PUSHED.iter().chain(tables::SNAPSHOT_ONLY) {
+    for t in tables::PUSHED
+        .iter()
+        .chain(tables::COUNTED)
+        .chain(tables::SNAPSHOT_ONLY)
+    {
         let tq = tables::quote(t);
         let sql = if *t == "tenants" {
             format!("SELECT to_jsonb(x) AS r FROM {tq} x WHERE x.id = $1")
@@ -103,5 +393,89 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
         tenant_id: d.tenant_id,
         device_id: d.device_id,
         tables: out,
+        cursor: Some(cursor),
     })
+}
+
+/// Компьютер на связи (ADR-0062): запомнить его состояние, в ответ — остальные действующие компьютеры магазина.
+pub async fn presence(db: &Db, ctx: &Ctx, input: &PresenceInput) -> AppResult<Vec<Presence>> {
+    let d = ctx.device()?;
+    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let name: String = sqlx::query_scalar("SELECT name FROM devices WHERE id = $1")
+        .bind(d.device_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    links::save(
+        &mut tx,
+        &links::Link {
+            device_id: d.device_id,
+            tenant_id: d.tenant_id,
+            store_id: d.store_id,
+            name: &name,
+            own: false,
+            silent_secs: 0.0,
+            shift_open: input.shift_open,
+            full_number: input.full_number,
+            pending: input.pending,
+        },
+    )
+    .await?;
+    let others = links::others(&mut tx, d.store_id, d.device_id).await?;
+    tx.commit().await?;
+    Ok(others
+        .into_iter()
+        .map(|o| Presence {
+            device_id: o.device_id,
+            name: o.name,
+            silent_secs: o.silent_secs,
+            shift_open: o.shift_open,
+            full_number: o.full_number,
+            pending: o.pending,
+        })
+        .collect())
+}
+
+/// «Продолжить здесь» (вопрос 129): документ переходит к этому компьютеру. Прежний должен быть на связи и передать всё:
+/// иначе его правки того же документа пришли бы позже. Отвязанный компьютер уже ничего не пришлёт.
+pub async fn take(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
+    let d = ctx.device()?;
+    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let node: i32 = sqlx::query_scalar("SELECT node FROM documents WHERE id = $1 AND store_id = $2 FOR UPDATE")
+        .bind(document)
+        .bind(d.store_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let silent: Option<String> = sqlx::query_scalar(
+        "SELECT v.name FROM devices v LEFT JOIN device_links l ON l.device_id = v.id
+         WHERE v.store_id = $1 AND v.number = $2 AND v.id <> $3 AND v.revoked_at IS NULL
+           AND (l.device_id IS NULL OR l.pending > 0 OR l.seen_at < now() - make_interval(secs => $4))",
+    )
+    .bind(d.store_id)
+    .bind(node)
+    .bind(d.device_id)
+    .bind(links::SILENT_SECS)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(name) = silent {
+        return Err(AppError::Conflict(i18n::t!("take-owner-silent", name = name)));
+    }
+    sqlx::query("UPDATE documents SET node = (SELECT number FROM devices WHERE id = $2) WHERE id = $1")
+        .bind(document)
+        .bind(d.device_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_upload_is_not_a_wrong_clock() {
+        assert_eq!(clock_gap(TimeDelta::seconds(40)), TimeDelta::zero());
+        assert_eq!(clock_gap(TimeDelta::hours(-6)), TimeDelta::hours(-6));
+    }
 }

@@ -245,3 +245,36 @@ test("полная: не завершается без всех мест, отм
   await page.getByRole("dialog", { name: /^Удалить инвентаризацию № \d+\?$/ }).getByRole("button", { name: "Удалить", exact: true }).click();
   await expect(page.getByText(/^Инвентаризация № \d+ удалена$/)).toBeVisible();
 });
+
+test("касса без связи (ADR-0062): программа называет её, владелец начинает полную вторым окном с PIN-кодом", async ({ page }) => {
+  await enter(page);
+  await openList(page);
+  // Вторая касса с открытой сменой пропала: первый запрос сервер отклоняет, второй — решение владельца.
+  const sent: boolean[] = [];
+  await page.route(/\/stock\/inventories$/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const { force } = route.request().postDataJSON() as { force: boolean };
+    sent.push(force);
+    if (force) return route.continue();
+    await route.fulfill({
+      status: 409,
+      headers: { "access-control-allow-origin": "*" },
+      json: { code: "registers_offline", message: "Нет связи с кассой: «Касса у входа». Восстановите связь и начните снова" },
+    });
+  });
+  await page.getByRole("button", { name: "Новая инвентаризация" }).first().click();
+  const d = page.getByRole("dialog", { name: "Новая инвентаризация" });
+  await d.getByRole("radio", { name: "Полная" }).click();
+  await d.getByRole("button", { name: "Начать счёт" }).click();
+  await pinOk(page, "Начать полную инвентаризацию?", "Начать счёт");
+  const ask = page.getByRole("dialog", { name: "Касса без связи" });
+  await expect(ask).toContainText("«Касса у входа»");
+  await expect(ask).toContainText("остатки могут не сойтись");
+  await pinOk(page, "Касса без связи", "Начать без этой кассы");
+  await expect(page.getByRole("heading", { name: /^Инвентаризация № \d+$/ })).toBeVisible();
+  expect(sent).toEqual([false, true]);
+  const id = page.url().split("/").pop();
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  await call("POST", `/stock/inventories/${id}/cancel`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
+  await call("POST", `/stock/inventories/${id}/delete`, {});
+});
