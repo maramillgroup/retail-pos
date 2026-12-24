@@ -143,6 +143,8 @@ test("свой доступ закрыть нельзя, свою роль из�
   await closePanel(panel);
   for (const width of [1440, 960, 760, 640]) {
     await page.setViewportSize({ width, height: 900 });
+    // С подсказкой у крайнего справа значка: она не должна выходить за окно.
+    await page.getByRole("button", { name: /^Уведомления/ }).hover();
     // Меню сворачивается плавно: мерим, когда экран встал на место.
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), { message: `${width}` }).toBe(false);
   }

@@ -347,12 +347,12 @@ pub async fn events(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<EventRow
 
 /// Покупатель с этим телефоном — чек выдачи попадёт в его покупки.
 pub async fn customer_by_phone(conn: &mut PgConnection, phone: &str) -> AppResult<Option<Uuid>> {
-    Ok(
-        sqlx::query_scalar("SELECT id FROM customers WHERE phone = $1 AND anonymized_at IS NULL")
-            .bind(phone)
-            .fetch_optional(conn)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM customers WHERE phone = $1 AND anonymized_at IS NULL ORDER BY registered_at, id LIMIT 1",
     )
+    .bind(phone)
+    .fetch_optional(conn)
+    .await?)
 }
 
 /// Невыданный заказ покупателя — номер самого раннего.

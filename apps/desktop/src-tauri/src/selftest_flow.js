@@ -1,6 +1,6 @@
 // Самопроверка «flow» (только при RETAIL_SELFTEST=flow; workflow «Печать и файлы на macOS»): в окне программы, как
 // продавец, — регистрация компьютера, вход владельца по PIN, печать этикеток 58 × 40, 40 × 30 и листом A4, шаблон
-// прихода, Excel и PDF списка из окна «Печать и экспорт». Печать уходит в PDF (RETAIL_PRINT_TO_PDF), кнопку «Save» в окне сохранения
+// приёмки, Excel и PDF списка из окна «Печать и экспорт». Печать уходит в PDF (RETAIL_PRINT_TO_PDF), кнопку «Save» в окне сохранения
 // нажимает infra/ci/mouse.swift событиями мыши системы. Ход — в журнал (команда selftest_log), итог проверяют
 // infra/ci/pdfcheck.swift и infra/ci/check_print_save.py.
 (() => {
@@ -101,14 +101,14 @@
 
   async function printLabels(kind, paper, file) {
     await labelPaper(paper);
-    // Этикетки по проведённому приходу.
-    await stock("Приход");
+    // Этикетки по проведённой приёмке.
+    await stock("Приёмка");
     const posted = await until(
       () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведён") && r.querySelector("a.uk-rowlink")),
-      "проведённый приход в списке",
+      "проведённая приёмка в списке",
     );
     posted.querySelector("a.uk-rowlink").click();
-    await until(() => /^#\/stock\/receipts\/.+/.test(window.location.hash) && heading("Приход №"), "экран прихода");
+    await until(() => /^#\/stock\/receipts\/.+/.test(window.location.hash) && heading("Приёмка №"), "экран приёмки");
     const dlg = await printDialog();
     (await until(() => dlg.querySelector('input[type=radio][aria-label="Этикетки товаров"]:not(:disabled)'), "форма «Этикетки товаров»")).click();
     await press(kind, dlg);
@@ -133,37 +133,37 @@
     await printLabels("Компактная", "термолента 40 × 30", "print-2.pdf");
     await printLabels("Классика", "лист A4 на 21", "print-3.pdf");
 
-    // Список приходов: A4, ориентация — по числу столбцов, поля «Обычные» (20 мм).
-    await stock("Приход");
+    // Список приёмок: A4, ориентация — по числу столбцов, поля «Обычные» (20 мм).
+    await stock("Приёмка");
     const sheet = await printDialog();
     const look = await until(() => hint(sheet, "Ориентация"), "строка «Ориентация»");
     const land = look.includes("альбомная");
-    window.__retailPrints.push({ file: "print-4.pdf", kind: land ? "альбомный" : "книжный", printer: "sheet", total: 0, line: `список приходов, A4 ${land ? "альбомный" : "книжный"}, поля 20 мм` });
-    log(`печать: print-4.pdf — список приходов, ${look}`);
+    window.__retailPrints.push({ file: "print-4.pdf", kind: land ? "альбомный" : "книжный", printer: "sheet", total: 0, line: `список приёмок, A4 ${land ? "альбомный" : "книжный"}, поля 20 мм` });
+    log(`печать: print-4.pdf — список приёмок, ${look}`);
     await confirm("Печать", sheet);
     await wait(7000);
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await wait(1000);
     log(`ожидание печати: ${JSON.stringify(window.__retailPrints)}`);
 
-    // Шаблон прихода: «+» → «Новый приход из Excel» → «Скачать шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.
-    await stock("Приход");
-    await press("Новый приход");
-    // Пункт «+» — «Новый приход из Excel»; заголовок экрана — «Новый приход из Excel» или «Из Excel в приход № N».
-    await press("Новый приход из Excel");
-    await until(() => heading("Из Excel в приход") || heading("Новый приход из Excel"), "экран «Из Excel в приход»");
-    log("экран: Из Excel в приход");
+    // Шаблон приёмки: «+» → «Новая приёмка из Excel» → «Скачать шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.
+    await stock("Приёмка");
+    await press("Новая приёмка");
+    // Пункт «+» — «Новая приёмка из Excel»; заголовок экрана — «Новая приёмка из Excel» или «Из Excel в приёмку № N».
+    await press("Новая приёмка из Excel");
+    await until(() => heading("Из Excel в приёмку") || heading("Новая приёмка из Excel"), "экран «Из Excel в приёмку»");
+    log("экран: Из Excel в приёмку");
     await press("Скачать шаблон");
-    log("файл: шаблон_прихода.xlsx — окно сохранения открыто");
+    log("файл: шаблон_приёмки.xlsx — окно сохранения открыто");
     await wait(12000);
 
     // «Вывод» — «Сохранить», «Формат» — Excel, затем PDF: файл через окно «Сохранить как» (ADR-0031 п. 2, ADR-0049).
     for (const format of ["Excel", "PDF"]) {
-      await stock("Приход");
+      await stock("Приёмка");
       const dlg = await printDialog();
       await press("Сохранить", dlg);
       await press(format, dlg);
-      log(`файл: ${format} списка приходов — окно сохранения открыто`);
+      log(`файл: ${format} списка приёмок — окно сохранения открыто`);
       await confirm("Сохранить", dlg);
       await wait(12000);
     }

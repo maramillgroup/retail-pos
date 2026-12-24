@@ -27,7 +27,7 @@ import { RequestError, api, type ProductEvent, type ProductScreen, type ProductS
 import { useCrumbs } from "../../../app/crumbs";
 import { noText } from "../../../app/docNumber";
 import { can, errorText, type StockEnv } from "../env";
-import { openDraftOf } from "../drafts";
+import { openDraftOf, whenDraftsDropped } from "../drafts";
 import { GENDERS, KIND_BY_TYPE, SEASONS, hashParam, stockHref } from "../kinds";
 import { useStoredView } from "../receipt/ReceiptDoc";
 import { DIFF_TEXT, sizePair } from "../inventory/text";
@@ -209,6 +209,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   // Открытый черновик переоценки этого сотрудника есть — товар добавляется в него (ADR-0031 п. 6).
   const discount = async (d: ProductScreen) => {
     try {
+      // Черновик, который сейчас удаляется, — не открытый: товар в него не добавить.
+      await whenDraftsDropped();
       const open = await openDraftOf(session, "revaluations", env.me.user_id);
       if (open) {
         window.location.hash = `${stockHref("revaluations", open)}?product=${d.card.id}`;
