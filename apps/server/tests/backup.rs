@@ -201,6 +201,11 @@ async fn spoil(s: &Shop) {
         "UPDATE products SET sale_price = sale_price + 100, name = 'Испорчено' WHERE tenant_id = $1",
         "UPDATE stock_balances SET qty = 99 WHERE tenant_id = $1",
         "DELETE FROM price_history WHERE tenant_id = $1",
+        "DELETE FROM batch_deliveries WHERE tenant_id = $1",
+        "DELETE FROM payroll_entries WHERE tenant_id = $1",
+        "DELETE FROM pay_schemes WHERE tenant_id = $1",
+        "DELETE FROM timesheet_days WHERE tenant_id = $1",
+        "DELETE FROM expenses WHERE tenant_id = $1",
         "UPDATE tenants SET name = 'Другое имя', status = 'suspended' WHERE id = $1",
         "INSERT INTO roles (id, tenant_id, code, name, home_blocks) SELECT gen_random_uuid(), $1, 'custom', 'Лишняя роль', '{}'",
     ] {
@@ -232,6 +237,67 @@ async fn shop_is_restored_exactly_and_numbers_do_not_go_back() {
         .tenant_id;
     let photo = call_raw(&s.app, "POST", "/api/v1/core/files", &s.auth, "image/png", PNG.to_vec()).await;
     assert_eq!(photo.status, StatusCode::OK, "{:?}", photo.body);
+
+    // «Деньги»: доставка к приёмке — и расход, и его доля в партиях.
+    let list = get(&s.app, &s.auth, "money/expenses").await.body;
+    let delivery = list["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "Доставка");
+    let (receipt, today): (Uuid, chrono::NaiveDate) = sqlx::query_as(
+        "SELECT d.id, (now() AT TIME ZONE t.timezone)::date FROM documents d JOIN tenants t ON t.id = d.tenant_id
+         WHERE d.tenant_id = $1 AND d.doc_type = 'receipt' AND d.status = 'posted' ORDER BY d.number LIMIT 1",
+    )
+    .bind(s.tenant)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    let mut expense = s.confirm();
+    for (k, v) in [
+        ("id", json!(Uuid::now_v7())),
+        ("category_id", delivery.unwrap()["id"].clone()),
+        ("amount", json!(500_000)),
+        ("date", json!(today)),
+        ("method", json!("bank")),
+        ("receipt_id", json!(receipt)),
+    ] {
+        expense[k] = v;
+    }
+    let e = s.post("money/expenses", expense).await;
+    assert!(e.status.is_success(), "{:?}", e.body);
+
+    // Зарплата: схема, исправленный день и выплата, связанная с расходом.
+    let user: Uuid = sqlx::query_scalar(
+        "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.tenant_id = $1 AND r.code = 'seller' LIMIT 1",
+    )
+    .bind(s.tenant)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    let mut pay = s.confirm();
+    for (k, v) in [
+        ("id", json!(Uuid::now_v7())),
+        ("user_id", json!(user)),
+        ("month", json!(today.format("%Y-%m").to_string())),
+        ("kind", json!("pay")),
+        ("amount", json!(100_000)),
+        ("method", json!("bank")),
+    ] {
+        pay[k] = v;
+    }
+    let mut day = s.confirm();
+    day["fix"] = json!({ "kind": "sick", "reason": "справка" });
+    let scheme = json!({ "id": Uuid::now_v7(), "valid_from": today, "shift_rate": 500_000, "percent_base": "own",
+                         "goods_categories": [] });
+    for (path, body) in [
+        (format!("staff/employees/{user}/schemes"), scheme),
+        (format!("staff/timesheet/{user}/{today}"), day),
+        ("staff/payroll/entries".to_owned(), pay),
+    ] {
+        let r = s.post(&path, body).await;
+        assert!(r.status.is_success(), "{path}: {:?}", r.body);
+    }
 
     let was = all_rows(&s.t.owner, s.tenant).await;
     let id = s.create().await;

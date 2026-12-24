@@ -34,6 +34,7 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     if t == DocType::Revalue {
         docs::revalue_sync(&mut tx, h.store_id, Some(id)).await?;
     }
+    ensure_month_open(&mut tx, id).await?;
     let lines = docs::lines(&mut tx, id).await?;
     if lines.is_empty() {
         return Err(AppError::Validation(i18n::tr("document-no-lines").into()));
@@ -213,6 +214,12 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
         Some(i18n::tr("unpost-receipt-spent").to_owned())
     } else if t == DocType::Writeoff && inv::has_parent(&mut tx, id).await? {
         Some(i18n::tr("unpost-writeoff-inventory").to_owned())
+    } else if t == DocType::Receipt && reg::has_delivery(&mut tx, id).await? {
+        Some(i18n::tr("unpost-receipt-delivery").to_owned())
+    } else if t == DocType::Writeoff && reg::delivery_after_writeoff(&mut tx, id).await? {
+        Some(i18n::tr("unpost-writeoff-delivery").to_owned())
+    } else if let Err(AppError::Validation(closed)) = ensure_month_open(&mut tx, id).await {
+        Some(closed)
     } else {
         None
     };
@@ -254,6 +261,13 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
     }
     if t == DocType::Writeoff && inv::has_parent(&mut tx, id).await? {
         return Err(AppError::Validation(i18n::tr("unpost-writeoff-inventory").into()));
+    }
+    ensure_month_open(&mut tx, id).await?;
+    if t == DocType::Receipt && reg::has_delivery(&mut tx, id).await? {
+        return Err(AppError::Validation(i18n::tr("unpost-receipt-delivery").into()));
+    }
+    if t == DocType::Writeoff && reg::delivery_after_writeoff(&mut tx, id).await? {
+        return Err(AppError::Validation(i18n::tr("unpost-writeoff-delivery").into()));
     }
     let posted_at = docs::posted_at(&mut tx, id).await?.ok_or(AppError::NotFound)?;
     let lines = docs::lines(&mut tx, id).await?;
@@ -306,6 +320,18 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
     Ok(v)
 }
 
+/// Документы закрытого месяца не проводятся и не отменяются (ТЗ §7.1).
+async fn ensure_month_open(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    let d = docs::view(&mut *conn, id).await?.ok_or(AppError::NotFound)?;
+    if reg::month_closed(conn, d.store_id, d.doc_date).await? {
+        return Err(AppError::Validation(i18n::t!(
+            "month-closed-document",
+            month = d.doc_date.format("%m.%Y").to_string()
+        )));
+    }
+    Ok(())
+}
+
 async fn doc_type(conn: &mut PgConnection, id: Uuid) -> AppResult<DocType> {
     docs::lock(conn, id)
         .await?
@@ -355,7 +381,7 @@ impl Posting<'_> {
         Ok(self.ledger_from(rows))
     }
 
-    fn ledger_from(&self, rows: Vec<reg::BatchRow>) -> (Ledger, HashMap<Uuid, i32>) {
+    pub(super) fn ledger_from(&self, rows: Vec<reg::BatchRow>) -> (Ledger, HashMap<Uuid, i32>) {
         let before = rows.iter().map(|b| (b.id, b.qty_left)).collect();
         let batches = rows
             .into_iter()

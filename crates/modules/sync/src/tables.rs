@@ -34,6 +34,7 @@ pub const PUSHED: &[&str] = &[
     "document_lines",
     "doc_counters",
     "batches",
+    "batch_deliveries",
     "stock_moves",
     "inventory_counters",
     "inventory_counts",
@@ -57,6 +58,14 @@ pub const PUSHED: &[&str] = &[
     "staff_profiles",
     "customers",
     "customer_consents",
+    "expenses",
+    "expense_plans",
+    "expense_plan_months",
+    "month_closings",
+    "pay_schemes",
+    "timesheet_days",
+    "payroll_entries",
+    "payroll_closings",
 ];
 
 /// Считаются по движениям на каждом компьютере (ADR-0063): есть в начальной копии, с ПК не принимаются.

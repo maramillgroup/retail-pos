@@ -32,6 +32,7 @@ pub async fn pull_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     else {
         return Ok(0);
     };
+    let started = chrono::Utc::now();
     let mut before: HashMap<Uuid, i32> = HashMap::new();
     let schema: String = sqlx::query_scalar(SCHEMA).fetch_one(owner).await?;
     let epoch = local::epoch(owner).await?;
@@ -63,6 +64,10 @@ pub async fn pull_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
         cursor = p.cursor;
         if !p.more {
             went_negative(owner, &before).await?;
+            sqlx::query("UPDATE sync_state SET pulled_at = $1 WHERE id = 1")
+                .bind(started)
+                .execute(owner)
+                .await?;
             return Ok(total);
         }
     }
@@ -357,7 +362,9 @@ async fn write(conn: &mut PgConnection, rows: Vec<&PulledRow>) -> AppResult<()> 
             .execute(&mut *conn)
             .await?;
     }
-    let mut skus: Vec<Uuid> = skus.into_iter().collect();
-    skus.sort_unstable();
-    module_stock::services::recount::recount(conn, &skus).await
+    let delivered: Vec<Uuid> = rows
+        .iter()
+        .filter_map(|r| crate::central::delivered_batch(&r.tbl, &r.pk))
+        .collect();
+    module_stock::services::recount::recount_with(conn, skus.into_iter().collect(), &delivered).await
 }

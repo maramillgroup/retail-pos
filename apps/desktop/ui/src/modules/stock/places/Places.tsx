@@ -18,7 +18,7 @@ import {
 import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
-import { useLinkedRow, useListState } from "../../../app/listState";
+import { useLinkedNew, useLinkedRow, useListState } from "../../../app/listState";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { PlacePanel, RackPanel } from "./PlacePanels";
@@ -77,6 +77,7 @@ export function Places({ env }: { env: StockEnv }) {
   const [note, setNote] = useState<string | null>(null);
   const today = todayIso();
   useLinkedRow(data?.rows, (r) => r.place.id, (row) => setPanel({ kind: "place", row }));
+  useLinkedNew(data !== null && canEdit, () => setPanel({ kind: "place", row: null }));
 
   useEffect(() => {
     const t = window.setTimeout(() => setQ(search), 300);

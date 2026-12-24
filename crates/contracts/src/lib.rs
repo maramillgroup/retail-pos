@@ -1,6 +1,7 @@
 //! Общие контракты сервера и клиентов (ТЗ 3.8): коды прав, меню, запросы и ответы API.
 //! Логики здесь нет, кроме записи номеров («2‑48»), общей для всех модулей.
 
+pub mod analytics;
 pub mod api;
 pub mod backup;
 pub mod catalog;
@@ -8,6 +9,7 @@ pub mod customers;
 pub mod events;
 pub mod inventory;
 pub mod menu;
+pub mod money;
 pub mod notify;
 pub mod numbering;
 pub mod permissions;

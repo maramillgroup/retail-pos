@@ -388,6 +388,14 @@ pub struct ReturnQuote {
     pub card: i64,
 }
 
+/// «Кому выдали» у изъятия «аванс или зарплата»: причины, где это обязательно, и сотрудники.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CashPayees {
+    pub reasons: Vec<Uuid>,
+    pub people: Vec<StaffPerson>,
+}
+
 /// Внесение или изъятие: сумма, причина, примечание, PIN (ТЗ §9.1).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -399,6 +407,9 @@ pub struct CashOpInput {
     pub amount: i64,
     pub reason_id: Uuid,
     pub comment: Option<String>,
+    /// Кому выдали — у причины «аванс или зарплата» (ADR-0070).
+    #[serde(default)]
+    pub staff_id: Option<Uuid>,
     pub confirmation: Option<Confirmation>,
 }
 

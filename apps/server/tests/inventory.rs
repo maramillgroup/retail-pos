@@ -49,6 +49,8 @@ struct Shop {
     t: TestDb,
     app: Router,
     s: Seeded,
+    /// Токен компьютера владельца.
+    device: String,
     owner: String,
     seller: String,
     a1: Uuid,
@@ -67,7 +69,7 @@ impl Shop {
         let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
         let user = |role: RoleCode| s.users.iter().find(|u| u.role == role).unwrap();
         let o = user(RoleCode::Owner);
-        let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+        let (device, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
         let u = user(RoleCode::Seller);
         let (_, seller) = sign_in(&app, EMAIL, PASSWORD, u.user_id, &u.temporary_pin, SELLER_PIN).await;
         let zone = ok(
@@ -94,6 +96,7 @@ impl Shop {
             t,
             app,
             s,
+            device,
             owner,
             seller,
             a1: places[0],
@@ -518,6 +521,50 @@ async fn two_people_count_different_places() {
     x.act(&p, "cancel", pin(PIN)).await;
     x.act(&p, "delete", json!({})).await;
     assert_eq!(get(&x.app, &x.owner, &p).await.status, StatusCode::NOT_FOUND);
+    x.t.drop().await;
+}
+
+/// Замечание 471: на том же компьютере вошёл другой — считающего называют снова; вошёл прежний — он и считает дальше.
+#[tokio::test]
+async fn counter_is_asked_again_after_another_login() {
+    let x = Shop::new().await;
+    let who = |role: RoleCode| x.s.users.iter().find(|u| u.role == role).unwrap().user_id;
+    let (owner, seller) = (who(RoleCode::Owner), who(RoleCode::Seller));
+    let login = async |user: Uuid, code: &str| {
+        let r = call(
+            &x.app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", &x.device)],
+            Some(json!({ "user_id": user, "pin": code })),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        common::bearer(r.body["session_token"].as_str().unwrap())
+    };
+    let p = x.start("partial").await;
+    x.act(&p, "place", json!({ "location_id": x.a1 })).await;
+
+    // Вошёл продавец: считающего нет, товар и место от имени владельца не добавить.
+    let auth = login(seller, SELLER_PIN).await;
+    assert_eq!(get(&x.app, &auth, &p).await.body["counter"], Value::Null);
+    let add = json!({ "sku_id": x.boots37, "qty": 1 });
+    let r = post(&x.app, &auth, &format!("{p}/add"), add.clone()).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // При продавце в программе считает владелец по своему PIN-коду: его начатое место продолжается.
+    let mut b = pin(PIN);
+    b["confirmation"]["user_id"] = json!(owner);
+    let v = ok(&x.app, &auth, &format!("{p}/counter"), b).await;
+    assert_eq!(v["current"]["location_code"], "A1");
+    ok(&x.app, &auth, &format!("{p}/add"), add).await;
+    // Тот же вошедший после блокировки — считающий прежний.
+    let again = login(seller, SELLER_PIN).await;
+    assert_eq!(get(&x.app, &again, &p).await.body["counter"]["id"], json!(owner));
+
+    // Вошёл сам считающий — спрашивать не о чем.
+    let auth = login(owner, PIN).await;
+    assert_eq!(get(&x.app, &auth, &p).await.body["counter"]["id"], json!(owner));
     x.t.drop().await;
 }
 

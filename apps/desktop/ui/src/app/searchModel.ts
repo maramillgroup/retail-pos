@@ -38,7 +38,7 @@ const LISTS: Record<string, { href: string; title: string }> = {
 };
 
 /** Список с запросом; без запроса («приход») — просто список. */
-const listHref = (list: string, q: string, id?: string) => {
+export const listHref = (list: string, q: string, id?: string) => {
   const p = new URLSearchParams();
   if (q) p.set("q", q);
   if (id) p.set("id", id);

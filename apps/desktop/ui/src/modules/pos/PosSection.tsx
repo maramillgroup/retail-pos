@@ -11,6 +11,7 @@ import {
   PosCard,
   PosChoice,
   PosConfirm,
+  latinText,
   PosError,
   PosDateField,
   PosField,
@@ -84,6 +85,7 @@ import {
   type LockScreenUser,
   type Me,
   type PosState,
+  type CashPayees,
   type QuoteView,
   type ReasonView,
   type ReturnQuote,
@@ -91,6 +93,7 @@ import {
   type StaffPerson,
   type StockProduct,
 } from "../../api/client";
+import { isPlaceLabel, noBarcodeText } from "../../app/scan";
 import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
@@ -648,7 +651,7 @@ function Sale({
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
       // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
-      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: tr("pos.barcode_missing", { code }), until: "action" });
+      if (errText(env, e, "") !== null) setNotice({ kind: "error", text: noBarcodeText(code, tr("pos.barcode_missing", { code })), until: "action" });
     }
   };
   // «Штрихкод не найден» — до следующего действия (замечание 387).
@@ -796,7 +799,9 @@ function Sale({
     const t = q.trim();
     // Пустое поле — Enter оплачивает (ADR-0041).
     if (!t) return payNow();
-    if (/^\d{6,}$/.test(t) || BADGE.test(t.toUpperCase())) return void scan(t);
+    // Сканер в русской раскладке набирает бейдж и метку места русскими буквами (замечание 468).
+    const latin = latinText(t);
+    if (/^\d{6,}$/.test(t) || BADGE.test(latin.toUpperCase()) || (found.length === 0 && isPlaceLabel(t))) return void scan(latin);
     const only = found.length === 1 ? found[0].skus.filter((s) => s.qty > 0) : [];
     if (only.length === 1) add(only[0].sku_id, `${found[0].name} · ${only[0].size_label ?? "—"}`);
   };
@@ -831,7 +836,7 @@ function Sale({
             <PosBack label={tr("pos.to_home")} onClick={() => (window.location.hash = "#/home")} />
             <h1>{tr("pos.title.sale")}</h1>
             <PosFill />
-            <PosLink online={!link.offline} />
+            <PosLink online={!link.offline} onlineOnly={link.localFailed} />
             <span className="uk-rmk__icons uk-rmk__wide-only">
               <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
               <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />
@@ -1914,6 +1919,13 @@ function CashDialog({
   const [comment, setComment] = useState("");
   const [ask, setAsk] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
+  // Аванс или зарплата — кому выдали: сумма вычтется из «К выплате» (ADR-0070).
+  const [payees, setPayees] = useState<CashPayees | null>(null);
+  const [payee, setPayee] = useState("");
+  useEffect(() => {
+    api.cashPayees(env.session).then(setPayees, () => setPayees(null));
+  }, [env.session]);
+  const salary = kind === "out" && Boolean(payees?.reasons.includes(reason));
   const id = useMemo(() => crypto.randomUUID(), []);
   const list = reasons.filter((r) => r.operation === (kind === "in" ? "cash_in" : "cash_out"));
   const other = list.find((r) => r.id === reason)?.name === REASON_OTHER;
@@ -1924,6 +1936,7 @@ function CashDialog({
     else if (kind === "out" && v > drawer) e.amount = tr("pos.withdraw_max", { drawer: formatMoney(drawer) });
     if (!reason) e.reason = tr("kit.choose_reason");
     else if (other && !comment.trim()) e.comment = tr("pos.other_reason_note");
+    if (salary && !payee) e.payee = tr("pos.choose_payee");
     setErrs(e);
     if (Object.keys(e).length === 0) setAsk(true);
   };
@@ -1935,7 +1948,7 @@ function CashDialog({
         title={kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
         onConfirm={async (by) => {
-          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, comment: comment.trim() || null, confirmation: confirmation(by) });
+          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, staff_id: salary ? payee : null, comment: comment.trim() || null, confirmation: confirmation(by) });
           onDone(p, kind === "in" ? tr("pos.cash_in_done", { v: formatMoney(v) }) : tr("pos.cash_out_done", { v: formatMoney(v) }));
         }}
         onClose={() => setAsk(false)}
@@ -1982,6 +1995,24 @@ function CashDialog({
         }}
       />
       <PosError>{errs.reason}</PosError>
+      {salary && payees && (
+        <>
+          <PosLabel htmlFor="pos-cash-payee">{tr("pos.payee")}</PosLabel>
+          <PickList
+            id="pos-cash-payee"
+            label={tr("pos.payee")}
+            value={payee}
+            placeholder={tr("pos.choose_payee")}
+            options={payees.people.map((p) => [p.user_id, p.name])}
+            invalid={Boolean(errs.payee)}
+            onChange={(x) => {
+              setPayee(x);
+              clear("payee");
+            }}
+          />
+          <PosError>{errs.payee}</PosError>
+        </>
+      )}
       <PosField
         label={tr("pos.note")}
         size={44}

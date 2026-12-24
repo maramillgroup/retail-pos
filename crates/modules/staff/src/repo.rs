@@ -122,31 +122,25 @@ pub async fn save_profile(
 #[derive(Debug, Clone, FromRow)]
 pub struct MonthRow {
     pub month: String,
-    pub shifts: i32,
-    pub minutes: i32,
+    pub today: String,
     pub sales: i64,
     pub checks: i32,
 }
 
-/// Показатели текущего месяца по времени магазина: смены и время — по отметкам о работе, продажи — за вычетом
-/// возвратов, чеки — продажи.
+/// Продажи текущего месяца по времени магазина за вычетом возвратов и чеки продаж.
 pub async fn month(conn: &mut PgConnection, user_id: Uuid) -> AppResult<MonthRow> {
     Ok(sqlx::query_as::<_, MonthRow>(
         "WITH m AS (
              SELECT t.id, to_char(now() AT TIME ZONE t.timezone, 'YYYY-MM') AS month,
+                    to_char(now() AT TIME ZONE t.timezone, 'YYYY-MM-DD') AS today,
                     date_trunc('month', now() AT TIME ZONE t.timezone) AT TIME ZONE t.timezone AS since
              FROM tenants t JOIN users u ON u.tenant_id = t.id WHERE u.id = $1
-         ), w AS (
-             SELECT count(DISTINCT ss.shift_id)::int AS shifts,
-                    (coalesce(sum(EXTRACT(EPOCH FROM coalesce(ss.ended_at, now()) - ss.started_at)), 0) / 60)::int
-                        AS minutes
-             FROM shift_staff ss, m WHERE ss.user_id = $1 AND ss.started_at >= m.since
          ), c AS (
              SELECT coalesce(sum(CASE WHEN k.kind = 'sale' THEN k.total ELSE -k.total END), 0)::bigint AS sales,
                     (count(*) FILTER (WHERE k.kind = 'sale'))::int AS checks
              FROM pos_checks k, m WHERE k.seller_id = $1 AND k.status <> 'held' AND k.at >= m.since
          )
-         SELECT m.month, w.shifts, w.minutes, c.sales, c.checks FROM m, w, c",
+         SELECT m.month, m.today, c.sales, c.checks FROM m, c",
     )
     .bind(user_id)
     .fetch_one(conn)

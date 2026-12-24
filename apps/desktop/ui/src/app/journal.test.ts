@@ -10,6 +10,10 @@ describe("журнал без ПДн (замечание 74 к b1.2)", () => {
     expect(m).not.toContain("owner@demo.test");
     expect(m).not.toContain("eyJhbGci");
   });
+  it("код ошибки Windows остаётся (ADR-0074), длинный «код» — нет", () => {
+    expect(maskLog("initdb: exception 0xC0000005, код 1")).toBe("initdb: exception 0xC0000005, код 1");
+    expect(maskLog("0x77012345678")).not.toContain("77012345678");
+  });
   it("адрес запроса — без идентификаторов", () => {
     expect(pathOf("/stock/receipts/01a283f5-84f2-742f-8ba4-b829f883d7b9/post?x=1")).toBe("/stock/receipts/:id/post");
   });

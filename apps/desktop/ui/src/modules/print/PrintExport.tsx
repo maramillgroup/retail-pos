@@ -7,6 +7,7 @@ import {
   PrintExportDialog,
   Segmented,
   ShareSheet,
+  Stepper,
   XLSX_MIME,
   buildXlsxBook,
   labelPaper,
@@ -33,7 +34,7 @@ import { tr, trForms } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
 import { BadgeView, LabelView, PlaceLabelView } from "../stock/labels/LabelView";
 import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, sheetFor, type LabelKindKey, type PlaceKindKey } from "../stock/labels/kinds";
-import { DEFAULT_PRINT, labelCount, labelRows, safeFileName, type LabelDoc } from "./model";
+import { DEFAULT_PRINT, labelCount, labelKey, labelQty, labelRows, safeFileName, type LabelDoc } from "./model";
 
 /**
  * Окно «Печать и экспорт» программы (макет «Печать и экспорт», ADR-0049): списки, документы и карточки отдают сюда
@@ -190,6 +191,10 @@ export function PrintExport({
   const [kindKey, setKind] = useState<LabelKindKey | null>(null);
   const [placeKey, setPlaceKind] = useState<PlaceKindKey | null>(null);
   const [each, setEach] = useState(false);
+  /** Количество, исправленное вручную (замечание 472), и строки, где набрано неверное число. */
+  const [own, setOwn] = useState<Record<string, number>>({});
+  const [preset, setPreset] = useState(0);
+  const [badQty, setBadQty] = useState<Record<string, boolean>>({});
   const [asking, setAsking] = useState<PrintChoice | null>(null);
   const [job, setJob] = useState<PrintChoice | null>(null);
   const [issued, setIssued] = useState<Badge[] | null>(null);
@@ -237,7 +242,8 @@ export function PrintExport({
   const sheet = paper.startsWith("a4") ? sheetFor(size) : null;
   const fields = fieldsOf(kind, saved, set.label_shop);
   const mode = priceMode(kind, fields, set.label_price);
-  const total = labels?.kind === "badges" ? labels.people.length : labels?.kind === "places" ? labels.places.length : labelCount(docs ?? [], each);
+  const chosen = useMemo(() => labelQty(docs ?? [], each, own), [docs, each, own]);
+  const total = labels?.kind === "badges" ? labels.people.length : labels?.kind === "places" ? labels.places.length : labelCount(chosen);
 
   const labelNodes = (frame: boolean, max?: number): ReactNode[] => {
     if (labels?.kind === "badges") {
@@ -247,7 +253,7 @@ export function PrintExport({
     if (labels?.kind === "places") {
       return (max ? labels.places.slice(0, max) : labels.places).map((p) => <PlaceLabelView key={p.id} place={p} kind={placeKind} desc={set.place_desc} barcode={set.place_barcode} frame={frame} />);
     }
-    const rows: LabelItem[] = labelRows(docs ?? [], each, max);
+    const rows: LabelItem[] = labelRows(chosen, max);
     return rows.map((r, i) => <LabelView key={i} item={r} kind={kind} fields={fields} mode={mode} storeName={storeName} frame={frame} />);
   };
 
@@ -409,7 +415,7 @@ export function PrintExport({
               await api.placeLabelsPrinted(session, src.places.map((x) => x.id));
               src.onPrinted?.();
             }
-            for (const d of docs ?? []) if (d.id) await api.labelsPrinted(session, d.id, labelCount([d], each), printer);
+            for (const d of chosen) if (d.id && labelCount([d]) > 0) await api.labelsPrinted(session, d.id, labelCount([d]), printer);
             cb.current.onPrinted?.();
           }
         } catch (e) {
@@ -507,19 +513,46 @@ export function PrintExport({
                     : LABEL_KINDS.map((k) => kindButton(k, k.key === kind.key, () => setKind(k.key)))}
                 </div>
               </div>
-              {labels.kind === "goods" && labels.byDoc && (
+              {labels.kind === "goods" && chosen.length > 0 && (
                 <div className="uk-sh__field">
                   <span className="uk-sh__lbl">{tr("print.label_qty")}</span>
                   <Segmented
                     label={tr("print.label_qty")}
-                    value={each ? 1 : 0}
+                    value={Object.keys(own).length > 0 ? -1 : each ? 1 : 0}
                     options={[
-                      [0, tr("print.qty_doc")],
+                      [0, tr(labels.byDoc ? "print.qty_doc" : "print.qty_stock")],
                       [1, tr("print.qty_each")],
                     ]}
-                    onChange={(v) => setEach(v === 1)}
+                    onChange={(v) => {
+                      setEach(v === 1);
+                      setOwn({});
+                      setBadQty({});
+                      setPreset((n) => n + 1);
+                    }}
                     noDirty
                   />
+                  <div key={preset} className="uk-sh__qty" role="group" aria-label={tr("print.qty_by_size")}>
+                    {chosen.flatMap((d, n) =>
+                      d.items.map((i, k) => {
+                        const key = labelKey(n, k);
+                        const name = [i.name, i.size_label].filter(Boolean).join(" · ");
+                        return (
+                          <div key={key} className="uk-sh__qty-row">
+                            <span className="uk-sh__qty-name" title={name}>
+                              {i.name}
+                            </span>
+                            {i.size_label && <b className="uk-num">{i.size_label}</b>}
+                            <Stepper
+                              label={name}
+                              value={i.qty}
+                              onChange={(v) => setOwn((o) => ({ ...o, [key]: v }))}
+                              onInvalid={(bad) => setBadQty((b) => ({ ...b, [key]: bad }))}
+                            />
+                          </div>
+                        );
+                      }),
+                    )}
+                  </div>
                 </div>
               )}
             </>
@@ -542,7 +575,7 @@ export function PrintExport({
           });
         }}
         warning={(c) => (c.form !== LABELS ? null : !sizeFits ? tr("print.kind_no_paper", { paper: paperTitle(paper) }) : badges ? tr("print.badges_warning", { total }) : null)}
-        disabled={(c) => settings === null || (c.form === LABELS ? total === 0 || !sizeFits : photosPending(c))}
+        disabled={(c) => settings === null || (c.form === LABELS ? total === 0 || !sizeFits || Object.values(badQty).some(Boolean) : photosPending(c))}
         preview={(c) => {
           if (c.form === LABELS) {
             return (

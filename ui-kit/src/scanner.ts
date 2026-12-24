@@ -1,4 +1,24 @@
 import { useEffect, useRef } from "react";
+import { latinText } from "./i18n/layout";
+
+/** Клавиша с цифрой или знаком → что она набирает в английской раскладке. */
+const US_KEYS: Record<string, string> = { Minus: "-", Equal: "=", Period: ".", Comma: ",", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Backquote: "`" };
+
+/**
+ * Знак кода по нажатию сканера при любой раскладке (замечание 468): сканер — клавиатура, и в русской раскладке метка
+ * «LA1-1» приходит как «ДФ1-1», а в казахской вместо цифр приходят буквы. Коды программы — латиница и цифры, поэтому
+ * другой знак берётся по самой клавише, а если система её не сообщила — по русской раскладке.
+ */
+export function scanChar(e: { key: string; code?: string; shiftKey?: boolean }): string {
+  const { key, code = "" } = e;
+  if (key.length !== 1 || /[A-Za-z0-9-]/.test(key)) return key;
+  if (/^Key[A-Z]$/.test(code)) return key === key.toLowerCase() ? code[3].toLowerCase() : code[3];
+  if (!e.shiftKey) {
+    if (/^Digit\d$/.test(code)) return code[5];
+    if (US_KEYS[code]) return US_KEYS[code];
+  }
+  return latinText(key);
+}
 
 /**
  * Сканер штрихкодов в режиме клавиатуры (ТЗ 3.5): символы приходят быстрее человека
@@ -31,7 +51,7 @@ export class ScanBuffer {
  * Слушает сканер на всём окне; поля ввода не перехватываются. `accept` — берёт ли этот обработчик код: если нет, скан не перехватывается и достаётся другим (общий сканер окна
  * уступает сканерам документов, этикеток и окон подтверждения). `minLength` — самый короткий код: метка места «LA2» — 3 знака.
  */
-export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean, minLength = 4) {
+export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean, minLength = 3) {
   const take = useRef(accept);
   take.current = accept;
   const cb = useRef(onScan);
@@ -47,7 +67,7 @@ export function useScanner(onScan: (code: string) => void, enabled = true, accep
       // Поле PIN-кода — исключение: курсор в нём стоит сразу, а бейдж подтверждает сканом (ТЗ 4.3).
       const pin = t?.dataset?.scan === "badge";
       if (t && !pin && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-      const code = buf.push(e.key, e.timeStamp || performance.now());
+      const code = buf.push(scanChar(e), e.timeStamp || performance.now());
       // Четыре знака в поле PIN-кода — сам PIN-код, набранный быстро, а не бейдж.
       if (code && !(pin && code.length <= 4) && (!take.current || take.current(code))) {
         // Enter сканера не должен дойти до других обработчиков (например, «Войти» на клавиатуре PIN).

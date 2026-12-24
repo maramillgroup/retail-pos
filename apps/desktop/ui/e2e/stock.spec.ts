@@ -334,6 +334,15 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // «По одной на размер» — без повторов; обратно — по количеству в документе.
     await labels.getByRole("radio", { name: "По одной на размер" }).click();
     await expect(labels).toContainText("К печати: 2 этикетки");
+    // 472: количество меняют у каждого размера, вплоть до одной этикетки на весь товар; ноль — не печатать.
+    const sizes = labels.getByRole("group", { name: "Количество по размерам" });
+    await sizes.getByRole("button", { name: "Меньше" }).first().click();
+    await expect(labels).toContainText("К печати: 1 этикетка");
+    await sizes.getByRole("textbox").first().fill("12,5");
+    await expect(labels.getByRole("button", { name: "Печать", exact: true })).toBeDisabled();
+    await sizes.getByRole("textbox").first().fill("3");
+    await expect(labels).toContainText("К печати: 4 этикетки");
+    await expect(labels.locator(".uk-lbl")).toHaveCount(4);
     await labels.getByRole("radio", { name: "По количеству в документе" }).click();
     await shots(page, "09-labels");
     expect((await printHtml(page)).match(/class="uk-lbl /g)).toHaveLength(5);
@@ -444,9 +453,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await pair(page, "WriteoffDoc", "06-confirm-post");
     await dialog.getByLabel("PIN-код").fill("4821");
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    // Проведённое списание по макету WriteoffDone (ADR-0020): до В5 — без «Деньги › Расходы».
+    // Проведённое списание по макету WriteoffDone (ADR-0020, ADR-0067): со ссылкой на «Деньги › Расходы».
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
-    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены." })).toHaveText(/^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Остатки уменьшены\.$/);
+    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены" })).toHaveText(/^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Остатки уменьшены, сумма записана в Деньги › Расходы\.$/);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText("1 фото");
@@ -485,7 +494,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await doneView.getByRole("button", { name: "Закрыть" }).last().click();
     await docMenu(page, "Отменить проведение");
     const unpostDlg = page.getByRole("dialog", { name: "Отменить проведение списания?" });
-    await expect(unpostDlg).toContainText("Остатки вернутся к прежним, документ станет черновиком.");
+    await expect(unpostDlg).toContainText("Товары вернутся на склад, сумма уйдёт из расходов, документ станет черновиком.");
     await expect(unpostDlg.getByLabel(/^Причина отмены/)).toBeVisible();
     await pair(page, "WriteoffDone", "05-confirm-unpost");
     await unpostDlg.getByRole("button", { name: "Отмена" }).click();
@@ -1125,7 +1134,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // Не подходящий к бумаге вид выбрать нельзя; принтера, бумаги и имени файла в окне нет — они в настройках.
     await openOn("58x40", "Классика");
     await expect(dialog.getByRole("radio", { name: /^Образец на витрину/ })).toBeDisabled();
-    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    // Полей ввода, кроме количества у размеров (472), в окне нет.
+    const qty = dialog.getByRole("group", { name: "Количество по размерам" }).getByRole("textbox");
+    await expect(dialog.getByRole("textbox")).toHaveCount(await qty.count());
     const code = (await dialog.locator(".uk-lbl__digits").first().innerText()).replace(/\D/g, "");
     expect(code).toMatch(/^\d{13}$/);
     await shots(page, "17a-labels-kinds");
@@ -1416,6 +1427,14 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // Печать этикеток из карточки — по одной на размер в наличии (36, 38, 39).
     const labels = await openLabels(page);
     await expect(labels.locator(".uk-lbl")).toHaveCount(3);
+    await expect(labels).toContainText("К печати: 3 этикетки");
+    // 472: из карточки — тоже: по остатку, по одной на размер или своё число у размера.
+    await expect(labels.getByRole("radio", { name: "По остатку" })).toBeChecked();
+    const more = labels.getByRole("group", { name: "Количество по размерам" }).getByRole("button", { name: "Больше" });
+    await expect(more).toHaveCount(3);
+    await more.first().click();
+    await expect(labels).toContainText("К печати: 4 этикетки");
+    await labels.getByRole("radio", { name: "По остатку" }).click();
     await expect(labels).toContainText("К печати: 3 этикетки");
     await shots(page, "19c-product-labels");
     await page.keyboard.press("Escape");
