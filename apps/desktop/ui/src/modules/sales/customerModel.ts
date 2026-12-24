@@ -26,9 +26,6 @@ export function rulesVersion(v: string): string {
 /** Адрес страницы регистрации — на сервере учёта: телефон покупателя видит его, а не компьютер магазина. */
 export const signupLink = (invite: SignupInvite, source: "qr" | "link") => `${API_BASE}${invite.path}?s=${source}`;
 
-/** Страница, на которой покупатель принимает новые правила: код показывает касса. */
-export const rulesLink = (invite: SignupInvite, customerId: string) => `${API_BASE}${invite.path}?c=${customerId}`;
-
 const FIELDS: Record<string, StringKey> = {
   first_name: "staff.first_name",
   last_name: "staff.last_name",
@@ -43,7 +40,6 @@ const FIELDS: Record<string, StringKey> = {
 const EVENTS: Record<string, StringKey> = {
   register: "customers.event_register",
   update: "customers.event_update",
-  rules: "customers.event_rules",
   erase: "customers.event_erase",
   expired: "customers.event_expired",
 };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { qrModules } from "@retail/ui-kit";
 import { hitRow, pagesOf } from "../../app/searchModel";
-import { birthdayText, customerEvent, customerName, rulesLink, rulesVersion, signupLink, sizesText } from "./customerModel";
+import { birthdayText, customerEvent, customerName, rulesVersion, signupLink, sizesText } from "./customerModel";
 
 describe("покупатели (ADR-0066)", () => {
   it("имя, день рождения и размеры — как в макете", () => {
@@ -24,7 +24,6 @@ describe("покупатели (ADR-0066)", () => {
   it("ссылки ведут на сервер учёта, а не на компьютер магазина", () => {
     const invite = { path: "/reg/abc", open: true, message: "" };
     expect(signupLink(invite, "qr")).toMatch(/^https?:\/\/[^/]+\/reg\/abc\?s=qr$/);
-    expect(rulesLink(invite, "id-1")).toMatch(/\/reg\/abc\?c=id-1$/);
   });
 
   it("история называет поля, без значений; регистрация — сам покупатель", () => {

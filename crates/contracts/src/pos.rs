@@ -168,8 +168,6 @@ pub struct BirthdayOffer {
     pub signed_up: bool,
     /// К этому дню рождения скидки ещё не было.
     pub unused: bool,
-    /// Принял действующие правила обработки данных (ADR-0066).
-    pub rules_accepted: bool,
     /// Все проверки пройдены.
     pub available: bool,
     /// Нажато «Применить», и проверки пройдены.

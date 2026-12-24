@@ -22,8 +22,6 @@ pub struct BirthdayInfo {
     pub birth_date: Option<NaiveDate>,
     pub registered_at: DateTime<Utc>,
     pub last_birthday_discount_at: Option<NaiveDate>,
-    /// Принял действующую версию правил; без этого персональные скидки не действуют (ADR-0066).
-    pub rules_accepted: bool,
 }
 
 /// `None` — покупателя нет или его данные удалены.

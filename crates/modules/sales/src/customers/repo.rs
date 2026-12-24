@@ -8,16 +8,11 @@ use uuid::Uuid;
 
 use super::BirthdayInfo;
 
-/// Последнее согласие на обработку данных дано на действующую версию правил; `c` — строка `customers`.
-const RULES_ACCEPTED: &str = "coalesce((SELECT k.granted AND k.rules_version = s.value ->> 'rules_version'
-    FROM customer_consents k JOIN settings s ON s.tenant_id = k.tenant_id AND s.key = 'customers'
-    WHERE k.customer_id = c.id AND k.kind = 'pd_processing' ORDER BY k.at DESC, k.id DESC LIMIT 1), false)";
-
 pub async fn birthday_info(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<BirthdayInfo>> {
-    Ok(sqlx::query_as(&format!(
-        "SELECT c.birth_date, c.registered_at, c.last_birthday_discount_at, {RULES_ACCEPTED} AS rules_accepted
-         FROM customers c WHERE c.id = $1 AND c.anonymized_at IS NULL"
-    ))
+    Ok(sqlx::query_as(
+        "SELECT c.birth_date, c.registered_at, c.last_birthday_discount_at
+         FROM customers c WHERE c.id = $1 AND c.anonymized_at IS NULL",
+    )
     .bind(id)
     .fetch_optional(conn)
     .await?)
@@ -110,17 +105,16 @@ pub struct FoundRow {
     pub phone: String,
     pub birth_date: Option<NaiveDate>,
     pub sizes: Value,
-    pub rules_accepted: bool,
 }
 
 /// Для кассы: по концу телефона или один по `id`.
 pub async fn find(conn: &mut PgConnection, tail: Option<&str>, id: Option<Uuid>) -> AppResult<Vec<FoundRow>> {
-    Ok(sqlx::query_as(&format!(
-        "SELECT c.id, c.first_name, c.last_name, c.phone, c.birth_date, c.sizes, {RULES_ACCEPTED} AS rules_accepted
+    Ok(sqlx::query_as(
+        "SELECT c.id, c.first_name, c.last_name, c.phone, c.birth_date, c.sizes
          FROM customers c
          WHERE c.anonymized_at IS NULL AND (c.id = $2 OR ($2::uuid IS NULL AND c.phone LIKE '%' || $1))
-         ORDER BY c.last_name NULLS LAST, c.first_name, c.id LIMIT 10"
-    ))
+         ORDER BY c.last_name NULLS LAST, c.first_name, c.id LIMIT 10",
+    )
     .bind(tail)
     .bind(id)
     .fetch_all(conn)
@@ -144,14 +138,12 @@ pub async fn scales(conn: &mut PgConnection) -> AppResult<Vec<ScaleRow>> {
     .await?)
 }
 
-/// Версия правил последнего согласия и действующая ли она.
-pub async fn rules_of(conn: &mut PgConnection, id: Uuid) -> AppResult<(String, bool)> {
-    Ok(sqlx::query_as(&format!(
-        "SELECT coalesce((SELECT k.rules_version FROM customer_consents k
-                          WHERE k.customer_id = c.id AND k.kind = 'pd_processing'
-                          ORDER BY k.at DESC, k.id DESC LIMIT 1), ''), {RULES_ACCEPTED}
-         FROM customers c WHERE c.id = $1"
-    ))
+/// Версия правил, на которую дано последнее согласие.
+pub async fn rules_of(conn: &mut PgConnection, id: Uuid) -> AppResult<String> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce((SELECT rules_version FROM customer_consents
+                          WHERE customer_id = $1 AND kind = 'pd_processing' ORDER BY at DESC, id DESC LIMIT 1), '')",
+    )
     .bind(id)
     .fetch_one(conn)
     .await?)

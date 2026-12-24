@@ -2,7 +2,7 @@ import { useState } from "react";
 import { PHONE_PLACEHOLDER, PosButton, PosCard, PosError, PosField, PosItem, PosLabel, PosModal, PosNote, QrCode, phoneText } from "@retail/ui-kit";
 import { api, type CustomerFound, type SignupInvite } from "../../api/client";
 import { tr } from "../../i18n";
-import { birthdayText, customerName, rulesLink, signupLink } from "../sales/customerModel";
+import { birthdayText, customerName, signupLink } from "../sales/customerModel";
 
 /** «•• 56 78 · день рождения 20 ноября · Обувь: 37»: номер целиком касса не показывает. */
 const about = (c: CustomerFound) =>
@@ -15,8 +15,8 @@ const about = (c: CustomerFound) =>
     .join(" · ");
 
 /**
- * Плашка «Покупатель» в чеке (макет RMK; ТЗ §4.4, ADR-0066): поиск по телефону, найденный — с «Убрать»; не найден или
- * не принял новые правила — QR-код, который покупатель сканирует своим телефоном.
+ * Плашка «Покупатель» в чеке (макет RMK; ТЗ §4.4, ADR-0066): поиск по телефону, найденный — с «Убрать»; не найден —
+ * QR-код регистрации, который покупатель сканирует своим телефоном.
  */
 export function CustomerPlate({
   session,
@@ -34,7 +34,7 @@ export function CustomerPlate({
   const [found, setFound] = useState<CustomerFound[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [qr, setQr] = useState<{ invite: SignupInvite; rules: boolean } | null>(null);
+  const [qr, setQr] = useState<SignupInvite | null>(null);
   const pick = (c: CustomerFound | null) => {
     setPhone("");
     setFound(null);
@@ -56,21 +56,15 @@ export function CustomerPlate({
       setBusy(false);
     }
   };
-  const showQr = async (rules: boolean) => {
+  const showQr = async () => {
     setError(null);
     try {
       const invite = await api.signupInvite(session);
       if (!invite.open) return setError(tr("pos.signup_closed"));
-      setQr({ invite, rules });
+      setQr(invite);
     } catch (e) {
       setError(onError(e, tr("customers.invite_failed")));
     }
-  };
-  const closeQr = () => {
-    const rules = qr?.rules;
-    setQr(null);
-    // Покупатель мог принять правила, пока код был на экране.
-    if (rules && customer) void api.foundCustomer(session, customer.id).then(onPick, () => undefined);
   };
   return (
     <PosCard label={tr("sales.customer")}>
@@ -86,14 +80,6 @@ export function CustomerPlate({
               {tr("kit.remove")}
             </PosButton>
           </div>
-          {!customer.rules_accepted && (
-            <>
-              <PosNote small>{tr("pos.customer_new_rules")}</PosNote>
-              <PosButton kind="soft" onClick={() => void showQr(true)}>
-                {tr("pos.show_rules_qr")}
-              </PosButton>
-            </>
-          )}
           {error && <PosError>{error}</PosError>}
         </>
       ) : (
@@ -128,7 +114,7 @@ export function CustomerPlate({
           {found?.length === 0 && (
             <>
               <PosNote small>{tr("pos.customer_not_found", { phone })}</PosNote>
-              <PosButton kind="soft" onClick={() => void showQr(false)}>
+              <PosButton kind="soft" onClick={() => void showQr()}>
                 {tr("pos.show_signup_qr")}
               </PosButton>
             </>
@@ -137,10 +123,10 @@ export function CustomerPlate({
         </>
       )}
       {qr && (
-        <PosModal view center title={tr(qr.rules ? "pos.rules_qr_title" : "pos.signup_qr_title")} width={480} onClose={closeQr}>
-          <PosNote>{tr(qr.rules ? "pos.rules_qr_text" : "pos.signup_qr_text")}</PosNote>
+        <PosModal view center title={tr("pos.signup_qr_title")} width={480} onClose={() => setQr(null)}>
+          <PosNote>{tr("pos.signup_qr_text")}</PosNote>
           <span className="uk-qr-box">
-            <QrCode text={qr.rules && customer ? rulesLink(qr.invite, customer.id) : signupLink(qr.invite, "qr")} label={tr("customers.qr_label")} />
+            <QrCode text={signupLink(qr, "qr")} label={tr("customers.qr_label")} />
           </span>
         </PosModal>
       )}

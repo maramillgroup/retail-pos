@@ -207,10 +207,7 @@ async fn customer_registers_on_public_page() {
         (&Value::Null, &Value::Null),
         "по умолчанию не спрашиваются"
     );
-    assert_eq!(
-        (&card["rules_accepted"], &card["rules_version"]),
-        (&json!(true), &json!(version))
-    );
+    assert_eq!(card["rules_version"], json!(version));
     assert_eq!(card["history"][0]["event"], "register");
     let ips: Vec<(String, String)> = sqlx::query_as("SELECT kind, host(ip) FROM customer_consents ORDER BY kind")
         .fetch_all(&t.owner)
@@ -353,33 +350,34 @@ async fn who_sees_and_changes_what() {
 }
 
 #[tokio::test]
-async fn new_rules_need_new_consent() {
+async fn new_rules_do_not_stop_registered_customers() {
     let t = TestDb::new().await;
     let s = Shop::new(&t).await;
     let (page, version, c) = s.with_customer().await;
-    let accepted = async || s.get(&s.seller, &format!("sales/customers/find/{c}")).await.body["rules_accepted"].clone();
-    assert_eq!(accepted().await, true);
+    let found = async || s.get(&s.seller, &format!("sales/customers/find/{c}")).await.body;
+    let before = found().await;
 
     // Другая настройка версию не меняет, новый текст — меняет.
     let same = s.save(json!({ "retention_months": 60 })).await.body;
     assert_eq!(same["settings"]["rules_version"], json!(version));
     let new = s.save(json!({ "rules_text": "Новые правила" })).await.body["settings"]["rules_version"].clone();
     assert_eq!(new, json!(format!("{version}.2")));
-    assert_eq!(accepted().await, false);
+    // Касса находит покупателя как раньше; в согласии — версия, с которой он согласился (вопрос 152).
+    assert_eq!(found().await, before);
+    let card = s.get(&s.owner, &format!("sales/customers/{c}")).await.body;
+    assert_eq!(card["rules_version"], json!(version));
 
-    let url = format!("{page}/rules/{c}");
-    let old = s
-        .post("", &url, json!({ "agree": true, "rules_version": version }))
-        .await;
+    // Новый покупатель соглашается с новым текстом, старая страница не подходит.
+    let form = |v: &Value| {
+        with(
+            form(&version),
+            json!({ "phone": "+7 701 000 00 09", "rules_version": v }),
+        )
+    };
+    let old = s.sign_up(&page, "10.0.0.2", &form(&json!(version))).await;
     assert_eq!(old.status, StatusCode::UNPROCESSABLE_ENTITY);
-    let r = s.post("", &url, json!({ "agree": true, "rules_version": new })).await;
+    let r = s.sign_up(&page, "10.0.0.2", &form(&new)).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
-    assert_eq!(accepted().await, true);
-    let stranger = format!("{page}/rules/{}", Uuid::now_v7());
-    let r = s
-        .post("", &stranger, json!({ "agree": true, "rules_version": new }))
-        .await;
-    assert_eq!(r.status, StatusCode::NOT_FOUND);
 
     for wrong in [
         json!({ "rules_text": " " }),

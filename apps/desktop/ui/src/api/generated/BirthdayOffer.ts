@@ -21,10 +21,6 @@ signed_up: boolean,
  */
 unused: boolean, 
 /**
- * Принял действующие правила обработки данных (ADR-0066).
- */
-rules_accepted: boolean, 
-/**
  * Все проверки пройдены.
  */
 available: boolean, 

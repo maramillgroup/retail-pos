@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiAs, closeShift, docMenu, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** Покупатели (ADR-0066): регистрация со своего телефона, список и карточка, плашка в кассе, новая версия правил, удаление. */
+/** Покупатели (ADR-0066): регистрация со своего телефона, список и карточка, плашка в кассе, новый текст правил, удаление. */
 const seed = readSeed();
 const badge = seed.users["Дарья"].badge;
 // Номер, которого в базе ещё нет, — тест можно повторить на той же базе.
@@ -206,24 +206,16 @@ test("покупатель регистрируется по ссылке, на�
   await expect(plate).toContainText(`${last} Вера`);
   await expect(plate).toContainText("день рождения 14 мая");
 
-  // Новая версия правил — касса показывает QR, покупатель принимает со своего телефона.
+  // Новая версия правил ничего не останавливает: касса находит покупателя, и продажа идёт как обычно.
   const call = await apiAs(page, badge);
   const view = await call<{ settings: { rules_text: string }; invite: { path: string } }>("GET", "/sales/customers/settings");
   await call("POST", "/sales/customers/settings", { ...view.settings, rules_text: `${view.settings.rules_text}\nПроверка ${tail}.` });
   await plate.getByRole("button", { name: "Убрать" }).click();
   await number.fill(tail);
   await number.press("Enter");
-  await page.getByRole("button", { name: "Показать QR новых правил" }).click();
-  const rules = page.getByRole("dialog", { name: "Новые правила программы" });
-  await expect(rules.getByRole("img")).toBeVisible();
+  await expect(plate).toContainText(`${last} Вера`);
   const [found] = await call<{ id: string }[]>("GET", `/sales/customers/find?phone=${tail}`);
-  await phone.goto(`${link.split("?")[0]}?c=${found.id}`);
-  await phone.getByLabel(/^С правилами программы/).check();
-  await phone.getByRole("button", { name: "Принять правила" }).click();
-  await expect(phone.getByRole("heading", { name: "Готово!" })).toBeVisible();
   await phone.context().close();
-  await rules.getByRole("button", { name: "Закрыть" }).click();
-  await expect(page.getByRole("button", { name: "Показать QR новых правил" })).toHaveCount(0);
 
   const shoes = await goods(call);
   await page.getByLabel("Сканер или поиск товара").fill(shoes);

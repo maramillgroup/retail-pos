@@ -46,7 +46,6 @@ button { font: inherit; cursor: pointer; }
 // проверяет анкету тоже он. Всё, что пришло с сервера, вставляется только текстом.
 const code = location.pathname.split('/')[2] || '';
 const query = new URLSearchParams(location.search);
-const customer = query.get('c');
 const api = '/api/v1/public/signup/' + encodeURIComponent(code);
 const page = document.getElementById('page');
 let lang = (navigator.language || '').toLowerCase().startsWith('kk') ? 'kk' : 'ru';
@@ -120,14 +119,14 @@ function show(f) {
     ...s.values.map((v) => el('option', { value: v }, v)))]);
   const agree = el('input', { type: 'checkbox' });
   const news = el('input', { type: 'checkbox' });
-  const button = el('button', { type: 'submit', className: 'main', disabled: true }, t(customer ? 'accept' : 'submit'));
+  const button = el('button', { type: 'submit', className: 'main', disabled: true }, t('submit'));
   const error = el('p', { className: 'error', role: 'alert', hidden: true });
   agree.onchange = () => { button.disabled = !agree.checked; };
 
-  const rules = el('details', { open: !!customer }, el('summary', {}, t('rules')),
+  const rules = el('details', {}, el('summary', {}, t('rules')),
     el('div', {}, `${f.rules_text}\n\n${t('operator')}: ${f.operator}. ${t('version')}: ${f.rules_version}.`));
   const consent = el('label', { className: 'check' }, agree, el('span', {}, t('agree')));
-  const fields = customer ? [] : [
+  const fields = [
     field(t('phone'), phone, true),
     f.last_name.ask ? field(t('last-name'), last, f.last_name.required) : null,
     field(t('first-name'), first, true),
@@ -139,20 +138,18 @@ function show(f) {
     el('div', { className: 'trap', 'aria-hidden': 'true' }, trap),
   ];
   const form = el('form', {}, ...fields, rules, consent,
-    !customer && f.marketing ? el('label', { className: 'check' }, news, el('span', {}, t('marketing'), el('small', {}, ` (${t('optional')})`))) : null,
+    f.marketing ? el('label', { className: 'check' }, news, el('span', {}, t('marketing'), el('small', {}, ` (${t('optional')})`))) : null,
     error, button);
   form.onsubmit = async (e) => {
     e.preventDefault();
     button.disabled = true;
     error.hidden = true;
-    const terms = { agree: agree.checked, rules_version: f.rules_version };
     try {
-      if (customer) await send('/rules/' + encodeURIComponent(customer), terms);
-      else await send('', { ...terms, phone: phone.value, first_name: first.value, last_name: last.value,
+      await send('', { agree: agree.checked, rules_version: f.rules_version, phone: phone.value, first_name: first.value, last_name: last.value,
         birth_date: isoDate(birth.value), sizes: Object.fromEntries(sizes.filter(([, i]) => i.value).map(([s, i]) => [s.id, i.value])),
         city: city.value, email: email.value, preferences: wishes.value, marketing: news.checked, source: query.get('s') === 'link' ? 'link' : 'qr', website: trap.value });
       put(el('div', { className: 'done', role: 'status' }, el('span', { 'aria-hidden': 'true' }, '✓'), el('h1', {}, t('done')),
-        el('p', {}, t(customer ? 'accepted-text' : 'done-text'))));
+        el('p', {}, t('done-text'))));
       scrollTo(0, 0);
     } catch (err) {
       error.textContent = err.message || t(err.status === 404 ? 'not-found' : 'offline');
@@ -160,7 +157,7 @@ function show(f) {
       button.disabled = !agree.checked;
     }
   };
-  put(el('h1', {}, t(customer ? 'new-rules' : 'title')), el('p', {}, t(customer ? 'new-rules-lead' : 'lead')), form);
+  put(el('h1', {}, t('title')), el('p', {}, t('lead')), form);
 }
 
 start();
