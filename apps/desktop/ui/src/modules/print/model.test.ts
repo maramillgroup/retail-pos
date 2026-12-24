@@ -1,5 +1,5 @@
 import type { LabelItem } from "../../api/client";
-import { docParts, labelCount, labelRows, safeFileName, type LabelDoc } from "./model";
+import { docParts, labelCount, labelQty, labelRows, safeFileName, type LabelDoc } from "./model";
 
 const item = (sku_id: string, qty: number) => ({ sku_id, qty }) as LabelItem;
 const docs: LabelDoc[] = [
@@ -9,11 +9,17 @@ const docs: LabelDoc[] = [
 
 describe("окно «Печать и экспорт» (ADR-0049)", () => {
   it("этикеток — по количеству или по одной на размер", () => {
-    expect(labelCount(docs, false)).toBe(6);
-    expect(labelCount(docs, true)).toBe(3);
-    expect(labelRows(docs, false).map((i) => i.sku_id)).toEqual(["1", "1", "2", "3", "3", "3"]);
-    expect(labelRows(docs, true).map((i) => i.sku_id)).toEqual(["1", "2", "3"]);
-    expect(labelRows(docs, false, 4)).toHaveLength(4);
+    const each = labelQty(docs, true, {});
+    expect(labelCount(labelQty(docs, false, {}))).toBe(6);
+    expect(labelCount(each)).toBe(3);
+    expect(labelRows(docs).map((i) => i.sku_id)).toEqual(["1", "1", "2", "3", "3", "3"]);
+    expect(labelRows(each).map((i) => i.sku_id)).toEqual(["1", "2", "3"]);
+    expect(labelRows(docs, 4)).toHaveLength(4);
+  });
+
+  it("количество меняют у каждого размера, вплоть до одной этикетки и нуля (472)", () => {
+    expect(labelRows(labelQty(docs, false, { "0:0": 1, "0:1": 0, "1:0": 0 })).map((i) => i.sku_id)).toEqual(["1"]);
+    expect(labelRows(labelQty(docs, true, { "1:0": 2 })).map((i) => i.sku_id)).toEqual(["1", "2", "3", "3"]);
   });
 
   it("имя файла — без «№», кавычек и знаков, запрещённых в Windows", () => {

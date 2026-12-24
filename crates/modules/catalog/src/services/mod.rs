@@ -1,4 +1,5 @@
 pub mod defaults;
+pub mod expense_categories;
 pub mod locations;
 pub mod products;
 pub mod references;

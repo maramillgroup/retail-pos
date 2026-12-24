@@ -192,8 +192,8 @@ async fn finds_goods_documents_suppliers_places_and_staff() {
         let r = find(&s.app, &s.owner, q).await;
         assert_eq!(group(&r, "suppliers")["hits"][0]["name"], "ТОО «Обувь Опт»", "{q}: {r}");
     }
-    // Место — по коду, метке и описанию.
-    for q in ["q7", "LQ7", "примерочной"] {
+    // Место — по коду, метке (и в русской раскладке, замечание 473) и описанию.
+    for q in ["q7", "LQ7", "ДЙ7", "примерочной"] {
         let r = find(&s.app, &s.owner, q).await;
         assert_eq!(group(&r, "places")["hits"][0]["name"], "Q7", "{q}: {r}");
     }

@@ -103,6 +103,37 @@ test("423: товары, документ, поставщик, место и «�
   await expect(page.getByRole("dialog")).toContainText(d.place.code);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // 473: метка места с приставкой L, и при русской раскладке, — в общем поиске, в поиске «Мест хранения» и сканом вне поля.
+  const label = `L${d.place.code}`;
+  const ru = label.replace(/[A-Z]/g, (c) => "ФИСВУАПРШОЛДЬТЩЗЙКЫЕГМЦЧНЯ"[c.charCodeAt(0) - 65]);
+  const places = page.getByRole("table", { name: "Места хранения" });
+  await field(page).fill(ru);
+  await expect(group(page, "Места хранения").getByRole("option").first()).toContainText(d.place.code);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (window.location.hash = "#/stock/places"));
+  for (const q of [label, ru]) {
+    await page.getByRole("main").getByPlaceholder(/^Поиск/).fill(q);
+    await expect(places.getByRole("row").nth(1)).toContainText(d.place.code);
+    await expect(places.getByRole("row").nth(1)).toContainText(`ниша ${d.mark}`);
+  }
+  await page.evaluate(() => (window.location.hash = "#/home"));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await scanCode(page, label);
+  await expect(page).toHaveURL(/#\/stock\/places/);
+  await expect(places.getByRole("row").nth(1)).toContainText(d.place.code);
+  // 474: на списке инвентаризаций — тоже место, а не «Создать товар с этим кодом»; в документе — «это метка места».
+  await page.evaluate(() => (window.location.hash = "#/stock/inventory"));
+  await expect(page.getByRole("button", { name: "Новая инвентаризация" }).first()).toBeVisible();
+  await scanCode(page, ru);
+  await expect(page).toHaveURL(/#\/stock\/places/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  const draft = await call<{ id: string }>("POST", "/stock/writeoffs", { doc_date: new Date().toISOString().slice(0, 10), lines: [] });
+  await page.evaluate((id) => (window.location.hash = `#/stock/writeoffs/${id}`), draft.id);
+  await expect(page.getByRole("button", { name: "Провести" }).first()).toBeVisible();
+  await scanCode(page, label);
+  await expect(page.getByText(`${label} — это метка места хранения, а не штрихкод товара`)).toBeVisible();
 });
 
 test("423: штрихкод открывает карточку, сотрудник, настройки, «ничего не найдено», последние запросы", async ({ page }) => {

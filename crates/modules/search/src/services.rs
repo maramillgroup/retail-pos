@@ -3,7 +3,7 @@
 
 use contracts::Permission;
 use contracts::search::{SearchGroup, SearchHit, SearchMore, SearchResult};
-use platform::text::matches_words;
+use platform::text::{matches_label, matches_words};
 use platform::{AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -299,7 +299,7 @@ async fn places(conn: &mut PgConnection, store: Uuid, p: &Parsed) -> AppResult<S
         for z in module_catalog::places_list(conn, store).await? {
             for l in z.locations.into_iter().filter(|l| !l.disabled) {
                 let fields = [Some(l.code.as_str()), l.description.as_deref()];
-                if l.label_code.eq_ignore_ascii_case(&p.text) || matches_words(fields.into_iter().flatten(), &p.text) {
+                if matches_label(&l.label_code, &p.text) || matches_words(fields.into_iter().flatten(), &p.text) {
                     hits.push(SearchHit {
                         kind: "place".to_owned(),
                         id: l.id,

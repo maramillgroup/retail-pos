@@ -71,6 +71,17 @@ export function useLinkedRow<T>(rows: T[] | undefined, idOf: (row: T) => string,
   }, [id, rows]);
 }
 
+/** Переход «Создать место» (`?new=1`): список загружен — открыть новую запись, один раз (замечание 465). */
+export function useLinkedNew(ready: boolean, open: () => void) {
+  useEffect(() => {
+    if (!ready || !linkParam("new")) return;
+    dropLinkParams(["new"]);
+    open();
+    // Открыть — по адресу, а не при каждой перерисовке.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+}
+
 /**
  * Состояние списка, которое запоминается для сотрудника (решение заказчика, ADR-0031 п. 10): фильтры (и период),
  * поиск и сортировка — как столбцы ⚙, в том числе после перезапуска. `initial` — только при самом первом заходе

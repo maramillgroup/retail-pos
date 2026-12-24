@@ -1,0 +1,107 @@
+import { expect, test, type Page } from "@playwright/test";
+import { pick, resetViews, typePin } from "./helpers";
+import { readSeed } from "./seed";
+
+/** «Деньги»: расходы и «Прибыль» (ADR-0067). Проверки действиями, без снимков (ADR-0030). */
+const seed = readSeed();
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await expect(page.getByLabel("Сотрудник")).toBeVisible();
+  await resetViews(page, seed.users["Дарья"].badge);
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+const go = (page: Page, hash: string) =>
+  page.evaluate((h) => {
+    window.location.hash = h;
+  }, hash);
+
+async function openExpenses(page: Page) {
+  await go(page, "#/money");
+  await page.getByRole("link", { name: "Расходы", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Деньги" })).toBeVisible();
+}
+
+test("расход: ошибки у полей, запись, исправление с историей, удаление; «Прибыль» ведёт в расходы статьи", async ({ page }) => {
+  await enter(page);
+  await openExpenses(page);
+  const note = `проверка ${Date.now() % 1_000_000}`;
+  await page.getByRole("button", { name: "Новый расход" }).click();
+  const panel = page.getByRole("dialog", { name: "Новый расход" });
+  await panel.getByRole("button", { name: "Сохранить" }).click();
+  for (const text of ["Выберите статью", "Введите сумму", "Выберите, откуда оплачено"]) await expect(panel.getByText(text)).toBeVisible();
+  await pick(panel, "Статья", "Реклама");
+  await panel.getByLabel(/^Сумма/).fill("15000");
+  await pick(panel, "Откуда", "Банковский счёт");
+  await panel.getByLabel(/^Комментарий/).fill(note);
+  await panel.getByRole("button", { name: "Сохранить" }).click();
+  await expect(panel).toHaveCount(0);
+
+  const table = page.getByRole("table", { name: "Расходы" });
+  const row = table.getByRole("row").filter({ hasText: note });
+  await expect(row).toContainText("−15 000 ₸");
+  await page.getByPlaceholder("Поиск расхода: статья, комментарий").fill(note);
+  await expect(table.getByRole("row")).toHaveCount(2);
+
+  await row.getByText(note).click();
+  const edit = page.getByRole("dialog", { name: "Расход", exact: true });
+  await expect(edit.getByLabel(/^Сумма/)).toHaveValue("15 000");
+  await edit.getByLabel(/^Сумма/).fill("18000");
+  await edit.getByRole("button", { name: "Сохранить" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(row).toContainText("−18 000 ₸");
+  await row.getByText(note).click();
+  await expect(edit.getByRole("table", { name: "История изменений" })).toContainText("Сумма: 15 000 ₸ → 18 000 ₸");
+  await page.keyboard.press("Escape");
+
+  // «Прибыль»: строка статьи открывает её расходы за этот месяц.
+  await page.getByPlaceholder("Поиск расхода: статья, комментарий").fill("");
+  await page.getByRole("link", { name: "Прибыль", exact: true }).click();
+  const profit = page.getByRole("table", { name: "Прибыль и убытки" });
+  await expect(profit).toContainText("Чистая прибыль");
+  await profit.getByRole("link", { name: "Реклама" }).click();
+  await expect(row).toBeVisible();
+
+  await row.getByText(note).click();
+  await edit.getByRole("button", { name: "Удалить" }).click();
+  await page.getByRole("dialog", { name: "Удалить расход?" }).getByRole("button", { name: "Удалить" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+});
+
+test("своя статья, доставка с выбором приёмки, повтор каждый месяц, период «Этот год» и сравнение", async ({ page }) => {
+  await enter(page);
+  await openExpenses(page);
+  const name = `Статья ${Date.now() % 1_000_000}`;
+  await page.getByRole("button", { name: "Новый расход" }).click();
+  const panel = page.getByRole("dialog", { name: "Новый расход" });
+  await pick(panel, "Статья", "Доставка");
+  await expect(panel.getByText(/относится на себестоимость этой партии/)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "К приёмке" })).toContainText("Не привязывать");
+  await panel.getByRole("button", { name: "Настроить статьи" }).click();
+  await panel.getByLabel("Новая статья").fill(name);
+  await panel.getByRole("button", { name: "Добавить статью" }).click();
+  await expect(panel.getByRole("button", { name: "Статья", exact: true })).toContainText(name);
+  await expect(panel.getByRole("button", { name: "К приёмке" })).toHaveCount(0);
+  await panel.getByLabel(/^Сумма/).fill("1000");
+  await pick(panel, "Откуда", "Наличные не из кассы");
+  await panel.getByRole("checkbox", { name: "Повторять каждый месяц" }).check();
+  await panel.getByRole("button", { name: "Сохранить" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Расходы" }).getByRole("row").filter({ hasText: name })).toContainText("−1 000 ₸");
+
+  await page.getByRole("link", { name: "Прибыль", exact: true }).click();
+  const profit = page.getByRole("table", { name: "Прибыль и убытки" });
+  await expect(profit.getByRole("columnheader")).toHaveCount(5);
+  await page.getByRole("button", { name: /^Фильтры/ }).click();
+  await pick(page, "Сравнить с", "Не сравнивать");
+  await page.getByRole("button", { name: "Показать", exact: true }).click();
+  await expect(profit.getByRole("columnheader")).toHaveCount(3);
+});

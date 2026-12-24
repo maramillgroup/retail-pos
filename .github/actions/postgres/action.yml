@@ -1,0 +1,25 @@
+name: PostgreSQL для тестов
+description: >-
+  PostgreSQL 16 на 127.0.0.1:5432. Вместо `services`: реестр образов ограничивает число загрузок («toomanyrequests»),
+  поэтому здесь несколько источников одного и того же образа и повтор с паузой.
+runs:
+  using: composite
+  steps:
+    - name: PostgreSQL — образ и запуск
+      shell: bash
+      run: |
+        for pause in 0 15 45; do
+          sleep "$pause"
+          for image in public.ecr.aws/docker/library/postgres:16 mirror.gcr.io/library/postgres:16 docker.io/library/postgres:16; do
+            docker pull --quiet "$image" && break 2
+            image=""
+          done
+        done
+        test -n "$image" || { echo "::error::Образ PostgreSQL не загрузился ни из одного источника"; exit 1; }
+        docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_PASSWORD=postgres "$image"
+        for _ in $(seq 60); do
+          docker exec postgres pg_isready --host 127.0.0.1 --username postgres && exit 0
+          sleep 1
+        done
+        docker logs postgres
+        exit 1

@@ -38,7 +38,7 @@ share-receipt-too-long = текст чека слишком длинный
 
 pc-server-start-failed = сервер ПК не запустился: { $e }
 pc-server-no-output = нет вывода сервера ПК
-pc-server-stopped = сервер ПК остановился при запуске
+pc-server-stopped = сервер ПК остановился при запуске (код { $code }): { $text }
 pc-server-timeout = сервер ПК не ответил за 2 минуты
 
 ## printing.rs
@@ -103,6 +103,8 @@ event-system-backup-failed-name = Резервная копия не созда�
 event-system-backup-failed-label = Резервная копия не создана
 event-system-sync-held-name = Данные не приняты сервером
 event-system-sync-held-label = Данные не приняты сервером
+event-system-pc-server-name = Работа без связи не запустилась
+event-system-pc-server-label = Работа без связи не запустилась
 event-system-printer-name = Принтер не отвечает
 event-system-printer-label = Принтер не отвечает
 event-system-export-ready-name = Выгрузка готова
@@ -233,7 +235,8 @@ device-unlink-owner-only = Отвязать компьютер может тол
 confirm-own-pin = Подтвердите своим PIN-кодом
 confirm-badge-foreign = Бейдж не найден или принадлежит другому сотруднику
 confirm-no-right = У этого сотрудника нет права подтвердить действие
-confirm-employee-not-found = Сотрудник не найден или ещё не сменил временный PIN
+confirm-employee-not-found = Сотрудник не найден
+confirm-pin-temporary = PIN-код временный. Войдите под своим именем и задайте новый
 badge-invalid = Бейдж не найден или не действует
 
 ## auth/login.rs
@@ -844,6 +847,70 @@ promo-goods = Выберите товары для акции или включ�
 promo-finished = Акция уже завершена
 promo-kind-fixed = Вид акции не меняется — завершите её и создайте новую
 promo-changed = Акцию уже изменили — откройте её заново
+
+## money
+
+month-closed-document = Месяц { $month } закрыт: документы этого месяца не проводятся и не отменяются
+month-closed-expense = Месяц { $month } закрыт — его расходы изменить нельзя
+unpost-receipt-delivery = К этой приёмке привязана доставка — сначала уберите её в «Деньги › Расходы»
+unpost-writeoff-delivery = После этого списания к приёмке привязали доставку — сначала уберите её в «Деньги › Расходы»
+delivery-receipt-posted = Доставку можно привязать только к проведённой приёмке
+delivery-no-cost = В этой приёмке не указана закупочная цена — распределить доставку не на что
+expense-category-name = Название статьи
+expense-category-system = Это системная статья — её нельзя изменить
+expense-category-required = Выберите статью расхода
+expense-amount-max = Сумма расхода — не больше 100 000 000
+expense-method = Выберите, откуда оплачено
+expense-comment-length = Комментарий — не длиннее 500 символов
+expense-date = Укажите дату расхода
+expense-date-future = Дата расхода — не позже сегодняшней
+expense-cash-today = Из кассы можно оплатить только сегодня — для другой даты выберите «Наличные не из кассы»
+expense-month-range = Месяц расхода слишком далеко от даты оплаты — проверьте год
+expense-receipt-delivery = К приёмке привязывают только статью «Доставка»
+expense-photo-missing = Фото не найдено — добавьте его ещё раз
+expense-cash-note = Расход из раздела «Деньги»
+expense-plan-answered = Этот расход за месяц уже внесли или пропустили
+expense-repeat-receipt = Доставка по приёмке не повторяется каждый месяц
+expense-conflict = Расход уже изменили на другом компьютере — откройте его заново
+expense-locked-source = Этот расход создан другим документом — исправьте его там
+expense-locked-shift = Смена, из которой взяли деньги, закрыта — расход изменить нельзя
+expense-locked-delivery = Товар из этой приёмки уже продавали или списывали после привязки доставки — изменить её нельзя
+month-close-online = Закрыть или открыть месяц можно только при связи с сервером, когда все данные переданы и получены
+month-close-other = Компьютер «{ $name }» передал не все данные за этот месяц. Включите его и дождитесь связи. Компьютер, которого нет на связи больше 30 дней, не учитывается
+month-close-not-ended = Месяц ещё не закончился
+month-close-already = Этот месяц уже закрыт
+month-close-order = Сначала закройте { $month }: месяцы закрываются по порядку
+month-close-empty = В этом месяце ещё не было ни продаж, ни расходов
+month-close-shift = Сначала закройте смену № { $n }: она открыта с этого месяца
+month-reopen-reason = Укажите причину, почему открываете месяц
+month-reopen-last = Открыть можно только последний закрытый месяц
+bad-period = Неверный период
+bad-channel = Неизвестный канал продажи
+
+## payroll
+
+cash-out-payee = Выберите сотрудника, которому выдали деньги
+payroll-month-closed = Месяц { $month } закрыт: табель, премии и удержания за него не меняются
+payroll-own-scheme = Свою схему оплаты меняет только владелец
+payroll-amount = Сумма — больше нуля и не больше 100 000 000
+payroll-percent = Процент — больше 0 и не больше 100
+payroll-scheme-empty = Заполните хотя бы одну оплату: за смену, за час, оклад, процент или план
+payroll-scheme-date = Дата начала схемы — не позже чем через год
+payroll-plan-required = Чтобы платить за выполнение плана, укажите план продаж
+payroll-plan-percent = Процент сверх плана должен быть больше обычного
+payroll-goods = Для бонуса за сопутствующие товары укажите и процент, и категории
+payroll-comment = Комментарий — не длиннее 200 символов
+payroll-reason = Укажите причину
+payroll-future = Этот месяц ещё не начался
+payroll-kind = Выберите: выплата, премия или удержание
+payroll-till = Деньги выдали изъятием в кассе — здесь это не отменяется
+payroll-close-empty = За этот месяц начислений не было
+timesheet-future = Этот день ещё не наступил
+timesheet-still-working = Сотрудник ещё на смене — исправить время можно после её окончания
+timesheet-time = Укажите начало и окончание, например 10:00 и 20:00
+timesheet-order = Окончание должно быть позже начала
+timesheet-reason = Укажите причину исправления, до 300 символов
+timesheet-kind = Выберите: работал, больничный или отгул
 
 # Резервные копии (ADR-0068)
 notify-backup-server-failed = Резервная копия данных магазина не создана

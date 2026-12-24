@@ -1,17 +1,22 @@
 //! Маршруты `/api/v1/staff`: список и карточка сотрудников, PIN-коды, бейджи, доступ.
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::staff::{
-    Badge, BadgesRequest, CloseAccess, EmployeeInput, EmployeeList, EmployeeView, NewEmployee, StaffConfirm,
-    TemporaryPin,
+    Badge, BadgesRequest, CloseAccess, EmployeeInput, EmployeeList, EmployeeView, NewEmployee, PayInput, PayScheme,
+    PayrollReopen, StaffConfirm, TemporaryPin, Timesheet, TimesheetDayView, TimesheetFixInput, TimesheetQuery,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
+use crate::payroll::{self, actions as p};
 use crate::services as s;
+
+const EDIT: Access = Access::Permission(Permission::StaffEdit);
+const TIMESHEET: Access = Access::Permission(Permission::StaffTimesheetView);
+const PAY: Access = Access::Permission(Permission::StaffPayrollPay);
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -35,6 +40,93 @@ pub fn routes() -> Routes {
             open,
         )
         .post("/badges", Access::Permission(Permission::StaffBadges), badges)
+        .get("/timesheet", TIMESHEET, timesheet)
+        .get("/timesheet/{user}/{day}", TIMESHEET, day)
+        .post("/timesheet/{user}/{day}", PAY, fix_day)
+        .post("/employees/{id}/schemes", EDIT, save_scheme)
+        .post("/employees/{id}/schemes/{scheme}/delete", EDIT, delete_scheme)
+        .post("/payroll/entries", PAY, pay)
+        .post("/payroll/entries/{id}/cancel", PAY, cancel)
+        .post("/payroll/months/{month}/close", PAY, close_month)
+        .post("/payroll/months/{month}/reopen", PAY, reopen_month)
+}
+
+async fn timesheet(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Query(q): Query<TimesheetQuery>,
+) -> AppResult<Json<Timesheet>> {
+    Ok(Json(payroll::timesheet(&st.db, &ctx, &q).await?))
+}
+
+async fn day(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path((user, day)): Path<(Uuid, String)>,
+) -> AppResult<Json<TimesheetDayView>> {
+    Ok(Json(payroll::day(&st.db, &ctx, user, &day).await?))
+}
+
+async fn fix_day(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path((user, day)): Path<(Uuid, String)>,
+    Json(b): Json<TimesheetFixInput>,
+) -> AppResult<StatusCode> {
+    p::fix_day(&st.db, &ctx, user, &day, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn save_scheme(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<PayScheme>,
+) -> AppResult<StatusCode> {
+    p::save_scheme(&st.db, &ctx, id, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_scheme(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path((id, scheme)): Path<(Uuid, Uuid)>,
+) -> AppResult<StatusCode> {
+    p::delete_scheme(&st.db, &ctx, id, scheme).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn pay(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PayInput>) -> AppResult<StatusCode> {
+    p::pay(&st.db, &ctx, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn cancel(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<StaffConfirm>,
+) -> AppResult<StatusCode> {
+    p::cancel(&st.db, &ctx, id, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn close_month(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(month): Path<String>,
+    Json(b): Json<StaffConfirm>,
+) -> AppResult<Json<Timesheet>> {
+    Ok(Json(p::close(&st.db, &ctx, &month, &b).await?))
+}
+
+async fn reopen_month(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(month): Path<String>,
+    Json(b): Json<PayrollReopen>,
+) -> AppResult<Json<Timesheet>> {
+    Ok(Json(p::reopen(&st.db, &ctx, &month, &b).await?))
 }
 
 async fn list(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<EmployeeList>> {

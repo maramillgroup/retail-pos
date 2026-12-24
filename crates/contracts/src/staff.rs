@@ -36,6 +36,10 @@ pub struct Employee {
     pub closed_at: Option<String>,
     /// Причина закрытия доступа: `fired`, `leave`, `violation` или свои слова.
     pub closed_reason: Option<String>,
+    /// Схема оплаты сегодня и «К выплате» — только с правом на табель всех сотрудников.
+    pub scheme: Option<PayScheme>,
+    #[ts(type = "number | null")]
+    pub due: Option<i64>,
 }
 
 /// Роль для выбора в карточке и в фильтре.
@@ -73,6 +77,8 @@ pub struct EmployeeView {
     pub month_checks: i32,
     pub shifts: Vec<EmployeeShift>,
     pub history: Vec<EmployeeEvent>,
+    /// Зарплата; пусто — нет права на табель всех сотрудников.
+    pub pay: Option<EmployeePay>,
 }
 
 /// Смена сотрудника; `ended_at` пусто — работает сейчас.
@@ -93,7 +99,8 @@ pub struct EmployeeShift {
 #[ts(export)]
 pub struct EmployeeEvent {
     pub at: String,
-    /// `create` / `update` / `pin_reset` / `pin_change` / `badge` / `close` / `open`.
+    /// `create` / `update` / `pin_reset` / `pin_change` / `badge` / `close` / `open`; зарплата — `scheme` /
+    /// `scheme_delete` / `timesheet` / `pay_cancel` (только с правом на табель всех).
     pub event: String,
     pub author: String,
     /// `pin` / `badge` / `none`.
@@ -107,7 +114,8 @@ pub struct EmployeeEvent {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct EmployeeChange {
-    /// `first_name`, `last_name`, `phone`, `role`, `position`, `whatsapp`, `hired_at`, `note`, `discount`, `personal`.
+    /// `first_name`, `last_name`, `phone`, `role`, `position`, `whatsapp`, `hired_at`, `note`, `discount`, `personal`;
+    /// зарплата — `valid_from`, `day`, `work`, `amount`.
     pub field: String,
     pub old: Option<String>,
     pub new: Option<String>,
@@ -178,4 +186,208 @@ pub struct Badge {
     pub name: String,
     pub position: String,
     pub code: String,
+}
+
+/// Схема оплаты (ТЗ §6.8; ADR-0070). Суммы — тиын, проценты — сотые доли; пустое поле — такой оплаты нет.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PayScheme {
+    /// При записи создаёт программа.
+    pub id: Uuid,
+    /// Действует с, ГГГГ-ММ-ДД.
+    pub valid_from: String,
+    #[ts(type = "number | null")]
+    pub shift_rate: Option<i64>,
+    #[ts(type = "number | null")]
+    pub hour_rate: Option<i64>,
+    #[ts(type = "number | null")]
+    pub monthly_salary: Option<i64>,
+    pub percent_bp: Option<i32>,
+    /// `own` — с личных продаж, `store` — с продаж магазина.
+    pub percent_base: String,
+    #[ts(type = "number | null")]
+    pub plan_amount: Option<i64>,
+    #[ts(type = "number | null")]
+    pub plan_bonus: Option<i64>,
+    /// Процент на продажи сверх плана вместо обычного.
+    pub plan_percent_bp: Option<i32>,
+    /// Процент с сопутствующих товаров и категории, которые ими считаются.
+    pub goods_percent_bp: Option<i32>,
+    pub goods_categories: Vec<Uuid>,
+}
+
+/// Строка расчёта месяца.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PayLine {
+    /// `shifts` / `hours` / `salary` / `sales_percent` / `plan_percent` / `plan_bonus` / `goods_percent`.
+    pub kind: String,
+    /// Ставка (тиын) или процент (сотые доли).
+    #[ts(type = "number")]
+    pub rate: i64,
+    /// Смены, минуты, дни или сумма продаж.
+    #[ts(type = "number")]
+    pub base: i64,
+    #[ts(type = "number")]
+    pub amount: i64,
+}
+
+/// Премия, удержание, выплата; в карточке — и начисление закрытого месяца (`accrual`).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PayEntry {
+    pub id: Uuid,
+    pub date: String,
+    /// За какой месяц, ГГГГ-ММ.
+    pub month: String,
+    /// `bonus` / `deduction` / `advance` / `payout` / `accrual`.
+    pub kind: String,
+    /// Со знаком: выплачено и удержано — минус.
+    #[ts(type = "number")]
+    pub amount: i64,
+    /// `cash` / `own` / `bank`; у премий и удержаний пусто.
+    pub method: Option<String>,
+    pub comment: Option<String>,
+    pub author: Option<String>,
+    /// Выдано изъятием в кассе — отменить здесь нельзя.
+    pub till: bool,
+}
+
+/// Зарплата в карточке сотрудника: текущий месяц, схемы (новые сверху) и записи.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct EmployeePay {
+    #[ts(type = "number")]
+    pub accrued: i64,
+    #[ts(type = "number")]
+    pub paid: i64,
+    #[ts(type = "number")]
+    pub due: i64,
+    pub schemes: Vec<PayScheme>,
+    pub entries: Vec<PayEntry>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TimesheetQuery {
+    /// ГГГГ-ММ; пусто — текущий месяц магазина.
+    pub month: Option<String>,
+}
+
+/// Табель месяца и начисления (макет Timesheet).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Timesheet {
+    pub month: String,
+    /// Сегодня по часам магазина.
+    pub today: String,
+    pub rows: Vec<TimesheetRow>,
+    pub closed_at: Option<String>,
+    /// Месяц, который сейчас можно закрыть, и последний закрытый — его можно открыть снова.
+    pub can_close: Option<String>,
+    pub can_reopen: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TimesheetRow {
+    pub user_id: Uuid,
+    pub name: String,
+    pub role_id: Uuid,
+    pub role_name: String,
+    pub position: Option<String>,
+    /// Только дни, где есть отметка или исправление.
+    pub days: Vec<TimesheetDay>,
+    pub shifts: i32,
+    pub minutes: i32,
+    /// Действующая в конце месяца (в текущем — сегодня).
+    pub scheme: Option<PayScheme>,
+    pub lines: Vec<PayLine>,
+    pub entries: Vec<PayEntry>,
+    /// Долг за прошлые месяцы; минус — переплата.
+    #[ts(type = "number")]
+    pub carry: i64,
+    #[ts(type = "number")]
+    pub accrued: i64,
+    #[ts(type = "number")]
+    pub paid: i64,
+    #[ts(type = "number")]
+    pub due: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TimesheetDay {
+    pub date: String,
+    /// `work` / `sick` / `off`.
+    pub kind: String,
+    pub minutes: i32,
+    /// Ещё на смене.
+    pub open: bool,
+    pub corrected: bool,
+}
+
+/// Клетка табеля: отметки кассы и исправление.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TimesheetDayView {
+    pub marks: Vec<TimesheetMark>,
+    pub fix: Option<TimesheetFix>,
+    pub fixed_by: Option<String>,
+    pub fixed_at: Option<String>,
+    /// Почему день нельзя исправить; пусто — можно.
+    pub locked: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TimesheetMark {
+    /// ЧЧ:ММ по часам магазина.
+    pub from: String,
+    pub to: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TimesheetFix {
+    /// `work` / `sick` / `off`; `marks` — вернуть отметки кассы.
+    pub kind: String,
+    /// ЧЧ:ММ — у `work`.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TimesheetFixInput {
+    pub fix: TimesheetFix,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Выплата, премия или удержание.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PayInput {
+    /// Создаёт программа: повторная отправка — та же запись.
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub month: String,
+    /// `pay` / `bonus` / `deduction`.
+    pub kind: String,
+    /// Без знака, больше нуля.
+    #[ts(type = "number")]
+    pub amount: i64,
+    /// У выплаты: `cash` / `own` / `bank`.
+    pub method: Option<String>,
+    /// У премии и удержания — обязательная причина.
+    pub comment: Option<String>,
+    pub confirmation: Option<Confirmation>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PayrollReopen {
+    pub reason: String,
+    pub confirmation: Option<Confirmation>,
 }

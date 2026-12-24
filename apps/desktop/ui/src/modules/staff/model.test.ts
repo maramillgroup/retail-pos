@@ -23,6 +23,8 @@ const person = (p: Partial<Employee>): Employee => ({
   pin_temporary: false,
   closed_at: null,
   closed_reason: null,
+  scheme: null,
+  due: null,
   ...p,
 });
 
@@ -91,4 +93,11 @@ describe("Сотрудники (ADR-0050)", () => {
     expect(["0", "101", "-5", "abc"].map((v) => numberError(v, rules) === null)).toEqual([false, false, false, false]);
     expect(eventText(event({ changes: [{ field: "discount", old: null, new: "1000" }] }))).toEqual({ action: "Изменена ручная скидка", confirmed: "—", note: "выключена → до 10 %" });
   });
+});
+
+test("история: табель, схема и выплата", () => {
+  const day = eventText(event({ event: "timesheet", reason: "задержка", changes: [{ field: "day", old: null, new: "2026-12-03" }, { field: "work", old: "10:00–19:30", new: "sick" }] }));
+  expect([day.action, day.note]).toEqual(["Исправлен табель", "03.12.2026: 10:00–19:30 → больничный · задержка"]);
+  expect(eventText(event({ event: "scheme", changes: [{ field: "valid_from", old: null, new: "2026-12-01" }] })).note).toBe("с 01.12.2026");
+  expect(eventText(event({ event: "payout", changes: [{ field: "amount", old: null, new: "-5000000" }] })).note.replace(/\s/g, " ")).toBe("50 000 ₸");
 });
