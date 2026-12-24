@@ -1,6 +1,7 @@
 //! Общие контракты сервера и клиентов (ТЗ 3.8): коды прав, меню, запросы и ответы API.
 //! Логики здесь нет.
 
+pub mod analytics;
 pub mod api;
 pub mod catalog;
 pub mod events;

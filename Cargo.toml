@@ -14,6 +14,7 @@ members = [
     "crates/modules/sync",
     "crates/modules/notify",
     "crates/modules/staff",
+    "crates/modules/analytics",
     "crates/modules/money",
     "crates/modules/search",
     "crates/modules/billing",
@@ -43,6 +44,7 @@ module-catalog = { path = "crates/modules/catalog" }
 module-stock = { path = "crates/modules/stock" }
 module-pos = { path = "crates/modules/pos" }
 module-sync = { path = "crates/modules/sync" }
+module-analytics = { path = "crates/modules/analytics" }
 module-money = { path = "crates/modules/money" }
 module-staff = { path = "crates/modules/staff" }
 module-search = { path = "crates/modules/search" }

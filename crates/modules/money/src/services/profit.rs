@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate, NaiveTime, Utc};
 use contracts::Permission;
 use contracts::money::{MonthClose, MonthReopen, ProfitExpense, ProfitMonth, ProfitQuery, ProfitReport};
 use domain::pnl::{PeriodTotals, compute};
@@ -17,7 +17,7 @@ use uuid::Uuid;
 use super::{first_day, invalid, lock, month_text, parse_month, plus_months, record};
 use crate::repo as r;
 
-fn money_err(e: domain::MoneyError) -> AppError {
+pub(super) fn money_err(e: domain::MoneyError) -> AppError {
     AppError::Validation(e.to_string())
 }
 
@@ -36,8 +36,17 @@ fn share_bp(part: i64, whole: i64, cur: Currency) -> AppResult<Option<i64>> {
 
 /// Месяц, посчитанный по документам.
 pub(crate) async fn month(conn: &mut PgConnection, store: Uuid, m: NaiveDate) -> AppResult<ProfitMonth> {
-    let checks = r::checks(&mut *conn, store, m).await?;
-    let (to_cogs, residuals) = r::delivery(&mut *conn, store, m).await?;
+    let next = plus_months(m, 1);
+    let g = super::gross::parts(
+        &mut *conn,
+        r::Range {
+            store,
+            from: m.and_time(NaiveTime::MIN),
+            to: next.and_time(NaiveTime::MIN),
+            channel: None,
+        },
+    )
+    .await?;
     let f = r::Filter {
         month: Some(m),
         writeoffs: true,
@@ -55,7 +64,7 @@ pub(crate) async fn month(conn: &mut PgConnection, store: Uuid, m: NaiveDate) ->
             add(id, x.category, x.amount);
         }
     }
-    for (id, name, amount) in residuals {
+    for (id, name, amount) in r::residuals(conn, store, m).await? {
         add(id, name, amount);
     }
     let expenses: Vec<ProfitExpense> = by_category
@@ -68,10 +77,10 @@ pub(crate) async fn month(conn: &mut PgConnection, store: Uuid, m: NaiveDate) ->
         })
         .collect();
     let parts = Parts {
-        sales: checks.sales,
-        returns: checks.returns,
-        cogs: checks.sales_cost - checks.returns_cost + to_cogs,
-        without_cost: r::without_cost(conn, store, m).await?,
+        sales: g.sales,
+        returns: g.returns,
+        cogs: g.cogs,
+        without_cost: g.without_cost.iter().map(|(_, v)| v).sum(),
         writeoffs,
         expenses,
     };
