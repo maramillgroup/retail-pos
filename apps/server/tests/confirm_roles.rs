@@ -409,3 +409,121 @@ async fn role_permissions_are_saved_with_pin_and_checked_on_server() {
     assert!(!left.body.to_string().contains("Кассир"), "{:?}", left.body);
     t.drop().await;
 }
+
+/// «PIN и защита» (ТЗ 9.9; ADR-0068): магазин сам решает, что подтверждать, сколько неверных PIN-кодов до паузы и через
+/// сколько минут блокировать.
+#[tokio::test]
+async fn shop_chooses_what_to_confirm_and_the_pause() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let (olga, tatiana) = (user(&s, RoleCode::Owner), user(&s, RoleCode::Seller));
+    let (device, owner) = sign_in(&app, EMAIL, PASSWORD, olga.user_id, &olga.temporary_pin, "4826").await;
+    let (_, seller) = sign_in(&app, EMAIL, PASSWORD, tatiana.user_id, &tatiana.temporary_pin, "6048").await;
+    let post = async |auth: &str, path: &str, body: serde_json::Value| {
+        let headers = [("authorization", auth), ("x-device-token", device.as_str())];
+        call(&app, "POST", &format!("/api/v1/{path}"), &headers, Some(body)).await
+    };
+    let get = async |auth: &str, path: &str| {
+        call(
+            &app,
+            "GET",
+            &format!("/api/v1/{path}"),
+            &[("authorization", auth)],
+            None,
+        )
+        .await
+    };
+
+    // Пока не меняли — как было: смена без подтверждения, внесение денег с ним.
+    let mut set = get(&owner, "auth/security").await.body;
+    assert_eq!((&set["autolock_min"], &set["pin_attempts"]), (&json!(30), &json!(5)));
+    assert_eq!(get(&seller, "auth/security").await.status, StatusCode::FORBIDDEN);
+    let open = post(&owner, "pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let reason: uuid::Uuid =
+        sqlx::query_scalar("SELECT id FROM reasons WHERE operation = 'cash_in' AND name <> 'другое' LIMIT 1")
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    let cash = |c: serde_json::Value| json!({ "id": uuid::Uuid::now_v7(), "kind": "in", "amount": 100, "reason_id": reason, "comment": null, "confirmation": c });
+    let no_pin = json!({ "by": "pin", "pin": "", "user_id": null });
+    let r = post(&owner, "pos/cash-ops", cash(no_pin.clone())).await;
+    assert_eq!(r.body["code"], "confirm_required", "{:?}", r.body);
+
+    // Внесение — без подтверждения, смена и удаление товара — с ним; три неверных — пауза.
+    set["confirm"] = json!(["shift", "remove_line"]);
+    set["pin_attempts"] = json!(3);
+    set["autolock_min"] = json!(5);
+    let saved = post(&owner, "auth/security", set.clone()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(get(&seller, "auth/me").await.body["security"], set);
+    for bad in [
+        json!({ "autolock_min": 7 }),
+        json!({ "pin_attempts": 4 }),
+        json!({ "confirm": ["pos.sell.no_stock"] }),
+    ] {
+        let mut wrong = set.clone();
+        wrong.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
+        assert_eq!(
+            post(&owner, "auth/security", wrong).await.status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    let r = post(&owner, "pos/cash-ops", cash(no_pin.clone())).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let by: String = sqlx::query_scalar("SELECT confirmed_by FROM cash_operations")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(by, "none");
+    let close = json!({ "cash_counted": 100, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null, "z_number": null });
+    let r = post(&owner, "pos/shifts/current/close", close.clone()).await;
+    assert_eq!(r.body["code"], "confirm_required", "{:?}", r.body);
+    let mut close = close;
+    close["confirmation"] = json!({ "by": "pin", "pin": "4826" });
+    assert_eq!(
+        post(&owner, "pos/shifts/current/close", close).await.status,
+        StatusCode::OK
+    );
+
+    // Продажу без остатка подтверждают всегда: выключить её нельзя, и пустой PIN её не проводит.
+    let owner_ctx = ctx_of(&s, RoleCode::Owner);
+    let empty = Confirmation::Pin {
+        pin: String::new(),
+        user_id: None,
+    };
+    let r = confirm_by_any(&t.db, &owner_ctx, Permission::PosSellNoStock, Some(&empty), Utc::now()).await;
+    assert!(matches!(r, Err(AppError::ConfirmRequired)));
+    // Без права — нужен PIN того, у кого оно есть, даже если подтверждение выключено.
+    let r = confirm_by_any(
+        &t.db,
+        &ctx_of(&s, RoleCode::Seller),
+        Permission::PosCashInOut,
+        None,
+        Utc::now(),
+    )
+    .await;
+    assert!(matches!(r, Err(AppError::ConfirmRequired)));
+
+    // Удаление товара из чека — запись, кто подтвердил.
+    let line = |pin: &str| json!({ "check_id": uuid::Uuid::now_v7(), "sku_id": uuid::Uuid::now_v7(), "qty": 1, "confirmation": { "by": "pin", "pin": pin } });
+    assert_eq!(
+        post(&seller, "pos/removed-lines", line("6048")).await.status,
+        StatusCode::NO_CONTENT
+    );
+
+    let try_pin = async || {
+        post(
+            "",
+            "auth/login/pin",
+            json!({ "user_id": tatiana.user_id, "pin": "1111" }),
+        )
+        .await
+    };
+    for _ in 0..2 {
+        assert_eq!(try_pin().await.body["code"], "wrong_pin");
+    }
+    assert_eq!(try_pin().await.body["code"], "locked");
+    t.drop().await;
+}

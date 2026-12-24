@@ -309,6 +309,11 @@ export const ru = {
   "kit.theme_midnight": "Полночь",
   "kit.steps": "Шаги",
   "kit.place": "Место",
+  "kit.approve": "Утверждаю",
+  "kit.approve_sign": "____________ / ____________",
+  "kit.approve_date": "«____» ____________ 20____ г.",
+  "kit.commission_head": "Председатель комиссии ____________ / ____________",
+  "kit.commission_member": "Член комиссии ____________ / ____________",
 } as const;
 
 export type KitKey = keyof typeof ru;

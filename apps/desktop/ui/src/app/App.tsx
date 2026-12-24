@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Banner, Button } from "@retail/ui-kit";
 import { api, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
+import { RESTORED_EVENT } from "../api/link";
 import { dropHeld } from "../modules/pos/autoHold";
 import { ForcedPinChange } from "./ChangePin";
 import { ConfirmStaff } from "./ConfirmStaff";
@@ -15,7 +16,7 @@ import { tr } from "../i18n";
 /** «Сменить пользователя» из меню магазина — единственная блокировка с «Отменой» (автоблокировка и касса — без неё). */
 export const CHANGE_USER = tr("app.switch_user");
 
-/** Автоблокировка по умолчанию — 30 минут без действий (ТЗ 4.3, 9.9 `security.autolock_min`). */
+/** Автоблокировка, пока настройки магазина не загружены (ТЗ 4.3, 9.9 `security.autolock_min`). */
 const AUTOLOCK_MINUTES = 30;
 
 type Phase =
@@ -112,7 +113,20 @@ export function App() {
   const onLogin = useCallback((r: LoginResponse, pin: string | null) => void loadMe(r.session_token, pin), [loadMe]);
 
   const signedIn = phase.kind === "shell" || phase.kind === "change_pin";
-  useIdleLock(AUTOLOCK_MINUTES, signedIn, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: AUTOLOCK_MINUTES })));
+  const autolock = phase.kind === "shell" ? phase.me.security.autolock_min : AUTOLOCK_MINUTES;
+  useIdleLock(autolock, signedIn, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: autolock })));
+  // Магазин восстановили из копии: набранный чек и открытые экраны — уже от прежних данных.
+  useEffect(() => {
+    if (phase.kind !== "shell" && phase.kind !== "change_pin") return;
+    const on = () => {
+      dropHeld();
+      lock(tr("app.data_restored"));
+    };
+    window.addEventListener(RESTORED_EVENT, on);
+    return () => window.removeEventListener(RESTORED_EVENT, on);
+  }, [phase.kind, lock]);
+  // Магазин поменял «PIN и защиту» — окна программы работают по-новому сразу, без повторного входа.
+  const onSecurity = useCallback((security: Me["security"]) => setPhase((p) => (p.kind === "shell" ? { ...p, me: { ...p.me, security } } : p)), []);
 
   useEffect(() => {
     if (phase.kind !== "lock") return;
@@ -179,7 +193,7 @@ export function App() {
     case "shell":
       return (
         <ConfirmStaff me={phase.me.user_id}>
-          <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} />
+          <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} onSecurity={onSecurity} />
         </ConfirmStaff>
       );
   }

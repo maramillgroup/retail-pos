@@ -62,7 +62,7 @@ describe("PIN", () => {
     expect(pinPush("4821", "5")).toBe("4821");
     expect(pinPush("", "a")).toBe("");
   });
-  it("вход и окна — одно поле: цифры с клавиатуры, Enter; цифры открывает стрелка, на входе открыты сразу (447)", () => {
+  it("вход и окна — одно поле: цифры с клавиатуры, Enter; цифры открывает кнопка, на входе открыты сразу (447)", () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
     const { rerender } = render(<PinEntry place="entry" value="48" onChange={onChange} onSubmit={onSubmit} />);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, ConfirmDialog, DataTable, FoundLine, ListScreen, Pager, StatusPill, dmy, fold, localDay, plural, sortRows, todayIso } from "@retail/ui-kit";
+import { Button, DataTable, FoundLine, ListScreen, Pager, StatusPill, dmy, fold, localDay, plural, sortRows, todayIso } from "@retail/ui-kit";
 import { api, type InventoryReviewList, type InventoryReviewRow } from "../../../api/client";
 import { useLink } from "../../../api/link";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
@@ -10,6 +10,7 @@ import { PrintExport, listForm } from "../../print/PrintExport";
 import { can, errorText, type StockEnv } from "../env";
 import { docNo, stockHref } from "../kinds";
 import { DIFF_PILL, DIFF_TEXT, ROW_FORMS, confirmation, goodsName, signedMoney, signedQty, sizePair } from "./text";
+import { ActionConfirm } from "../../../app/security";
 
 /**
  * «На проверке» (макет Inventory, ADR-0052): расхождения частичных инвентаризаций, которые ждут решения. Отмеченные
@@ -138,7 +139,7 @@ export function ReviewList({ env, onCount }: { env: StockEnv; onCount: (n: numbe
       after={
         <>
           {confirm && (
-            <ConfirmDialog
+            <ActionConfirm group="inventory"
               variant="pin"
               title={tr("inventory.confirm_question")}
               text={`${count(chosen.length)}. ${tr("inventory.confirm_text")}`}

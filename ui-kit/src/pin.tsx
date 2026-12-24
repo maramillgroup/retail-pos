@@ -9,7 +9,7 @@ export function pinPush(pin: string, digit: string): string {
   return pin.length >= PIN_LENGTH || !/^\d$/.test(digit) ? pin : pin + digit;
 }
 
-/** Открыты ли цифры в окнах (не на входе): выбор стрелкой помнит этот компьютер — сенсорный экран (ADR-0059). */
+/** Открыты ли цифры в окнах (не на входе): выбор помнит этот компьютер — сенсорный экран (ADR-0059). */
 let padInDialogs = false;
 let savePad: (on: boolean) => void = () => undefined;
 const padListeners = new Set<() => void>();

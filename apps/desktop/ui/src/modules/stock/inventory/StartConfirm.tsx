@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@retail/ui-kit";
 import { RequestError } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { confirmation } from "./text";
+import { ActionConfirm } from "../../../app/security";
 
 /**
  * «Начать счёт» — с бейджем или PIN-кодом. Касса с открытой сменой без связи (ADR-0062): полную не начать, пока связь не
@@ -22,7 +23,7 @@ export function StartConfirm({ full, owner, start, onClose }: { full: boolean; o
       />
     );
   return (
-    <ConfirmDialog
+    <ActionConfirm group="inventory"
       key="start"
       variant="pin"
       title={tr(full ? "inventory.start_full" : "inventory.start_partial")}
