@@ -233,23 +233,10 @@ function OfflineTestRow({ session }: { session: string }) {
 /** «Настройки › Связь и копии»: «Отвязать этот компьютер» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
 function SyncPage({ session, owner, roles, storeName, onUnlink }: { session: string; owner: boolean; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
   const [ask, setAsk] = useState(false);
-  const [pinPad, setPinPad] = useState(() => prefs.pinPad());
   return (
     <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead={tr("settings.this_computer_lead")}>
       <SettingsCard title={tr("settings.this_computer")}>
         <SettingsNote>{tr("settings.computer_linked_before")}{storeName}{tr("settings.computer_linked_after")}</SettingsNote>
-        {/* Для сенсорного экрана; хранится для компьютера, а не для сотрудника (ADR-0036 п. 2). */}
-        <SettingsRow label={tr("settings.pin_pad")} htmlFor="pin-pad" hint={tr("settings.pin_pad_hint")}>
-          <Checkbox
-            id="pin-pad"
-            label={tr("settings.pin_pad_show")}
-            checked={pinPad}
-            onChange={() => {
-              prefs.savePinPad(!pinPad);
-              setPinPad(!pinPad);
-            }}
-          />
-        </SettingsRow>
         {owner && isLocalServer() && <OfflineTestRow session={session} />}
         <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>

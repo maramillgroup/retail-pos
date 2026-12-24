@@ -42,6 +42,10 @@ import {
   PosStat,
   PosToast,
   PosTotal,
+  PIN_LENGTH,
+  PinBox,
+  PinEntry,
+  SelectBox,
   Skeleton,
   StatusPill,
   formatDateTime,
@@ -208,80 +212,94 @@ export function PosSection(env: PosEnv) {
 }
 
 /**
- * Поле «Отсканируйте бейдж или введите PIN-код» (макет RMK, 52 px): скан бейджа — сразу; PIN — после выбора, чей он
- * (сотрудники этой кассы, как на экране входа). `only` — PIN-код этого сотрудника, без выбора; `okLabel` — кнопка.
+ * Бейдж или PIN-код сотрудника в окнах смены — тот же блок с кружками, что в окнах подтверждения (замечание 447): скан
+ * бейджа — сразу; PIN — сначала сотрудник из списка, как на экране входа. `only` — PIN-код этого сотрудника, без списка;
+ * `skip` — уже на смене, в списке их нет.
  */
-function BadgeField({ onBy, skip, only, okLabel }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; only?: string; okLabel?: string }) {
-  const [v, setV] = useState("");
-  const [who, setWho] = useState<LockScreenUser[] | null>(null);
+function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; only?: string }) {
+  const [pin, setPin] = useState("");
+  const [users, setUsers] = useState<LockScreenUser[]>([]);
+  const [who, setWho] = useState(only ?? "");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pinRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (only) return;
+    let live = true;
+    api
+      .lockScreenUsers(prefs.deviceToken() ?? "")
+      .then((r) => live && setUsers(r))
+      .catch(() => live && setErr(tr("pos.staff_load_failed_scan")));
+    return () => {
+      live = false;
+    };
+  }, [only]);
+  useEffect(() => {
+    if (who) pinRef.current?.focus();
+  }, [who]);
   const run = async (by: Confirmation) => {
+    if (busy) return;
+    setBusy(true);
     setErr(null);
     try {
       await onBy(by);
-      setV("");
-      setWho(null);
+      setWho(only ?? "");
     } catch (e) {
       setErr(e instanceof Error ? e.message : tr("pos.failed"));
+    } finally {
+      setPin("");
+      setBusy(false);
     }
   };
-  const submit = async () => {
-    const t = v.trim().toUpperCase();
-    if (BADGE.test(t)) return run({ by: "badge", code: t });
-    if (/^\d{4}$/.test(t)) {
-      if (only) return run({ by: "pin", pin: t, user_id: only });
-      try {
-        setWho((await api.lockScreenUsers(prefs.deviceToken() ?? "")).filter((u) => !skip.includes(u.user_id)));
-      } catch {
-        setErr(tr("pos.staff_load_failed_scan"));
-      }
-      return;
-    }
-    setErr(tr("pos.scan_or_pin_4"));
+  useScanner((code) => {
+    const badge = code.toUpperCase();
+    setPin("");
+    if (BADGE.test(badge)) void run({ by: "badge", code: badge });
+    else setErr(tr("kit.pin_or_badge"));
+  });
+  const submit = () => {
+    if (!who) return setErr(tr("pos.pick_employee"));
+    if (pin.length !== PIN_LENGTH) return setErr(tr("kit.pin_or_badge"));
+    void run({ by: "pin", pin, user_id: who });
   };
+  const free = users.filter((u) => !skip.includes(u.user_id));
   return (
     <>
-      <PosField
-        label={tr("pos.badge_or_pin")}
-        hideLabel
-        size="badge"
-        type="password"
-        autoComplete="off"
-        placeholder={tr("pos.scan_or_pin")}
-        value={v}
-        error={err}
-        onChange={(e) => {
-          setV(e.target.value);
-          setErr(null);
-          setWho(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          void submit();
-        }}
-      />
-      {okLabel && (
-        <PosButton kind="go" onClick={() => void submit()}>
-          {okLabel}
-        </PosButton>
-      )}
-      {who && (
-        <>
-          <PosLabel>{tr("pos.whose_pin")}</PosLabel>
-          {who.length === 0 ? (
-            <PosNote small>{tr("pos.all_on_shift")}</PosNote>
-          ) : (
-            <div className="uk-rmk__bills">
-              {who.map((u) => (
-                <PosButton key={u.user_id} kind="plain" onClick={() => void run({ by: "pin", pin: v.trim(), user_id: u.user_id })}>
-                  {u.display_name}
-                </PosButton>
-              ))}
-            </div>
-          )}
-        </>
-      )}
+      <PinBox>
+        {!only && (
+          <SelectBox
+            aria-label={tr("common.employee")}
+            value={who}
+            onChange={(e) => {
+              setWho(e.target.value);
+              setPin("");
+              setErr(null);
+            }}
+          >
+            <option value="">{users.length > 0 && free.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
+            {free.map((u) => (
+              <option key={u.user_id} value={u.user_id}>
+                {u.display_name} — {u.role_name}
+              </option>
+            ))}
+          </SelectBox>
+        )}
+        <PinEntry
+          place="dialog"
+          inputRef={pinRef}
+          value={pin}
+          onChange={(v) => {
+            setPin(v);
+            setErr(null);
+          }}
+          onSubmit={submit}
+          onReject={() => setErr(tr("kit.pin_digits_only"))}
+        />
+        <PosError>{err}</PosError>
+      </PinBox>
+      <PosButton kind={only ? "go" : "plain"} disabled={busy} onClick={submit}>
+        {tr("pos.start_work")}
+      </PosButton>
     </>
   );
 }
@@ -2217,7 +2235,6 @@ function StartDialog({ env, onClose, onDone }: { env: PosEnv; onClose: () => voi
       <BadgeField
         skip={[]}
         only={env.me.user_id}
-        okLabel={tr("pos.start_work")}
         onBy={async (by) => {
           if (by.by === "badge" && (await api.identifyStaff(env.session, by)).user_id !== env.me.user_id) throw new Error(tr("pos.badge_of_other"));
           onDone(await api.addStaff(env.session, by));

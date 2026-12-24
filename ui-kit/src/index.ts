@@ -11,7 +11,7 @@ installTips();
 export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, Select, SelectBox, Skeleton, TextField, Toast, type ButtonVariant } from "./components";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_LENGTH, PinEntry, pinPush, setPinPadInDialogs } from "./pin";
+export { PIN_LENGTH, PinBox, PinEntry, initPinPad, pinPush } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";

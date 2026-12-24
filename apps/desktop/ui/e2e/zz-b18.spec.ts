@@ -793,21 +793,35 @@ test("166: между «Всего / Найдено» и таблицей нет
   }
 });
 
-test("159, 160: «Связь и копии» — цифры в окне PIN-кода для этого компьютера; «Компания» — язык списком с «скоро»", async ({ page }) => {
+test("159, 160: цифры в окне PIN-кода открывает стрелка, компьютер помнит (447); «Компания» — язык списком с «скоро»", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
     window.location.hash = "#/settings/sync";
   });
-  const box = page.getByRole("checkbox", { name: "Показывать цифры в окне PIN-кода" });
-  await expect(box).not.toBeChecked();
-  await box.check();
-  expect(await page.evaluate(() => window.localStorage.getItem("retail.pin_pad"))).toBe("1");
-  // Окно подтверждения теперь с цифрами.
-  await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  // 447: цифры открывает стрелка у кружков, выбор помнит компьютер; галочки в настройках больше нет.
+  await expect(page.getByRole("checkbox", { name: "Показывать цифры в окне PIN-кода" })).toHaveCount(0);
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
-  await expect(ask.getByRole("button", { name: "5", exact: true })).toBeVisible();
+  const five = ask.getByRole("button", { name: "5", exact: true });
+  const open = () => page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  await open();
+  await expect(five).toHaveCount(0);
+  await ask.getByRole("button", { name: "Показать цифры" }).click();
+  await five.click();
+  await expect(ask.getByLabel("PIN-код")).toHaveValue("5");
   await ask.getByRole("button", { name: "Отмена" }).click();
-  await box.uncheck();
+  await page.reload();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/sync";
+  });
+  await open();
+  await expect(five).toBeVisible();
+  await ask.getByRole("button", { name: "Скрыть цифры" }).click();
+  await expect(five).toHaveCount(0);
+  await ask.getByRole("button", { name: "Отмена" }).click();
   await page.evaluate(() => {
     window.location.hash = "#/settings/company";
   });
