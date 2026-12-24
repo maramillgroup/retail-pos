@@ -4,7 +4,9 @@
 /* ── Каркас ─────────────────────────────────────────────────────────── */
 .uk-frame { height: 100%; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font-family: var(--font); }
 .uk-frame__body { flex: 1 1 auto; min-height: 0; display: flex; }
-.uk-frame__main { flex: 1 1 auto; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--space-7) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); container-type: inline-size; }
+/* position: relative — скрытые поля (`uk-visually-hidden`) прокручиваются вместе с содержимым, а не растягивают окно:
+   иначе рядом появлялась вторая полоса прокрутки (замечание 461). */
+.uk-frame__main { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--space-7) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); container-type: inline-size; }
 .uk-frame__main > * { flex-shrink: 0; }
 
 /* Верхняя полоса (TopBar). */
@@ -631,9 +633,15 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-pin-input:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
 .uk-pin-input__field { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: var(--text-16); cursor: text; }
 .uk-pin-input .uk-pin-dots { pointer-events: none; }
-.uk-pin-input__toggle { position: absolute; top: 0; right: 0; bottom: 0; width: 44px; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: var(--radius-lg); background: transparent; color: var(--ink-2); cursor: pointer; }
-.uk-pin-input__toggle:hover { background: var(--neutral-soft); }
-.uk-pin-input__toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Кнопка «клавиатура» — отдельно от поля (замечание 449). */
+.uk-pin-row { display: inline-flex; align-items: center; justify-content: center; align-self: center; gap: var(--space-2); max-width: 100%; }
+.uk-pin-row .uk-pin-input { flex: 0 1 200px; min-width: 0; }
+.uk-pin-toggle { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 64px; min-height: 56px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.uk-pin-toggle:hover:not(:disabled) { background: var(--neutral-soft); }
+.uk-pin-toggle:disabled { opacity: 0.5; cursor: default; }
+.uk-pin-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.uk-pin-keys { display: flex; flex-direction: column; gap: var(--space-2); }
+.uk-pin-keys__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 /* Открытые цифры на невысоком экране: окно прокручивается, кнопки остаются доступны. */
 @media (max-height: 760px) { .uk-cf { max-height: 100%; overflow-y: auto; } }
 
@@ -1029,11 +1037,12 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
   .uk-rmk__keys { padding: 0 8px 8px; gap: 4px; }
   .uk-rmk__key span { font-size: var(--text-14); }
   /* Одна колонка: части правой колонки — прямо в прокрутке, поэтому «Оплатить» закрепляется внизу всего экрана. */
-  .uk-rmk__grid { display: flex; flex-direction: column; overflow-y: auto; }
+  /* Снизу у прокрутки отступа нет: под «Оплатить» просвечивал чек (замечание 463). */
+  .uk-rmk__grid { display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 0; }
   .uk-rmk__grid > *, .uk-rmk__side > * { flex: 0 0 auto; }
   .uk-rmk__lines { overflow-x: auto; }
   .uk-rmk__side { display: contents; }
-  .uk-rmk__paybar { margin: 0 -8px -8px; padding: 8px; }
+  .uk-rmk__paybar { margin: 0 -8px; padding: 8px; }
 }
 @media (max-width: 700px) {
   .uk-rmk__crew strong { max-width: 90px; }

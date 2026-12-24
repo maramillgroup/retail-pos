@@ -113,7 +113,22 @@ async fn another_employee_confirms_with_own_pin_or_badge_when_they_have_the_righ
         now,
     )
     .await;
-    assert!(matches!(temp, Err(AppError::Validation(_))));
+    assert!(
+        matches!(temp, Err(AppError::Validation(m)) if m == "PIN-код временный. Войдите под своим именем и задайте новый")
+    );
+    // Чужие цифры вместо временного PIN-кода — просто неверный: про временный узнаёт только тот, кто его знает.
+    let guess = confirm_by_any(
+        &t.db,
+        &seller,
+        p,
+        Some(&Confirmation::Pin {
+            pin: "1357".into(),
+            user_id: Some(owner.user_id),
+        }),
+        now,
+    )
+    .await;
+    assert!(matches!(guess, Err(AppError::ConfirmWrongPin)));
     // Для складских документов чужой PIN не принимается (ADR-0012, п. 1).
     let stock = module_auth::confirm(
         &t.db,

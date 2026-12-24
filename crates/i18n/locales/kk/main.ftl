@@ -232,7 +232,8 @@ device-unlink-owner-only = Компьютерді тек иесі өз PIN-ко�
 confirm-own-pin = Өз PIN-кодыңызбен растаңыз
 confirm-badge-foreign = Бейдж табылмады немесе басқа қызметкерге тиесілі
 confirm-no-right = Бұл қызметкердің әрекетті растауға құқығы жоқ
-confirm-employee-not-found = Қызметкер табылмады немесе уақытша PIN-кодын әлі ауыстырмаған
+confirm-employee-not-found = Қызметкер табылмады
+confirm-pin-temporary = PIN-код уақытша. Өз атыңызбен кіріп, жаңасын орнатыңыз
 badge-invalid = Бейдж табылмады немесе жарамсыз
 
 ## auth/login.rs

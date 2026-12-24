@@ -232,7 +232,8 @@ device-unlink-owner-only = Отвязать компьютер может тол
 confirm-own-pin = Подтвердите своим PIN-кодом
 confirm-badge-foreign = Бейдж не найден или принадлежит другому сотруднику
 confirm-no-right = У этого сотрудника нет права подтвердить действие
-confirm-employee-not-found = Сотрудник не найден или ещё не сменил временный PIN
+confirm-employee-not-found = Сотрудник не найден
+confirm-pin-temporary = PIN-код временный. Войдите под своим именем и задайте новый
 badge-invalid = Бейдж не найден или не действует
 
 ## auth/login.rs

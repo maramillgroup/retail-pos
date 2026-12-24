@@ -90,6 +90,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 
 .uk-print-area { display: none; }
 @media print {
+  /* Фон окна на бумагу не идёт: в PDF чека страница была бежевой (замечание 462). */
+  html, body { background: var(--paper) !important; }
   /* Печатается только блок печати (он прямо в body, app/PrintArea.tsx); остальное окно убирается совсем — невидимый
      экран не должен занимать место на странице (иначе лишние пустые этикетки на принтере этикеток). */
   body:has(> .uk-print-area) > :not(.uk-print-area) { display: none !important; }
@@ -311,6 +313,16 @@ div.imp-step { cursor: default; }
 .uk-lock-card__title { font-size: var(--text-section); font-weight: 600; }
 .uk-lock-card__sub { font-size: var(--text-table); color: var(--muted); margin-top: -8px; }
 .uk-lock-card__user { width: 100%; }
+/* Вход целиком на невысоком экране, 1366×768 (замечание 464): знак магазина убирается, отступы и цифры ниже. */
+@media (max-height: 800px) {
+  .uk-center-screen { padding: var(--space-3) var(--space-4); }
+  .uk-center-screen .uk-scr-narrow { gap: var(--space-2); }
+  .uk-center-screen .uk-brand-mark { display: none; }
+  .uk-form-card { padding: var(--space-4); }
+  .uk-form-card .uk-pin-form { gap: var(--space-2); }
+  .uk-lock-card { padding: var(--space-4); gap: var(--space-2); }
+  .uk-lock-card .uk-pinpad__key { min-height: 48px; }
+}
 
 /* Каркас окна — AppFrame из ui-kit (макеты TopBar, Sidebar). */
 .uk-shell { height: 100%; }

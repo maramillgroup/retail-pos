@@ -245,6 +245,7 @@ export const kk: Record<KitKey, string> = {
   "kit.search_in": "{label}: іздеу",
   "kit.enter": "Кіру",
   "kit.erase_digit": "Цифрды өшіру",
+  "kit.employee": "Қызметкер",
   "kit.show_digits": "Цифрларды көрсету",
   "kit.hide_digits": "Цифрларды жасыру",
   "kit.total_and_payment": "Қорытынды және төлем",
