@@ -47,6 +47,24 @@ async fn save_file(app: AppHandle, name: String, data: Vec<u8>) -> Result<bool, 
     Ok(true)
 }
 
+/// «Сохранить как» для больших файлов (резервная копия, выгрузка): содержимое — телом вызова, имя — в заголовке
+/// (ADR-0068).
+#[tauri::command]
+async fn save_bytes(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<bool, String> {
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| percent_encoding::percent_decode_str(v).decode_utf8_lossy().into_owned())
+        .ok_or("x-file-name")?;
+    let data = match request.body() {
+        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
+        // Без своего протокола окна содержимое приходит списком чисел.
+        tauri::ipc::InvokeBody::Json(v) => serde_json::from_value(v.clone()).map_err(|e| e.to_string())?,
+    };
+    save_file(app, name, data).await
+}
+
 /// Самопроверка на машине сборки (workflow «Приложение на macOS»): `RETAIL_SELFTEST=<случай>` — после загрузки окно
 /// само вызывает печать или сохранение, видеозапись экрана показывает, открылось ли окно системы. Без переменной
 /// не делает ничего.
@@ -135,6 +153,7 @@ fn main() {
             printing::print_page,
             printing::save_pdf,
             save_file,
+            save_bytes,
             local_server::local_api,
             local_server::local_retry,
             os_notify::os_notify,

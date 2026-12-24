@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, finishShift, menuCloseShift, pick, scanCode, typePin } from "./helpers";
+import { closeShift, finishShift, leaveShift, menuCloseShift, pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -473,7 +473,7 @@ test("425, 426, 427: скидку можно изменить и убрать; �
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   const done = await finishShift(page);
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
-  await done.getByRole("button", { name: "Готово" }).click();
+  await leaveShift(page);
   await go(page, "#/money");
   await page.getByRole("table", { name: "Смены" }).getByRole("button", { name: `Смена № ${no}`, exact: true }).click();
   const fields = page.locator(".uk-card-scr__fields");

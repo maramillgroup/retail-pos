@@ -29,8 +29,8 @@ const ALLOW = {
   "crates/modules/stock/src/services/lookup.rs": ["ошибка в цене"],
   "crates/platform/src/error.rs": [/^ошибка |^внутренняя ошибка/], // подробности — в журнал, сотруднику — общий текст
 };
-/** Ключи, которые код собирает сам: раздел, право, событие. */
-const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/];
+/** Ключи, которые код собирает сам: раздел, право, событие; книги и столбцы выгрузки (их проверяет тест crate backup). */
+const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^export-/];
 const LOG = /(tracing::\w+!|\b(e?println|debug|info|warn|error)!|AppError::(Internal|Config)\()[^;]*$/;
 
 /** Строковые литералы Rust и код, где комментарии заменены пробелами. */

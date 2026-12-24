@@ -166,7 +166,8 @@ pub(crate) async fn pin_attempt(
         return Ok(Ok(()));
     }
     let failed = user.pin_failed_count + 1;
-    let locked = (failed >= pin::PIN_ATTEMPTS).then(|| now + Duration::minutes(pin::PIN_PAUSE_MINUTES));
+    let rules = super::security::load(tx).await?;
+    let locked = (failed >= rules.pin_attempts).then(|| now + Duration::minutes(rules.pin_pause_min));
     repo::record_pin_failure(tx, user.id, if locked.is_some() { 0 } else { failed }, locked).await?;
     // Неверный PIN-код подряд — событие для уведомления (ADR-0046, «Персонал»); счётчик — подряд с последнего верного.
     module_core::outbox::publish(
@@ -299,6 +300,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
         .ok_or(AppError::Unauthorized)?;
     let store_name = tenants::store_name(&mut tx, device.store_id).await?;
     let is_owner = super::authz::is_owner(&mut tx, user_id).await?;
+    let security = super::security::load(&mut tx).await?;
     tx.commit().await?;
     let granted = &ctx.granted.permissions;
     Ok(Me {
@@ -316,6 +318,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
             .collect(),
         must_change_pin: profile.pin_temporary,
         is_owner,
+        security,
     })
 }
 

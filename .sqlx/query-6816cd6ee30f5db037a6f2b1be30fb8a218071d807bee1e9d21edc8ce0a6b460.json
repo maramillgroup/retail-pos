@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.name, t.tax_id, s.address, t.timezone, t.ui_lang, s.new_product_gender\n           FROM tenants t JOIN stores s ON s.tenant_id = t.id\n           WHERE t.id = $1 AND s.id = $2",
+  "query": "SELECT s.name, t.tax_id, s.address, t.timezone, t.ui_lang, s.new_product_gender, s.city, t.legal_name\n           FROM tenants t JOIN stores s ON s.tenant_id = t.id\n           WHERE t.id = $1 AND s.id = $2",
   "describe": {
     "columns": [
       {
@@ -32,6 +32,16 @@
         "ordinal": 5,
         "name": "new_product_gender",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "city",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "legal_name",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -46,8 +56,10 @@
       true,
       false,
       false,
-      true
+      true,
+      false,
+      false
     ]
   },
-  "hash": "dcb34612edff79daa5662f3125391c5fa8a3ba7238150cf3063dfc44486b88cf"
+  "hash": "6816cd6ee30f5db037a6f2b1be30fb8a218071d807bee1e9d21edc8ce0a6b460"
 }

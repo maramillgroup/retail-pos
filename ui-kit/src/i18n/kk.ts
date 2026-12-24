@@ -309,4 +309,9 @@ export const kk: Record<KitKey, string> = {
   "kit.theme_midnight": "Түн ортасы",
   "kit.steps": "Қадамдар",
   "kit.place": "Орын",
+  "kit.approve": "Бекітемін",
+  "kit.approve_sign": "____________ / ____________",
+  "kit.approve_date": "20____ ж. «____» ____________",
+  "kit.commission_head": "Комиссия төрағасы ____________ / ____________",
+  "kit.commission_member": "Комиссия мүшесі ____________ / ____________",
 };

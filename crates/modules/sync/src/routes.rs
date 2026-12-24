@@ -36,7 +36,7 @@ async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) ->
 }
 
 async fn pull(State(st): State<AppState>, ctx: Ctx, Query(q): Query<PullQuery>) -> AppResult<Json<Pull>> {
-    Ok(Json(feed::pull(&st.db, &ctx, q.after).await?))
+    Ok(Json(feed::pull(&st.db, &ctx, q.after, q.epoch).await?))
 }
 
 async fn files_missing(State(st): State<AppState>, ctx: Ctx, Json(b): Json<FilesInput>) -> AppResult<Json<Vec<Uuid>>> {
