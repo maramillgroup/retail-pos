@@ -148,10 +148,46 @@ import type { InventorySheetRow } from "./generated/InventorySheetRow";
 import type { InventoryStart } from "./generated/InventoryStart";
 import type { InventoryTurn } from "./generated/InventoryTurn";
 import type { InventoryView } from "./generated/InventoryView";
+import type { AiDialogEdit } from "./generated/AiDialogEdit";
+import type { AiDialogRow } from "./generated/AiDialogRow";
+import type { AiDialogView } from "./generated/AiDialogView";
+import type { AiFile } from "./generated/AiFile";
+import type { AiMessageInput } from "./generated/AiMessageInput";
+import type { AiMessageView } from "./generated/AiMessageView";
+import type { AiSource } from "./generated/AiSource";
+import type { AssistantSettings } from "./generated/AssistantSettings";
+import type { AssistantSettingsView } from "./generated/AssistantSettingsView";
+import type { AssistantState } from "./generated/AssistantState";
+import type { KbArticle } from "./generated/KbArticle";
+import type { KbArticleInput } from "./generated/KbArticleInput";
+import type { KbList } from "./generated/KbList";
+import type { NewTicket } from "./generated/NewTicket";
+import type { SpeechText } from "./generated/SpeechText";
+import type { TicketFilter } from "./generated/TicketFilter";
+import type { TicketList } from "./generated/TicketList";
+import type { TicketReply } from "./generated/TicketReply";
+import type { TicketRow } from "./generated/TicketRow";
+import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
 export type { CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
+  AiDialogRow,
+  AiDialogView,
+  AiFile,
+  AiMessageView,
+  AiSource,
+  AssistantSettings,
+  AssistantSettingsView,
+  AssistantState,
+  KbArticle,
+  KbArticleInput,
+  KbList,
+  NewTicket,
+  TicketFilter,
+  TicketList,
+  TicketRow,
+  TicketView,
   SearchHit,
   SearchResult,
   Employee,
@@ -361,6 +397,29 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     lastGet.set(k, data);
     lastGet.set(cacheKey(basePath(path), auth), data);
     if (lastGet.size > 300) lastGet.delete(lastGet.keys().next().value as string);
+  }
+  return data as T;
+}
+
+/** Файл телом запроса: фото, PDF, Excel, запись голоса. */
+async function sendBytes<T>(session: string, path: string, body: Blob, type: string): Promise<T> {
+  let resp: Response;
+  try {
+    resp = await fetch(`${base}/api/v1${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": type },
+      body,
+    });
+  } catch {
+    throw new RequestError(0, "offline", tr("app.offline_check_internet"));
+  }
+  const text = await resp.text();
+  // Файл больше предела сервер отклоняет сам, без кода и текста ошибки.
+  if (resp.status === 413) throw new RequestError(413, "error", tr("app.file_over_2mb"));
+  const data: unknown = text ? JSON.parse(text) : null;
+  if (!resp.ok) {
+    const e = (data ?? {}) as Partial<ApiError>;
+    throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
   }
   return data as T;
 }
@@ -646,45 +705,10 @@ export const api = {
     request<DocumentView>("POST", `/stock/receipts/${id}/products/${productId}`, { session }, body),
 
   /** Фото (ТЗ 9.4): тело — сам файл; ответ — id файла. */
-  uploadFile: async (session: string, file: Blob): Promise<FileRef> => {
-    let resp: Response;
-    try {
-      resp = await fetch(`${base}/api/v1/core/files`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": file.type || "application/octet-stream" },
-        body: file,
-      });
-    } catch {
-      throw new RequestError(0, "offline", tr("app.offline_check_internet"));
-    }
-    const text = await resp.text();
-    const data: unknown = text ? JSON.parse(text) : null;
-    if (!resp.ok) {
-      const e = (data ?? {}) as Partial<ApiError>;
-      throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
-    }
-    return data as FileRef;
-  },
+  uploadFile: (session: string, file: Blob) => sendBytes<FileRef>(session, "/core/files", file, file.type || "application/octet-stream"),
   /** Загрузка прихода из Excel (ADR-0028): файл телом запроса — заголовки, поля по ним и строки как в файле. */
-  importFile: async (session: string, receiptId: string, file: File): Promise<ImportFile> => {
-    let resp: Response;
-    try {
-      resp = await fetch(`${base}/api/v1/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${session}`, "accept-language": lang(), "content-type": "application/octet-stream" },
-        body: file,
-      });
-    } catch {
-      throw new RequestError(0, "offline", tr("app.offline_check_internet"));
-    }
-    const text = await resp.text();
-    const data: unknown = text ? JSON.parse(text) : null;
-    if (!resp.ok) {
-      const e = (data ?? {}) as Partial<ApiError>;
-      throw new RequestError(resp.status, e.code ?? "error", resp.status === 413 ? tr("app.file_over_2mb") : (e.message ?? tr("app.server_error_status", { status: resp.status })));
-    }
-    return data as ImportFile;
-  },
+  importFile: (session: string, receiptId: string, file: File) =>
+    sendBytes<ImportFile>(session, `/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, file, "application/octet-stream"),
   importCheck: (session: string, receiptId: string, rows: ImportRowInput[]) =>
     request<ImportCheck>("POST", `/stock/receipts/${receiptId}/import/check`, { session }, { rows }),
   importApply: (session: string, receiptId: string, body: ImportApplyInput) =>
@@ -695,4 +719,44 @@ export const api = {
     if (!resp.ok) throw new RequestError(resp.status, "error", tr("common.photo_not_loaded"));
     return URL.createObjectURL(await resp.blob());
   },
+
+  /** Содержимое файла — для «Сохранить». */
+  fileBytes: async (session: string, id: string): Promise<Uint8Array> => {
+    const resp = await fetch(`${base}/api/v1/core/files/${id}`, { headers: { authorization: `Bearer ${session}` } });
+    if (!resp.ok) throw new RequestError(resp.status, "error", tr("app.server_error_status", { status: resp.status }));
+    return new Uint8Array(await resp.arrayBuffer());
+  },
+  /** Помощник (ТЗ §9.8; ADR-0069): диалоги, вложения, голос. */
+  assistant: (session: string) => request<AssistantState>("GET", "/assistant/state", { session }),
+  aiDialogs: (session: string, q: string) => request<AiDialogRow[]>("GET", `/assistant/dialogs${q ? `?q=${encodeURIComponent(q)}` : ""}`, { session }),
+  aiDialog: (session: string, id: string) => request<AiDialogView>("GET", `/assistant/dialogs/${id}`, { session }),
+  newAiDialog: (session: string, kind: "chat" | "receipt") => request<AiDialogView>("POST", "/assistant/dialogs", { session }, { kind }),
+  editAiDialog: (session: string, id: string, edit: AiDialogEdit) => request<undefined>("POST", `/assistant/dialogs/${id}`, { session }, edit),
+  deleteAiDialog: (session: string, id: string) => request<undefined>("POST", `/assistant/dialogs/${id}/delete`, { session }, {}),
+  askAssistant: (session: string, id: string, body: AiMessageInput) => request<AiDialogView>("POST", `/assistant/dialogs/${id}/messages`, { session }, body),
+  rateAnswer: (session: string, id: string, rating: number | null) => request<undefined>("POST", `/assistant/messages/${id}/rating`, { session }, { rating }),
+  /** Файл к сообщению или обращению: фото или PDF до 2 МБ. */
+  attachFile: (session: string, file: Blob, name: string) => sendBytes<AiFile>(session, `/assistant/files?q=${encodeURIComponent(name)}`, file, file.type),
+  speechText: (session: string, wav: Blob) => sendBytes<SpeechText>(session, "/assistant/speech", wav, "audio/wav"),
+  /** База знаний. */
+  kb: (session: string, q: string) => request<KbList>("GET", `/assistant/kb${q ? `?q=${encodeURIComponent(q)}` : ""}`, { session }),
+  kbArticle: (session: string, key: string) => request<KbArticle>("GET", `/assistant/kb/${key}`, { session }),
+  saveKbArticle: (session: string, key: string | null, body: KbArticleInput) => request<KbArticle>("POST", `/assistant/kb${key ? `/${key}` : ""}`, { session }, body),
+  /** Своя статья удаляется, изменённая статья программы — возвращается к исходной. */
+  deleteKbArticle: (session: string, key: string) => request<undefined>("POST", `/assistant/kb/${key}/delete`, { session }, {}),
+  voteKbArticle: (session: string, key: string, helpful: boolean | null) => request<undefined>("POST", `/assistant/kb/${key}/vote`, { session }, { helpful }),
+  /** Обращения в поддержку. */
+  tickets: (session: string, f: TicketFilter) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v));
+    const qs = p.toString();
+    return request<TicketList>("GET", `/assistant/tickets${qs ? `?${qs}` : ""}`, { session });
+  },
+  ticket: (session: string, id: string) => request<TicketView>("GET", `/assistant/tickets/${id}`, { session }),
+  newTicket: (session: string, body: NewTicket) => request<TicketView>("POST", "/assistant/tickets", { session }, body),
+  replyTicket: (session: string, id: string, body: TicketReply) => request<TicketView>("POST", `/assistant/tickets/${id}/messages`, { session }, body),
+  assistantSettings: (session: string) => request<AssistantSettingsView>("GET", "/assistant/settings", { session }),
+  saveAssistantSettings: (session: string, body: AssistantSettings) => request<undefined>("POST", "/assistant/settings", { session }, body),
+  /** Сомнительные строки прихода из накладной проверены — подсветка снимается. */
+  linesChecked: (session: string, id: string, skuIds: string[]) => request<DocumentView>("POST", `/stock/receipts/${id}/checked`, { session }, { sku_ids: skuIds }),
 };

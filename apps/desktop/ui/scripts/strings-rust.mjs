@@ -16,6 +16,11 @@ const ALLOW = {
   "apps/server/src/main.rs": ["Демо-магазин обуви"],
   "apps/desktop/src-tauri/src/main.rs": [/Самопроверка/], // сборка для проверки в Actions
   "crates/modules/core/src/support.rs": true, // файл журнала для поддержки — всегда по-русски
+  "crates/modules/assistant/src/chat.rs": true, // указания модели: сотрудник их не видит
+  "crates/modules/assistant/src/claude.rs": ["ответ не по схеме инструмента"], // причины сбоя — в журнал сервера
+  "crates/modules/assistant/src/llm.rs": [/^служба /],
+  "crates/modules/assistant/src/tools.rs": [/^неверный вход инструмента/], // ответ модели
+  "crates/modules/assistant/src/yandex.rs": ["в ответе нет номера операции", "текст не готов вовремя"],
   "crates/modules/auth/src/services/login.rs": ["нет такого владельца"],
   "crates/modules/auth/src/services/roles.rs": ["Владелец", "Управляющий", "Продавец"], // названия ролей в базе
   "crates/modules/catalog/src/repo/references.rs": [/^INSERT INTO reasons /], // справочник причин в базе
@@ -29,8 +34,8 @@ const ALLOW = {
   "crates/modules/stock/src/services/lookup.rs": ["ошибка в цене"],
   "crates/platform/src/error.rs": [/^ошибка |^внутренняя ошибка/], // подробности — в журнал, сотруднику — общий текст
 };
-/** Ключи, которые код собирает сам: раздел, право, событие. */
-const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/];
+/** Ключи, которые код собирает сам: раздел, право, событие, источник ответа, раздел базы знаний, вид и статус обращения. */
+const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^ai-(source|card)-/, /^kb-section-/, /^ticket-(kind|status)-/];
 const LOG = /(tracing::\w+!|\b(e?println|debug|info|warn|error)!|AppError::(Internal|Config)\()[^;]*$/;
 
 /** Строковые литералы Rust и код, где комментарии заменены пробелами. */

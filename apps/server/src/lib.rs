@@ -3,14 +3,16 @@
 pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
+pub mod relay;
 pub mod seed;
 
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::middleware::{self, Next};
 use axum::response::Response;
+use axum::{Extension, Router};
+use module_assistant::Assistant;
 use platform::http::{BoxFuture, inject_state};
 use platform::migrate::ModuleMigrations;
 use platform::module::Manifest;
@@ -40,6 +42,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_sync::MANIFEST,
         module_notify::MANIFEST,
         module_staff::MANIFEST,
+        module_assistant::MANIFEST,
         module_search::MANIFEST,
         module_nkt::MANIFEST,
         module_marking::MANIFEST,
@@ -62,6 +65,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_sync::migrations(),
         module_notify::migrations(),
         module_staff::migrations(),
+        module_assistant::migrations(),
         module_billing::migrations(),
         module_fx::migrations(),
         module_storefront::migrations(),
@@ -129,8 +133,9 @@ fn with_cors(router: Router, origins: &[String]) -> Router {
 
 /// HTTP-приложение сервера ПК: маршруты сервера учёта и обмен с ним (`/api/v1/sync/local`) — с теми же CORS и языком.
 pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: module_sync::net::Net) -> Router {
+    let assistant = relay::Relay::assistant(owner.clone(), net.clone());
     with_cors(
-        finish(module_sync::local::nest_into(modules(), owner, net), state),
+        finish(module_sync::local::nest_into(modules(assistant), owner, net), state),
         origins,
     )
 }
@@ -141,10 +146,15 @@ pub const BODY_LIMIT: usize = module_core::files::MAX_BYTES;
 
 /// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`.
 pub fn app(state: AppState) -> Router {
-    finish(modules(), state)
+    app_with_assistant(state, Assistant::central())
 }
 
-fn modules() -> Router<AppState> {
+/// То же с другими службами ИИ (тесты — с заглушкой).
+pub fn app_with_assistant(state: AppState, assistant: Assistant) -> Router {
+    finish(modules(assistant), state)
+}
+
+fn modules(assistant: Assistant) -> Router<AppState> {
     let mut router = Router::new();
     router = module_core::routes().nest_into(router, "core");
     router = module_auth::routes().nest_into(router, "auth");
@@ -154,7 +164,10 @@ fn modules() -> Router<AppState> {
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
     router = module_staff::routes().nest_into(router, "staff");
-    module_search::routes().nest_into(router, "search")
+    router = module_assistant::routes().nest_into(router, "assistant");
+    module_search::routes()
+        .nest_into(router, "search")
+        .layer(Extension(assistant))
 }
 
 fn finish(router: Router<AppState>, state: AppState) -> Router {

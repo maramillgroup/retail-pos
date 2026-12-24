@@ -135,7 +135,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
   const name = (s: string) => me.menu.find((m) => m.section === s)?.title;
   const settings = tr("settings.settings");
   const setup = Boolean(name("settings")) && (can("settings.company") || can("settings.roles"));
-  const tabs = settingsTabs(me.permissions).filter((t) => t.href && (setup || t.key === "notify" || t.key === "look"));
+  const tabs = settingsTabs(me.permissions).filter((t) => t.href && (setup || ["notify", "look", "assist"].includes(t.key)));
   return [
     ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section })),
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),

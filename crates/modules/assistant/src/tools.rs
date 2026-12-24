@@ -1,0 +1,870 @@
+//! Инструменты ИИ (ТЗ §9.8): только чтение и черновики, с правами вошедшего сотрудника. Инструмент без права не
+//! предлагается ИИ и не выполняется, даже если тот его назовёт. Данные берутся через те же службы, что и у экранов:
+//! они сами скрывают закупочные цены и чужие записи.
+
+use std::collections::HashMap;
+
+use contracts::Permission;
+use contracts::assistant::{AiCard, AiSource, AssistantSettings};
+use contracts::catalog::References;
+use contracts::pos::{ReceiptQuery, ShiftQuery};
+use contracts::stock::{
+    DocumentFilter, DocumentInput, DocumentView, ImportApplyInput, ImportRowInput, LineInput, ProductFilter,
+    ProductRow, RevaluePriceInput, SupplierFilter,
+};
+use module_stock::services::import::Origin;
+use module_stock::services::{DocType, drafts, import, product_card, products, suppliers};
+use platform::{AppError, AppResult, Ctx, Db};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::llm::Tool;
+
+/// Строк в ответе инструмента не больше.
+const MAX_ROWS: usize = 60;
+
+/// Инструмент: имя, право (пусто — любому), виден ли при выключенных вопросах о данных, черновик ли это.
+struct Def {
+    name: &'static str,
+    permission: Option<Permission>,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Работа в программе — всегда.
+    Help,
+    /// Справочники и поставщики: вопросы о данных или черновики.
+    Lookup,
+    Data,
+    Draft,
+}
+
+const DEFS: &[Def] = &[
+    Def {
+        name: "search_help",
+        permission: None,
+        kind: Kind::Help,
+    },
+    Def {
+        name: "find_products",
+        permission: Some(Permission::StockProductsView),
+        kind: Kind::Lookup,
+    },
+    Def {
+        name: "references",
+        permission: Some(Permission::StockProductsView),
+        kind: Kind::Lookup,
+    },
+    Def {
+        name: "suppliers",
+        permission: Some(Permission::StockProductsView),
+        kind: Kind::Lookup,
+    },
+    Def {
+        name: "product_details",
+        permission: Some(Permission::StockProductsView),
+        kind: Kind::Data,
+    },
+    Def {
+        name: "list_documents",
+        permission: Some(Permission::StockProductsView),
+        kind: Kind::Data,
+    },
+    Def {
+        name: "sales",
+        permission: Some(Permission::SalesReceiptsView),
+        kind: Kind::Data,
+    },
+    Def {
+        name: "shifts",
+        permission: Some(Permission::MoneyCashView),
+        kind: Kind::Data,
+    },
+    Def {
+        name: "create_receipt_draft",
+        permission: Some(Permission::StockReceiptDraft),
+        kind: Kind::Draft,
+    },
+    Def {
+        name: "create_writeoff_draft",
+        permission: Some(Permission::StockWriteoffDraft),
+        kind: Kind::Draft,
+    },
+];
+
+fn allowed(d: &Def, ctx: &Ctx, s: &AssistantSettings) -> bool {
+    d.permission.is_none_or(|p| ctx.granted.has(p))
+        && match d.kind {
+            Kind::Help => true,
+            Kind::Lookup => s.data_enabled || s.drafts_enabled,
+            Kind::Data => s.data_enabled,
+            Kind::Draft => s.drafts_enabled,
+        }
+}
+
+/// Описания входа — в `tools.json`: их читает ИИ.
+fn spec(name: &str) -> Option<Tool> {
+    let all: Vec<Tool> = serde_json::from_str(include_str!("../prompts/tools.json")).unwrap_or_default();
+    all.into_iter().find(|t| t.name == name)
+}
+
+/// Инструменты этого сотрудника — всегда в одном порядке: от него зависит кэш службы.
+pub fn list(ctx: &Ctx, s: &AssistantSettings) -> Vec<Tool> {
+    DEFS.iter()
+        .filter(|d| allowed(d, ctx, s))
+        .filter_map(|d| spec(d.name))
+        .collect()
+}
+
+/// Что инструменты добавили к ответу: карточки черновиков и источники.
+#[derive(Default)]
+pub struct Found {
+    pub cards: Vec<AiCard>,
+    pub sources: Vec<AiSource>,
+}
+
+impl Found {
+    fn source(&mut self, kind: &str, id: Option<String>, title: &str) {
+        let s = AiSource {
+            kind: kind.into(),
+            id,
+            title: title.into(),
+        };
+        if !self.sources.contains(&s) {
+            self.sources.push(s);
+        }
+    }
+
+    fn card(&mut self, c: AiCard) {
+        self.cards.retain(|x| x.id != c.id);
+        self.cards.push(c);
+    }
+}
+
+/// Выполнить инструмент. `Err` — текст ошибки для ИИ.
+pub async fn run(
+    db: &Db,
+    ctx: &Ctx,
+    s: &AssistantSettings,
+    dialog: Uuid,
+    (name, input): (&str, &Value),
+    found: &mut Found,
+) -> Result<String, String> {
+    if !DEFS.iter().any(|d| d.name == name && allowed(d, ctx, s)) {
+        return Err(AppError::Forbidden.to_string());
+    }
+    let done = match name {
+        "search_help" => search_help(db, ctx, args(input)?, found).await,
+        "find_products" => find_products(db, ctx, args(input)?, found).await,
+        "references" => references(db, ctx).await,
+        "suppliers" => list_suppliers(db, ctx, args(input)?, found).await,
+        "product_details" => product_details(db, ctx, args(input)?, found).await,
+        "list_documents" => list_documents(db, ctx, args(input)?, found).await,
+        "sales" => sales(db, ctx, args(input)?, found).await,
+        "shifts" => shifts(db, ctx, args(input)?, found).await,
+        "create_receipt_draft" => receipt_draft(db, ctx, dialog, args(input)?, found).await,
+        "create_writeoff_draft" => writeoff_draft(db, ctx, args(input)?, found).await,
+        _ => Err(AppError::NotFound),
+    };
+    match done {
+        Ok(v) => Ok(v.to_string()),
+        Err(e @ (AppError::Validation(_) | AppError::NotFound | AppError::Forbidden | AppError::Conflict(_))) => {
+            Err(e.to_string())
+        }
+        Err(e) => {
+            tracing::error!(tool = name, error = ?e, "assistant: инструмент не выполнен");
+            Err(i18n::tr("error-internal").into())
+        }
+    }
+}
+
+fn args<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, String> {
+    let input = if input.is_null() { json!({}) } else { input.clone() };
+    serde_json::from_value(input).map_err(|e| format!("неверный вход инструмента: {e}"))
+}
+
+/// «24000» или «24000.50» — знак валюты ИИ знает из сведений о магазине.
+fn money(v: i64) -> String {
+    let sign = if v < 0 { "-" } else { "" };
+    let (whole, part) = (v.unsigned_abs() / 100, v.unsigned_abs() % 100);
+    if part == 0 {
+        format!("{sign}{whole}")
+    } else {
+        format!("{sign}{whole}.{part:02}")
+    }
+}
+
+fn price(v: Option<&str>) -> AppResult<Option<i64>> {
+    import::amount(v.unwrap_or_default())
+}
+
+fn same(a: &str, b: &str) -> bool {
+    platform::text::fold(a.trim()) == platform::text::fold(b.trim())
+}
+
+fn limit(n: Option<usize>) -> usize {
+    n.unwrap_or(20).clamp(1, MAX_ROWS)
+}
+
+#[derive(Deserialize)]
+struct HelpArgs {
+    query: String,
+}
+
+async fn search_help(db: &Db, ctx: &Ctx, a: HelpArgs, found: &mut Found) -> AppResult<Value> {
+    let articles = crate::kb::search(db, ctx, &a.query, 3).await?;
+    for x in &articles {
+        found.source("article", Some(x.key.clone()), &x.title);
+    }
+    Ok(json!(
+        articles
+            .iter()
+            .map(|x| json!({ "title": x.title, "text": x.body_md }))
+            .collect::<Vec<_>>()
+    ))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ProductArgs {
+    query: Option<String>,
+    stock: Option<String>,
+    category: Option<String>,
+    product_type: Option<String>,
+    season: Option<String>,
+    size: Option<String>,
+    supplier: Option<String>,
+    price_from: Option<String>,
+    price_to: Option<String>,
+    idle_days: Option<i32>,
+    sort: Option<String>,
+    limit: Option<usize>,
+}
+
+fn product_json(r: &ProductRow) -> Value {
+    json!({
+        "article": r.article,
+        "name": r.name,
+        "category": r.category,
+        "type": r.product_type,
+        "qty": r.qty,
+        "sizes": r.sizes.iter().filter(|s| s.qty != 0)
+            .map(|s| format!("{}: {}", s.label.as_deref().unwrap_or("—"), s.qty)).collect::<Vec<_>>(),
+        "price": money(r.price),
+        "last_cost": r.last_cost.map(money),
+        "sold_30_days": r.sold_30,
+        "days_without_sales": r.idle_days,
+        "places": r.places,
+        "supplier": r.supplier,
+    })
+}
+
+async fn find_products(db: &Db, ctx: &Ctx, a: ProductArgs, found: &mut Found) -> AppResult<Value> {
+    let mut f = ProductFilter {
+        q: a.query,
+        stock: a.stock.filter(|s| s != "any"),
+        season: a.season,
+        size: a.size,
+        price_from: price(a.price_from.as_deref())?,
+        price_to: price(a.price_to.as_deref())?,
+        idle_days: a.idle_days,
+        ..ProductFilter::default()
+    };
+    if a.category.is_some() || a.product_type.is_some() {
+        let refs = module_catalog::services::references::load(db, ctx).await?;
+        if let Some(name) = &a.category {
+            f.category_id = Some(category(&refs, name)?.0);
+        }
+        if let Some(name) = &a.product_type {
+            f.type_id = refs
+                .categories
+                .iter()
+                .flat_map(|c| &c.types)
+                .find(|t| same(&t.name, name))
+                .map(|t| Some(t.id))
+                .ok_or_else(|| AppError::Validation(i18n::t!("ai-no-type", name = name)))?;
+        }
+    }
+    if let Some(name) = &a.supplier {
+        f.supplier_id = Some(supplier(db, ctx, name).await?);
+    }
+    let mut list = products::list(db, ctx, &f).await?;
+    match a.sort.as_deref() {
+        Some("sold_desc") => list.rows.sort_by_key(|r| std::cmp::Reverse(r.sold_30)),
+        Some("sold_asc") => list.rows.sort_by_key(|r| (r.sold_30, std::cmp::Reverse(r.qty))),
+        Some("idle_desc") => list.rows.sort_by_key(|r| std::cmp::Reverse(r.idle_days)),
+        Some("qty_desc") => list.rows.sort_by_key(|r| std::cmp::Reverse(r.qty)),
+        Some("qty_asc") => list.rows.sort_by_key(|r| r.qty),
+        Some("price_desc") => list.rows.sort_by_key(|r| std::cmp::Reverse(r.price)),
+        _ => {}
+    }
+    found.source("products", None, i18n::tr("ai-source-products"));
+    Ok(json!({
+        "found": list.count,
+        "total_qty": list.qty.iter().map(|q| json!({ "unit": q.unit_code, "qty": q.qty })).collect::<Vec<_>>(),
+        "total_amount": money(list.amount),
+        "rows": list.rows.iter().take(limit(a.limit)).map(product_json).collect::<Vec<_>>(),
+    }))
+}
+
+fn category<'a>(refs: &'a References, name: &str) -> AppResult<(Uuid, &'a str)> {
+    refs.categories
+        .iter()
+        .find(|c| same(&c.name, name))
+        .map(|c| (c.id, c.name.as_str()))
+        .ok_or_else(|| AppError::Validation(i18n::t!("ai-no-category", name = name)))
+}
+
+/// Поставщик по названию: точно, а если такой один — по части названия.
+async fn supplier(db: &Db, ctx: &Ctx, name: &str) -> AppResult<Uuid> {
+    let all = suppliers::list(db, ctx, &SupplierFilter::default()).await?;
+    let part = platform::text::fold(name.trim());
+    let mut near = all
+        .rows
+        .iter()
+        .filter(|r| platform::text::fold(&r.supplier.name).contains(&part));
+    let exact = all.rows.iter().find(|r| same(&r.supplier.name, name));
+    let one = match (exact, near.next(), near.next()) {
+        (Some(r), ..) | (None, Some(r), None) => Some(r.supplier.id),
+        _ => None,
+    };
+    one.filter(|_| !part.is_empty())
+        .ok_or_else(|| AppError::Validation(i18n::t!("ai-no-supplier", name = name)))
+}
+
+async fn references(db: &Db, ctx: &Ctx) -> AppResult<Value> {
+    let r = module_catalog::services::references::load(db, ctx).await?;
+    let scale = |id: Option<Uuid>| {
+        r.size_scales
+            .iter()
+            .find(|s| Some(s.id) == id)
+            .map(|s| s.values.iter().map(|v| v.label.as_str()).collect::<Vec<_>>())
+    };
+    Ok(json!({
+        "categories": r.categories.iter().map(|c| json!({
+            "name": c.name,
+            "types": c.types.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            "sizes": scale(c.size_scale_id),
+        })).collect::<Vec<_>>(),
+        "writeoff_reasons": r.reasons.iter().filter(|x| x.operation == "writeoff").map(|x| x.name.as_str())
+            .collect::<Vec<_>>(),
+    }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct SupplierArgs {
+    query: Option<String>,
+}
+
+/// Без контактов: телефоны и имена людей ИИ не нужны.
+async fn list_suppliers(db: &Db, ctx: &Ctx, a: SupplierArgs, found: &mut Found) -> AppResult<Value> {
+    let l = suppliers::list(
+        db,
+        ctx,
+        &SupplierFilter {
+            q: a.query,
+            ..SupplierFilter::default()
+        },
+    )
+    .await?;
+    found.source("suppliers", None, i18n::tr("ai-source-suppliers"));
+    Ok(json!(
+        l.rows
+            .iter()
+            .take(MAX_ROWS)
+            .map(|r| json!({
+                "name": r.supplier.name,
+                "city": r.supplier.city,
+                "payment_delay_days": r.supplier.payment_delay_days,
+                "receipts": r.receipts,
+                "purchases_12_months": r.year_cost.map(money),
+                "last_receipt": r.last_receipt,
+                "stock_qty": r.stock_qty,
+                "sold_percent": r.sold_percent,
+            }))
+            .collect::<Vec<_>>()
+    ))
+}
+
+#[derive(Deserialize)]
+struct ArticleArgs {
+    article: String,
+}
+
+/// Товар по точному артикулу или штрихкоду, а если найден один — по части названия.
+async fn one_product(db: &Db, ctx: &Ctx, article: &str) -> AppResult<ProductRow> {
+    let f = ProductFilter {
+        q: Some(article.trim().to_owned()),
+        ..ProductFilter::default()
+    };
+    let mut rows = products::list(db, ctx, &f).await?.rows;
+    if let Some(i) = rows.iter().position(|r| same(&r.article, article)) {
+        return Ok(rows.swap_remove(i));
+    }
+    if rows.len() == 1 {
+        return Ok(rows.swap_remove(0));
+    }
+    Err(AppError::Validation(i18n::t!("ai-no-product", article = article)))
+}
+
+async fn product_details(db: &Db, ctx: &Ctx, a: ArticleArgs, found: &mut Found) -> AppResult<Value> {
+    let row = one_product(db, ctx, &a.article).await?;
+    let p = product_card::screen(db, ctx, row.product_id).await?;
+    found.source("product", Some(row.product_id.to_string()), &p.card.name);
+    let mut v = product_json(&row);
+    v["color"] = json!(p.card.color);
+    v["material"] = json!(p.card.material);
+    v["brand"] = json!(p.card.brand);
+    v["season"] = json!(p.card.season);
+    v["markup_percent_x100"] = json!(p.markup_bp);
+    v["sold_30_days_by_size"] = p
+        .sizes
+        .iter()
+        .map(|s| json!({ "size": s.label, "qty": s.qty, "sold": s.sold_30 }))
+        .collect();
+    v["history"] = p
+        .history
+        .iter()
+        .take(15)
+        .map(|h| {
+            json!({ "at": h.at, "what": h.title, "document": h.document, "sizes": h.sizes, "qty": h.qty,
+                    "old_price": h.old_price.map(money), "new_price": h.new_price.map(money) })
+        })
+        .collect();
+    Ok(v)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct DocsArgs {
+    kind: String,
+    from: Option<String>,
+    to: Option<String>,
+    status: Option<String>,
+    supplier: Option<String>,
+    query: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn list_documents(db: &Db, ctx: &Ctx, a: DocsArgs, found: &mut Found) -> AppResult<Value> {
+    let (t, source, title) = match a.kind.as_str() {
+        "receipt" => (DocType::Receipt, "receipts", "ai-source-receipts"),
+        "writeoff" => (DocType::Writeoff, "writeoffs", "ai-source-writeoffs"),
+        "revaluation" => (DocType::Revalue, "revaluations", "ai-source-revaluations"),
+        _ => return Err(AppError::NotFound),
+    };
+    let supplier_id = match &a.supplier {
+        Some(n) => Some(supplier(db, ctx, n).await?),
+        None => None,
+    };
+    let f = DocumentFilter {
+        from: a.from,
+        to: a.to,
+        status: a.status,
+        supplier_id,
+        q: a.query,
+        ..DocumentFilter::default()
+    };
+    let l = drafts::list(db, ctx, t, &f).await?;
+    found.source(source, None, i18n::tr(title));
+    Ok(json!({
+        "found": l.count,
+        "posted_qty": l.qty.iter().map(|q| json!({ "unit": q.unit_code, "qty": q.qty })).collect::<Vec<_>>(),
+        "posted_cost": l.total_cost.map(money),
+        "posted_sale_amount": money(l.total_sale),
+        "drafts": l.draft_count,
+        "rows": l.rows.iter().take(limit(a.limit)).map(|r| json!({
+            "number": r.number, "date": r.doc_date, "status": r.status, "supplier": r.supplier_name,
+            "products": r.products, "reasons": r.reasons, "qty": r.total_qty, "cost": r.total_cost.map(money),
+            "sale_amount": money(r.total_sale), "author": r.author, "comment": r.comment,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct SalesArgs {
+    days: Option<i32>,
+    kind: Option<String>,
+    pay: Option<String>,
+    query: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn sales(db: &Db, ctx: &Ctx, a: SalesArgs, found: &mut Found) -> AppResult<Value> {
+    let l = module_pos::services::lists::receipts(
+        db,
+        ctx,
+        &ReceiptQuery {
+            days: Some(a.days.unwrap_or(1).clamp(1, 366)),
+            kind: a.kind,
+            pay: a.pay,
+            q: a.query,
+            ..ReceiptQuery::default()
+        },
+    )
+    .await?;
+    found.source("checks", None, i18n::tr("ai-source-checks"));
+    let sum = |f: fn(&contracts::pos::ReceiptRow) -> Option<i64>| -> Option<i64> { l.rows.iter().map(f).sum() };
+    Ok(json!({
+        "sales_total": money(l.sales_total),
+        "returns_total": money(l.returns_total),
+        "sales_count": l.rows.iter().filter(|r| r.kind == "sale").count(),
+        "returns_count": l.rows.iter().filter(|r| r.kind == "return").count(),
+        "discounts": sum(|r| Some(r.discount)).map(money),
+        "profit": sum(|r| r.profit).map(money),
+        "rows": l.rows.iter().take(limit(a.limit)).map(|r| json!({
+            "number": r.number, "kind": r.kind, "at": r.at, "items": r.items, "more_items": r.more,
+            "seller": r.seller, "pay": r.pay, "total": money(r.total), "discount": money(r.discount),
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ShiftArgs {
+    month: Option<String>,
+}
+
+async fn shifts(db: &Db, ctx: &Ctx, a: ShiftArgs, found: &mut Found) -> AppResult<Value> {
+    let l = module_pos::services::lists::shifts(
+        db,
+        ctx,
+        &ShiftQuery {
+            month: a.month,
+            q: None,
+        },
+    )
+    .await?;
+    found.source("shifts", None, i18n::tr("ai-source-shifts"));
+    let row = |s: &contracts::pos::ShiftRowView| {
+        json!({ "number": s.number, "opened": s.opened_at, "closed": s.closed_at, "staff": s.staff,
+                "revenue": money(s.revenue), "cash": money(s.cash), "card": money(s.card),
+                "returns": money(s.returns), "checks": s.checks, "average_check": s.avg_check.map(money),
+                "cash_difference": s.cash_diff.map(money), "status": s.status })
+    };
+    Ok(json!({
+        "revenue": money(l.revenue),
+        "current": l.current.as_ref().map(row),
+        "cash_in_register_now": l.cash_now.map(money),
+        "shifts_with_difference": l.month_diff,
+        "rows": l.rows.iter().take(MAX_ROWS).map(row).collect::<Vec<_>>(),
+    }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ReceiptLine {
+    article: String,
+    name: String,
+    category: String,
+    product_type: String,
+    gender: String,
+    season: String,
+    color: String,
+    brand: String,
+    material: String,
+    country: String,
+    sizes: String,
+    cost: String,
+    price: String,
+    barcode: String,
+    doubt: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ReceiptArgs {
+    document_id: Option<Uuid>,
+    supplier: Option<String>,
+    supplier_doc_no: Option<String>,
+    supplier_doc_date: Option<String>,
+    comment: Option<String>,
+    markup_percent: Option<i64>,
+    lines: Vec<ReceiptLine>,
+}
+
+/// Цена продажи строки: указанная, у товара из базы — его текущая, у нового — закупочная с наценкой.
+async fn sale_price(db: &Db, ctx: &Ctx, l: &ReceiptLine, markup: Option<i64>) -> AppResult<String> {
+    if !l.price.trim().is_empty() {
+        return Ok(l.price.clone());
+    }
+    if !l.article.trim().is_empty()
+        && let Ok(p) = one_product(db, ctx, &l.article).await
+        && same(&p.article, &l.article)
+    {
+        return Ok(money(p.price));
+    }
+    let (Some(percent), Some(cost)) = (markup, price(Some(&l.cost))?) else {
+        return Ok(String::new());
+    };
+    let change_bp = percent
+        .checked_mul(100)
+        .filter(|_| percent >= 0)
+        .ok_or_else(|| AppError::Validation(i18n::tr("ai-bad-price").into()))?;
+    let new = drafts::revalue_price(
+        db,
+        ctx,
+        &RevaluePriceInput {
+            sale_price: cost,
+            new_price: None,
+            change_bp: Some(change_bp),
+        },
+    )
+    .await?;
+    Ok(money(new.new_price))
+}
+
+async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: &mut Found) -> AppResult<Value> {
+    let mut rows = Vec::with_capacity(a.lines.len());
+    let mut doubts = HashMap::new();
+    for (n, l) in (1_i32..).zip(&a.lines) {
+        if !l.doubt.trim().is_empty() {
+            doubts.insert(n, l.doubt.trim().chars().take(200).collect::<String>());
+        }
+        rows.push(ImportRowInput {
+            line: n,
+            article: l.article.clone(),
+            name: l.name.clone(),
+            category: l.category.clone(),
+            product_type: l.product_type.clone(),
+            gender: l.gender.clone(),
+            season: l.season.clone(),
+            color: l.color.clone(),
+            brand: l.brand.clone(),
+            material: l.material.clone(),
+            country: l.country.clone(),
+            attributes: vec![],
+            sizes: l.sizes.clone(),
+            cost: l.cost.clone(),
+            price: sale_price(db, ctx, l, a.markup_percent).await?,
+            barcode: l.barcode.clone(),
+        });
+    }
+    if rows.is_empty() {
+        return Err(AppError::Validation(i18n::tr("ai-no-lines").into()));
+    }
+    let check = import::check(db, ctx, &rows).await?;
+    if check.errors > 0 {
+        let bad: Vec<Value> = check
+            .rows
+            .iter()
+            .filter(|r| r.status == "error")
+            .map(|r| json!({ "line": r.line, "article": r.article, "errors": r.errors }))
+            .collect();
+        return Ok(json!({ "created": false, "errors": bad }));
+    }
+    let (id, version, created) = match a.document_id {
+        // Дополнять можно только черновик этого диалога: чужие и набранные вручную Помощник не трогает.
+        Some(id) if found.cards.iter().any(|c| c.id == id) || ours(db, ctx, dialog, id).await? => {
+            (id, drafts::view(db, ctx, id).await?.version, false)
+        }
+        Some(_) => return Err(AppError::NotFound),
+        None => {
+            let supplier_id = match &a.supplier {
+                Some(n) => supplier(db, ctx, n).await.ok(),
+                None => None,
+            };
+            // Поставщика нет в списке — его название остаётся в комментарии черновика.
+            let unknown = a.supplier.as_ref().filter(|_| supplier_id.is_none());
+            let comment = [
+                unknown.map(|n| i18n::t!("ai-supplier-comment", name = n)),
+                a.comment.clone(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(". ");
+            let input = DocumentInput {
+                doc_date: today(db, ctx).await?,
+                supplier_id,
+                supplier_doc_no: a.supplier_doc_no.clone(),
+                supplier_doc_date: a.supplier_doc_date.clone(),
+                comment: Some(comment).filter(|c| !c.is_empty()),
+                ..DocumentInput::default()
+            };
+            let d = drafts::create(db, ctx, DocType::Receipt, &input).await?;
+            (d.id, d.version, true)
+        }
+    };
+    let input = ImportApplyInput {
+        version,
+        file_name: i18n::tr("ai-photo-file").into(),
+        rows,
+        columns: vec![],
+    };
+    let uncertain = doubts.len();
+    let d = match import::apply_from(db, ctx, id, &input, &Origin::PhotoAi { doubts }).await {
+        Ok(d) => d,
+        Err(e) => {
+            if created {
+                drafts::delete(db, ctx, DocType::Receipt, id).await?;
+            }
+            return Err(e);
+        }
+    };
+    found.card(card("receipt", &d));
+    Ok(json!({
+        "created": true, "document_id": d.id, "number": d.number, "supplier_set": d.supplier_id.is_some(),
+        "products": products_in(&d), "qty": d.total_qty, "cost": d.total_cost.map(money),
+        "sale_amount": money(d.total_sale), "new_products": check.new_count, "found_products": check.found_count,
+        "lines_to_check": uncertain,
+    }))
+}
+
+async fn ours(db: &Db, ctx: &Ctx, dialog: Uuid, document: Uuid) -> AppResult<bool> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM ai_drafts d JOIN ai_messages m ON m.id = d.message_id
+                        WHERE m.dialog_id = $1 AND d.entity_id = $2)",
+    )
+    .bind(dialog)
+    .bind(document)
+    .fetch_one(&mut *tx)
+    .await?)
+}
+
+fn products_in(d: &DocumentView) -> usize {
+    let mut ids: Vec<Uuid> = d.lines.iter().map(|l| l.product_id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.len()
+}
+
+fn card(kind: &str, d: &DocumentView) -> AiCard {
+    let title = if kind == "receipt" {
+        "ai-card-receipt"
+    } else {
+        "ai-card-writeoff"
+    };
+    let mut details: Vec<String> = d.supplier_name.iter().cloned().collect();
+    details.push(i18n::t!("ai-card-products", count = products_in(d)));
+    details.push(i18n::t!("ai-card-units", count = d.total_qty));
+    AiCard {
+        kind: kind.into(),
+        id: d.id,
+        title: i18n::tr_args(title, vec![("number", i18n::arg(&d.number.unwrap_or(0)))]),
+        details,
+    }
+}
+
+/// Сегодня в часовом поясе магазина.
+async fn today(db: &Db, ctx: &Ctx) -> AppResult<String> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let offset = module_core::settings::tenant_offset(&mut tx).await?;
+    Ok(chrono::Utc::now().with_timezone(&offset).format("%Y-%m-%d").to_string())
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct WriteoffLine {
+    article: String,
+    size: Option<String>,
+    qty: i32,
+    reason: String,
+    comment: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct WriteoffArgs {
+    comment: Option<String>,
+    lines: Vec<WriteoffLine>,
+}
+
+async fn writeoff_draft(db: &Db, ctx: &Ctx, a: WriteoffArgs, found: &mut Found) -> AppResult<Value> {
+    if a.lines.is_empty() {
+        return Err(AppError::Validation(i18n::tr("ai-no-lines").into()));
+    }
+    let refs = module_catalog::services::references::load(db, ctx).await?;
+    let mut lines = Vec::with_capacity(a.lines.len());
+    for l in &a.lines {
+        let p = one_product(db, ctx, &l.article).await?;
+        let size = l.size.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let sku = match (size, p.sizes.as_slice()) {
+            (None, [only]) => Some(only),
+            (Some(s), all) => all.iter().find(|x| x.label.as_deref().is_some_and(|v| same(v, s))),
+            _ => None,
+        }
+        .ok_or_else(|| AppError::Validation(i18n::t!("ai-no-size", article = p.article, size = size.unwrap_or("—"))))?;
+        let reason = refs
+            .reasons
+            .iter()
+            .find(|r| r.operation == "writeoff" && same(&r.name, &l.reason))
+            .ok_or_else(|| AppError::Validation(i18n::t!("ai-no-reason", name = l.reason)))?;
+        lines.push(LineInput {
+            sku_id: sku.sku_id,
+            qty: Some(l.qty),
+            reason_id: Some(reason.id),
+            reason_text: l.comment.clone(),
+            comment: l.comment.clone(),
+            ..LineInput::default()
+        });
+    }
+    let input = DocumentInput {
+        doc_date: today(db, ctx).await?,
+        comment: a.comment,
+        lines,
+        ..DocumentInput::default()
+    };
+    let d = drafts::create(db, ctx, DocType::Writeoff, &input).await?;
+    found.card(card("writeoff", &d));
+    Ok(json!({ "created": true, "document_id": d.id, "number": d.number, "qty": d.total_qty }))
+}
+
+#[cfg(test)]
+mod tests {
+    use platform::Granted;
+
+    use super::*;
+
+    fn ctx(permissions: Vec<Permission>) -> Ctx {
+        Ctx {
+            tenant_id: Uuid::nil(),
+            store_id: None,
+            device_id: None,
+            user_id: Some(Uuid::nil()),
+            granted: Granted {
+                permissions,
+                own: vec![],
+            },
+        }
+    }
+
+    #[test]
+    fn every_tool_is_described() {
+        for d in DEFS {
+            assert!(spec(d.name).is_some(), "{}", d.name);
+        }
+    }
+
+    #[test]
+    fn tools_follow_permissions_and_settings() {
+        let s = AssistantSettings::default();
+        let names = |c: &Ctx, s: &AssistantSettings| list(c, s).into_iter().map(|t| t.name).collect::<Vec<_>>();
+        assert_eq!(names(&ctx(vec![]), &s), ["search_help"]);
+        let seller = ctx(vec![Permission::StockProductsView]);
+        assert!(
+            !names(&seller, &s)
+                .iter()
+                .any(|n| n.starts_with("create_") || n == "shifts")
+        );
+        let all = ctx(vec![Permission::StockProductsView, Permission::StockReceiptDraft]);
+        let off = AssistantSettings {
+            drafts_enabled: false,
+            data_enabled: false,
+            ..AssistantSettings::default()
+        };
+        assert_eq!(names(&all, &off), ["search_help"]);
+        assert!(names(&all, &s).contains(&"create_receipt_draft".to_owned()));
+    }
+
+    #[test]
+    fn money_is_plain_text() {
+        assert_eq!(money(2_400_000), "24000");
+        assert_eq!(money(-1_250_050), "-12500.50");
+    }
+}

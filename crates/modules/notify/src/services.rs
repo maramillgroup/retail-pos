@@ -185,8 +185,9 @@ pub async fn demo(conn: &mut PgConnection, tenant: Uuid, day: &str) -> AppResult
     Ok(n)
 }
 
+/// То же с получателем-заказчиком: для событий, которые касаются одного сотрудника (`Recipients::Requester`).
 #[allow(clippy::too_many_arguments)]
-async fn create_for(
+pub async fn create_for(
     conn: &mut PgConnection,
     tenant: Uuid,
     store: Option<Uuid>,

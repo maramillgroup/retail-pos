@@ -54,7 +54,39 @@ impl HttpUpstream {
         })
     }
 
-    /// Единственный выход ПК к серверу учёта.
+    /// Запрос модуля к серверу учёта: `path` — после `/api/v1/`.
+    pub fn get(&self, path: &str) -> reqwest::RequestBuilder {
+        self.client.get(format!("{}/api/v1/{path}", self.base))
+    }
+
+    pub fn post(&self, path: &str) -> reqwest::RequestBuilder {
+        self.client.post(format!("{}/api/v1/{path}", self.base))
+    }
+
+    /// Ответ сервера учёта на запрос модуля; `None` — связи нет. Ответ с ошибкой — ошибка.
+    pub async fn fetch<T: serde::de::DeserializeOwned>(&self, req: reqwest::RequestBuilder) -> AppResult<Option<T>> {
+        if self.net.blocks(&self.base) {
+            return Ok(None);
+        }
+        let r = match req.header(DEVICE_HEADER, &self.token).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::info!(error = %e, "sync: нет связи с сервером");
+                return Ok(None);
+            }
+        };
+        let status = r.status().as_u16();
+        // Прокси перед сервером: сам сервер не отвечает.
+        if (502..=504).contains(&status) {
+            return Ok(None);
+        }
+        if !r.status().is_success() {
+            return Err(AppError::Internal(format!("сервер ответил {status}")));
+        }
+        r.json().await.map(Some).map_err(|e| AppError::Internal(e.to_string()))
+    }
+
+    /// Обмен журналом изменений с сервером учёта.
     async fn send(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
         if self.net.blocks(&self.base) {
             return Err(AppError::Internal("нет связи с сервером: выход в сеть закрыт".into()));

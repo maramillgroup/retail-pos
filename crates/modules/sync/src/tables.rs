@@ -43,6 +43,7 @@ pub const PUSHED: &[&str] = &[
     "inventory_results",
     "inventory_reviews",
     "import_card_fills",
+    "import_doubts",
     "shifts",
     "shift_staff",
     "pos_checks",
@@ -56,6 +57,13 @@ pub const PUSHED: &[&str] = &[
     "notify_role_events",
     "notify_user_prefs",
     "staff_profiles",
+    "ai_dialogs",
+    "ai_messages",
+    "ai_drafts",
+    "kb_articles",
+    "kb_votes",
+    "tickets",
+    "ticket_messages",
 ];
 
 /// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).
@@ -74,6 +82,9 @@ pub const NOT_COPIED: &[&str] = &[
     "notify_telegram",
     "notify_telegram_codes",
     "notify_telegram_sent",
+    // Расход на ИИ и доставка обращений поддержке — только сервер учёта (ADR-0069).
+    "ai_spend",
+    "ticket_deliveries",
 ];
 
 pub fn known(t: &str) -> bool {

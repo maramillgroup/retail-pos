@@ -276,6 +276,11 @@ fn blank(r: &ImportRowInput) -> bool {
         && r.attributes.iter().all(|a| a.value.trim().is_empty())
 }
 
+/// Сумма из текста — как в ячейке файла: «12 500», «12500,50»; пусто — нет суммы.
+pub fn amount(s: &str) -> AppResult<Option<i64>> {
+    money(s).map_err(|()| AppError::Validation(i18n::tr("ai-bad-price").into()))
+}
+
 /// Со знаком «-» или «−» — число меньше нуля: ошибка строки — «больше нуля», а не «не число» (замечание 441).
 fn money(s: &str) -> Result<Option<i64>, ()> {
     let s = s.trim();
@@ -795,8 +800,25 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
     Ok(Checked { view, ready })
 }
 
+/// Откуда строки: файл Excel или фото накладной, распознанное Помощником (ADR-0069), — тогда ещё и сомнения
+/// распознавания: номер строки → что проверить.
+pub enum Origin {
+    Excel,
+    PhotoAi { doubts: HashMap<i32, String> },
+}
+
 /// «Добавить N строк в приход»: готовые строки — в черновик прихода одной транзакцией; строки с ошибками пропускаются.
 pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> AppResult<DocumentView> {
+    apply_from(db, ctx, id, input, &Origin::Excel).await
+}
+
+pub async fn apply_from(
+    db: &Db,
+    ctx: &Ctx,
+    id: Uuid,
+    input: &ImportApplyInput,
+    origin: &Origin,
+) -> AppResult<DocumentView> {
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let by = ctx.user()?;
     if input.rows.len() > MAX_ROWS {
@@ -901,7 +923,14 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
                     .collect()
             }
         };
+        let doubt = match origin {
+            Origin::PhotoAi { doubts } => doubts.get(&r.line).map(|d| d.trim()).filter(|d| !d.is_empty()),
+            Origin::Excel => None,
+        };
         for (sku, qty) in skus {
+            if let Some(note) = doubt {
+                r::add_doubt(&mut tx, ctx.tenant_id, id, sku, note).await?;
+            }
             line_no = line_no
                 .checked_add(1)
                 .ok_or_else(|| AppError::Validation(i18n::tr("import-receipt-too-many").into()))?;
@@ -930,7 +959,11 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
         }
     }
     remember(&mut tx, ctx, by, &input.columns).await?;
-    r::set_source(&mut tx, id, "excel").await?;
+    let (source, comment) = match origin {
+        Origin::Excel => ("excel", i18n::t!("import-loaded", rows = checked.ready.len())),
+        Origin::PhotoAi { .. } => ("photo_ai", i18n::t!("import-photo-loaded", rows = checked.ready.len())),
+    };
+    r::set_source(&mut tx, id, source).await?;
     docs::recalc_totals(&mut tx, id).await?;
     docs::touch(&mut tx, id, by).await?;
     let rows = checked.ready.len();
@@ -940,8 +973,8 @@ pub async fn apply(db: &Db, ctx: &Ctx, id: Uuid, input: &ImportApplyInput) -> Ap
         id,
         Action::Update,
         Confirmed::None,
-        serde_json::json!({ "excel": input.file_name, "rows": rows, "skipped": checked.view.errors, "qty": pairs }),
-        Some(&i18n::t!("import-loaded", rows = rows)),
+        serde_json::json!({ source: input.file_name, "rows": rows, "skipped": checked.view.errors, "qty": pairs }),
+        Some(&comment),
     )
     .await?;
     let v = view_in(&mut tx, ctx, id).await?;

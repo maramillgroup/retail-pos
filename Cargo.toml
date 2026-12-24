@@ -14,6 +14,7 @@ members = [
     "crates/modules/sync",
     "crates/modules/notify",
     "crates/modules/staff",
+    "crates/modules/assistant",
     "crates/modules/search",
     "crates/modules/billing",
     "crates/modules/fx",
@@ -27,7 +28,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.94.1"
 license = "UNLICENSED"
 publish = false
 
@@ -45,6 +46,7 @@ module-sync = { path = "crates/modules/sync" }
 module-staff = { path = "crates/modules/staff" }
 module-search = { path = "crates/modules/search" }
 module-notify = { path = "crates/modules/notify" }
+module-assistant = { path = "crates/modules/assistant" }
 module-billing = { path = "crates/modules/billing" }
 module-fx = { path = "crates/modules/fx" }
 module-storefront = { path = "crates/modules/storefront" }
@@ -81,6 +83,8 @@ unic-langid = "0.9"
 calamine = { version = "=0.39.0", default-features = false }
 # Отправка журнала ПК на сервер учёта (ADR-0044 п. 1).
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# Claude — первый поставщик ИИ Помощника (ADR-0069).
+anthropic = "0.5"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

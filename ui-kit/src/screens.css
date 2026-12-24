@@ -210,6 +210,10 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 /* Ширины столбцов — без внутренних отступов, как у таблиц макетов. */
 .uk-table th, .uk-table td { box-sizing: content-box; }
 .uk-table tr[data-tone="error"] > td { background: var(--row-error); }
+/* Приход по фото: строка, в которой распознавание не уверено (ADR-0069). */
+.uk-table tr[data-tone="warn"] > td { background: var(--warn-soft); }
+.uk-doubt { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; color: var(--warn); font-size: 12px; white-space: normal; }
+.uk-doubt__ok { border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .uk-table tr[data-tone="active"] > td { background: var(--accent-soft); }
 .uk-table th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); font-weight: 600; font-size: var(--text-13); color: var(--muted); text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; line-height: 1.25; }
 .uk-table td { font-size: var(--text-14); padding: var(--space-3); border-bottom: 1px solid var(--line-soft); white-space: nowrap; background: var(--surface); }

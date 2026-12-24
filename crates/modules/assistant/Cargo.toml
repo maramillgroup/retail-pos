@@ -1,0 +1,37 @@
+[package]
+name = "module-assistant"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Модуль assistant: ИИ-чат с инструментами, приёмка по фото накладной, база знаний, обращения."
+
+[dependencies]
+i18n = { workspace = true }
+contracts = { workspace = true }
+platform = { workspace = true }
+module-core = { workspace = true }
+module-auth = { workspace = true }
+module-catalog = { workspace = true }
+module-stock = { workspace = true }
+module-pos = { workspace = true }
+module-notify = { workspace = true }
+anthropic = { workspace = true }
+axum = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+reqwest = { workspace = true }
+base64 = { workspace = true }
+
+[dev-dependencies]
+anthropic = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

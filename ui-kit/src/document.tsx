@@ -60,6 +60,27 @@ export function DoneBanner({ strong, tone = "ok", children }: { strong: string; 
   );
 }
 
+/** Сомнение распознавания под товаром строки: что проверить и «Проверено» (ADR-0069). */
+export function LineDoubt({ text, okLabel, onOk }: { text: string; okLabel: string; onOk?: () => void }) {
+  return (
+    <span className="uk-doubt">
+      <span>{text}</span>
+      {onOk && (
+        <button
+          type="button"
+          className="uk-doubt__ok"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOk();
+          }}
+        >
+          {okLabel}
+        </button>
+      )}
+    </span>
+  );
+}
+
 /** Карточка раздела документа: «Позиции · 4», «История» — заголовок и кнопки справа. */
 export function DocSection({ title, tools, label, children }: { title: string; tools?: ReactNode; label: string; children: ReactNode }) {
   return (

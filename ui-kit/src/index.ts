@@ -44,7 +44,7 @@ export {
   type MoreItem,
   type PlusItem,
 } from "./list";
-export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, ProductCell, ScreenLoading } from "./document";
+export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, LineDoubt, ProductCell, ScreenLoading } from "./document";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
@@ -110,4 +110,5 @@ export {
 export { DEFAULT_THEME, THEMES, ThemePicker, themeOf, type ThemeId } from "./theme";
 export { NOTIFY_LEVELS, NOTIFY_SECTIONS, NotifyBanner, NotifyBell, NotifyCenter, NotifyHomeBlock, NotifyLevel, NotifyRow, NotifyText, type NotifyItem, type NotifySection } from "./notify";
 export { NOTIFY_SETTING_COLUMNS, NotifyEventGroup, NotifyEventRow, NotifyThreshold } from "./notify-settings";
+export { ChatAnswer, ChatDay, ChatDoc, ChatFeed, ChatFoot, ChatFrame, ChatHello, ChatRate, ChatSources, ChatUser, Composer, FileTiles, KbArticle, KbList, RemovableNote, RichText, TicketMessage, type ChatFile, type ChatRow } from "./assistant";
 export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";

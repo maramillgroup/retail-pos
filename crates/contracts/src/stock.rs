@@ -168,6 +168,8 @@ pub struct LineView {
     /// (замечание 222 к b1.7).
     #[ts(type = "number | null")]
     pub catalog_price: Option<i64>,
+    /// Приход по фото накладной: в чём распознавание не уверено (ADR-0069); проверено — пусто.
+    pub doubt: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -882,6 +884,13 @@ pub struct ImportApplyInput {
     /// Сопоставление столбцов этого файла — магазин его запоминает.
     #[serde(default)]
     pub columns: Vec<ImportColumn>,
+}
+
+/// Строки прихода по фото накладной проверены сотрудником — подсветка снимается (ADR-0069).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckedLines {
+    pub sku_ids: Vec<Uuid>,
 }
 
 /// Место размера в карточке товара или у выбранных товаров (ADR-0036 п. 7); `None` — без места.

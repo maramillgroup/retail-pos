@@ -9,12 +9,16 @@ export const NOTIFY_SETTINGS_HASH = "#/settings/notify";
 
 /** Куда ведёт нажатие на уведомление: объект события. */
 export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id">): string | null {
+  // Предел Помощника — у события нет своей записи, открываются его настройки.
+  if (n.object_kind === "assistant") return "#/settings/assist";
   if (!n.object_id) return null;
   switch (n.object_kind) {
     case "shift":
       return `#/money/shifts/${n.object_id}`;
     case "product":
       return `#/stock/products/${n.object_id}`;
+    case "ticket":
+      return `#/assistant/tickets/${n.object_id}`;
     default:
       return null;
   }

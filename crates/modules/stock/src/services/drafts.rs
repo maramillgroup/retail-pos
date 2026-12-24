@@ -88,6 +88,22 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
             .map(|i| i.product_id)
             .collect();
         module_catalog::drop_unused_draft_products(&mut tx, ctx, id, &used).await?;
+        // Строку прихода по фото поправили или убрали — сомнение распознавания снято (ADR-0069).
+        let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
+        let settled: Vec<Uuid> = before
+            .iter()
+            .filter(|b| {
+                input.lines.iter().find(|l| l.sku_id == b.sku_id).is_none_or(|l| {
+                    l.qty != Some(b.qty)
+                        || (see_cost && l.unit_cost != b.unit_cost)
+                        || l.sale_price.is_some_and(|p| p != b.sale_price)
+                })
+            })
+            .map(|b| b.sku_id)
+            .collect();
+        if !settled.is_empty() {
+            crate::repo::import::drop_doubts(&mut tx, id, &settled).await?;
+        }
     }
     // Сохранение без изменений в историю не пишется; изменённая шапка — какими полями (замечание 295).
     if !(changes.added.is_empty() && changes.removed.is_empty() && changes.qty.is_empty() && header.is_empty()) {
@@ -102,6 +118,16 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
         )
         .await?;
     }
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// «Проверено» у строк прихода по фото накладной: подсветка снимается, документ не меняется (ADR-0069).
+pub async fn lines_checked(db: &Db, ctx: &Ctx, id: Uuid, skus: &[Uuid]) -> AppResult<DocumentView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    lock_draft(&mut tx, ctx, DocType::Receipt, id, None).await?;
+    crate::repo::import::drop_doubts(&mut tx, id, skus).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1053,6 +1079,11 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         .await?
         .into_iter()
         .collect();
+    let doubts: HashMap<Uuid, String> = if is_receipt && d.status == "draft" {
+        crate::repo::import::doubts(conn, id).await?.into_iter().collect()
+    } else {
+        HashMap::new()
+    };
     let mut units: Vec<QtyByUnit> = Vec::new();
     for l in &lines {
         let unit = infos.get(&l.sku_id).map(|i| i.unit_code.clone()).unwrap_or_default();
@@ -1127,6 +1158,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                     product_photo_id: info.and_then(|i| photos.get(&i.product_id).copied()),
                     change_bp: l.new_price.and_then(|n| change_bp(l.sale_price, n)),
                     catalog_price: info.map(|i| i.sale_price),
+                    doubt: doubts.get(&l.sku_id).cloned(),
                 }
             })
             .collect(),

@@ -5,6 +5,9 @@
 //!   retail-server local --data <папка> [--port N] — сервер на ПК со встроенной базой (сборка с `--features local`)
 //!   retail-server seed-demo <e-mail владельца> [--goods] — создать демонстрационный магазин (только тестовые данные);
 //!                                              --goods — с выдуманными товарами и документами (demo_goods.rs)
+//!   retail-server ai-config show              — настройки ИИ: службы, модели, адреса, пределы (ключей в них нет)
+//!   retail-server ai-config set <задача> '<json>' — изменить настройки ИИ; действует со следующего вопроса
+//!   retail-server support-code                — код, которым чат поддержки в Telegram привязывается к обращениям
 //!   retail-server seed-demo-notify            — демо-уведомления всех разделов и уровней в демо-магазинах (замечание 342)
 
 use platform::config::Config;
@@ -24,8 +27,11 @@ async fn main() {
         Some("local") => local(&args).await,
         Some("seed-demo") => seed_demo(args.get(1).map(String::as_str), args.iter().any(|a| a == "--goods")).await,
         Some("seed-demo-notify") => seed_demo_notify().await,
+        Some("ai-config") => ai_config(&args).await,
+        Some("support-code") => support_code().await,
         _ => Err(AppError::Config(
-            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods] | seed-demo-notify"
+            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods] | seed-demo-notify | \
+             ai-config show | ai-config set <chat|receipt|speech|limits> '<json>' | support-code"
                 .into(),
         )),
     };
@@ -42,9 +48,11 @@ async fn serve() -> AppResult<()> {
     // Исполнитель outbox: события модулей (ТЗ §3.6); подписчики — уведомления (ADR-0046).
     module_core::outbox::spawn_worker(db.clone(), retail_server::outbox_handlers());
     module_notify::spawn_cleanup(db.clone());
+    module_assistant::spawn_cleanup(db.clone());
     // Telegram-бот — только на сервере учёта и только с токеном из файла переменных окружения (ADR-0046 п. 10).
     if let Some(tg) = module_notify::telegram::Telegram::from_env() {
-        module_notify::telegram::start(db.clone(), tg);
+        module_notify::telegram::start(db.clone(), tg.clone(), Some(module_assistant::support::hook()));
+        module_assistant::support::spawn(db.clone(), tg);
     }
     let listener = tokio::net::TcpListener::bind(&cfg.bind)
         .await
@@ -56,6 +64,35 @@ async fn serve() -> AppResult<()> {
         })
         .await
         .map_err(|e| AppError::Internal(e.to_string()))
+}
+
+/// Настройки ИИ на сервере учёта (ADR-0069): без новой сборки и без перезапуска.
+async fn ai_config(args: &[String]) -> AppResult<()> {
+    let db = Db::connect(&Config::from_env()?.database_url).await?;
+    let mut tx = db.system_tx().await?;
+    match (args.get(1).map(String::as_str), args.get(2), args.get(3)) {
+        (Some("show"), ..) => {}
+        (Some("set"), Some(key), Some(json)) => {
+            let value = serde_json::from_str(json).map_err(|e| AppError::Config(format!("неверный JSON: {e}")))?;
+            module_assistant::config::set(&mut tx, key, &value).await?;
+        }
+        _ => {
+            return Err(AppError::Config(
+                "ai-config show | ai-config set <chat|receipt|speech|limits> '<json>'".into(),
+            ));
+        }
+    }
+    let shown = module_assistant::config::show(&mut tx).await?;
+    tx.commit().await?;
+    println!("{shown:#}");
+    Ok(())
+}
+
+async fn support_code() -> AppResult<()> {
+    let db = Db::connect(&Config::from_env()?.database_url).await?;
+    let code = module_assistant::support::new_code(&db).await?;
+    println!("Отправьте боту из чата поддержки в течение 10 минут: {code}");
+    Ok(())
 }
 
 #[cfg(feature = "local")]

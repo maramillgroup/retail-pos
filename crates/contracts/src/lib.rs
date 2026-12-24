@@ -2,6 +2,7 @@
 //! Логики здесь нет.
 
 pub mod api;
+pub mod assistant;
 pub mod catalog;
 pub mod events;
 pub mod inventory;
