@@ -14,6 +14,7 @@ const ALLOW = {
   "apps/server/src/demo_goods.rs": true, // товары демо-магазина
   "apps/server/src/seed.rs": true,
   "apps/server/src/main.rs": ["Демо-магазин обуви"],
+  "apps/server/src/pg_install.rs": [/^отпечаток |^нет отпечатка|^программ нет$|^нет файла |^не читается файл /], // журнал сервера
   "apps/desktop/src-tauri/src/main.rs": [/Самопроверка/], // сборка для проверки в Actions
   "crates/modules/core/src/support.rs": true, // файл журнала для поддержки — всегда по-русски
   "crates/modules/auth/src/services/login.rs": ["нет такого владельца"],

@@ -232,24 +232,6 @@ const PG_FILES: &[&str] = if cfg!(all(windows, feature = "local-bundled")) {
     &["share/extension/pg_trgm.control"]
 };
 
-/// Программы PostgreSQL в папке данных — от этой версии программы. Прежние заменяются, папка базы остаётся как есть.
-/// `true` — отметку о версии пора записать: программы будут распакованы сейчас.
-async fn refresh_programs(install: &PgInstall, settings: &Settings) -> AppResult<bool> {
-    if install.current() {
-        return Ok(false);
-    }
-    // Программа закрылась аварийно — прежняя база ещё работает и держит свои файлы.
-    if settings.data_dir.join("postmaster.pid").exists()
-        && let Some(old) = install.versions().pop()
-    {
-        let mut settings = settings.clone();
-        settings.installation_dir = old;
-        PostgreSQL::new(settings).stop().await.ok();
-    }
-    install.set_aside().await?;
-    Ok(install.versions().is_empty())
-}
-
 /// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия. Причина отказа — в
 /// выводе: программа переписывает её в журнал.
 pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
@@ -270,7 +252,6 @@ async fn start(data: PathBuf, port: u16) -> AppResult<()> {
     let mut settings = Settings::new();
     // Та же основная версия PostgreSQL, что на сервере учёта; встроенная в программу — по сборке (POSTGRESQL_VERSION).
     settings.version = VersionReq::parse(PG_VERSION).map_err(io)?;
-    settings.installation_dir = data.join("pg-bin");
     settings.data_dir = data.join("pg-data");
     settings.password_file = data.join("pg-password");
     settings.host = "127.0.0.1".into();
@@ -282,18 +263,27 @@ async fn start(data: PathBuf, port: u16) -> AppResult<()> {
     settings
         .configuration
         .insert("listen_addresses".into(), "127.0.0.1".into());
-    let install = PgInstall::new(
-        &settings.installation_dir,
-        postgresql_embedded::bundled_archive_id(),
-        PG_FILES,
-    );
-    let fresh = refresh_programs(&install, &settings).await?;
+    // Программы PostgreSQL — от этой версии программы; папка базы остаётся как есть.
+    let install = PgInstall::new(&data, postgresql_embedded::bundled_archive_id(), PG_FILES);
+    let ready = install.current();
+    let programs = match ready.clone() {
+        Some(dir) => dir,
+        None => {
+            // И перед распаковкой тоже: база может не запускаться раз за разом — папки не должны копиться.
+            install.clean(None);
+            install.fresh()?
+        }
+    };
+    settings.installation_dir = programs.clone();
     let mut pg = PostgreSQL::new(settings);
     pg.setup().await.map_err(io)?;
-    install.mark(fresh);
+    if ready.is_none() {
+        install.mark(&programs);
+    }
     // Программа могла закрыться аварийно — прежний процесс базы останавливается, прежде чем стартовать.
     pg.stop().await.ok();
     pg.start().await.map_err(io)?;
+    tokio::task::spawn_blocking(move || install.clean(Some(&programs)));
 
     let result = serve(&pg, &s, &data, pg_port, port).await;
     pg.stop().await.ok();
