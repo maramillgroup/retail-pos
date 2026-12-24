@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| Таблицы | tenants, stores, devices, settings, user_prefs, files, audit_log, tenant_modules, outbox (миграции `10xxxx`) |
+| Таблицы | tenants, stores, devices, settings, user_prefs, files, audit_log, tenant_modules, outbox, device_links (миграции `10xxxx`) |
 | Маршруты | `GET /api/v1/core/health` — `Public` |
 | Публичный интерфейс | `devices::{register, verify, store_of}`, `audit::record`, `tenants::{create, store_name, main_store}` |
 | Права | объявляет `settings.company`, `settings.modules` (экраны — веха В8) |

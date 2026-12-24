@@ -5,4 +5,8 @@ export type InventoryStart = {
 /**
  * `full`, `partial`.
  */
-kind: string, confirmation: Confirmation | null, };
+kind: string, 
+/**
+ * Владелец начинает полную, хотя касса с открытой сменой без связи: отметка остаётся в документе.
+ */
+force: boolean, confirmation: Confirmation | null, };

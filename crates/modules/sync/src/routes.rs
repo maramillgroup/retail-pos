@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use contracts::sync::{PushInput, PushResult, Snapshot};
+use contracts::sync::{Presence, PresenceInput, PushInput, PushResult, Snapshot};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
 use crate::central;
@@ -10,6 +10,7 @@ use crate::central;
 pub fn routes() -> Routes {
     Routes::new()
         .post("/push", Access::Device, push)
+        .post("/presence", Access::Device, presence)
         .get("/snapshot", Access::Device, snapshot)
 }
 
@@ -19,4 +20,12 @@ async fn push(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) ->
 
 async fn snapshot(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Snapshot>> {
     Ok(Json(central::snapshot(&st.db, &ctx).await?))
+}
+
+async fn presence(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<PresenceInput>,
+) -> AppResult<Json<Vec<Presence>>> {
+    Ok(Json(central::presence(&st.db, &ctx, &b).await?))
 }
