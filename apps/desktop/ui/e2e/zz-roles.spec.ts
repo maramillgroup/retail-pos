@@ -43,10 +43,10 @@ async function setLabelsRight(page: Page, on: boolean) {
 
 async function labelsFormCount(page: Page) {
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приход", exact: true }).click();
-  const posted = page.getByRole("table", { name: "Приходы" }).locator("tbody tr").filter({ hasText: "Проведён" }).first();
+  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приёмка", exact: true }).click();
+  const posted = page.getByRole("table", { name: "Приёмки" }).locator("tbody tr").filter({ hasText: "Проведён" }).first();
   await posted.locator("a.uk-rowlink").click();
-  await expect(page.getByRole("heading", { level: 1, name: /^Приход № / })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Приёмка № / })).toBeVisible();
   await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radiogroup", { name: "Печатная форма" })).toBeVisible();

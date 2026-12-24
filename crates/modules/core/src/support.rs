@@ -68,7 +68,7 @@ async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
     }
     for r in rows {
         let kind = match r.doc_type.as_deref() {
-            Some("receipt") => "Приход",
+            Some("receipt") => "Приёмка",
             Some("writeoff") => "Списание",
             Some("inventory") => "Инвентаризация",
             Some("revalue") => "Переоценка",
@@ -87,7 +87,7 @@ async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
             .rev()
             .collect();
         out.push_str(&format!(
-            "{} UTC · {kind} {number} удалён · {}, сотрудник {}\n",
+            "{} UTC · {kind} {number}, черновик удалён · {}, сотрудник {}\n",
             r.at.format("%d.%m.%Y %H:%M"),
             r.role.as_deref().unwrap_or("роль не записана"),
             if code.is_empty() { "—" } else { &code }

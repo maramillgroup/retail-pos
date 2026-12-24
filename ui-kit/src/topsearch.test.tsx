@@ -53,7 +53,7 @@ describe("общий поиск верхней полосы (замечание 
 
   it("Enter раньше ответа ждёт его, а не открывает старое", () => {
     const pick = vi.fn();
-    const rows = [{ key: "x", icon: "doc" as const, title: "Приход № 1", onPick: pick }];
+    const rows = [{ key: "x", icon: "doc" as const, title: "Приёмка № 1", onPick: pick }];
     const sections = [{ key: "documents", title: "Документы", rows }];
     const { rerender } = render(<Search sections={sections} ready={false} />);
     type("1");

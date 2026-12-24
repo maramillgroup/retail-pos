@@ -173,7 +173,8 @@ async fn finds_goods_documents_suppliers_places_and_staff() {
     assert_eq!((r["open"].clone(), kinds(&r).len()), (json!(false), 0), "{r}");
 
     // Документ — по номеру, виду с номером и поставщику.
-    for q in ["1", "№ 1", "приход 1", "Приход", "обувь опт"] {
+    for q in ["1", "№ 1", "приёмка 1", "приемка", "Приёмка", "приход 1", "обувь опт"]
+    {
         let r = find(&s.app, &s.owner, q).await;
         let hit = &group(&r, "documents")["hits"][0];
         assert_eq!(hit["id"], json!(s.receipt), "{q}: {r}");
@@ -295,7 +296,7 @@ async fn results_follow_the_rights_of_the_role() {
         .execute(&t.owner)
         .await
         .unwrap();
-    for q in ["сапоги", "приход", "обувь опт", "q7"] {
+    for q in ["сапоги", "приёмка", "обувь опт", "q7"] {
         let r = find(&s.app, &s.seller, q).await;
         assert!(kinds(&r).is_empty(), "{q}: {r}");
     }
