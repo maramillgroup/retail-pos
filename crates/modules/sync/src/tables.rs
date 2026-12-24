@@ -77,6 +77,8 @@ pub const NOT_COPIED: &[&str] = &[
     "support_logs",
     "sync_batches",
     "sync_state",
+    // Связь компьютеров (ADR-0062): на сервере и на каждом ПК — своя.
+    "device_links",
     "storefront_settings",
     "carts",
     // Telegram — только сервер учёта (ADR-0046 п. 10).

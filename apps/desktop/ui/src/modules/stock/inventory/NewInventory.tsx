@@ -1,24 +1,21 @@
 import { useState } from "react";
-import { Banner, Button, ChoiceTile, ConfirmDialog, Dialog } from "@retail/ui-kit";
+import { Banner, Button, ChoiceTile, Dialog } from "@retail/ui-kit";
 import { api } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { stockHref } from "../kinds";
-import { confirmation } from "./text";
+import { StartConfirm } from "./StartConfirm";
 
 /** «Новая инвентаризация» (макет Inventory): вид и «Начать счёт» — с бейджем или PIN-кодом. */
-export function NewInventory({ session, onClose }: { session: string; onClose: () => void }) {
+export function NewInventory({ session, owner, onClose }: { session: string; owner: boolean; onClose: () => void }) {
   const [kind, setKind] = useState<"partial" | "full">("partial");
   const [confirm, setConfirm] = useState(false);
   if (confirm)
     return (
-      <ConfirmDialog
-        variant="pin"
-        title={tr(kind === "full" ? "inventory.start_full" : "inventory.start_partial")}
-        text={kind === "full" ? tr("inventory.sales_stop") : undefined}
-        okLabel={tr("inventory.start")}
-        danger={false}
-        onConfirm={async (by) => {
-          const d = await api.startInventory(session, { kind, confirmation: confirmation(by) });
+      <StartConfirm
+        full={kind === "full"}
+        owner={owner}
+        start={async (force, by) => {
+          const d = await api.startInventory(session, { kind, force, confirmation: by });
           window.location.hash = stockHref("inventory", d.id);
         }}
         onClose={() => setConfirm(false)}
