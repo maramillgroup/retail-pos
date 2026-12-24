@@ -290,6 +290,26 @@ async fn every_report_agrees_with_its_section() {
     assert_eq!(kinds, ["return", "sale", "sale", "shift_open", "receipt"]);
     assert_eq!(n(&h, "/events/0/amount"), -2_400_000);
 
+    // Заказ онлайн в работе виден на Главной; канал в отчёте — тот, что у заказа.
+    assert_eq!(h["now"]["orders"], 0);
+    let o = x
+        .ok(
+            "/api/v1/sales/orders",
+            json!({ "id": Uuid::now_v7(), "channel": "kaspi", "contact_name": "Тест", "contact_phone": "+77000000009",
+                "delivery": "pickup", "address": null, "comment": null, "paid": false,
+                "lines": [{ "sku_id": x.skus[0], "qty": 1 }], "version": null }),
+        )
+        .await;
+    assert_eq!(x.get("/api/v1/home").await["now"]["orders"], 1);
+    x.ok(
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "order_id": o["order"]["id"], "lines": [{ "sku_id": x.skus[0], "qty": 1 }],
+            "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    let kaspi = x.get("/api/v1/analytics/overview?channel=kaspi").await;
+    assert_eq!(n(&kaspi, "/kpi/revenue/value"), 2_400_000);
+
     // Канал: в Instagram не продавали.
     let site = x.get("/api/v1/analytics/overview?channel=instagram").await;
     assert_eq!((n(&site, "/kpi/revenue/value"), &site["returns"]), (0, &Value::Null));

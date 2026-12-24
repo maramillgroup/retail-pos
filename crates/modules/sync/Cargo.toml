@@ -14,6 +14,7 @@ module-auth = { workspace = true }
 module-catalog = { workspace = true }
 module-core = { workspace = true }
 module-pos = { workspace = true }
+module-sales = { workspace = true }
 module-stock = { workspace = true }
 platform = { workspace = true }
 axum = { workspace = true }

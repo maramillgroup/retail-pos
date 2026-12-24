@@ -1,7 +1,9 @@
 //! Скидки чека для кассы: интерфейс `contracts::discounts` (ADR-0007 п. 2).
 
 use chrono::{Datelike, Days, NaiveDate};
-use contracts::discounts::{AppliedDiscount, CartDiscount, CartDiscounts, DiscountCart, DiscountFuture, DiscountKind};
+use contracts::discounts::{
+    AppliedDiscount, CartDiscount, CartDiscounts, DiscountCart, DiscountFuture, DiscountKind, DiscountLine,
+};
 use contracts::pos::BirthdayOffer;
 use domain::promo::{self, Promo, PromoLine, Source};
 use domain::{Currency, Money};
@@ -11,6 +13,7 @@ use uuid::Uuid;
 
 use super::services::{ActivePromo, active, today};
 use crate::customers::{self, BirthdayInfo};
+use crate::orders;
 
 pub struct PromoDiscounts;
 
@@ -34,6 +37,27 @@ impl CartDiscounts<PgConnection, AppError> for PromoDiscounts {
 async fn apply(conn: &mut PgConnection, cart: &DiscountCart) -> AppResult<CartDiscount> {
     let cur = Currency::new(&cart.currency).map_err(|e| AppError::Internal(e.to_string()))?;
     let products: Vec<Uuid> = cart.lines.iter().map(|l| l.product_id).collect();
+    let order = match cart.order_id {
+        Some(id) => Some(orders::for_sale(&mut *conn, cart.store_id, id).await?),
+        None => None,
+    };
+    // Товар заказа — по условиям дня заказа: сегодняшние акции на него не действуют (ADR-0072 п. 3).
+    let in_cart = |sku: Uuid| {
+        cart.lines
+            .iter()
+            .filter(|l| l.sku_id == sku)
+            .map(|l| l.qty)
+            .sum::<i64>()
+    };
+    let agreed: Vec<Option<AppliedDiscount>> = cart
+        .lines
+        .iter()
+        .map(|l| {
+            order
+                .as_ref()
+                .map_or(Ok(None), |o| o.line(l.sku_id, l.qty, l.manual, in_cart(l.sku_id)))
+        })
+        .collect::<AppResult<_>>()?;
     let active = active(conn, cur, &products).await?;
     let birthday = birthday(conn, cart, &active).await?;
     // День рождения сам не применяется: только кнопкой и только найденному покупателю, который прошёл проверки (ТЗ §7.5).
@@ -49,7 +73,9 @@ async fn apply(conn: &mut PgConnection, cart: &DiscountCart) -> AppResult<CartDi
     let lines: Vec<PromoLine<Uuid>> = cart
         .lines
         .iter()
-        .map(|l| PromoLine {
+        .zip(&agreed)
+        .filter(|(_, a)| a.is_none())
+        .map(|(l, _)| PromoLine {
             qty: l.qty,
             price: Money::new(l.price, cur),
             manual: Money::new(l.manual, cur),
@@ -58,24 +84,57 @@ async fn apply(conn: &mut PgConnection, cart: &DiscountCart) -> AppResult<CartDi
         .collect();
     let found = promo::apply(&lines, &promos, cart.step).map_err(|e| AppError::Validation(e.to_string()))?;
     let name = |id: Uuid| active.iter().find(|p| p.id == id).map(|p| p.name.clone());
-    let lines = found
+    let mut found = found.into_iter().map(|d| {
+        let (kind, promo_id) = match d.source {
+            Source::None => (None, None),
+            Source::Promo(id) => (Some(DiscountKind::Promo), Some(id)),
+            Source::Birthday(id) => (Some(DiscountKind::Birthday), Some(id)),
+            Source::Manual => (Some(DiscountKind::Manual), None),
+        };
+        AppliedDiscount {
+            discount: d.discount.amount(),
+            kind,
+            promo_id,
+            promo_name: promo_id.and_then(name),
+            price: None,
+        }
+    });
+    let lines = agreed
         .into_iter()
-        .map(|d| {
-            let (kind, promo_id) = match d.source {
-                Source::None => (None, None),
-                Source::Promo(id) => (Some(DiscountKind::Promo), Some(id)),
-                Source::Birthday(id) => (Some(DiscountKind::Birthday), Some(id)),
-                Source::Manual => (Some(DiscountKind::Manual), None),
-            };
-            AppliedDiscount {
-                discount: d.discount.amount(),
-                kind,
-                promo_id,
-                promo_name: promo_id.and_then(name),
-            }
-        })
+        .map(|a| a.or_else(|| found.next()).unwrap_or_default())
         .collect();
-    Ok(CartDiscount { lines, birthday })
+    Ok(CartDiscount {
+        lines,
+        birthday,
+        order: order.map(|o| o.terms(in_cart)),
+    })
+}
+
+/// Скидки акций на товары нового заказа: `(товар, количество, цена)`. День рождения — только в кассе, кнопкой.
+pub(crate) async fn for_goods(
+    conn: &mut PgConnection,
+    cur: Currency,
+    goods: &[(Uuid, i64, i64)],
+) -> AppResult<Vec<AppliedDiscount>> {
+    let cart = DiscountCart {
+        currency: cur.as_str().to_owned(),
+        step: module_core::settings::numbers(&mut *conn).await?.price_step(),
+        lines: goods
+            .iter()
+            .map(|(product_id, qty, price)| DiscountLine {
+                sku_id: *product_id,
+                product_id: *product_id,
+                qty: *qty,
+                price: *price,
+                manual: 0,
+            })
+            .collect(),
+        customer_id: None,
+        birthday: false,
+        store_id: Uuid::nil(),
+        order_id: None,
+    };
+    Ok(apply(conn, &cart).await?.lines)
 }
 
 /// Акция «День рождения» с самой большой скидкой и проверки покупателя.

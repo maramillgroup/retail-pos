@@ -32,7 +32,7 @@ macro_rules! articles {
 const BUILT_IN: &[BuiltIn] = articles! {
     "start": "first-day", "analytics", "login-pin", "offline", "assistant";
     "sales": "open-shift", "sale", "discount", "return", "park-check", "close-shift", "find-check",
-        "customers", "promotions";
+        "online-orders", "customers", "promotions";
     "stock": "receipt", "receipt-photo", "receipt-excel", "product-card", "labels", "writeoff", "revaluation", "inventory",
         "places";
     "money": "cash-operations", "expenses", "profit";

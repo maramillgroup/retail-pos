@@ -19,6 +19,8 @@ export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id"
       return `#/stock/products/${n.object_id}`;
     case "ticket":
       return `#/assistant/tickets/${n.object_id}`;
+    case "order":
+      return `#/sales/orders/${n.object_id}`;
     default:
       return null;
   }

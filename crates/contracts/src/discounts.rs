@@ -6,9 +6,11 @@ use std::pin::Pin;
 
 use uuid::Uuid;
 
+use crate::orders::OrderTerms;
 use crate::pos::BirthdayOffer;
 
 pub struct DiscountLine {
+    pub sku_id: Uuid,
     pub product_id: Uuid,
     pub qty: i64,
     pub price: i64,
@@ -24,6 +26,9 @@ pub struct DiscountCart {
     pub customer_id: Option<Uuid>,
     /// Сотрудник нажал «Применить» у акции «День рождения».
     pub birthday: bool,
+    pub store_id: Uuid,
+    /// Заказ онлайн, который выдают этим чеком (ADR-0072).
+    pub order_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +56,8 @@ pub struct AppliedDiscount {
     pub kind: Option<DiscountKind>,
     pub promo_id: Option<Uuid>,
     pub promo_name: Option<String>,
+    /// Товар заказа продаётся по цене дня заказа; пусто — по цене каталога.
+    pub price: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -59,6 +66,7 @@ pub struct CartDiscount {
     pub lines: Vec<AppliedDiscount>,
     /// Действующая акция «День рождения» и её проверки; нет такой акции — пусто.
     pub birthday: Option<BirthdayOffer>,
+    pub order: Option<OrderTerms>,
 }
 
 pub type DiscountFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;

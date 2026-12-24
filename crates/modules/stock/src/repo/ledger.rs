@@ -318,6 +318,29 @@ pub async fn balances(conn: &mut PgConnection, store_id: Uuid, skus: &[Uuid]) ->
     .await?)
 }
 
+/// Сколько штук держат заказы онлайн (ТЗ §7.2; представление `stock_reserves` модуля sales). `order` — заказ, который
+/// сейчас выдают или меняют: ему мешают только более ранние заказы.
+pub async fn reserved(
+    conn: &mut PgConnection,
+    store_id: Uuid,
+    skus: &[Uuid],
+    order: Option<Uuid>,
+) -> AppResult<HashMap<Uuid, i32>> {
+    let rows: Vec<(Uuid, i32)> = sqlx::query_as(
+        "SELECT r.sku_id, sum(r.qty)::integer FROM stock_reserves r
+         LEFT JOIN orders o ON o.id = $3
+         WHERE r.store_id = $1 AND r.sku_id = ANY($2)
+           AND (o.id IS NULL OR (r.created_at, r.order_id) < (o.created_at, o.id))
+         GROUP BY r.sku_id",
+    )
+    .bind(store_id)
+    .bind(skus)
+    .bind(order)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 pub struct ProductCost {
     pub product_id: Uuid,
     pub qty: i64,

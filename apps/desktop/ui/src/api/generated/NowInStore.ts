@@ -6,4 +6,8 @@ export type NowInStore = { shifts: Array<NowShift>,
 /**
  * Когда закрыли последнюю смену — если открытых нет.
  */
-closed_at: string | null, staff: Array<NowStaff>, };
+closed_at: string | null, staff: Array<NowStaff>, 
+/**
+ * Заказов онлайн в работе; пусто — нет права `sales.orders.manage`.
+ */
+orders: number | null, };

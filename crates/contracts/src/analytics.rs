@@ -129,6 +129,9 @@ pub struct NowInStore {
     /// Когда закрыли последнюю смену — если открытых нет.
     pub closed_at: Option<String>,
     pub staff: Vec<NowStaff>,
+    /// Заказов онлайн в работе; пусто — нет права `sales.orders.manage`.
+    #[ts(type = "number | null")]
+    pub orders: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

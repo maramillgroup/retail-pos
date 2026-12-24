@@ -156,7 +156,7 @@ async fn local_pool(local: &TestDb) -> Db {
         .unwrap();
     let opts = base.database(&db_name).options([("retail.node", "local")]);
     let pool = PgPoolOptions::new()
-        .max_connections(5)
+        .max_connections(3)
         .connect_with(opts)
         .await
         .unwrap();
@@ -2061,12 +2061,87 @@ async fn returns_and_last_pair_on_two_computers() {
     b.db.drop().await;
 }
 
+/// Заказы онлайн на двух компьютерах без связи (ADR-0072 п. 8): номера свои, последние пары отложены дважды — товар у
+/// более раннего заказа; один компьютер выдал, другой отменил — заказ выдан везде.
+#[tokio::test]
+async fn orders_on_two_computers() {
+    let (central, a, b, tenant) = two_linked().await;
+    let r = receipt(&a.app, &a.auth, "Туфли", "ART-1", 2).await;
+    let sku = r.body["lines"][0]["sku_id"].clone();
+    a.meet().await;
+    b.meet().await;
+    let order = async |pc: &Pc| {
+        let body = json!({ "id": Uuid::now_v7(), "channel": "phone", "contact_name": "Айжан",
+            "contact_phone": "+7 701 123 45 67", "delivery": "pickup", "address": null, "comment": null, "paid": false,
+            "lines": [{ "sku_id": sku, "qty": 2 }], "version": null });
+        let o = post(&pc.app, &pc.auth, "/api/v1/sales/orders", body).await;
+        assert_eq!(o.status, StatusCode::OK, "{:?}", o.body);
+        o.body
+    };
+    let (first, second) = (order(&a).await, order(&b).await);
+    let no = |o: &Value| o["order"]["number"].as_i64().unwrap();
+    assert_eq!((no(&first) % 1_000_000, no(&second) % 1_000_000), (1, 1));
+    assert_ne!(no(&first), no(&second), "у каждого компьютера свой счёт");
+    let settle = async || {
+        for _ in 0..2 {
+            work(&[&a, &b]).await;
+            a.meet().await;
+            b.meet().await;
+        }
+        a.meet().await;
+    };
+    settle().await;
+    let card = async |pc: &Pc, o: &Value| {
+        let path = format!("/api/v1/sales/orders/{}", o["order"]["id"].as_str().unwrap());
+        let r = call(&pc.app, "GET", &path, &[("authorization", &pc.auth)], None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body
+    };
+    for pc in [&a, &b] {
+        assert_eq!(card(pc, &first).await["order"]["short"], false);
+        assert_eq!(card(pc, &second).await["order"]["short"], true);
+    }
+
+    // Связи нет: A выдаёт первый заказ чеком, B его же отменяет.
+    let op = post(&a.app, &a.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+    let total = &first["order"]["total"];
+    let check = json!({ "id": Uuid::now_v7(), "order_id": first["order"]["id"], "lines": [{ "sku_id": sku, "qty": 2 }],
+                        "payments": [{ "method": "card", "amount": total, "cash_given": null }] });
+    let c = post(&a.app, &a.auth, "/api/v1/pos/checks", check).await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+    let reason: Uuid =
+        sqlx::query_scalar("SELECT id FROM reasons WHERE operation = 'order_cancel' AND name = 'нет товара'")
+            .fetch_one(&b.db.owner)
+            .await
+            .unwrap();
+    for o in [&first, &second] {
+        let path = format!("/api/v1/sales/orders/{}/cancel", o["order"]["id"].as_str().unwrap());
+        let r = post(&b.app, &b.auth, &path, json!({ "reason_id": reason, "text": null })).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    settle().await;
+    told(&central, "orders.new").await;
+    settle().await;
+    for pc in [&a, &b] {
+        assert_eq!(card(pc, &first).await["order"]["status"], "issued");
+        assert_eq!(card(pc, &second).await["order"]["status"], "cancelled");
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
 /// Компьютеры разбирают свои события — как в программе, раз в секунду.
 async fn work(pcs: &[&Pc]) {
     for pc in pcs {
-        module_core::outbox::run_once(&local_pool(&pc.db).await, &retail_server::outbox_handlers(), 100)
+        // Соединения закрываем сразу: у сервера базы их предел, а компьютеров в тестах много.
+        let db = local_pool(&pc.db).await;
+        module_core::outbox::run_once(&db, &retail_server::outbox_handlers(), 100)
             .await
             .unwrap();
+        db.pool().close().await;
     }
 }
 

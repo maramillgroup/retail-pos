@@ -1978,6 +1978,7 @@ dependencies = [
  "module-catalog",
  "module-core",
  "module-pos",
+ "module-sales",
  "module-stock",
  "platform",
  "reqwest 0.12.28",

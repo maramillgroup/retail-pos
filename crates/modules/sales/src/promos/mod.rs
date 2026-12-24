@@ -6,3 +6,4 @@ pub(crate) mod routes;
 mod services;
 
 pub use discounts::PromoDiscounts;
+pub(crate) use discounts::for_goods;

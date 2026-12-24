@@ -120,7 +120,12 @@ async fn now(conn: &mut PgConnection, ctx: &Ctx, x: Scope<'_>) -> AppResult<NowI
         })
         .collect();
     let closed_at = if shifts.is_empty() {
-        r::last_closed(conn, x.store).await?.map(iso)
+        r::last_closed(&mut *conn, x.store).await?.map(iso)
+    } else {
+        None
+    };
+    let orders = if ctx.granted.has(Permission::SalesOrdersManage) {
+        Some(r::active_orders(conn, x.store).await?)
     } else {
         None
     };
@@ -128,6 +133,7 @@ async fn now(conn: &mut PgConnection, ctx: &Ctx, x: Scope<'_>) -> AppResult<NowI
         shifts,
         closed_at,
         staff,
+        orders,
     })
 }
 

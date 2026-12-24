@@ -14,6 +14,7 @@ pub mod menu;
 pub mod money;
 pub mod notify;
 pub mod numbering;
+pub mod orders;
 pub mod permissions;
 pub mod pos;
 pub mod promos;

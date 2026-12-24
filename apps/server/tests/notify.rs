@@ -668,7 +668,7 @@ async fn notify_settings_by_role() {
     let own = get(&app, &owner, "/api/v1/notify/settings").await;
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
     assert_eq!(own.body["can_manage"], true);
-    assert_eq!(own.body["events"].as_array().unwrap().len(), 18);
+    assert_eq!(own.body["events"].as_array().unwrap().len(), 21);
     assert!(own.body["roles"].as_array().unwrap().len() >= 3);
     assert_eq!(own.body["mine"]["quiet_from"].as_i64(), Some(22 * 60));
     assert_eq!(own.body["mine"]["quiet_to"].as_i64(), Some(8 * 60));

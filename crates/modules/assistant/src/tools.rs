@@ -423,7 +423,7 @@ async fn product_details(db: &Db, ctx: &Ctx, a: ArticleArgs, found: &mut Found) 
     v["sold_30_days_by_size"] = p
         .sizes
         .iter()
-        .map(|s| json!({ "size": s.label, "qty": s.qty, "sold": s.sold_30 }))
+        .map(|s| json!({ "size": s.label, "qty": s.qty, "reserved_for_orders": s.reserved, "sold": s.sold_30 }))
         .collect();
     v["history"] = p
         .history
