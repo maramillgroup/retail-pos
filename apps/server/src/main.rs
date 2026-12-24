@@ -10,7 +10,7 @@
 use platform::config::Config;
 use platform::session::SessionKeys;
 use platform::{AppError, AppResult, Db, migrate, secret, telemetry};
-use retail_server::{app, app_with_cors, demo_goods, migrations, seed, state};
+use retail_server::{app, app_with_backups, demo_goods, migrations, seed, state};
 
 #[tokio::main]
 async fn main() {
@@ -47,11 +47,14 @@ async fn serve() -> AppResult<()> {
     if let Some(tg) = module_notify::telegram::Telegram::from_env() {
         module_notify::telegram::start(db.clone(), tg);
     }
+    let state = state(db, sessions);
+    let backups = module_backup::Backups::from_env(&state.sessions)?;
+    module_backup::spawn_worker(state.db.clone(), backups.clone(), state.files.clone());
     let listener = tokio::net::TcpListener::bind(&cfg.bind)
         .await
         .map_err(|e| AppError::Config(format!("не удалось занять адрес {}: {e}", cfg.bind)))?;
     tracing::info!(bind = %cfg.bind, version = env!("CARGO_PKG_VERSION"), "server started");
-    axum::serve(listener, app_with_cors(state(db, sessions), &cfg.cors_origins))
+    axum::serve(listener, app_with_backups(state, &cfg.cors_origins, backups))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })

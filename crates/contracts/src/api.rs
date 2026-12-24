@@ -178,6 +178,13 @@ pub struct ReceiptSettings {
     /// Логотип — файл, загруженный через `/core/files`; нет — без логотипа.
     #[serde(default)]
     pub logo_file_id: Option<Uuid>,
+    /// При возврате печатать вторую ленту — копию чека для магазина.
+    #[serde(default = "yes")]
+    pub return_copy: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn medium() -> String {
@@ -189,6 +196,7 @@ impl Default for ReceiptSettings {
         ReceiptSettings {
             footer: i18n::tr("receipt-thanks").into(),
             text_size: medium(),
+            return_copy: true,
             logo_file_id: None,
         }
     }
@@ -234,6 +242,10 @@ pub struct PrintSettings {
     pub signatures: bool,
     /// Поля листа: `normal`, `narrow`, `binding`.
     pub margins: String,
+    /// Какая форма отмечена в «Печать и экспорт» сразу: документ → код формы (`receipt` → `order`); нет — первая.
+    #[serde(default)]
+    #[ts(type = "Record<string, string>")]
+    pub a4_forms: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for PrintSettings {
@@ -249,6 +261,7 @@ impl Default for PrintSettings {
             logo: true,
             signatures: true,
             margins: "normal".into(),
+            a4_forms: Default::default(),
         }
     }
 }
@@ -276,6 +289,47 @@ pub struct MenuItem {
     pub title: String,
 }
 
+/// «Настройки › PIN и защита» (ТЗ 9.9; ADR-0068).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SecuritySettings {
+    /// Минут без действий до блокировки; 0 — не блокировать.
+    pub autolock_min: i32,
+    /// Блокировать сразу после закрытия смены.
+    pub lock_after_shift: bool,
+    /// Неверных PIN-кодов подряд до паузы.
+    pub pin_attempts: i16,
+    /// Пауза, минут.
+    #[ts(type = "number")]
+    pub pin_pause_min: i64,
+    /// Действия, которые подтверждают бейджем или PIN-кодом: `unpost`, `return`, `cash`, `discount`, `remove_line`,
+    /// `shift`, `receipt`, `writeoff`, `inventory`, `price`.
+    pub confirm: Vec<String>,
+}
+
+impl Default for SecuritySettings {
+    fn default() -> Self {
+        SecuritySettings {
+            autolock_min: 30,
+            lock_after_shift: true,
+            pin_attempts: 5,
+            pin_pause_min: 5,
+            confirm: [
+                "unpost",
+                "return",
+                "cash",
+                "discount",
+                "receipt",
+                "writeoff",
+                "inventory",
+                "price",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Me {
@@ -288,6 +342,8 @@ pub struct Me {
     pub must_change_pin: bool,
     /// Владелец магазина: только ему видно «Отвязать этот компьютер» (замечание 140 к b1.6).
     pub is_owner: bool,
+    /// Автоблокировка и подтверждения магазина — по ним работают окна программы.
+    pub security: SecuritySettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -386,6 +442,39 @@ pub struct CompanyView {
     pub region: RegionInfo,
     /// «Пол новых товаров»: `female`, `male` или не заполнять (ADR-0036 п. 3).
     pub new_product_gender: Option<String>,
+    /// Организация и город — для шапки печатных документов; правятся в «Контактах» и «Организации».
+    pub city: String,
+    pub legal_name: String,
+}
+
+/// Часы работы: одни на все рабочие дни, выходные — списком (`mon` … `sun`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkHours {
+    pub from: String,
+    pub to: String,
+    pub days_off: Vec<String>,
+}
+
+/// «Компания»: контакты магазина и реквизиты организации (ТЗ 6.2; ADR-0068).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompanyDetails {
+    pub city: String,
+    pub phone: Option<String>,
+    pub whatsapp: Option<String>,
+    /// Имя аккаунта без «@».
+    pub instagram: Option<String>,
+    pub work_hours: Option<WorkHours>,
+    /// Форма организации — код из пакета страны: `kz_ip`, `kz_too`.
+    pub legal_form: String,
+    pub legal_name: String,
+    pub vat_payer: bool,
+    /// Ставка НДС в сотых процента: 16 % — 1600.
+    pub vat_rate_bp: Option<i32>,
+    pub bank_name: Option<String>,
+    pub iban: Option<String>,
+    pub bic: Option<String>,
 }
 
 /// Сохранить «Магазин и регион»: название, БИН/ИИН, адрес, часовой пояс.

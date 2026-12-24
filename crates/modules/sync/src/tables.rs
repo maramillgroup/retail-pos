@@ -62,8 +62,9 @@ pub const PUSHED: &[&str] = &[
 /// Считаются по движениям на каждом компьютере (ADR-0063): есть в начальной копии, с ПК не принимаются.
 pub const COUNTED: &[&str] = &["stock_balances"];
 
-/// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню).
-pub const SNAPSHOT_ONLY: &[&str] = &["devices", "tenant_modules", "subscriptions", "invoices"];
+/// Только в начальной копии на ПК: их ведёт сервер (устройства — для входа на ПК, модули и подписка — для меню,
+/// `barcode_used` — выданные до восстановления штрихкоды, ADR-0068).
+pub const SNAPSHOT_ONLY: &[&str] = &["devices", "tenant_modules", "subscriptions", "invoices", "barcode_used"];
 
 /// Не копируются совсем (служебные): очередь событий, журнал поддержки, сами таблицы обмена, привязка Telegram.
 /// Настройки и корзины интернет-магазина (этап 2, модуль storefront) — их ведёт сервер, на ПК не нужны.
@@ -72,6 +73,9 @@ pub const NOT_COPIED: &[&str] = &[
     "support_logs",
     "sync_batches",
     "sync_state",
+    // Номер данных и список копий ведёт сервер учёта (ADR-0068).
+    "sync_epochs",
+    "backups",
     "sync_feed",
     // Связь компьютеров (ADR-0062): на сервере и на каждом ПК — своя.
     "device_links",

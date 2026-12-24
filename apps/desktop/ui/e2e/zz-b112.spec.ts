@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, finishShift, menuCloseShift, pick, typePin } from "./helpers";
+import { closeShift, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -134,7 +134,8 @@ test("набор 1: закрытие смены, размен на завтра,
   const btn = close.getByRole("button", { name: "Закрыть смену" });
   expect(await btn.evaluate((el) => el.className)).toContain("uk-rmk__btn--go");
   await btn.click();
-  await (await finishShift(page)).getByRole("button", { name: "Готово" }).click();
+  await finishShift(page);
+  await leaveShift(page);
   // 354: новая смена — размен из посчитанного.
   const amount = sum.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   await expect(page.getByText(new RegExp(`Прошлую смену закрыли с разменом ${amount.replace(/ /g, "\\s")}\\s₸`))).toBeVisible();

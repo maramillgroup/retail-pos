@@ -8,6 +8,7 @@
 //! поэтому и повтор строки не создаёт дубля.
 
 pub mod central;
+pub mod data;
 pub mod feed;
 pub mod files;
 pub mod local;

@@ -19,4 +19,8 @@ pending: number,
 /**
  * Связь потеряна с этого времени (RFC 3339) — «Нет связи · с ЧЧ:ММ».
  */
-offline_since: string | null, last_ok_at: string | null, last_error: string | null, };
+offline_since: string | null, last_ok_at: string | null, 
+/**
+ * Номер данных: сменился — магазин восстановили из копии, программа просит войти заново.
+ */
+epoch: string | null, last_error: string | null, };
