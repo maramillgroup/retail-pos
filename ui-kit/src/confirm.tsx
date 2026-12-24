@@ -123,7 +123,9 @@ export function ConfirmDialog({
   );
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
-  const backdrop = useBackdropClose(onClose);
+  // С PIN-кодом или причиной щелчок мимо окно не закрывает; простой вопрос и отказ — закрывает (замечание 444).
+  const input = !blocked && (pin || Boolean(reasonLabel) || Boolean(reasons));
+  const backdrop = useBackdropClose(input ? undefined : onClose);
   return (
     <div className="uk-cf-bg" {...backdrop}>
       <form

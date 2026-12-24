@@ -2,7 +2,4 @@
 import type { Confirmation } from "./Confirmation";
 import type { ReturnLineInput } from "./ReturnLineInput";
 
-/**
- * Возврат по чеку продажи: строки и количество, причина, PIN (ТЗ §9.1). Деньги — тем же способом оплаты.
- */
 export type ReturnInput = { id: string, original_check_id: string, lines: Array<ReturnLineInput>, reason_id: string, reason_text: string | null, confirmation: Confirmation | null, fiscal_number: string | null, };

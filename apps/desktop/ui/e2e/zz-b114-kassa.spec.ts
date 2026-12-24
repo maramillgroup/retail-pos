@@ -124,6 +124,42 @@ test("424, 435: неверный PIN-код скидку не применяет
   await closeShift(page);
 });
 
+test("444, 445: окно с вводом щелчок мимо не закрывает, Esc закрывает; «Дальше» сразу после суммы открывает PIN-код", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  await addFound(page);
+  // Окно просмотра закрывается и щелчком мимо.
+  const held = page.getByRole("dialog", { name: "Отложенные чеки" });
+  await heldKey(page).click();
+  await expect(held).toBeVisible();
+  await page.mouse.click(8, 300);
+  await expect(held).toHaveCount(0);
+
+  await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
+  const disc = page.getByRole("dialog", { name: /^Скидка · / });
+  const sum = disc.getByLabel("Скидка на строку");
+  // Расчёт сервера идёт полсекунды: «Дальше» нажата раньше ответа.
+  await page.route("**/pos/quote", async (route) => {
+    await new Promise((r) => setTimeout(r, 500));
+    await route.continue();
+  });
+  await sum.fill("500");
+  await page.mouse.click(8, 300);
+  await expect(sum).toHaveValue("500");
+  await sum.fill("600");
+  await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+  const ask = page.getByRole("dialog", { name: "Ручная скидка" });
+  await expect(ask).toContainText("600");
+  await page.unroute("**/pos/quote");
+
+  await ask.getByLabel("PIN-код").fill("48");
+  await page.mouse.click(8, 300);
+  await expect(ask.getByLabel("PIN-код")).toHaveValue("48");
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await closeShift(page);
+});
+
 test("434: продажа без остатка — неверный PIN-код оставляет окно, верный пропускает; другое количество — новый вопрос", async ({ page }) => {
   await enter(page);
   await openShift(page);

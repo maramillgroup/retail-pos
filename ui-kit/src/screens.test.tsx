@@ -243,6 +243,30 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, "пересорт");
   });
 
+  it("щелчок мимо: окно с PIN-кодом или причиной остаётся, простой вопрос закрывается (444)", () => {
+    const miss = () => {
+      const bg = screen.getByRole("dialog").parentElement as HTMLElement;
+      fireEvent.mouseDown(bg);
+      fireEvent.click(bg);
+    };
+    for (const [props, closed] of [
+      [{ variant: "pin" as const }, 0],
+      [{ pin: false, reasonLabel: "Причина" }, 0],
+      [{ pin: false }, 1],
+      [{ blocked: "Товар уже продан" }, 1],
+    ] as const) {
+      const close = vi.fn();
+      const { unmount } = render(<ConfirmDialog title="Окно" okLabel="Да" onConfirm={vi.fn()} onClose={close} {...props} />);
+      miss();
+      expect(close).toHaveBeenCalledTimes(closed);
+      if (!closed) {
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(close).toHaveBeenCalledTimes(1);
+      }
+      unmount();
+    }
+  });
+
   it("действие невозможно — причина и одна кнопка «Закрыть», без PIN", () => {
     const close = vi.fn();
     render(<ConfirmDialog title="Отменить проведение приёмки?" okLabel="Отменить проведение" reasons={[]} blocked="Товар уже продан" onConfirm={vi.fn()} onClose={close} />);

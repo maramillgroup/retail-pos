@@ -12,11 +12,7 @@ shift_id: string, shift_number: number, cashier: string, seller: string | null,
 /**
  * Продавец — для продолжения отложенного чека (замечание 435).
  */
-seller_id: string | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, 
-/**
- * Возврат: номер чека продажи; продажа: номера возвратов по ней.
- */
-original_number: number | null, original_check_id: string | null, return_reason: string | null, 
+seller_id: string | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, original_number: number | null, original_check_id: string | null, return_reason: string | null, 
 /**
  * Продажа: возвраты по ней.
  */

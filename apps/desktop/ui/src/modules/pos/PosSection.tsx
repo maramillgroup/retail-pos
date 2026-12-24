@@ -977,7 +977,7 @@ function Sale({
         />
       )}
       {modal?.kind === "held" && (
-        <PosModal title={tr("pos.held_checks")} width={640} onClose={() => setModal(null)}>
+        <PosModal view title={tr("pos.held_checks")} width={640} onClose={() => setModal(null)}>
           <PosNote>{tr("pos.held_checks_hint")}</PosNote>
           <PosButton kind="go" disabled={lines.length === 0} onClick={() => void hold()}>
             {tr("pos.hold_current")}{formatMoney(total)})
@@ -1254,7 +1254,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
     tr("pos.total_sum", { total: formatMoney(check.total) }),
   ].join("\n");
   return (
-    <PosModal title={tr("pos.check_posted", { ret: ret ? tr("common.return") : tr("kit.check"), check: checkNo(check.kind, check.number) })} width={520} onClose={() => void finish()}>
+    <PosModal view title={tr("pos.check_posted", { ret: ret ? tr("common.return") : tr("kit.check"), check: checkNo(check.kind, check.number) })} width={520} onClose={() => void finish()}>
       <PosRow label={ret ? tr("pos.to_return") : tr("kit.total")} value={formatMoney(check.total)} strong />
       {check.payments.length > 1 && check.payments.map((p) => <PosRow key={p.method} label={p.method === "cash" ? tr("common.in_cash") : tr("common.by_card")} value={formatMoney(p.amount)} />)}
       {given !== null && <PosRow label={tr("pos.received")} value={formatMoney(given)} />}
@@ -1341,6 +1341,8 @@ function DiscountDialog({
   const [err, setErr] = useState<string | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
   const [ask, setAsk] = useState(false);
+  // «Дальше» нажали раньше, чем сервер посчитал скидку: окно PIN-кода откроется с ответом (замечание 445).
+  const [wait, setWait] = useState(false);
   const parsed = (): CartLineInput | null => {
     const t = value.trim();
     if (how === "sum") {
@@ -1355,6 +1357,7 @@ function DiscountDialog({
   // Сумма скидки — от сервера: и для процента (округление по «Числам»), и для проверки «не больше суммы строки».
   useEffect(() => {
     setAmount(null);
+    setWait(false);
     const p = parsed();
     if (!value.trim()) return;
     if (!p) {
@@ -1373,7 +1376,11 @@ function DiscountDialog({
           setAmount(q.lines.find((x) => x.sku_id === sku)?.discount ?? null);
           setErr(null);
         })
-        .catch((e: unknown) => live && setErr(errText(env, e, tr("pos.discount_invalid")) ?? tr("pos.discount_invalid")));
+        .catch((e: unknown) => {
+          if (!live) return;
+          setWait(false);
+          setErr(errText(env, e, tr("pos.discount_invalid")) ?? tr("pos.discount_invalid"));
+        });
     }, 150);
     return () => {
       live = false;
@@ -1381,7 +1388,13 @@ function DiscountDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, how]);
+  useEffect(() => {
+    if (!wait || amount === null) return;
+    setWait(false);
+    if (amount > 0) setAsk(true);
+  }, [wait, amount]);
   const next = () => {
+    if (amount === null && !err && parsed()) return setWait(true);
     if (amount === null || amount <= 0) return setErr(err ?? (how === "sum" ? tr("pos.enter_discount_sum") : tr("pos.enter_discount_percent")));
     setAsk(true);
   };
@@ -1461,7 +1474,7 @@ function HistoryDialog({ env, pos, onOpen, onClose }: { env: PosEnv; pos: PosSta
     { key: "sum", title: tr("kit.sum"), align: "right", render: (c) => <b>{c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)}</b> },
   ];
   return (
-    <PosModal title={tr("pos.shift_check_history")} width={900} onClose={onClose}>
+    <PosModal view title={tr("pos.shift_check_history")} width={900} onClose={onClose}>
       <PosField
         label={tr("pos.find_check")}
         hideLabel
@@ -1554,6 +1567,7 @@ function CheckDialog({
   ];
   return (
     <PosModal
+      view
       title={c ? `${ret ? tr("common.return") : tr("kit.check")} № ${checkNo(c.kind, c.number)}` : tr("kit.check")}
       width={640}
       onClose={onClose}
@@ -1987,7 +2001,7 @@ function CloseDialog({
   useEnter(() => (done ? onClosed() : go("")), ask === "");
   if (done)
     return (
-      <PosModal title={tr("pos.shift_closed_no", { shift: done.shift.number })} width={560} onClose={onClosed}>
+      <PosModal view title={tr("pos.shift_closed_no", { shift: done.shift.number })} width={560} onClose={onClosed}>
         <PosRow label={tr("pos.program_revenue")} value={formatMoney(done.revenue)} strong />
         <PosRow label={tr("common.cash")} value={diffText(done.cash_diff, tr("pos.surplus"), tr("pos.shortage"))} />
         {done.z_sum === null && <PosNotice kind="error">{tr("pos.z_missing_note")}</PosNotice>}
@@ -2085,7 +2099,7 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
       ]
     : [];
   return (
-    <PosModal title={tr("pos.shift_report")} width={520} onClose={onClose}>
+    <PosModal view title={tr("pos.shift_report")} width={520} onClose={onClose}>
       {!rep && !err && <Skeleton />}
       {err && <PosError>{err}</PosError>}
       {rows.map(([label, value]) => (
