@@ -34,7 +34,7 @@ function Start-Once([string]$what) {
         $own = (Get-Item (Join-Path $Data "pg-bin")).FullName
         $found = @{}
         foreach ($pg in Get-Process postgres | Where-Object { $_.Path -and $_.Path.StartsWith($own, "OrdinalIgnoreCase") }) {
-            foreach ($m in $pg.Modules | Where-Object { $_.ModuleName -match "^(msvcp|vcruntime|concrt)" }) {
+            foreach ($m in $pg.Modules | Where-Object { $_.ModuleName -match "^(msvcp|vcruntime|concrt)\d" }) { # msvcp_win.dll — часть самой Windows
                 if (-not $m.FileName.StartsWith($own, "OrdinalIgnoreCase")) { throw "${what}: Runtime взята не из папки программы: $($m.FileName)" }
                 $found[$m.ModuleName.ToLower()] = $m.FileVersionInfo.FileVersion
             }
