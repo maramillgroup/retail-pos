@@ -44,6 +44,24 @@ pub struct SnapshotTable {
     pub rows: Vec<Value>,
 }
 
+/// ПК раз в несколько секунд сообщает о себе серверу учёта (ADR-0062).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresenceInput {
+    pub shift_open: bool,
+    /// Номер полной инвентаризации, которая идёт на этом ПК.
+    pub full_number: Option<i32>,
+}
+
+/// Другой компьютер магазина — ответ сервера учёта.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Presence {
+    pub device_id: Uuid,
+    pub name: String,
+    pub silent_secs: f64,
+    pub shift_open: bool,
+    pub full_number: Option<i32>,
+}
+
 /// Связать базу ПК с сервером: адрес сервера и токен этого компьютера (после регистрации).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

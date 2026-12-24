@@ -240,6 +240,18 @@ pub struct InventoryMoved {
 pub struct InventoryStart {
     /// `full`, `partial`.
     pub kind: String,
+    /// Владелец начинает полную, хотя касса с открытой сменой без связи: отметка остаётся в документе.
+    #[serde(default)]
+    pub force: bool,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Начать заново отменённый счёт.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryRestart {
+    #[serde(default)]
+    pub force: bool,
     pub confirmation: Option<Confirmation>,
 }
 
