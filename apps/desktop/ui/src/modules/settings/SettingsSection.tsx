@@ -22,13 +22,16 @@ import {
   type SystemPrinter,
   priceDecimals,
 } from "@retail/ui-kit";
-import { api, isLocalServer, type CompanyView, type OfflineTest, type ReceiptSettings, type UnitView } from "../../api/client";
-import { recheckLink, useLink } from "../../api/link";
+import { api, isLocalServer, type CompanyView, type OfflineTest, type ReceiptSettings, type SecuritySettings, type UnitView } from "../../api/client";
+import { recheckLink, RESTORED_EVENT, useLink } from "../../api/link";
 import { sizeOf, useReceiptLook } from "../pos/receiptLook";
 import { prefs, type AfterPay } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { printReceipt } from "../pos/receiptPrint";
 import { LabelPrinterCard, PrintCards, printerOptions } from "./PrintCards";
+import { BackupCards, LinkCards } from "./BackupCards";
+import { DetailsCard } from "./DetailsCard";
+import { SecurityPage } from "./SecurityPage";
 import { RolesPage } from "./Roles";
 import { SettingsAccess, SettingsTabs } from "./tabs";
 import { tr } from "../../i18n";
@@ -39,6 +42,7 @@ export function SettingsSection({
   permissions,
   onLock,
   onNumbers,
+  onSecurity,
   onUnlink,
   owner,
   storeName,
@@ -48,6 +52,7 @@ export function SettingsSection({
   owner: boolean;
   onLock: (reason: string | null) => void;
   onNumbers: (n: NumberSettings) => void;
+  onSecurity: (s: SecuritySettings) => void;
   onUnlink: (revoked?: boolean) => Promise<void>;
   storeName: string;
 }) {
@@ -63,7 +68,9 @@ export function SettingsSection({
   // владельца (замечание 303).
   const page =
     hash.startsWith("#/settings/sync") && company ? (
-      <SyncPage session={session} owner={owner} roles={roles} storeName={storeName} onUnlink={onUnlink} />
+      <SyncPage session={session} owner={owner} roles={roles} canRestore={permissions.includes("settings.backup.restore")} storeName={storeName} onUnlink={onUnlink} />
+    ) : hash.startsWith("#/settings/security") && permissions.includes("settings.security") ? (
+      <SecurityPage session={session} company={company} roles={roles} onSecurity={onSecurity} />
     ) : hash.startsWith("#/settings/print") ? (
       <PrintPage session={session} roles={roles} company={company} />
     ) : hash.startsWith("#/settings/roles") && roles ? (
@@ -140,6 +147,7 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
     <SettingsScreen tabs={<SettingsTabs current="company" company roles={canRoles} />} lead={tr("settings.lead")}>
       {error && <ErrorBanner message={error} onRetry={load} />}
       <RegionCard session={session} />
+      <DetailsCard session={session} />
       <SettingsCard title={tr("settings.numbers_rounding")}>
         {!n ? (
           <Skeleton />
@@ -228,10 +236,12 @@ function OfflineTestRow({ session }: { session: string }) {
 }
 
 /** «Настройки › Связь и копии»: «Отвязать этот компьютер» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
-function SyncPage({ session, owner, roles, storeName, onUnlink }: { session: string; owner: boolean; roles: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
+function SyncPage({ session, owner, roles, canRestore, storeName, onUnlink }: { session: string; owner: boolean; roles: boolean; canRestore: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
   const [ask, setAsk] = useState(false);
   return (
-    <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead={tr("settings.this_computer_lead")}>
+    <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />} lead={tr("settings.sync_lead")}>
+      <LinkCards session={session} />
+      <BackupCards session={session} canRestore={canRestore} onRestored={() => window.dispatchEvent(new Event(RESTORED_EVENT))} />
       <SettingsCard title={tr("settings.this_computer")}>
         <SettingsNote>{tr("settings.computer_linked_before")}{storeName}{tr("settings.computer_linked_after")}</SettingsNote>
         {owner && isLocalServer() && <OfflineTestRow session={session} />}
@@ -346,6 +356,9 @@ function ReceiptCard({ session, canEdit, tape }: { session: string; canEdit: boo
               )}
               {!draft.logo_file_id && !canEdit && tr("settings.no_logo")}
             </span>
+          </SettingsRow>
+          <SettingsRow label={tr("settings.return_copy")} htmlFor="rcpt-return-copy" hint={tr("settings.return_copy_hint")}>
+            <Checkbox id="rcpt-return-copy" label={tr("settings.return_copy")} checked={draft.return_copy} disabled={!canEdit} onChange={() => edit({ return_copy: !draft.return_copy })} />
           </SettingsRow>
           {error && <span className="uk-sp__err" role="alert">{error}</span>}
           {canEdit && (

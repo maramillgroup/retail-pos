@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { finishShift, menuCloseShift, pick, typePin } from "./helpers";
+import { apiAs, finishShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -21,6 +21,14 @@ async function enter(page: Page) {
 
 test("уведомление «Смена закрыта с расхождением»: счётчик, центр уведомлений, переход к смене", async ({ page }) => {
   await enter(page);
+  // Строка нового уведомления — у того, кто в программе: блокировку после закрытия смены на время теста выключаем.
+  const api = await apiAs(page, seed.users["Дарья"].badge);
+  const security = await api<Record<string, unknown>>("GET", "/auth/security");
+  await api("POST", "/auth/security", { ...security, lock_after_shift: false });
+  await page.reload();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
   const bell = page.getByRole("button", { name: /^Уведомления: непрочитанных \d+$/ });
   await expect(bell).toBeVisible();
   const before = Number(((await bell.getAttribute("aria-label")) ?? "").replace(/\D/g, ""));
@@ -50,6 +58,7 @@ test("уведомление «Смена закрыта с расхождени
   const done = await finishShift(page);
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   await done.getByRole("button", { name: "Готово" }).click();
+  await api("POST", "/auth/security", security);
 
   // Главная: счётчик вырос (уведомление создаёт сервер по событию закрытия смены).
   await page.evaluate(() => {

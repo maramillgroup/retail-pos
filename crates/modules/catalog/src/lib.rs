@@ -10,6 +10,7 @@ use platform::Routes;
 use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
+pub use repo::products::keep_used_barcodes;
 pub use services::defaults::setup_defaults;
 pub use services::locations::{list_in as places_list, mark_counted as mark_places_counted};
 pub use services::products::{

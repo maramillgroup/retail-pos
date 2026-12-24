@@ -2,6 +2,7 @@
 //! Логики здесь нет, кроме записи номеров («2‑48»), общей для всех модулей.
 
 pub mod api;
+pub mod backup;
 pub mod catalog;
 pub mod events;
 pub mod inventory;

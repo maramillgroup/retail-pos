@@ -31,6 +31,9 @@ pub struct SyncRow {
 pub struct PushInput {
     pub batch_id: Uuid,
     pub rows: Vec<SyncRow>,
+    /// Номер данных магазина, с которыми работает компьютер (ADR-0068).
+    #[serde(default)]
+    pub epoch: Option<Uuid>,
     /// Время отправки по часам ПК: сервер узнаёт, насколько они спешат или отстают.
     #[serde(default)]
     pub sent_at: Option<DateTime<Utc>>,
@@ -62,6 +65,8 @@ pub struct Snapshot {
     pub tenant_id: Uuid,
     pub device_id: Uuid,
     pub tables: Vec<SnapshotTable>,
+    #[serde(default)]
+    pub epoch: Option<Uuid>,
     /// С какого места забирать изменения дальше; прежний сервер их не выдаёт.
     #[serde(default)]
     pub cursor: Option<i64>,
@@ -94,6 +99,9 @@ pub struct Pull {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PullQuery {
     pub after: i64,
+    /// Номер данных магазина, с которыми работает компьютер (ADR-0068).
+    #[serde(default)]
+    pub epoch: Option<Uuid>,
 }
 
 /// «Продолжить здесь»: забрать документ, начатый на другом ПК (вопрос 129).
@@ -115,6 +123,8 @@ pub struct PresenceInput {
     pub shift_open: bool,
     /// Номер полной инвентаризации, которая идёт на этом ПК.
     pub full_number: Option<i32>,
+    #[serde(default)]
+    pub epoch: Option<Uuid>,
     /// Записей ещё не передано на сервер.
     #[serde(default)]
     pub pending: i64,
@@ -154,6 +164,8 @@ pub struct LocalStatus {
     /// Связь потеряна с этого времени (RFC 3339) — «Нет связи · с ЧЧ:ММ».
     pub offline_since: Option<String>,
     pub last_ok_at: Option<String>,
+    /// Номер данных: сменился — магазин восстановили из копии, программа просит войти заново.
+    pub epoch: Option<String>,
     pub last_error: Option<String>,
 }
 

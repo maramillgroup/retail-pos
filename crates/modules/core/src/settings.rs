@@ -95,7 +95,12 @@ pub async fn save_print(
         && ["ask", "print", "skip"].contains(&p.after_receipt.as_str())
         && ["sale", "normal"].contains(&p.label_price.as_str())
         && ["58x40", "100x70"].contains(&p.place_kind.as_str())
-        && ["normal", "narrow", "binding"].contains(&p.margins.as_str());
+        && ["normal", "narrow", "binding"].contains(&p.margins.as_str())
+        && p.a4_forms.iter().all(|(doc, form)| {
+            A4_FORMS
+                .iter()
+                .any(|(d, forms)| d == doc && forms.contains(&form.as_str()))
+        });
     if !known {
         return Err(platform::AppError::Validation(
             i18n::tr("print-settings-unknown").into(),
@@ -108,6 +113,12 @@ pub async fn save_print(
 /// Виды этикеток (ADR-0025).
 pub const LABEL_KINDS: [&str; 8] = [
     "classic", "bigPrice", "box", "promo", "showcase", "shop", "compact", "mini",
+];
+/// Документы, у которых форм несколько (ТЗ 10.2), и коды их форм.
+const A4_FORMS: [(&str, &[&str]); 3] = [
+    ("receipt", &["form", "order"]),
+    ("inventory", &["report", "sheet", "act", "inv18"]),
+    ("shift", &["z", "cash"]),
 ];
 const PRINT: &str = "print";
 const RECEIPT: &str = "receipt";

@@ -16,4 +16,8 @@ text_size: string,
 /**
  * Логотип — файл, загруженный через `/core/files`; нет — без логотипа.
  */
-logo_file_id: string | null, };
+logo_file_id: string | null, 
+/**
+ * При возврате печатать вторую ленту — копию чека для магазина.
+ */
+return_copy: boolean, };
