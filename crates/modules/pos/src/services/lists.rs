@@ -64,7 +64,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
            AND ($3::text IS NULL OR c.kind = $3)
            AND ($4::uuid IS NULL OR c.seller_id = $4)
            AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5)
-           AND ($6::int IS NULL OR c.number = $6)
+           AND ($6::int IS NULL OR number_is(c.number, $6))
            AND ($7::text IS NULL OR EXISTS (
                  SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
                  WHERE l.check_id = c.id AND (pr.name ILIKE $7 OR pr.article ILIKE $7)))
@@ -273,7 +273,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
             text.as_deref().is_none_or(|t| {
                 s.staff.iter().any(|n| n.to_lowercase().contains(t))
                     || s.opened_at.format("%d.%m.%Y").to_string().contains(t)
-                    || s.number.to_string() == t
+                    || contracts::numbering::parse(t).is_some_and(|n| contracts::numbering::matches(s.number, n))
             })
         })
         .map(view)

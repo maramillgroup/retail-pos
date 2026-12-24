@@ -23,6 +23,10 @@ impl FileStore {
         }
     }
 
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// Путь файла по ключу; ключ — только из `[0-9a-f-/]`, без выхода за каталог.
     fn path(&self, key: &str) -> AppResult<PathBuf> {
         let ok = !key.is_empty()
@@ -41,9 +45,24 @@ impl FileStore {
                 .await
                 .map_err(|e| AppError::Internal(format!("каталог файлов: {e}")))?;
         }
-        tokio::fs::write(&path, bytes)
+        // Сначала рядом, потом на место: выключение посреди записи не оставит половину файла.
+        let part = path.with_extension(format!("{}.part", uuid::Uuid::now_v7().simple()));
+        let write = async {
+            tokio::fs::write(&part, bytes).await?;
+            tokio::fs::rename(&part, &path).await
+        };
+        write
             .await
             .map_err(|e| AppError::Internal(format!("запись файла: {e}")))
+    }
+
+    /// Размер файла; `None` — файла нет.
+    pub async fn size(&self, key: &str) -> AppResult<Option<u64>> {
+        match tokio::fs::metadata(self.path(key)?).await {
+            Ok(m) => Ok(Some(m.len())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(AppError::Internal(format!("чтение файла: {e}"))),
+        }
     }
 
     pub async fn get(&self, key: &str) -> AppResult<Vec<u8>> {

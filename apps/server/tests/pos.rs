@@ -50,7 +50,7 @@ async fn balance(t: &TestDb, s: &Seeded, sku: Uuid) -> i32 {
     r.map_or(0, |v| v.0)
 }
 
-/// Приход: «Ботильоны» 37 × 2, 38 × 3 по 12 000 ₸, продажа 24 000 ₸ — проведён. Возвращает размеры 37 и 38.
+/// Приёмка: «Ботильоны» 37 × 2, 38 × 3 по 12 000 ₸, продажа 24 000 ₸ — проведён. Возвращает размеры 37 и 38.
 async fn receipt(app: &Router, auth: &str) -> (Uuid, Uuid, Value) {
     let refs = get(app, auth, "/api/v1/catalog/references").await.body;
     let find = |list: &str, key: &str, val: &str| {
@@ -730,7 +730,7 @@ async fn unused_sizes_are_removed_by_migration() {
     assert!(
         // 403: словами для сотрудника, без служебного текста журнала.
         ev.as_ref()
-            .is_some_and(|e| e["comment"] == "убран пустой размер: по нему не было приходов и продаж"),
+            .is_some_and(|e| e["comment"] == "убран пустой размер: по нему не было приёмок и продаж"),
         "{:?}",
         h.body
     );

@@ -68,13 +68,16 @@ async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
     }
     for r in rows {
         let kind = match r.doc_type.as_deref() {
-            Some("receipt") => "Приход",
+            Some("receipt") => "Приёмка",
             Some("writeoff") => "Списание",
             Some("inventory") => "Инвентаризация",
             Some("revalue") => "Переоценка",
             _ => "Документ",
         };
-        let number = r.number.map_or_else(|| "без номера".to_owned(), |n| format!("№ {n}"));
+        let number = r.number.map_or_else(
+            || "без номера".to_owned(),
+            |n| format!("№ {}", contracts::numbering::text(n)),
+        );
         let code: String = r
             .user_id
             .map(|u| u.simple().to_string())
@@ -87,7 +90,7 @@ async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
             .rev()
             .collect();
         out.push_str(&format!(
-            "{} UTC · {kind} {number} удалён · {}, сотрудник {}\n",
+            "{} UTC · {kind} {number}, черновик удалён · {}, сотрудник {}\n",
             r.at.format("%d.%m.%Y %H:%M"),
             r.role.as_deref().unwrap_or("роль не записана"),
             if code.is_empty() { "—" } else { &code }

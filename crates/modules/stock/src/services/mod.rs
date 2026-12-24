@@ -7,6 +7,7 @@ pub mod places;
 pub mod posting;
 pub mod product_card;
 pub mod products;
+pub mod recount;
 pub mod sales;
 pub mod suppliers;
 
@@ -55,7 +56,7 @@ impl DocType {
         }
     }
 
-    /// «Приход № 13» (ТЗ 7.7); без номера — «Приход» (номер выдаётся при первом сохранении с товаром).
+    /// «Приёмка № 13» (ТЗ 7.7); без номера — «Приёмка» (номер выдаётся при первом сохранении с товаром).
     pub fn title(self, number: Option<i32>) -> String {
         let name = match self {
             DocType::Receipt => i18n::tr("doc-receipt"),
@@ -63,7 +64,7 @@ impl DocType {
             DocType::Revalue => i18n::tr("doc-revaluation"),
         };
         match number {
-            Some(n) => format!("{name} № {n}"),
+            Some(n) => format!("{name} № {}", contracts::numbering::text(n)),
             None => name.to_owned(),
         }
     }
@@ -162,8 +163,8 @@ mod tests {
             assert_eq!(DocType::from_code(t.code()), Some(t));
         }
         assert_eq!(DocType::from_code("inventory"), None);
-        assert_eq!(DocType::Receipt.title(Some(13)), "Приход № 13");
-        assert_eq!(DocType::Receipt.title(None), "Приход");
+        assert_eq!(DocType::Receipt.title(Some(13)), "Приёмка № 13");
+        assert_eq!(DocType::Receipt.title(None), "Приёмка");
         assert_eq!(DocType::Writeoff.post_permission(), Permission::StockWriteoffPost);
         assert_eq!(DocType::Revalue.draft_permission(), Permission::StockRevalueDraft);
     }

@@ -704,6 +704,8 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
   font-size: var(--text-12); font-weight: 500; line-height: 1.35; white-space: normal; text-align: left; box-shadow: var(--shadow-menu);
 }
 .uk-topbar__ic[data-tip]:hover::after, .uk-topbar__ic[data-tip]:focus-visible::after { left: 0; right: auto; }
+/* Колокольчик — у правого края окна: подсказка раскрывается влево. */
+.uk-topbar__right .uk-topbar__ic[data-tip]:hover::after, .uk-topbar__right .uk-topbar__ic[data-tip]:focus-visible::after { left: auto; right: 0; }
 .uk-rmk__back[data-tip]:hover::after, .uk-rmk__back[data-tip]:focus-visible::after { left: 0; right: auto; }
 .uk-rmk__menu .uk-rmk__back[data-tip]:hover::after, .uk-rmk__menu .uk-rmk__back[data-tip]:focus-visible::after { left: auto; right: 0; }
 /* Сразу после выхода из кассы — без подсказок под неподвижным курсором (замечание 292). */

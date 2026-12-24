@@ -441,14 +441,12 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, b: &StaffConfirm) -> AppResul
     let month = parse_month(text)?;
     let confirmed = module_auth::confirm(db, ctx, PAY, b.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    if !module_sync::local::settled(&mut tx).await? {
-        return refuse(i18n::tr("month-close-online"));
-    }
     r::lock(&mut tx).await?;
     let book = Book::load(&mut tx, ctx.tenant_id).await?;
     if month >= first_day(book.today) {
         return refuse(i18n::tr("month-close-not-ended"));
     }
+    money::settled(&mut tx, ctx.device()?.store_id, month).await?;
     if book.closed(month).is_some() {
         return refuse(i18n::tr("month-close-already"));
     }
@@ -500,9 +498,7 @@ pub async fn reopen(db: &Db, ctx: &Ctx, text: &str, b: &PayrollReopen) -> AppRes
     }
     let confirmed = module_auth::confirm(db, ctx, PAY, b.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    if !module_sync::local::settled(&mut tx).await? {
-        return refuse(i18n::tr("month-close-online"));
-    }
+    money::settled(&mut tx, ctx.device()?.store_id, month).await?;
     r::lock(&mut tx).await?;
     if r::closings(&mut tx).await?.last().map(|c| c.month) != Some(month) {
         return refuse(i18n::tr("month-reopen-last"));

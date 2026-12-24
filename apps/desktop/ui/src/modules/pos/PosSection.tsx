@@ -65,6 +65,7 @@ import {
   type Column,
   type PosLine,
 } from "@retail/ui-kit";
+import { noHas, noText, parseNo } from "../../app/docNumber";
 import { hhmm } from "./time";
 import { CheckTape, checkNo, lineTitle } from "./CheckTape";
 import { useReceiptLook } from "./receiptLook";
@@ -856,7 +857,7 @@ function Sale({
                 ) : undefined
               }
             />
-            {stopped !== null && <PosNotice kind="error">{tr("pos.inventory_running", { n: stopped })}</PosNotice>}
+            {stopped !== null && <PosNotice kind="error">{tr("pos.inventory_running", { n: noText(stopped) })}</PosNotice>}
             {notice && <PosNotice kind={notice.kind}>{notice.text}</PosNotice>}
             <PosLines
               lines={cart}
@@ -1483,7 +1484,7 @@ function HistoryDialog({ env, pos, onOpen, onClose }: { env: PosEnv; pos: PosSta
   const s = pos.shift;
   const returns = list?.filter((c) => c.kind === "return").length ?? 0;
   const digits = q.replace(/\D/g, "");
-  const rows = (list ?? []).filter((c) => !digits || CHECK_CODE.test(digits) || String(c.number ?? "").includes(digits));
+  const rows = (list ?? []).filter((c) => !digits || CHECK_CODE.test(digits) || noHas(c.number, q));
   const cols: Column<CheckSummary>[] = [
     { key: "time", title: tr("common.time"), render: (c) => hhmm(c.at) },
     { key: "no", title: tr("kit.check"), render: (c) => <b>№ {checkNo(c.kind, c.number)}</b> },
@@ -1605,7 +1606,7 @@ function CheckDialog({
         <>
           <PosMeta
             items={[
-              ret ? tr("pos.return_for_check", { originalNumber: c.original_number ?? "" }) : tr("common.sale"),
+              ret ? tr("pos.return_for_check", { originalNumber: noText(c.original_number) }) : tr("common.sale"),
               formatDateTime(c.at),
               ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : []),
               tr("pos.cashier_named", { cashier: c.cashier }),
@@ -1636,7 +1637,7 @@ function CheckDialog({
           ))}
           {ret && c.original_check_id && (
             <PosItem
-              title={tr("pos.sale_check_no", { originalNumber: c.original_number ?? "" })}
+              title={tr("pos.sale_check_no", { originalNumber: noText(c.original_number) })}
               action={
                 <PosButton kind="soft" onClick={() => onOpen(c.original_check_id ?? "")}>
                   {tr("kit.open")}
@@ -1732,7 +1733,7 @@ function ReturnDialog({
     return (
       <PosConfirm
         title={tr("pos.return_sum", { sum: formatMoney(sum), how }).trim()}
-        text={[tr("pos.return_confirm", { check: check.number ?? "" }), splitText].filter(Boolean).join(" ")}
+        text={[tr("pos.return_confirm", { check: noText(check.number) }), splitText].filter(Boolean).join(" ")}
         okLabel={tr("pos.do_return")}
         tone="return"
         onConfirm={async (by) => {
@@ -1751,7 +1752,7 @@ function ReturnDialog({
       />
     );
   return (
-    <PosModal title={tr("pos.return_for_check", { originalNumber: check.number ?? "" })} width={640} onClose={onClose}>
+    <PosModal title={tr("pos.return_for_check", { originalNumber: noText(check.number) })} width={640} onClose={onClose}>
       {open.length === 0 && <PosNote>{tr("pos.all_returned")}</PosNote>}
       {open.map((l) => (
         <PosItem
@@ -2046,7 +2047,7 @@ function CloseDialog({
   useEnter(() => (done ? onClosed() : go("")), ask === "");
   if (done)
     return (
-      <PosModal view title={tr("pos.shift_closed_no", { shift: done.shift.number })} width={560} onClose={onClosed}>
+      <PosModal view title={tr("pos.shift_closed_no", { shift: noText(done.shift.number) })} width={560} onClose={onClosed}>
         <PosRow label={tr("pos.program_revenue")} value={formatMoney(done.revenue)} strong />
         <PosRow label={tr("common.cash")} value={diffText(done.cash_diff, tr("pos.surplus"), tr("pos.shortage"))} />
         {done.z_sum === null && <PosNotice kind="error">{tr("pos.z_missing_note")}</PosNotice>}
@@ -2134,7 +2135,7 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
   const s = rep?.shift;
   const rows: [string, string][] = rep && s
     ? [
-        [tr("common.shift"), tr("pos.shift_since", { s: s.number, openedAt: hhmm(s.opened_at) })],
+        [tr("common.shift"), tr("pos.shift_since", { s: noText(s.number), openedAt: hhmm(s.opened_at) })],
         [tr("common.sales"), `${formatMoney(s.sales_total)} · ${s.sales_count} ${plural(s.sales_count, CHECK_FORMS)}`],
         [tr("common.returns"), s.returns_total > 0 ? `−${formatMoney(s.returns_total)}` : formatMoney(0)],
         [tr("common.revenue"), formatMoney(rep.revenue)],
@@ -2172,7 +2173,7 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
       </div>
       {rep && s && (
         <PrintArea className="uk-print-area--receipt">
-          <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={env.me.store_name} title={tr("pos.shift_report_no", { s: s.number })} meta={[formatDateTime(new Date().toISOString()), tr("pos.not_fiscal")]} lines={[]} totals={rows.slice(1)} />
+          <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={env.me.store_name} title={tr("pos.shift_report_no", { s: noText(s.number) })} meta={[formatDateTime(new Date().toISOString()), tr("pos.not_fiscal")]} lines={[]} totals={rows.slice(1)} />
         </PrintArea>
       )}
     </PosModal>
@@ -2264,14 +2265,16 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
   useEffect(() => {
     const n = text.trim().replace(/\D/g, "");
     const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(date.trim());
-    if (CHECK_CODE.test(n) || (!n && !m)) {
+    const no = parseNo(text);
+    // «2-» ещё не номер — ждём следующую цифру, а не показываем все чеки подряд.
+    if (CHECK_CODE.test(n) || (n ? no === null : !m)) {
       setList(null);
       return;
     }
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .searchChecks(env.session, { number: n ? Number(n) : null, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null })
+        .searchChecks(env.session, { number: no, date: m ? `${m[3]}-${m[2]}-${m[1]}` : null })
         .then((r) => live && setList(r))
         .catch((e: unknown) => live && setErr(errText(env, e, tr("pos.check_find_failed"))));
     }, 200);
@@ -2321,7 +2324,7 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
             {list.slice(0, 8).map((c) => (
               <PosItem
                 key={c.id}
-                title={tr("pos.check_at", { c: c.number ?? "", at: formatDateTime(c.at) })}
+                title={tr("pos.check_at", { c: noText(c.number), at: formatDateTime(c.at) })}
                 sub={`${c.items} ${plural(c.items, PAIR_FORMS)} · ${formatMoney(c.total)}`}
                 onOpen={() => void open(c.id)}
               />

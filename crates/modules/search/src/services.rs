@@ -25,6 +25,8 @@ pub async fn search(db: &Db, ctx: &Ctx, q: &str) -> AppResult<SearchResult> {
         q,
         &[
             (i18n::tr("doc-receipt"), &[Kind::Receipt]),
+            // Прежнее название приёмки (ADR-0064): по нему тоже находим.
+            (i18n::tr("search-receipt-former"), &[Kind::Receipt]),
             (i18n::tr("doc-writeoff"), &[Kind::Writeoff]),
             (i18n::tr("doc-revaluation"), &[Kind::Revalue]),
             (i18n::tr("search-inventory"), &[Kind::Inventory]),
@@ -200,7 +202,7 @@ async fn checks(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, p: &Parsed) -> 
             ..SearchHit::default()
         })
         .collect();
-    let q = p.number.map(|n| n.to_string()).unwrap_or_default();
+    let q = p.number.map(contracts::numbering::text).unwrap_or_default();
     Ok(group("checks", hits, found, &q))
 }
 
@@ -219,7 +221,7 @@ async fn documents(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, p: &Parsed, 
     let rows = repo::documents(conn, store, &types, p.number, p.words.as_deref(), LIMIT).await?;
     let q = p
         .number
-        .map(|n| n.to_string())
+        .map(contracts::numbering::text)
         .or_else(|| p.words.clone())
         .unwrap_or_default();
     for t in types {

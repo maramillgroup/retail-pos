@@ -12,6 +12,8 @@ i18n = { workspace = true }
 contracts = { workspace = true }
 module-auth = { workspace = true }
 module-core = { workspace = true }
+module-pos = { workspace = true }
+module-stock = { workspace = true }
 platform = { workspace = true }
 axum = { workspace = true }
 sqlx = { workspace = true }

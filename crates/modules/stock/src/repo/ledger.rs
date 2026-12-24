@@ -95,6 +95,102 @@ pub async fn delete_batches_of_receipt(conn: &mut PgConnection, doc_id: Uuid) ->
     Ok(())
 }
 
+/// Партия и её остаток по движениям.
+pub struct CountedRow {
+    pub id: Uuid,
+    pub store_id: Uuid,
+    pub sku_id: Uuid,
+    pub qty_in: i32,
+    pub qty_left: i32,
+    pub by_moves: i64,
+}
+
+/// Заблокировать партии и остатки вариантов до пересчёта — в том же порядке, что и проведение: партии, затем остатки.
+pub async fn lock_counted(conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<()> {
+    sqlx::query!(
+        "SELECT id FROM batches WHERE sku_id = ANY($1) ORDER BY received_at, seq FOR UPDATE",
+        skus
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO stock_balances (tenant_id, store_id, sku_id, qty, cost_amount)
+         SELECT DISTINCT tenant_id, store_id, sku_id, 0, 0::bigint FROM stock_moves WHERE sku_id = ANY($1)
+         ON CONFLICT (store_id, sku_id) DO NOTHING",
+        skus
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "SELECT sku_id FROM stock_balances WHERE sku_id = ANY($1) ORDER BY store_id, sku_id FOR UPDATE",
+        skus
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(())
+}
+
+/// Партии вариантов в порядке FIFO с остатком по движениям.
+pub async fn batches_by_moves(conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<Vec<CountedRow>> {
+    Ok(sqlx::query_as!(
+        CountedRow,
+        r#"SELECT b.id, b.store_id, b.sku_id, b.qty_in, b.qty_left, COALESCE(sum(m.qty), 0)::bigint AS "by_moves!"
+           FROM batches b
+           LEFT JOIN stock_moves m ON m.store_id = b.store_id AND m.sku_id = b.sku_id AND m.batch_id = b.id
+           WHERE b.sku_id = ANY($1)
+           GROUP BY b.id
+           ORDER BY b.received_at, b.seq"#,
+        skus
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Доставка на единицу партий вариантов — сумма строк `batch_deliveries`: её привязывают на любом компьютере (ADR-0067).
+pub async fn extras_by_deliveries(conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE batches b SET unit_extra = x.extra
+         FROM (SELECT b2.id, coalesce(sum(d.unit_extra), 0)::bigint AS extra
+               FROM batches b2 LEFT JOIN batch_deliveries d ON d.batch_id = b2.id
+               WHERE b2.sku_id = ANY($1) GROUP BY b2.id) x
+         WHERE b.id = x.id AND b.unit_extra <> x.extra",
+    )
+    .bind(skus)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Остатки вариантов — сумма движений. Движение партии считается по её нынешней себестоимости: доставку могли привязать
+/// после него или на другом компьютере (ADR-0067).
+pub async fn balances_by_moves(conn: &mut PgConnection, skus: &[Uuid]) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE stock_balances b SET qty = x.qty, cost_amount = x.cost, updated_at = now()
+         FROM (SELECT b2.store_id, b2.sku_id, COALESCE(sum(m.qty), 0)::int AS qty,
+                      COALESCE(sum(COALESCE(m.qty * p.unit_cost_total, m.cost_amount)), 0)::bigint AS cost
+               FROM stock_balances b2
+               LEFT JOIN stock_moves m ON m.store_id = b2.store_id AND m.sku_id = b2.sku_id
+               LEFT JOIN batches p ON p.id = m.batch_id
+               WHERE b2.sku_id = ANY($1) GROUP BY b2.store_id, b2.sku_id) x
+         WHERE b.store_id = x.store_id AND b.sku_id = x.sku_id
+           AND (b.qty, b.cost_amount) IS DISTINCT FROM (x.qty, x.cost)",
+    )
+    .bind(skus)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Варианты товара этих партий.
+pub async fn skus_of_batches(conn: &mut PgConnection, batches: &[Uuid]) -> AppResult<Vec<Uuid>> {
+    Ok(
+        sqlx::query_scalar("SELECT DISTINCT sku_id FROM batches WHERE id = ANY($1)")
+            .bind(batches)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
 pub struct MoveInsert {
     pub tenant_id: Uuid,
     pub store_id: Uuid,

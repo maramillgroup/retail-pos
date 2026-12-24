@@ -1,4 +1,4 @@
-//! Складские документы (веха В1): приход с новым товаром, приход найденного товара, списание по FIFO,
+//! Складские документы (веха В1): приёмка с новым товаром, приёмка найденного товара, списание по FIFO,
 //! переоценка, отмена проведения, подтверждение PIN, права, конфликт версий.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -103,7 +103,7 @@ fn pin(p: &str) -> Value {
     json!({ "confirmation": { "by": "pin", "pin": p } })
 }
 
-/// Приход № 1: новый товар «Ботильоны» 37 × 2 и 38 × 3 по 12 000 ₸, продажа 24 000 ₸; проведён.
+/// Приёмка № 1: новый товар «Ботильоны» 37 × 2 и 38 × 3 по 12 000 ₸, продажа 24 000 ₸; проведён.
 async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid, Value) {
     let doc = post(
         app,
@@ -113,7 +113,7 @@ async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid,
     )
     .await;
     assert_eq!(doc.status, StatusCode::OK, "{:?}", doc.body);
-    // Пустой «Новый приход» — без номера; номер выдаётся при первом сохранении с товаром (замечание 34 к b1.2).
+    // Пустой «Новая приёмка» — без номера; номер выдаётся при первом сохранении с товаром (замечание 34 к b1.2).
     assert_eq!(
         (doc.body["number"].as_i64(), doc.body["status"].as_str()),
         (None, Some("draft"))
@@ -185,7 +185,7 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
         1
     );
 
-    // Приход № 2: найденный товар 37 × 2 по 15 000 ₸, новая цена продажи 26 000 ₸ → история цены.
+    // Приёмка № 2: найденный товар 37 × 2 по 15 000 ₸, новая цена продажи 26 000 ₸ → история цены.
     let doc2 = post(
         &app,
         &auth,
@@ -216,7 +216,7 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
         1
     );
 
-    // Списание 37 × 3: FIFO — 2 по 12 000 из прихода № 1 и 1 по 15 000 из прихода № 2.
+    // Списание 37 × 3: FIFO — 2 по 12 000 из приёмки № 1 и 1 по 15 000 из приёмки № 2.
     let w = post(
         &app,
         &auth,
@@ -270,13 +270,13 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
     );
     assert_eq!(balance(&t, &s, sku37).await, (1, 1_500_000));
 
-    // Приход № 1 расходовался — отменить нельзя; окно отмены узнаёт это заранее (ADR-0017).
+    // Приёмка № 1 расходовался — отменить нельзя; окно отмены узнаёт это заранее (ADR-0017).
     let check = |doc: Uuid| format!("/api/v1/stock/documents/{doc}/unpost-check");
     let c = get(&app, &auth, &check(receipt1)).await;
     assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
     assert_eq!(
         c.body,
-        json!({ "allowed": false, "reason": "Товар из этого прихода уже продан или списан — отменить проведение нельзя", "notes": [] })
+        json!({ "allowed": false, "reason": "Товар из этой приёмки уже продан или списан — отменить проведение нельзя", "notes": [] })
     );
     assert_eq!(
         get(&app, &auth, &check(writeoff)).await.body,
@@ -293,7 +293,7 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
     assert_eq!(blocked.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         blocked.body["message"],
-        "Товар из этого прихода уже продан или списан — отменить проведение нельзя"
+        "Товар из этой приёмки уже продан или списан — отменить проведение нельзя"
     );
     let no_reason = post(
         &app,
@@ -304,7 +304,7 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
     .await;
     assert_eq!(no_reason.status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // Отмена списания возвращает единицы в свои партии; после неё можно отменить приход № 1.
+    // Отмена списания возвращает единицы в свои партии; после неё можно отменить приёмка № 1.
     let wu = post(
         &app,
         &auth,
@@ -349,7 +349,7 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
         .await,
         2
     );
-    // Повторное проведение списания после отмены — FIFO заново (37: 2 шт. по 15 000 после отмены прихода № 1).
+    // Повторное проведение списания после отмены — FIFO заново (37: 2 шт. по 15 000 после отмены приёмки № 1).
     let again = post(
         &app,
         &auth,
@@ -372,7 +372,7 @@ async fn permissions_revaluation_conflicts_and_drafts() {
     let r = refs(&app, &owner).await;
     let (_, sku37, sku38, _) = first_receipt(&app, &owner, &r).await;
 
-    // Продавец заводит черновик прихода, но не проводит; закупку не указывает и не видит (замечания 132, 133 к b1.6).
+    // Продавец заводит черновик приёмки, но не проводит; закупку не указывает и не видит (замечания 132, 133 к b1.6).
     let d = post(
         &app,
         &seller,
@@ -604,7 +604,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
         })
     };
 
-    // Черновик прихода с новым товаром: товар черновой — по штрихкоду не находится.
+    // Черновик приёмки с новым товаром: товар черновой — по штрихкоду не находится.
     let d1 = post(
         &app,
         &owner,
@@ -638,7 +638,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
     assert_eq!(w.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         w.body["message"],
-        "«Лоферы» заведён в другом приходе, который ещё не проведён"
+        "«Лоферы» заведён в другой приёмке, которая ещё не проведена"
     );
 
     // Проведение делает товар действующим.
@@ -649,7 +649,7 @@ async fn draft_products_appear_only_after_posting_and_vanish_with_the_draft() {
     let scan = get(&app, &owner, "/api/v1/catalog/barcodes/4600000000015").await;
     assert_eq!(scan.status, StatusCode::OK, "{:?}", scan.body);
 
-    // Удалили черновик — его черновой товар удаляется; действующий товар из другого прихода остаётся.
+    // Удалили черновик — его черновой товар удаляется; действующий товар из другой приёмки остаётся.
     let d2 = post(
         &app,
         &owner,
@@ -783,7 +783,7 @@ async fn search_history_and_labels_for_screens() {
     let pct = get(&app, &seller, "/api/v1/stock/products?q=%25%25").await;
     assert_eq!(pct.body.as_array().unwrap().len(), 0);
 
-    // Список приходов: типы товаров и отметка этикеток.
+    // Список приёмок: типы товаров и отметка этикеток.
     let list = get(&app, &owner, "/api/v1/stock/receipts").await;
     assert_eq!(
         (
@@ -793,7 +793,7 @@ async fn search_history_and_labels_for_screens() {
         (Some("Ботильоны"), Some(false))
     );
 
-    // Этикетки прихода: по строке на размер, количество = количеству в приходе.
+    // Этикетки приёмки: по строке на размер, количество = количеству в приёмке.
     let labels = get(&app, &seller, &format!("/api/v1/stock/documents/{receipt}/labels")).await;
     assert_eq!(labels.status, StatusCode::OK, "{:?}", labels.body);
     let l = &labels.body[0];
@@ -879,7 +879,7 @@ async fn list_filters_totals_size_range_and_photos() {
     let seller = login(&app, &s, RoleCode::Seller, "6048").await;
     let r = refs(&app, &owner).await;
 
-    // Диапазон размеров по умолчанию: до первого прихода типа — пусто.
+    // Диапазон размеров по умолчанию: до первой приёмки типа — пусто.
     let path = format!(
         "/api/v1/stock/size-range?category_id={}&type_name={}",
         r.shoes,
@@ -897,7 +897,7 @@ async fn list_filters_totals_size_range_and_photos() {
     assert_eq!(range.body["from_id"].as_str(), Some(r.s37.to_string().as_str()));
     assert_eq!(range.body["to_id"].as_str(), Some(r.s38.to_string().as_str()));
 
-    // Черновик второго прихода: в списке два документа; суммы и количество — только проведённого, черновик —
+    // Черновик второго приёмки: в списке два документа; суммы и количество — только проведённого, черновик —
     // отдельной цифрой (замечание 121 к b1.6); количество — по единицам.
     let d2 = post(
         &app,
@@ -1084,7 +1084,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(b.status, StatusCode::OK, "{:?}", b.body);
     let supplier = id(&a.body["id"]);
 
-    // Проведённый приход от первого поставщика.
+    // Проведённая приёмка от первого поставщика.
     let d = post(
         &app,
         &owner,
@@ -1146,7 +1146,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(row["receipts"], 1);
     assert_eq!(row["year_cost"], cost);
     assert_eq!(row["last_receipt"], posted.body["doc_date"]);
-    // Столбцы задачи 4 пакета b1.14: остаток его товара и «Распродано, %»; у поставщика без приходов доли нет.
+    // Столбцы задачи 4 пакета b1.14: остаток его товара и «Распродано, %»; у поставщика без приёмок доли нет.
     assert_eq!(
         (row["stock_qty"].as_i64(), row["sold_percent"].as_i64()),
         (Some(3), Some(0))
@@ -1161,7 +1161,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
         (empty["stock_qty"].as_i64(), &empty["sold_percent"]),
         (Some(0), &Value::Null)
     );
-    // Приход: № накладной, комментарий, время проведения и наценка 15 000 → 24 000 — 60 %.
+    // Приёмка: № накладной, комментарий, время проведения и наценка 15 000 → 24 000 — 60 %.
     let receipts = get(&app, &owner, "/api/v1/stock/receipts").await.body;
     let rec = &receipts["rows"][0];
     assert_eq!(
@@ -1187,7 +1187,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     let q = get(&app, &owner, "/api/v1/stock/suppliers?q=%D1%81%D0%B0%D0%BF%D0%BE%D0%B3").await;
     assert_eq!(q.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
 
-    // Список списаний (ADR-0018): «Поставщик» — по приходу, из которого списано; причины — «Разные»;
+    // Список списаний (ADR-0018): «Поставщик» — по приёмке, из которого списано; причины — «Разные»;
     // «С фото»; поиск по комментарию.
     let (sku, sku38) = (
         id(&posted.body["lines"][0]["sku_id"]),
@@ -1307,7 +1307,7 @@ async fn places_show_goods_and_are_edited_by_code() {
     .await;
     assert_eq!(rack.status, StatusCode::OK, "{:?}", rack.body);
 
-    // Приход с товаром на месте A1: 2 пары.
+    // Приёмка с товаром на месте A1: 2 пары.
     let d = post(
         &app,
         &owner,
@@ -1709,7 +1709,7 @@ async fn revalue_list_line_reasons_suppliers_and_size_ranges() {
             .body["id"],
     );
 
-    // Два прихода от разных поставщиков: кроссовки 36–39 и 41 по одной паре, ботильоны 36 и 37 × 2.
+    // Два приёмки от разных поставщиков: кроссовки 36–39 и 41 по одной паре, ботильоны 36 и 37 × 2.
     let receipt = |sup: Uuid, name: &'static str, article: &'static str, sizes: Vec<(&'static str, i32)>| {
         let app = app.clone();
         let owner = owner.clone();
@@ -1906,7 +1906,7 @@ async fn revalue_draft_takes_whole_product_follows_stock_and_prices_by_percent()
         .find(|x| x["operation"] == "revalue" && x["name"] == "конец сезона")
         .unwrap()["id"]);
 
-    // Приход: сапоги 38 × 1, 39 × 2, 40 × 1 по 17 500 ₸, продажа 35 000 ₸; полусапожки 36 и 37.
+    // Приёмка: сапоги 38 × 1, 39 × 2, 40 × 1 по 17 500 ₸, продажа 35 000 ₸; полусапожки 36 и 37.
     let d = post(
         &app,
         &owner,
@@ -2181,7 +2181,7 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
             .unwrap()["id"])
     };
 
-    // Приход: четыре товара по 2 пары размера 37, продажа 20 000 ₸.
+    // Приёмка: четыре товара по 2 пары размера 37, продажа 20 000 ₸.
     let d = post(
         &app,
         &owner,
@@ -2311,7 +2311,7 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
         ),
         (Some(1_800_000), Value::Null)
     );
-    // Этикетки по старому приходу — по текущей цене карточки, а не по цене строки прихода (замечание 87 к b1.6).
+    // Этикетки по старому приёмке — по текущей цене карточки, а не по цене строки приёмки (замечание 87 к b1.6).
     let by_receipt = get(&app, &owner, &format!("/api/v1/stock/documents/{receipt}/labels"))
         .await
         .body;
@@ -2329,7 +2329,7 @@ async fn revalue_done_labels_old_price_and_unpost_rules() {
         (Some(1_600_000), Some(2_200_000)),
         "{by_receipt:?}"
     );
-    // «Было» у уценки — и при печати не из переоценки: из прихода и поштучно; у «ошибки в цене» и наценки — нет
+    // «Было» у уценки — и при печати не из переоценки: из приёмки и поштучно; у «ошибки в цене» и наценки — нет
     // (замечание 128 к b1.6).
     let old_in_receipt = |name: &str| {
         by_receipt
@@ -2446,7 +2446,7 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
     let owner = login(&app, &s, RoleCode::Owner, PIN).await;
     let seller = login(&app, &s, RoleCode::Seller, "6048").await;
     let r = refs(&app, &owner).await;
-    // Приход № 1: ботильоны 37 × 2 и 38 × 3; затем 37 списываем целиком — в наличии только 38.
+    // Приёмка № 1: ботильоны 37 × 2 и 38 × 3; затем 37 списываем целиком — в наличии только 38.
     let (_, sku37, sku38, _) = first_receipt(&app, &owner, &r).await;
     let w = post(
         &app,
@@ -2554,7 +2554,7 @@ async fn labels_by_skus_sizes_in_stock_and_store_field_settings() {
     t.drop().await;
 }
 
-/// Проведённый приход с новым товаром; возвращает (товар, варианты по размерам в порядке `sizes`).
+/// Проведённая приёмка с новым товаром; возвращает (товар, варианты по размерам в порядке `sizes`).
 async fn receipt_of(app: &Router, auth: &str, date: &str, product: Value) -> (Uuid, Vec<Uuid>) {
     let d = post(
         app,
@@ -2623,7 +2623,7 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     )
     .await;
     assert_eq!(wp.status, StatusCode::OK, "{:?}", wp.body);
-    // Кроссовки: первый приход 100 дней назад (37 и 38 на A1), продаж нет; 38 списали, позже 38 пришли на A2.
+    // Кроссовки: первая приёмка 100 дней назад (37 и 38 на A1), продаж нет; 38 списали, позже 38 пришли на A2.
     let (sneakers, sn_skus) = receipt_of(
         &app,
         &owner,
@@ -2705,7 +2705,7 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     );
     assert_eq!((b["qty"].as_i64(), b["amount"].as_i64()), (Some(3), Some(6_600_000)));
     assert_eq!(b["places"], json!(["A1"]));
-    // Столбцы задачи 4 пакета b1.14: продаж нет — ноль, дни считаются от прихода; закупки и наценки у продавца нет.
+    // Столбцы задачи 4 пакета b1.14: продаж нет — ноль, дни считаются от приёмки; закупки и наценки у продавца нет.
     assert_eq!((b["sold_30"].as_i64(), b["idle_days"].as_i64()), (Some(0), Some(0)));
     assert_eq!((&b["last_cost"], &b["markup_bp"]), (&Value::Null, &Value::Null));
     let full = get(&app, &owner, "/api/v1/stock/catalog").await.body;
@@ -2717,7 +2717,7 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
         (Some(1_000_000), Some(12_000))
     );
     assert_eq!(full["rows"][1]["idle_days"].as_i64(), Some(100));
-    // Места размеров в наличии: 37 — с первого прихода (A1), 38 — со второго (A2).
+    // Места размеров в наличии: 37 — с первой приёмки (A1), 38 — со второй (A2).
     let sn = &all["rows"][1];
     assert_eq!(id(&sn["product_id"]), sneakers);
     assert_eq!(sn["places"], json!(["A1", "A2"]));
@@ -2750,7 +2750,7 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     )
     .await;
     assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", wrong.body);
-    // «Без продаж 90+»: продаж нет — считается от первого прихода (100 дней назад).
+    // «Без продаж 90+»: продаж нет — считается от первой приёмки (100 дней назад).
     assert_eq!(names(&list("?idle_days=90").await), ["Кроссовки текстиль"]);
     assert_eq!(names(&list("?idle_days=30").await), ["Кроссовки текстиль"]);
     // Сезон, цена, категория и тип.
@@ -2808,7 +2808,7 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
     let card = format!("/api/v1/stock/products/{product}/card");
     let edit = format!("/api/v1/stock/products/{product}");
 
-    // Владелец видит закупочную и наценку; история — приход и создание товара.
+    // Владелец видит закупочную и наценку; история — приёмка и создание товара.
     let o = get(&app, &owner, &card).await;
     assert_eq!(o.status, StatusCode::OK, "{:?}", o.body);
     let b = &o.body;
@@ -2841,7 +2841,7 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
             receipt["sizes"].as_str(),
             receipt["qty"].as_i64()
         ),
-        (Some("Приход № 1"), Some("37, 38"), Some(5))
+        (Some("Приёмка № 1"), Some("37, 38"), Some(5))
     );
     assert_eq!(b["sizes"][0]["removable"], false);
     let version = b["card"]["version"].as_i64().unwrap();
@@ -2982,7 +2982,7 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
         "{after:?}"
     );
 
-    // Размеры: новый 39 получает штрихкод; 39 без движений — убрать можно; 37 с приходом — нельзя.
+    // Размеры: новый 39 получает штрихкод; 39 без движений — убрать можно; 37 с приёмкой — нельзя.
     let version = priced.body["card"]["version"].as_i64().unwrap();
     let s39 = get(&app, &owner, "/api/v1/catalog/references").await.body["size_scales"]
         .as_array()
@@ -3026,9 +3026,9 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
     .await;
     assert_eq!(
         keep37.body["message"],
-        "Размер 37 не убрать: по нему уже были приходы или продажи"
+        "Размер 37 не убрать: по нему уже были приёмки или продажи"
     );
-    // Замечание 91 к b1.6: по товару были приходы — категорию с другой размерной сеткой выбрать нельзя.
+    // Замечание 91 к b1.6: по товару были приёмки — категорию с другой размерной сеткой выбрать нельзя.
     let cats = get(&app, &owner, "/api/v1/catalog/references").await.body["categories"].clone();
     let shoes_scale = cats
         .as_array()
@@ -3085,7 +3085,7 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
     t.drop().await;
 }
 
-/// Файл прихода на 500 строк (выдуманные данные): ошибки ввода, пустые обязательные поля, оба способа записи пар,
+/// Файл приёмки на 500 строк (выдуманные данные): ошибки ввода, пустые обязательные поля, оба способа записи пар,
 /// половинные размеры, пустая закупка, неузнанный заголовок «Розница», артикул из каталога с другим названием.
 fn import_csv() -> String {
     let mut s = String::from(
@@ -3369,7 +3369,7 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
             &t,
             &s,
             "SELECT count(*) FROM audit_log a JOIN products p ON p.id = a.entity_id WHERE p.article = 'BT-001' \
-             AND a.entity = 'products' AND a.action = 'update' AND a.comment LIKE 'Дополнено из Excel при проведении прихода №%' \
+             AND a.entity = 'products' AND a.action = 'update' AND a.comment LIKE 'Дополнено из Excel при проведении приёмки №%' \
              AND a.diff ? 'material' AND a.diff ? 'Подошва' AND $1 IS NOT NULL",
             doc
         )
@@ -3419,7 +3419,7 @@ async fn excel_import_500_rows_errors_half_sizes_unknown_cost_and_timing() {
 }
 
 /// Приёмка В1 — эталонный набор §12.4, шаги склада (1, 3, 6, 8; продажи, расходы и инвентаризация — вехи В2, В5,
-/// В4), плюс переоценка и отмена прихода; три роли. В конце — сквозные правила из `docs/acceptance/b1-reconcile.sql`.
+/// В4), плюс переоценка и отмена приёмки; три роли. В конце — сквозные правила из `docs/acceptance/b1-reconcile.sql`.
 #[tokio::test]
 async fn reference_set_12_4_b1() {
     let t = TestDb::new().await;
@@ -3430,7 +3430,7 @@ async fn reference_set_12_4_b1() {
     let seller = login(&app, &s, RoleCode::Seller, "6048").await;
     let r = refs(&app, &owner).await;
 
-    // Шаг 1. Приход № 1: Ботильоны 37 × 2, 38 × 2, закуп 12 000 ₸, цена 24 000 ₸ → 4 пары, себестоимость 48 000 ₸.
+    // Шаг 1. Приёмка № 1: Ботильоны 37 × 2, 38 × 2, закуп 12 000 ₸, цена 24 000 ₸ → 4 пары, себестоимость 48 000 ₸.
     let d1 = post(
         &app,
         &owner,
@@ -3471,7 +3471,7 @@ async fn reference_set_12_4_b1() {
     let total_cost = "SELECT coalesce(sum(b.cost_amount), 0)::bigint FROM stock_balances b JOIN skus k ON k.id = b.sku_id WHERE k.product_id = $1";
     assert_eq!((stock(total_qty).await, stock(total_cost).await), (4, 4_800_000));
 
-    // Шаг 3. Приход № 2 (управляющий): 37 × 1 по 14 000 ₸ → две партии размера 37.
+    // Шаг 3. Приёмка № 2 (управляющий): 37 × 1 по 14 000 ₸ → две партии размера 37.
     let d2 = post(
         &app,
         &manager,
@@ -3563,7 +3563,7 @@ async fn reference_set_12_4_b1() {
     );
     assert_eq!((stock(total_qty).await, stock(total_cost).await), (4, 5_000_000));
 
-    // Шаг 8. Отмена проведения прихода № 1 — отказ: партия уже расходовалась.
+    // Шаг 8. Отмена проведения приёмки № 1 — отказ: партия уже расходовалась.
     let unpost = |doc: Uuid| format!("/api/v1/stock/documents/{doc}/unpost");
     let refused = post(
         &app,
@@ -3575,9 +3575,9 @@ async fn reference_set_12_4_b1() {
     assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         refused.body["message"],
-        "Товар из этого прихода уже продан или списан — отменить проведение нельзя"
+        "Товар из этой приёмки уже продан или списан — отменить проведение нельзя"
     );
-    // Приход № 2 не расходовался — отменяется; его пара 37 уходит со склада.
+    // Приёмка № 2 не расходовался — отменяется; его пара 37 уходит со склада.
     let undone = post(
         &app,
         &owner,
@@ -3682,7 +3682,7 @@ async fn demo_goods_fill_posts_documents_and_owner_pin_works() {
     t.drop().await;
 }
 
-/// Замечания заказчика к сборке b1.1: единицу нового товара в приходе выбирает владелец (продавцу сервер отказывает);
+/// Замечания заказчика к сборке b1.1: единицу нового товара в приёмке выбирает владелец (продавцу сервер отказывает);
 /// повторное добавление товара в черновик сохраняется суммой (1 + 1 = 2), а не заменой.
 #[tokio::test]
 async fn new_product_unit_by_owner_only_and_repeat_add_keeps_sum() {
@@ -3692,7 +3692,7 @@ async fn new_product_unit_by_owner_only_and_repeat_add_keeps_sum() {
     let owner = login(&app, &s, RoleCode::Owner, PIN).await;
     let seller = login(&app, &s, RoleCode::Seller, "6048").await;
     let r = refs(&app, &owner).await;
-    // Приход № 1 с проведённым товаром — до остальных документов (first_receipt ждёт номер 1).
+    // Приёмка № 1 с проведённым товаром — до остальных документов (first_receipt ждёт номер 1).
     let (_, sku37, _, _) = first_receipt(&app, &owner, &r).await;
     let body = |version: &Value, article: &str, unit: Option<&str>| {
         let mut b = json!({
@@ -3842,7 +3842,7 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     )
     .await;
     assert_eq!(anyway.status, StatusCode::OK, "{:?}", anyway.body);
-    // Замечание 71 к b1.2: дубль без приходов удаляется.
+    // Замечание 71 к b1.2: дубль без приёмок удаляется.
     let dup = id(&anyway.body["id"]);
     let gone = post(
         &app,
@@ -3884,7 +3884,7 @@ async fn similar_supplier_warns_by_name_and_tax_id() {
     t.drop().await;
 }
 
-/// Замечание 1 к сборке b1.2: товар, заведённый в черновике прихода и убранный «×», не попадает в справочник
+/// Замечание 1 к сборке b1.2: товар, заведённый в черновике приёмки и убранный «×», не попадает в справочник
 /// после проведения — удаляется вместе со своей последней строкой.
 #[tokio::test]
 async fn draft_product_removed_from_receipt_is_not_published() {
@@ -4033,7 +4033,7 @@ async fn prices_dates_limits_and_optional_cost() {
     assert!(line["unit_cost"].is_null(), "{line:?}");
     assert_eq!(line["cost_unknown"], json!(true), "{line:?}");
 
-    // Замечание 25: «БOTИНКИ» с латинскими O и T находит «Ботинки» — и в товарах, и в списке приходов.
+    // Замечание 25: «БOTИНКИ» с латинскими O и T находит «Ботинки» — и в товарах, и в списке приёмок.
     let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
     let found = get(
@@ -4063,7 +4063,7 @@ async fn prices_dates_limits_and_optional_cost() {
     t.drop().await;
 }
 
-/// Замечание 7 к b1.2: «последняя закупочная» — по дате последнего прихода, от неё наценка; «средняя себестоимость
+/// Замечание 7 к b1.2: «последняя закупочная» — по дате последней приёмки, от неё наценка; «средняя себестоимость
 /// остатка» — отдельно, в карточке и в поиске для переоценки.
 #[tokio::test]
 async fn last_cost_by_receipt_date_and_average_cost_separately() {
@@ -4072,7 +4072,7 @@ async fn last_cost_by_receipt_date_and_average_cost_separately() {
     let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
     let owner = login(&app, &s, RoleCode::Owner, PIN).await;
     let r = refs(&app, &owner).await;
-    // Приход от 02.12: 5 пар по 12 000 ₸. Потом проводят приход задним числом (20.11): 2 пары по 15 000 ₸.
+    // Приёмка от 02.12: 5 пар по 12 000 ₸. Потом проводят приёмка задним числом (20.11): 2 пары по 15 000 ₸.
     let (_, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
     let product = id(&posted["lines"][0]["product_id"]);
     let old = post(
@@ -4160,7 +4160,7 @@ async fn list_views_are_stored_on_server_per_employee() {
     assert_eq!(get(&app, &owner, "/api/v1/core/prefs").await.body, json!([]));
 
     // Замечание 74: журнал уходит на сервер без телефонов и e-mail; больше 512 КБ — нельзя.
-    let log = json!({ "app_version": "0.1.0-b1.3", "platform": "macos", "body": "ошибка 409 приход № 3\nтелефон +7 701 123 45 67, owner@demo.test" });
+    let log = json!({ "app_version": "0.1.0-b1.3", "platform": "macos", "body": "ошибка 409 приёмка № 3\nтелефон +7 701 123 45 67, owner@demo.test" });
     let by_device = |path: &'static str, body: Option<Value>| {
         let app = app.clone();
         let device = device.clone();
@@ -4184,7 +4184,7 @@ async fn list_views_are_stored_on_server_per_employee() {
         .unwrap();
     drop(conn);
     assert!(
-        body.contains("ошибка 409 приход № 3") && !body.contains("701") && !body.contains("owner@"),
+        body.contains("ошибка 409 приёмка № 3") && !body.contains("701") && !body.contains("owner@"),
         "{body}"
     );
     let big = json!({ "app_version": "x", "platform": "x", "body": "а".repeat(300_000) });
@@ -4426,7 +4426,7 @@ async fn old_invalid_tax_id_does_not_block_company() {
 }
 
 /// Замечание 132 к b1.6 (ТЗ §5.2): у продавца нет «видеть себестоимость» — сервер не отдаёт закупку ни в одном
-/// ответе склада (черновик и проведённый приход, списки, карточка, поиск, поставщики), а сохранение продавцом не
+/// ответе склада (черновик и проведённая приёмка, списки, карточка, поиск, поставщики), а сохранение продавцом не
 /// стирает закупку, которую указал владелец.
 #[tokio::test]
 async fn seller_never_gets_purchase_cost() {
@@ -4607,7 +4607,7 @@ const COST_KEYS: [&str; 10] = [
 fn cost_leaks(v: &Value, at: &str, out: &mut Vec<String>) {
     match v {
         Value::Object(m) => {
-            // Документ прихода и списания: «сумма» строки — это закупка или себестоимость.
+            // Документ приёмки и списания: «сумма» строки — это закупка или себестоимость.
             let cost_lines = m
                 .get("doc_type")
                 .and_then(Value::as_str)
@@ -4651,7 +4651,7 @@ async fn every_stock_route_hides_cost_from_seller() {
     let r = refs(&app, &owner).await;
     let (posted_doc, sku37, _, posted) = first_receipt(&app, &owner, &r).await;
     let product = posted["lines"][0]["product_id"].as_str().unwrap().to_owned();
-    // Документы всех видов: черновик прихода продавца, проведённое списание, черновик переоценки владельца.
+    // Документы всех видов: черновик приёмки продавца, проведённое списание, черновик переоценки владельца.
     let draft = post(
         &app,
         &seller,
@@ -5137,7 +5137,7 @@ async fn draft_sizes_go_with_deleted_draft_and_history_and_journal() {
         .unwrap();
     let n = number.unwrap();
     assert!(
-        body.contains(&format!("Приход № {n} удалён · Владелец, сотрудник ")),
+        body.contains(&format!("Приёмка № {n}, черновик удалён · Владелец, сотрудник ")),
         "{body}"
     );
     assert!(!body.contains("Дарья"), "{body}");
@@ -5152,7 +5152,7 @@ async fn draft_sizes_go_with_deleted_draft_and_history_and_journal() {
     t.drop().await;
 }
 
-/// Замечание 235 к b1.8: дата накладной в будущем — ошибка, как дата прихода.
+/// Замечание 235 к b1.8: дата накладной в будущем — ошибка, как дата приёмки.
 #[tokio::test]
 async fn invoice_date_in_future_is_an_error() {
     let t = TestDb::new().await;
@@ -5449,7 +5449,7 @@ async fn every_output_is_audited() {
             &app,
             &seller,
             url,
-            json!({ "output": output, "file": file, "form": "table", "title": "Приходы" }),
+            json!({ "output": output, "file": file, "form": "table", "title": "Приёмки" }),
         )
         .await;
         assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
@@ -5458,7 +5458,7 @@ async fn every_output_is_audited() {
         &app,
         &seller,
         url,
-        json!({ "output": "fax", "file": "pdf", "form": "table", "title": "Приходы" }),
+        json!({ "output": "fax", "file": "pdf", "form": "table", "title": "Приёмки" }),
     )
     .await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -5473,7 +5473,7 @@ async fn every_output_is_audited() {
     assert_eq!(actions, ["print", "export", "export"]);
     assert_eq!(
         rows[1].1,
-        json!({ "output": "save", "file": "xlsx", "form": "table", "title": "Приходы" })
+        json!({ "output": "save", "file": "xlsx", "form": "table", "title": "Приёмки" })
     );
     t.drop().await;
 }
@@ -5496,7 +5496,7 @@ async fn post_doc(app: &Router, auth: &str, kind: &str, doc: Uuid, p: &str) -> c
     r
 }
 
-/// Замечания 437 и 404 к b1.13: приход проведён, отменён и проведён снова — в истории товара три строки, у каждой
+/// Замечания 437 и 404 к b1.13: приёмка проведена, отменена и проведена снова — в истории товара три строки, у каждой
 /// свои время, сотрудник и количество; отмена названа отменой, с документом и причиной.
 #[tokio::test]
 async fn every_posting_and_unposting_is_its_own_history_row() {
@@ -5532,9 +5532,9 @@ async fn every_posting_and_unposting_is_its_own_history_row() {
     assert_eq!(
         brief,
         [
-            ("Приход", 5, "Приход № 1"),
-            ("Отмена проведения", -5, "Приход № 1"),
-            ("Приход", 5, "Приход № 1"),
+            ("Приёмка", 5, "Приёмка № 1"),
+            ("Отмена проведения", -5, "Приёмка № 1"),
+            ("Приёмка", 5, "Приёмка № 1"),
         ],
         "{:?}",
         h.body
@@ -5607,7 +5607,7 @@ async fn negative_size_is_shown_and_counted_in_totals() {
     t.drop().await;
 }
 
-/// Замечание 439 к b1.13: 24 000 → приход 25 000 → переоценка 21 750; при любом порядке отмены цена возвращается к
+/// Замечание 439 к b1.13: 24 000 → приёмка 25 000 → переоценка 21 750; при любом порядке отмены цена возвращается к
 /// последней из неотменённых, окно отмены говорит её заранее. Отмена переоценки, после которой цену меняли, цену не
 /// трогает, но в истории товара видна.
 #[tokio::test]
@@ -5661,10 +5661,10 @@ async fn price_after_unpost_is_the_last_not_cancelled_one() {
     let first = revalue(2_175_000).await;
     assert_eq!(price().await, 2_175_000);
 
-    // Сначала приход, затем переоценка.
+    // Сначала приёмка, затем переоценка.
     assert_eq!(
         notes(receipt).await,
-        json!(["Цену «Ботильоны замша» после этого прихода меняли (Переоценка № 1) — останется 21\u{a0}750\u{a0}₸"])
+        json!(["Цену «Ботильоны замша» после этой приёмки меняли (Переоценка № 1) — останется 21\u{a0}750\u{a0}₸"])
     );
     unpost(&app, &owner, receipt, PIN, "ошибка в цене").await;
     assert_eq!(price().await, 2_175_000);
@@ -5675,7 +5675,7 @@ async fn price_after_unpost_is_the_last_not_cancelled_one() {
     unpost(&app, &owner, first, PIN, "ошибка в цене").await;
     assert_eq!(price().await, 2_400_000);
 
-    // Те же документы ещё раз: сначала переоценка, затем приход.
+    // Те же документы ещё раз: сначала переоценка, затем приёмка.
     post_doc(&app, &owner, "receipts", receipt, PIN).await;
     post_doc(&app, &owner, "revaluations", first, PIN).await;
     assert_eq!(price().await, 2_175_000);

@@ -20,9 +20,9 @@ async function newReceiptHead(page: Page) {
   await page.evaluate(() => {
     window.location.hash = "#/stock/receipts";
   });
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  return page.getByRole("dialog", { name: "Новый приход", exact: true });
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  return page.getByRole("dialog", { name: "Новая приёмка", exact: true });
 }
 
 test("235: дата накладной в будущем — ошибка у поля, шапка не сохраняется", async ({ page }) => {
@@ -50,7 +50,7 @@ test("237: история черновика — сразу после прав�
   await pick(panel, "Размеры от", "37");
   await panel.getByLabel("Количество, размер 37: количество").fill("2");
   await panel.getByLabel("Цена продажи").fill("24000");
-  await panel.getByRole("button", { name: /^Добавить в приход/ }).click();
+  await panel.getByRole("button", { name: /^Добавить в приёмку/ }).click();
   await expect(panel).toHaveCount(0);
   // Без перехода и обновления экрана: строка истории — с тем, что добавлено.
   await expect(page.getByRole("table", { name: "История документа" })).toContainText("добавлено: История черновика (новый товар)");
@@ -81,4 +81,40 @@ test("250: переоценка — подсказка про размеры б�
     await expect(note).toHaveCount(left.some((t) => t === "нет" || t === "0") ? 1 : 0);
     await closePanel(panel);
   }
+});
+
+test("переоценка из карточки: панель закрыли и ушли на другой экран — обратно в карточку не возвращает", async ({ page }) => {
+  await enter(page);
+  await page.evaluate(() => {
+    window.location.hash = "#/stock/products";
+  });
+  const links = page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink");
+  const revalue = page.getByRole("button", { name: "Переоценить", exact: true });
+  await expect(links.first()).toBeVisible();
+  // Первый товар с остатком: у товара без остатка кнопка неактивна.
+  for (let i = 0; i < (await links.count()); i++) {
+    await links.nth(i).click();
+    await expect(revalue).toBeVisible();
+    if (await revalue.isEnabled()) break;
+    await page.evaluate(() => {
+      window.location.hash = "#/stock/products";
+    });
+    await expect(links.first()).toBeVisible();
+  }
+  await revalue.click();
+  const panel = page.getByRole("dialog", { name: "Добавить товар" });
+  await expect(panel).toBeVisible();
+  // Медленная связь: черновик удаляется дольше, чем человек переходит на другой экран.
+  await page.route("**/api/v1/stock/revaluations/*/delete", async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  const dropped = page.waitForResponse((r) => r.request().method() === "POST" && /\/stock\/revaluations\/[^/]+\/delete$/.test(r.url()));
+  await closePanel(panel);
+  await page.evaluate(() => {
+    window.location.hash = "#/stock/receipts";
+  });
+  await dropped;
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.location.hash)).toBe("#/stock/receipts");
 });

@@ -13,7 +13,6 @@ contracts = { workspace = true }
 platform = { workspace = true }
 module-core = { workspace = true }
 module-auth = { workspace = true }
-module-sync = { workspace = true }
 module-money = { workspace = true }
 domain = { workspace = true }
 axum = { workspace = true }

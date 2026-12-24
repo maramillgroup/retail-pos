@@ -33,8 +33,8 @@ test("10, 55, 264: убрали последнюю таблетку фильтр
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
-  await stockTab(page, "Приход");
-  const table = page.getByRole("table", { name: "Приходы" });
+  await stockTab(page, "Приёмка");
+  const table = page.getByRole("table", { name: "Приёмки" });
   await expect(table).toBeVisible();
   const chips = page.getByRole("button", { name: /^Убрать фильтр/ });
   await expect(chips.first()).toBeVisible();
@@ -47,9 +47,9 @@ test("10, 55, 264: убрали последнюю таблетку фильтр
 
 test("11: подсказка типа в панели товара — свой список с фоном, выбор щелчком", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });

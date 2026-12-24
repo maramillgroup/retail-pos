@@ -8,6 +8,7 @@ use platform::{AppError, AppResult, Ctx};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+pub use super::profit::settled;
 use super::{expenses, first_day, invalid, is_closed, lock};
 use crate::repo as r;
 

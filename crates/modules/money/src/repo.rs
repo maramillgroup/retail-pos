@@ -358,6 +358,29 @@ pub async fn without_cost(conn: &mut PgConnection, store: Uuid, month: NaiveDate
     .await?)
 }
 
+/// Доставка на пары, которые другой компьютер продал или списал, ещё не зная о ней (ADR-0067): в расходе при привязке их
+/// доли нет, в продаже — тоже. Относится к месяцу последней доставки партии; доставку уже убрали — к месяцу продажи.
+pub async fn late_delivery(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "WITH seen AS (
+             SELECT b.id, sum(m.qty::bigint * b.unit_cost_total - m.cost_amount) AS missing,
+                    max(m.at) FILTER (WHERE m.qty < 0) AS at
+             FROM batches b JOIN stock_moves m ON m.batch_id = b.id
+             WHERE b.store_id = $1 AND m.cost_amount <> m.qty::bigint * b.unit_cost_total GROUP BY b.id),
+         bound AS (
+             SELECT d.batch_id AS id, sum(d.qty::bigint * d.unit_extra) AS left_cost, max(e.for_month) AS month
+             FROM batch_deliveries d JOIN expenses e ON e.id = d.expense_id WHERE e.store_id = $1 GROUP BY d.batch_id)
+         SELECT coalesce(sum(coalesce(bound.left_cost, 0) - coalesce(seen.missing, 0)), 0)::bigint
+         FROM seen FULL JOIN bound USING (id)
+         WHERE coalesce(bound.month, (SELECT date_trunc('month', seen.at AT TIME ZONE t.timezone)::date
+                                      FROM stores s JOIN tenants t ON t.id = s.tenant_id WHERE s.id = $1)) = $2",
+    )
+    .bind(store)
+    .bind(month)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Доставка по приёмкам: доля на проданное (в себестоимость месяца) и неделимые остатки по статьям.
 pub async fn delivery(
     conn: &mut PgConnection,

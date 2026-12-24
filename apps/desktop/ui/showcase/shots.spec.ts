@@ -31,7 +31,7 @@ const SCENES: Record<string, Shot[]> = {
   ReceiptList: [
     { file: "01-default" },
     { file: "02-filters", steps: [{ role: "button", name: "Фильтры" }] },
-    { file: "03-plus-menu", steps: [{ role: "button", name: "Новый приход" }] },
+    { file: "03-plus-menu", steps: [{ role: "button", name: "Новая приёмка" }] },
     { file: "04-columns", steps: [{ role: "button", name: "Столбцы: показать, скрыть, порядок" }] },
     { file: "05-share", steps: [SHARE] },
     { file: "06-selected", steps: [{ role: "checkbox", name: "Выбрать строку" }] },

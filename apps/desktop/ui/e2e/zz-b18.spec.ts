@@ -20,7 +20,7 @@ async function enter(page: Page, who = "Дарья С. — Владелец", pi
 
 const TAB_KEYS: Record<string, string> = {
   Товары: "products",
-  Приход: "receipts",
+  Приёмка: "receipts",
   Списание: "writeoffs",
   Переоценка: "revaluations",
   "Места хранения": "places",
@@ -50,7 +50,7 @@ test("209: «Сбросить» в фильтрах — только когда 
   // Фильтры сотрудника хранятся на сервере и могли остаться от прошлых тестов.
   if (await panel.getByRole("button", { name: "Сбросить" }).count()) await panel.getByRole("button", { name: "Сбросить" }).click();
   await expect(panel.getByRole("button", { name: "Сбросить" })).toHaveCount(0);
-  await pick(page, "Приходы", "Были за год");
+  await pick(page, "Приёмки", "Были за год");
   await expect(panel.getByRole("button", { name: "Сбросить" })).toBeVisible();
   await panel.getByRole("button", { name: "Сбросить" }).click();
   await expect(panel.getByRole("button", { name: "Сбросить" })).toHaveCount(0);
@@ -69,7 +69,7 @@ test("182: места хранения — количество с единиц�
 
 test("167: в фильтре периода будущая дата — ошибка, в календаре дни после сегодня серые", async ({ page }) => {
   await enter(page);
-  await stockTab(page, "Приход");
+  await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   const to = page.getByLabel("Период по");
   await to.fill("25.12.2099");
@@ -142,9 +142,9 @@ test("177, 163: меню «Значки» — подсказка общего в
 });
 
 async function newReceipt(page: Page) {
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -181,14 +181,14 @@ test("205: в переоценке фото — только при причин
 test("192–195: без связи — последние данные списков, одна плашка, кнопки изменений серые и не нажимаются, «Роли» без вечной загрузки", async ({ page }) => {
   await enter(page);
   // Списки открыты до обрыва — потом показываются последние данные (192).
-  const caption: Record<string, string> = { Приход: "Приходы", Списание: "Списания", "Места хранения": "Места хранения", Поставщики: "Поставщики" };
-  for (const tab of ["Приход", "Списание", "Места хранения", "Поставщики"]) {
+  const caption: Record<string, string> = { Приёмка: "Приёмки", Списание: "Списания", "Места хранения": "Места хранения", Поставщики: "Поставщики" };
+  for (const tab of ["Приёмка", "Списание", "Места хранения", "Поставщики"]) {
     await stockTab(page, tab);
     await expect(page.getByRole("table", { name: caption[tab] })).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   }
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
-  for (const tab of ["Приход", "Списание", "Места хранения", "Поставщики"]) {
+  for (const tab of ["Приёмка", "Списание", "Места хранения", "Поставщики"]) {
     await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
     await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByText(/^Нет связи · с \d\d:\d\d$/)).toBeVisible();
     await expect(page.getByRole("table", { name: caption[tab] }), tab).toBeVisible();
@@ -240,7 +240,7 @@ test("189: до первого экрана программы — экран з
 test("174: шапка проведённого документа — главная кнопка с подписью, «Поделиться», остальное в «⋯»", async ({ page }) => {
   await enter(page);
   for (const [tab, caption] of [
-    ["Приход", "Приходы"],
+    ["Приёмка", "Приёмки"],
     ["Списание", "Списания"],
     ["Переоценка", "Переоценки"],
   ] as const) {
@@ -301,7 +301,7 @@ test("164, 165, 188, 191: на 1330 / 960 / 760 / 640 главные столб�
   const found: string[] = [];
   const lists: [string, string][] = [
     ["Товары", "Товары"],
-    ["Приход", "Приходы"],
+    ["Приёмка", "Приёмки"],
     ["Списание", "Списания"],
     ["Переоценка", "Переоценки"],
     ["Места хранения", "Места хранения"],
@@ -363,7 +363,7 @@ test("191: карточка товара на 760 px — поля в 2 стол�
 
 test("184, 185: продавец в чужом черновике — сразу «только просмотр» с причиной, панель товара без правки", async ({ page }) => {
   await enter(page);
-  // Черновик прихода владельца — через API.
+  // Черновик приёмки владельца — через API.
   const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
   const owner = (await call(page.request, "POST", "/auth/login/badge", { device: device ?? "" }, { code: seed.users["Дарья"].badge })).session_token as string;
   const catalog = await call(page.request, "GET", "/stock/catalog", { session: owner });
@@ -414,7 +414,7 @@ test("168, 170: «Добавить товар» — кнопка не гасне
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
-  const add = panel.getByRole("button", { name: /^Добавить в приход/ });
+  const add = panel.getByRole("button", { name: /^Добавить в приёмку/ });
   await expect(add).toBeEnabled();
   await add.click();
   for (const text of ["Введите название", "Введите артикул", "Укажите количество хотя бы по одному размеру", "Введите цену продажи"]) {
@@ -488,7 +488,7 @@ test("206: дубль артикула — у поля «Артикул» сра
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel(/^Артикул\*?$/).fill("A-124");
-  await panel.getByRole("button", { name: /^Добавить в приход/ }).click();
+  await panel.getByRole("button", { name: /^Добавить в приёмку/ }).click();
   await expect(panel.getByRole("alert").filter({ hasText: /Артикул A-124 уже есть/ })).toBeVisible();
   await expect(panel.getByRole("alert").filter({ hasText: "Введите цену продажи" })).toBeVisible();
   await expect(panel.getByLabel(/^Артикул\*?$/)).toHaveAttribute("aria-invalid", "true");
@@ -628,10 +628,10 @@ test("211: товар без остатка — в карточке «0 пар»
 });
 
 async function excelScreen(page: Page) {
-  await stockTab(page, "Приход");
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход из Excel" }).click();
-  await expect(page.getByRole("heading", { name: "Новый приход из Excel" })).toBeVisible();
+  await stockTab(page, "Приёмка");
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка из Excel" }).click();
+  await expect(page.getByRole("heading", { name: "Новая приёмка из Excel" })).toBeVisible();
 }
 
 test("213, 218–221: загрузка из Excel — кнопки шагов, «Что будет», подсказки полей, вопрос при «Отмене», испорченный файл", async ({ page }) => {
@@ -642,7 +642,7 @@ test("213, 218–221: загрузка из Excel — кнопки шагов, �
   await expect(page.getByRole("button", { name: "Выбрать файл" })).toBeVisible();
   // Файл: строка без артикула, пустая строка, строка с ценой 0.
   const csv = ["Артикул;Название;Категория;Размеры;Цена продажи", ";Без артикула;Обувь;37;20000", "   ;  ;  ;  ;  ", "EX-0;Цена ноль;Обувь;38;0"].join("\n");
-  await page.getByLabel("Файл прихода").setInputFiles({ name: "проверка.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+  await page.getByLabel("Файл приёмки").setInputFiles({ name: "проверка.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
   const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
   if (await map.isVisible().catch(() => false)) await map.getByRole("button", { name: "Проверить строки" }).click();
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "Что будет" }) });
@@ -659,13 +659,13 @@ test("213, 218–221: загрузка из Excel — кнопки шагов, �
   await ask.getByRole("button", { name: "Отмена" }).click();
   await expect(ask).toHaveCount(0);
   // 221: испорченный файл — прошлого файла и его строк больше нет, причина сказана.
-  await page.getByLabel("Файл прихода").setInputFiles({ name: "сломан.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("это не xlsx") });
+  await page.getByLabel("Файл приёмки").setInputFiles({ name: "сломан.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("это не xlsx") });
   await expect(page.getByText(/^Файл «сломан\.xlsx» не читается/)).toBeVisible();
   await expect(page.getByText(/проверка\.csv/)).toHaveCount(0);
   await expect(page.getByText("Загрузите файл — здесь появятся строки")).toBeVisible();
 });
 
-test("222: «Провести приход» предупреждает, что изменится цена товара в каталоге", async ({ page }) => {
+test("222: «Провести приёмку» предупреждает, что изменится цена товара в каталоге", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -676,7 +676,7 @@ test("222: «Провести приход» предупреждает, что 
   const price = panel.getByLabel("Цена продажи");
   const now = Number((await price.inputValue()).replace(/\D/g, ""));
   await price.fill(String(now + 1000));
-  await panel.getByRole("button", { name: /^Добавить в приход/ }).click();
+  await panel.getByRole("button", { name: /^Добавить в приёмку/ }).click();
   // Цена изменится на весь остаток — «Точно?» (замечание 3 к b1.3).
   // Окно появляется после ответа сервера (наценку считает сервер, замечание 227) — дождаться.
   const sure = page.getByRole("dialog").filter({ hasText: "Цена продажи изменится" });
@@ -684,7 +684,7 @@ test("222: «Провести приход» предупреждает, что 
   await expect(page.getByRole("dialog", { name: "Добавить товар" })).toHaveCount(0);
   await expect(page.getByText(/^Сохранено · \d\d:\d\d$/)).toBeVisible();
   await clickPost(page);
-  const dialog = page.getByRole("dialog", { name: "Провести приход" });
+  const dialog = page.getByRole("dialog", { name: "Провести приёмку" });
   await expect(dialog).toContainText("Изменится цена: 1 товар");
   await dialog.getByRole("button", { name: "Отмена" }).click();
 });
@@ -783,7 +783,7 @@ test("173: «Изменения не сохранены» — окном под�
 test("166: между «Всего / Найдено» и таблицей нет пустой полосы", async ({ page }) => {
   await enter(page);
   for (const [tab, caption] of [
-    ["Приход", "Приходы"],
+    ["Приёмка", "Приёмки"],
     ["Поставщики", "Поставщики"],
   ] as const) {
     await stockTab(page, tab);
@@ -878,8 +878,8 @@ test("165: вкладки на узком окне — стрелки ‹ › у
   await strip.evaluate((el) => {
     el.scrollLeft = el.scrollWidth;
   });
-  await stockTab(page, "Приход");
-  await expect.poll(() => tabs.getByRole("link", { name: "Приход", exact: true }).evaluate((a) => {
+  await stockTab(page, "Приёмка");
+  await expect.poll(() => tabs.getByRole("link", { name: "Приёмка", exact: true }).evaluate((a) => {
     const s = a.parentElement?.getBoundingClientRect();
     const c = a.getBoundingClientRect();
     return Boolean(s && c.left >= s.left - 1 && c.right <= s.right + 1);
