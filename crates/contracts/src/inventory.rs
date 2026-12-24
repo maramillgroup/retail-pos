@@ -94,6 +94,8 @@ pub struct InventoryView {
     pub places: Vec<InventoryPlace>,
     pub places_done: i32,
     pub places_total: i32,
+    /// Места, где сменился сотрудник: кто с какого по какое время считал.
+    pub handovers: Vec<InventoryHandover>,
     /// Посчитано всего.
     pub qty: Vec<QtyByUnit>,
     /// Кто считает на этом компьютере.
@@ -124,6 +126,31 @@ pub struct InventoryPlace {
     pub state: String,
     pub qty: Vec<QtyByUnit>,
     pub by: Option<String>,
+    pub by_id: Option<Uuid>,
+}
+
+/// Смена сотрудника на месте: по порядку все, кто его считал.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryHandover {
+    pub location_id: Uuid,
+    pub code: String,
+    pub turns: Vec<InventoryTurn>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryTurn {
+    pub name: String,
+    pub from: String,
+    /// Последнее сканирование или «Место готово»; пусто — считает сейчас.
+    pub to: Option<String>,
+    /// Место освободили: посчитанное этим сотрудником не учитывается.
+    pub released: bool,
+    /// Кто освободил место.
+    pub released_by: Option<String>,
+    /// Только с правом сверки: следующий сотрудник считает вслепую.
+    pub qty: Option<Vec<QtyByUnit>>,
 }
 
 /// Место, которое считают на этом компьютере. Числящегося количества здесь нет: счёт — вслепую.
@@ -220,6 +247,15 @@ pub struct InventoryStart {
 #[ts(export)]
 pub struct InventoryPlaceInput {
     pub location_id: Uuid,
+}
+
+/// Освободить место: `user_id` — кто его считает, как видно в окне. Пока окно открыто, он мог закончить.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryRelease {
+    pub location_id: Uuid,
+    pub user_id: Uuid,
+    pub confirmation: Option<Confirmation>,
 }
 
 /// Штрихкод товара или метка места.

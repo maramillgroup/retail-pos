@@ -180,6 +180,43 @@ test("частичная: счёт вслепую, пересортица, «Н�
   expect(found.map((f) => f.size_label).sort()).toEqual(["37", "38"]);
 });
 
+test("смена сотрудника: место освобождают, следующий считает заново, отметка хранит обоих", async ({ page }) => {
+  await enter(page);
+  const g = await goods(page);
+  await openList(page);
+  await start(page, "Частичная");
+  const id = /[0-9a-f-]{36}/.exec(page.url())?.[0];
+
+  // Продавец начал место и ушёл; за тем же компьютером — владелец.
+  const seller = seed.users["Татьяна"].badge;
+  const call = await apiAs(page, seller);
+  const step = (what: string, body: unknown) => call("POST", `/stock/inventories/${id}/${what}`, body);
+  const found = await call<{ sku_id: string }[]>("GET", `/stock/inventories/goods?q=${g.article}`);
+  await step("counter", { confirmation: { by: "badge", code: seller } });
+  await step("place", { location_id: g.place.id });
+  await step("add", { sku_id: found[0].sku_id, qty: 1 });
+  await scanCode(page, seed.users["Дарья"].badge);
+  const tile = page.getByRole("region", { name: "Места", exact: true }).getByRole("button", { name: new RegExp(`^${g.place.code}`) });
+  await expect(tile).toContainText("считает Татьяна");
+
+  await tile.click();
+  await pinOk(page, `Освободить место ${g.place.code}?`, "Освободить место");
+  await expect(tile).toContainText("не начато");
+  const mark = page.getByRole("region", { name: "Смена сотрудника" });
+  await expect(mark.getByRole("listitem")).toHaveCount(2);
+  await expect(mark).toContainText(/Татьяна.*: с \d\d\.\d\d\.\d{4}, \d\d:\d\d по \d\d:\d\d · посчитано 1 пара · не вошло в итог, место освобождено: Дарья/);
+  await expect(mark).toContainText("место ждёт другого сотрудника");
+
+  await tile.click();
+  await expect(page.getByRole("button", { name: "Место пустое" })).toBeVisible();
+  await addByHand(page, g.name, g.article, "38", 3);
+  await page.getByRole("button", { name: "Место готово · 3 пары" }).click();
+  await expect(mark.getByRole("listitem")).toHaveCount(2);
+  await expect(mark.getByRole("listitem").last()).toContainText(/Дарья.*посчитано 3 пары$/);
+  await docMenu(page, "Отменить счёт");
+  await pinOk(page, "Отменить счёт?", "Отменить счёт");
+});
+
 test("полная: не завершается без всех мест, отмена счёта — черновик, черновик удаляется", async ({ page }) => {
   await enter(page);
   await openList(page);

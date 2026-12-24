@@ -21,11 +21,12 @@ use crate::repo::inventory as inv;
 use crate::repo::ledger as reg;
 
 pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -> AppResult<DocumentView> {
-    let at = now_micros();
-    let confirmed = module_auth::confirm(db, ctx, t.post_permission(), req.confirmation.as_ref(), at).await?;
+    let confirmed = module_auth::confirm(db, ctx, t.post_permission(), req.confirmation.as_ref(), now_micros()).await?;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
+    // Время документа — после проверки PIN-кода: по нему история товара находит запись журнала об этом же проведении.
+    let at = now_micros();
     if h.status != "draft" {
         return Err(AppError::Validation(i18n::tr("document-already-posted").into()));
     }
@@ -234,12 +235,20 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
     if reason.is_empty() || reason.chars().count() > 500 {
         return Err(AppError::Validation(i18n::tr("unpost-reason-required").into()));
     }
-    let at = now_micros();
-    let confirmed = module_auth::confirm(db, ctx, Permission::StockUnpost, req.confirmation.as_ref(), at).await?;
+    let confirmed = module_auth::confirm(
+        db,
+        ctx,
+        Permission::StockUnpost,
+        req.confirmation.as_ref(),
+        now_micros(),
+    )
+    .await?;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let t = doc_type(&mut tx, id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
+    // Время документа — после проверки PIN-кода: по нему история товара находит запись журнала об этом же проведении.
+    let at = now_micros();
     if h.status != "posted" {
         return Err(AppError::Validation(i18n::tr("document-not-posted").into()));
     }

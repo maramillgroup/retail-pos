@@ -227,6 +227,29 @@ test("431, 432, 433: замок, «←» и автоблокировка — ч�
   await closeShift(page);
 });
 
+test("118: программу закрыли с набранным чеком — после запуска он в «Отложенных» с именем набравшего", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  await addFound(page);
+  // Окно закрыли и открыли заново: память программы пуста, вход — с начала.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await login(page);
+  await go(page, "#/pos");
+  await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
+  await expect(lines(page)).toHaveCount(0);
+  await heldKey(page).click();
+  const list = page.getByRole("dialog", { name: "Отложенные чеки" });
+  await expect(list).toContainText("Дарья");
+  await page.keyboard.press("Escape");
+  // Перезапуск ещё раз — второго такого же чека нет.
+  await page.reload();
+  await login(page);
+  await go(page, "#/pos");
+  await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
+  await closeShift(page);
+});
+
 test("429: не на смене — касса предлагает «Начать работу», чужое имя продавцом не подставляется", async ({ page }) => {
   await enter(page);
   await openShift(page);

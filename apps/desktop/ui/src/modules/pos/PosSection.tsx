@@ -68,7 +68,7 @@ import {
 import { hhmm } from "./time";
 import { CheckTape, checkNo, lineTitle } from "./CheckTape";
 import { useReceiptLook } from "./receiptLook";
-import { flushHeld, holdLater } from "./autoHold";
+import { flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
 import {
   api,
   RequestError,
@@ -184,8 +184,13 @@ export function PosSection(env: PosEnv) {
     setError(null);
     try {
       // Чек, отложенный при выходе или блокировке, — уже в «Отложенных» (замечания 431, 432).
-      setRefused(await flushHeld(env.session));
-      setPos(await api.posState(env.session));
+      // Смена не открыта — отложить некуда: чек ждёт открытия (ADR-0061).
+      const wait = hasHeld();
+      const now = await api.posState(env.session);
+      if (now.shift && wait) {
+        setRefused(await flushHeld(env.session));
+        setPos(await api.posState(env.session));
+      } else setPos(now);
     } catch (e) {
       setError(errText(env, e, tr("pos.load_failed")));
     }
@@ -200,7 +205,7 @@ export function PosSection(env: PosEnv) {
   }, [load, env.session]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
-  if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={setPos} />;
+  if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
   return <Sale env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
 }
 
@@ -471,6 +476,8 @@ function Sale({
     discount_confirmation: null,
     no_stock_confirmation: null,
     fiscal_number: null,
+    typed_by: null,
+    typed_at: null,
   });
   // Замок, автоблокировка, смена пользователя, «←» — непустой чек уходит в «Отложенные» (замечания 431, 432).
   const draft = useRef<CheckInput | null>(null);
@@ -478,10 +485,15 @@ function Sale({
   const paying = useRef<Promise<unknown> | undefined>(undefined);
   useEffect(
     () => () => {
-      if (draft.current) holdLater(env.session, draft.current, paying.current);
+      if (draft.current) holdLater(env.session, env.me.user_id, draft.current, paying.current);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [env.session],
   );
+  // Программу могут закрыть в любой момент — набранное хранится на компьютере (вопрос 118, ADR-0061).
+  useEffect(() => {
+    keepDraft(env.me.user_id, draft.current);
+  }, [lines, seller, checkId, env.me.user_id]);
 
   // Наличная часть «Смешанной» — больше нуля и меньше суммы чека; ошибка у поля и уходит, как только сумма верна
   // (замечание 382).
