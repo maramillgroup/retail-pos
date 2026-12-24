@@ -4,7 +4,7 @@ import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/
 import { useLink } from "../../api/link";
 import { noText } from "../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useListState } from "../../app/listState";
+import { useAnswered, useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { tr, trForms } from "../../i18n";
 
@@ -78,6 +78,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
   // ⚙ столбцов, сортировка и выбор строк — как в «Товарах» (замечание 370).
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
     setDraft(filters);
     setPage(0);
@@ -96,6 +97,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
         .then((r) => {
           if (!live) return;
           setList(r);
+          answered();
           setError(null);
         })
         .catch((e: unknown) => {
@@ -109,7 +111,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, filters, search, tick]);
+  }, [session, filters, search, tick, answered]);
 
   const sellers: [string, string][] = [["", tr("kit.all")], ...(list?.sellers ?? []).map((s): [string, string] => [s.user_id, s.name])];
   const chips = [
@@ -215,6 +217,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={list === null}
+      stale={stale}
       loadingLabel={tr("sales.checks_loading")}
       empty={rows.length === 0}
       filtered={Boolean(search.trim()) || chips.length > 0}

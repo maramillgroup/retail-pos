@@ -26,12 +26,12 @@ import {
 import { api, RequestError, type OrderRow } from "../../../api/client";
 import { useLink } from "../../../api/link";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
-import { useListState } from "../../../app/listState";
+import { useAnswered, useListState } from "../../../app/listState";
 import { tr, trForms } from "../../../i18n";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { periodLabel } from "../../stock/pages/ReceiptList";
 import { OrderPanel } from "./OrderPanel";
-import { CHANNELS, STATUSES, channelText, contactName, contactPhone, deliveryText, goodsText, orderHref, orderNo, ordersCount, paidText, statusText, statusTone } from "./model";
+import { CHANNELS, PAYMENTS, STATUSES, channelText, contactName, contactPhone, deliveryText, goodsText, orderHref, orderNo, ordersCount, paymentText, statusText, statusTone } from "./model";
 
 interface Filters {
   from: string;
@@ -52,7 +52,7 @@ const ACTIVE: Filters = { ...NONE, status: "active" };
 const CHOICES: { key: Choice; label: string; options: [string, string][] }[] = [
   { key: "status", label: tr("orders.status"), options: [["", tr("orders.any")], ["active", tr("orders.active")], ...STATUSES] },
   { key: "channel", label: tr("sales.channel"), options: [["", tr("orders.any")], ...CHANNELS] },
-  { key: "paid", label: tr("orders.payment"), options: [["", tr("customers.whatever")], ["yes", tr("orders.paid")], ["no", tr("orders.unpaid")]] },
+  { key: "paid", label: tr("orders.payment"), options: [["", tr("customers.whatever")], ["yes", tr("orders.payment_paid")], ["no", tr("orders.payment_unpaid")], ["returned", tr("orders.with_return")]] },
 ];
 
 /** «Продажи › Заказы онлайн» (макет Orders, ADR-0072): заказы по телефону и из соцсетей, товар отложен до выдачи. */
@@ -72,6 +72,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
   const [adding, setAdding] = useState(false);
   const lock = useRef(onLock);
   lock.current = onLock;
+  const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
     setDraft(shownDraft(filters));
     setPage(0);
@@ -84,6 +85,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
         .then((r) => {
           if (!live) return;
           setData(r);
+          answered();
           setError(null);
         })
         .catch((e: unknown) => {
@@ -96,7 +98,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
       live = false;
       window.clearTimeout(t);
     };
-  }, [session, filters, search, tick]);
+  }, [session, filters, search, tick, answered]);
 
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков».
   const known: ListColumn<OrderRow>[] = [
@@ -105,7 +107,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
     { key: "name", title: tr("sales.customer"), sortValue: contactName, text: contactName },
     { key: "goods", title: tr("common.goods"), wrap: true, hideBelow: 900, text: (o) => goodsText(o.goods) },
     { key: "total", title: tr("kit.sum"), align: "right", sortValue: (o) => o.total, text: (o) => formatMoney(o.total) },
-    { key: "paid", title: tr("orders.payment"), hideBelow: 760, sortValue: (o) => String(o.paid), text: (o) => paidText(o.paid) },
+    { key: "paid", title: tr("orders.payment"), hideBelow: 760, sortValue: (o) => PAYMENTS.findIndex(([k]) => k === o.payment), text: (o) => paymentText(o.payment) },
     {
       key: "status",
       title: tr("orders.status"),
@@ -204,6 +206,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
       error={error}
       onRetry={() => setTick((t) => t + 1)}
       loading={data === null}
+      stale={stale}
       loadingLabel={tr("orders.loading")}
       empty={rows.length === 0}
       filtered={filtered && !onlyActive}

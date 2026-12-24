@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, MoneyInput, PanelRow, PanelSection, PanelTable, PhotoPicker, PhotoViewer, PickList, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PhotoPicker, PhotoViewer, PickList, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseCategory, type ExpenseDue, type ExpenseEvent, type ExpenseInput, type ExpenseReceipt, type ExpenseView } from "../../api/client";
 import { tr } from "../../i18n";
 import { compress, usePhotos } from "../stock/receipt/photos";
@@ -197,22 +197,24 @@ export function ExpensePanel({
       {saved?.after_shift && <Banner kind="info">{tr("money.after_shift")}</Banner>}
       <PanelRow label={tr("money.category")} required error={errors.category}>
         {(fid) => (
-          <PickList
-            id={fid}
-            label={tr("money.category")}
-            value={form.category}
-            invalid={Boolean(errors.category)}
-            disabled={view}
-            options={categories.filter((c) => !c.is_system && (!c.hidden || c.id === form.category)).map((c) => [c.id, c.name])}
-            onChange={(v) => set({ category: v })}
-          />
+          <>
+            <PickList
+              id={fid}
+              label={tr("money.category")}
+              value={form.category}
+              invalid={Boolean(errors.category)}
+              disabled={view}
+              options={categories.filter((c) => !c.is_system && (!c.hidden || c.id === form.category)).map((c) => [c.id, c.name])}
+              onChange={(v) => set({ category: v })}
+            />
+            {!view && (
+              <IconButton label={tr("money.setup_categories")} aria-expanded={setup} data-no-dirty="" onClick={() => setSetup(!setup)}>
+                <Icon name="gear" size={18} />
+              </IconButton>
+            )}
+          </>
         )}
       </PanelRow>
-      {!view && (
-        <Button variant="text" aria-expanded={setup} data-no-dirty="" onClick={() => setSetup(!setup)}>
-          {tr("money.setup_categories")}
-        </Button>
-      )}
       {setup && (
         <Categories
           session={session}

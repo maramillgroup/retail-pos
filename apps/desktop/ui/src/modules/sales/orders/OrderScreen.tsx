@@ -26,7 +26,7 @@ import { tr } from "../../../i18n";
 import { PrintExport } from "../../print/PrintExport";
 import { stockHref } from "../../stock/kinds";
 import { OrderPanel } from "./OrderPanel";
-import { STEPS, allPicked, channelText, contactName, contactPhone, deliveryText, eventText, isActive, orderForms, orderNo, paidText, pickedText, statusText, statusTone } from "./model";
+import { STEPS, allPicked, channelText, contactName, contactPhone, deliveryText, eventText, isActive, orderForms, orderNo, paymentText, pickedText, statusText, statusTone } from "./model";
 
 const OTHER = tr("kit.other");
 
@@ -89,7 +89,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
   const ready = allPicked(d.lines);
   const step = STEPS.indexOf(o.status);
   const at = formatDateTime(o.at);
-  const paid = d.paid_at ? tr("orders.paid_at", { at: formatDateTime(d.paid_at) }) : paidText(false);
+  const paid = o.payment === "paid" && d.paid_at ? tr("orders.paid_at", { at: formatDateTime(d.paid_at) }) : paymentText(o.payment);
   const history = (event: string) => d.history.find((h) => h.event === event);
   const stepNote = (key: string) => {
     const e = history(key === "new" ? "create" : key);
@@ -242,7 +242,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
         </>
       }
     >
-      <DocSection title={tr("common.goods")} label={tr("common.goods")} tools={<span role="status">{pickedText(d.lines)}</span>}>
+      <DocSection title={tr("common.goods")} label={tr("common.goods")} tools={<span className="uk-text-soft" role="status">{pickedText(d.lines)}</span>}>
         {live && !ready && <p className="uk-ds__text">{tr("orders.scan_hint")}</p>}
         <DataTable caption={tr("orders.goods_in_order")} columns={goods} rows={d.lines} rowKey={(l) => l.id} rowHref={(l) => stockHref("products", l.product_id)} rowLabel={(l) => l.name} />
       </DocSection>

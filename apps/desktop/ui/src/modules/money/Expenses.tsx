@@ -3,7 +3,7 @@ import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, Icon, I
 import { api, RequestError, type ExpenseDue, type ExpenseList, type ExpenseRow } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useListState } from "../../app/listState";
+import { useAnswered, useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { hashParam, stockHref } from "../stock/kinds";
 import { tr, trForms } from "../../i18n";
@@ -74,6 +74,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
     if (e instanceof RequestError && e.status === 401) return onLock(null);
     setError(e instanceof RequestError ? e.message : tr("money.expenses_load_failed"));
   };
+  const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
     setDraft(dated(filters));
     setPage(0);
@@ -86,6 +87,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
         .then((r) => {
           if (!live) return;
           setList(r);
+          answered();
           setError(null);
         })
         .catch((e: unknown) => live && failed(e));
@@ -95,7 +97,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, filters, search, tick]);
+  }, [session, filters, search, tick, answered]);
 
   const categories: [string, string][] = [["", tr("money.all_categories")], ...(list?.categories ?? []).map((c): [string, string] => [c.id, c.name])];
   const methods: [string, string][] = [["", tr("money.any_method")], ...METHODS];
@@ -223,6 +225,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
       error={error}
       onRetry={reload}
       loading={list === null}
+      stale={stale}
       loadingLabel={tr("money.expenses_loading")}
       empty={rows.length === 0}
       filtered={filtered}

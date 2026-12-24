@@ -27,7 +27,7 @@ import {
 import { api, RequestError, type Customer, type CustomerList } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useListState } from "../../app/listState";
+import { useAnswered, useListState } from "../../app/listState";
 import { tr, trForms } from "../../i18n";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { periodLabel } from "../stock/pages/ReceiptList";
@@ -118,6 +118,7 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
   const [invite, setInvite] = useState<"qr" | "link" | null>(null);
   const lock = useRef(onLock);
   lock.current = onLock;
+  const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
     setDraft(shownDraft(filters));
     setPage(0);
@@ -130,6 +131,7 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
         .then((r) => {
           if (!live) return;
           setData(r);
+          answered();
           setError(null);
         })
         .catch((e: unknown) => {
@@ -142,7 +144,7 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
       live = false;
       window.clearTimeout(t);
     };
-  }, [session, filters, search, tick]);
+  }, [session, filters, search, tick, answered]);
 
   const scales = data?.scales ?? [];
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков».
@@ -264,6 +266,7 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
       error={error}
       onRetry={() => setTick((t) => t + 1)}
       loading={data === null}
+      stale={stale}
       loadingLabel={tr("customers.loading")}
       empty={rows.length === 0}
       filtered={filtered}

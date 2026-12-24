@@ -456,6 +456,7 @@ async fn price(
         .zip(ask.lines.iter().zip(&cart))
         .map(|(((l, p), a), (asked, priced))| {
             let info = infos.iter().find(|i| i.sku_id == l.sku_id);
+            let free = stock.iter().find(|f| f.sku_id == l.sku_id);
             CartLineView {
                 sku_id: l.sku_id,
                 product_id: info.map(|i| i.product_id).unwrap_or_default(),
@@ -468,7 +469,8 @@ async fn price(
                 discount_kind: a.kind.map(|k| k.code().to_owned()),
                 promo_name: a.promo_name.clone(),
                 amount: p.amount.amount(),
-                stock: stock.iter().find(|f| f.sku_id == l.sku_id).map_or(0, |f| f.qty),
+                stock: free.map_or(0, |f| f.qty),
+                reserved: free.map_or(0, |f| f.reserved),
                 manual: asked.manual,
             }
         })

@@ -19,7 +19,8 @@ const textOf = (list: Choice[], key: string) => list.find(([k]) => k === key)?.[
 export const channelText = (k: string) => textOf(CHANNELS, k);
 export const deliveryText = (k: string) => textOf(DELIVERIES, k);
 export const statusText = (k: string) => textOf(STATUSES, k);
-export const paidText = (paid: boolean) => tr(paid ? "orders.paid" : "orders.unpaid");
+export const PAYMENTS = choices("payment", ["unpaid", "paid", "part_returned", "returned"]);
+export const paymentText = (k: string) => textOf(PAYMENTS, k);
 
 const TONES: Record<string, "info" | "warn" | "ok" | "mute"> = { new: "info", assembling: "warn", assembled: "ok" };
 export const statusTone = (k: string) => TONES[k] ?? "mute";
@@ -71,7 +72,7 @@ export function orderForms(v: OrderView, at: string, money: (n: number) => strin
       desc: tr("orders.form_order_hint"),
       name: tr("orders.order"),
       heading,
-      subtitle: `${at} · ${contacts} · ${paidText(o.paid)}`,
+      subtitle: `${at} · ${contacts} · ${paymentText(o.payment)}`,
       table: {
         head: [tr("kit.product"), tr("common.article"), tr("kit.size"), tr("kit.qty"), tr("kit.price"), tr("kit.discount"), tr("kit.sum")],
         rows: v.lines.map((l) => [l.name, l.article, l.size ?? "—", String(l.qty), money(l.price), l.discount ? money(l.discount) : "—", money(l.amount)]),

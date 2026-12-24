@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { quickPeriods, todayIso, type SortState } from "@retail/ui-kit";
 import { hashParam } from "../modules/stock/kinds";
 import { setHashQuietly } from "./nav";
@@ -69,6 +69,16 @@ export function useLinkedRow<T>(rows: T[] | undefined, idOf: (row: T) => string,
     // Открыть — по строке из адреса, а не при каждой перерисовке.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, rows]);
+}
+
+/**
+ * Ответ сервера пришёл на нынешние фильтры и поиск или ещё на прежние (замечание 493): `answered()` — с каждым ответом,
+ * `stale` — в `ListScreen`.
+ */
+export function useAnswered(filters: object, search: string): { stale: boolean; answered: () => void } {
+  const asked = JSON.stringify([filters, search.trim()]);
+  const [last, setLast] = useState(asked);
+  return { stale: last !== asked, answered: useCallback(() => setLast(asked), [asked]) };
 }
 
 /** Переход «Создать место» (`?new=1`): список загружен — открыть новую запись, один раз (замечание 465). */

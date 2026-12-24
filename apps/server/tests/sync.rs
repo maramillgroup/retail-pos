@@ -2131,7 +2131,24 @@ async fn orders_on_two_computers() {
     settle().await;
     for pc in [&a, &b] {
         assert_eq!(card(pc, &first).await["order"]["status"], "issued");
+        assert_eq!(card(pc, &first).await["order"]["payment"], "paid", "замечание 484");
         assert_eq!(card(pc, &second).await["order"]["status"], "cancelled");
+    }
+
+    // Возврат на A виден в заказе и на B.
+    let reason: Uuid =
+        sqlx::query_scalar("SELECT id FROM reasons WHERE operation = 'return' AND name <> 'другое' LIMIT 1")
+            .fetch_one(&a.db.owner)
+            .await
+            .unwrap();
+    let back = json!({ "id": Uuid::now_v7(), "original_check_id": c.body["id"],
+                       "lines": [{ "line_id": c.body["lines"][0]["id"], "qty": 1 }], "reason_id": reason,
+                       "reason_text": null, "confirmation": { "by": "pin", "pin": PIN } });
+    let r = post(&a.app, &a.auth, "/api/v1/pos/returns", back).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    settle().await;
+    for pc in [&a, &b] {
+        assert_eq!(card(pc, &first).await["order"]["payment"], "part_returned");
     }
     assert_everywhere(&central.owner, &[&a, &b], tenant).await;
     central.drop().await;

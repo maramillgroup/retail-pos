@@ -103,7 +103,7 @@ import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
 import { setHashQuietly } from "../../app/nav";
-import { hashParam } from "../stock/kinds";
+import { freeOf, hashParam } from "../stock/kinds";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { tr, trForms } from "../../i18n";
@@ -171,6 +171,12 @@ function reasonOptions(list: ReasonView[]): [string, string][] {
   const rest = list.filter((r) => r.name !== REASON_OTHER).map((r): [string, string] => [r.id, cap(r.name)]);
   const other = list.find((r) => r.name === REASON_OTHER);
   return other ? [...rest, [other.id, tr("kit.other")]] : rest;
+}
+
+/** «Отложено для заказов онлайн: 39 — 1» — почему свободно меньше, чем на складе (замечание 486). */
+function reservedText(p: StockProduct): string {
+  const held = p.skus.filter((s) => s.reserved > 0).map((s) => `${s.size_label ?? "—"} — ${s.reserved}`);
+  return held.length ? tr("orders.reserved_hint", { count: held.join(", ") }).toLowerCase() : "";
 }
 
 /** Enter в окне — главное действие окна (кроме кнопок и списков: у них Enter свой). */
@@ -646,7 +652,7 @@ function Sale({
     if (key !== "ArrowDown" && key !== "ArrowUp") return false;
     const step = key === "ArrowDown" ? 1 : found.length - 1;
     const row = at ? (at[0] + step) % found.length : key === "ArrowDown" ? 0 : found.length - 1;
-    setAt([row, Math.max(found[row].skus.findIndex((s) => s.qty > 0), 0)]);
+    setAt([row, Math.max(found[row].skus.findIndex((s) => freeOf(s) > 0), 0)]);
     return true;
   };
 
@@ -694,8 +700,9 @@ function Sale({
   const reset = () => {
     // Новый чек — без строки «Добавлено: …» от прежнего (замечание 363).
     setNotice(null);
-    // Продавец продолженного чека — только этого чека.
-    if (pos.held.some((h) => h.id === checkId)) setSeller(ownSeller);
+    // На смене двое и больше — продавца выбирают в каждом чеке (вопрос 134, замечание 488).
+    setSeller(ownSeller);
+    setSellerErr(null);
     setLines([]);
     setBirthday(false);
     setCustomer(null);
@@ -840,7 +847,7 @@ function Sale({
     // Сканер в русской раскладке набирает бейдж и метку места русскими буквами (замечание 468).
     const latin = latinText(t);
     if (/^\d{6,}$/.test(t) || BADGE.test(latin.toUpperCase()) || (found.length === 0 && isPlaceLabel(t))) return void scan(latin);
-    const only = found.length === 1 ? found[0].skus.filter((s) => s.qty > 0) : [];
+    const only = found.length === 1 ? found[0].skus.filter((s) => freeOf(s) > 0) : [];
     if (only.length === 1) add(only[0].sku_id, `${found[0].name} · ${only[0].size_label ?? "—"}`);
   };
 
@@ -855,7 +862,7 @@ function Sale({
       code: v?.barcode ?? "",
       stock: last ?? (v ? String(v.stock).replace("-", "−") : ""),
       stockText: last ?? (v ? tr("pos.in_store", { stock: v.stock }) : ""),
-      short: v && v.stock < l.qty ? tr("pos.short_line", { qty: l.qty, stock: Math.max(v.stock, 0) }) : undefined,
+      short: v && v.stock < l.qty ? [tr("pos.short_line", { qty: l.qty, stock: Math.max(v.stock, 0) }), v.reserved > 0 ? tr("orders.reserved_hint", { count: v.reserved }).toLowerCase() : ""].filter(Boolean).join(" · ") : undefined,
       qty: l.qty,
       price: formatMoney(v?.price ?? 0),
       disc: v && v.discount > 0 ? `−${formatMoney(v.discount)}` : "",
@@ -910,15 +917,15 @@ function Sale({
                       <PosResult
                         key={p.product_id}
                         name={p.name}
-                        meta={tr("common.price_article", { salePrice: formatMoney(p.sale_price), article: p.article })}
+                        meta={[tr("common.price_article", { salePrice: formatMoney(p.sale_price), article: p.article }), reservedText(p)].filter(Boolean).join(" · ")}
                         sizes={p.skus.map((s, col) => (
                           <PosSize
                             key={s.sku_id}
                             id={at?.[0] === row && at[1] === col ? "pos-found-active" : undefined}
                             active={at?.[0] === row && at[1] === col}
-                            label={s.qty > 0 ? `${s.size_label ?? "—"} · ${s.qty}` : (s.size_label ?? "—")}
-                            none={s.qty <= 0}
-                            ariaLabel={tr("pos.product_size", { p: p.name, sizeLabel: s.size_label ?? "—", qty: s.qty > 0 ? tr("pos.in_store_suffix", { qty: s.qty }) : tr("pos.none_in_store_suffix") })}
+                            label={freeOf(s) > 0 ? `${s.size_label ?? "—"} · ${freeOf(s)}` : (s.size_label ?? "—")}
+                            none={freeOf(s) <= 0}
+                            ariaLabel={tr("pos.product_size", { p: p.name, sizeLabel: s.size_label ?? "—", qty: freeOf(s) > 0 ? tr("pos.in_store_suffix", { qty: freeOf(s) }) : tr("pos.none_in_store_suffix") })}
                             onClick={() => add(s.sku_id, `${p.name} · ${s.size_label ?? "—"}`)}
                           />
                         ))}

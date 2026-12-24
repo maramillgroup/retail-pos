@@ -4,4 +4,8 @@ import type { OrderEvent } from "./OrderEvent";
 import type { OrderLineView } from "./OrderLineView";
 import type { OrderRow } from "./OrderRow";
 
-export type OrderView = { order: OrderRow, customer_id: string | null, address: string | null, author: string | null, paid_at: string | null, lines: Array<OrderLineView>, discount: number, check: OrderCheck | null, cancel_reason: string | null, history: Array<OrderEvent>, version: number, };
+export type OrderView = { order: OrderRow, customer_id: string | null, address: string | null, author: string | null, 
+/**
+ * Когда оплачен: по отметке, а без неё — по чеку выдачи.
+ */
+paid_at: string | null, lines: Array<OrderLineView>, discount: number, check: OrderCheck | null, cancel_reason: string | null, history: Array<OrderEvent>, version: number, };

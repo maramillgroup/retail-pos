@@ -9,9 +9,13 @@ export type CartLineView = { sku_id: string, product_id: string, name: string, s
  */
 discount_kind: string | null, promo_name: string | null, amount: number, 
 /**
- * Остаток на складе сейчас — «последняя штука», «ещё 2», «нет на складе».
+ * Свободный остаток сейчас — «последняя штука», «ещё 2», «нет на складе».
  */
 stock: number, 
+/**
+ * Отложено для заказов онлайн — в `stock` не входит.
+ */
+reserved: number, 
 /**
  * Ручная скидка, которую просят на строку; больше неё акция — действует акция.
  */

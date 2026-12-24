@@ -26,6 +26,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type NotificationList, type NotificationView } from "../../api/client";
 import { useLink } from "../../api/link";
+import { useAnswered } from "../../app/listState";
 import { useCrumbs } from "../../app/crumbs";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { objectHref } from "./notify";
@@ -86,6 +87,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   const [draft, setDraft] = useState<Filters>(DEFAULTS);
   const [page, setPage] = useState(0);
   // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
+  const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
     setDraft(filters);
     setPage(0);
@@ -113,6 +115,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
         .then((r) => {
           if (!live) return;
           setList(r);
+          answered();
           setError(null);
           setSelected((x) => new Set([...x].filter((id) => r.items.some((n) => n.id === id))));
         })
@@ -127,7 +130,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, filters, search, tick]);
+  }, [session, filters, search, tick, answered]);
 
   const chips = [
     { key: "days", label: filters.days === "custom" ? periodLabel(filters) : tr("notify.for_days", { days: label(PERIODS, filters.days).toLowerCase() }), onRemove: () => setFilters({ ...filters, days: "90" }) },
@@ -247,6 +250,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={list === null}
+      stale={stale}
       loadingLabel={tr("kit.notifications_loading")}
       empty={rows.length === 0}
       // Пусто только из-за периода — «Уведомлений нет», как за 30 дней; поиск и фильтры — «Ничего не найдено» (замечание 341).

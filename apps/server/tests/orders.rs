@@ -186,6 +186,13 @@ impl Shop {
         (z["qty"].as_i64().unwrap(), z["reserved"].as_i64().unwrap())
     }
 
+    /// Первая причина операции, кроме «другое».
+    fn any_reason(&self, operation: &str) -> Value {
+        let list = self.refs["reasons"].as_array().unwrap();
+        let hit = |r: &&Value| r["operation"] == operation && r["name"] != "другое";
+        list.iter().find(hit).unwrap()["id"].clone()
+    }
+
     fn reason(&self, name: &str) -> Value {
         let list = self.refs["reasons"].as_array().unwrap();
         list.iter()
@@ -440,6 +447,47 @@ async fn paid_order_is_issued_whole_and_by_card() {
     )
     .await;
     shop.ok(CHECKS, whole("card")).await;
+    shop.t.drop().await;
+}
+
+/// Замечание 484: выданный чеком заказ — оплачен; вернули товар — возврат, частичный или полный.
+#[tokio::test]
+async fn payment_follows_the_check_and_returns() {
+    let shop = Shop::new().await;
+    let o = shop.order(json!([item(&shop.boots, 2)])).await;
+    let numbers = async |paid: &str| {
+        let r = shop.get(&format!("{ORDERS}?paid={paid}")).await;
+        r.as_array().unwrap().len()
+    };
+    assert_eq!(o["order"]["payment"], "unpaid");
+    assert_eq!((numbers("yes").await, numbers("no").await), (0, 1));
+
+    // В чек добавили товар не из заказа: его возврат оплату заказа не меняет.
+    let lines = json!([item(&shop.boots, 2), item(&shop.bag, 1)]);
+    let c = shop.ok(CHECKS, check(lines, "cash", 5_800_000, Some(&o))).await;
+    let v = shop.card(&o).await;
+    assert_eq!(v["order"]["payment"], "paid");
+    assert_eq!(v["paid_at"], v["check"]["at"]);
+    assert_eq!((numbers("yes").await, numbers("no").await), (1, 0));
+
+    let line = |g: &Goods| {
+        let lines = c["lines"].as_array().unwrap();
+        lines.iter().find(|l| id(&l["sku_id"]) == g.sku).unwrap()["id"].clone()
+    };
+    let back = async |line: Value| {
+        let body = json!({ "id": Uuid::now_v7(), "original_check_id": c["id"], "lines": [{ "line_id": line, "qty": 1 }],
+            "reason_id": shop.any_reason("return"), "reason_text": null, "confirmation": pin(PIN) });
+        shop.ok("/api/v1/pos/returns", body).await;
+        shop.card(&o).await["order"]["payment"].clone()
+    };
+    assert_eq!(back(line(&shop.bag)).await, "paid");
+    assert_eq!(back(line(&shop.boots)).await, "part_returned");
+    let found = (numbers("yes").await, numbers("no").await, numbers("returned").await);
+    assert_eq!(found, (1, 0, 1));
+    assert_eq!(back(line(&shop.boots)).await, "returned");
+    let found = (numbers("yes").await, numbers("no").await, numbers("returned").await);
+    assert_eq!(found, (0, 0, 1));
+    assert_eq!(shop.card(&o).await["order"]["status"], "issued");
     shop.t.drop().await;
 }
 

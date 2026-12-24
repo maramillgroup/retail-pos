@@ -22,9 +22,13 @@ delivery: string, comment: string | null,
  */
 status: string, 
 /**
- * Покупатель уже оплатил заказ безналично.
+ * Отметка «Оплачен»: деньги пришли безналично до выдачи.
  */
-paid: boolean, goods: Array<OrderGoods>, qty: number, total: number, 
+paid: boolean, 
+/**
+ * `unpaid`, `paid` — отмечен оплаченным или выдан чеком, `part_returned`, `returned` — товар заказа вернули по чеку.
+ */
+payment: string, goods: Array<OrderGoods>, qty: number, total: number, 
 /**
  * Товара заказа не хватает на складе.
  */

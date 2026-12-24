@@ -35,8 +35,10 @@ pub struct OrderRow {
     pub comment: Option<String>,
     /// `new`, `assembling`, `assembled`, `issued`, `cancelled`.
     pub status: String,
-    /// Покупатель уже оплатил заказ безналично.
+    /// Отметка «Оплачен»: деньги пришли безналично до выдачи.
     pub paid: bool,
+    /// `unpaid`, `paid` — отмечен оплаченным или выдан чеком, `part_returned`, `returned` — товар заказа вернули по чеку.
+    pub payment: String,
     pub goods: Vec<OrderGoods>,
     pub qty: i32,
     #[ts(type = "number")]
@@ -55,7 +57,7 @@ pub struct OrderQuery {
     pub channel: Option<String>,
     /// Код статуса или `active` — ещё не выданные и не отменённые.
     pub status: Option<String>,
-    /// `yes` / `no`.
+    /// `yes` / `no` / `returned` — был возврат, полный или частичный.
     pub paid: Option<String>,
 }
 
@@ -113,6 +115,7 @@ pub struct OrderView {
     pub customer_id: Option<Uuid>,
     pub address: Option<String>,
     pub author: Option<String>,
+    /// Когда оплачен: по отметке, а без неё — по чеку выдачи.
     pub paid_at: Option<String>,
     pub lines: Vec<OrderLineView>,
     #[ts(type = "number")]

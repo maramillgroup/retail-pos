@@ -65,6 +65,7 @@ fn row(r: &repo::OrderRow) -> OrderRow {
         comment: r.comment.clone(),
         status: r.status.clone(),
         paid: r.paid_at.is_some(),
+        payment: r.payment.clone(),
         qty: goods.iter().map(|g| g.qty).sum(),
         goods,
         total: r.total,
@@ -93,7 +94,11 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &OrderQuery) -> AppResult<Vec<OrderRow>
                         r.status == s
                     }
                 })
-                && paid.as_deref().is_none_or(|p| r.paid == (p == "yes"))
+                && paid.as_deref().is_none_or(|p| match p {
+                    "yes" => matches!(r.payment.as_str(), "paid" | "part_returned"),
+                    "returned" => r.payment.ends_with("returned"),
+                    _ => r.payment == "unpaid",
+                })
         })
         .collect())
 }
@@ -148,7 +153,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Orde
         customer_id: r.customer_id,
         address: r.delivery_address,
         author: r.author,
-        paid_at: r.paid_at.map(|t| t.to_rfc3339()),
+        paid_at: r.paid_at.or(r.check_at).map(|t| t.to_rfc3339()),
         discount: lines.iter().map(|l| l.discount).sum(),
         lines: lines.into_iter().map(line).collect(),
         check,
