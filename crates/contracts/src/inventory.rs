@@ -89,6 +89,8 @@ pub struct InventoryView {
     pub finished_at: Option<String>,
     pub posted_at: Option<String>,
     pub author: String,
+    /// Начата на другом компьютере — его название (вопрос 129).
+    pub elsewhere: Option<String>,
     /// «Весь склад», «A1–A4», «A1, A2».
     pub places_text: String,
     pub places: Vec<InventoryPlace>,

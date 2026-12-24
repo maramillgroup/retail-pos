@@ -28,6 +28,7 @@ import {
   Button,
   Banner,
 } from "@retail/ui-kit";
+import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import {
   api,
@@ -47,6 +48,7 @@ import { useListView } from "../../../app/listView";
 import type { ListView } from "../../../app/prefs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
+import { Elsewhere } from "../Elsewhere";
 import { useUndoRemove } from "../undo";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
@@ -189,6 +191,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [dialog, setDialog] = useState<"post" | "no-supplier" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
+  const [unpostElsewhere, setUnpostElsewhere] = useState(false);
   // Что будет с ценами при отмене (ADR-0036 п. 5).
   const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelMode | null>(null);
@@ -445,6 +448,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // Товары из базы, у которых цена в приходе не та, что в каталоге: при проведении она изменится (замечание 222).
   const priceChanges = new Set(doc?.lines.filter((l) => !l.new_in_draft && l.catalog_price !== null && l.catalog_price !== l.sale_price).map((l) => l.product_id) ?? []).size;
   const askUnpost = async () => {
+    if (doc?.elsewhere) return setUnpostElsewhere(true);
     try {
       const c = await api.unpostCheck(env.session, id);
       setUnpostBlocked(c.allowed ? null : (c.reason ?? tr("common.cannot_unpost")));
@@ -532,7 +536,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
   const sheetSummary = [tr("receipt.sale_total", { saleTotal: formatMoney(saleTotal) }), doc.markup_bp !== null ? tr("receipt.markup_value", { markupBp: formatPercentBp(doc.markup_bp) }) : ""].filter(Boolean).join(" · ");
   const sheetTable = { head: sheetHead, rows: sheetLines, total: sheetTotal, summary: sheetSummary };
-  const fileNo = `${doc.number ?? tr("receipt.new_m")} ${dmy(doc.doc_date)}`;
+  const fileNo = `${noText(doc.number) || tr("receipt.new_m")} ${dmy(doc.doc_date)}`;
   const sheetMark = draft ? tr("kit.draft") : undefined;
   return (
     <DocumentScreen
@@ -584,7 +588,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       banners={
         <>
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
-          {draft && !editable && (
+          {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
+          {doc.elsewhere && (draft || unpostElsewhere) && (
+            <Elsewhere env={env} id={id} name={doc.elsewhere} mayTake={can(env, draft ? INFO.draft : "stock.unpost")} onTaken={load} />
+          )}
+          {draft && !editable && !doc.elsewhere && (
             <Banner kind="info">
               {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>

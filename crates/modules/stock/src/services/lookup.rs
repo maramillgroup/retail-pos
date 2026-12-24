@@ -8,7 +8,7 @@ use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use uuid::Uuid;
 
-use super::drafts::{author, lock_doc, now_micros};
+use super::drafts::{author, now_micros};
 use super::{DocType, record};
 use crate::repo::{documents as docs, ledger};
 
@@ -374,7 +374,10 @@ pub async fn mark_labels_printed(db: &Db, ctx: &Ctx, id: Uuid, p: &LabelsPrinted
         .and_then(|h| DocType::from_code(&h.doc_type))
         .filter(|t| *t != DocType::Writeoff)
         .ok_or(AppError::NotFound)?;
-    let h = lock_doc(&mut tx, ctx, t, id).await?;
+    let h = docs::lock(&mut tx, id)
+        .await?
+        .filter(|h| h.doc_type == t.code() && Some(h.store_id) == ctx.store_id)
+        .ok_or(AppError::NotFound)?;
     if h.status != "posted" {
         return Err(AppError::Validation(i18n::tr("labels-after-posting").into()));
     }

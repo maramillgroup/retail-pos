@@ -102,9 +102,11 @@ async function sellAndReturn(page: Page) {
     await noStock.getByRole("button", { name: "Продать", exact: true }).click();
   }
   await pay.getByRole("button", { name: "Провести оплату" }).click();
-  const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
+  const done = page.getByRole("dialog", { name: /^Чек № \d+‑\d+ проведён$/ });
   await expect(done).toBeVisible();
-  const no = Number((/№ (\d+)/.exec(await done.getByRole("heading").innerText()) ?? [])[1]);
+  // Номер — со счётом этого компьютера: «2‑48» (ADR-0063).
+  const [, node, count] = /№ (\d+)‑(\d+)/.exec(await done.getByRole("heading").innerText()) ?? [];
+  const no = `${node}‑${count}`;
   await done.getByRole("button", { name: "Готово" }).click();
 
   await page.getByRole("button", { name: /^История F7$/ }).click();
@@ -117,9 +119,9 @@ async function sellAndReturn(page: Page) {
   const confirm = page.getByRole("dialog", { name: /^Вернуть / });
   await confirm.getByLabel("PIN-код").fill("4821");
   await confirm.getByRole("button", { name: "Вернуть", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: /^Возврат № \d+‑В проведён$/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^Возврат № \d+‑\d+‑В проведён$/ })).toBeVisible();
   await page.getByRole("button", { name: "Готово" }).click();
-  return no;
+  return Number(node) * 1_000_000 + Number(count);
 }
 
 /** Чеки за день и остатки — как их отдаёт сервер `base`. */
