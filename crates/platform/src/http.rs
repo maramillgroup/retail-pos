@@ -7,7 +7,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{FromRequestParts, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Request, State};
 use axum::handler::Handler;
 use axum::http::request::Parts;
 use axum::middleware::{self, Next};
@@ -116,7 +116,11 @@ pub struct AppState {
     pub sessions: SessionKeys,
     pub files: crate::files::FileStore,
     pub auth: Arc<dyn Authenticator>,
+    /// Скидки чека: реализует `sales`, вызывает `pos` (ADR-0007 п. 2).
+    pub discounts: Arc<Discounts>,
 }
+
+pub type Discounts = dyn contracts::discounts::CartDiscounts<sqlx::PgConnection, AppError>;
 
 pub const DEVICE_HEADER: &str = "x-device-token";
 
@@ -162,6 +166,16 @@ impl Routes {
         T: 'static,
     {
         self.add("POST", path, access, post(handler))
+    }
+
+    /// POST с телом больше общего предела сервера: фото накладной с компьютера на сервер учёта (ADR-0069).
+    pub fn post_large<H, T>(self, path: &str, access: Access, max_bytes: usize, handler: H) -> Self
+    where
+        H: Handler<T, AppState>,
+        T: 'static,
+    {
+        let method = post(handler).layer(DefaultBodyLimit::max(max_bytes));
+        self.add("POST", path, access, method)
     }
 
     /// Все маршруты модуля — список для тестов прав.

@@ -281,15 +281,27 @@ export function Toast({ message, onDone }: { message: string; onDone: () => void
   );
 }
 
-/** Плашки-показатели над списком (макет Shifts: «Сейчас», «В кассе наличными», «Смен в ноябре»). */
-export function KpiCards({ label, items }: { label: string; items: { label: string; value: string; sub?: string }[] }) {
+export interface KpiItem {
+  label: string;
+  value: string;
+  sub?: string;
+  /** Изменение к прошлому периоду: `good` — к лучшему (зелёным), `bad` — к худшему, без вида — не изменилось. */
+  change?: { text: string; tone?: "good" | "bad" };
+}
+
+/**
+ * Плашки-показатели над списком (макеты Shifts: «Сейчас», «В кассе наличными»; Main и Analytics — с изменением к
+ * прошлому периоду). `dense` — пять-шесть в ряд.
+ */
+export function KpiCards({ label, items, dense }: { label: string; items: KpiItem[]; dense?: boolean }) {
   return (
-    <div className="uk-kpis" role="group" aria-label={label}>
+    <div className={dense ? "uk-kpis uk-kpis--six" : "uk-kpis"} role="group" aria-label={label}>
       {items.map((k) => (
         <div key={k.label} className="uk-kpi">
           <small>{k.label}</small>
           <b>{k.value}</b>
           {k.sub && <span>{k.sub}</span>}
+          {k.change && <span className={k.change.tone === "good" ? "uk-kpi__change uk-kpi__change--up" : k.change.tone === "bad" ? "uk-kpi__change uk-kpi__change--down" : "uk-kpi__change"}>{k.change.text}</span>}
         </div>
       ))}
     </div>

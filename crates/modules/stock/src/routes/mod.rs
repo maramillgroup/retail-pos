@@ -9,11 +9,12 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::stock::{
-    DocumentFilter, DocumentInput, DocumentList, DocumentTotals, DocumentView, HistoryEntry, ImportApplyInput,
-    ImportCheck, ImportCheckInput, ImportFile, LabelFields, LabelItem, LabelsPrinted, MarkupInput, MarkupView,
-    NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductEditInput, ProductEvent, ProductFilter,
-    ProductList, ProductScreen, ProductTotals, ProductsLocationInput, RevaluePrice, RevaluePriceInput, SelectionInput,
-    SizeLocationInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck, UnpostRequest,
+    CheckedLines, DocumentFilter, DocumentInput, DocumentList, DocumentTotals, DocumentView, HistoryEntry,
+    ImportApplyInput, ImportCheck, ImportCheckInput, ImportFile, LabelFields, LabelItem, LabelsPrinted, MarkupInput,
+    MarkupView, NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductEditInput, ProductEvent,
+    ProductFilter, ProductList, ProductScreen, ProductTotals, ProductsLocationInput, RevaluePrice, RevaluePriceInput,
+    SelectionInput, SizeLocationInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck,
+    UnpostRequest,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -110,6 +111,12 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::StockReceiptDraft),
             import_apply,
         )
+        // Приход по фото накладной: сомнительные строки проверены (ADR-0069).
+        .post(
+            "/receipts/{id}/checked",
+            Access::Permission(Permission::StockReceiptDraft),
+            lines_checked,
+        )
         .post(
             "/receipts/{id}/products",
             Access::Permission(Permission::StockReceiptDraft),
@@ -160,6 +167,15 @@ pub fn routes() -> Routes {
             );
     }
     inventory::add(r)
+}
+
+async fn lines_checked(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<CheckedLines>,
+) -> AppResult<Json<DocumentView>> {
+    Ok(Json(drafts::lines_checked(&s.db, &ctx, id, &b.sku_ids).await?))
 }
 
 /// Новая цена по проценту или процент по цене — расчёт и округление на сервере (ADR-0022 п. 3).

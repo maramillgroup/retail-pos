@@ -134,6 +134,48 @@ const BOOKS: &[Book] = &[
               FROM suppliers ORDER BY name, id",
     },
     Book {
+        name: "customers",
+        cols: &[
+            ("customer", Text),
+            ("phone", Text),
+            ("birth-date", Date),
+            ("size", Text),
+            ("city", Text),
+            ("email", Text),
+            ("comment", Text),
+            ("marketing", Code("consent")),
+            ("registered-at", Time),
+        ],
+        sql: "SELECT ARRAY[trim(concat(c.last_name, ' ', c.first_name)), c.phone, c.birth_date::text,
+                     (SELECT string_agg(v.value, ', ' ORDER BY v.value) FROM jsonb_each_text(c.sizes) v), c.city, c.email,
+                     c.preferences,
+                     CASE WHEN (SELECT m.granted FROM customer_consents m WHERE m.customer_id = c.id AND m.kind = 'marketing'
+                                ORDER BY m.at DESC, m.id DESC LIMIT 1) THEN 'yes' ELSE 'no' END,
+                     to_char(c.registered_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS')]
+              FROM customers c WHERE c.anonymized_at IS NULL ORDER BY c.registered_at, c.id",
+    },
+    Book {
+        name: "promotions",
+        cols: &[
+            ("promotion", Text),
+            ("promo-kind", Code("promo")),
+            ("percent", Text),
+            ("promo-money", Money),
+            ("check-from", Money),
+            ("starts-on", Date),
+            ("ends-on", Date),
+            ("finished-at", Time),
+            ("scope", Code("scope")),
+            ("articles", Text),
+        ],
+        sql: "SELECT ARRAY[p.name, p.kind, replace((p.percent_bp / 100.0)::float8::text, '.', ','), p.money::text,
+                     p.check_from::text, p.starts_on::text, p.ends_on::text,
+                     to_char(p.archived_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), p.scope,
+                     (SELECT string_agg(g.article, ', ' ORDER BY g.article) FROM promotion_items i
+                      JOIN products g ON g.id = i.product_id WHERE i.promotion_id = p.id)]
+              FROM promotions p ORDER BY p.starts_on, p.created_at, p.id",
+    },
+    Book {
         name: "staff",
         cols: &[
             ("employee", Text),
@@ -235,6 +277,40 @@ const BOOKS: &[Book] = &[
               LEFT JOIN shifts h ON h.id = c.shift_id LEFT JOIN users k ON k.id = c.cashier_id
               LEFT JOIN users v ON v.id = c.seller_id LEFT JOIN reasons r ON r.id = c.return_reason_id
               WHERE c.status <> 'held' ORDER BY c.at, c.id, l.line_no",
+    },
+    Book {
+        name: "orders",
+        cols: &[
+            ("number", Number),
+            ("at", Time),
+            ("channel", Code("channel")),
+            ("order-status", Code("order")),
+            ("customer", Text),
+            ("phone", Text),
+            ("receiving", Code("receiving")),
+            ("address", Text),
+            ("article", Text),
+            ("product", Text),
+            ("size", Text),
+            ("qty", Int),
+            ("price", Money),
+            ("discount", Money),
+            ("paid-at", Time),
+            ("issued-at", Time),
+            ("check", Number),
+            ("cancelled-at", Time),
+            ("reason", Text),
+            ("comment", Text),
+        ],
+        sql: "SELECT ARRAY[o.number::text, to_char(o.created_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), o.channel,
+                     o.status, o.contact_name, o.contact_phone, o.delivery_kind, o.delivery_address, p.article, p.name,
+                     sv.label, l.qty::text, l.price::text, l.discount::text,
+                     to_char(o.paid_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'),
+                     to_char(o.issued_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), c.number::text,
+                     to_char(o.cancelled_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), o.cancel_reason, o.comment]
+              FROM orders o JOIN order_lines l ON l.order_id = o.id JOIN skus s ON s.id = l.sku_id
+              JOIN products p ON p.id = s.product_id LEFT JOIN size_values sv ON sv.id = s.size_value_id
+              LEFT JOIN pos_checks c ON c.id = o.check_id ORDER BY o.created_at, o.id, l.line_no",
     },
     Book {
         name: "payments",

@@ -1,0 +1,38 @@
+name: Проверка ключа Claude
+
+# Есть ли секрет ANTHROPIC_API_KEY и принимает ли его Claude (ADR-0069): один короткий запрос к модели Помощника.
+# Ключ не выводится, в журнале — только ответ службы. Запуск — вручную или при изменении этого файла.
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/ai-check.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Claude отвечает
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Короткий запрос
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: claude-opus-5-6
+        run: |
+          set -euo pipefail
+          key="$(printf '%s' "$ANTHROPIC_API_KEY" | tr -d '[:space:]')"
+          [ -n "$key" ] || { echo "::error::Секрета ANTHROPIC_API_KEY нет или он пустой"; exit 1; }
+          case "$key" in sk-ant-*) ;; *) echo "::error::Значение не похоже на ключ Claude (начинается не с sk-ant-)"; exit 1 ;; esac
+          code="$(printf 'header = "x-api-key: %s"\n' "$key" | curl -sS -m 120 -K - -o answer.json -w '%{http_code}' \
+            https://api.anthropic.com/v1/messages \
+            -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
+            -d "{\"model\":\"$MODEL\",\"max_tokens\":200,\"messages\":[{\"role\":\"user\",\"content\":\"Ответь одним словом: работает\"}]}")"
+          if [ "$code" = 200 ]; then
+            jq -r '"Claude ответил: модель \(.model), токенов \(.usage.input_tokens) + \(.usage.output_tokens)"' answer.json
+          else
+            echo "::error::Claude отказал ($code): $(jq -r '"\(.error.type): \(.error.message)"' answer.json)"
+            exit 1
+          fi

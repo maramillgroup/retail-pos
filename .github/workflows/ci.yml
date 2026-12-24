@@ -37,6 +37,10 @@ jobs:
       - name: Токена Telegram-бота нет в репозитории
         if: success() || failure()
         run: "! git grep -nIE '[0-9]{8,10}:[A-Za-z0-9_-]{35}' -- ."
+      # Ключи служб ИИ — там же (ADR-0069): Claude — sk-ant-…, Yandex Cloud — AQVN….
+      - name: Ключей ИИ нет в репозитории
+        if: success() || failure()
+        run: "! git grep -nIE 'sk-ant-[A-Za-z0-9_-]{20}|AQVN[A-Za-z0-9_-]{30}' -- ."
       # Новые уязвимости ловятся сразу, без страницы Dependabot: критичные, высокие и без уровня (.cargo/audit.toml).
       - name: Уязвимости Rust (cargo audit — сервер и приложение ПК)
         if: success() || failure()

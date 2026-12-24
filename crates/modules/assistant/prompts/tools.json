@@ -1,0 +1,410 @@
+[
+ {
+  "name": "search_help",
+  "description": "Инструкции по работе в программе. Возвращает до трёх подходящих статей с полным текстом. Вызывай на любой вопрос «как сделать», «где найти», «почему не получается».",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Два–четыре главных слова вопроса, например «возврат без чека»"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "find_products",
+  "description": "Товары магазина: остатки по размерам, цена, продажи за 30 дней, сколько дней без продаж, места. Без фильтров — все товары. Для «что плохо продаётся» — stock=in и sort=idle_desc; «что заканчивается» — stock=low; «что лучше продаётся» — sort=sold_desc.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Название, артикул или штрихкод"
+    },
+    "stock": {
+     "type": "string",
+     "description": "in — в наличии, low — осталось 1–2, out — нет, any — все",
+     "enum": [
+      "in",
+      "low",
+      "out",
+      "any"
+     ]
+    },
+    "category": {
+     "type": "string",
+     "description": "Категория точно как в references"
+    },
+    "product_type": {
+     "type": "string",
+     "description": "Тип точно как в references"
+    },
+    "season": {
+     "type": "string",
+     "description": "Сезон",
+     "enum": [
+      "winter",
+      "demi",
+      "summer",
+      "all"
+     ]
+    },
+    "size": {
+     "type": "string",
+     "description": "Размер; несколько — через «;»: 37;38"
+    },
+    "supplier": {
+     "type": "string",
+     "description": "Название поставщика"
+    },
+    "price_from": {
+     "type": "string",
+     "description": "Цена продажи от"
+    },
+    "price_to": {
+     "type": "string",
+     "description": "Цена продажи до"
+    },
+    "idle_days": {
+     "type": "integer",
+     "description": "Без продаж не меньше стольких дней"
+    },
+    "sort": {
+     "type": "string",
+     "description": "Порядок",
+     "enum": [
+      "sold_desc",
+      "sold_asc",
+      "idle_desc",
+      "qty_desc",
+      "qty_asc",
+      "price_desc"
+     ]
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Сколько товаров вернуть, до 60; обычно 20"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "references",
+  "description": "Справочники магазина: категории с типами товаров и размерными сетками, причины списания. Нужны перед созданием черновика.",
+  "schema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "suppliers",
+  "description": "Поставщики: приёмки, закуп за 12 месяцев, остаток и доля проданного.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "Часть названия"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "product_details",
+  "description": "Один товар подробно: размеры, продажи по размерам, история документов и цен.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "article": {
+     "type": "string",
+     "description": "Артикул или штрихкод"
+    }
+   },
+   "required": [
+    "article"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "list_documents",
+  "description": "Складские документы: приёмки, списания, переоценки. Итоги — только по проведённым.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "description": "Вид",
+     "enum": [
+      "receipt",
+      "writeoff",
+      "revaluation"
+     ]
+    },
+    "from": {
+     "type": "string",
+     "description": "Дата с, ГГГГ-ММ-ДД"
+    },
+    "to": {
+     "type": "string",
+     "description": "Дата по, ГГГГ-ММ-ДД"
+    },
+    "status": {
+     "type": "string",
+     "description": "Состояние",
+     "enum": [
+      "draft",
+      "posted"
+     ]
+    },
+    "supplier": {
+     "type": "string",
+     "description": "Название поставщика"
+    },
+    "query": {
+     "type": "string",
+     "description": "Номер, товар, артикул или причина"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Сколько строк вернуть, до 60"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "sales",
+  "description": "Чеки продаж и возвратов: суммы, количество, скидки, прибыль (если сотруднику её видно).",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "days": {
+     "type": "integer",
+     "description": "За сколько дней, считая сегодня: 1 — сегодня, 7 — неделя"
+    },
+    "kind": {
+     "type": "string",
+     "description": "Только продажи или только возвраты",
+     "enum": [
+      "sale",
+      "return"
+     ]
+    },
+    "pay": {
+     "type": "string",
+     "description": "Оплата",
+     "enum": [
+      "cash",
+      "card",
+      "mixed"
+     ]
+    },
+    "query": {
+     "type": "string",
+     "description": "Номер чека или товар"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Сколько чеков вернуть, до 60"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "shifts",
+  "description": "Кассовые смены: выручка, наличные, расхождения, открытая сейчас смена.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "month": {
+     "type": "string",
+     "description": "Месяц, ГГГГ-ММ; не указан — все"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "create_receipt_draft",
+  "description": "Черновик приёмки. Проверяет все строки: если хоть в одной ошибка, ничего не создаёт и возвращает ошибки. Чтобы дополнить черновик, созданный в этом диалоге, передай его document_id — тогда только новые строки.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "type": "string",
+     "description": "id черновика из этого диалога, если нужно добавить строки"
+    },
+    "supplier": {
+     "type": "string",
+     "description": "Название поставщика"
+    },
+    "supplier_doc_no": {
+     "type": "string",
+     "description": "Номер накладной"
+    },
+    "supplier_doc_date": {
+     "type": "string",
+     "description": "Дата накладной, ГГГГ-ММ-ДД"
+    },
+    "comment": {
+     "type": "string",
+     "description": "Комментарий к документу"
+    },
+    "markup_percent": {
+     "type": "integer",
+     "description": "Наценка на закупочную цену в процентах для новых товаров без цены продажи: 100 — вдвое дороже"
+    },
+    "lines": {
+     "type": "array",
+     "description": "Товары: одна строка — одна модель одного цвета",
+     "items": {
+      "type": "object",
+      "properties": {
+       "article": {
+        "type": "string",
+        "description": "Артикул как в накладной"
+       },
+       "name": {
+        "type": "string",
+        "description": "Название: вид, модель, цвет"
+       },
+       "category": {
+        "type": "string",
+        "description": "Категория точно как в references"
+       },
+       "product_type": {
+        "type": "string",
+        "description": "Тип; нет подходящего — новый"
+       },
+       "gender": {
+        "type": "string",
+        "description": "Женский, Мужской, Унисекс или Детский"
+       },
+       "season": {
+        "type": "string",
+        "description": "Зима, Деми, Лето или Всесезон"
+       },
+       "color": {
+        "type": "string",
+        "description": "Цвет"
+       },
+       "brand": {
+        "type": "string",
+        "description": "Бренд"
+       },
+       "material": {
+        "type": "string",
+        "description": "Материал"
+       },
+       "country": {
+        "type": "string",
+        "description": "Страна"
+       },
+       "sizes": {
+        "type": "string",
+        "description": "Размеры и количество: «36, 37 ×2, 38». Товар без размера — только количество: «×5»"
+       },
+       "cost": {
+        "type": "string",
+        "description": "Закупочная цена за единицу, числом: 12500 или 12500.50"
+       },
+       "price": {
+        "type": "string",
+        "description": "Цена продажи, если известна"
+       },
+       "barcode": {
+        "type": "string",
+        "description": "Штрихкод, если указан в накладной"
+       },
+       "doubt": {
+        "type": "string",
+        "description": "Что проверить человеку, если строка прочитана неуверенно. Уверен — не заполняй"
+       }
+      },
+      "required": [
+       "article",
+       "name",
+       "category",
+       "sizes"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "lines"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "create_writeoff_draft",
+  "description": "Черновик списания товара со склада.",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "comment": {
+     "type": "string",
+     "description": "Комментарий к документу"
+    },
+    "lines": {
+     "type": "array",
+     "description": "Что списать",
+     "items": {
+      "type": "object",
+      "properties": {
+       "article": {
+        "type": "string",
+        "description": "Артикул товара"
+       },
+       "size": {
+        "type": "string",
+        "description": "Размер, если он есть"
+       },
+       "qty": {
+        "type": "integer",
+        "description": "Сколько"
+       },
+       "reason": {
+        "type": "string",
+        "description": "Причина точно как в references"
+       },
+       "comment": {
+        "type": "string",
+        "description": "Пояснение; для причины «Другое» обязательно"
+       }
+      },
+      "required": [
+       "article",
+       "qty",
+       "reason"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "lines"
+   ],
+   "additionalProperties": false
+  }
+ }
+]

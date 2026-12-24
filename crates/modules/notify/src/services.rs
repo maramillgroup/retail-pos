@@ -15,6 +15,8 @@ const SHIFT_CLOSED: &str = "pos.shift.closed";
 const CHECK_CREATED: &str = "pos.check.created";
 /// Событие шины: неверный PIN-код (модуль auth), `count` — подряд.
 const PIN_FAILED: &str = "auth.pin_failed";
+/// Событие шины: новый заказ онлайн (модуль sales).
+const ORDER_CREATED: &str = "sales.order.created";
 const RETURN_TWICE: &str = "pos.return.twice";
 const PRICE_CONFLICT: &str = "catalog.price.conflict";
 const WENT_NEGATIVE: &str = "stock.balance.negative";
@@ -32,6 +34,7 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
         SHIFT_CLOSED => shift_closed(conn, payload).await,
         CHECK_CREATED => check_created(conn, payload).await,
         PIN_FAILED => pin_failed(conn, payload).await,
+        ORDER_CREATED => order_created(conn, payload).await,
         RETURN_TWICE => return_twice(conn, payload).await,
         PRICE_CONFLICT => price_conflict(conn, payload).await,
         WENT_NEGATIVE => went_negative(conn, payload).await,
@@ -193,8 +196,9 @@ pub async fn demo(conn: &mut PgConnection, tenant: Uuid, day: &str) -> AppResult
     Ok(n)
 }
 
+/// То же с получателем-заказчиком: для событий, которые касаются одного сотрудника (`Recipients::Requester`).
 #[allow(clippy::too_many_arguments)]
-async fn create_for(
+pub async fn create_for(
     conn: &mut PgConnection,
     tenant: Uuid,
     store: Option<Uuid>,
@@ -462,6 +466,9 @@ pub fn spawn_cleanup(db: Db) {
             }
             if let Err(e) = check_open_shifts(&db).await {
                 tracing::warn!(error = %e, "notify: открытые смены не проверены");
+            }
+            if let Err(e) = check_orders(&db).await {
+                tracing::warn!(error = %e, "notify: заказы онлайн не проверены");
             }
             tokio::time::sleep(std::time::Duration::from_secs(300)).await;
         }
@@ -881,6 +888,98 @@ pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
                 &sub,
                 "shift",
                 Some(s.shift_id),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    Ok(n)
+}
+
+/// «Новый заказ № 5» — всем получателям, кроме того, кто его записал.
+async fn order_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(def), Some(id)) = (reg::event("orders.new"), uuid_of(payload, "order_id")) else {
+        return Ok(());
+    };
+    let found: Option<(Uuid, Uuid, i32, i64, i64, Option<Uuid>)> = sqlx::query_as(
+        "SELECT o.tenant_id, o.store_id, o.number, o.total, coalesce(sum(l.qty), 0)::bigint, o.created_by
+         FROM orders o LEFT JOIN order_lines l ON l.order_id = o.id WHERE o.id = $1 GROUP BY o.id",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((tenant, store, number, total, qty, author)) = found else {
+        return Ok(());
+    };
+    let source = format!("{}:{id}", def.code);
+    let title = i18n::t!("notify-order-new", no = contracts::numbering::text(number));
+    let sub = i18n::t!("notify-order-goods", qty = qty, sum = money_text(total));
+    create(conn, tenant, Some(store), def, &source, &title, &sub, "order", Some(id)).await?;
+    sqlx::query("DELETE FROM notifications WHERE source = $1 AND user_id = $2")
+        .bind(&source)
+        .bind(author)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct WaitingOrder {
+    tenant_id: Uuid,
+    store_id: Uuid,
+    order_id: Uuid,
+    number: i32,
+    days: i32,
+    short: bool,
+    local_date: chrono::NaiveDate,
+}
+
+/// Заказы, которым не хватает товара (раз в день), и заказы, которые не забирают дольше порога (один раз).
+pub async fn check_orders(db: &Db) -> AppResult<usize> {
+    let mut tx = db.system_tx().await?;
+    let waiting: Vec<WaitingOrder> = sqlx::query_as("SELECT * FROM notify_waiting_orders()")
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let (Some(short), Some(late)) = (reg::event("orders.short"), reg::event("orders.waiting")) else {
+        return Ok(0);
+    };
+    let mut n = 0;
+    for o in waiting {
+        let mut tx = db.tenant_tx(o.tenant_id).await?;
+        let mut send: Vec<(&EventDef, String, String, &str)> = Vec::new();
+        if o.short {
+            send.push((
+                short,
+                format!("{}:{}:{}", short.code, o.order_id, o.local_date),
+                i18n::t!("notify-order-short", no = contracts::numbering::text(o.number)),
+                i18n::tr("notify-order-short-text"),
+            ));
+        }
+        let (threshold, _) = config(&mut tx, o.tenant_id, late).await?;
+        if i64::from(o.days) >= threshold.unwrap_or(3) {
+            send.push((
+                late,
+                format!("{}:{}", late.code, o.order_id),
+                i18n::t!(
+                    "notify-order-waiting",
+                    no = contracts::numbering::text(o.number),
+                    days = o.days
+                ),
+                i18n::tr("notify-order-waiting-text"),
+            ));
+        }
+        for (def, source, title, sub) in send {
+            n += create(
+                &mut tx,
+                o.tenant_id,
+                Some(o.store_id),
+                def,
+                &source,
+                &title,
+                sub,
+                "order",
+                Some(o.order_id),
             )
             .await?;
         }

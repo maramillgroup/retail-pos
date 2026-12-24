@@ -106,8 +106,19 @@ export type LabelSource =
   /** Бейджи: каждая печать выпускает новые коды, прежние сразу отключаются (ADR-0050). */
   | { kind: "badges"; people: { id: string; name: string; position: string }[]; onIssued?: () => void };
 
-type Form = PrintForm | TapeForm;
+/** Готовый лист без таблицы: табличка с QR-кодом для кассы. Файлом — только PDF. */
+export interface PosterForm {
+  key: string;
+  title: string;
+  desc?: string;
+  fileName: string;
+  size: "A4" | "A5";
+  poster: ReactNode;
+}
+
+type Form = PrintForm | TapeForm | PosterForm;
 const isTape = (f: Form): f is TapeForm => "tape" in f;
+const isPoster = (f: Form): f is PosterForm => "poster" in f;
 
 const LABELS = "labels";
 const NO_PARTS: PrintPart[] = [];
@@ -219,8 +230,9 @@ export function PrintExport({
   const paper = prefs.labelPaper();
   const printer = prefs.labelPrinter();
 
-  // Вид: выбранный в окне, у переоценки со скидкой — «Акция», иначе из настроек; не подошёл к бумаге — первый подходящий.
-  const promo = docs?.some((d) => d.items.some((i) => i.old_price !== null)) ?? false;
+  // Вид: выбранный в окне, у переоценки со скидкой и товаров акции — «Акция», иначе из настроек; не подошёл к бумаге — первый подходящий.
+  const items = docs?.flatMap((d) => d.items) ?? [];
+  const promo = items.some((i) => i.old_price !== null) || (items.length > 0 && items.every((i) => i.promo_price !== undefined));
   const wanted = kindOf(kindKey ?? (promo ? "promo" : (set.label_kind as LabelKindKey)));
   const kind = fitsPaper(wanted, paper) ? wanted : (LABEL_KINDS.find((k) => fitsPaper(k, paper)) ?? wanted);
   const wantedPlace = PLACE_KINDS.find((k) => k.key === (placeKey ?? set.place_kind)) ?? PLACE_KINDS[0];
@@ -246,7 +258,7 @@ export function PrintExport({
     return rows.map((r, i) => <LabelView key={i} item={r} kind={kind} fields={fields} mode={mode} storeName={storeName} frame={frame} />);
   };
 
-  const options: PrintFormOption[] = forms.map((f) => ({ key: f.key, title: f.title, desc: f.desc, kind: isTape(f) ? "tape" : "sheet" }));
+  const options: PrintFormOption[] = forms.map((f) => ({ key: f.key, title: f.title, desc: f.desc, kind: isTape(f) || isPoster(f) ? "tape" : "sheet" }));
   if (labels) {
     options.push(
       labels.kind === "badges"
@@ -343,7 +355,7 @@ export function PrintExport({
 
   const start = (c: PrintChoice) => {
     const f = formOf(c);
-    if (f && !isTape(f) && c.output !== "print" && c.file === "xlsx") {
+    if (f && !isTape(f) && !isPoster(f) && c.output !== "print" && c.file === "xlsx") {
       void (async () => {
         try {
           const jpegs = new Map<string, Uint8Array>();
@@ -382,7 +394,7 @@ export function PrintExport({
       record(job);
       if (f) {
         const tape = prefs.receiptTape();
-        const p = isTape(f) ? { widthMm: tape, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] } : sheetPaper("A4", look(f, job).orientation, look(f, job).margins);
+        const p = isTape(f) ? { widthMm: tape, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] } : isPoster(f) ? sheetPaper(f.size, "portrait", "normal") : sheetPaper("A4", look(f, job).orientation, look(f, job).margins);
         if (isTape(f) && job.output === "print") {
           printPage(undefined, p, prefs.receiptPrinter())
             .then((r) => r !== "cancelled" && cb.current.onPrinted?.())
@@ -425,6 +437,14 @@ export function PrintExport({
         <PrintArea className="uk-print-area--receipt">
           <style>{`@page { size: ${prefs.receiptTape()}mm 200mm; margin: 0; }`}</style>
           {f.tape}
+        </PrintArea>
+      );
+    }
+    if (f && isPoster(f)) {
+      return (
+        <PrintArea className="uk-print-area--sheet">
+          <style>{`@page { size: ${f.size} portrait; margin: ${PAGE_MARGIN.normal}; }`}</style>
+          {f.poster}
         </PrintArea>
       );
     }
@@ -546,6 +566,7 @@ export function PrintExport({
           }
           const f = formOf(c);
           if (!f) return null;
+          if (isPoster(f)) return tr("print.poster_hint", { size: f.size });
           if (isTape(f)) return tr("print.tape_hint", { tape: prefs.receiptTape() });
           if (c.output !== "print" && c.file === "xlsx") return f.stamp ? tr("print.excel_list_hint") : tr("print.excel_doc_hint");
           return tr("print.pdf_hint", {
@@ -567,6 +588,7 @@ export function PrintExport({
           const f = formOf(c);
           if (!f) return null;
           if (isTape(f)) return f.tape;
+          if (isPoster(f)) return f.poster;
           return c.output !== "print" && c.file === "xlsx" ? <ExcelSheet sheets={book(f, c)} /> : sheets(f, c, PREVIEW_MAX);
         }}
         onDone={(c) => (c.form === LABELS && (badges || total > CONFIRM_FROM) ? setAsking(c) : start(c))}

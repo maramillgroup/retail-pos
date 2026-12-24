@@ -14,6 +14,8 @@ const input: CheckInput = {
   fiscal_number: null,
   typed_by: null,
   typed_at: null,
+  customer_id: null,
+  birthday: false, order_id: null,
 };
 /** Тот же чек с именем и временем набравшего. */
 const typed: CheckInput = { ...input, typed_by: "u1", typed_at: "2026-12-24T09:40:00.000Z" };

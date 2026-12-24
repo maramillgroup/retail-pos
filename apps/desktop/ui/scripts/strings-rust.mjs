@@ -16,6 +16,12 @@ const ALLOW = {
   "apps/server/src/main.rs": ["Демо-магазин обуви"],
   "apps/desktop/src-tauri/src/main.rs": [/Самопроверка/], // сборка для проверки в Actions
   "crates/modules/core/src/support.rs": true, // файл журнала для поддержки — всегда по-русски
+  "crates/modules/assistant/src/chat.rs": true, // указания модели: сотрудник их не видит
+  "crates/modules/assistant/src/claude.rs": ["ответ не по схеме инструмента"], // причины сбоя — в журнал сервера
+  "crates/modules/assistant/src/llm.rs": [/^служба /],
+  "crates/modules/assistant/src/tools.rs": [/^неверный вход инструмента/], // ответ модели
+  "crates/modules/assistant/src/yandex.rs": ["в ответе нет номера операции", "текст не готов вовремя"],
+  "crates/modules/assistant/src/whisper.rs": ["не задан адрес сервера Whisper"],
   "crates/modules/auth/src/services/login.rs": ["нет такого владельца"],
   "crates/modules/auth/src/services/roles.rs": ["Владелец", "Управляющий", "Продавец"], // названия ролей в базе
   "crates/modules/catalog/src/repo/references.rs": [/^INSERT INTO reasons /], // справочник причин в базе
@@ -25,6 +31,7 @@ const ALLOW = {
   "crates/modules/notify/src/telegram.rs": ["ответ {status}"], // журнал сервера
   "crates/modules/pos/src/services/expenses.rs": [/^SELECT id FROM reasons /], // причина изъятия из справочника
   "crates/modules/pos/src/services/mod.rs": ["другое"],
+  "crates/modules/sales/src/customers/settings.rs": ["[магазин]", "[ссылка]"], // места подстановки в сообщении владельца
   "crates/modules/stock/src/services/import.rs": [/^[а-яёәғқңөұүһі.\-/ ]+$/], // заголовки и слова в файлах Excel
   "crates/modules/stock/src/services/inventory/posting.rs": ["недостача по инвентаризации"], // причина списания из справочника
   "crates/modules/stock/src/services/lookup.rs": ["ошибка в цене"],
@@ -32,7 +39,7 @@ const ALLOW = {
   "crates/platform/src/text.rs": [/^йцукенг/], // буквы клавиш раскладки, а не текст
 };
 /** Ключи, которые код собирает сам: раздел, право, событие; книги и столбцы выгрузки (их проверяет тест crate backup). */
-const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^export-/];
+const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^export-/, /^ai-(source|card)-/, /^kb-section-/, /^ticket-(kind|status)-/, /^reg-/];
 const LOG = /(tracing::\w+!|\b(e?println|debug|info|warn|error)!|AppError::(Internal|Config)\()[^;]*$/;
 
 /** Строковые литералы Rust и код, где комментарии заменены пробелами. */

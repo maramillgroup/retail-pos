@@ -1,7 +1,7 @@
 //! Запросы модуля: свои таблицы `expenses`, `expense_plans`, `expense_plan_months`,
 //! `month_closings`; чеки, изъятия и списания — только чтение (ТЗ §3.7).
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use platform::AppResult;
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection};
@@ -326,8 +326,17 @@ pub struct Checks {
     pub returns_cost: i64,
 }
 
-/// Чеки месяца по часам магазина (ТЗ §7.4).
-pub async fn checks(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<Checks> {
+/// Отрезок по часам магазина: `from` входит, `to` — нет; `channel` — только продажи этого канала.
+#[derive(Clone, Copy)]
+pub struct Range<'a> {
+    pub store: Uuid,
+    pub from: NaiveDateTime,
+    pub to: NaiveDateTime,
+    pub channel: Option<&'a str>,
+}
+
+/// Чеки за отрезок (ТЗ §7.4).
+pub async fn checks(conn: &mut PgConnection, r: Range<'_>) -> AppResult<Checks> {
     Ok(sqlx::query_as(
         "SELECT coalesce(sum(c.total) FILTER (WHERE c.kind = 'sale'), 0)::bigint AS sales,
                 coalesce(sum(c.total) FILTER (WHERE c.kind = 'return'), 0)::bigint AS returns,
@@ -335,10 +344,12 @@ pub async fn checks(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> A
                 coalesce(sum(c.cost_total) FILTER (WHERE c.kind = 'return'), 0)::bigint AS returns_cost
          FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id
          WHERE c.store_id = $1 AND c.status <> 'held' AND c.at >= $2::timestamp AT TIME ZONE t.timezone
-           AND c.at < ($2::date + interval '1 month') AT TIME ZONE t.timezone",
+           AND c.at < $3::timestamp AT TIME ZONE t.timezone AND ($4::text IS NULL OR c.channel = $4)",
     )
-    .bind(store)
-    .bind(month)
+    .bind(r.store)
+    .bind(r.from)
+    .bind(r.to)
+    .bind(r.channel)
     .fetch_one(conn)
     .await?)
 }
@@ -356,24 +367,45 @@ pub async fn sale_checks(conn: &mut PgConnection, store: Uuid, month: NaiveDate)
     .await?)
 }
 
-/// Выручка месяца за пары из партий «закупка не указана» (ADR-0028 п. 4), возвраты — с минусом.
-pub async fn without_cost(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<i64> {
-    Ok(sqlx::query_scalar(
-        "SELECT coalesce(sum(round(l.amount::numeric * -m.qty / l.qty)), 0)::bigint
+/// Выручка за пары из партий «закупка не указана» (ADR-0028 п. 4) по товарам, возвраты — с минусом.
+pub async fn without_cost(conn: &mut PgConnection, r: Range<'_>) -> AppResult<Vec<(Uuid, i64)>> {
+    Ok(sqlx::query_as(
+        "SELECT k.product_id, sum(round(l.amount::numeric * -m.qty / l.qty))::bigint
          FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id JOIN pos_check_lines l ON l.check_id = c.id
+              JOIN skus k ON k.id = l.sku_id
               JOIN stock_moves m ON m.source_line_id = l.id JOIN batches b ON b.id = m.batch_id
          WHERE NOT b.cost_known AND c.store_id = $1 AND c.status <> 'held' AND c.at >= $2::timestamp AT TIME ZONE t.timezone
-           AND c.at < ($2::date + interval '1 month') AT TIME ZONE t.timezone",
+           AND c.at < $3::timestamp AT TIME ZONE t.timezone AND ($4::text IS NULL OR c.channel = $4)
+         GROUP BY k.product_id",
+    )
+    .bind(r.store)
+    .bind(r.from)
+    .bind(r.to)
+    .bind(r.channel)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Доля доставки на уже проданное — в себестоимость. День — дата расхода внутри месяца, к которому он отнесён: дни
+/// складываются в месяц, а месяц совпадает с «Прибылью» (ADR-0071). Доставка от канала продажи не зависит.
+pub async fn delivery_to_cogs(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(sum(delivery_to_cogs), 0)::bigint FROM expenses
+         WHERE store_id = $1 AND delivery_to_cogs > 0
+           AND least(greatest(expense_date, for_month), (for_month + interval '1 month - 1 day')::date) >= $2
+           AND least(greatest(expense_date, for_month), (for_month + interval '1 month - 1 day')::date) < $3",
     )
     .bind(store)
-    .bind(month)
+    .bind(from)
+    .bind(to)
     .fetch_one(conn)
     .await?)
 }
 
 /// Доставка на пары, которые другой компьютер продал или списал, ещё не зная о ней (ADR-0067): в расходе при привязке их
-/// доли нет, в продаже — тоже. Относится к месяцу последней доставки партии; доставку уже убрали — к месяцу продажи.
-pub async fn late_delivery(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<i64> {
+/// доли нет, в продаже — тоже. Относится ко дню последней доставки партии (день — как в `delivery_to_cogs`); доставку уже
+/// убрали — ко дню последней продажи. `to` не входит; дни складываются в месяц.
+pub async fn late_delivery(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<i64> {
     Ok(sqlx::query_scalar(
         "WITH seen AS (
              SELECT b.id, sum(m.qty::bigint * b.unit_cost_total - m.cost_amount) AS missing,
@@ -381,39 +413,44 @@ pub async fn late_delivery(conn: &mut PgConnection, store: Uuid, month: NaiveDat
              FROM batches b JOIN stock_moves m ON m.batch_id = b.id
              WHERE b.store_id = $1 AND m.cost_amount <> m.qty::bigint * b.unit_cost_total GROUP BY b.id),
          bound AS (
-             SELECT d.batch_id AS id, sum(d.qty::bigint * d.unit_extra) AS left_cost, max(e.for_month) AS month
-             FROM batch_deliveries d JOIN expenses e ON e.id = d.expense_id WHERE e.store_id = $1 GROUP BY d.batch_id)
-         SELECT coalesce(sum(coalesce(bound.left_cost, 0) - coalesce(seen.missing, 0)), 0)::bigint
-         FROM seen FULL JOIN bound USING (id)
-         WHERE coalesce(bound.month, (SELECT date_trunc('month', seen.at AT TIME ZONE t.timezone)::date
-                                      FROM stores s JOIN tenants t ON t.id = s.tenant_id WHERE s.id = $1)) = $2",
+             SELECT d.batch_id AS id, sum(d.qty::bigint * d.unit_extra) AS left_cost,
+                    max(least(greatest(e.expense_date, e.for_month), (e.for_month + interval '1 month - 1 day')::date)) AS day
+             FROM batch_deliveries d JOIN expenses e ON e.id = d.expense_id WHERE e.store_id = $1 GROUP BY d.batch_id),
+         late AS (
+             SELECT coalesce(bound.left_cost, 0) - coalesce(seen.missing, 0) AS amount,
+                    coalesce(bound.day, (SELECT (seen.at AT TIME ZONE t.timezone)::date
+                                         FROM stores s JOIN tenants t ON t.id = s.tenant_id WHERE s.id = $1)) AS day
+             FROM seen FULL JOIN bound USING (id))
+         SELECT coalesce(sum(amount), 0)::bigint FROM late WHERE day >= $2 AND day < $3",
     )
     .bind(store)
-    .bind(month)
+    .bind(from)
+    .bind(to)
     .fetch_one(conn)
     .await?)
 }
 
-/// Доставка по приёмкам: доля на проданное (в себестоимость месяца) и неделимые остатки по статьям.
-pub async fn delivery(
-    conn: &mut PgConnection,
-    store: Uuid,
-    month: NaiveDate,
-) -> AppResult<(i64, Vec<(Uuid, String, i64)>)> {
-    let to_cogs: i64 = sqlx::query_scalar(
-        "SELECT coalesce(sum(delivery_to_cogs), 0)::bigint FROM expenses WHERE store_id = $1 AND for_month = $2",
+/// Себестоимость проведённых списаний (с недостачами) по дате документа; `to` не входит.
+pub async fn writeoffs(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(sum(total_cost), 0)::bigint FROM documents
+         WHERE store_id = $1 AND doc_type = 'writeoff' AND status = 'posted' AND doc_date >= $2 AND doc_date < $3",
     )
     .bind(store)
-    .bind(month)
-    .fetch_one(&mut *conn)
-    .await?;
-    let residuals = sqlx::query_as(
+    .bind(from)
+    .bind(to)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Неделимые остатки доставки месяца по статьям расходов.
+pub async fn residuals(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<Vec<(Uuid, String, i64)>> {
+    Ok(sqlx::query_as(
         "SELECT c.id, c.name, sum(e.delivery_residual)::bigint FROM expenses e JOIN expense_categories c ON c.id = e.category_id
          WHERE e.store_id = $1 AND e.residual_month = $2 GROUP BY c.id, c.name HAVING sum(e.delivery_residual) <> 0",
     )
     .bind(store)
     .bind(month)
     .fetch_all(conn)
-    .await?;
-    Ok((to_cogs, residuals))
+    .await?)
 }

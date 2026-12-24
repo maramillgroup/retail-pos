@@ -21,6 +21,9 @@ export function thresholdText(unit: string, v: number | null): string {
   }
 }
 
+/** Штуки, разы и дни — от одного. */
+const from1 = (unit: string) => unit === "qty" || unit === "times" || unit === "days";
+
 /** Разбор поля: число для сервера или текст ошибки у поля. */
 export function parseThreshold(unit: string, text: string): number | string {
   const t = text.replace(/[\s\u00a0]/g, "");
@@ -37,11 +40,11 @@ export function parseThreshold(unit: string, text: string): number | string {
     return minutes >= 1 ? minutes : tr("notify.min_1_minute");
   }
   // Минус — «Не меньше 0», а не «Введите целое число» (замечание 333).
-  if (/^[-−]\d+$/.test(t)) return unit === "qty" || unit === "times" ? tr("notify.min_1") : tr("notify.min_0");
+  if (/^[-−]\d+$/.test(t)) return from1(unit) ? tr("notify.min_1") : tr("notify.min_0");
   if (!/^\d+$/.test(t)) return tr("notify.enter_integer");
   const n = Number(t);
   if (unit === "tiyn") return n > 100_000_000 ? tr("notify.max_100m") : n * 100;
-  if ((unit === "qty" || unit === "times") && n < 1) return tr("notify.min_1");
+  if (from1(unit) && n < 1) return tr("notify.min_1");
   return n;
 }
 
@@ -56,6 +59,8 @@ export function thresholdUnit(unit: string, v: number | null, currency: string):
       return tr("notify.times_unit");
     case "minutes":
       return tr("notify.hours_unit");
+    case "days":
+      return tr("notify.days_unit");
     default:
       return "";
   }

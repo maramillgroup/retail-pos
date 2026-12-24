@@ -323,6 +323,27 @@ fn spawn_system_watch(db: Db, owner: PgPool) {
     });
 }
 
+/// Ответы поддержки — с сервера учёта раз в минуту (ADR-0069).
+fn spawn_support(db: Db, owner: PgPool, net: module_sync::net::Net) {
+    tokio::spawn(async move {
+        let assistant = crate::relay::Relay::assistant(owner.clone(), net);
+        // Программу закрыли посреди ответа Помощника — этот ответ уже не придёт.
+        if let Some((tenant, _)) = linked(&owner).await
+            && let Err(e) = module_assistant::interrupted(&db, tenant).await
+        {
+            tracing::warn!(error = %e, "local: прерванные ответы Помощника не отмечены");
+        }
+        loop {
+            if let Some((tenant, _)) = linked(&owner).await
+                && let Err(e) = module_assistant::tickets::pull_support(&db, assistant.gate.as_ref(), tenant).await
+            {
+                tracing::warn!(error = %e, "local: ответы поддержки не получены");
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+}
+
 async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u16) -> AppResult<()> {
     prepare(pg_port, s).await?;
     let backups = data.join("backups");
@@ -351,6 +372,8 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     module_core::outbox::spawn_worker(db.clone(), crate::outbox_handlers());
     module_notify::spawn_cleanup(db.clone());
     let net = module_sync::net::Net::open(&data.join("net.json"));
+    module_assistant::spawn_cleanup(db.clone());
+    spawn_support(db.clone(), owner.clone(), net.clone());
     let keep = keep_before_reload(
         pg.settings().clone(),
         s.superuser.clone(),

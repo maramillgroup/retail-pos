@@ -5,6 +5,10 @@
  */
 export type ProductSizeView = { sku_id: string, size_value_id: string | null, label: string | null, barcode: string | null, qty: number, sold_30: number, 
 /**
+ * Отложено для заказов онлайн: остаток ещё на складе, но не свободен.
+ */
+reserved: number, 
+/**
  * Без движений — размер можно убрать в правке.
  */
 removable: boolean, 
