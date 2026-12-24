@@ -10,8 +10,12 @@ const OTHER = tr("kit.other");
 /** Подтверждение для сервера: PIN сотрудника или его бейдж (ТЗ 4.3). */
 export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string };
 
-/** Кто может подтвердить: сотрудники магазина, вошедший и обновление списка — даёт программа (`app/ConfirmStaff.tsx`). */
+/**
+ * Кто может подтвердить: сотрудники магазина, вошедший и обновление списка — даёт программа (`app/ConfirmStaff.tsx`).
+ * Пока список не загружен, в нём один вошедший и `loading`: выбор сотрудника уже на месте, окно не прыгает (замечание 104).
+ */
 export interface ConfirmPeople {
+  loading?: boolean;
   people: { id: string; label: string }[];
   me: string;
   refresh: () => void;
@@ -243,7 +247,7 @@ export function ConfirmDialog({
         )}
         {pin && !blocked && (
           <PinBox>
-            {people.length > 1 && (
+            {(people.length > 1 || (staff?.loading && people.length > 0)) && (
               <SelectBox
                 aria-label={tr("kit.employee")}
                 value={who}

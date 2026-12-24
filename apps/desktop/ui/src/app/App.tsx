@@ -192,7 +192,7 @@ export function App() {
       );
     case "shell":
       return (
-        <ConfirmStaff me={phase.me.user_id}>
+        <ConfirmStaff me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
           <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} onSecurity={onSecurity} />
         </ConfirmStaff>
       );
