@@ -5367,7 +5367,7 @@ async fn receipt_settings_footer_size_logo() {
     assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
     assert_eq!(
         d.body,
-        json!({ "footer": "Спасибо за покупку!", "text_size": "m", "logo_file_id": null })
+        json!({ "footer": "Спасибо за покупку!", "text_size": "m", "logo_file_id": null, "return_copy": true })
     );
     let logo = uuid::Uuid::now_v7();
     let saved = post(

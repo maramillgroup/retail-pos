@@ -290,7 +290,7 @@ function RestorePanel({ session, copies, onUploaded, onRestored, onClose }: { se
       </PanelRow>
       <PanelRow label={tr("settings.from_file")} hint={tr("settings.from_file_hint")}>
         {(rowId) => (
-          <label className="uk-btn uk-btn--secondary">
+          <label className="uk-btn uk-btn--secondary" data-no-dirty>
             {busy ? tr("settings.uploading") : tr("settings.choose_file")}
             <input
               id={rowId}

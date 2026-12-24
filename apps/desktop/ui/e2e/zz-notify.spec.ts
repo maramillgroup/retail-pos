@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { finishShift, menuCloseShift, pick, typePin } from "./helpers";
+import { finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -49,7 +49,7 @@ test("уведомление «Смена закрыта с расхождени
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   const done = await finishShift(page);
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
-  await done.getByRole("button", { name: "Готово" }).click();
+  await leaveShift(page);
 
   // Главная: счётчик вырос (уведомление создаёт сервер по событию закрытия смены).
   await page.evaluate(() => {
