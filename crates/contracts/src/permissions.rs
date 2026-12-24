@@ -128,6 +128,7 @@ permissions! {
     SalesReceiptsView = "sales.receipts.view", Allow, Allow, Own;
     SalesPromosManage = "sales.promos.manage", Allow, Allow, Deny;
     SalesCustomersView = "sales.customers.view", Allow, Allow, Deny;
+    SalesCustomersEdit = "sales.customers.edit", Allow, Allow, Deny;
     SalesCustomersDelete = "sales.customers.delete", AllowPin, Deny, Deny;
     SalesCustomersEditBirthdate = "sales.customers.edit_birthdate", AllowPin, Deny, Deny;
     SalesOrdersManage = "sales.orders.manage", Allow, Allow, Allow;
@@ -197,8 +198,9 @@ mod tests {
 
     #[test]
     fn matrix_matches_tz_5_2_size_and_codes_are_unique() {
-        // 54 права ТЗ §5.2, «Продажа без остатка» (ADR-0038 п. 8), «Настройки уведомлений» (ADR-0046 п. 9).
-        assert_eq!(MATRIX.len(), 57);
+        // 54 права ТЗ §5.2, «Продажа без остатка» (ADR-0038 п. 8), «Настройки уведомлений» (ADR-0046 п. 9),
+        // «Личные данные сотрудников» (ADR-0050), «Изменить покупателя» (ADR-0066).
+        assert_eq!(MATRIX.len(), 58);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
     }

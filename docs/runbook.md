@@ -15,6 +15,7 @@ ADR-0002: сервер заказчика за рубежом (AWS, США), **�
 | База | системный PostgreSQL 16, база `retail`, роли `retail_owner` и `retail_app` ([ADR-0009](adr/0009-tehnicheskie-resheniya-v0.md)) |
 | CORS | `RETAIL_CORS_ORIGINS=tauri://localhost,http://tauri.localhost` в `retail.env` — окну приложения ПК разрешены запросы к API |
 | Сервер разработки | `RETAIL_DEV_SERVER=1` в `retail.env` — владельцу в программе доступна «Имитация отсутствия связи» ([ADR-0053](adr/0053-imitaciya-otsutstviya-svyazi.md)); на рабочем сервере строки нет |
+| Регистрация покупателей | `RETAIL_SIGNUP_PER_HOUR` в `retail.env` — сколько покупателей могут зарегистрироваться с одного адреса за час ([ADR-0066](adr/0066-pokupateli.md)); нет строки — 60 |
 | Файлы | фото товаров и дефектов — `RETAIL_FILES_DIR=/var/lib/retail-pos/files` в `retail.env`; каталог `/var/lib/retail-pos` создаёт systemd (`StateDirectory`). Входит в резервную копию вместе с БД |
 | Ограничения | `Nice=10`, `CPUQuota=50%`, `MemoryMax=256M`, пул БД — 4 соединения: рядом работают агент сбыта и торговый бот |
 
@@ -55,6 +56,7 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
 4. Применить без остановки: `docker exec sales-agent-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
 5. Проверить агента сбыта (`/health` → 200) и сервер учёта.
 
+Со сборки b1.16 в блоке сервера учёта нужен `handle /reg/*` (страница регистрации покупателя, ADR-0066): без него QR-код ведёт на «Not found».
 ### Помощник: ключи, модели, поддержка (ADR-0069)
 
 1. Ключи — секреты Actions: `ANTHROPIC_API_KEY`; `YANDEX_SPEECH_API_KEY` — только если речь распознаёт Yandex. Запустить «AI keys» в Actions для нужного сервера, затем на сервере `GITHUB_TOKEN=… infra/deploy/install-ai-keys.sh dev`.
@@ -86,7 +88,7 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
 1. **Сервер.** Арендовать у провайдера с ЦОД в РК (вопрос В3): Ubuntu Server 24.04 LTS x86_64, от 2 vCPU и 4 ГБ. Открыть наружу только 22 (по ключу), 80 и 443.
 2. **База.** Установить PostgreSQL 16, выполнить `infra/db/roles.sql` с новыми паролями, создать базу `retail`.
 3. **Служба.** Пользователь `retail`, каталоги, `retail.env` с новыми секретами (`openssl rand -hex 32` для `RETAIL_SESSION_SECRET`), установить `retail-pos.service`. Сервер слушает `127.0.0.1:8080`.
-4. **Веб-сервер.** Caddy с доменом магазина (`api.<домен>`), сертификат Let's Encrypt, наружу только `/api/*`.
+4. **Веб-сервер.** Caddy с доменом магазина (`api.<домен>`), сертификат Let's Encrypt, наружу только `/api/*` и `/reg/*` (страница регистрации покупателя, ADR-0066).
 5. **Релиз.** `install-release.sh` с той же меткой, что проверена на сервере разработки.
 6. **Резервные копии** (ТЗ 4.2): ночная копия и WAL-архивирование в отдельное хранилище в РК (копии магазинов делает сервер, ADR-0068; отдельное хранилище и WAL настраиваются при переносе). До их проверки реальные данные не заводятся.
 7. **Магазин.** Владелец заводится командой сервера, компьютеры регистрируются заново на новом адресе. Адрес сервера в приложении ПК меняется настройкой.

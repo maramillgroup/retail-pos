@@ -35,6 +35,7 @@ import { BackupCards, LinkCards } from "./BackupCards";
 import { DetailsCard } from "./DetailsCard";
 import { SecurityPage } from "./SecurityPage";
 import { RolesPage } from "./Roles";
+import { CustomersPage } from "./CustomersPage";
 import { SettingsAccess, SettingsTabs } from "./tabs";
 import { tr } from "../../i18n";
 
@@ -75,6 +76,8 @@ export function SettingsSection({
       <SecurityPage session={session} company={company} roles={roles} onSecurity={onSecurity} />
     ) : hash.startsWith("#/settings/print") ? (
       <PrintPage session={session} roles={roles} company={company} />
+    ) : hash.startsWith("#/settings/customers") && company ? (
+      <CustomersPage session={session} storeName={storeName} roles={roles} />
     ) : hash.startsWith("#/settings/roles") && roles ? (
       <RolesPage session={session} onLock={onLock} canCompany={company} />
     ) : company || !roles ? (

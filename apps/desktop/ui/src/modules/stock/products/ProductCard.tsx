@@ -23,7 +23,7 @@ import {
   Button,
   Banner,
 } from "@retail/ui-kit";
-import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type References, type ZoneView } from "../../../api/client";
+import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type PromoPrice, type References, type ZoneView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { noText } from "../../../app/docNumber";
 import { can, errorText, type StockEnv } from "../env";
@@ -112,6 +112,15 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
     const t = window.setTimeout(() => setToast(null), 6000);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  // Действующая акция — подсказка у цены; без неё карточка остаётся полной.
+  const [promo, setPromo] = useState<PromoPrice | null>(null);
+  useEffect(() => {
+    void api
+      .promoPrices(session, [id])
+      .then((p) => setPromo(p[0] ?? null))
+      .catch(() => undefined);
+  }, [session, id]);
 
   const photos = usePhotos(session, card?.photo_ids ?? []);
   const [zones, setZones] = useState<ZoneView[]>([]);
@@ -233,6 +242,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const meta = [tr("common.article_short", { article: card.article }), card.product_type ? `${card.category} › ${card.product_type}` : card.category, gender, season].filter(Boolean).join(" · ");
   const fields: [string, string][] = [
     [tr("common.sale_price"), formatMoney(card.sale_price)],
+    ...(promo ? [[tr("promos.promo"), `${promo.promo_name} · ${formatMoney(promo.price)}`] as [string, string]] : []),
     ...(seeCost
       ? ([
           [tr("products.last_cost"), data.cost_unknown ? tr("common.not_specified_f") : data.last_cost === null ? "—" : formatMoney(data.last_cost)],

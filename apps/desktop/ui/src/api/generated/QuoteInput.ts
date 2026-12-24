@@ -9,4 +9,12 @@ cash_given: number | null,
 /**
  * Смешанная оплата: наличная часть — сервер считает остаток картой.
  */
-cash_part: number | null, };
+cash_part: number | null, 
+/**
+ * Покупатель чека: от него зависят персональные скидки.
+ */
+customer_id: string | null, 
+/**
+ * Применить скидку ко дню рождения.
+ */
+birthday: boolean, };

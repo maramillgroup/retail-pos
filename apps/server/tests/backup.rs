@@ -76,6 +76,17 @@ async fn shop() -> Shop {
     let (tenant, owner, seller) = (s.tenant_id, o.user_id, who(RoleCode::Seller).user_id);
     let pin = filled.owner_pin;
     let auth = login(&app, &device, owner, &pin).await;
+    // Акция на один товар; начнётся нескоро, чтобы не менять цены в чеках.
+    let product: Uuid = sqlx::query_scalar("SELECT id FROM products WHERE tenant_id = $1 ORDER BY article LIMIT 1")
+        .bind(tenant)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let promo = json!({ "name": "Весна", "kind": "percent", "percent_bp": 1250, "money": null, "check_from": null,
+        "window_days": null, "signup_days": null, "starts_on": "2099-03-01", "ends_on": null, "all_products": false,
+        "products": [product], "version": null });
+    let made = post(&app, &auth, "sales/promos", promo).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
     Shop {
         t,
         dir,
@@ -374,6 +385,45 @@ const PNG: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8,
     6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89,
 ];
+
+/// Восстановление из более старой копии не возвращает данные, удалённые по просьбе покупателя, и не теряет покупателя,
+/// который зарегистрировался после копии (ADR-0066).
+#[tokio::test]
+async fn erased_customer_does_not_come_back_from_a_copy() {
+    let s = shop().await;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM customers WHERE tenant_id = $1 AND first_name = 'Айжан'")
+        .bind(s.tenant)
+        .fetch_one(&s.t.owner)
+        .await
+        .unwrap();
+    let copy = s.create().await;
+    let r = s.post(&format!("sales/customers/{id}/erase"), s.confirm()).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    sqlx::query(
+        "INSERT INTO customers (id, tenant_id, phone, first_name, registered_at, source)
+         VALUES ($1, $2, '+77000000005', 'Новая', now(), 'qr')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(s.tenant)
+    .execute(&s.t.owner)
+    .await
+    .unwrap();
+    let r = s.post(&format!("backup/{copy}/restore"), s.confirm()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let row: (bool, Option<String>, Option<String>, i64) = sqlx::query_as(
+        "SELECT anonymized_at IS NOT NULL, phone, first_name,
+                (SELECT count(*) FROM customer_consents WHERE customer_id = c.id AND (ip IS NOT NULL OR user_agent IS NOT NULL))
+         FROM customers c WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&s.t.owner)
+    .await
+    .unwrap();
+    assert_eq!(row, (true, None, None, 0));
+    let others = "SELECT count(*) FROM customers WHERE tenant_id = $1 AND phone IS NOT NULL";
+    assert_eq!(number(&s.t.owner, others, s.tenant).await, 4);
+    s.finish().await;
+}
 
 #[tokio::test]
 async fn downloaded_file_is_encrypted_and_only_own_file_is_accepted() {
@@ -739,6 +789,40 @@ async fn everything_is_exported_to_excel() {
         "{:?}",
         receipts[0]["Дата"]
     );
+    let customers = sheet(&zip, "Покупатели.xlsx");
+    let aizhan = customers
+        .iter()
+        .find(|r| r["Покупатель"] == calamine::Data::String("Тестова Айжан".into()))
+        .unwrap();
+    let text = |col: &str| aizhan[col].to_string();
+    assert_eq!(
+        (
+            customers.len(),
+            text("Телефон"),
+            text("Размер"),
+            text("Сообщения об акциях")
+        ),
+        (4, "+77000000001".to_owned(), "37".to_owned(), "Согласен".to_owned())
+    );
+    let promos = sheet(&zip, "Акции.xlsx");
+    let text = |col: &str| promos[0][col].to_string();
+    assert_eq!(
+        (
+            promos.len(),
+            text("Акция"),
+            text("Вид акции"),
+            text("Скидка, %"),
+            text("Товары")
+        ),
+        (
+            1,
+            "Весна".to_owned(),
+            "Скидка в процентах".to_owned(),
+            "12,5".to_owned(),
+            "Выбранные".to_owned()
+        )
+    );
+    assert!(!text("Артикулы").is_empty());
     let staff = sheet(&zip, "Сотрудники.xlsx");
     assert_eq!(staff.len(), 3);
     assert!(

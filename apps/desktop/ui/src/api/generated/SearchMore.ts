@@ -5,6 +5,6 @@
  */
 export type SearchMore = { 
 /**
- * `products`, `checks`, `receipt`, `writeoff`, `revalue`, `inventory`, `suppliers`, `places`, `staff`.
+ * `products`, `checks`, `receipt`, `writeoff`, `revalue`, `inventory`, `suppliers`, `places`, `customers`, `staff`.
  */
 list: string, q: string, };

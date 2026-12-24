@@ -112,6 +112,23 @@ export function DocTotals({ items, note, empty }: { items: { label: string; valu
   );
 }
 
+/** Плитки показателей карточки: подпись, крупное значение, пояснение (макет PromoView). */
+export function StatTiles({ label, items }: { label: string; items: { label: string; value: string; note?: string }[] }) {
+  return (
+    <dl className="uk-stats" aria-label={label}>
+      {items.map((t) => (
+        <div key={t.label} className="uk-stat">
+          <dt>{t.label}</dt>
+          <dd>
+            <b>{t.value}</b>
+            {t.note && <span>{t.note}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** Ячейка «Товар»: миниатюра 40 × 40, название, «арт. 3801». */
 export function ProductCell({ name, article, photo }: { name: string; article: string; photo?: string | null }) {
   return (

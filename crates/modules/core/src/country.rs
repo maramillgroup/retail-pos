@@ -121,6 +121,14 @@ pub fn phone(value: Option<&str>, what: &str) -> Result<Option<String>, platform
     }
 }
 
+/// Цифры телефона для поиска по концу номера: от четырёх последних; у полного номера — без кода страны, потому что
+/// «+7» набирают и как «8».
+pub fn phone_tail(value: &str) -> Option<String> {
+    let digits: String = value.chars().filter(char::is_ascii_digit).collect();
+    let tail = digits.get(digits.len().saturating_sub(10)..).unwrap_or(&digits);
+    (tail.len() >= 4).then(|| tail.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +143,15 @@ mod tests {
         assert_eq!(Kz.tax_id_error("12345").as_deref(), Some("БИН или ИИН — 12 цифр"));
         assert_eq!(Kz.normalize_phone("87011234567").as_deref(), Some("+77011234567"));
         assert_eq!(Kz.normalize_phone("8701123456789"), None);
+    }
+
+    #[test]
+    fn phone_tail_ignores_country_code() {
+        for q in ["+7 701 555-44-33", "8 (701) 555 44 33", "7015554433"] {
+            assert_eq!(phone_tail(q).as_deref(), Some("7015554433"), "{q}");
+        }
+        assert_eq!(phone_tail("44 33").as_deref(), Some("4433"));
+        assert_eq!(phone_tail("433"), None);
     }
 
     #[test]

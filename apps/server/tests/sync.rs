@@ -2407,3 +2407,182 @@ async fn payroll_of_two_computers_agrees() {
     a.db.drop().await;
     b.db.drop().await;
 }
+
+/// Покупатели (ADR-0066): зарегистрированный на сервере виден на каждом компьютере; правки соединяются; удаление по просьбе
+/// действует, даже если на другом компьютере карточку без связи правили позже.
+#[tokio::test]
+async fn customers_reach_every_computer_and_erased_stay_erased() {
+    let (central, a, b, tenant) = two_linked().await;
+    let ids = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+    let mut tx = central.db.tenant_tx(tenant).await.unwrap();
+    for (n, c) in ids.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO customers (id, tenant_id, phone, first_name, registered_at, source)
+             VALUES ($1, $2, $3, 'Айжан', now(), 'qr')",
+        )
+        .bind(c)
+        .bind(tenant)
+        .bind(format!("+7701000000{n}"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO customer_consents (id, tenant_id, customer_id, kind, granted, at, rules_version, ip, user_agent)
+             VALUES ($1, $2, $3, 'pd_processing', true, now(), '2026-12-24', '10.0.0.1', 'Телефон')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(tenant)
+        .bind(c)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    a.meet().await;
+    b.meet().await;
+    let found = call(
+        &a.app,
+        "GET",
+        "/api/v1/sales/customers/find?phone=0000",
+        &[("authorization", &a.auth)],
+        None,
+    )
+    .await;
+    assert_eq!(found.body[0]["id"], json!(ids[0]), "{:?}", found.body);
+
+    // Без связи: A удаляет первого, B позже меняет ему телефон и имя; у третьего — разные поля.
+    let erased = post(
+        &a.app,
+        &a.auth,
+        &format!("/api/v1/sales/customers/{}/erase", ids[0]),
+        confirm(),
+    )
+    .await;
+    assert_eq!(erased.status, StatusCode::NO_CONTENT, "{:?}", erased.body);
+    let set = |c: Uuid, what: &str| format!("UPDATE customers SET {what}, version = version + 1 WHERE id = '{c}'");
+    local_sql(&a, &set(ids[2], "preferences = 'Лаковая обувь'")).await;
+    local_sql(&b, &set(ids[0], "phone = '+77019999999', first_name = 'Сауле'")).await;
+    local_sql(&b, &set(ids[2], "city = 'Алматы'")).await;
+    // Один номер двум покупателям на разных компьютерах: обмен не останавливается.
+    local_sql(&a, &set(ids[1], "phone = '+77015555555'")).await;
+    local_sql(&b, &set(ids[2], "phone = '+77015555555'")).await;
+    // Более поздняя правка B приходит на сервер раньше удаления.
+    b.meet().await;
+    a.meet().await;
+    b.meet().await;
+    a.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for pool in [&central.owner, &a.db.owner, &b.db.owner] {
+        let first: (bool, Option<String>, Option<String>) =
+            sqlx::query_as("SELECT anonymized_at IS NOT NULL, phone, first_name FROM customers WHERE id = $1")
+                .bind(ids[0])
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(first, (true, None, None));
+        let traces: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM customer_consents WHERE customer_id = $1 AND (ip IS NOT NULL OR user_agent IS NOT NULL)",
+        )
+        .bind(ids[0])
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(traces, 0);
+        let third: (Option<String>, Option<String>) =
+            sqlx::query_as("SELECT preferences, city FROM customers WHERE id = $1")
+                .bind(ids[2])
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(third, (Some("Лаковая обувь".to_owned()), Some("Алматы".to_owned())));
+        let same: i64 = sqlx::query_scalar("SELECT count(*) FROM customers WHERE phone = '+77015555555'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(same, 2);
+    }
+    for pc in [&a, &b] {
+        let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
+            .fetch_one(&pc.db.owner)
+            .await
+            .unwrap();
+        assert_eq!(waiting, 0);
+    }
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Акции (ADR-0065): созданная на одном компьютере действует на другом; состав, название и досрочное завершение,
+/// изменённые без связи на разных компьютерах, соединяются.
+#[tokio::test]
+async fn promotions_reach_every_computer() {
+    let (central, a, b, tenant) = two_linked().await;
+    let one = receipt(&a.app, &a.auth, "Туфли", "P-1", 5).await.body["lines"][0].clone();
+    let two = receipt(&a.app, &a.auth, "Сапоги", "P-2", 5).await.body["lines"][0].clone();
+    let body = |name: &str, products: Value, version: Value| {
+        json!({ "name": name, "kind": "percent", "percent_bp": 1000, "money": null, "check_from": null,
+                "window_days": null, "signup_days": null, "starts_on": "2026-01-01", "ends_on": null,
+                "all_products": false, "products": products, "version": version })
+    };
+    let made = post(
+        &a.app,
+        &a.auth,
+        "/api/v1/sales/promos",
+        body("Осень", json!([one["product_id"]]), Value::Null),
+    )
+    .await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    let promo = made.body["promo"]["id"].as_str().unwrap().to_owned();
+    a.meet().await;
+    b.meet().await;
+
+    let quote = |sku: &Value| json!({ "lines": [{ "sku_id": sku, "qty": 1 }] });
+    let discount = |r: &common::Resp| r.body["lines"][0]["discount"].as_i64().unwrap();
+    let q = post(&b.app, &b.auth, "/api/v1/pos/quote", quote(&one["sku_id"])).await;
+    assert_eq!(q.status, StatusCode::OK, "{:?}", q.body);
+    assert!(discount(&q) > 0, "скидка действует на другом компьютере");
+    let q = post(&b.app, &b.auth, "/api/v1/pos/quote", quote(&two["sku_id"])).await;
+    assert_eq!(discount(&q), 0, "товар не в акции");
+
+    // Без связи: A меняет название и состав, B завершает акцию.
+    let path = format!("/api/v1/sales/promos/{promo}");
+    let changed = post(
+        &a.app,
+        &a.auth,
+        &path,
+        body(
+            "Зима",
+            json!([two["product_id"]]),
+            made.body["promo"]["version"].clone(),
+        ),
+    )
+    .await;
+    assert_eq!(changed.status, StatusCode::OK, "{:?}", changed.body);
+    let finished = post(&b.app, &b.auth, &format!("{path}/finish"), confirm()).await;
+    assert_eq!(finished.status, StatusCode::OK, "{:?}", finished.body);
+    for _ in 0..2 {
+        a.meet().await;
+        b.meet().await;
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for pool in [&central.owner, &a.db.owner, &b.db.owner] {
+        let row: (String, bool, String) = sqlx::query_as(
+            "SELECT p.name, p.archived_at IS NOT NULL, string_agg(i.product_id::text, ',')
+             FROM promotions p JOIN promotion_items i ON i.promotion_id = p.id WHERE p.id = $1::uuid GROUP BY p.id",
+        )
+        .bind(&promo)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            row,
+            ("Зима".to_owned(), true, two["product_id"].as_str().unwrap().to_owned())
+        );
+    }
+    let q = post(&a.app, &a.auth, "/api/v1/pos/quote", quote(&two["sku_id"])).await;
+    assert_eq!(discount(&q), 0, "завершённая акция не действует нигде");
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}

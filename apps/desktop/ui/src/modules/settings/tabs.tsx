@@ -6,7 +6,7 @@ import { tr } from "../../i18n";
 /** Права сотрудника для вкладок «Настроек»: вкладка без права не показывается (замечания 138, 303, 304). */
 export const SettingsAccess = createContext<string[]>([]);
 
-export type SettingsTab = "company" | "roles" | "security" | "notify" | "sync" | "print" | "look" | "assist";
+export type SettingsTab = "company" | "roles" | "security" | "notify" | "sync" | "print" | "customers" | "look" | "assist";
 
 /**
  * Вкладки «Настроек» (макет Roles). Вкладка без права не показывается вовсе (замечание 138 к b1.6); «скоро» — только
@@ -25,7 +25,7 @@ export function settingsTabs(can: string[]): SectionTab[] {
     // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
     { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
     { key: "print", label: tr("kit.print"), href: "#/settings/print" },
-    { key: "customers", label: tr("common.customers") },
+    ...(company ? [{ key: "customers", label: tr("common.customers"), href: "#/settings/customers" }] : []),
     ...(can.includes("settings.assistant") ? [{ key: "assist", label: tr("settings.assistant"), href: "#/settings/assist" }] : []),
     ...(company ? [{ key: "sync", label: tr("settings.link_and_backups"), href: "#/settings/sync" }] : []),
     // Внешний вид — у каждого (право «Внешний вид» есть у всех ролей; ТЗ 1.11, замечание 349).

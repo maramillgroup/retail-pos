@@ -45,6 +45,11 @@ export function lineTitle(l: { name: string; size_label: string | null }): strin
   return `${l.name} · ${l.size_label ?? "—"}`;
 }
 
+/** «акция «Осень»» — откуда скидка строки; у ручной и без скидки — ничего. */
+export function promoText(l: { promo_name: string | null }): string | undefined {
+  return l.promo_name ? tr("pos.promo_named", { name: l.promo_name }) : undefined;
+}
+
 function receiptTotals(c: CheckView): [string, string][] {
   const ret = c.kind === "return";
   const out: [string, string][] = [[ret ? tr("pos.to_return") : tr("kit.total"), formatMoney(c.total)]];
@@ -57,5 +62,5 @@ function receiptTotals(c: CheckView): [string, string][] {
 }
 
 function receiptLine(l: CheckLineView) {
-  return { name: lineTitle(l), qty: l.qty, price: formatMoney(l.price), discount: l.discount > 0 ? formatMoney(l.discount) : undefined, amount: formatMoney(l.amount) };
+  return { name: lineTitle(l), qty: l.qty, price: formatMoney(l.price), discount: l.discount > 0 ? formatMoney(l.discount) : undefined, promo: promoText(l), amount: formatMoney(l.amount) };
 }

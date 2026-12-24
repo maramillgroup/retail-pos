@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
 use axum::{Extension, Router};
 use module_assistant::Assistant;
 use platform::http::{BoxFuture, inject_state};
@@ -39,6 +40,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_auth::MANIFEST,
         module_catalog::MANIFEST,
         module_stock::MANIFEST,
+        module_sales::MANIFEST,
         module_pos::MANIFEST,
         module_sync::MANIFEST,
         module_notify::MANIFEST,
@@ -66,6 +68,7 @@ pub fn migrations() -> Vec<ModuleMigrations> {
         module_catalog::migrations(),
         module_stock::migrations(),
         module_pos::migrations(),
+        module_sales::migrations(),
         module_sync::migrations(),
         module_notify::migrations(),
         module_money::migrations(),
@@ -113,6 +116,7 @@ pub fn state_with_files(
         sessions,
         files,
         auth: Arc::new(ModuleAuthenticator),
+        discounts: Arc::new(module_sales::PromoDiscounts),
     }
 }
 
@@ -124,7 +128,10 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
 
 /// То же с резервными копиями магазинов — рабочий сервер учёта.
 pub fn app_with_backups(state: AppState, origins: &[String], backups: module_backup::Backups) -> Router {
-    let router = module_backup::nest_into(modules(Assistant::central()), module_backup::Place::Server(backups));
+    let router = module_backup::nest_into(
+        central_modules(Assistant::central()),
+        module_backup::Place::Server(backups),
+    );
     with_cors(finish(router, state), origins)
 }
 
@@ -161,14 +168,36 @@ pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: 
 /// axum, чтобы не измениться незаметно при обновлении библиотеки.
 pub const BODY_LIMIT: usize = module_core::files::MAX_BYTES;
 
-/// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`.
+/// HTTP-приложение: маршруты модулей этапа 1 под `/api/v1/<модуль>`, страница регистрации покупателя — `/reg/<код>`.
 pub fn app(state: AppState) -> Router {
     app_with_assistant(state, Assistant::central())
 }
 
+/// Модули и регистрация покупателя: она есть только у сервера учёта, на компьютере магазина её нет.
+fn central_modules(assistant: Assistant) -> Router<AppState> {
+    module_sales::public_routes()
+        .nest_into(modules(assistant), "public")
+        .route("/reg/{code}", get(signup_page))
+}
+
+/// Страница одна для всех магазинов: анкету и правила она запрашивает сама.
+async fn signup_page() -> impl IntoResponse {
+    (
+        [
+            (header::REFERRER_POLICY, "no-referrer"),
+            (header::X_FRAME_OPTIONS, "DENY"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'",
+            ),
+        ],
+        Html(include_str!("../../signup/index.html")),
+    )
+}
+
 /// То же с другими службами ИИ (тесты — с заглушкой).
 pub fn app_with_assistant(state: AppState, assistant: Assistant) -> Router {
-    finish(modules(assistant), state)
+    finish(central_modules(assistant), state)
 }
 
 fn modules(assistant: Assistant) -> Router<AppState> {
@@ -178,6 +207,7 @@ fn modules(assistant: Assistant) -> Router<AppState> {
     router = module_catalog::routes().nest_into(router, "catalog");
     router = module_stock::routes().nest_into(router, "stock");
     router = module_pos::routes().nest_into(router, "pos");
+    router = module_sales::routes().nest_into(router, "sales");
     router = module_sync::routes().nest_into(router, "sync");
     router = module_notify::routes().nest_into(router, "notify");
     router = module_staff::routes().nest_into(router, "staff");
@@ -222,8 +252,8 @@ mod tests {
         let all = manifests();
         let codes: HashSet<_> = all.iter().map(|m| m.code).collect();
         assert_eq!(codes.len(), all.len());
-        // Модули этапа 1, которых ещё нет (pos, sales), появятся в следующих вехах.
-        let future = ["pos", "sales"];
+        // Модули этапа 1, которых ещё нет, появятся в следующих вехах.
+        let future = ["pos"];
         for (i, m) in all.iter().enumerate() {
             for dep in m.depends_on {
                 let earlier = all[..i].iter().any(|p| p.code == *dep);
