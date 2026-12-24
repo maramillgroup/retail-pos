@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { initPinPad, localApi } from "@retail/ui-kit";
 
 import { connectLocalServer } from "./api/client";
+import { markLocalFailed } from "./api/link";
 import { App } from "./app/App";
 import { installJournal, journal } from "./app/journal";
 import { prefs } from "./app/prefs";
@@ -26,7 +27,11 @@ const root = document.getElementById("root");
 // Токен компьютера читается из хранилища ОС до первого экрана: иначе мелькнёт «Регистрация компьютера».
 // Сервер на ПК (ADR-0044 п. 1) — до первого экрана: первый запуск создаёт базу, пока виден экран загрузки.
 const boot = async () => {
-  const url = await localApi((e) => journal("error", String(e)));
+  // Не запустился (ADR-0074) — причина в журнал, а сотрудник видит это у точки связи: программа не молчит.
+  const url = await localApi((e) => {
+    journal("error", String(e));
+    markLocalFailed();
+  });
   if (url) connectLocalServer(url);
   await prefs.init();
 };

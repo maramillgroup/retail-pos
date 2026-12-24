@@ -503,7 +503,7 @@ export const api = {
   telegramCode: (session: string) => request<TelegramCode>("POST", "/notify/telegram/code", { session }, {}),
   telegramUnlink: (session: string) => request<undefined>("POST", "/notify/telegram/unlink", { session }, {}),
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
-  clientNotify: (session: string, event: "system.printer" | "system.export_ready", title: string, sub = "") =>
+  clientNotify: (session: string, event: "system.printer" | "system.export_ready" | "system.pc_server", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
   /** «Деньги › Расходы» (ТЗ §9.5; ADR-0067). */
   expenses: (session: string, q: { from?: string; to?: string; month?: string; category?: string; method?: string; q?: string } = {}) => {

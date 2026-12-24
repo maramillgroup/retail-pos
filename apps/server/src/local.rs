@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, PgConnection, PgPool};
 
+use crate::pg_install::PgInstall;
 use crate::{local_app, migrations, state_with_files};
 
 /// Версия PostgreSQL на ПК — как на сервере учёта (16).
@@ -217,18 +218,50 @@ async fn stdin_closed() {
     }
 }
 
-/// В распакованной PostgreSQL есть всё, что нужно миграциям. Сборки b1.12 и b1.13 распаковали её без pg_trgm —
-/// такая папка программ удаляется и распаковывается заново; данные лежат отдельно.
-fn complete(installation: &Path) -> bool {
-    std::fs::read_dir(installation).is_ok_and(|versions| {
-        versions
-            .filter_map(Result::ok)
-            .all(|v| v.path().join("share/extension/pg_trgm.control").exists())
-    })
+/// Что обязательно есть в распакованной PostgreSQL. Сборки b1.12 и b1.13 распаковали её без pg_trgm (поиск товаров),
+/// сборки до b1.16 — в Windows без Visual C++ Runtime рядом с программами (замечание 460, ADR-0074).
+const PG_FILES: &[&str] = if cfg!(all(windows, feature = "local-bundled")) {
+    &[
+        "share/extension/pg_trgm.control",
+        "bin/postgres.exe",
+        "bin/msvcp140.dll",
+        "bin/vcruntime140.dll",
+        "bin/vcruntime140_1.dll",
+    ]
+} else {
+    &["share/extension/pg_trgm.control"]
+};
+
+/// Программы PostgreSQL в папке данных — от этой версии программы. Прежние заменяются, папка базы остаётся как есть.
+/// `true` — отметку о версии пора записать: программы будут распакованы сейчас.
+async fn refresh_programs(install: &PgInstall, settings: &Settings) -> AppResult<bool> {
+    if install.current() {
+        return Ok(false);
+    }
+    // Программа закрылась аварийно — прежняя база ещё работает и держит свои файлы.
+    if settings.data_dir.join("postmaster.pid").exists()
+        && let Some(old) = install.versions().pop()
+    {
+        let mut settings = settings.clone();
+        settings.installation_dir = old;
+        PostgreSQL::new(settings).stop().await.ok();
+    }
+    install.set_aside().await?;
+    Ok(install.versions().is_empty())
 }
 
-/// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия.
+/// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия. Причина отказа — в
+/// выводе: программа переписывает её в журнал.
 pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
+    let result = start(data, port).await;
+    if let Err(e) = &result {
+        // Подробно: «ошибка базы данных» без причины не разобрать.
+        tracing::error!(error = ?e, "local: сервер ПК остановлен с ошибкой");
+    }
+    result
+}
+
+async fn start(data: PathBuf, port: u16) -> AppResult<()> {
     std::fs::create_dir_all(&data).map_err(io)?;
     let s = secrets(&data)?;
     let free = std::net::TcpListener::bind("127.0.0.1:0").map_err(io)?;
@@ -249,20 +282,20 @@ pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
     settings
         .configuration
         .insert("listen_addresses".into(), "127.0.0.1".into());
-    if !complete(&settings.installation_dir) {
-        std::fs::remove_dir_all(&settings.installation_dir).ok();
-    }
+    let install = PgInstall::new(
+        &settings.installation_dir,
+        postgresql_embedded::bundled_archive_id(),
+        PG_FILES,
+    );
+    let fresh = refresh_programs(&install, &settings).await?;
     let mut pg = PostgreSQL::new(settings);
     pg.setup().await.map_err(io)?;
+    install.mark(fresh);
     // Программа могла закрыться аварийно — прежний процесс базы останавливается, прежде чем стартовать.
     pg.stop().await.ok();
     pg.start().await.map_err(io)?;
 
     let result = serve(&pg, &s, &data, pg_port, port).await;
-    if let Err(e) = &result {
-        // Подробно — в журнал сервера ПК: «ошибка базы данных» без причины не разобрать.
-        tracing::error!(error = ?e, "local: сервер ПК остановлен с ошибкой");
-    }
     pg.stop().await.ok();
     result
 }

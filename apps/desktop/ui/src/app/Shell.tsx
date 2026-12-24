@@ -289,6 +289,14 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
         : tr("app.link_restored"),
     );
   }, [link.offline, link.local]);
+  // Работа без связи не запустилась (ADR-0074): владельцу и управляющему — уведомление, с одного компьютера раз в сутки.
+  useEffect(() => {
+    if (!link.localFailed || !prefs.localFailureDue()) return;
+    void api
+      .clientNotify(session, "system.pc_server", tr("app.local_failed"), tr("app.local_failed_sub"))
+      .then(() => prefs.saveLocalFailure())
+      .catch(() => undefined);
+  }, [link.localFailed, session]);
   const [epoch, setEpoch] = useState(0);
   useReconnect(
     useCallback(() => {
@@ -587,7 +595,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}
             menu={menu}
-            link={<LinkDot offline={link.offline} since={link.since} />}
+            link={<LinkDot offline={link.offline} since={link.since} onlineOnly={link.localFailed} />}
             // В кассе колокольчика и уведомлений нет (ADR-0046 п. 3).
             bell={
               section === "pos" ? undefined : (

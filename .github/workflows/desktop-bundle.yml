@@ -56,6 +56,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: infra/desktop/build-local-server.sh
 
+      - name: Сервер ПК на Windows без Visual C++ Runtime (ADR-0074)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: infra/desktop/check-clean-windows.ps1 -Exe apps/desktop/src-tauri/binaries/retail-server-x86_64-pc-windows-msvc.exe
+
       - name: Иконки из app-icon.svg
         run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
 
@@ -109,6 +114,11 @@ jobs:
           # Версия в меню магазина — номер сборки из метки: «0.1.0-b1.3» (замечание 29 к b1.2).
           case "${GITHUB_REF_NAME:-}" in desktop-v*) export RETAIL_BUILD_LABEL="${GITHUB_REF_NAME#desktop-v}" ;; esac
           pnpm --filter @retail/desktop tauri build ${{ matrix.args }} --config ../../infra/desktop/tauri.local-server.json ${TAURI_EXTRA_ARGS:-}
+
+      - name: Программе не нужна внешняя Visual C++ Runtime (ADR-0074)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python infra/desktop/trim-postgresql.py --static apps/desktop/src-tauri/target/release/retail-desktop.exe
 
       - name: Clippy оболочки Tauri
         shell: bash
