@@ -25,6 +25,8 @@ import {
   PosNote,
   PosNotice,
   PosPay,
+  PosPromo,
+  PosChecks,
   PosPayMethods,
   PosQty,
   PosResult,
@@ -46,6 +48,7 @@ import {
   StatusPill,
   formatDateTime,
   formatMoney,
+  formatPercentBp,
   moneyRules,
   openWhatsApp,
   parseMoneyField,
@@ -62,7 +65,7 @@ import {
   type PosLine,
 } from "@retail/ui-kit";
 import { hhmm } from "./time";
-import { CheckTape, checkNo, lineTitle } from "./CheckTape";
+import { CheckTape, checkNo, lineTitle, promoText } from "./CheckTape";
 import { useReceiptLook } from "./receiptLook";
 import { flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
 import {
@@ -125,6 +128,7 @@ type Modal =
   | { kind: "crew" }
   | { kind: "start" }
   | { kind: "discount"; sku: string }
+  | { kind: "promo" }
   | { kind: "nostock" }
   | { kind: "return"; check: CheckView }
   | { kind: "find" }
@@ -383,6 +387,8 @@ function Sale({
   const link = useLink();
   const [lines, setLines] = useState<CartLineInput[]>([]);
   const [quote, setQuote] = useState<QuoteView | null>(null);
+  /** «День рождения» — только кнопкой; проверяет и считает сервер. */
+  const [birthday, setBirthday] = useState(false);
   const [checkId, setCheckId] = useState<string>(() => crypto.randomUUID());
   const [seller, setSeller] = useState<string>("");
   const [sellerErr, setSellerErr] = useState<string | null>(null);
@@ -460,6 +466,8 @@ function Sale({
     fiscal_number: null,
     typed_by: null,
     typed_at: null,
+    customer_id: null,
+    birthday,
   });
   // Замок, автоблокировка, смена пользователя, «←» — непустой чек уходит в «Отложенные» (замечания 431, 432).
   const draft = useRef<CheckInput | null>(null);
@@ -475,7 +483,7 @@ function Sale({
   // Программу могут закрыть в любой момент — набранное хранится на компьютере (вопрос 118, ADR-0061).
   useEffect(() => {
     keepDraft(env.me.user_id, draft.current);
-  }, [lines, seller, checkId, env.me.user_id]);
+  }, [lines, seller, checkId, birthday, env.me.user_id]);
 
   // Наличная часть «Смешанной» — больше нуля и меньше суммы чека; ошибка у поля и уходит, как только сумма верна
   // (замечание 382).
@@ -492,11 +500,11 @@ function Sale({
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .quote(env.session, lines, { cash_part: partSent })
+        .quote(env.session, lines, { cash_part: partSent, birthday })
         .catch((e: unknown) => {
           // Чек стал меньше введённой наличной части — посчитать без неё: ошибка будет у поля.
           if (partSent === null || !(e instanceof RequestError) || e.status !== 422) throw e;
-          return api.quote(env.session, lines);
+          return api.quote(env.session, lines, { birthday });
         })
         .then((r) => {
           if (!live) return;
@@ -510,7 +518,7 @@ function Sale({
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, partSent, env.session]);
+  }, [lines, partSent, birthday, env.session]);
 
   // Поиск товара по названию или артикулу — список под полем скана (макет RMK).
   useEffect(() => {
@@ -624,6 +632,7 @@ function Sale({
     // Продавец продолженного чека — только этого чека.
     if (pos.held.some((h) => h.id === checkId)) setSeller(ownSeller);
     setLines([]);
+    setBirthday(false);
     setQuote(null);
     setNoStock("");
     setPart("");
@@ -647,7 +656,7 @@ function Sale({
   }, [env.session, stopped, setPos]);
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
-  const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].discount === l.discount);
+  const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].manual === l.discount) && (quote.birthday?.applied ?? false) === (birthday && (quote.birthday?.available ?? false));
   const [payWaits, setPayWaits] = useState(false);
   useEffect(() => setPayWaits(false), [lines]);
   useEffect(() => {
@@ -695,8 +704,9 @@ function Sale({
     try {
       const c = await api.posCheck(env.session, s.id);
       if (!(await hold())) return setModal(null);
-      // Скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
-      setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount, discount_bp: null })));
+      // Акции считаются заново, ручная скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
+      setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount_kind === "manual" ? l.discount : 0, discount_bp: null })));
+      setBirthday(c.lines.some((l) => l.discount_kind === "birthday"));
       setSeller(c.seller_id === null ? ownSeller : pos.staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
       setSellerErr(null);
       setNoStock("");
@@ -766,7 +776,8 @@ function Sale({
       short: v && v.stock < l.qty ? tr("pos.short_line", { qty: l.qty, stock: Math.max(v.stock, 0) }) : undefined,
       qty: l.qty,
       price: formatMoney(v?.price ?? 0),
-      disc: l.discount > 0 ? `−${formatMoney(l.discount)}` : "",
+      disc: v && v.discount > 0 ? `−${formatMoney(v.discount)}` : "",
+      promo: v ? promoText(v) : undefined,
       sum: formatMoney(v?.amount ?? 0),
     };
   });
@@ -870,8 +881,19 @@ function Sale({
               {/* «Позиций» — строки чека (замечание 280). */}
               <PosRow label={tr("pos.positions")} value={String(lines.length)} />
               <PosRow label={tr("kit.discount")} value={quote && quote.discount_total > 0 ? `−${formatMoney(quote.discount_total)}` : formatMoney(0)} />
+              {quote?.promos.map((p) => (
+                <PosPromo
+                  key={p.id}
+                  name={p.name}
+                  note={`${p.id === quote.birthday?.promo_id ? tr("pos.promo_by_hand") : tr("pos.promo_auto")} · −${formatMoney(p.discount)}`}
+                  onRemove={p.id === quote.birthday?.promo_id ? () => setBirthday(false) : undefined}
+                />
+              ))}
               <PosTotal label={tr("kit.total")} value={formatMoney(total)} />
             </PosCard>
+            <PosButton kind="soft" disabled={!quote || lines.length === 0} onClick={() => setModal({ kind: "promo" })}>
+              {tr("pos.apply_promo")}
+            </PosButton>
             <PosPayMethods
               value={pay}
               onChange={setPay}
@@ -952,6 +974,19 @@ function Sale({
             setNoStock(shortKey(quote));
             setModal({ kind: "pay" });
           }}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.kind === "promo" && quote && (
+        <PromoDialog
+          quote={quote}
+          canBirthday={can("pos.discount.birthday")}
+          canManual={can("pos.discount.manual")}
+          onBirthday={() => {
+            setBirthday(true);
+            setModal(null);
+          }}
+          onManual={(sku) => setModal({ kind: "discount", sku })}
           onClose={() => setModal(null)}
         />
       )}
@@ -1373,7 +1408,13 @@ function DiscountDialog({
         )
         .then((q) => {
           if (!live) return;
-          setAmount(q.lines.find((x) => x.sku_id === sku)?.discount ?? null);
+          const line = q.lines.find((x) => x.sku_id === sku);
+          // Действует наибольшая скидка: меньше акции — просить PIN-код незачем (ADR-0065).
+          if (line?.promo_name && line.manual <= line.discount) {
+            setWait(false);
+            return setErr(tr("pos.promo_larger", { name: line.promo_name, sum: formatMoney(line.discount) }));
+          }
+          setAmount(line?.manual ?? null);
           setErr(null);
         })
         .catch((e: unknown) => {
@@ -1445,6 +1486,56 @@ function DiscountDialog({
           {tr("pos.next_pin")}
         </PosButton>
       </div>
+    </PosModal>
+  );
+}
+
+/**
+ * «Акции к чеку» (макет RMK): что применилось само, «День рождения» с проверками галочками и ручная скидка на товар.
+ * Условия и суммы — от сервера.
+ */
+function PromoDialog({ quote, canBirthday, canManual, onBirthday, onManual, onClose }: { quote: QuoteView; canBirthday: boolean; canManual: boolean; onBirthday: () => void; onManual: (sku: string) => void; onClose: () => void }) {
+  const b = quote.birthday;
+  const auto = quote.promos.filter((p) => p.id !== b?.promo_id);
+  return (
+    <PosModal title={tr("pos.promos_for_check")} width={560} onClose={onClose}>
+      <PosLabel>{tr("pos.applied_auto")}</PosLabel>
+      {auto.length === 0 && <PosNote small>{tr("pos.no_auto_promos")}</PosNote>}
+      {auto.map((p) => (
+        <PosPromo key={p.id} name={p.name} note={`${tr("pos.promo_auto")} · −${formatMoney(p.discount)}`} />
+      ))}
+      {((b && canBirthday) || canManual) && <PosLabel>{tr("pos.apply_by_hand")}</PosLabel>}
+      {b && canBirthday && (
+        <>
+          <PosItem title={`${b.name} · −${formatPercentBp(b.percent_bp)}`} sub={tr("pos.birthday_rules", { days: b.window_days })} />
+          {b.customer ? (
+            <PosChecks
+              items={[
+                { ok: b.in_window, text: tr("pos.birthday_in_window", { days: b.window_days }) },
+                { ok: b.signed_up, text: tr("pos.birthday_signed_up", { days: b.signup_days }) },
+                { ok: b.unused, text: tr("pos.birthday_unused") },
+                { ok: b.rules_accepted, text: tr("pos.birthday_rules_accepted") },
+              ]}
+            />
+          ) : (
+            <PosNote small>{tr("pos.birthday_needs_customer")}</PosNote>
+          )}
+          {!b.applied && (
+            <PosButton kind="go" disabled={!b.available} onClick={onBirthday}>
+              {tr("pos.apply")}
+            </PosButton>
+          )}
+        </>
+      )}
+      {canManual && (
+        <>
+          <PosNote small>{tr("pos.manual_discount_hint")}</PosNote>
+          {quote.lines.map((l) => (
+            <PosItem key={l.sku_id} title={lineTitle(l)} sub={`${l.qty} × ${formatMoney(l.price)}`} onOpen={() => onManual(l.sku_id)} />
+          ))}
+        </>
+      )}
+      <PosNote small>{tr("pos.discounts_not_summed")}</PosNote>
     </PosModal>
   );
 }
@@ -1556,7 +1647,7 @@ function CheckDialog({
       render: (l) => (
         <span className="uk-rmk__item">
           <b>{lineTitle(l)}</b>
-          {l.discount > 0 && <small>{tr("pos.discount_word")} {formatMoney(l.discount)}</small>}
+          {l.discount > 0 && <small>{[`${tr("pos.discount_word")} ${formatMoney(l.discount)}`, promoText(l)].filter(Boolean).join(" · ")}</small>}
           {l.returned_qty > 0 && <small>{tr("pos.returned_word")} {l.returned_qty}</small>}
         </span>
       ),

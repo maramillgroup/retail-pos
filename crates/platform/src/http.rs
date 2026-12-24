@@ -116,7 +116,11 @@ pub struct AppState {
     pub sessions: SessionKeys,
     pub files: crate::files::FileStore,
     pub auth: Arc<dyn Authenticator>,
+    /// Скидки чека: реализует `sales`, вызывает `pos` (ADR-0007 п. 2).
+    pub discounts: Arc<Discounts>,
 }
+
+pub type Discounts = dyn contracts::discounts::CartDiscounts<sqlx::PgConnection, AppError>;
 
 pub const DEVICE_HEADER: &str = "x-device-token";
 

@@ -10,9 +10,12 @@ description = "Модуль sales: покупатели, согласия и с�
 [dependencies]
 i18n = { workspace = true }
 contracts = { workspace = true }
+domain = { workspace = true }
 platform = { workspace = true }
 module-core = { workspace = true }
 module-auth = { workspace = true }
+module-catalog = { workspace = true }
+module-stock = { workspace = true }
 axum = { workspace = true }
 sqlx = { workspace = true }
 serde = { workspace = true }

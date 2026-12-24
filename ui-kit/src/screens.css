@@ -837,6 +837,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rcpt__meta { text-align: center; }
 .uk-rcpt__rule { margin: 2mm 0; border-top: 0.3mm dashed var(--paper-ink-print); }
 .uk-rcpt__line { break-inside: avoid; margin-bottom: 1mm; }
+.uk-rcpt__promo { font-size: var(--paper-text-9); }
 .uk-rcpt__calc, .uk-rcpt__sum { display: flex; justify-content: space-between; gap: 2mm; font-variant-numeric: var(--print-digits); }
 .uk-rcpt__sum[data-strong] { font-size: var(--paper-text-13); font-weight: 800; }
 .uk-rcpt__foot { margin-top: 2mm; text-align: center; }
@@ -914,6 +915,12 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk .uk-pick__btn { min-height: 48px; font-size: var(--text-16); font-weight: 600; }
 .uk-rmk__label, .uk-rmk__field label { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-rmk__row { display: flex; justify-content: space-between; gap: 8px; font-size: var(--rmk-text-15); color: var(--ink-2); }
+.uk-rmk__promo { color: var(--accent-soft-ink); font-size: var(--text-13); font-weight: 600; }
+.uk-rmk__promorow { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--accent-soft-ink); font-size: var(--text-14); }
+.uk-rmk__promorow > span { display: inline-flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.uk-rmk__promorow > span:last-child { flex: 0 0 auto; white-space: nowrap; }
+.uk-rmk__checks { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 12px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--text-14); list-style: none; }
+.uk-rmk__checks [data-ok="false"] { color: var(--danger); }
 .uk-rmk__row[data-strong] { color: var(--ink); font-weight: 700; }
 .uk-rmk__total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .uk-rmk__total span { font-size: var(--rmk-text-18); font-weight: 700; }
@@ -1249,3 +1256,20 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-inv-hint { display: block; color: var(--muted); font-size: var(--text-13); white-space: normal; }
 .uk-inv-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 @media (max-width: 760px) { .uk-inv-kinds { grid-template-columns: minmax(0, 1fr); } }
+
+/* Акции (макеты Promos, PromoView; ADR-0065): плитки итогов и список товаров в панели. */
+.uk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); margin: 0; }
+.uk-stat { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.uk-stat dt { color: var(--muted); font-size: var(--text-13); }
+.uk-stat dd { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; overflow-wrap: anywhere; }
+.uk-stat b { color: var(--ink); font-size: var(--text-24); font-weight: 800; font-variant-numeric: tabular-nums; }
+.uk-stat span { color: var(--muted); font-size: var(--text-13); }
+.uk-promo-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.uk-promo-search { width: 100%; }
+.uk-promo-goods { display: flex; flex-direction: column; max-height: 360px; margin: 0; padding: 0; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); list-style: none; }
+.uk-promo-goods li + li { border-top: 1px solid var(--line-soft); }
+.uk-promo-goods label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); cursor: pointer; font-size: var(--text-14); }
+.uk-promo-goods b { overflow-wrap: anywhere; }
+.uk-promo-note { margin: 0; color: var(--muted); font-size: var(--text-13); }
+.uk-promo-warn { margin: 0; color: var(--warn); font-size: var(--text-14); }
+.uk-promo-labels { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; font-size: var(--text-14); }

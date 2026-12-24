@@ -8,4 +8,4 @@ export type CartLineInput = { sku_id: string, qty: number, discount: number,
  * Ручная скидка процентом, сотые доли процента (1000 = 10 %); сумму считает сервер — вместо `discount`
  * (замечание 278).
  */
-discount_bp: number | null, };
+discount_bp?: number | null, };

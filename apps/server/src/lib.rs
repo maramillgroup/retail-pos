@@ -105,6 +105,7 @@ pub fn state_with_files(
         sessions,
         files,
         auth: Arc::new(ModuleAuthenticator),
+        discounts: Arc::new(module_sales::PromoDiscounts),
     }
 }
 

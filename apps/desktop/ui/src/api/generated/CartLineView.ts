@@ -3,8 +3,16 @@
 /**
  * Строка корзины после расчёта сервера.
  */
-export type CartLineView = { sku_id: string, product_id: string, name: string, size_label: string | null, barcode: string | null, qty: number, price: number, discount: number, amount: number, 
+export type CartLineView = { sku_id: string, product_id: string, name: string, size_label: string | null, barcode: string | null, qty: number, price: number, discount: number, 
+/**
+ * Откуда скидка: `promo`, `birthday`, `manual`; без скидки — пусто.
+ */
+discount_kind: string | null, promo_name: string | null, amount: number, 
 /**
  * Остаток на складе сейчас — «последняя штука», «ещё 2», «нет на складе».
  */
-stock: number, };
+stock: number, 
+/**
+ * Ручная скидка, которую просят на строку; больше неё акция — действует акция.
+ */
+manual: number, };
