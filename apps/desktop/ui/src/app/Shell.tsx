@@ -715,7 +715,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
             <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
           ) : section === "sales" ? (
             <SalesSection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />
-          ) : section === "staff" && me.permissions.includes("staff.view") ? (
+          ) : section === "staff" ? (
             <StaffSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === null ? (
             <EmptyState text={tr("app.no_sections")} />
@@ -734,7 +734,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
             </>
           ) : (
             <div className="uk-card">
-              <EmptyState text={section === "staff" ? tr("app.timesheet_placeholder") : SECTION_PLAN[section]} />
+              <EmptyState text={SECTION_PLAN[section]} />
             </div>
           )}
           </Fragment>

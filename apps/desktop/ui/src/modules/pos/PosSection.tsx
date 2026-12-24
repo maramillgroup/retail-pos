@@ -83,6 +83,7 @@ import {
   type LockScreenUser,
   type Me,
   type PosState,
+  type CashPayees,
   type QuoteView,
   type ReasonView,
   type ReturnQuote,
@@ -1884,6 +1885,13 @@ function CashDialog({
   const [comment, setComment] = useState("");
   const [ask, setAsk] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
+  // Аванс или зарплата — кому выдали: сумма вычтется из «К выплате» (ADR-0070).
+  const [payees, setPayees] = useState<CashPayees | null>(null);
+  const [payee, setPayee] = useState("");
+  useEffect(() => {
+    api.cashPayees(env.session).then(setPayees, () => setPayees(null));
+  }, [env.session]);
+  const salary = kind === "out" && Boolean(payees?.reasons.includes(reason));
   const id = useMemo(() => crypto.randomUUID(), []);
   const list = reasons.filter((r) => r.operation === (kind === "in" ? "cash_in" : "cash_out"));
   const other = list.find((r) => r.id === reason)?.name === REASON_OTHER;
@@ -1894,6 +1902,7 @@ function CashDialog({
     else if (kind === "out" && v > drawer) e.amount = tr("pos.withdraw_max", { drawer: formatMoney(drawer) });
     if (!reason) e.reason = tr("kit.choose_reason");
     else if (other && !comment.trim()) e.comment = tr("pos.other_reason_note");
+    if (salary && !payee) e.payee = tr("pos.choose_payee");
     setErrs(e);
     if (Object.keys(e).length === 0) setAsk(true);
   };
@@ -1905,7 +1914,7 @@ function CashDialog({
         title={kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
         onConfirm={async (by) => {
-          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, comment: comment.trim() || null, confirmation: confirmation(by) });
+          const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, staff_id: salary ? payee : null, comment: comment.trim() || null, confirmation: confirmation(by) });
           onDone(p, kind === "in" ? tr("pos.cash_in_done", { v: formatMoney(v) }) : tr("pos.cash_out_done", { v: formatMoney(v) }));
         }}
         onClose={() => setAsk(false)}
@@ -1952,6 +1961,24 @@ function CashDialog({
         }}
       />
       <PosError>{errs.reason}</PosError>
+      {salary && payees && (
+        <>
+          <PosLabel htmlFor="pos-cash-payee">{tr("pos.payee")}</PosLabel>
+          <PickList
+            id="pos-cash-payee"
+            label={tr("pos.payee")}
+            value={payee}
+            placeholder={tr("pos.choose_payee")}
+            options={payees.people.map((p) => [p.user_id, p.name])}
+            invalid={Boolean(errs.payee)}
+            onChange={(x) => {
+              setPayee(x);
+              clear("payee");
+            }}
+          />
+          <PosError>{errs.payee}</PosError>
+        </>
+      )}
       <PosField
         label={tr("pos.note")}
         size={44}

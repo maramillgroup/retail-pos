@@ -40,12 +40,17 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: sqlx-cli
-      - name: Миграции всех модулей по порядку номеров (без сборки сервера)
+      - name: Миграции всех модулей в порядке сервера (без сборки сервера)
         env:
           PGPASSWORD: owner
         run: |
-          find crates -path "*/migrations/*.up.sql" | awk -F/ '{print $NF"\t"$0}' | sort | cut -f2 | while read -r f; do
-            psql -h 127.0.0.1 -U retail_owner -d retail_prepare -v ON_ERROR_STOP=1 -q -1 -f "$f"
+          # Порядок модулей — как в apps/server/src/lib.rs: «Персонал» (25xxxx) ссылается на «Деньги» (26xxxx).
+          modules=$(sed -n 's/^ *module_\([a-z]*\)::migrations().*/\1/p' apps/server/src/lib.rs)
+          test -n "$modules"
+          for m in $modules; do
+            for f in crates/modules/"$m"/migrations/*.up.sql; do
+              psql -h 127.0.0.1 -U retail_owner -d retail_prepare -v ON_ERROR_STOP=1 -q -1 -f "$f"
+            done
           done
       - name: cargo sqlx prepare
         env:

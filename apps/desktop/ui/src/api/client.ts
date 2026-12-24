@@ -2,6 +2,17 @@
 import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import type { ApiError } from "./generated/ApiError";
+import type { CashPayees } from "./generated/CashPayees";
+import type { PayEntry } from "./generated/PayEntry";
+import type { PayInput } from "./generated/PayInput";
+import type { PayLine } from "./generated/PayLine";
+import type { PayScheme } from "./generated/PayScheme";
+import type { PayrollReopen } from "./generated/PayrollReopen";
+import type { Timesheet } from "./generated/Timesheet";
+import type { TimesheetDay } from "./generated/TimesheetDay";
+import type { TimesheetDayView } from "./generated/TimesheetDayView";
+import type { TimesheetFixInput } from "./generated/TimesheetFixInput";
+import type { TimesheetRow } from "./generated/TimesheetRow";
 import type { NumberSettings } from "./generated/NumberSettings";
 import type { OutputInput } from "./generated/OutputInput";
 import type { PrintSettings } from "./generated/PrintSettings";
@@ -180,6 +191,14 @@ export type {
   EmployeeEvent,
   EmployeeChange,
   EmployeeInput,
+  CashPayees,
+  PayEntry,
+  PayLine,
+  PayScheme,
+  Timesheet,
+  TimesheetDay,
+  TimesheetDayView,
+  TimesheetRow,
   NewEmployee,
   TemporaryPin,
   StaffConfirm,
@@ -625,6 +644,8 @@ export const api = {
   /** Сколько и чем вернуть — до подтверждения (замечание 417). */
   quoteReturn: (session: string, body: ReturnQuoteInput) => request<ReturnQuote>("POST", "/pos/returns/quote", { session }, body),
   returnCheck: (session: string, body: ReturnInput) => request<CheckView>("POST", "/pos/returns", { session }, body),
+  /** Причины изъятия, у которых выбирают сотрудника, и сотрудники (ADR-0070). */
+  cashPayees: (session: string) => request<CashPayees>("GET", "/pos/cash-ops/payees", { session }),
   cashOp: (session: string, body: CashOpInput) => request<PosState>("POST", "/pos/cash-ops", { session }, body),
   /** Итоги выбранных товаров при тех же фильтрах — считает сервер (замечание 227). */
   productTotals: (session: string, f: Partial<ProductFilter>, ids: string[]) => {
@@ -657,6 +678,20 @@ export const api = {
   disablePlace: (session: string, id: string) => request<undefined>("POST", `/catalog/locations/${id}/disable`, { session }, {}),
   placeLabelsPrinted: (session: string, ids: string[]) => request<undefined>("POST", "/catalog/locations/labels-printed", { session }, { ids }),
   // Персонал (ADR-0050): временный PIN-код и новые бейджи сервер отдаёт один раз.
+  /** «Табель и зарплата» (ТЗ §9.7; ADR-0070); месяц «ГГГГ-ММ», пусто — текущий. */
+  timesheet: (session: string, month: string) => request<Timesheet>("GET", `/staff/timesheet${month ? `?month=${month}` : ""}`, { session }),
+  timesheetDay: (session: string, user: string, day: string) => request<TimesheetDayView>("GET", `/staff/timesheet/${user}/${day}`, { session }),
+  fixTimesheetDay: (session: string, user: string, day: string, body: TimesheetFixInput) => request<undefined>("POST", `/staff/timesheet/${user}/${day}`, { session }, body),
+  savePayScheme: (session: string, user: string, body: PayScheme) => request<undefined>("POST", `/staff/employees/${user}/schemes`, { session }, body),
+  deletePayScheme: (session: string, user: string, id: string) => request<undefined>("POST", `/staff/employees/${user}/schemes/${id}/delete`, { session }, {}),
+  /** Выплата, премия или удержание. */
+  payEntry: (session: string, body: PayInput) => request<undefined>("POST", "/staff/payroll/entries", { session }, body),
+  cancelPayEntry: (session: string, id: string, confirmation: Confirmation) =>
+    request<undefined>("POST", `/staff/payroll/entries/${id}/cancel`, { session }, { confirmation } satisfies StaffConfirm),
+  closePayroll: (session: string, month: string, confirmation: Confirmation) =>
+    request<Timesheet>("POST", `/staff/payroll/months/${month}/close`, { session }, { confirmation } satisfies StaffConfirm),
+  reopenPayroll: (session: string, month: string, reason: string, confirmation: Confirmation) =>
+    request<Timesheet>("POST", `/staff/payroll/months/${month}/reopen`, { session }, { reason, confirmation } satisfies PayrollReopen),
   employees: (session: string) => request<EmployeeList>("GET", "/staff/employees", { session }),
   employee: (session: string, id: string) => request<EmployeeView>("GET", `/staff/employees/${id}`, { session }),
   createEmployee: (session: string, body: EmployeeInput) => request<NewEmployee>("POST", "/staff/employees", { session }, body),
