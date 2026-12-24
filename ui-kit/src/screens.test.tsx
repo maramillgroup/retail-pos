@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ConfirmDialog } from "./confirm";
+import { ConfirmDialog, ConfirmPeopleContext } from "./confirm";
 import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
 import { DataTable, flexTableMin, type Column } from "./table";
 import { ExcelSheet, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice } from "./share";
@@ -216,6 +216,23 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
     await Promise.resolve();
     expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, "");
+  });
+
+  it("выбор сотрудника на месте ещё до загрузки списка — окно не прыгает (замечания 104, 470)", () => {
+    const me = { id: "u1", label: "Дарья — Владелец" };
+    const other = { id: "u2", label: "Татьяна — Продавец" };
+    const dialog = (people: { id: string; label: string }[], loading: boolean) => (
+      <ConfirmPeopleContext.Provider value={{ people, loading, me: "u1", refresh: () => {} }}>
+        <ConfirmDialog anyone title="Отвязать этот компьютер?" okLabel="Отвязать" onConfirm={vi.fn()} onClose={() => {}} />
+      </ConfirmPeopleContext.Provider>
+    );
+    const { rerender } = render(dialog([me], true));
+    expect(screen.getByLabelText("Сотрудник").textContent).toContain("Дарья");
+    rerender(dialog([me, other], false));
+    expect(screen.getByLabelText("Сотрудник").textContent).toContain("Дарья");
+    // В магазине один сотрудник — выбирать не из кого.
+    rerender(dialog([me], false));
+    expect(screen.queryByLabelText("Сотрудник")).toBeNull();
   });
 
   it("ошибка сервера остаётся в окне", async () => {
