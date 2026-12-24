@@ -155,6 +155,7 @@ fn main() {
             save_file,
             save_bytes,
             local_server::local_api,
+            local_server::local_retry,
             os_notify::os_notify,
             share::share_pdf,
             share::share_file,

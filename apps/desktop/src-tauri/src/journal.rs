@@ -4,7 +4,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
@@ -13,17 +13,26 @@ const MAX_FILE: u64 = 1024 * 1024;
 const MAX_SEND: usize = 512 * 1024;
 
 fn log_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("app.log"))
+    log_file(app, "app.log")
 }
 
-/// Строка в журнал; файл больше 1 МБ — становится `app.log.1` (прежний `app.log.1` удаляется).
+/// Файл в папке журналов программы.
+pub fn log_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join(name))
+}
+
+/// Строка в журнал.
 #[tauri::command]
 pub fn log_write(app: AppHandle, line: String) -> Result<(), String> {
-    let path = log_path(&app)?;
-    if fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > MAX_FILE {
-        let _ = fs::rename(&path, path.with_extension("log.1"));
+    append(&log_path(&app)?, &line)
+}
+
+/// Строка в файл; файл больше 1 МБ — становится `<имя>.log.1` (прежний удаляется).
+pub fn append(path: &Path, line: &str) -> Result<(), String> {
+    if fs::metadata(path).map(|m| m.len()).unwrap_or(0) > MAX_FILE {
+        let _ = fs::rename(path, path.with_extension("log.1"));
     }
     let line: String = line
         .chars()
@@ -33,7 +42,7 @@ pub fn log_write(app: AppHandle, line: String) -> Result<(), String> {
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&path)
+        .open(path)
         .map_err(|e| e.to_string())?;
     writeln!(file, "{line}").map_err(|e| e.to_string())
 }

@@ -8,10 +8,13 @@ import { useEffect, useSyncExternalStore } from "react";
 /**
  * `local` — программа работает со своим сервером на ПК (ADR-0044 п. 1): «нет связи» — связь ПК с сервером учёта, она
  * ничего не блокирует; `since` — с какого времени связи нет («Нет связи · с ЧЧ:ММ», замечание 313).
+  *
+ * `localFailed` — сервер на ПК есть в программе, но не запустился (ADR-0074): работа идёт напрямую с сервером учёта, без
+ * интернета её нет.
  */
-type State = { offline: boolean; lastOk: Date | null; since: Date | null; local: boolean };
+type State = { offline: boolean; lastOk: Date | null; since: Date | null; local: boolean; localFailed: boolean };
 
-let state: State = { offline: false, lastOk: null, since: null, local: false };
+let state: State = { offline: false, lastOk: null, since: null, local: false, localFailed: false };
 const subs = new Set<() => void>();
 let probe: number | null = null;
 let base = "";
@@ -28,6 +31,11 @@ export const RESTORED_EVENT = "retail:restored";
 /** Адрес сервера для проверки связи — задаёт клиент API. */
 export function setLinkBase(url: string) {
   base = url;
+}
+
+/** Сервер на ПК не запустился. */
+export function markLocalFailed() {
+  emit({ ...state, localFailed: true });
 }
 
 export function markOnline() {

@@ -38,7 +38,7 @@ share-receipt-too-long = чек мәтіні тым ұзын
 
 pc-server-start-failed = ДК сервері іске қосылмады: { $e }
 pc-server-no-output = ДК серверінен жауап жоқ
-pc-server-stopped = ДК сервері іске қосылу кезінде тоқтады
+pc-server-stopped = ДК сервері іске қосылу кезінде тоқтады (код { $code }): { $text }
 pc-server-timeout = ДК сервері 2 минут ішінде жауап бермеді
 
 ## printing.rs
@@ -103,6 +103,8 @@ event-system-backup-failed-name = Сақтық көшірме жасалмады
 event-system-backup-failed-label = Сақтық көшірме жасалмады
 event-system-sync-held-name = Деректерді сервер қабылдамады
 event-system-sync-held-label = Деректерді сервер қабылдамады
+event-system-pc-server-name = Байланыссыз жұмыс іске қосылмады
+event-system-pc-server-label = Байланыссыз жұмыс іске қосылмады
 event-system-printer-name = Принтер жауап бермейді
 event-system-printer-label = Принтер жауап бермейді
 event-system-export-ready-name = Жүктеп шығару дайын
