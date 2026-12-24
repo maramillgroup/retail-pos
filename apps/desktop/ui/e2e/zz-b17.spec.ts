@@ -222,7 +222,7 @@ test("144: связь пропала на «Провести» с PIN — окн
     window.location.hash = `#/stock/receipts/${id}`;
   }, doc.id as string);
   await clickPost(page);
-  const dialog = page.getByRole("dialog", { name: "Провести приход" });
+  const dialog = page.getByRole("dialog", { name: "Провести приёмку" });
   await page.route("**/api/v1/stock/receipts/*/post", (r) => r.abort("internetdisconnected"));
   await dialog.getByLabel("PIN-код").fill("4821");
   await dialog.getByRole("button", { name: "Подтвердить" }).click();

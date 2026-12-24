@@ -25,7 +25,7 @@ type Api = Awaited<ReturnType<typeof apiAs>>;
 const today = () => new Date().toISOString().slice(0, 10);
 let made = 0;
 
-/** Проведённый приход нового товара: 37 × 2, 38 × 3, закупка 10 000 ₸, продажа 24 000 ₸. */
+/** Проведённая приёмка нового товара: 37 × 2, 38 × 3, закупка 10 000 ₸, продажа 24 000 ₸. */
 async function goods(call: Api) {
   made += 1;
   const article = `S114-${Date.now() % 1_000_000}-${made}`;
@@ -64,7 +64,7 @@ async function draft(page: Page, call: Api, kind: "receipts" | "writeoffs" | "re
   const d = await call<{ id: string }>("POST", `/stock/${kind}`, { doc_date: today(), lines: [] });
   await go(page, `#/stock/${kind}/${d.id}`);
   if (kind === "receipts") {
-    // Новый приход сам открывает панель шапки.
+    // Новая приёмка сам открывает панель шапки.
     await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
@@ -80,7 +80,7 @@ const box = async (l: Locator) => {
 /** Положение внутри панели — не зависит от прокрутки. */
 const offset = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().top + (el.closest(".uk-sp__body")?.scrollTop ?? 0));
 
-test("437, 404, 405: приход проведён, отменён и проведён снова — в истории товара три строки с документом и причиной, новые сверху", async ({ page }) => {
+test("437, 404, 405: приёмка проведена, отменена и проведена снова — в истории товара три строки с документом и причиной, новые сверху", async ({ page }) => {
   const call = await enter(page);
   const g = await goods(call);
   await call("POST", `/stock/documents/${g.doc}/unpost`, { confirmation: PIN, reason: "ошибка в количестве" });
@@ -140,7 +140,7 @@ test("436: остаток −1 — красным в карточке, спис�
 test("407: «Добавить» с ошибками — курсор в первом поле с ошибкой, в том числе в размерах", async ({ page }) => {
   const call = await enter(page);
   const panel = await draft(page, call, "receipts");
-  const add = panel.getByRole("button", { name: "Добавить в приход", exact: true });
+  const add = panel.getByRole("button", { name: "Добавить в приёмку", exact: true });
   await add.click();
   await expect(panel.getByLabel(/^Название\*?$/)).toBeFocused();
   await panel.getByLabel(/^Название\*?$/).fill("Туфли курсора");
@@ -152,11 +152,11 @@ test("407: «Добавить» с ошибками — курсор в перв
   await add.click();
   await expect(panel.locator(".uk-stepper__input").first()).toBeFocused();
   await panel.locator(".uk-stepper__input").first().fill("1");
-  await panel.getByRole("button", { name: "Добавить в приход · 1" }).click();
+  await panel.getByRole("button", { name: "Добавить в приёмку · 1" }).click();
   await expect(panel.getByLabel("Цена продажи")).toBeFocused();
 });
 
-test("406, 408: приход — ошибки и наценка не сдвигают поля, цены стоят ровно, список мест не закрывает поле", async ({ page }) => {
+test("406, 408: приёмка — ошибки и наценка не сдвигают поля, цены стоят ровно, список мест не закрывает поле", async ({ page }) => {
   const call = await enter(page);
   const g = await goods(call);
   const panel = await draft(page, call, "receipts");
@@ -271,13 +271,13 @@ for (const [kind, title] of [
   });
 }
 
-test("441: приход из Excel — у дубля с другой ценой видно, какая останется; «−15000» — «больше нуля»", async ({ page }) => {
+test("441: приёмка из Excel — у дубля с другой ценой видно, какая останется; «−15000» — «больше нуля»", async ({ page }) => {
   const call = await enter(page);
   const d = await call<{ id: string }>("POST", "/stock/receipts", { doc_date: today(), lines: [] });
   await go(page, `#/stock/receipts/${d.id}/excel`);
   const mark = Date.now() % 1_000_000;
   const csv = ["Артикул;Название;Категория;Размеры;Цена продажи", `D-${mark};Туфли;Обувь;37;16000`, `D-${mark};Туфли;Обувь;38;17000`, `M-${mark};Туфли;Обувь;37;−15000`].join("\n");
-  await page.getByLabel("Файл прихода").setInputFiles({ name: "prihod.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+  await page.getByLabel("Файл приёмки").setInputFiles({ name: "prihod.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
   const table = page.getByRole("table", { name: "Строки файла" });
   await expect(table).toContainText("Цена продажи должна быть больше нуля");
   await expect(table).not.toContainText("не число");
