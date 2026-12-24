@@ -349,17 +349,18 @@ pub async fn shop(conn: &mut PgConnection) -> AppResult<(String, String)> {
     .await?)
 }
 
-/// Сколько анкет прислали за час с этого адреса: всего и с регистрацией.
+/// Сколько анкет прислали за час с этого адреса: с отказом и с регистрацией.
 pub async fn attempts(conn: &mut PgConnection, ip: std::net::IpAddr) -> AppResult<(i64, i64)> {
     sqlx::query("DELETE FROM signup_attempts WHERE at < now() - interval '1 hour'")
         .execute(&mut *conn)
         .await?;
-    Ok(
-        sqlx::query_as("SELECT count(*), count(*) FILTER (WHERE registered) FROM signup_attempts WHERE ip = $1::inet")
-            .bind(ip.to_string())
-            .fetch_one(conn)
-            .await?,
+    Ok(sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE NOT registered), count(*) FILTER (WHERE registered)
+             FROM signup_attempts WHERE ip = $1::inet",
     )
+    .bind(ip.to_string())
+    .fetch_one(conn)
+    .await?)
 }
 
 pub async fn add_attempt(conn: &mut PgConnection, ip: std::net::IpAddr, registered: bool) -> AppResult<()> {

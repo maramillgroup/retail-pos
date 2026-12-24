@@ -15,6 +15,7 @@ ADR-0002: сервер заказчика за рубежом (AWS, США), **�
 | База | системный PostgreSQL 16, база `retail`, роли `retail_owner` и `retail_app` ([ADR-0009](adr/0009-tehnicheskie-resheniya-v0.md)) |
 | CORS | `RETAIL_CORS_ORIGINS=tauri://localhost,http://tauri.localhost` в `retail.env` — окну приложения ПК разрешены запросы к API |
 | Сервер разработки | `RETAIL_DEV_SERVER=1` в `retail.env` — владельцу в программе доступна «Имитация отсутствия связи» ([ADR-0053](adr/0053-imitaciya-otsutstviya-svyazi.md)); на рабочем сервере строки нет |
+| Регистрация покупателей | `RETAIL_SIGNUP_PER_HOUR` в `retail.env` — сколько покупателей могут зарегистрироваться с одного адреса за час ([ADR-0066](adr/0066-pokupateli.md)); нет строки — 60 |
 | Файлы | фото товаров и дефектов — `RETAIL_FILES_DIR=/var/lib/retail-pos/files` в `retail.env`; каталог `/var/lib/retail-pos` создаёт systemd (`StateDirectory`). Входит в резервную копию вместе с БД |
 | Ограничения | `Nice=10`, `CPUQuota=50%`, `MemoryMax=256M`, пул БД — 4 соединения: рядом работают агент сбыта и торговый бот |
 
