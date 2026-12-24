@@ -675,8 +675,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
                 .catch(() => undefined)
                 .finally(() => {
                   // Удалённого черновика нет и в истории переходов: «Назад» не приведёт на «Переоценка не найдена»
-                  // (замечание 21 к b1.5).
-                  replaceHash(stockHref("products", pid));
+                  // (замечание 21 к b1.5). Пока черновик удалялся, открыли другой экран — остаёмся на нём.
+                  if (window.location.hash.startsWith(stockHref("revaluations", id))) replaceHash(stockHref("products", pid));
                 });
             }
           }}
