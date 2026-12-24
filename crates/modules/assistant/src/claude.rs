@@ -26,6 +26,8 @@ impl Provider for Claude {
     ) -> BoxFuture<'a, ProviderResult<Reply>> {
         Box::pin(async move {
             let timeout = Duration::from_secs(cfg.timeout_secs);
+            // Своей модели в своей сети ключ не нужен, а библиотека запрос без ключа не отправляет.
+            let key = if key.is_empty() { "none" } else { key };
             let mut builder = Client::builder().api_key(key).total_timeout(timeout).max_retries(1);
             if let Some(url) = &cfg.base_url {
                 builder = builder.base_url(url);

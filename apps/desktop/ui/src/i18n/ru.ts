@@ -1891,7 +1891,7 @@ export const ru = {
   "assistant.set_day": "На сотрудника в день",
   "assistant.set_day_error": "Целое число от 1 до {max}",
   "assistant.set_day_hint": "Владелец — без ограничения в пределах лимита магазина",
-  "assistant.set_drafts": "Готовить черновики документов (приход по фото, товар по фото)",
+  "assistant.set_drafts": "Готовить черновики документов (приход, в том числе по фото, и списание)",
   "assistant.set_drafts_hint": "Проводит документы только сотрудник",
   "assistant.set_keep": "Хранение диалогов",
   "assistant.set_keep_for": "Хранить диалоги",

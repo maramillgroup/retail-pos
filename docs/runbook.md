@@ -55,6 +55,16 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
 4. Применить без остановки: `docker exec sales-agent-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
 5. Проверить агента сбыта (`/health` → 200) и сервер учёта.
 
+### Помощник: ключи, модели, поддержка (ADR-0069)
+
+1. Ключи — секреты Actions `ANTHROPIC_API_KEY` и `YANDEX_SPEECH_API_KEY`. Запустить «AI keys» в Actions для нужного сервера, затем на сервере `GITHUB_TOKEN=… infra/deploy/install-ai-keys.sh dev`.
+2. Какой службе и модели отправлять каждую задачу: `retail-server ai-config show`. Изменить — `retail-server ai-config set <chat|receipt|speech|limits> '<json>'`; в JSON — только отличия от значений по умолчанию, действует со следующего вопроса, без новой сборки и без перезапуска. Примеры:
+   - другая модель: `ai-config set chat '{"model":"…"}'` (если её цены нет в `prices`, расход считается по самой дорогой из указанных);
+   - своя модель, которая понимает запросы Claude: `ai-config set chat '{"base_url":"http://…","model":"…","key_env":""}'`;
+   - предел магазина в месяц, в центах: `ai-config set limits '{"month_cents":2000}'`;
+   - выключить голосовой ввод: `ai-config set speech '{"enabled":false}'`.
+3. Обращения: `retail-server support-code` печатает код; отправить его боту из чата, где будет отвечать поддержка. Нового кода достаточно, чтобы сменить чат.
+
 ### Демо-данные
 
 `retail-server seed-demo <e-mail>` с переменными из `retail.env` создаёт демо-магазин и печатает пароль владельца, временные PIN и коды бейджей. Только тестовые данные.

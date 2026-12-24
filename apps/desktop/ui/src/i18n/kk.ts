@@ -1890,7 +1890,7 @@ export const kk: Record<StringKey, string> = {
   "assistant.set_day": "Бір қызметкерге күніне",
   "assistant.set_day_error": "1-ден {max}-ға дейінгі бүтін сан",
   "assistant.set_day_hint": "Иесі — дүкен шегінде шектеусіз",
-  "assistant.set_drafts": "Құжат жобаларын дайындау (фото бойынша кіріс, фото бойынша тауар)",
+  "assistant.set_drafts": "Құжат жобаларын дайындау (кіріс, соның ішінде фото бойынша, және есептен шығару)",
   "assistant.set_drafts_hint": "Құжаттарды тек қызметкер өткізеді",
   "assistant.set_keep": "Диалогтарды сақтау",
   "assistant.set_keep_for": "Диалогтарды сақтау мерзімі",
