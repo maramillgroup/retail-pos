@@ -17,7 +17,7 @@ use axum::response::IntoResponse;
 use axum::{Json, Router};
 use common::{TestDb, call, sign_in};
 use contracts::RoleCode;
-use contracts::sync::{BootstrapInput, PushInput, PushResult, Snapshot};
+use contracts::sync::{BootstrapInput, Presence, PresenceInput, PushInput, PushResult, Snapshot};
 use module_sync::local::{self, Upstream};
 use module_sync::net::Net;
 use module_sync::tables;
@@ -70,6 +70,12 @@ impl Upstream for TestUpstream {
     }
     fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
         Box::pin(async move { self.send("GET", "/api/v1/core/health", None).await.map(|_| ()) })
+    }
+    fn presence<'a>(&'a self, me: &'a PresenceInput) -> BoxFuture<'a, AppResult<Vec<Presence>>> {
+        Box::pin(async move {
+            let body = serde_json::to_value(me).unwrap();
+            Ok(serde_json::from_value(self.send("POST", "/api/v1/sync/presence", Some(body)).await?).unwrap())
+        })
     }
 }
 
@@ -926,4 +932,173 @@ async fn offline_expenses_reach_the_server_and_month_closes_only_online() {
     );
     central.drop().await;
     local_db.drop().await;
+}
+
+/// Компьютер магазина со своей базой: связан с сервером, владелец вошёл.
+struct Pc {
+    db: TestDb,
+    up: TestUpstream,
+    app: Router,
+    auth: String,
+}
+
+impl Pc {
+    async fn new(capp: &Router, owner: Uuid, device: &str) -> Pc {
+        let db = TestDb::new().await;
+        let up = TestUpstream {
+            app: capp.clone(),
+            token: device.to_owned(),
+            online: AtomicBool::new(true),
+        };
+        let input = BootstrapInput {
+            upstream: "http://test".into(),
+            device_token: device.to_owned(),
+        };
+        local::bootstrap(&db.owner, &up, &input).await.unwrap();
+        let app = local_app(&db).await;
+        let login = call(
+            &app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", device)],
+            Some(json!({ "user_id": owner, "pin": PIN })),
+        )
+        .await;
+        assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+        let auth = format!("Bearer {}", login.body["session_token"].as_str().unwrap());
+        Pc { db, up, app, auth }
+    }
+
+    async fn meet(&self) {
+        local::push_all(&self.db.owner, &self.up).await.unwrap();
+        local::presence_once(&self.db.owner, &self.up).await.unwrap();
+    }
+
+    async fn start(&self, kind: &str, force: bool) -> common::Resp {
+        let mut b = confirm();
+        b["kind"] = json!(kind);
+        b["force"] = json!(force);
+        post(&self.app, &self.auth, "/api/v1/stock/inventories", b).await
+    }
+
+    async fn stopped(&self) -> Value {
+        call(
+            &self.app,
+            "GET",
+            "/api/v1/pos/state",
+            &[("authorization", &self.auth)],
+            None,
+        )
+        .await
+        .body["inventory"]
+            .clone()
+    }
+}
+
+/// Прошло столько секунд без обмена.
+async fn wait_silent(pool: &PgPool, secs: f64) {
+    sqlx::query("UPDATE device_links SET seen_at = seen_at - make_interval(secs => $1)")
+        .bind(secs)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Полная инвентаризация и кассы без связи (ADR-0062): одна касса — связь не нужна; касса с открытой сменой пропала —
+/// полную не начать, частичную можно, владелец начинает с отметкой; касса, узнавшая об остановке, не продаёт и без связи.
+#[tokio::test]
+async fn full_inventory_needs_every_open_register_online() {
+    let central = TestDb::new().await;
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let capp = central.app();
+    let (first, auth) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let zone = post(
+        &capp,
+        &auth,
+        "/api/v1/catalog/locations/zones",
+        json!({ "letter": "A", "name": "Зал" }),
+    )
+    .await;
+    let place = json!({ "zone_id": zone.body["id"], "rack": 1, "shelf": null, "description": null });
+    assert_eq!(
+        post(&capp, &auth, "/api/v1/catalog/locations", place).await.status,
+        StatusCode::OK
+    );
+
+    // Компьютер один и без связи — полная начинается.
+    let a = Pc::new(&capp, o.user_id, &first).await;
+    a.meet().await;
+    a.up.online.store(false, Ordering::SeqCst);
+    wait_silent(&a.db.owner, 600.0).await;
+    let alone = a.start("full", false).await;
+    assert_eq!(alone.status, StatusCode::OK, "{:?}", alone.body);
+    let doc = format!("/api/v1/stock/inventories/{}", id(&alone.body["id"]));
+    let cancel = post(&a.app, &a.auth, &format!("{doc}/cancel"), confirm()).await;
+    assert_eq!(cancel.status, StatusCode::OK, "{:?}", cancel.body);
+
+    // Вторая касса открыла смену и на связи.
+    a.up.online.store(true, Ordering::SeqCst);
+    let reg = json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Касса у входа",
+        "platform": "windows", "app_version": "0.1.0" });
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(reg)).await;
+    assert_eq!(reg.status, StatusCode::OK, "{:?}", reg.body);
+    let b = Pc::new(&capp, o.user_id, reg.body["device_token"].as_str().unwrap()).await;
+    let shift = post(&b.app, &b.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
+    b.meet().await;
+    a.meet().await;
+
+    // Вторая касса пропала: программа называет её; частичная начинается; владелец начинает полную с отметкой.
+    wait_silent(&central.owner, 60.0).await;
+    a.meet().await;
+    let refused = post(&a.app, &a.auth, &format!("{doc}/start"), confirm()).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    assert_eq!(refused.body["code"], "registers_offline");
+    assert!(refused.body["message"].as_str().unwrap().contains("Касса у входа"));
+    let partial = a.start("partial", false).await;
+    assert_eq!(partial.status, StatusCode::OK, "{:?}", partial.body);
+    let p = format!("/api/v1/stock/inventories/{}/cancel", id(&partial.body["id"]));
+    assert_eq!(post(&a.app, &a.auth, &p, confirm()).await.status, StatusCode::OK);
+    let forced = a.start("full", true).await;
+    assert_eq!(forced.status, StatusCode::OK, "{:?}", forced.body);
+    let forced = id(&forced.body["id"]);
+    let mark: Option<String> =
+        sqlx::query_scalar("SELECT comment FROM audit_log WHERE entity_id = $1 AND action = 'create'")
+            .bind(forced)
+            .fetch_one(&a.db.owner)
+            .await
+            .unwrap();
+    assert!(mark.unwrap().contains("Касса у входа"));
+
+    // Касса вернулась — узнала об остановке; связь снова пропала — всё равно не продаёт.
+    assert_eq!(b.stopped().await, Value::Null);
+    a.meet().await;
+    b.meet().await;
+    b.up.online.store(false, Ordering::SeqCst);
+    wait_silent(&b.db.owner, 600.0).await;
+    assert_eq!(b.stopped().await, json!(3));
+    let other = b.start("full", false).await;
+    assert_eq!(other.status, StatusCode::CONFLICT, "{:?}", other.body);
+
+    // Счёт отменили, касса на связи — продаёт; без связи сама полную не начинает.
+    let end = format!("/api/v1/stock/inventories/{forced}/cancel");
+    assert_eq!(post(&a.app, &a.auth, &end, confirm()).await.status, StatusCode::OK);
+    a.meet().await;
+    b.up.online.store(true, Ordering::SeqCst);
+    b.meet().await;
+    assert_eq!(b.stopped().await, Value::Null);
+    wait_silent(&b.db.owner, 600.0).await;
+    let cut = b.start("full", false).await;
+    assert_eq!(
+        (cut.status, &cut.body["code"]),
+        (StatusCode::CONFLICT, &json!("conflict"))
+    );
+    b.meet().await;
+    let ok = b.start("full", false).await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
 }

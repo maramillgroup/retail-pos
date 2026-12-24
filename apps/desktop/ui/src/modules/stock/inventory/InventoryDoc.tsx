@@ -34,6 +34,7 @@ import { CountStep, type RunStep } from "./CountStep";
 import { Handovers } from "./Handovers";
 import { ReportStep } from "./ReportStep";
 import { ReviewStep } from "./ReviewStep";
+import { StartConfirm } from "./StartConfirm";
 import { inventoryForms, type InventorySheets } from "./forms";
 import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, useUnits } from "./text";
 
@@ -154,10 +155,11 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   );
 
   /** Шаг с бейджем или PIN-кодом: ошибку показывает окно и остаётся открытым. */
-  const confirmed = (step: InventoryStep, say?: string, body: object = {}) => async (by: ConfirmBy) => {
+  const confirmed = (step: InventoryStep, say?: string, body: object = {}) => (by: ConfirmBy) => confirmStep(step, { ...body, confirmation: confirmation(by) }, say);
+  const confirmStep = async (step: InventoryStep, body: unknown, say?: string) => {
     await queue.current;
     const old = docRef.current;
-    const next = await api.inventoryStep(session, id, step, { ...body, confirmation: confirmation(by) });
+    const next = await api.inventoryStep(session, id, step, body);
     adopt(next);
     setFail(null);
     setDialog(null);
@@ -314,13 +316,10 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             />
           )}
           {dialog === "start" && (
-            <ConfirmDialog
-              variant="pin"
-              title={tr(full ? "inventory.start_full" : "inventory.start_partial")}
-              text={full ? tr("inventory.sales_stop") : undefined}
-              okLabel={tr("inventory.start")}
-              danger={false}
-              onConfirm={confirmed("start")}
+            <StartConfirm
+              full={full}
+              owner={env.me.is_owner}
+              start={(force, by) => confirmStep("start", { force, confirmation: by })}
               onClose={() => setDialog(null)}
             />
           )}
