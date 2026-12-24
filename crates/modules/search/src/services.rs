@@ -202,7 +202,7 @@ async fn checks(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, p: &Parsed) -> 
             ..SearchHit::default()
         })
         .collect();
-    let q = p.number.map(|n| n.to_string()).unwrap_or_default();
+    let q = p.number.map(contracts::numbering::text).unwrap_or_default();
     Ok(group("checks", hits, found, &q))
 }
 
@@ -221,7 +221,7 @@ async fn documents(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, p: &Parsed, 
     let rows = repo::documents(conn, store, &types, p.number, p.words.as_deref(), LIMIT).await?;
     let q = p
         .number
-        .map(|n| n.to_string())
+        .map(contracts::numbering::text)
         .or_else(|| p.words.clone())
         .unwrap_or_default();
     for t in types {

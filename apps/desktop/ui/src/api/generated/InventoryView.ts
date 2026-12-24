@@ -13,6 +13,10 @@ export type InventoryView = { id: string, number: number, kind: string, status: 
  */
 started_at: string | null, finished_at: string | null, posted_at: string | null, author: string, 
 /**
+ * Начата на другом компьютере — его название (вопрос 129).
+ */
+elsewhere: string | null, 
+/**
  * «Весь склад», «A1–A4», «A1, A2».
  */
 places_text: string, places: Array<InventoryPlace>, places_done: number, places_total: number, 

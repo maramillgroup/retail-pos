@@ -10,6 +10,7 @@ mod common;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
@@ -17,9 +18,12 @@ use axum::response::IntoResponse;
 use axum::{Json, Router};
 use common::{TestDb, call, sign_in};
 use contracts::RoleCode;
-use contracts::sync::{BootstrapInput, Presence, PresenceInput, PushInput, PushResult, Snapshot};
+use contracts::sync::{BootstrapInput, FilesInput, Presence, PresenceInput, Pull, PushInput, PushResult, Snapshot};
+use http_body_util::BodyExt;
+use module_sync::files;
 use module_sync::local::{self, Upstream};
 use module_sync::net::Net;
+use module_sync::pull;
 use module_sync::tables;
 use platform::http::BoxFuture;
 use platform::session::SessionKeys;
@@ -41,6 +45,8 @@ struct TestUpstream {
     app: Router,
     token: String,
     online: AtomicBool,
+    /// Столько ближайших ответов не дойдёт: сервер запрос выполнил, связь оборвалась на обратном пути.
+    lost: AtomicUsize,
 }
 
 impl TestUpstream {
@@ -52,8 +58,37 @@ impl TestUpstream {
         if r.status != StatusCode::OK {
             return Err(AppError::Internal(format!("сервер ответил {}: {}", r.status, r.body)));
         }
+        if self.lost.load(Ordering::SeqCst) > 0 {
+            self.lost.fetch_sub(1, Ordering::SeqCst);
+            return Err(AppError::Internal("нет связи с сервером: ответ не дошёл".into()));
+        }
         Ok(r.body)
     }
+
+    async fn raw(&self, method: &str, id: Uuid, bytes: Vec<u8>) -> (StatusCode, Vec<u8>) {
+        raw(
+            &self.app,
+            method,
+            &format!("/api/v1/sync/files/{id}"),
+            ("x-device-token", &self.token),
+            bytes,
+        )
+        .await
+    }
+}
+
+/// Запрос с содержимым файла вместо JSON.
+async fn raw(app: &Router, method: &str, path: &str, auth: (&str, &str), bytes: Vec<u8>) -> (StatusCode, Vec<u8>) {
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(auth.0, auth.1)
+        .header("content-type", "image/png")
+        .body(Body::from(bytes))
+        .unwrap();
+    let r = app.clone().oneshot(req).await.unwrap();
+    let status = r.status();
+    (status, r.into_body().collect().await.unwrap().to_bytes().to_vec())
 }
 
 impl Upstream for TestUpstream {
@@ -68,6 +103,38 @@ impl Upstream for TestUpstream {
             Ok(serde_json::from_value(self.send("POST", "/api/v1/sync/push", Some(body)).await?).unwrap())
         })
     }
+    fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>> {
+        Box::pin(async move {
+            let epoch = epoch.map(|e| format!("&epoch={e}")).unwrap_or_default();
+            let path = format!("/api/v1/sync/pull?after={after}{epoch}");
+            Ok(serde_json::from_value(self.send("GET", &path, None).await?).unwrap())
+        })
+    }
+    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>> {
+        Box::pin(async move {
+            let body = json!({ "document_id": document });
+            self.send("POST", "/api/v1/sync/take", Some(body)).await.map(|_| ())
+        })
+    }
+    fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>> {
+        Box::pin(async move {
+            let body = serde_json::to_value(q).unwrap();
+            Ok(serde_json::from_value(self.send("POST", "/api/v1/sync/files/missing", Some(body)).await?).unwrap())
+        })
+    }
+    fn file_put(&self, id: Uuid, bytes: Vec<u8>) -> BoxFuture<'_, AppResult<()>> {
+        Box::pin(async move {
+            let (status, _) = self.raw("POST", id, bytes).await;
+            assert_eq!(status, StatusCode::OK);
+            Ok(())
+        })
+    }
+    fn file_get(&self, id: Uuid) -> BoxFuture<'_, AppResult<Option<Vec<u8>>>> {
+        Box::pin(async move {
+            let (status, bytes) = self.raw("GET", id, Vec::new()).await;
+            Ok((status == StatusCode::OK).then_some(bytes))
+        })
+    }
     fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
         Box::pin(async move { self.send("GET", "/api/v1/core/health", None).await.map(|_| ()) })
     }
@@ -80,7 +147,7 @@ impl Upstream for TestUpstream {
 }
 
 /// Сервер ПК: тот же Router поверх базы ПК; его подключения пишут журнал изменений (`retail.node = 'local'`).
-async fn local_app(local: &TestDb) -> Router {
+async fn local_pool(local: &TestDb) -> Db {
     let url = std::env::var("TEST_APP_DATABASE_URL").unwrap();
     let base: PgConnectOptions = url.parse().unwrap();
     let db_name: String = sqlx::query_scalar("SELECT current_database()")
@@ -93,8 +160,16 @@ async fn local_app(local: &TestDb) -> Router {
         .connect_with(opts)
         .await
         .unwrap();
+    Db::from_pool(pool)
+}
+
+async fn local_app(local: &TestDb) -> Router {
     let keys = SessionKeys::new(b"local-secret-local-secret-local-secret".to_vec(), 12);
-    retail_server::app(retail_server::state(Db::from_pool(pool), keys))
+    retail_server::app(retail_server::state_with_files(
+        local_pool(local).await,
+        keys,
+        local.files(),
+    ))
 }
 
 async fn post(app: &Router, auth: &str, path: &str, body: Value) -> common::Resp {
@@ -153,6 +228,7 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
         app: capp.clone(),
         token: device.clone(),
         online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
     };
 
     // Связать базу ПК с сервером: начальная копия.
@@ -389,6 +465,8 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     let again: Vec<contracts::sync::SyncRow> = Vec::new();
     let dup = PushInput {
         epoch: None,
+        sent_at: None,
+        pulled: None,
         batch_id: Uuid::now_v7(),
         rows: again,
     };
@@ -398,6 +476,8 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     let snapshot_rows = up.snapshot().await.unwrap();
     let replay = PushInput {
         epoch: None,
+        sent_at: None,
+        pulled: None,
         batch_id: Uuid::now_v7(),
         rows: snapshot_rows
             .tables
@@ -410,6 +490,9 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
                     op: "upsert".into(),
                     pk: json!({}),
                     row: Some(r.clone()),
+                    tx: None,
+                    cols: None,
+                    at: None,
                 })
             })
             .take(module_sync::central::MAX_ROWS)
@@ -421,6 +504,8 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
     // Чужой магазин в пакете — отказ, ничего не применено.
     let foreign = PushInput {
         epoch: None,
+        sent_at: None,
+        pulled: None,
         batch_id: Uuid::now_v7(),
         rows: vec![contracts::sync::SyncRow {
             seq: 0,
@@ -428,6 +513,9 @@ async fn offline_sales_return_receipt_writeoff_then_sync_matches_without_duplica
             op: "upsert".into(),
             pk: json!({}),
             row: Some(json!({ "id": Uuid::now_v7(), "tenant_id": Uuid::now_v7(), "name": "Чужой" })),
+            tx: None,
+            cols: None,
+            at: None,
         }],
     };
     assert!(up.push(&foreign).await.is_err());
@@ -454,6 +542,7 @@ async fn every_store_table_is_tracked_or_listed() {
         .iter()
         .filter(|n| {
             !tables::PUSHED.contains(&n.as_str())
+                && !tables::COUNTED.contains(&n.as_str())
                 && !tables::SNAPSHOT_ONLY.contains(&n.as_str())
                 && !tables::NOT_COPIED.contains(&n.as_str())
         })
@@ -487,6 +576,7 @@ async fn offline_notification_is_created_locally_and_not_duplicated_after_sync()
         app: capp.clone(),
         token: device.clone(),
         online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
     };
     local::bootstrap(
         &local_db.owner,
@@ -771,6 +861,7 @@ async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
         app: capp.clone(),
         token: device.clone(),
         online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
     };
     let input = BootstrapInput {
         upstream: "http://test".into(),
@@ -830,6 +921,192 @@ async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
     local_db.drop().await;
 }
 
+/// Первый вход сотрудника на ПК: временный PIN → свой.
+async fn local_sign_in(app: &Router, device: &str, user: Uuid, temp: &str) -> (String, String) {
+    let head = [("x-device-token", device)];
+    let l = call(
+        app,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &head,
+        Some(json!({ "user_id": user, "pin": temp })),
+    )
+    .await;
+    assert_eq!(l.status, StatusCode::OK, "{:?}", l.body);
+    let auth = format!("Bearer {}", l.body["session_token"].as_str().unwrap());
+    let c = post(
+        app,
+        &auth,
+        "/api/v1/auth/pin/change",
+        json!({ "current_pin": temp, "new_pin": "7395" }),
+    )
+    .await;
+    assert!(c.status.is_success(), "{:?}", c.body);
+    let l = call(
+        app,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &head,
+        Some(json!({ "user_id": user, "pin": "7395" })),
+    )
+    .await;
+    (
+        device.to_owned(),
+        format!("Bearer {}", l.body["session_token"].as_str().unwrap()),
+    )
+}
+
+/// Проведённый приход нового товара одного размера.
+async fn receipt(app: &Router, auth: &str, name: &str, art: &str, qty: i32) -> common::Resp {
+    receipt_of(app, auth, "Ботильоны", name, art, qty).await
+}
+
+async fn receipt_of(app: &Router, auth: &str, kind: &str, name: &str, art: &str, qty: i32) -> common::Resp {
+    let refs = call(
+        app,
+        "GET",
+        "/api/v1/catalog/references",
+        &[("authorization", auth)],
+        None,
+    )
+    .await
+    .body;
+    let cat = refs["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Обувь")
+        .unwrap()["id"]
+        .clone();
+    let sc = refs["size_scales"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "Обувь RU")
+        .unwrap()
+        .clone();
+    let sz = sc["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["label"] == "37")
+        .unwrap()["id"]
+        .clone();
+    let d = post(
+        app,
+        auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let id = d.body["id"].as_str().unwrap().to_owned();
+    let p = post(app, auth, &format!("/api/v1/stock/receipts/{id}/products"), json!({
+        "version": d.body["version"], "name": name, "article": art, "category_id": cat, "type_name": kind,
+        "gender": "female", "season": "demi", "unit_cost": 1_000_000, "sale_price": 2_000_000, "sizes": [{ "size_value_id": sz, "qty": qty }] })).await;
+    assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+    let r = post(app, auth, &format!("/api/v1/stock/receipts/{id}/post"), confirm()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r
+}
+
+/// Два компьютера одного магазина (вопрос 127, ADR-0063): без связи с соседом каждый ведёт свой счёт чеков, смен и
+/// документов и свои внутренние штрихкоды; сервер принимает обоих, номера не совпадают и не меняются.
+#[tokio::test]
+async fn two_computers_never_share_a_number() {
+    let central = TestDb::new().await;
+    let (da, db_) = (TestDb::new().await, TestDb::new().await);
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (dev_a, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let mk = |token: &str| TestUpstream {
+        app: capp.clone(),
+        token: token.into(),
+        online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
+    };
+    let boot = async |ldb: &TestDb, token: &str| {
+        let up = mk(token);
+        local::bootstrap(
+            &ldb.owner,
+            &up,
+            &BootstrapInput {
+                upstream: "http://test".into(),
+                device_token: token.into(),
+            },
+        )
+        .await
+        .unwrap();
+        let app = local_app(ldb).await;
+        let l = call(
+            &app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", token)],
+            Some(json!({ "user_id": o.user_id, "pin": PIN })),
+        )
+        .await;
+        (up, app, format!("Bearer {}", l.body["session_token"].as_str().unwrap()))
+    };
+    let (ua, aa, ka) = boot(&da, &dev_a).await;
+    let r = receipt(&aa, &ka, "Общие", "OBS-1", 5).await;
+    let sku = r.body["lines"][0]["sku_id"].clone();
+    local::push_all(&da.owner, &ua).await.unwrap();
+    // Второй компьютер подключается, когда на складе 5 пар.
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Windows", "platform": "windows", "app_version": "1.14.0" }))).await;
+    assert_eq!(reg.status, StatusCode::OK, "{:?}", reg.body);
+    let dev_b = reg.body["device_token"].as_str().unwrap().to_owned();
+    let (ub, ab, kb) = boot(&db_, &dev_b).await;
+    let sale = async |app: &Router, auth: &str| -> Value {
+        let op = post(app, auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+        assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+        let c = post(app, auth, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }], "payments": [{ "method": "card", "amount": 2_000_000, "cash_given": null }] })).await;
+        assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+        c.body
+    };
+    let ca = sale(&aa, &ka).await;
+    // Тот же владелец на двух кассах не бывает на смене одновременно: у второй кассы — свой продавец.
+    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
+    let (_, mb) = local_sign_in(&ab, &dev_b, m.user_id, &m.temporary_pin).await;
+    let cb = sale(&ab, &mb).await;
+    assert_eq!(
+        (&ca["number"], &ca["shift_number"]),
+        (&json!(1_000_001), &json!(1_000_001))
+    );
+    assert_eq!(
+        (&cb["number"], &cb["shift_number"]),
+        (&json!(2_000_001), &json!(2_000_001))
+    );
+
+    let ra = receipt(&aa, &ka, "Товар A", "A-1", 1).await;
+    let rb = receipt(&ab, &kb, "Товар B", "B-1", 1).await;
+    assert_eq!(
+        (&ra.body["number"], &rb.body["number"]),
+        (&json!(1_000_002), &json!(2_000_001))
+    );
+    local::push_all(&da.owner, &ua).await.unwrap();
+    local::push_all(&db_.owner, &ub).await.unwrap();
+
+    let codes: Vec<String> = sqlx::query_scalar("SELECT code FROM barcodes WHERE kind = 'internal' ORDER BY code")
+        .fetch_all(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(codes, ["2001000000012", "2001000000029", "2002000000019"]);
+    let numbers: Vec<i32> = sqlx::query_scalar("SELECT number FROM documents ORDER BY number")
+        .fetch_all(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(numbers, [1_000_001, 1_000_002, 2_000_001]);
+    let checks: Vec<i32> = sqlx::query_scalar("SELECT number FROM pos_checks ORDER BY number")
+        .fetch_all(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(checks, [1_000_001, 2_000_001]);
+    central.drop().await;
+    da.drop().await;
+    db_.drop().await;
+}
+
 /// Компьютер магазина со своей базой: связан с сервером, владелец вошёл.
 struct Pc {
     db: TestDb,
@@ -845,6 +1122,7 @@ impl Pc {
             app: capp.clone(),
             token: device.to_owned(),
             online: AtomicBool::new(true),
+            lost: AtomicUsize::new(0),
         };
         let input = BootstrapInput {
             upstream: "http://test".into(),
@@ -867,6 +1145,7 @@ impl Pc {
 
     async fn meet(&self) {
         local::push_all(&self.db.owner, &self.up).await.unwrap();
+        pull::pull_all(&self.db.owner, &self.up).await.unwrap();
         local::presence_once(&self.db.owner, &self.up).await.unwrap();
     }
 
@@ -973,7 +1252,7 @@ async fn full_inventory_needs_every_open_register_online() {
     b.meet().await;
     b.up.online.store(false, Ordering::SeqCst);
     wait_silent(&b.db.owner, 600.0).await;
-    assert_eq!(b.stopped().await, json!(3));
+    assert_eq!(b.stopped().await, json!(1_000_003));
     let other = b.start("full", false).await;
     assert_eq!(other.status, StatusCode::CONFLICT, "{:?}", other.body);
 
@@ -993,6 +1272,776 @@ async fn full_inventory_needs_every_open_register_online() {
     b.meet().await;
     let ok = b.start("full", false).await;
     assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Вторая касса магазина: регистрация, база, вход владельца.
+async fn second_pc(capp: &Router, owner: Uuid) -> Pc {
+    let reg = call(
+        capp,
+        "POST",
+        "/api/v1/auth/devices/register",
+        &[],
+        Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Windows", "platform": "windows", "app_version": "1.15.0" })),
+    )
+    .await;
+    assert_eq!(reg.status, StatusCode::OK, "{:?}", reg.body);
+    Pc::new(capp, owner, reg.body["device_token"].as_str().unwrap()).await
+}
+
+async fn sell(pc: &Pc, sku: &Value, qty: i64) {
+    let body = json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": qty }],
+                       "payments": [{ "method": "card", "amount": 2_000_000 * qty, "cash_given": null }] });
+    let c = post(&pc.app, &pc.auth, "/api/v1/pos/checks", body).await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+}
+
+/// Остаток, его себестоимость и остаток партий варианта.
+async fn on_hand(pool: &PgPool, sku: &Value) -> (i32, i64, i64) {
+    sqlx::query_as(
+        "SELECT qty, cost_amount, (SELECT coalesce(sum(qty_left), 0)::bigint FROM batches b WHERE b.sku_id = s.sku_id)
+         FROM stock_balances s WHERE sku_id = $1::uuid",
+    )
+    .bind(sku.as_str().unwrap())
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Остатки двух компьютеров складываются из движений, а не затирают друг друга; последние пары, проданные дважды, —
+/// минус; чек по приходу, который на другом компьютере отменили, не теряется (ADR-0063).
+#[tokio::test]
+async fn balances_of_two_computers_add_up() {
+    let central = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (dev, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let a = Pc::new(&capp, o.user_id, &dev).await;
+    let r = receipt(&a.app, &a.auth, "Общие", "OBS-1", 5).await;
+    let gone = receipt(&a.app, &a.auth, "Отменят", "OBS-2", 2).await;
+    let (sku, gone_sku) = (
+        r.body["lines"][0]["sku_id"].clone(),
+        gone.body["lines"][0]["sku_id"].clone(),
+    );
+    a.meet().await;
+    let b = second_pc(&capp, o.user_id).await;
+    // Без связи владелец открыл смену на обеих кассах — сервер принимает обе.
+    for pc in [&a, &b] {
+        let op = post(&pc.app, &pc.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+        assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+    }
+    sell(&a, &sku, 1).await;
+    sell(&b, &sku, 2).await;
+    a.meet().await;
+    b.meet().await;
+    assert_eq!(on_hand(&central.owner, &sku).await, (2, 2_000_000, 2));
+    let shifts: i64 = sqlx::query_scalar("SELECT count(*) FROM shift_staff WHERE ended_at IS NULL")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(shifts, 2);
+
+    // На сервере 2 пары; A видит 4, B видит 3 — продают по 2 и 1: одной не хватило.
+    sell(&a, &sku, 2).await;
+    sell(&b, &sku, 1).await;
+    b.meet().await;
+    a.meet().await;
+    assert_eq!(on_hand(&central.owner, &sku).await, (-1, -1_000_000, 0));
+
+    // B продал из прихода, который A тем временем отменил.
+    sell(&b, &gone_sku, 1).await;
+    let path = format!("/api/v1/stock/documents/{}/unpost", gone.body["id"].as_str().unwrap());
+    let mut body = confirm();
+    body["reason"] = json!("ошибка");
+    let u = post(&a.app, &a.auth, &path, body).await;
+    assert_eq!(u.status, StatusCode::OK, "{:?}", u.body);
+    a.meet().await;
+    b.meet().await;
+    assert_eq!(on_hand(&central.owner, &gone_sku).await, (-1, -1_000_000, 0));
+    assert_eq!(local::status(&b.db.owner).await.unwrap().pending, 0);
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Операция, которую сервер не принимает (одинаковый артикул завели на двух компьютерах), откладывается: остальное
+/// уходит, владельцу — уведомление; исправили запись — отложенное ушло само (ADR-0063).
+#[tokio::test]
+async fn rejected_operation_does_not_stop_the_rest() {
+    let central = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (dev, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let a = Pc::new(&capp, o.user_id, &dev).await;
+    let r = receipt(&a.app, &a.auth, "Общие", "OBS-1", 5).await;
+    let sku = r.body["lines"][0]["sku_id"].clone();
+    a.meet().await;
+    let b = second_pc(&capp, o.user_id).await;
+    receipt(&a.app, &a.auth, "Туфли", "DUP-1", 1).await;
+    a.meet().await;
+    let dup = receipt(&b.app, &b.auth, "Туфли", "DUP-1", 3).await;
+    let dup_sku = dup.body["lines"][0]["sku_id"].clone();
+    let op = post(&b.app, &b.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+    sell(&b, &sku, 1).await;
+    b.meet().await;
+    assert_eq!(on_hand(&central.owner, &sku).await, (4, 4_000_000, 4), "чек дошёл");
+    let there = "SELECT count(*) FROM stock_moves WHERE sku_id = $1::uuid";
+    let count = async || -> i64 {
+        sqlx::query_scalar(there)
+            .bind(dup_sku.as_str().unwrap())
+            .fetch_one(&central.owner)
+            .await
+            .unwrap()
+    };
+    assert_eq!(count().await, 0);
+    let st = local::status(&b.db.owner).await.unwrap();
+    assert!(st.pending > 0 && st.online, "{st:?}");
+    // Отложенное не отправляется при каждом обмене.
+    let batches = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM sync_batches WHERE status <> 'ok'")
+            .fetch_one(&central.owner)
+            .await
+            .unwrap()
+    };
+    let before = batches().await;
+    module_core::outbox::run_once(&local_pool(&b.db).await, &retail_server::outbox_handlers(), 100)
+        .await
+        .unwrap();
+    b.meet().await;
+    assert_eq!(batches().await, before);
+    let told: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE event = 'system.sync_held'")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(told, 1, "владелец узнал, один раз");
+
+    // Артикул исправили на компьютере B.
+    local_sql(&b, "UPDATE products SET article = 'DUP-2' WHERE article = 'DUP-1'").await;
+    b.meet().await;
+    assert_eq!(on_hand(&central.owner, &dup_sku).await, (3, 3_000_000, 3));
+    assert_eq!(local::status(&b.db.owner).await.unwrap().pending, 0);
+    let article: String =
+        sqlx::query_scalar("SELECT p.article FROM products p JOIN skus k ON k.product_id = p.id WHERE k.id = $1::uuid")
+            .bind(dup_sku.as_str().unwrap())
+            .fetch_one(&central.owner)
+            .await
+            .unwrap();
+    assert_eq!(article, "DUP-2", "отложенная прежняя запись новую не затёрла");
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Всё, что есть у магазина, — одинаково на сервере и на компьютерах (ADR-0063, часть 2).
+async fn assert_everywhere(central: &PgPool, pcs: &[&Pc], tenant: Uuid) {
+    for pc in pcs {
+        assert_same(&pc.db.owner, central, tenant).await;
+        let all = "SELECT coalesce(string_agg(sku_id || ':' || qty || ':' || cost_amount, ',' ORDER BY sku_id), '')
+                   FROM stock_balances";
+        let here: String = sqlx::query_scalar(all).fetch_one(&pc.db.owner).await.unwrap();
+        let there: String = sqlx::query_scalar(all).fetch_one(central).await.unwrap();
+        assert_eq!(here, there, "остатки");
+        let missed: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_missed")
+            .fetch_one(&pc.db.owner)
+            .await
+            .unwrap();
+        assert_eq!(missed, 0);
+    }
+}
+
+/// Продажи, приходы, цены и удаления одного компьютера приходят на другой; уже связанный компьютер прежней версии
+/// сверяется со всей копией; без связи каждый работает сам, после неё все данные совпадают.
+#[tokio::test]
+async fn computers_see_each_other() {
+    let central = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (dev, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let a = Pc::new(&capp, o.user_id, &dev).await;
+    let b = second_pc(&capp, o.user_id).await;
+    // A связали прежней версией программы: места в журнале нет.
+    sqlx::query("UPDATE sync_state SET pulled = NULL, pulled_schema = NULL")
+        .execute(&a.db.owner)
+        .await
+        .unwrap();
+    let r = receipt(&b.app, &b.auth, "С компьютера B", "B-1", 5).await;
+    let sku = r.body["lines"][0]["sku_id"].clone();
+    b.meet().await;
+    a.meet().await;
+    b.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], s.tenant_id).await;
+    assert_eq!(on_hand(&a.db.owner, &sku).await, (5, 5_000_000, 5));
+
+    // Товар, пришедший с B, продаётся на A; B видит остаток, чек и смену.
+    for pc in [&a, &b] {
+        let op = post(&pc.app, &pc.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+        assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+    }
+    sell(&a, &sku, 2).await;
+    a.meet().await;
+    b.meet().await;
+    a.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], s.tenant_id).await;
+    assert_eq!(on_hand(&b.db.owner, &sku).await, (3, 3_000_000, 3));
+
+    // Связи нет у обоих: каждый продаёт и принимает своё, на A удаляют черновик.
+    let draft = post(
+        &a.app,
+        &a.auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    a.meet().await;
+    b.meet().await;
+    let id = draft.body["id"].as_str().unwrap();
+    sqlx::query("SELECT 1 FROM documents WHERE id = $1::uuid")
+        .bind(id)
+        .fetch_one(&b.db.owner)
+        .await
+        .expect("черновик виден на B");
+    local_sql(&a, &format!("DELETE FROM documents WHERE id = '{id}'")).await;
+    receipt(&a.app, &a.auth, "С компьютера A", "A-2", 4).await;
+    sell(&a, &sku, 2).await;
+    sell(&b, &sku, 3).await;
+    for _ in 0..2 {
+        a.meet().await;
+        b.meet().await;
+    }
+    assert_everywhere(&central.owner, &[&a, &b], s.tenant_id).await;
+    assert_eq!(on_hand(&a.db.owner, &sku).await, (-2, -2_000_000, 0));
+    let gone: i64 = sqlx::query_scalar("SELECT count(*) FROM documents WHERE id = $1::uuid")
+        .bind(id)
+        .fetch_one(&b.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(gone, 0, "удаление дошло");
+    // Нового нет — передавать нечего.
+    assert_eq!(pull::pull_all(&a.db.owner, &a.up).await.unwrap(), 0);
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Правка на компьютере — как из его программы: с записью в журнал отправки.
+async fn local_sql(pc: &Pc, sql: &str) {
+    let mut tx = pc.db.owner.begin().await.unwrap();
+    sqlx::query("SELECT set_config('retail.node', 'local', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(sql).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn two_linked() -> (TestDb, Pc, Pc, Uuid) {
+    let central = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (dev, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let a = Pc::new(&capp, o.user_id, &dev).await;
+    let b = second_pc(&capp, o.user_id).await;
+    (central, a, b, s.tenant_id)
+}
+
+/// Уведомлений события на сервере после разбора его очереди.
+async fn told(central: &TestDb, event: &str) -> i64 {
+    module_core::outbox::run_once(&central.db, &retail_server::outbox_handlers(), 100)
+        .await
+        .unwrap();
+    sqlx::query_scalar("SELECT count(DISTINCT source) FROM notifications WHERE event = $1")
+        .bind(event)
+        .fetch_one(&central.owner)
+        .await
+        .unwrap()
+}
+
+/// Фото, снятое без связи на одном компьютере, появляется на сервере и на другом; пропавшее из папки — скачивается снова.
+#[tokio::test]
+async fn photos_reach_every_computer() {
+    let (central, a, b, _) = two_linked().await;
+    a.up.online.store(false, Ordering::SeqCst);
+    let photo = vec![7u8; 300_000];
+    let (status, body) = raw(
+        &a.app,
+        "POST",
+        "/api/v1/core/files",
+        ("authorization", &a.auth),
+        photo.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = serde_json::from_slice::<Value>(&body).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let pass = async |pc: &Pc| files::exchange(&pc.db.owner, &pc.db.files(), &pc.up).await;
+    // Строка о файле ещё не ушла — содержимое ждёт вместе с ней.
+    assert_eq!(pass(&a).await.unwrap(), 0);
+    a.up.online.store(true, Ordering::SeqCst);
+
+    // Строка пришла раньше снимка: второй компьютер попробует позже.
+    a.meet().await;
+    b.meet().await;
+    assert_eq!(pass(&b).await.unwrap(), 1);
+    let path = format!("/api/v1/core/files/{id}");
+    assert_eq!(
+        raw(&b.app, "GET", &path, ("authorization", &b.auth), vec![]).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(pass(&a).await.unwrap(), 1);
+    assert_eq!(pass(&a).await.unwrap(), 0);
+    assert_eq!(pass(&b).await.unwrap(), 0);
+    let later = "UPDATE sync_files SET retry_at = now()";
+    sqlx::query(later).execute(&b.db.owner).await.unwrap();
+    assert_eq!(pass(&b).await.unwrap(), 1);
+    assert_eq!(
+        raw(&b.app, "GET", &path, ("authorization", &b.auth), vec![]).await,
+        (StatusCode::OK, photo.clone())
+    );
+
+    // Папку удалили — после запуска фото возвращается с сервера.
+    std::fs::remove_dir_all(b.db.files().dir()).unwrap();
+    files::recheck(&b.db.owner, &b.db.files()).await.unwrap();
+    assert_eq!(pass(&b).await.unwrap(), 1);
+    assert_eq!(
+        raw(&b.app, "GET", &path, ("authorization", &b.auth), vec![]).await.1,
+        photo
+    );
+
+    // Чужое содержимое под этим номером сервер не принимает.
+    let (status, _) = a.up.raw("POST", id.parse().unwrap(), b"other".to_vec()).await;
+    assert_ne!(status, StatusCode::OK);
+    central.drop().await;
+}
+
+/// Вопрос 128: одно поле, изменённое на двух компьютерах, — действует последняя по времени правка, даже если она пришла
+/// на сервер первой; разные поля остаются оба; владельцу — уведомление.
+#[tokio::test]
+async fn the_last_change_of_each_field_wins() {
+    let (central, a, b, tenant) = two_linked().await;
+    receipt(&a.app, &a.auth, "Туфли", "ART-1", 1).await;
+    a.meet().await;
+    b.meet().await;
+    let set = |what: &str| format!("UPDATE products SET {what}, version = version + 1 WHERE article = 'ART-1'");
+    local_sql(&a, &set("sale_price = 2100000, name = 'Туфли красные'")).await;
+    local_sql(&b, &set("sale_price = 2200000, season = 'winter'")).await;
+    // Позже исправленное на B пришло раньше; A был без связи.
+    b.meet().await;
+    a.meet().await;
+    b.meet().await;
+    a.meet().await;
+    let row = "SELECT sale_price, name, season, version FROM products WHERE article = 'ART-1'";
+    for pool in [&central.owner, &a.db.owner, &b.db.owner] {
+        let r: (i64, String, String, i32) = sqlx::query_as(row).fetch_one(pool).await.unwrap();
+        assert_eq!(
+            (r.0, r.1.as_str(), r.2.as_str()),
+            (2_200_000, "Туфли красные", "winter")
+        );
+    }
+    assert_eq!(told(&central, "stock.price_conflict").await, 1);
+    b.meet().await;
+    a.meet().await;
+    b.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+
+    // Теперь по очереди, каждый видел правку другого: это не расхождение.
+    local_sql(&a, &set("sale_price = 1900000")).await;
+    a.meet().await;
+    b.meet().await;
+    local_sql(&b, &set("sale_price = 1800000")).await;
+    b.meet().await;
+    a.meet().await;
+    let price: i64 = sqlx::query_scalar("SELECT sale_price FROM products WHERE article = 'ART-1'")
+        .fetch_one(&a.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(price, 1_800_000);
+    assert_eq!(told(&central, "stock.price_conflict").await, 1);
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Вопрос 129: чужой черновик виден, но меняют его там, где он начат; «Продолжить здесь» забирает его, когда прежний
+/// компьютер на связи и всё передал.
+#[tokio::test]
+async fn a_document_is_changed_only_where_it_belongs() {
+    let (central, a, b, _) = two_linked().await;
+    let d = post(
+        &a.app,
+        &a.auth,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    a.meet().await;
+    b.meet().await;
+    let see = async |pc: &Pc| {
+        let path = format!("/api/v1/stock/documents/{doc}");
+        call(&pc.app, "GET", &path, &[("authorization", &pc.auth)], None)
+            .await
+            .body
+    };
+    let save = async |pc: &Pc| {
+        let version = see(pc).await["version"].clone();
+        let path = format!("/api/v1/stock/receipts/{doc}");
+        let body = json!({ "version": version, "doc_date": DATE, "comment": "правка", "lines": [] });
+        post(&pc.app, &pc.auth, &path, body).await
+    };
+    let seen = see(&b).await;
+    assert!(seen["elsewhere"].is_string(), "{seen:?}");
+    assert_eq!(seen["editable"], false);
+    assert_eq!(see(&a).await["elsewhere"], Value::Null);
+    let r = save(&b).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
+
+    // Прежний компьютер молчит — забрать нельзя; связи нет самому — тоже.
+    wait_silent(&central.owner, 600.0).await;
+    assert!(local::take(&b.db.owner, &b.up, doc).await.is_err());
+    a.meet().await;
+    b.up.online.store(false, Ordering::SeqCst);
+    assert!(local::take(&b.db.owner, &b.up, doc).await.is_err());
+    b.up.online.store(true, Ordering::SeqCst);
+    local::take(&b.db.owner, &b.up, doc).await.unwrap();
+    let r = save(&b).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    b.meet().await;
+    a.meet().await;
+    assert_eq!(see(&a).await["comment"], "правка");
+    assert_eq!(save(&a).await.status, StatusCode::CONFLICT);
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Вопрос 130: без связи возврат только по своим чекам; вернули на двух компьютерах — уведомление, «возвращено» не
+/// больше проданного. Последнюю пару продали дважды — минус и одно уведомление (ТЗ §3.3).
+#[tokio::test]
+async fn returns_and_last_pair_on_two_computers() {
+    let (central, a, b, _) = two_linked().await;
+    let r = receipt(&a.app, &a.auth, "Туфли", "ART-1", 2).await;
+    let sku = r.body["lines"][0]["sku_id"].clone();
+    a.meet().await;
+    b.meet().await;
+    for pc in [&a, &b] {
+        let op = post(&pc.app, &pc.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+        assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+    }
+    sell(&a, &sku, 1).await;
+    a.meet().await;
+    b.meet().await;
+    let (check, line): (Uuid, Uuid) = sqlx::query_as("SELECT check_id, id FROM pos_check_lines")
+        .fetch_one(&b.db.owner)
+        .await
+        .unwrap();
+    let reason: Uuid =
+        sqlx::query_scalar("SELECT id FROM reasons WHERE operation = 'return' AND name <> 'другое' LIMIT 1")
+            .fetch_one(&b.db.owner)
+            .await
+            .unwrap();
+    let back = async |pc: &Pc| {
+        let mut body = confirm();
+        body["id"] = json!(Uuid::now_v7());
+        body["original_check_id"] = json!(check);
+        body["reason_id"] = json!(reason);
+        body["lines"] = json!([{ "line_id": line, "qty": 1 }]);
+        post(&pc.app, &pc.auth, "/api/v1/pos/returns", body).await
+    };
+    // B без связи: чек пробит на A.
+    wait_silent(&b.db.owner, 600.0).await;
+    let refused = back(&b).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+    // A без связи возвращает по своему чеку, B на связи об этом не знает.
+    assert_eq!(back(&a).await.status, StatusCode::OK);
+    b.meet().await;
+    let r = back(&b).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    b.meet().await;
+    a.meet().await;
+    b.meet().await;
+    for pool in [&central.owner, &a.db.owner, &b.db.owner] {
+        let returned: i32 = sqlx::query_scalar("SELECT returned_qty FROM pos_check_lines WHERE id = $1")
+            .bind(line)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(returned, 1);
+        assert_eq!(on_hand(pool, &sku).await.0, 3);
+    }
+    assert_eq!(told(&central, "pos.return_twice").await, 1);
+
+    sell(&a, &sku, 2).await;
+    sell(&b, &sku, 2).await;
+    work(&[&a, &b]).await;
+    for _ in 0..2 {
+        a.meet().await;
+        b.meet().await;
+    }
+    work(&[&a, &b]).await;
+    for _ in 0..2 {
+        a.meet().await;
+        b.meet().await;
+    }
+    assert_eq!(on_hand(&central.owner, &sku).await.0, -1);
+    assert_eq!(told(&central, "stock.negative").await, 1);
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Компьютеры разбирают свои события — как в программе, раз в секунду.
+async fn work(pcs: &[&Pc]) {
+    for pc in pcs {
+        module_core::outbox::run_once(&local_pool(&pc.db).await, &retail_server::outbox_handlers(), 100)
+            .await
+            .unwrap();
+    }
+}
+
+/// Полный день трёх компьютеров магазина: связи нет ни у кого, каждый принимает, продаёт, возвращает, списывает, меняет
+/// цену, снимает фото и закрывает смену; связь возвращается с обрывами и у всех сразу. Итог — одни и те же данные на
+/// сервере и на каждом компьютере, без дублей и потерь.
+#[tokio::test]
+async fn three_computers_work_a_day_offline_and_agree() {
+    let (central, a, b, tenant) = two_linked().await;
+    let common_goods = receipt(&a.app, &a.auth, "Общие", "OBS-1", 30).await.body["lines"][0]["sku_id"].clone();
+    a.meet().await;
+    let owner: Uuid = sqlx::query_scalar("SELECT created_by FROM documents LIMIT 1")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    // Третий компьютер подключают к работающему магазину: он получает всё, что было.
+    let c = second_pc(&central.app(), owner).await;
+    b.meet().await;
+    assert_eq!(on_hand(&c.db.owner, &common_goods).await.0, 30);
+
+    let pcs = [&a, &b, &c];
+    let mut photos = Vec::new();
+    for (i, pc) in pcs.iter().enumerate() {
+        pc.up.online.store(false, Ordering::SeqCst);
+        let n = i64::try_from(i).unwrap() + 1;
+        let own = receipt(&pc.app, &pc.auth, &format!("Модель {n}"), &format!("DAY-{n}"), 5).await;
+        let own = own.body["lines"][0]["sku_id"].clone();
+        let shift = post(&pc.app, &pc.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+        assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
+        // Общих продано 1 + 2 + 3, своих — по две; одна своя вернулась, одна списана.
+        sell(pc, &common_goods, n).await;
+        sell(pc, &own, 2).await;
+        let (check, line): (Uuid, Uuid) =
+            sqlx::query_as("SELECT check_id, id FROM pos_check_lines WHERE sku_id = $1::uuid")
+                .bind(own.as_str().unwrap())
+                .fetch_one(&pc.db.owner)
+                .await
+                .unwrap();
+        let reason = async |op: &str| -> Uuid {
+            sqlx::query_scalar("SELECT id FROM reasons WHERE operation = $1 AND name <> 'другое' LIMIT 1")
+                .bind(op)
+                .fetch_one(&pc.db.owner)
+                .await
+                .unwrap()
+        };
+        let mut back = confirm();
+        back["id"] = json!(Uuid::now_v7());
+        back["original_check_id"] = json!(check);
+        back["reason_id"] = json!(reason("return").await);
+        back["lines"] = json!([{ "line_id": line, "qty": 1 }]);
+        let r = post(&pc.app, &pc.auth, "/api/v1/pos/returns", back).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let w = post(
+            &pc.app,
+            &pc.auth,
+            "/api/v1/stock/writeoffs",
+            json!({ "doc_date": DATE, "lines": [{ "sku_id": own, "qty": 1, "reason_id": reason("writeoff").await }] }),
+        )
+        .await;
+        let path = format!("/api/v1/stock/writeoffs/{}/post", id(&w.body["id"]));
+        let w = post(&pc.app, &pc.auth, &path, confirm()).await;
+        assert_eq!(w.status, StatusCode::OK, "{:?}", w.body);
+        local_sql(
+            pc,
+            &format!(
+                "UPDATE products SET sale_price = {}, version = version + 1 WHERE article = 'OBS-1'",
+                2_000_000 + n * 100_000
+            ),
+        )
+        .await;
+        let (_, body) = raw(
+            &pc.app,
+            "POST",
+            "/api/v1/core/files",
+            ("authorization", &pc.auth),
+            vec![7; 1000 + i],
+        )
+        .await;
+        photos.push(
+            serde_json::from_slice::<Value>(&body).unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+        let close = json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": null, "diff_comment": null,
+                            "z_sum": null, "z_number": null, "drop_held": true });
+        let closed = post(&pc.app, &pc.auth, "/api/v1/pos/shifts/current/close", close).await;
+        assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    }
+
+    // Связь вернулась у всех сразу, и у каждого несколько ответов сервера теряются.
+    for pc in pcs {
+        pc.up.online.store(true, Ordering::SeqCst);
+        pc.up.lost.store(2, Ordering::SeqCst);
+    }
+    let round = async |pc: &Pc| {
+        let _ = local::push_all(&pc.db.owner, &pc.up).await;
+        let _ = pull::pull_all(&pc.db.owner, &pc.up).await;
+        let _ = files::exchange(&pc.db.owner, &pc.db.files(), &pc.up).await;
+    };
+    for _ in 0..4 {
+        tokio::join!(round(&a), round(&b), round(&c));
+    }
+    work(&pcs).await;
+    for _ in 0..2 {
+        for pc in pcs {
+            sqlx::query("UPDATE sync_files SET retry_at = now()")
+                .execute(&pc.db.owner)
+                .await
+                .unwrap();
+            pc.meet().await;
+            files::exchange(&pc.db.owner, &pc.db.files(), &pc.up).await.unwrap();
+        }
+    }
+    assert_everywhere(&central.owner, &pcs, tenant).await;
+
+    for pool in [&central.owner, &a.db.owner, &b.db.owner, &c.db.owner] {
+        assert_eq!(on_hand(pool, &common_goods).await.0, 30 - 6);
+        // 5 − 2 + 1 − 1 у каждой своей модели.
+        let own: Vec<i32> = sqlx::query_scalar(
+            "SELECT b.qty FROM stock_balances b JOIN skus s ON s.id = b.sku_id JOIN products p ON p.id = s.product_id
+             WHERE p.article LIKE 'DAY-%' ORDER BY p.article",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(own, [3, 3, 3]);
+        let (checks, numbers, sold, returned): (i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT count(*), count(DISTINCT (kind, number)),
+                    (sum(total) FILTER (WHERE kind = 'sale'))::bigint, (sum(total) FILTER (WHERE kind = 'return'))::bigint
+             FROM pos_checks",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        // Продано 6 общих и 6 своих, возвращено 3 — по 20 000.
+        assert_eq!((checks, numbers, sold, returned.abs()), (9, 9, 24_000_000, 6_000_000));
+        let price: i64 = sqlx::query_scalar("SELECT sale_price FROM products WHERE article = 'OBS-1'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(price, 2_300_000, "последней цену меняли на третьем");
+        let open: i64 = sqlx::query_scalar("SELECT count(*) FROM shifts WHERE status <> 'closed'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(open, 0);
+    }
+    for pc in pcs {
+        for (i, f) in photos.iter().enumerate() {
+            let path = format!("/api/v1/core/files/{f}");
+            let got = raw(&pc.app, "GET", &path, ("authorization", &pc.auth), vec![]).await;
+            assert_eq!(got, (StatusCode::OK, vec![7; 1000 + i]));
+        }
+    }
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+    c.db.drop().await;
+}
+
+/// Без связи на двух компьютерах завели один и тот же вид товара и один и тот же размер — это одна запись, продажи обоих
+/// на месте. Одинаковый артикул у разных товаров — в `rejected_operation_does_not_stop_the_rest`.
+#[tokio::test]
+async fn the_same_type_and_size_made_twice_become_one() {
+    let (central, a, b, tenant) = two_linked().await;
+    let r = receipt(&a.app, &a.auth, "Туфли", "ART-1", 5).await;
+    a.meet().await;
+    b.meet().await;
+    let product = r.body["lines"][0]["product_id"].clone();
+    let size: Uuid = sqlx::query_scalar(
+        "SELECT v.id FROM size_values v JOIN size_scales c ON c.id = v.scale_id WHERE c.name = 'Обувь RU' AND v.label = '41'",
+    )
+    .fetch_one(&a.db.owner)
+    .await
+    .unwrap();
+    let mut skus = Vec::new();
+    for (pc, art) in [(&a, "SAND-1"), (&b, "SAND-2")] {
+        receipt_of(&pc.app, &pc.auth, "Сандалии", "Сандалии", art, 1).await;
+        let (version, category): (i32, Uuid) =
+            sqlx::query_as("SELECT version, category_id FROM products WHERE article = 'ART-1'")
+                .fetch_one(&pc.db.owner)
+                .await
+                .unwrap();
+        let edit = json!({
+            "version": version, "name": "Туфли", "article": "ART-1",
+            "category_id": category, "type_name": "Ботильоны", "unit_code": null, "gender": "female",
+            "season": "demi", "color": null, "material": null, "brand": null, "country": null, "attributes": [],
+            "description": null, "photo_file_ids": [], "add_sizes": [size], "remove_skus": [],
+            "sale_price": 2_000_000, "location_id": null, "confirmation": null });
+        let path = format!("/api/v1/stock/products/{}", product.as_str().unwrap());
+        let done = post(&pc.app, &pc.auth, &path, edit).await;
+        assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+        let sku: Uuid = sqlx::query_scalar("SELECT id FROM skus WHERE size_value_id = $1")
+            .bind(size)
+            .fetch_one(&pc.db.owner)
+            .await
+            .unwrap();
+        skus.push(sku);
+        let op = post(&pc.app, &pc.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+        assert_eq!(op.status, StatusCode::OK, "{:?}", op.body);
+        let lines = json!([{ "sku_id": sku, "qty": 3, "unit_cost": 1_000_000, "sale_price_new": 2_000_000 }]);
+        let d = post(
+            &pc.app,
+            &pc.auth,
+            "/api/v1/stock/receipts",
+            json!({ "doc_date": DATE, "lines": lines }),
+        )
+        .await;
+        assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+        let path = format!("/api/v1/stock/receipts/{}/post", id(&d.body["id"]));
+        let d = post(&pc.app, &pc.auth, &path, confirm()).await;
+        assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+        sell(pc, &json!(sku), 1).await;
+    }
+    assert_eq!(skus[0], skus[1]);
+    for _ in 0..2 {
+        a.meet().await;
+        b.meet().await;
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for pool in [&central.owner, &a.db.owner, &b.db.owner] {
+        assert_eq!(on_hand(pool, &json!(skus[0])).await, (4, 4_000_000, 4));
+        let (types, codes, primary): (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM product_types WHERE name = 'Сандалии'), count(*), count(*) FILTER (WHERE is_primary)
+             FROM barcodes WHERE sku_id = $1",
+        )
+        .bind(skus[0])
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            (types, codes, primary),
+            (1, 2, 1),
+            "оба напечатанных штрихкода читаются"
+        );
+    }
 
     central.drop().await;
     a.db.drop().await;

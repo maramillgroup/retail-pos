@@ -1,5 +1,6 @@
 import { plural } from "@retail/ui-kit";
 import type { DocKind, UnitView } from "../../api/client";
+import { noText } from "../../app/docNumber";
 import { tr, trForms } from "../../i18n";
 
 /** Названия товаров документа без размеров: «Туфли «Лоретта» · 36, 37» → «Туфли «Лоретта»». */
@@ -72,17 +73,17 @@ export const KINDS: Record<DocKind, KindInfo> = {
 
 /** « № 13» после названия; номера ещё нет (в документе нет товаров) — пусто (замечание 34 к b1.2). */
 export function numSuffix(number: number | null): string {
-  return number === null ? "" : ` № ${number}`;
+  return number === null ? "" : ` № ${noText(number)}`;
 }
 
 /** «Приход № 13»; без номера — «Новый приход». */
 export function docTitle(info: KindInfo, number: number | null): string {
-  return number === null ? info.newLabel : `${info.title} № ${number}`;
+  return number === null ? info.newLabel : `${info.title} № ${noText(number)}`;
 }
 
 /** «№ 13» в строке списка; без номера — «без номера». */
 export function docNo(number: number | null): string {
-  return number === null ? tr("stock.no_number") : `№ ${number}`;
+  return number === null ? tr("stock.no_number") : `№ ${noText(number)}`;
 }
 
 export const KIND_BY_TYPE: Record<string, DocKind> = { receipt: "receipts", writeoff: "writeoffs", revalue: "revaluations" };

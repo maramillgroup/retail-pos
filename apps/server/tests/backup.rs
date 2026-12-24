@@ -159,7 +159,7 @@ async fn download(app: &Router, auth: &str, id: &str, confirm: Value) -> (Status
 /// Все строки магазина по таблицам.
 async fn all_rows(pool: &PgPool, tenant: Uuid) -> HashMap<String, Vec<String>> {
     let mut out = HashMap::new();
-    for t in tables::PUSHED {
+    for t in tables::PUSHED.iter().chain(tables::COUNTED) {
         let key = if *t == "tenants" { "id" } else { "tenant_id" };
         let rows: Vec<String> = sqlx::query_scalar(&format!(
             "SELECT to_jsonb(x)::text FROM {} x WHERE x.{key} = $1 ORDER BY 1",
@@ -552,6 +552,14 @@ async fn computer_blocks_restore_until_ready_then_reloads_data() {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_restored(&was, &all_rows(&s.t.owner, s.tenant).await);
 
+    // Прежние правки другим компьютерам больше не выдаются, а с прежними данными ничего и не выдаётся.
+    let feed = "SELECT count(*) FROM sync_feed WHERE tenant_id = $1";
+    assert_eq!(number(&s.t.owner, feed, s.tenant).await, 0);
+    let device = [("x-device-token", s.device.as_str())];
+    let old = call(&s.app, "GET", "/api/v1/sync/pull?after=0", &device, None).await;
+    assert_eq!(old.status, StatusCode::CONFLICT, "{:?}", old.body);
+    assert_eq!(old.body["code"], "data_restored");
+
     // Связь вернулась: старые изменения не ушли поверх восстановленных данных, база компьютера заменена.
     online.store(true, Ordering::SeqCst);
     until("данные загружены заново", async || {
@@ -582,6 +590,19 @@ async fn computer_blocks_restore_until_ready_then_reloads_data() {
     assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
     until("новая смена на сервере", async || {
         number(&s.t.owner, "SELECT count(*) FROM shifts WHERE tenant_id = $1", s.tenant).await == 1
+    })
+    .await;
+    // Изменённое после восстановления приходит на компьютер.
+    sqlx::query(
+        "UPDATE suppliers SET city = 'Тараз' WHERE id = (SELECT id FROM suppliers WHERE tenant_id = $1 LIMIT 1)",
+    )
+    .bind(s.tenant)
+    .execute(&s.t.owner)
+    .await
+    .unwrap();
+    until("правка с сервера на компьютере", async || {
+        let seen = "SELECT count(*) FROM suppliers WHERE tenant_id = $1 AND city = 'Тараз'";
+        number(&p.db.owner, seen, s.tenant).await == 1
     })
     .await;
     assert_eq!(p.kept.lock().unwrap().len(), 1);

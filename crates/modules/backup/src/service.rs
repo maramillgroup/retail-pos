@@ -275,7 +275,7 @@ async fn blockers_in(conn: &mut PgConnection) -> AppResult<Vec<BackupBlocker>> {
                 "silent"
             } else if c.shift_open {
                 "shift"
-            } else if c.unsent > 0 {
+            } else if c.pending > 0 {
                 "unsent"
             } else {
                 return None;
@@ -331,7 +331,7 @@ pub async fn restore(
         plain.rewind().map_err(io)?;
         let mut archive = archive::Reader::open(plain)?;
 
-        data::lock(&mut tx, tenant, true).await?;
+        data::lock(&mut tx, tenant).await?;
         let blocked = blockers_in(&mut tx).await?;
         if blocked.iter().any(|b| b.reason != "silent" || !skip_silent) {
             return Err(AppError::Conflict(i18n::tr("backup-blocked").into()));

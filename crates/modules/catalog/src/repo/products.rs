@@ -41,7 +41,7 @@ pub async fn insert_type(
     name: &str,
     by: Uuid,
 ) -> AppResult<Uuid> {
-    let id = Uuid::now_v7();
+    let id = super::same_id(conn, "product_types", &[&category_id.to_string(), name]).await?;
     sqlx::query!(
         "INSERT INTO product_types (id, tenant_id, category_id, name, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $5)",
         id,
@@ -187,10 +187,17 @@ pub async fn lock_barcode_counter(conn: &mut PgConnection, tenant_id: Uuid) -> A
     Ok(())
 }
 
+/// Номер этого компьютера (0 — сервер учёта).
+pub async fn node_no(conn: &mut PgConnection) -> AppResult<u32> {
+    let n: i32 = sqlx::query_scalar("SELECT node_no()").fetch_one(conn).await?;
+    Ok(u32::try_from(n).unwrap_or(0))
+}
+
+/// Последний внутренний код, выданный этим компьютером.
 pub async fn internal_codes(conn: &mut PgConnection) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar(
         "SELECT code FROM (SELECT code FROM barcodes WHERE kind = 'internal' UNION ALL SELECT code FROM barcode_used) c
-         ORDER BY length(code) DESC, code DESC LIMIT 1",
+         WHERE code LIKE '2' || lpad(node_no()::text, 3, '0') || '%' ORDER BY length(code) DESC, code DESC LIMIT 1",
     )
     .fetch_all(conn)
     .await?)

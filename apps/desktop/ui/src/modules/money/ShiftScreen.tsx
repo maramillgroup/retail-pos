@@ -26,6 +26,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type CashMove, type CheckSummary, type ShiftDetail } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
+import { noText } from "../../app/docNumber";
 import { prefs } from "../../app/prefs";
 import { useReceiptLook } from "../pos/receiptLook";
 import { hhmm } from "../pos/time";
@@ -58,7 +59,7 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, id, tick]);
   const r = d?.report;
-  useCrumbs([{ label: tr("common.money") }, { label: r ? tr("common.shift_no", { shift: r.shift.number }) : tr("common.shift") }]);
+  useCrumbs([{ label: tr("common.money") }, { label: r ? tr("common.shift_no", { shift: noText(r.shift.number) }) : tr("common.shift") }]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!d || !r) return <Skeleton />;
   const s = r.shift;
@@ -74,7 +75,7 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
   ];
   const checkCols: Column<CheckSummary>[] = [
     { key: "at", title: tr("common.time"), render: (c) => hm(c.at) },
-    { key: "no", title: tr("kit.check"), render: (c) => `№ ${c.number ?? ""}${c.kind === "return" ? tr("common.return_suffix") : ""}` },
+    { key: "no", title: tr("kit.check"), render: (c) => `№ ${noText(c.number)}${c.kind === "return" ? tr("common.return_suffix") : ""}` },
     { key: "kind", title: tr("common.type"), render: (c) => (c.kind === "return" ? tr("common.return") : tr("common.sale")) },
     { key: "seller", title: tr("common.seller"), render: (c) => c.seller ?? "—" },
     { key: "pay", title: tr("common.payment"), render: (c) => ({ cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") })[c.pay] ?? "—" },
@@ -91,7 +92,7 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
     { label: tr("common.by_card"), value: formatMoney(r.sales_card - r.returns_card) },
     { label: tr("common.difference"), value: diffText },
   ];
-  const title = tr("money.shift_title_day", { s: s.number, day });
+  const title = tr("money.shift_title_day", { s: noText(s.number), day });
   const times = tr("money.since_opened", { openedAt: hm(s.opened_at), closedAt: d.closed_at ? tr("money.until_closed", { closedAt: hm(d.closed_at) }) : "" });
   const tape = (heading: string, rows: [string, string][]) => (
     <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={storeName} title={heading} meta={[title, times]} lines={[]} totals={rows} />
@@ -165,8 +166,8 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
           title={title}
           subtitle={times}
           forms={[
-            { key: "z", title: tr("money.z_report"), desc: tr("print.z_desc"), fileName: `${tr("money.z_report")} ${s.number} ${dmy(todayIso())}`, tape: tape(tr("money.z_report"), zRows) },
-            { key: "cash", title: tr("money.cash_for_shift"), desc: tr("print.cash_desc"), fileName: `${tr("money.cash_for_shift")} ${s.number} ${dmy(todayIso())}`, tape: tape(tr("money.cash_for_shift"), cashRows) },
+            { key: "z", title: tr("money.z_report"), desc: tr("print.z_desc"), fileName: `${tr("money.z_report")} ${noText(s.number)} ${dmy(todayIso())}`, tape: tape(tr("money.z_report"), zRows) },
+            { key: "cash", title: tr("money.cash_for_shift"), desc: tr("print.cash_desc"), fileName: `${tr("money.cash_for_shift")} ${noText(s.number)} ${dmy(todayIso())}`, tape: tape(tr("money.cash_for_shift"), cashRows) },
           ]}
           onError={setPrintError}
           onClose={() => setShare(false)}

@@ -81,10 +81,14 @@ fn sees_cost(ctx: &Ctx) -> bool {
 /// Документ своего магазина; `lock` — до конца транзакции.
 async fn own(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, lock: bool) -> AppResult<Doc> {
     let store = ctx.device()?.store_id;
-    r::doc(conn, id, lock)
+    let d = r::doc(conn, id, lock)
         .await?
         .filter(|d| d.store_id == store)
-        .ok_or(AppError::NotFound)
+        .ok_or(AppError::NotFound)?;
+    if lock {
+        super::drafts::here(conn, id).await?;
+    }
+    Ok(d)
 }
 
 /// Документ под блокировкой и в нужном статусе.
@@ -162,8 +166,8 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
             continue;
         }
         if let Some(q) = &q {
-            let number = q.trim_start_matches('№').trim();
-            let hit = d.number.to_string() == number
+            let asked = contracts::numbering::parse(q);
+            let hit = asked.is_some_and(|n| contracts::numbering::matches(d.number, n))
                 || text.to_lowercase().contains(q)
                 || who.to_lowercase().contains(q)
                 || mine.iter().chain(&going).any(|c| {
@@ -347,8 +351,10 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
             .filter(|(c, _, _)| done.iter().any(|x| x.id == *c))
             .map(|(_, u, n)| (u.clone(), *n)),
     );
+    let elsewhere = crate::repo::documents::elsewhere(conn, id).await?;
     Ok(InventoryView {
         id,
+        elsewhere,
         number: d.number,
         created_at: d.created_at.to_rfc3339(),
         started_at: done.iter().map(|c| c.started_at).min().map(|t| t.to_rfc3339()),
@@ -630,13 +636,25 @@ async fn check_running(conn: &mut PgConnection, store: Uuid, except: Option<Uuid
     r::lock_store(conn, store).await?;
     let running = r::running(conn, store, except).await?;
     if let Some((n, _)) = running.iter().find(|(_, k)| k.as_deref() == Some("full")) {
-        return Err(AppError::Conflict(i18n::t!("inventory-full-running", n = n)));
+        return Err(AppError::Conflict(i18n::t!(
+            "inventory-full-running",
+            n = contracts::numbering::text(*n)
+        )));
+    }
+    if let Some(n) = links::full_elsewhere(conn, store).await? {
+        return Err(AppError::Conflict(i18n::t!(
+            "inventory-full-elsewhere",
+            n = contracts::numbering::text(n)
+        )));
     }
     if let Some(n) = links::full_elsewhere(conn, store).await? {
         return Err(AppError::Conflict(i18n::t!("inventory-full-elsewhere", n = n)));
     }
     if let (Some((n, _)), "full") = (running.first(), kind) {
-        return Err(AppError::Conflict(i18n::t!("inventory-other-running", n = n)));
+        return Err(AppError::Conflict(i18n::t!(
+            "inventory-other-running",
+            n = contracts::numbering::text(*n)
+        )));
     }
     if spots(conn, store).await?.iter().all(|s| s.disabled) {
         return Err(AppError::Validation(i18n::tr("inventory-no-places").to_owned()));

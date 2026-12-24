@@ -18,6 +18,8 @@ const SHEET_ROWS: u32 = 1_000_000;
 enum Kind {
     Text,
     Int,
+    /// Номер чека, смены, документа: «2‑48» (ADR-0063).
+    Number,
     /// Мелкие единицы валюты магазина.
     Money,
     /// `YYYY-MM-DD`.
@@ -27,7 +29,7 @@ enum Kind {
     /// Код из базы — словом: ключ `export-<код>-<значение>`.
     Code(&'static str),
 }
-use Kind::{Code, Date, Int, Money, Text, Time};
+use Kind::{Code, Date, Int, Money, Number, Text, Time};
 
 struct Book {
     /// Ключ имени файла — `export-book-<name>`.
@@ -59,7 +61,7 @@ macro_rules! doc_lines {
 }
 
 const DOC_COLS: &[(&str, Kind)] = &[
-    ("number", Int),
+    ("number", Number),
     ("date", Date),
     ("status", Code("status")),
     ("supplier", Text),
@@ -183,7 +185,7 @@ const BOOKS: &[Book] = &[
     Book {
         name: "inventories",
         cols: &[
-            ("number", Int),
+            ("number", Number),
             ("date", Date),
             ("status", Code("status")),
             ("inventory-kind", Code("inventory")),
@@ -206,10 +208,10 @@ const BOOKS: &[Book] = &[
     Book {
         name: "checks",
         cols: &[
-            ("number", Int),
+            ("number", Number),
             ("at", Time),
             ("check-kind", Code("check")),
-            ("shift", Int),
+            ("shift", Number),
             ("cashier", Text),
             ("seller", Text),
             ("article", Text),
@@ -237,7 +239,7 @@ const BOOKS: &[Book] = &[
     Book {
         name: "payments",
         cols: &[
-            ("number", Int),
+            ("number", Number),
             ("at", Time),
             ("check-kind", Code("check")),
             ("method", Code("method")),
@@ -251,7 +253,7 @@ const BOOKS: &[Book] = &[
     Book {
         name: "shifts",
         cols: &[
-            ("shift", Int),
+            ("shift", Number),
             ("opened-at", Time),
             ("opened-by", Text),
             ("closed-at", Time),
@@ -278,7 +280,7 @@ const BOOKS: &[Book] = &[
         name: "cash",
         cols: &[
             ("at", Time),
-            ("shift", Int),
+            ("shift", Number),
             ("cash-kind", Code("cash")),
             ("amount", Money),
             ("reason", Text),
@@ -295,7 +297,7 @@ const BOOKS: &[Book] = &[
         cols: &[
             ("at", Time),
             ("source", Code("source")),
-            ("document", Int),
+            ("document", Number),
             ("reversal", Code("reversal")),
             ("article", Text),
             ("product", Text),
@@ -446,6 +448,7 @@ fn put(sheet: &mut Worksheet, row: u32, col: u16, kind: Kind, v: &str, minor: us
     let number = |s: &str| s.parse::<f64>().map_err(err);
     match kind {
         Text => sheet.write_string(row, col, v),
+        Number => sheet.write_string(row, col, contracts::numbering::text(v.parse().map_err(err)?)),
         Int => sheet.write_number(row, col, number(v)?),
         Money => sheet.write_number_with_format(row, col, number(&decimal(v, minor))?, &f.money),
         Date => sheet.write_datetime_with_format(row, col, ExcelDateTime::parse_from_str(v).map_err(err)?, &f.date),

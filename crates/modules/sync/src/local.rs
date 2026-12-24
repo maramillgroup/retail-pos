@@ -2,13 +2,15 @@
 //! Работает под ролью-владельцем базы ПК: её запросы не пишутся в журнал (журнал пишут только подключения сервера ПК
 //! с `retail.node = 'local'`).
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::State;
 use axum::{Extension, Json, Router};
 use contracts::sync::{
-    BootstrapInput, LocalStatus, OfflineTest, Presence, PresenceInput, PushInput, PushResult, Snapshot, SyncRow,
+    BootstrapInput, FilesInput, LocalStatus, OfflineTest, Presence, PresenceInput, Pull, PushFailed, PushInput,
+    PushResult, Snapshot, SyncRow, TakeInput,
 };
 use module_core::links;
 use platform::http::{BoxFuture, DEVICE_HEADER};
@@ -17,12 +19,15 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
+use crate::central::MAX_ROWS;
 use crate::data::Replace;
 use crate::net::Net;
 use crate::tables;
 
 /// Строк в одном пакете отправки.
 pub const BATCH: i64 = 500;
+/// Через сколько повторить операцию, которую сервер не принял.
+pub const HELD_MINUTES: i32 = 10;
 /// Связь считается живой, если сервер отвечал не позже этого.
 pub const ONLINE_WINDOW_SECS: i64 = 30;
 
@@ -30,6 +35,15 @@ pub const ONLINE_WINDOW_SECS: i64 = 30;
 pub trait Upstream: Send + Sync {
     fn snapshot(&self) -> BoxFuture<'_, AppResult<Snapshot>>;
     fn push<'a>(&'a self, batch: &'a PushInput) -> BoxFuture<'a, AppResult<PushResult>>;
+    /// Чужие изменения после места `after`; `epoch` — номер данных этого компьютера.
+    fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>>;
+    /// Забрать документ, начатый на другом компьютере.
+    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>>;
+    /// У каких файлов на сервере нет содержимого.
+    fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>>;
+    fn file_put(&self, id: Uuid, bytes: Vec<u8>) -> BoxFuture<'_, AppResult<()>>;
+    /// Содержимое файла; `None` — его ещё не прислал другой компьютер.
+    fn file_get(&self, id: Uuid) -> BoxFuture<'_, AppResult<Option<Vec<u8>>>>;
     /// Проверка связи, когда отправлять нечего.
     fn ping(&self) -> BoxFuture<'_, AppResult<()>>;
     /// Сообщить о себе и узнать о других компьютерах магазина (ADR-0062).
@@ -92,8 +106,15 @@ impl HttpUpstream {
         if !r.status().is_success() {
             let code = r.status().as_u16();
             let text = r.text().await.unwrap_or_default();
-            if code == 409 && text.contains("\"data_restored\"") {
-                return Err(AppError::DataRestored);
+            // Отказ с объяснением для сотрудника (документ не забрать) — показать как есть.
+            if code == 409
+                && let Ok(e) = serde_json::from_str::<contracts::api::ApiError>(&text)
+            {
+                match e.code.as_str() {
+                    "data_restored" => return Err(AppError::DataRestored),
+                    "conflict" => return Err(AppError::Conflict(e.message)),
+                    _ => {}
+                }
             }
             return Err(AppError::Internal(format!("сервер ответил {code}: {text}")));
         }
@@ -116,6 +137,61 @@ impl Upstream for HttpUpstream {
                 .send(self.client.post(format!("{}/api/v1/sync/push", self.base)).json(batch))
                 .await?;
             r.json().await.map_err(|e| AppError::Internal(e.to_string()))
+        })
+    }
+    fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>> {
+        Box::pin(async move {
+            let epoch = epoch.map(|e| format!("&epoch={e}")).unwrap_or_default();
+            let r = self
+                .send(
+                    self.client
+                        .get(format!("{}/api/v1/sync/pull?after={after}{epoch}", self.base)),
+                )
+                .await?;
+            r.json().await.map_err(|e| AppError::Internal(e.to_string()))
+        })
+    }
+    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>> {
+        Box::pin(async move {
+            let body = TakeInput { document_id: document };
+            self.send(self.client.post(format!("{}/api/v1/sync/take", self.base)).json(&body))
+                .await?;
+            Ok(())
+        })
+    }
+    fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>> {
+        Box::pin(async move {
+            let r = self
+                .send(
+                    self.client
+                        .post(format!("{}/api/v1/sync/files/missing", self.base))
+                        .json(q),
+                )
+                .await?;
+            r.json().await.map_err(|e| AppError::Internal(e.to_string()))
+        })
+    }
+    fn file_put(&self, id: Uuid, bytes: Vec<u8>) -> BoxFuture<'_, AppResult<()>> {
+        Box::pin(async move {
+            self.send(
+                self.client
+                    .post(format!("{}/api/v1/sync/files/{id}", self.base))
+                    .body(bytes),
+            )
+            .await?;
+            Ok(())
+        })
+    }
+    fn file_get(&self, id: Uuid) -> BoxFuture<'_, AppResult<Option<Vec<u8>>>> {
+        Box::pin(async move {
+            let r = self
+                .send(self.client.get(format!("{}/api/v1/sync/files/{id}", self.base)))
+                .await?;
+            if r.status().as_u16() == 204 {
+                return Ok(None);
+            }
+            let b = r.bytes().await.map_err(|e| AppError::Internal(e.to_string()))?;
+            Ok(Some(b.to_vec()))
         })
     }
     fn ping(&self) -> BoxFuture<'_, AppResult<()>> {
@@ -164,33 +240,73 @@ pub type Keep = Arc<dyn Fn() -> BoxFuture<'static, AppResult<()>> + Send + Sync>
 pub async fn reload(owner: &PgPool, up: &dyn Upstream, keep: &Keep) -> AppResult<()> {
     let snap = up.snapshot().await?;
     let mut tx = owner.begin().await?;
-    let names: Vec<String> = tables::PUSHED.iter().map(|t| tables::quote(t)).collect();
+    let names: Vec<String> = tables::PUSHED
+        .iter()
+        .chain(tables::COUNTED)
+        .map(|t| tables::quote(t))
+        .collect();
     // Писать нельзя, читать (и делать копию базы) можно.
     sqlx::query(&format!("LOCK TABLE {} IN EXCLUSIVE MODE", names.join(", ")))
         .execute(&mut *tx)
         .await?;
     keep().await?;
     load(&mut tx, &snap).await?;
-    sqlx::query("DELETE FROM sync_log").execute(&mut *tx).await?;
-    sqlx::query("UPDATE sync_state SET epoch = $1 WHERE id = 1")
+    for t in ["sync_log", "sync_missed", "sync_files"] {
+        sqlx::query(&format!("DELETE FROM {t}")).execute(&mut *tx).await?;
+    }
+    let schema: String = sqlx::query_scalar(crate::pull::SCHEMA).fetch_one(&mut *tx).await?;
+    sqlx::query("UPDATE sync_state SET epoch = $1, pulled = $2, pulled_schema = $3 WHERE id = 1")
         .bind(snap.epoch)
+        .bind(snap.cursor)
+        .bind(schema)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
     Ok(())
 }
 
-async fn epoch(owner: &PgPool) -> AppResult<Option<Uuid>> {
+pub(crate) async fn epoch(owner: &PgPool) -> AppResult<Option<Uuid>> {
     Ok(sqlx::query_scalar("SELECT epoch FROM sync_state WHERE id = 1")
         .fetch_optional(owner)
         .await?
         .flatten())
 }
 
+/// Строки, на которые ссылаются другие строки той же таблицы, — раньше них. По ключу этого не узнать: id чека создаёт
+/// окно программы, и он случайный.
+pub(crate) fn parents_first<'a>(rows: Vec<&'a Value>, refs: &[(String, String)]) -> Vec<&'a Value> {
+    let mut out = Vec::with_capacity(rows.len());
+    let mut waiting = rows;
+    while !waiting.is_empty() {
+        let ids: HashSet<(&str, &str)> = waiting
+            .iter()
+            .flat_map(|r| refs.iter().filter_map(|(_, p)| Some((p.as_str(), r.get(p)?.as_str()?))))
+            .collect();
+        let (later, ready): (Vec<&Value>, Vec<&Value>) = waiting.iter().partition(|r| {
+            refs.iter().any(|(c, p)| {
+                r.get(c)
+                    .and_then(Value::as_str)
+                    .is_some_and(|v| ids.contains(&(p.as_str(), v)))
+            })
+        });
+        // Кольцо ссылок — порядка нет, решает база.
+        if ready.is_empty() {
+            out.extend(later);
+            break;
+        }
+        out.extend(ready);
+        waiting = later;
+    }
+    out
+}
+
 /// Связать пустую базу ПК с сервером: начальная копия данных магазина одной транзакцией.
 pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput) -> AppResult<LocalStatus> {
     let snap = up.snapshot().await?;
     let mut tx = owner.begin().await?;
+    sqlx::query("SELECT set_config('retail.sync_quiet', 'on', true)")
+        .execute(&mut *tx)
+        .await?;
     let linked: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM sync_state WHERE id = 1")
         .fetch_optional(&mut *tx)
         .await?;
@@ -198,19 +314,31 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
         if t != snap.tenant_id {
             return Err(AppError::Conflict(i18n::tr("sync-other-store").into()));
         }
+        // Компьютер зарегистрировали заново: без его строки в базе ПК нет ни входа, ни номера для чеков.
+        if let Some(t) = snap.tables.iter().find(|t| t.name == "devices") {
+            let s = tables::shape(&mut tx, "devices").await?;
+            for r in &t.rows {
+                tables::upsert(&mut tx, "devices", &s, r).await?;
+            }
+        }
     } else {
         load(&mut tx, &snap).await?;
     }
+    // База уже была связана — чужие изменения сверяются со всей копией при первом обмене.
+    let schema: String = sqlx::query_scalar(crate::pull::SCHEMA).fetch_one(&mut *tx).await?;
     sqlx::query(
-        "INSERT INTO sync_state (id, upstream, device_token, device_id, tenant_id, epoch) VALUES (1, $1, $2, $3, $4, $5)
+        "INSERT INTO sync_state (id, upstream, device_token, device_id, tenant_id, epoch, pulled, pulled_schema)
+         VALUES (1, $1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (id) DO UPDATE SET upstream = EXCLUDED.upstream, device_token = EXCLUDED.device_token,
-                                        device_id = EXCLUDED.device_id",
+                                        device_id = EXCLUDED.device_id, pulled_schema = NULL",
     )
     .bind(&input.upstream)
     .bind(&input.device_token)
     .bind(snap.device_id)
     .bind(snap.tenant_id)
     .bind(snap.epoch)
+    .bind(snap.cursor)
+    .bind(schema)
     .execute(&mut *tx)
     .await?;
     sqlx::query("UPDATE sync_state SET last_ok_at = now(), offline_since = NULL, last_error = NULL WHERE id = 1")
@@ -220,16 +348,21 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
     status(owner).await
 }
 
-/// Одна отправка: изменения завершённых транзакций (по порядку записи), не больше `BATCH` строк. Ответ — сколько
-/// строк ушло; отправлять нечего — проверка связи.
+/// Одна отправка: изменения завершённых транзакций (по порядку записи), около `BATCH` строк, операции целиком. Ответ —
+/// сколько строк разобрано; отправлять нечего — проверка связи. Операции, которые сервер не принял, откладываются на
+/// `HELD_MINUTES` и не держат остальные (ADR-0063).
 pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     // Только транзакции, завершённые раньше самой старой незавершённой: строка ещё идущей транзакции с меньшим
     // номером не будет пропущена.
     let rows: Vec<SyncRow> = sqlx::query(
-        "SELECT seq, tbl, op, pk, row FROM sync_log
-         WHERE xid < pg_snapshot_xmin(pg_current_snapshot()) ORDER BY seq LIMIT $1",
+        "WITH ready AS (SELECT xid FROM sync_log
+                        WHERE xid < pg_snapshot_xmin(pg_current_snapshot())
+                          AND (held_until IS NULL OR held_until <= now()) ORDER BY seq LIMIT $1)
+         SELECT seq, tbl, op, pk, row, xid::text::bigint AS tx, cols, at FROM sync_log
+         WHERE xid IN (SELECT xid FROM ready) ORDER BY seq LIMIT $2",
     )
     .bind(BATCH)
+    .bind(i64::try_from(MAX_ROWS).unwrap_or(BATCH))
     .fetch_all(owner)
     .await?
     .iter()
@@ -239,8 +372,12 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
         op: r.get("op"),
         pk: r.get("pk"),
         row: r.get("row"),
+        tx: Some(r.get("tx")),
+        cols: r.get("cols"),
+        at: Some(r.get("at")),
     })
     .collect();
+    let rows = with_held(owner, rows).await?;
     let result = if rows.is_empty() {
         up.ping().await.map(|()| 0)
     } else {
@@ -248,15 +385,16 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
             batch_id: Uuid::now_v7(),
             rows,
             epoch: epoch(owner).await?,
+            sent_at: Some(chrono::Utc::now()),
+            pulled: sqlx::query_scalar("SELECT pulled FROM sync_state WHERE id = 1")
+                .fetch_optional(owner)
+                .await?
+                .flatten(),
         };
         match up.push(&batch).await {
-            Ok(_) => {
-                let seqs: Vec<i64> = batch.rows.iter().map(|r| r.seq).collect();
-                sqlx::query("DELETE FROM sync_log WHERE seq = ANY($1)")
-                    .bind(&seqs)
-                    .execute(owner)
-                    .await?;
-                Ok(seqs.len())
+            Ok(r) => {
+                settle(owner, &batch.rows, &r.failed).await?;
+                Ok(batch.rows.len())
             }
             Err(e) => Err(e),
         }
@@ -283,6 +421,81 @@ pub async fn push_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     result
 }
 
+/// Правка строки, прежняя правка которой отложена, уходит вместе с её полями: принятая, она заменит отложенную.
+async fn with_held(owner: &PgPool, mut rows: Vec<SyncRow>) -> AppResult<Vec<SyncRow>> {
+    let held = sqlx::query("SELECT seq, tbl, pk, cols FROM sync_log WHERE held_until IS NOT NULL")
+        .fetch_all(owner)
+        .await?;
+    for h in &held {
+        let (seq, tbl, pk): (i64, String, Value) = (h.get("seq"), h.get("tbl"), h.get("pk"));
+        let before: Option<Vec<String>> = h.get("cols");
+        for r in rows.iter_mut().filter(|r| r.seq > seq && r.tbl == tbl && r.pk == pk) {
+            r.cols = match (r.cols.take(), &before) {
+                (Some(mut now), Some(old)) => {
+                    now.extend(old.iter().filter(|c| !now.contains(c)).cloned().collect::<Vec<_>>());
+                    Some(now)
+                }
+                _ => None,
+            };
+        }
+    }
+    Ok(rows)
+}
+
+/// Итог отправки: принятое — из журнала, непринятое — отложить и сообщить владельцу.
+async fn settle(owner: &PgPool, rows: &[SyncRow], failed: &[PushFailed]) -> AppResult<()> {
+    let errors: HashMap<i64, &str> = failed.iter().map(|f| (f.tx, f.error.as_str())).collect();
+    let sent: Vec<i64> = rows
+        .iter()
+        .filter(|r| !r.tx.is_some_and(|t| errors.contains_key(&t)))
+        .map(|r| r.seq)
+        .collect();
+    let mut tx = owner.begin().await?;
+    for (id, error) in &errors {
+        tracing::warn!(tx = id, error, "sync: операция отложена");
+        sqlx::query(
+            "UPDATE sync_log SET held_until = now() + $2 * interval '1 minute', held_error = $3
+             WHERE xid::text::bigint = $1",
+        )
+        .bind(id)
+        .bind(HELD_MINUTES)
+        .bind(error)
+        .execute(&mut *tx)
+        .await?;
+    }
+    // Строка — состояние целиком: принятое новое заменяет отложенное старое той же строки, иначе повтор вернул бы
+    // прежние значения. Причина отказа могла уйти вместе с ним — остальное отложенное пробуется сразу.
+    let replaced = sqlx::query(
+        "DELETE FROM sync_log h USING sync_log s
+         WHERE s.seq = ANY($1) AND h.held_until IS NOT NULL AND h.tbl = s.tbl AND h.pk = s.pk AND h.seq < s.seq
+           AND NOT h.seq = ANY($1)",
+    )
+    .bind(&sent)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if replaced > 0 {
+        sqlx::query("UPDATE sync_log SET held_until = now() WHERE held_until IS NOT NULL")
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::query("DELETE FROM sync_log WHERE seq = ANY($1)")
+        .bind(&sent)
+        .execute(&mut *tx)
+        .await?;
+    if !errors.is_empty()
+        && let Some((device, tenant)) =
+            sqlx::query_as::<_, (Uuid, Uuid)>("SELECT device_id, tenant_id FROM sync_state WHERE id = 1")
+                .fetch_optional(&mut *tx)
+                .await?
+    {
+        let about = serde_json::json!({ "device_id": device });
+        module_core::outbox::publish(&mut tx, tenant, "sync.operation.held", about).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Отправлять всё, что есть, пока связь есть. Строки ещё идущих транзакций (в том числе чужих: номер транзакции общий
 /// для всей PostgreSQL, например у копии базы) ждут их завершения — до 10 с, затем остаются до следующей отправки.
 pub async fn push_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
@@ -295,9 +508,10 @@ pub async fn push_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
             waits = 0;
             continue;
         }
-        let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
-            .fetch_one(owner)
-            .await?;
+        let pending: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM sync_log WHERE held_until IS NULL OR held_until <= now()")
+                .fetch_one(owner)
+                .await?;
         if pending == 0 || waits >= 50 {
             return Ok(total);
         }
@@ -315,7 +529,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
                 (SELECT max(coalesce(x.number, 0)) FROM documents x
                  WHERE x.store_id = d.store_id AND x.doc_type = 'inventory' AND x.inventory_kind = 'full'
                    AND x.status IN ('counting', 'review')) AS full_number,
-                (SELECT count(*) FROM sync_log) AS unsent, s.epoch
+                (SELECT count(*) FROM sync_log) AS pending, s.epoch
          FROM sync_state s JOIN devices d ON d.id = s.device_id WHERE s.id = 1",
     )
     .fetch_optional(owner)
@@ -326,7 +540,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     let input = PresenceInput {
         shift_open: me.get("shift_open"),
         full_number: me.get("full_number"),
-        unsent: me.get("unsent"),
+        pending: me.get("pending"),
         epoch: me.get("epoch"),
     };
     let others = up.presence(&input).await?;
@@ -345,7 +559,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
             silent_secs: 0.0,
             shift_open: input.shift_open,
             full_number: None,
-            unsent: input.unsent,
+            pending: input.pending,
         },
     )
     .await?;
@@ -361,7 +575,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
                 silent_secs: o.silent_secs,
                 shift_open: o.shift_open,
                 full_number: o.full_number,
-                unsent: 0,
+                pending: o.pending,
             },
         )
         .await?;
@@ -423,6 +637,26 @@ pub async fn upstream_of(owner: &PgPool, net: &Net) -> AppResult<Option<HttpUpst
     .transpose()
 }
 
+/// Один обмен: отправить своё, забрать чужое, узнать о других компьютерах. Без связи — ошибка; чужое и состояние
+/// компьютеров своей отправке не мешают.
+async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
+    push_all(owner, up).await?;
+    match crate::pull::pull_all(owner, up).await {
+        Err(AppError::DataRestored) => return Err(AppError::DataRestored),
+        Err(e) => tracing::info!(error = %e, "sync: чужие изменения не получены"),
+        Ok(_) => {}
+    }
+    match presence_once(owner, up).await {
+        Err(AppError::DataRestored) => Err(AppError::DataRestored),
+        // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
+        Err(e) => {
+            tracing::debug!(error = %e, "sync: состояние компьютеров не получено");
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
+}
+
 /// Отправка в фоне: сразу при изменениях, без связи — повтор с растущей паузой от 1 с до 5 мин (ТЗ §3.3); выход в
 /// сеть закрыли или открыли — сразу.
 pub fn spawn_pusher(owner: PgPool, net: Net, keep: Keep) {
@@ -442,19 +676,7 @@ pub fn spawn_pusher(owner: PgPool, net: Net, keep: Keep) {
                     continue;
                 }
             };
-            let sent = match push_all(&owner, &up).await {
-                Ok(_) => match presence_once(&owner, &up).await {
-                    Err(AppError::DataRestored) => Err(AppError::DataRestored),
-                    // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
-                    Err(e) => {
-                        tracing::debug!(error = %e, "sync: состояние компьютеров не получено");
-                        Ok(())
-                    }
-                    Ok(()) => Ok(()),
-                },
-                Err(e) => Err(e),
-            };
-            let sent = match sent {
+            let sent = match exchange(&owner, &up).await {
                 Err(AppError::DataRestored) => {
                     tracing::info!("sync: магазин восстановлен из копии — данные загружаются заново");
                     reload(&owner, &up, &keep).await
@@ -491,6 +713,7 @@ pub fn routes() -> Routes {
     Routes::new()
         .post("/bootstrap", Access::Public, bootstrap_route)
         .get("/status", Access::Public, status_route)
+        .post("/take", Access::Session, take_route)
         .get("/offline-test", Access::Public, offline_test)
         .post("/offline-test/start", Access::Session, offline_test_start)
         // Выключить можно и без входа: компьютер отвязали — войти некому, а регистрации нужна связь.
@@ -510,6 +733,26 @@ async fn bootstrap_route(
 ) -> AppResult<Json<LocalStatus>> {
     let up = HttpUpstream::new(&b.upstream, &b.device_token, &st.net)?;
     Ok(Json(bootstrap(&st.owner, &up, &b).await?))
+}
+
+/// «Продолжить здесь»: сервер передаёт документ, и он сразу приходит сюда.
+async fn take_route(Extension(st): Extension<Arc<LocalState>>, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
+    let up = upstream_of(&st.owner, &st.net).await?.ok_or(AppError::NotFound)?;
+    take(&st.owner, &up, b.document_id).await?;
+    Ok(Json(()))
+}
+
+/// Забрать документ и получить его последние правки.
+pub async fn take(owner: &PgPool, up: &dyn Upstream, document: Uuid) -> AppResult<()> {
+    match up.take(document).await {
+        Err(AppError::Internal(e)) => {
+            tracing::info!(error = %e, "sync: документ не забрать");
+            return Err(AppError::Conflict(i18n::tr("take-offline").into()));
+        }
+        done => done?,
+    }
+    crate::pull::pull_all(owner, up).await?;
+    Ok(())
 }
 
 async fn status_route(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<LocalStatus>> {

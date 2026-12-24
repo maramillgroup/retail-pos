@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sku_id FROM stock_balances WHERE sku_id = ANY($1) ORDER BY store_id, sku_id FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cca5971b733cee6b1a47d220126ec0bd0b48b5e2f16515bc75a26f8cf89f4a3e"
+}

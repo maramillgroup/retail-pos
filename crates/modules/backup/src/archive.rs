@@ -26,7 +26,7 @@ pub async fn write(conn: &mut PgConnection, tenant: Uuid, files: &FileStore, to:
     let packed = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .large_file(true);
-    for t in tables::PUSHED {
+    for t in tables::PUSHED.iter().chain(tables::COUNTED) {
         zip.start_file(format!("data/{t}.jsonl"), packed).map_err(zip_err)?;
         let sql = data::select_rows(t);
         let mut rows = sqlx::query_scalar::<_, Value>(&sql).bind(tenant).fetch(&mut *conn);

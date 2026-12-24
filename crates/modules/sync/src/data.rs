@@ -38,13 +38,8 @@ fn counter(t: &str) -> Option<&'static str> {
 }
 
 /// Пакеты с компьютеров ждут, пока магазин восстанавливают, а восстановление — пока примут начатые пакеты.
-pub async fn lock(conn: &mut PgConnection, tenant: Uuid, exclusive: bool) -> AppResult<()> {
-    let f = if exclusive {
-        "pg_advisory_xact_lock"
-    } else {
-        "pg_advisory_xact_lock_shared"
-    };
-    sqlx::query(&format!("SELECT {f}(hashtextextended('sync:' || $1::text, 0))"))
+pub async fn lock(conn: &mut PgConnection, tenant: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sync:' || $1::text, 0))")
         .bind(tenant)
         .execute(conn)
         .await?;
@@ -109,7 +104,7 @@ pub(crate) async fn load_order(conn: &mut PgConnection, names: &[String]) -> App
 
 /// Колонки, которыми таблица ссылается сама на себя (исходный чек, исходная строка, родительский документ), и колонки,
 /// на которые они ссылаются.
-async fn self_refs(conn: &mut PgConnection, name: &str) -> AppResult<Vec<(String, String)>> {
+pub(crate) async fn self_refs(conn: &mut PgConnection, name: &str) -> AppResult<Vec<(String, String)>> {
     Ok(sqlx::query_as(
         "SELECT a.attname::text, p.attname::text FROM pg_constraint c
          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
@@ -132,10 +127,18 @@ pub struct Replace {
 
 impl Replace {
     pub async fn begin(conn: &mut PgConnection, tenant: Uuid, names: &[String]) -> AppResult<Replace> {
+        // Журналы обмена эту замену не записывают: компьютеры загружают данные целиком.
+        sqlx::query("SELECT set_config('retail.sync_quiet', 'on', true)")
+            .execute(&mut *conn)
+            .await?;
         // Этикетки с этими штрихкодами уже наклеены: выданный код второй раз не выдаётся.
         module_catalog::keep_used_barcodes(conn, tenant).await?;
         // Убираются все таблицы магазина, а не только те, что есть в копии: в прежней версии их могло не быть.
-        let all: Vec<String> = tables::PUSHED.iter().map(|t| (*t).to_owned()).collect();
+        let all: Vec<String> = tables::PUSHED
+            .iter()
+            .chain(tables::COUNTED)
+            .map(|t| (*t).to_owned())
+            .collect();
         for t in load_order(conn, &all).await?.iter().rev() {
             if !KEPT.contains(&t.as_str()) && !ADDED.contains(&t.as_str()) && counter(t).is_none() {
                 sqlx::query(&format!("DELETE FROM {} WHERE tenant_id = $1", quote(t)))
@@ -145,10 +148,13 @@ impl Replace {
             }
         }
         // Необработанные события относятся к данным, которых больше нет.
-        sqlx::query("DELETE FROM outbox WHERE tenant_id = $1")
-            .bind(tenant)
-            .execute(&mut *conn)
-            .await?;
+        // Журнал выдачи другим компьютерам — тоже; его номера продолжаются.
+        for t in ["outbox", "sync_feed"] {
+            sqlx::query(&format!("DELETE FROM {t} WHERE tenant_id = $1"))
+                .bind(tenant)
+                .execute(&mut *conn)
+                .await?;
+        }
         // Имена и телефоны могли поменяться между строками: пока загрузка идёт, они не мешают друг другу.
         sqlx::query("UPDATE roles SET name = id::text WHERE tenant_id = $1")
             .bind(tenant)
