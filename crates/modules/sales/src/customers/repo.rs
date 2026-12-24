@@ -222,10 +222,13 @@ pub async fn insert(
     source: &str,
     at: DateTime<Utc>,
 ) -> AppResult<bool> {
-    let done = sqlx::query(
+    if phone_taken(conn, &f.phone, id).await? {
+        return Ok(false);
+    }
+    sqlx::query(
         "INSERT INTO customers (id, tenant_id, phone, last_name, first_name, birth_date, sizes, preferences,
                                 registered_at, source, city, email)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (tenant_id, phone) DO NOTHING",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(id)
     .bind(tenant_id)
@@ -241,10 +244,15 @@ pub async fn insert(
     .bind(&f.email)
     .execute(conn)
     .await?;
-    Ok(done.rows_affected() == 1)
+    Ok(true)
 }
 
+/// Телефон уже у другого покупателя магазина. До конца транзакции этот номер никто другой не займёт.
 pub async fn phone_taken(conn: &mut PgConnection, phone: &str, except: Uuid) -> AppResult<bool> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('customer:' || app_tenant()::text || $1, 0))")
+        .bind(phone)
+        .execute(&mut *conn)
+        .await?;
     Ok(
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM customers WHERE phone = $1 AND id <> $2)")
             .bind(phone)
