@@ -1368,6 +1368,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-analytics"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "contracts",
+ "domain",
+ "i18n",
+ "module-auth",
+ "module-core",
+ "module-money",
+ "module-pos",
+ "module-stock",
+ "platform",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "module-auth"
 version = "0.1.0"
 dependencies = [
@@ -2337,6 +2356,7 @@ dependencies = [
  "domain",
  "http-body-util",
  "i18n",
+ "module-analytics",
  "module-auth",
  "module-backup",
  "module-billing",

@@ -1542,10 +1542,14 @@ async fn delivery_of_two_computers_is_counted_once() {
         assert!(e.status.is_success(), "{:?}", e.body);
         e.body["row"]["id"].clone()
     };
+    // Себестоимость «Прибыли»; валовая прибыль «Аналитики» за месяц и за сегодня — та же (ADR-0071).
     let cogs = async |pc: &Pc| {
-        get(pc, "/api/v1/money/profit?period=&compare=none").await["total"]["cogs"]
-            .as_i64()
-            .unwrap()
+        let total = get(pc, "/api/v1/money/profit?period=&compare=none").await["total"].clone();
+        for period in ["", "today"] {
+            let x = get(pc, &format!("/api/v1/analytics/overview?period={period}&compare=none")).await;
+            assert_eq!(x["profit"]["gross"]["value"], total["gross"], "{period}: {x:?}");
+        }
+        total["cogs"].as_i64().unwrap()
     };
 
     // A: 100 000 тиынов на пять пар — по 20 000. B об этом не знает и продаёт две пары по 1 000 000.

@@ -223,9 +223,9 @@ function OfflineTestRow({ session }: { session: string }) {
   const toggle = async () => {
     setError(null);
     try {
-      setTest(await (test.on ? api.stopOfflineTest() : api.startOfflineTest(session)));
-      // Сервер ПК проверяет связь сразу — индикатор обновляется следом.
-      window.setTimeout(recheckLink, 700);
+      const next = await (test.on ? api.stopOfflineTest() : api.startOfflineTest(session));
+      setTest(next);
+      void recheckLink(next.on);
     } catch (e) {
       setError(e instanceof Error ? e.message : tr("common.save_failed"));
     }

@@ -85,6 +85,22 @@ import type { ExpenseReceipt } from "./generated/ExpenseReceipt";
 import type { ExpenseRow } from "./generated/ExpenseRow";
 import type { ExpenseView } from "./generated/ExpenseView";
 import type { PlanMonth } from "./generated/PlanMonth";
+import type { AnalyticsQuery } from "./generated/AnalyticsQuery";
+import type { GoodsReport } from "./generated/GoodsReport";
+import type { GoodsRow } from "./generated/GoodsRow";
+import type { HomeEvent } from "./generated/HomeEvent";
+import type { HomeView } from "./generated/HomeView";
+import type { IdleRow } from "./generated/IdleRow";
+import type { Metric } from "./generated/Metric";
+import type { OverviewReport } from "./generated/OverviewReport";
+import type { SalesKpi } from "./generated/SalesKpi";
+import type { SellerRow } from "./generated/SellerRow";
+import type { SellersReport } from "./generated/SellersReport";
+import type { ShareRow } from "./generated/ShareRow";
+import type { SizesReport } from "./generated/SizesReport";
+import type { Span } from "./generated/Span";
+import type { StockReport } from "./generated/StockReport";
+import type { ChartPoint } from "./generated/ChartPoint";
 import type { ProfitMonth } from "./generated/ProfitMonth";
 import type { ProfitReport } from "./generated/ProfitReport";
 import type { CashMove } from "./generated/CashMove";
@@ -259,6 +275,22 @@ export type {
   ExpenseRow,
   ExpenseView,
   PlanMonth,
+  AnalyticsQuery,
+  GoodsReport,
+  GoodsRow,
+  HomeEvent,
+  HomeView,
+  IdleRow,
+  Metric,
+  OverviewReport,
+  SalesKpi,
+  SellerRow,
+  SellersReport,
+  ShareRow,
+  SizesReport,
+  Span,
+  StockReport,
+  ChartPoint,
   ProfitMonth,
   ProfitReport,
   StaffPerson,
@@ -418,6 +450,15 @@ const lastGet = new Map<string, unknown>();
 const cacheKey = (path: string, auth: Auth) => `${auth.session ?? auth.device ?? ""} ${path}`;
 const basePath = (path: string) => `${path.split("?")[0]}?*`;
 
+/** Вкладка «Аналитики» → её отчёт. */
+export interface AnalyticsReports {
+  overview: OverviewReport;
+  goods: GoodsReport;
+  stock: StockReport;
+  sizes: SizesReport;
+  sellers: SellersReport;
+}
+
 /** Запрос с файлом в теле или в ответе: копии магазина и выгрузка в Excel. */
 async function transfer(path: string, session: string, body: BodyInit, type: string): Promise<Response> {
   let resp: Response;
@@ -508,6 +549,13 @@ export const api = {
     request<ProfitReport>("POST", `/money/months/${month}/close`, { session }, { confirmation }),
   reopenMonth: (session: string, month: string, reason: string, confirmation: Confirmation) =>
     request<ProfitReport>("POST", `/money/months/${month}/reopen`, { session }, { reason, confirmation }),
+  /** «Главная» (ТЗ §9.2; ADR-0071): блоки по роли и правам. */
+  home: (session: string, period: "day" | "week" | "month") => request<HomeView>("GET", `/home?period=${period}`, { session }),
+  /** Отчёты «Аналитики» (ТЗ §9.6). */
+  analytics: <K extends keyof AnalyticsReports>(session: string, report: K, q: Partial<AnalyticsQuery>) => {
+    const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
+    return request<AnalyticsReports[K]>("GET", `/analytics/${report}?${p.toString()}`, { session });
+  },
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   /** «Деньги › Касса» — смены (замечания 274 / 324). */
