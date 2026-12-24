@@ -38,7 +38,7 @@ share-receipt-too-long = текст чека слишком длинный
 
 pc-server-start-failed = сервер ПК не запустился: { $e }
 pc-server-no-output = нет вывода сервера ПК
-pc-server-stopped = сервер ПК остановился при запуске
+pc-server-stopped = сервер ПК остановился при запуске (код { $code }): { $text }
 pc-server-timeout = сервер ПК не ответил за 2 минуты
 
 ## printing.rs
@@ -103,6 +103,8 @@ event-system-backup-failed-name = Резервная копия не созда�
 event-system-backup-failed-label = Резервная копия не создана
 event-system-sync-held-name = Данные не приняты сервером
 event-system-sync-held-label = Данные не приняты сервером
+event-system-pc-server-name = Работа без связи не запустилась
+event-system-pc-server-label = Работа без связи не запустилась
 event-system-printer-name = Принтер не отвечает
 event-system-printer-label = Принтер не отвечает
 event-system-export-ready-name = Выгрузка готова
@@ -232,7 +234,8 @@ device-unlink-owner-only = Отвязать компьютер может тол
 confirm-own-pin = Подтвердите своим PIN-кодом
 confirm-badge-foreign = Бейдж не найден или принадлежит другому сотруднику
 confirm-no-right = У этого сотрудника нет права подтвердить действие
-confirm-employee-not-found = Сотрудник не найден или ещё не сменил временный PIN
+confirm-employee-not-found = Сотрудник не найден
+confirm-pin-temporary = PIN-код временный. Войдите под своим именем и задайте новый
 badge-invalid = Бейдж не найден или не действует
 
 ## auth/login.rs

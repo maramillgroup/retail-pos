@@ -818,7 +818,7 @@ function Sale({
             <PosBack label={tr("pos.to_home")} onClick={() => (window.location.hash = "#/home")} />
             <h1>{tr("pos.title.sale")}</h1>
             <PosFill />
-            <PosLink online={!link.offline} />
+            <PosLink online={!link.offline} onlineOnly={link.localFailed} />
             <span className="uk-rmk__icons uk-rmk__wide-only">
               <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
               <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />

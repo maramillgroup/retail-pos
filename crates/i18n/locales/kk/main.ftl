@@ -38,7 +38,7 @@ share-receipt-too-long = чек мәтіні тым ұзын
 
 pc-server-start-failed = ДК сервері іске қосылмады: { $e }
 pc-server-no-output = ДК серверінен жауап жоқ
-pc-server-stopped = ДК сервері іске қосылу кезінде тоқтады
+pc-server-stopped = ДК сервері іске қосылу кезінде тоқтады (код { $code }): { $text }
 pc-server-timeout = ДК сервері 2 минут ішінде жауап бермеді
 
 ## printing.rs
@@ -103,6 +103,8 @@ event-system-backup-failed-name = Сақтық көшірме жасалмады
 event-system-backup-failed-label = Сақтық көшірме жасалмады
 event-system-sync-held-name = Деректерді сервер қабылдамады
 event-system-sync-held-label = Деректерді сервер қабылдамады
+event-system-pc-server-name = Байланыссыз жұмыс іске қосылмады
+event-system-pc-server-label = Байланыссыз жұмыс іске қосылмады
 event-system-printer-name = Принтер жауап бермейді
 event-system-printer-label = Принтер жауап бермейді
 event-system-export-ready-name = Жүктеп шығару дайын
@@ -232,7 +234,8 @@ device-unlink-owner-only = Компьютерді тек иесі өз PIN-ко�
 confirm-own-pin = Өз PIN-кодыңызбен растаңыз
 confirm-badge-foreign = Бейдж табылмады немесе басқа қызметкерге тиесілі
 confirm-no-right = Бұл қызметкердің әрекетті растауға құқығы жоқ
-confirm-employee-not-found = Қызметкер табылмады немесе уақытша PIN-кодын әлі ауыстырмаған
+confirm-employee-not-found = Қызметкер табылмады
+confirm-pin-temporary = PIN-код уақытша. Өз атыңызбен кіріп, жаңасын орнатыңыз
 badge-invalid = Бейдж табылмады немесе жарамсыз
 
 ## auth/login.rs

@@ -258,7 +258,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
     };
     let counting = d.status == "counting";
     let counter = match counting {
-        true => r::counter(conn, id, ctx.device()?.device_id).await?,
+        true => r::counter(conn, id, ctx.device()?.device_id, ctx.user()?).await?,
         false => None,
     };
     let mine = counter
@@ -822,7 +822,7 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
     Ok(())
 }
 
-/// Кто считает на этом компьютере: бейдж или PIN-код.
+/// Кто считает на этом компьютере: бейдж или PIN-код. Действует, пока в программе тот же сотрудник (замечание 471).
 pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> AppResult<InventoryView> {
     let who = module_auth::confirm_by_any(db, ctx, Permission::StockInventoryCount, c, Utc::now()).await?;
     let device = ctx.device()?.device_id;
@@ -833,6 +833,7 @@ pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> 
         ctx.tenant_id,
         id,
         device,
+        ctx.user()?,
         who.user_id,
         who.by.as_str(),
         now_micros(),
@@ -844,7 +845,7 @@ pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> 
 }
 
 async fn need_counter(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<r::Counter> {
-    r::counter(conn, id, ctx.device()?.device_id)
+    r::counter(conn, id, ctx.device()?.device_id, ctx.user()?)
         .await?
         .ok_or_else(|| AppError::Validation(i18n::tr("inventory-badge-first").to_owned()))
 }

@@ -119,7 +119,7 @@ async fn check(
             let id = user_id.unwrap_or(session_user);
             let user = repo::user_auth(conn, id)
                 .await?
-                .filter(|u| u.access_closed_at.is_none() && !u.pin_temporary);
+                .filter(|u| u.access_closed_at.is_none());
             let Some(user) = user else {
                 return Err(AppError::Validation(i18n::tr("confirm-employee-not-found").into()));
             };
@@ -128,6 +128,10 @@ async fn check(
                     AppError::WrongPin => AppError::ConfirmWrongPin,
                     other => other,
                 });
+            }
+            // PIN-код верный, но временный: сказать, что сделать, а не «неверный» (замечание 466).
+            if user.pin_temporary {
+                return Err(AppError::Validation(i18n::tr("confirm-pin-temporary").into()));
             }
             Ok(Confirmer {
                 by: Confirmed::Pin,

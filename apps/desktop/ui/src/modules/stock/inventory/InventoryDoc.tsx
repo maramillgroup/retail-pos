@@ -33,6 +33,7 @@ import { stockHref, unitsText } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { CountStep, type RunStep } from "./CountStep";
 import { Handovers } from "./Handovers";
+import { NoPlaces, useNoPlaces } from "./NoPlaces";
 import { ReportStep } from "./ReportStep";
 import { ReviewStep } from "./ReviewStep";
 import { StartConfirm } from "./StartConfirm";
@@ -105,6 +106,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
 
   // Второй человек считает на своём компьютере — его места видны и здесь.
   const counting = doc?.status === "counting";
+  const noPlaces = useNoPlaces(session, doc?.status === "draft");
   useEffect(() => {
     if (!counting) return;
     const t = window.setInterval(() => {
@@ -311,7 +313,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
       after={
         <>
           {dialog === "counter" && (
-            <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} okLabel={tr("kit.confirm")} danger={false} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
+            <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} okLabel={tr("kit.confirm")} danger={false} anyone person={doc.counter?.id ?? env.me.user_id} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
           )}
           {release && (
             <ActionConfirm group="inventory"
@@ -323,7 +325,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               onClose={() => setRelease(null)}
             />
           )}
-          {dialog === "start" && (
+          {dialog === "start" && noPlaces && <NoPlaces env={env} onClose={() => setDialog(null)} />}
+          {dialog === "start" && !noPlaces && (
             <StartConfirm
               full={full}
               owner={env.me.is_owner}

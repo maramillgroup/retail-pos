@@ -60,6 +60,41 @@ pub fn restore(window: &WebviewWindow) {
     let _ = window.set_position(PhysicalPosition::new(g.x, g.y));
 }
 
+/// Отрезок окна (`pos`, `len`) внутри отрезка экрана: длиннее экрана — укорачивается, выступает — сдвигается.
+fn fit_span(pos: i32, len: u32, area_pos: i32, area_len: u32) -> (i32, u32) {
+    let len = len.min(area_len);
+    let last = area_pos + (area_len - len) as i32;
+    (pos.clamp(area_pos, last), len)
+}
+
+/// Окно больше свободной части экрана (без панели задач) — уменьшается и встаёт в неё целиком (замечание 448):
+/// 1280×800 не помещалось на ноутбуке 1366×768. Окно, которое помещается, остаётся там, где его оставили.
+pub fn fit_to_screen(window: &WebviewWindow) {
+    let (Ok(pos), Ok(outer), Ok(inner)) = (window.outer_position(), window.outer_size(), window.inner_size()) else {
+        return;
+    };
+    let monitor = window.current_monitor().ok().flatten();
+    let Some(monitor) = monitor.or_else(|| window.primary_monitor().ok().flatten()) else {
+        return;
+    };
+    let area = monitor.work_area();
+    if outer.width <= area.size.width && outer.height <= area.size.height {
+        return;
+    }
+    let (x, width) = fit_span(pos.x, outer.width, area.position.x, area.size.width);
+    let (y, height) = fit_span(pos.y, outer.height, area.position.y, area.size.height);
+    // Размер задаётся без рамки и заголовка.
+    let frame = (
+        outer.width.saturating_sub(inner.width),
+        outer.height.saturating_sub(inner.height),
+    );
+    let _ = window.set_size(PhysicalSize::new(
+        width.saturating_sub(frame.0),
+        height.saturating_sub(frame.1),
+    ));
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
 /// Запоминать положение и размер при каждом перемещении и изменении окна.
 pub fn remember(window: &WebviewWindow) {
     let w = window.clone();
@@ -180,7 +215,13 @@ pub fn russian_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::W
         i18n::tr("menu-help"),
         true,
         &[
-            &MenuItem::with_id(app, "version", i18n::t!("menu-version", version = version), false, None::<&str>)?,
+            &MenuItem::with_id(
+                app,
+                "version",
+                i18n::t!("menu-version", version = version),
+                false,
+                None::<&str>,
+            )?,
             &MenuItem::with_id(app, "send-log", i18n::tr("menu-send-journal"), true, None::<&str>)?,
         ],
     )?;
@@ -212,4 +253,19 @@ pub fn support_menu(app: AppHandle, show: bool) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (app, show);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_span;
+
+    #[test]
+    fn window_fits_the_free_part_of_a_1366x768_screen() {
+        // Экран 1366×768, панель задач 40 внизу: свободно 1366×728. Окно с рамкой 1296×839 по центру экрана.
+        assert_eq!(fit_span(35, 1296, 0, 1366), (35, 1296));
+        assert_eq!(fit_span(-35, 839, 0, 728), (0, 728));
+        // Второй монитор слева: положение отрицательное.
+        assert_eq!(fit_span(-1300, 1296, -1366, 1366), (-1300, 1296));
+        assert_eq!(fit_span(-60, 1296, -1366, 1366), (-1296, 1296));
+    }
 }

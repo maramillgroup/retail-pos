@@ -99,12 +99,20 @@ async fn deleted_drafts(conn: &mut sqlx::PgConnection) -> AppResult<String> {
     Ok(out)
 }
 
-/// Скрыть похожее на ПДн и секреты: телефоны и длинные числа (7+ цифр), e-mail, длинные токены (24+ знаков).
+/// Скрыть похожее на ПДн и секреты: телефоны и длинные числа (7+ цифр), e-mail, длинные токены (24+ знаков). Коды
+/// ошибок Windows («0xC0000005») остаются: без них причину не разобрать (ADR-0074).
 pub fn mask(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         let mut chars = line.char_indices().peekable();
         while let Some((i, c)) = chars.next() {
+            if let Some(code) = windows_code(&line[i..]) {
+                out.push_str(code);
+                for _ in 1..code.len() {
+                    chars.next();
+                }
+                continue;
+            }
             if c.is_ascii_digit() || (c == '+' && chars.peek().is_some_and(|(_, n)| n.is_ascii_digit())) {
                 // Число с пробелами, скобками и дефисами: «+7 (701) 123-45-67».
                 let mut end = i + c.len_utf8();
@@ -152,9 +160,22 @@ pub fn mask(text: &str) -> String {
         .collect()
 }
 
+/// Код ошибки Windows в начале строки: «0x» и до 8 шестнадцатеричных знаков.
+fn windows_code(text: &str) -> Option<&str> {
+    let hex = text.strip_prefix("0x")?;
+    let len = hex.bytes().take_while(u8::is_ascii_hexdigit).count();
+    (1..=8).contains(&len).then(|| &text[..len + 2])
+}
+
 #[cfg(test)]
 mod tests {
     use super::mask;
+
+    #[test]
+    fn windows_error_code_is_kept() {
+        assert_eq!(mask("exception 0xC0000005, код 1"), "exception 0xC0000005, код 1");
+        assert!(!mask("0x77012345678").contains("77012345678"));
+    }
 
     #[test]
     fn personal_data_and_secrets_are_hidden() {
