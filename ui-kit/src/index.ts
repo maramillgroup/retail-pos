@@ -22,6 +22,7 @@ export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseD
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
+export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
 export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
@@ -54,7 +55,7 @@ export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, Se
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter } from "./native";
+export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter, copyText } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";

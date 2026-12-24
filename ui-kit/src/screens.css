@@ -268,6 +268,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-ds__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-soft); }
 .uk-ds__title { margin: 0; font-size: var(--text-16); font-weight: 600; }
 .uk-ds__tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.uk-ds__text { padding: var(--space-3) var(--space-4); }
 .uk-ds__empty { padding: var(--space-7); text-align: center; color: var(--muted); font-size: var(--text-14); }
 .uk-dt { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: var(--space-2) var(--space-9); padding: var(--space-4) var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); font-size: var(--text-14); }
 .uk-dt__note { margin-right: auto; font-size: var(--text-13); color: var(--muted); }
@@ -1270,6 +1271,25 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-inv-hint { display: block; color: var(--muted); font-size: var(--text-13); white-space: normal; }
 .uk-inv-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 @media (max-width: 760px) { .uk-inv-kinds { grid-template-columns: minmax(0, 1fr); } }
+/* QR-код и табличка для кассы (раздел «Покупатели», ADR-0066): код всегда тёмный на белом; размеры таблички — от кегля. */
+.uk-qr { display: block; width: 100%; height: auto; fill: var(--paper-ink-print); }
+.uk-qr__paper { fill: var(--paper); }
+.uk-qr-box { display: block; width: 240px; max-width: 100%; margin: 0 auto; border-radius: var(--radius); overflow: hidden; }
+.uk-poster { align-items: center; justify-content: center; gap: 1.4em; font-size: var(--paper-poster-a4); line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+.uk-poster--a5 { max-width: 400px; font-size: var(--paper-poster-a5); }
+.uk-poster__store { font-size: 2em; line-height: 1.2; }
+.uk-poster__title { font-size: 1.5em; line-height: 1.3; }
+.uk-poster__qr { width: 19.5em; }
+.uk-poster__link { color: var(--paper-muted); font-size: 0.8em; }
+.uk-invite { display: flex; flex-direction: column; gap: var(--space-3); }
+.uk-invite__note { color: var(--muted); font-size: var(--text-14); }
+.uk-copy { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
+.uk-copy .uk-fp__input { flex: 1 1 auto; min-width: 0; }
+.uk-rmk__cust { display: flex; align-items: flex-start; gap: 8px; }
+.uk-rmk__cust-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.uk-rmk__cust-text small { color: var(--muted); font-size: var(--text-13); }
+.uk-rmk__find { display: flex; align-items: flex-start; gap: 8px; }
+.uk-rmk__find > :first-child { flex: 1 1 auto; min-width: 0; }
 
 /* Табель (макет Timesheet; ADR-0070): клетка — кнопка на всю ячейку, имя остаётся на месте при прокрутке. */
 .uk-ts th[scope="row"], .uk-ts thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }

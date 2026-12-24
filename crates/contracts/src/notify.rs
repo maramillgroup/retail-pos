@@ -275,6 +275,7 @@ pub struct NotificationView {
 #[ts(export)]
 pub struct NotificationList {
     pub items: Vec<NotificationView>,
+    #[ts(type = "number")]
     pub unread: i64,
     /// Магазинов у компании больше одного — в строке показывается магазин.
     pub many_stores: bool,

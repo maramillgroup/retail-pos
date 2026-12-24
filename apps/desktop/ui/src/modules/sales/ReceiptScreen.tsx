@@ -18,7 +18,7 @@ const PAIRS: [string, string, string] = trForms("common.pair_forms");
  * Чек из «Продажи › Чеки» (макет CheckView; замечания 274 / 324): продавец, кассир, смена, фискальный чек, товары,
  * итоги и оплата, связанные возвраты, «История». «Оформить возврат» открывает его в кассе (замечание 420). Пробитый чек не изменяется — ошибку исправляют возвратом в кассе.
  */
-export function ReceiptScreen({ session, storeName, id, canReturn, onLock }: { session: string; storeName: string; id: string; canReturn: boolean; onLock: (reason: string | null) => void }) {
+export function ReceiptScreen({ session, storeName, id, canReturn, customers, onLock }: { session: string; storeName: string; id: string; canReturn: boolean; /** Есть право на покупателей: имя — ссылкой на карточку. */ customers: boolean; onLock: (reason: string | null) => void }) {
   const [c, setC] = useState<CheckView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [share, setShare] = useState(false);
@@ -59,6 +59,8 @@ export function ReceiptScreen({ session, storeName, id, canReturn, onLock }: { s
     { key: "conf", hideBelow: 760, title: tr("common.confirmation"), render: (e) => CONFIRM_TEXT[e.confirmed_by] ?? e.confirmed_by },
     { key: "note", hideBelow: 600, title: tr("common.comment"), render: (e) => e.comment ?? "—" },
   ];
+  // Данные удалены по просьбе покупателя — карточки больше нет, ссылки тоже.
+  const buyer = !c.customer ? "—" : c.customer.name === null ? tr("customers.erased") : customers ? <a href={`#/sales/customers/${c.customer.id}`}>{c.customer.name}</a> : c.customer.name;
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   return (
     <CardScreen
@@ -80,7 +82,7 @@ export function ReceiptScreen({ session, storeName, id, canReturn, onLock }: { s
       fields={[
         [tr("common.seller"), c.seller ?? "—"],
         [tr("sales.cashier"), c.cashier],
-        [tr("sales.customer"), "—"],
+        [tr("sales.customer"), buyer],
         [tr("sales.channel"), tr("sales.store")],
         // Смена и исходный чек — ссылками (замечание 368).
         [tr("common.shift"), <a href={`#/money/shifts/${c.shift_id}`}>{tr("common.shift_no", { shift: noText(c.shift_number) })}</a>],

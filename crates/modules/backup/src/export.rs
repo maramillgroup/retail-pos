@@ -134,6 +134,27 @@ const BOOKS: &[Book] = &[
               FROM suppliers ORDER BY name, id",
     },
     Book {
+        name: "customers",
+        cols: &[
+            ("customer", Text),
+            ("phone", Text),
+            ("birth-date", Date),
+            ("size", Text),
+            ("city", Text),
+            ("email", Text),
+            ("comment", Text),
+            ("marketing", Code("consent")),
+            ("registered-at", Time),
+        ],
+        sql: "SELECT ARRAY[trim(concat(c.last_name, ' ', c.first_name)), c.phone, c.birth_date::text,
+                     (SELECT string_agg(v.value, ', ' ORDER BY v.value) FROM jsonb_each_text(c.sizes) v), c.city, c.email,
+                     c.preferences,
+                     CASE WHEN (SELECT m.granted FROM customer_consents m WHERE m.customer_id = c.id AND m.kind = 'marketing'
+                                ORDER BY m.at DESC, m.id DESC LIMIT 1) THEN 'yes' ELSE 'no' END,
+                     to_char(c.registered_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS')]
+              FROM customers c WHERE c.anonymized_at IS NULL ORDER BY c.registered_at, c.id",
+    },
+    Book {
         name: "staff",
         cols: &[
             ("employee", Text),

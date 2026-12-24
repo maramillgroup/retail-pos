@@ -4,10 +4,10 @@ use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
 use contracts::pos::{
-    ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckEvent, CheckInput, CheckLineView,
-    CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput, PaymentView,
-    PosState, QuoteInput, QuoteView, RemoveLineInput, ReturnInput, ReturnLineInput, ReturnQuote, ReturnQuoteInput,
-    ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
+    ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckCustomer, CheckEvent, CheckInput,
+    CheckLineView, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck, OpenShiftInput,
+    PaymentView, PosState, QuoteInput, QuoteView, RemoveLineInput, ReturnInput, ReturnLineInput, ReturnQuote,
+    ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -795,6 +795,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
     } else {
         (cashier, now)
     };
+    let customer_id = r::known_customer(&mut tx, input.customer_id).await?;
     // Продолженный отложенный чек: прежняя запись заменяется в той же транзакции — при ошибке он остаётся отложенным.
     r::delete_held(&mut tx, input.id).await?;
     r::insert_check(
@@ -819,6 +820,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, input: &CheckInput) -> AppResult<C
             total: q.total,
             fiscal_number: fiscal,
             currency: cur.as_str(),
+            customer_id,
         },
     )
     .await?;
@@ -945,6 +947,10 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         cashier: name(Some(c.cashier_first), c.cashier_last),
         seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
         seller_id: c.seller_id,
+        customer: c.customer_id.map(|id| CheckCustomer {
+            id,
+            name: c.customer_first.map(|f| name(Some(f), c.customer_last)),
+        }),
         lines: lines
             .into_iter()
             .map(|l| CheckLineView {
@@ -1200,6 +1206,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
             total: total.amount(),
             fiscal_number: fiscal,
             currency: cur.as_str(),
+            customer_id: sale.customer_id,
         },
     )
     .await?;
@@ -1498,7 +1505,7 @@ pub async fn by_code(db: &Db, ctx: &Ctx, code: &str) -> AppResult<CheckView> {
     Ok(v)
 }
 
-/// Чеки продажи для возврата — по номеру и дате (ТЗ §9.1; по телефону — В3).
+/// Чеки продажи для возврата — по номеру, дате и телефону покупателя (ТЗ §9.1).
 pub async fn search(db: &Db, ctx: &Ctx, q: &CheckSearch) -> AppResult<Vec<CheckSummary>> {
     let store = ctx.device()?.store_id;
     let date = match q.date.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
@@ -1508,8 +1515,15 @@ pub async fn search(db: &Db, ctx: &Ctx, q: &CheckSearch) -> AppResult<Vec<CheckS
         ),
         None => None,
     };
+    let phone = match q.phone.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => Some(
+            module_core::country::phone_tail(p)
+                .ok_or_else(|| AppError::Validation(i18n::tr("customer-phone-short").into()))?,
+        ),
+        None => None,
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let list = r::search_sales(&mut tx, store, q.number, date)
+    let list = r::search_sales(&mut tx, store, q.number, date, phone.as_deref())
         .await?
         .into_iter()
         .map(summary)

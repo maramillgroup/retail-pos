@@ -1,0 +1,26 @@
+[package]
+name = "module-sales"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Модуль sales: покупатели, согласия и страница регистрации, акции, заказы онлайн."
+
+[dependencies]
+i18n = { workspace = true }
+contracts = { workspace = true }
+platform = { workspace = true }
+module-core = { workspace = true }
+module-auth = { workspace = true }
+axum = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

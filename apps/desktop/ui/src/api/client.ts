@@ -1,6 +1,21 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
+import type { Customer } from "./generated/Customer";
+import type { CustomerErase } from "./generated/CustomerErase";
+import type { CustomerFound } from "./generated/CustomerFound";
+import type { CustomerInput } from "./generated/CustomerInput";
+import type { CustomerList } from "./generated/CustomerList";
+import type { CustomerPurchase } from "./generated/CustomerPurchase";
+import type { CustomerEvent } from "./generated/CustomerEvent";
+import type { CustomerQuery } from "./generated/CustomerQuery";
+import type { CustomerScale } from "./generated/CustomerScale";
+import type { CustomerSettings } from "./generated/CustomerSettings";
+import type { CustomerSettingsView } from "./generated/CustomerSettingsView";
+import type { CustomerSize } from "./generated/CustomerSize";
+import type { CustomerView } from "./generated/CustomerView";
+import type { FormField } from "./generated/FormField";
+import type { SignupInvite } from "./generated/SignupInvite";
 import type { ApiError } from "./generated/ApiError";
 import type { CashPayees } from "./generated/CashPayees";
 import type { PayEntry } from "./generated/PayEntry";
@@ -197,6 +212,21 @@ import { lang, tr } from "../i18n";
 
 export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
+  Customer,
+  CustomerErase,
+  CustomerFound,
+  CustomerInput,
+  CustomerList,
+  CustomerPurchase,
+  CustomerEvent,
+  CustomerQuery,
+  CustomerScale,
+  CustomerSettings,
+  CustomerSettingsView,
+  CustomerSize,
+  CustomerView,
+  FormField,
+  SignupInvite,
   SearchHit,
   SearchResult,
   Employee,
@@ -668,16 +698,16 @@ export const api = {
   },
   setShiftZ: (session: string, shiftId: string, z: { z_sum: number | null; z_number: string | null }) =>
     request<ShiftReport>("POST", `/pos/shifts/${shiftId}/z`, { session }, z),
-  searchChecks: (session: string, q: { number: number | null; date: string | null }) => {
-    const p = [q.number != null ? `number=${q.number}` : "", q.date ? `date=${q.date}` : ""].filter(Boolean).join("&");
+  searchChecks: (session: string, q: { number: number | null; date: string | null; phone: string | null }) => {
+    const p = [q.number != null ? `number=${q.number}` : "", q.date ? `date=${q.date}` : "", q.phone ? `phone=${encodeURIComponent(q.phone)}` : ""].filter(Boolean).join("&");
     return request<CheckSummary[]>("GET", `/pos/checks/search${p ? `?${p}` : ""}`, { session });
   },
   checkByCode: (session: string, code: string) => request<CheckView>("GET", `/pos/checks/by-code/${encodeURIComponent(code)}`, { session }),
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
   addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
   endStaff: (session: string, userId: string) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, {}),
-  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null } = {}) =>
-    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null }),
+  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null } = {}) =>
+    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null }),
   setFiscal: (session: string, id: string, fiscalNumber: string | null) =>
     request<CheckView>("POST", `/pos/checks/${id}/fiscal`, { session }, { fiscal_number: fiscalNumber }),
   /** Ручная скидка или продажа без остатка: бейдж или PIN-код и право проверяет сервер до применения (ADR-0054). */
@@ -750,6 +780,22 @@ export const api = {
   openAccess: (session: string, id: string, confirmation: Confirmation) =>
     request<TemporaryPin>("POST", `/staff/employees/${id}/open`, { session }, { confirmation } satisfies StaffConfirm),
   issueBadges: (session: string, body: BadgesRequest) => request<Badge[]>("POST", "/staff/badges", { session }, body),
+  // Покупатели (ADR-0066): список, карточка, поиск на кассе, приглашение и настройки.
+  customers: (session: string, q: Partial<CustomerQuery> = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
+    const qs = p.toString();
+    return request<CustomerList>("GET", `/sales/customers${qs ? `?${qs}` : ""}`, { session });
+  },
+  customer: (session: string, id: string) => request<CustomerView>("GET", `/sales/customers/${id}`, { session }),
+  updateCustomer: (session: string, id: string, body: CustomerInput) => request<undefined>("POST", `/sales/customers/${id}`, { session }, body),
+  eraseCustomer: (session: string, id: string, confirmation: Confirmation) =>
+    request<undefined>("POST", `/sales/customers/${id}/erase`, { session }, { confirmation } satisfies CustomerErase),
+  findCustomers: (session: string, phone: string) => request<CustomerFound[]>("GET", `/sales/customers/find?phone=${encodeURIComponent(phone)}`, { session }),
+  foundCustomer: (session: string, id: string) => request<CustomerFound>("GET", `/sales/customers/find/${id}`, { session }),
+  signupInvite: (session: string) => request<SignupInvite>("GET", "/sales/customers/invite", { session }),
+  customerSettings: (session: string) => request<CustomerSettingsView>("GET", "/sales/customers/settings", { session }),
+  saveCustomerSettings: (session: string, body: CustomerSettings) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
   searchProducts: (session: string, q: string) =>
     request<StockProduct[]>("GET", `/stock/products?q=${encodeURIComponent(q)}`, { session }),
   documents: (session: string, kind: DocKind, filter: Partial<DocumentFilter> = {}) => {

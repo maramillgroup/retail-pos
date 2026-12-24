@@ -56,6 +56,8 @@ pub const PUSHED: &[&str] = &[
     "notify_role_events",
     "notify_user_prefs",
     "staff_profiles",
+    "customers",
+    "customer_consents",
     "expenses",
     "expense_plans",
     "expense_plan_months",

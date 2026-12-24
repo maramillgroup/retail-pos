@@ -42,6 +42,7 @@ async fn serve() -> AppResult<()> {
     // Исполнитель outbox: события модулей (ТЗ §3.6); подписчики — уведомления (ADR-0046).
     module_core::outbox::spawn_worker(db.clone(), retail_server::outbox_handlers());
     module_notify::spawn_cleanup(db.clone());
+    module_sales::customers::spawn_retention(db.clone());
     // Telegram-бот — только на сервере учёта и только с токеном из файла переменных окружения (ADR-0046 п. 10).
     if let Some(tg) = module_notify::telegram::Telegram::from_env() {
         module_notify::telegram::start(db.clone(), tg);

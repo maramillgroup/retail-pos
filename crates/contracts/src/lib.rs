@@ -5,6 +5,7 @@ pub mod analytics;
 pub mod api;
 pub mod backup;
 pub mod catalog;
+pub mod customers;
 pub mod events;
 pub mod inventory;
 pub mod menu;
