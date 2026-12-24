@@ -120,11 +120,12 @@ export function PrintExportDialog({
   const [c, setC] = useState<PrintChoice>(() => ({
     output: "print",
     file: "pdf",
-    form: (usable.find((f) => f.key === initialForm) ?? usable[0] ?? forms[0])?.key ?? "",
+    // Пусто — форму ещё не выбирали: действует форма по умолчанию, она может прийти с настройками позже окна.
+    form: "",
     parts: (parts ?? []).filter((p) => p.on || p.locked).map((p) => p.key),
   }));
   const set = (p: Partial<PrintChoice>) => setC((x) => ({ ...x, ...p }));
-  const form = forms.find((f) => f.key === c.form) ?? forms[0];
+  const form = forms.find((f) => f.key === c.form) ?? usable.find((f) => f.key === initialForm) ?? usable[0] ?? forms[0];
   const sheet = form?.kind === "sheet";
   // Печать — всегда лист; Excel — только файлом и только у таблиц.
   const output = form?.printOnly ? "print" : c.output;

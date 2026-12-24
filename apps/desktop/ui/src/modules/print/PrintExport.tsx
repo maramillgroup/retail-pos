@@ -450,7 +450,7 @@ export function PrintExport({
     );
   }
 
-  if (silent || (doc && !settings)) return null;
+  if (silent) return null;
 
   const kindButton = (k: { key: string; title: string; desc: string; w: number; h: number }, on: boolean, pick: () => void) => {
     const fits = fitsPaper(k, paper);

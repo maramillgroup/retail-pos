@@ -20,7 +20,7 @@ test("305: «Магазин и регион» — подсказки и ошиб
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  const card = page.locator(".uk-set-card").filter({ hasText: "Магазин и регион" });
+  const card = page.locator(".uk-set-card", { has: page.getByRole("heading", { name: "Магазин и регион" }) });
   const tax = card.getByLabel("БИН / ИИН");
   await tax.fill("000000000000");
   await tax.blur();

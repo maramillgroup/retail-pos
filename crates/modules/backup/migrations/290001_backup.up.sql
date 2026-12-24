@@ -36,9 +36,12 @@ REVOKE ALL ON FUNCTION backup_expired(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION backup_expired(integer) TO retail_app;
 
 -- Миграции базы: копию из более новой версии программы в прежнюю не загрузить.
+-- plpgsql, а не sql: таблицу миграций ведёт sqlx, при раскатке файлов через psql её ещё нет.
 CREATE FUNCTION backup_migrations() RETURNS SETOF bigint
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-    SELECT version FROM _sqlx_migrations WHERE success ORDER BY version
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+    RETURN QUERY SELECT version FROM _sqlx_migrations WHERE success ORDER BY version;
+END
 $$;
 REVOKE ALL ON FUNCTION backup_migrations() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION backup_migrations() TO retail_app;
