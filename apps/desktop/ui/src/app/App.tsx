@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Banner, Button } from "@retail/ui-kit";
 import { api, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
+import { dropHeld } from "../modules/pos/autoHold";
 import { ForcedPinChange } from "./ChangePin";
 import { LockScreen } from "./LockScreen";
 import { leaveScreen } from "./nav";
@@ -75,6 +76,7 @@ export function App() {
     // Компьютер подключают заново — нужна связь, а выключить имитацию её отсутствия уже некому (задача 442).
     if (isLocalServer()) void api.stopOfflineTest().catch(() => undefined);
     prefs.forgetDevice();
+    dropHeld();
     setDevice(null);
     setPhase({ kind: "register" });
   }, []);

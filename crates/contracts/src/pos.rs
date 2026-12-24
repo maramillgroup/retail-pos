@@ -216,6 +216,10 @@ pub struct CheckInput {
     pub no_stock_confirmation: Option<Confirmation>,
     /// Без модуля ККМ — № фискального чека внешней кассы, необязательно (ADR-0038 п. 6).
     pub fiscal_number: Option<String>,
+    /// Кто и когда набрал отложенный чек, если его отправляет другой сотрудник или программу открыли заново (ADR-0059).
+    /// Только для `hold`; пусто — вошедший и сейчас.
+    pub typed_by: Option<Uuid>,
+    pub typed_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

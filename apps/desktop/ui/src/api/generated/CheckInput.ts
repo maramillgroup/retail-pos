@@ -3,4 +3,4 @@ import type { CartLineInput } from "./CartLineInput";
 import type { Confirmation } from "./Confirmation";
 import type { PaymentInput } from "./PaymentInput";
 
-export type CheckInput = { id: string, seller_id: string | null, lines: Array<CartLineInput>, payments: Array<PaymentInput>, hold: boolean, discount_confirmation: Confirmation | null, no_stock_confirmation: Confirmation | null, fiscal_number: string | null, };
+export type CheckInput = { id: string, seller_id: string | null, lines: Array<CartLineInput>, payments: Array<PaymentInput>, hold: boolean, discount_confirmation: Confirmation | null, no_stock_confirmation: Confirmation | null, fiscal_number: string | null, typed_by: string | null, typed_at: string | null, };

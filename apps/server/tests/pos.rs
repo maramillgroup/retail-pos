@@ -859,6 +859,29 @@ async fn approvals_held_check_and_cashier_on_shift() {
     );
     let hold = post(&app, &owner, "/api/v1/pos/checks", check(c, sku38, 1, 0, true)).await;
     assert_eq!(hold.status, StatusCode::OK, "{:?}", hold.body);
+    // 118 (ADR-0059): программу закрыли с набранным чеком — откладывает вошедший следующим, а имя и время — набравшего.
+    // Неизвестный сотрудник и время из будущего — вошедший и сейчас.
+    let mut late = check(c, sku38, 1, 0, true);
+    late["typed_by"] = json!(sel.user_id);
+    late["typed_at"] = json!("2026-01-05T06:07:08Z");
+    let held_by = async |body: Value| {
+        let r = post(&app, &owner, "/api/v1/pos/checks", body).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let st = get(&app, &owner, "/api/v1/pos/state").await;
+        let list = st.body["held"].as_array().unwrap().clone();
+        list.into_iter().find(|h| h["id"] == json!(c)).unwrap()
+    };
+    let typed = held_by(late.clone()).await;
+    assert_ne!(typed["cashier"], opened.body["shift"]["opened_by"], "{typed:?}");
+    assert!(
+        typed["at"].as_str().unwrap().starts_with("2026-01-05T06:07:08"),
+        "{typed:?}"
+    );
+    late["typed_by"] = json!(Uuid::now_v7());
+    late["typed_at"] = json!("2999-01-01T00:00:00Z");
+    let typed = held_by(late).await;
+    assert_eq!(typed["cashier"], opened.body["shift"]["opened_by"], "{typed:?}");
+    assert!(!typed["at"].as_str().unwrap().starts_with("2999"), "{typed:?}");
     let on = post(&app, &owner, "/api/v1/pos/staff", json!({ "confirmation": pin(PIN) })).await;
     assert_eq!(on.status, StatusCode::OK, "{:?}", on.body);
     let sold = post(&app, &owner, "/api/v1/pos/checks", check(c, sku38, 1, 0, false)).await;

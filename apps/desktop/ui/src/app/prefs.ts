@@ -22,6 +22,8 @@ const RECEIPT_TAPE_KEY = "retail.receipt_tape";
 /** Принтер этикеток и бумага в нём — этого компьютера (ADR-0049). */
 const LABEL_PRINTER_KEY = "retail.label_printer";
 const LABEL_PAPER_KEY = "retail.label_paper";
+/** Набранный в кассе чек: программу закрыли — после открытия он уходит в «Отложенные» (ADR-0059). */
+const POS_DRAFT_KEY = "retail.pos_draft";
 export type AfterPay = "print" | "none" | "ask";
 
 function get(key: string): string | null {
@@ -84,6 +86,12 @@ function dropLegacy() {
 }
 
 export const prefs = {
+  posDraft(): string | null {
+    return get(POS_DRAFT_KEY);
+  },
+  savePosDraft(v: string | null) {
+    set(POS_DRAFT_KEY, v);
+  },
   afterPay(): AfterPay {
     const v = get(AFTER_PAY_KEY);
     return v === "print" || v === "none" ? v : "ask";
