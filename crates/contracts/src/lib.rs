@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod events;
 pub mod inventory;
 pub mod menu;
+pub mod money;
 pub mod notify;
 pub mod numbering;
 pub mod permissions;

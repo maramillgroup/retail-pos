@@ -1478,6 +1478,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-money"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "contracts",
+ "domain",
+ "i18n",
+ "module-auth",
+ "module-catalog",
+ "module-core",
+ "module-pos",
+ "module-stock",
+ "module-sync",
+ "platform",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "module-multistore"
 version = "0.1.0"
 dependencies = [
@@ -2321,6 +2343,7 @@ dependencies = [
  "module-fx",
  "module-mailing",
  "module-marking",
+ "module-money",
  "module-multistore",
  "module-nkt",
  "module-notify",

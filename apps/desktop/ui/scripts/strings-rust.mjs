@@ -23,6 +23,7 @@ const ALLOW = {
   "crates/modules/catalog/src/services/suppliers.rs": ["тоо", "ип", "ао", "ооо"], // поиск двойников без формы
   "crates/modules/notify/src/services.rs": [/^Демо/, /^Пример для проверки/],
   "crates/modules/notify/src/telegram.rs": ["ответ {status}"], // журнал сервера
+  "crates/modules/pos/src/services/expenses.rs": [/^SELECT id FROM reasons /], // причина изъятия из справочника
   "crates/modules/pos/src/services/mod.rs": ["другое"],
   "crates/modules/stock/src/services/import.rs": [/^[а-яёәғқңөұүһі.\-/ ]+$/], // заголовки и слова в файлах Excel
   "crates/modules/stock/src/services/inventory/posting.rs": ["недостача по инвентаризации"], // причина списания из справочника

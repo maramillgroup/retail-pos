@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use crate::repo as r;
 
+pub mod expenses;
 pub mod lists;
 
 /// Событие шины: чек проведён (ТЗ §3.6 `pos.check.created`).
