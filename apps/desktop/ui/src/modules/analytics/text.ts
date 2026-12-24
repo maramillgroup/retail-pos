@@ -1,3 +1,4 @@
+import { noText } from "../../app/docNumber";
 import { dmy, formatMoney, formatPercentBp, plural, type Bar, type KpiItem } from "@retail/ui-kit";
 import type { ChartPoint, HomeEvent, HomeView, Metric, SalesKpi, Span } from "../../api/client";
 import { tr, type StringKey, trForms } from "../../i18n";
@@ -98,7 +99,7 @@ const DOCS: Record<string, [StringKey, Parameters<typeof stockHref>[0]]> = {
 
 /** Событие словами и куда ведёт его строка (ТЗ §9.2). */
 export function eventRow(e: HomeEvent): { title: string; sub: string; value?: string; negative?: boolean; href: string } {
-  const number = e.number ?? "—";
+  const number = noText(e.number) || "—";
   if (e.kind === "sale" || e.kind === "return") {
     const goods = e.qty === null ? null : `${e.qty} ${plural(e.qty, trForms("common.product_forms"))}`;
     return {

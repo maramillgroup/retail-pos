@@ -3,12 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
 use contracts::Permission;
 use contracts::money::{MonthClose, MonthReopen, ProfitExpense, ProfitMonth, ProfitQuery, ProfitReport};
 use domain::pnl::{PeriodTotals, compute};
 use domain::{Currency, Money};
 use module_core::audit::Action;
+use module_sync::local::Settled;
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::json;
 use sqlx::PgConnection;
@@ -258,6 +259,19 @@ fn of(m: NaiveDate) -> ProfitQuery {
     }
 }
 
+/// У закрытого месяца данные всех компьютеров магазина: позже они в снимок уже не попали бы.
+async fn settled(conn: &mut PgConnection, store: Uuid, m: NaiveDate) -> AppResult<()> {
+    let end: DateTime<Utc> = sqlx::query_scalar("SELECT $1::date::timestamp AT TIME ZONE timezone FROM tenants")
+        .bind(plus_months(m, 1))
+        .fetch_one(&mut *conn)
+        .await?;
+    match module_sync::local::settled(conn, store, end).await? {
+        Settled::Yes => Ok(()),
+        Settled::NotHere => invalid(i18n::tr("month-close-online")),
+        Settled::Other(name) => Err(AppError::Validation(i18n::t!("month-close-other", name = name))),
+    }
+}
+
 /// Закрыть месяц: только закончившийся, по порядку и при связи (вопрос 164).
 pub async fn close(db: &Db, ctx: &Ctx, text: &str, i: &MonthClose) -> AppResult<ProfitReport> {
     let m = parse_month(text)?;
@@ -271,14 +285,12 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, i: &MonthClose) -> AppResult<
     .await?;
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    if !module_sync::local::settled(&mut tx).await? {
-        return invalid(i18n::tr("month-close-online"));
-    }
-    lock(&mut tx, store).await?;
     let today = r::today(&mut tx).await?;
     if m >= first_day(today) {
         return invalid(i18n::tr("month-close-not-ended"));
     }
+    settled(&mut tx, store, m).await?;
+    lock(&mut tx, store).await?;
     let book = Book {
         store,
         closings: r::closings(&mut tx, store).await?,
@@ -345,9 +357,7 @@ pub async fn reopen(db: &Db, ctx: &Ctx, text: &str, i: &MonthReopen) -> AppResul
     .await?;
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    if !module_sync::local::settled(&mut tx).await? {
-        return invalid(i18n::tr("month-close-online"));
-    }
+    settled(&mut tx, store, m).await?;
     lock(&mut tx, store).await?;
     if r::closings(&mut tx, store).await?.last().map(|c| c.month) != Some(m) {
         return invalid(i18n::tr("month-reopen-last"));

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO devices (id, tenant_id, store_id, name, platform, app_version, token_hash, receipt_series, number, created_by, updated_by)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8,\n                   (SELECT COALESCE(max(number), 0) + 1 FROM devices WHERE store_id = $3), $9, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a939e8aaddbe094ab7e52abfc48bb2754ca4b0598e2e9e742fae4a2500f07a34"
+}

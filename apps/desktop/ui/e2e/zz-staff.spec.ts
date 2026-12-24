@@ -130,6 +130,14 @@ test("новый сотрудник: временный PIN один раз, б�
   await expect(page.locator("a.uk-rowlink")).toHaveCount(0);
 });
 
+/** Экран шире окна — что именно вылезло вправо; помещается — пусто. */
+const wider = () => {
+  const limit = window.innerWidth;
+  if (document.documentElement.scrollWidth <= limit) return [];
+  const out = [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().right > limit);
+  return [`ширина ${document.documentElement.scrollWidth}`, ...out.slice(0, 8).map((el) => `${el.tagName}.${el.className}: ${(el.textContent ?? "").slice(0, 60)}`)];
+};
+
 test("свой доступ закрыть нельзя, свою роль изменить нельзя; ширины 640–1440 без горизонтальной прокрутки", async ({ page }) => {
   await enter(page);
   await openStaff(page);
@@ -143,8 +151,10 @@ test("свой доступ закрыть нельзя, свою роль из�
   await closePanel(panel);
   for (const width of [1440, 960, 760, 640]) {
     await page.setViewportSize({ width, height: 900 });
+    // Подсказка колокольчика у правого края раскрывается внутрь окна.
+    await page.getByRole("button", { name: /^Уведомления/ }).hover();
     // Меню сворачивается плавно: мерим, когда экран встал на место.
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), { message: `${width}` }).toBe(false);
+    await expect.poll(() => page.evaluate(wider), { message: `${width}` }).toEqual([]);
   }
 });
 

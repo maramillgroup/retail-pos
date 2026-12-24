@@ -1,0 +1,142 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.store_id, c.device_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,\n                  cu.first_name AS cashier_first, cu.last_name AS cashier_last,\n                  c.seller_id, su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  c.original_check_id, o.number AS \"original_number?\",\n                  COALESCE(c.return_reason_text, rr.name) AS return_reason,\n                  c.subtotal, c.discount_total, c.total, c.fiscal_number\n           FROM pos_checks c\n           JOIN shifts s ON s.id = c.shift_id\n           JOIN users cu ON cu.id = c.cashier_id\n           LEFT JOIN users su ON su.id = c.seller_id\n           LEFT JOIN pos_checks o ON o.id = c.original_check_id\n           LEFT JOIN reasons rr ON rr.id = c.return_reason_id\n           WHERE c.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "store_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "device_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "shift_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "shift_number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "cashier_first",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "cashier_last",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "seller_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 12,
+        "name": "seller_first?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "seller_last?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "original_check_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 15,
+        "name": "original_number?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 16,
+        "name": "return_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "subtotal",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 18,
+        "name": "discount_total",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 19,
+        "name": "total",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 20,
+        "name": "fiscal_number",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      null,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "30e7503f555a8d918a0059c7f7d50b87dafcf43f68c84c859bb31049ae3cf90c"
+}

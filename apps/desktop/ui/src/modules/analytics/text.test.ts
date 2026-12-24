@@ -38,6 +38,8 @@ describe("«Главная» и «Аналитика» — тексты (мак�
   it("событие ведёт в свой документ", () => {
     const e = { at: "2026-11-20T10:00:00Z", id: "x", number: 415, who: "Дана", amount: -1_900_000, qty: 1, note: null };
     expect(eventRow({ ...e, kind: "return" })).toMatchObject({ title: "Возврат · чек № 415", sub: "Дана · 1 товар", negative: true, href: "#/sales/checks/x" });
+    // Чек второго компьютера (вопрос 127): «2‑48», а не 2000048.
+    expect(eventRow({ ...e, kind: "sale", number: 2_000_048 }).title).toContain("2\u201148");
     expect(eventRow({ ...e, kind: "receipt", amount: null, note: "Обувь-Опт" })).toMatchObject({ title: "Проведено: Приёмка № 415", sub: "Дана · Обувь-Опт", href: "#/stock/receipts/x" });
   });
 });

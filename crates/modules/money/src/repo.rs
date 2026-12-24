@@ -382,6 +382,34 @@ pub async fn delivery_to_cogs(conn: &mut PgConnection, store: Uuid, from: NaiveD
     .await?)
 }
 
+/// Доставка на пары, которые другой компьютер продал или списал, ещё не зная о ней (ADR-0067): в расходе при привязке их
+/// доли нет, в продаже — тоже. Относится ко дню последней доставки партии (день — как в `delivery_to_cogs`); доставку уже
+/// убрали — ко дню последней продажи. `to` не входит; дни складываются в месяц.
+pub async fn late_delivery(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "WITH seen AS (
+             SELECT b.id, sum(m.qty::bigint * b.unit_cost_total - m.cost_amount) AS missing,
+                    max(m.at) FILTER (WHERE m.qty < 0) AS at
+             FROM batches b JOIN stock_moves m ON m.batch_id = b.id
+             WHERE b.store_id = $1 AND m.cost_amount <> m.qty::bigint * b.unit_cost_total GROUP BY b.id),
+         bound AS (
+             SELECT d.batch_id AS id, sum(d.qty::bigint * d.unit_extra) AS left_cost,
+                    max(least(greatest(e.expense_date, e.for_month), (e.for_month + interval '1 month - 1 day')::date)) AS day
+             FROM batch_deliveries d JOIN expenses e ON e.id = d.expense_id WHERE e.store_id = $1 GROUP BY d.batch_id),
+         late AS (
+             SELECT coalesce(bound.left_cost, 0) - coalesce(seen.missing, 0) AS amount,
+                    coalesce(bound.day, (SELECT (seen.at AT TIME ZONE t.timezone)::date
+                                         FROM stores s JOIN tenants t ON t.id = s.tenant_id WHERE s.id = $1)) AS day
+             FROM seen FULL JOIN bound USING (id))
+         SELECT coalesce(sum(amount), 0)::bigint FROM late WHERE day >= $2 AND day < $3",
+    )
+    .bind(store)
+    .bind(from)
+    .bind(to)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Себестоимость проведённых списаний (с недостачами) по дате документа; `to` не входит.
 pub async fn writeoffs(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<i64> {
     Ok(sqlx::query_scalar(

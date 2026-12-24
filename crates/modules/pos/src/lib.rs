@@ -11,6 +11,7 @@ use platform::Routes;
 use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
+pub use repo::recount_returned;
 
 pub fn migrations() -> ModuleMigrations {
     ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))

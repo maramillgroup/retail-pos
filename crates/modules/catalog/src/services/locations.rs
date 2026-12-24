@@ -91,7 +91,7 @@ pub async fn create_zone(db: &Db, ctx: &Ctx, z: &NewZone) -> AppResult<ZoneView>
             .find(|l| !used.contains(l))
             .ok_or_else(|| AppError::Validation(i18n::tr("zone-letters-taken").into()))?,
     };
-    let id = Uuid::now_v7();
+    let id = repo::same_id(&mut tx, "location_zones", &[&store.to_string(), &letter, &name]).await?;
     r::insert_zone(&mut tx, id, ctx.tenant_id, store, &letter, &name, by).await?;
     record(
         &mut tx,
@@ -157,7 +157,7 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
             });
             continue;
         }
-        let id = Uuid::now_v7();
+        let id = repo::same_id(&mut tx, "locations", &[&store.to_string(), &code]).await?;
         r::insert_location(
             &mut tx,
             id,
@@ -253,7 +253,7 @@ pub async fn create_location(db: &Db, ctx: &Ctx, p: &LocationInput) -> AppResult
             label_printed,
         });
     }
-    let id = Uuid::now_v7();
+    let id = repo::same_id(&mut tx, "locations", &[&store.to_string(), &code]).await?;
     r::insert_location(
         &mut tx,
         id,

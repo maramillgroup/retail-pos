@@ -32,7 +32,9 @@ fn day_after(to: NaiveDateTime) -> NaiveDate {
 pub(super) async fn parts(conn: &mut PgConnection, range: Range<'_>) -> AppResult<Parts> {
     let c = r::checks(&mut *conn, range).await?;
     let delivery = if range.channel.is_none() {
-        r::delivery_to_cogs(&mut *conn, range.store, range.from.date(), day_after(range.to)).await?
+        let (from, to) = (range.from.date(), day_after(range.to));
+        r::delivery_to_cogs(&mut *conn, range.store, from, to).await?
+            + r::late_delivery(&mut *conn, range.store, from, to).await?
     } else {
         0
     };

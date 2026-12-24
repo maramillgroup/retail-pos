@@ -27,11 +27,13 @@ import {
   Button,
   formatCount,
 } from "@retail/ui-kit";
+import { noText } from "../../../app/docNumber";
 import { showNotice } from "../../../app/notice";
 import { api, RequestError, type DocumentInput, type DocumentView, type HistoryEntry, type ReasonView } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
+import { Elsewhere } from "../Elsewhere";
 import { useUndoRemove } from "../undo";
 import { DocHeadPanel } from "../DocHeadPanel";
 import { useDropEmptyDraft } from "../drafts";
@@ -148,6 +150,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017, ADR-0020). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
+  const [unpostElsewhere, setUnpostElsewhere] = useState(false);
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
@@ -416,6 +419,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const askUnpost = async () => {
+    if (doc?.elsewhere) return setUnpostElsewhere(true);
     try {
       const c = await api.unpostCheck(session, id);
       setUnpostBlocked(c.allowed ? null : (c.reason ?? tr("common.cannot_unpost")));
@@ -571,7 +575,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       banners={
         <>
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
-          {draft && !editable && (
+          {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
+          {doc.elsewhere && (draft || unpostElsewhere) && (
+            <Elsewhere env={env} id={id} name={doc.elsewhere} mayTake={can(env, draft ? INFO.draft : "stock.unpost")} onTaken={load} />
+          )}
+          {draft && !editable && !doc.elsewhere && (
             <Banner kind="info">
               {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
@@ -714,7 +722,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           title={title}
           subtitle={metaText}
           forms={[
-            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${doc.number ?? tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
+            { key: "form", title: tr("writeoff.act"), name: tr("common.writeoff"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
           ]}
           parts={docParts(histHead, histRows, lines)}
           onError={setNote}
