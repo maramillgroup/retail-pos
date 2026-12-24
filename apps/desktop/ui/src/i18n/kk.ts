@@ -2020,7 +2020,7 @@ export const kk: Record<StringKey, string> = {
   "home.event_return": "Қайтару · № {number} чек",
   "home.event_shift_open": "№ {number} ауысым ашылды",
   "home.event_shift_close": "№ {number} ауысым жабылды",
-  "home.event_posted": "{doc} № {number} — өткізілді",
+  "home.event_posted": "Өткізілді: {doc} № {number}",
   "home.cash_start": "кассада {sum}",
   "home.load_failed": "«Басты бетті» жүктеу мүмкін болмады",
   "home.empty": "Рөліңізге «Басты бетте» блок жоқ. Олар «Баптаулар › Рөлдер мен құқықтар» бөлімінде қосылады",

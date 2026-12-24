@@ -2021,7 +2021,7 @@ export const ru = {
   "home.event_return": "Возврат · чек № {number}",
   "home.event_shift_open": "Смена № {number} открыта",
   "home.event_shift_close": "Смена № {number} закрыта",
-  "home.event_posted": "{doc} № {number} — проведено",
+  "home.event_posted": "Проведено: {doc} № {number}",
   "home.cash_start": "в кассе {sum}",
   "home.load_failed": "Не удалось загрузить «Главную»",
   "home.empty": "Для вашей роли блоков на «Главной» нет. Их включают в «Настройки › Роли и права»",

@@ -197,7 +197,7 @@ pub async fn products(conn: &mut PgConnection, x: Scope<'_>, d: Slice) -> AppRes
     .await?)
 }
 
-/// Принято и продано за всё время по товарам: «Распродано из прихода».
+/// Принято и продано за всё время по товарам: «Распродано из принятого».
 pub async fn sell_through(conn: &mut PgConnection, store: Uuid, ids: &[Uuid]) -> AppResult<Vec<(Uuid, i64, i64)>> {
     Ok(sqlx::query_as(
         "SELECT p.id,

@@ -38,6 +38,6 @@ describe("«Главная» и «Аналитика» — тексты (мак�
   it("событие ведёт в свой документ", () => {
     const e = { at: "2026-11-20T10:00:00Z", id: "x", number: 415, who: "Дана", amount: -1_900_000, qty: 1, note: null };
     expect(eventRow({ ...e, kind: "return" })).toMatchObject({ title: "Возврат · чек № 415", sub: "Дана · 1 товар", negative: true, href: "#/sales/checks/x" });
-    expect(eventRow({ ...e, kind: "receipt", amount: null, note: "Обувь-Опт" })).toMatchObject({ title: "Приход № 415 — проведено", sub: "Дана · Обувь-Опт", href: "#/stock/receipts/x" });
+    expect(eventRow({ ...e, kind: "receipt", amount: null, note: "Обувь-Опт" })).toMatchObject({ title: "Проведено: Приёмка № 415", sub: "Дана · Обувь-Опт", href: "#/stock/receipts/x" });
   });
 });
