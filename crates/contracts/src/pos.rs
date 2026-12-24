@@ -100,7 +100,7 @@ pub struct CartLineInput {
     /// Ручная скидка процентом, сотые доли процента (1000 = 10 %); сумму считает сервер — вместо `discount`
     /// (замечание 278).
     #[serde(default)]
-    #[ts(type = "number | null")]
+    #[ts(optional, type = "number | null")]
     pub discount_bp: Option<i64>,
 }
 
