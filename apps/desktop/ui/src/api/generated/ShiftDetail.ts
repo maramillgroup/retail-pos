@@ -3,6 +3,9 @@ import type { CashMove } from "./CashMove";
 import type { CheckSummary } from "./CheckSummary";
 import type { ShiftReport } from "./ShiftReport";
 
+/**
+ * Смена целиком (макет ShiftView; переход из уведомления «Смена закрыта с расхождением», ADR-0046).
+ */
 export type ShiftDetail = { report: ShiftReport, closed_at: string | null, closed_by: string | null, diff_reason: string | null, 
 /**
  * «Оставлено на размен» и «Изъято при закрытии»: вместе — посчитанная сумма (замечание 427).

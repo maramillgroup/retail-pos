@@ -3,4 +3,25 @@ import type { CartLineInput } from "./CartLineInput";
 import type { Confirmation } from "./Confirmation";
 import type { PaymentInput } from "./PaymentInput";
 
-export type CheckInput = { id: string, seller_id: string | null, lines: Array<CartLineInput>, payments: Array<PaymentInput>, hold: boolean, discount_confirmation: Confirmation | null, no_stock_confirmation: Confirmation | null, fiscal_number: string | null, typed_by: string | null, typed_at: string | null, };
+/**
+ * Чек продажи. `id` создаёт компьютер кассы: повторная отправка того же чека не создаёт второй (ADR-0038 п. 2).
+ * `hold` — «Покупатель пошёл примерять…»: чек отложен, без оплаты и без списания.
+ */
+export type CheckInput = { id: string, seller_id: string | null, lines: Array<CartLineInput>, payments: Array<PaymentInput>, hold: boolean, 
+/**
+ * Ручная скидка — PIN сотрудника с правом «ручная скидка», если она не подтверждена заранее (`ApproveInput`).
+ */
+discount_confirmation: Confirmation | null, 
+/**
+ * Продажа без остатка — PIN сотрудника с правом «Продажа без остатка», если она не подтверждена заранее.
+ */
+no_stock_confirmation: Confirmation | null, 
+/**
+ * Без модуля ККМ — № фискального чека внешней кассы, необязательно (ADR-0038 п. 6).
+ */
+fiscal_number: string | null, 
+/**
+ * Кто и когда набрал отложенный чек, если его отправляет другой сотрудник или программу открыли заново (ADR-0061).
+ * Только для `hold`; пусто — вошедший и сейчас.
+ */
+typed_by: string | null, typed_at: string | null, };

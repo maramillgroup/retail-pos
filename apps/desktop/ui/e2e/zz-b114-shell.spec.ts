@@ -275,7 +275,7 @@ test("440: после смены пользователя «Назад» акт�
   await enter(page);
   const back = page.getByRole("button", { name: "Назад", exact: true });
   await go(page, "#/stock/receipts");
-  await expect(crumbs(page)).toHaveText("Склад›Приход");
+  await expect(crumbs(page)).toHaveText("Склад›Приёмка");
   await go(page, "#/sales");
   await expect(crumbs(page)).toHaveText(/^Продажи/);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
@@ -287,5 +287,5 @@ test("440: после смены пользователя «Назад» акт�
   await back.click();
   await expect(crumbs(page)).toHaveText(/^Продажи/);
   await back.click();
-  await expect(crumbs(page)).toHaveText("Склад›Приход");
+  await expect(crumbs(page)).toHaveText("Склад›Приёмка");
 });

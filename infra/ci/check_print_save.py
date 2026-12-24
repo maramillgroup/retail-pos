@@ -80,10 +80,10 @@ def saved(ext):
     return sorted(n for n in names if n != TEMPLATE)
 
 
-TEMPLATE = "шаблон_прихода.xlsx"
+TEMPLATE = "шаблон_приёмки.xlsx"
 for fname, sheets in ((TEMPLATE, 2), (next(iter(saved("xlsx")), None), None)):
     if not fname:
-        check("Excel списка приходов — файл появился после «Save»", False, "нет файла")
+        check("Excel списка приёмок — файл появился после «Save»", False, "нет файла")
         continue
     path = os.path.join(SAVED, fname)
     found = os.path.exists(path)
@@ -98,13 +98,13 @@ for fname, sheets in ((TEMPLATE, 2), (next(iter(saved("xlsx")), None), None)):
         if sheets:
             check(f"{fname} — листов {sheets}", len(names) == sheets, f"листов: {len(names)}")
         else:
-            check(f"{fname} — есть строки приходов", filled > 2, f"непустых строк: {filled}")
+            check(f"{fname} — есть строки приёмок", filled > 2, f"непустых строк: {filled}")
     except Exception as e:  # noqa: BLE001 — любая ошибка чтения = файл не открывается
         check(f"{fname} — открывается в Excel-формате", False, str(e))
 
 pdf_name = next(iter(saved("pdf")), None)
 ok_file = bool(pdf_name) and open(os.path.join(SAVED, pdf_name), "rb").read(5) == b"%PDF-"
-check("PDF списка приходов — файл появился после «Save»", ok_file, pdf_name if ok_file else "нет файла или это не PDF")
+check("PDF списка приёмок — файл появился после «Save»", ok_file, pdf_name if ok_file else "нет файла или это не PDF")
 
 md = ["| Проверка | Итог | Факт |", "| --- | --- | --- |"] + [f"| {a} | {b} | {c} |" for a, b, c in rows]
 open(os.path.join(OUT, "report.md"), "w").write("\n".join(md) + "\n")

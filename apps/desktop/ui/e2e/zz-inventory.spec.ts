@@ -31,7 +31,7 @@ async function pinOk(page: Page, title: string, ok = "Подтвердить") {
   await expect(d).toHaveCount(0);
 }
 
-/** Свободное место и на нём проведённый приход: 37 × 2, 38 × 3. */
+/** Свободное место и на нём проведённая приёмка: 37 × 2, 38 × 3. */
 async function goods(page: Page) {
   const call = await apiAs(page, seed.users["Дарья"].badge);
   const mark = Date.now() % 1_000_000;

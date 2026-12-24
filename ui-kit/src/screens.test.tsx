@@ -37,14 +37,14 @@ describe("строка инструментов списка (макет Receipt
     const excel = vi.fn();
     render(
       <PlusButton
-        label="Новый приход"
+        label="Новая приёмка"
         items={[
-          { label: "Новый приход", onClick: () => {} },
+          { label: "Новая приёмка", onClick: () => {} },
           { label: "Из Excel", onClick: excel },
         ]}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Новый приход" }));
+    fireEvent.click(screen.getByRole("button", { name: "Новая приёмка" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Из Excel" }));
     expect(excel).toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();
@@ -58,8 +58,8 @@ describe("строка инструментов списка (макет Receipt
   });
 
   it("«Найдено» с итогами и «Выбрано»", () => {
-    render(<FoundLine count="6 приходов" rest={["64 пары", "сумма закупа 1 051 000 ₸"]} selected={["1", "10 пар"]} />);
-    expect(screen.getByRole("status").textContent).toBe("Найдено: 6 приходов · 64 пары · сумма закупа 1 051 000 ₸");
+    render(<FoundLine count="6 приёмок" rest={["64 пары", "сумма закупа 1 051 000 ₸"]} selected={["1", "10 пар"]} />);
+    expect(screen.getByRole("status").textContent).toBe("Найдено: 6 приёмок · 64 пары · сумма закупа 1 051 000 ₸");
     expect(screen.getByText("Выбрано: 1 · 10 пар")).toBeTruthy();
   });
 
@@ -142,8 +142,8 @@ describe("строка инструментов списка (макет Receipt
 
 describe("таблица (макеты списков)", () => {
   it("вся строка — ссылка, в конце «›»", () => {
-    const { container } = render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приход ${r.no}`} />);
-    expect(screen.getByRole("link", { name: "Приход № 13" }).getAttribute("href")).toBe("#/receipts/1");
+    const { container } = render(<DataTable caption="Приёмки" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приёмка ${r.no}`} />);
+    expect(screen.getByRole("link", { name: "Приёмка № 13" }).getAttribute("href")).toBe("#/receipts/1");
     expect(container.querySelectorAll("td.uk-table__chev").length).toBe(2);
   });
 
@@ -155,7 +155,7 @@ describe("таблица (макеты списков)", () => {
     ];
     const click = vi.fn();
     const sel = vi.fn();
-    render(<DataTable caption="Приходы" columns={two} rows={[{ id: "1", no: "№ 13", sum: "48 000 ₸" }]} rowKey={(r) => r.id} onRowClick={click} selected={new Set()} onSelect={sel} />);
+    render(<DataTable caption="Приёмки" columns={two} rows={[{ id: "1", no: "№ 13", sum: "48 000 ₸" }]} rowKey={(r) => r.id} onRowClick={click} selected={new Set()} onSelect={sel} />);
     fireEvent.click(screen.getByText("48 000 ₸"));
     expect(click).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать строку" }));
@@ -168,9 +168,9 @@ describe("таблица (макеты списков)", () => {
   });
 
   it("↑ ↓ переходят по строкам списка, Enter открывает строку (ТЗ 8.8)", () => {
-    render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приход ${r.no}`} />);
-    const first = screen.getByRole("link", { name: "Приход № 13" });
-    const second = screen.getByRole("link", { name: "Приход № 12" });
+    render(<DataTable caption="Приёмки" columns={cols} rows={rows} rowKey={(r) => r.id} rowHref={(r) => `#/receipts/${r.id}`} rowLabel={(r) => `Приёмка ${r.no}`} />);
+    const first = screen.getByRole("link", { name: "Приёмка № 13" });
+    const second = screen.getByRole("link", { name: "Приёмка № 12" });
     first.focus();
     fireEvent.keyDown(first, { key: "ArrowDown" });
     expect(document.activeElement).toBe(second);
@@ -180,10 +180,10 @@ describe("таблица (макеты списков)", () => {
 
   it("«выбрать все» выбирает и снимает выбор", () => {
     const sel = vi.fn();
-    const { rerender } = render(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} selected={new Set()} onSelect={sel} />);
+    const { rerender } = render(<DataTable caption="Приёмки" columns={cols} rows={rows} rowKey={(r) => r.id} selected={new Set()} onSelect={sel} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все строки на странице" }));
     expect([...sel.mock.calls[0][0]]).toEqual(["1", "2"]);
-    rerender(<DataTable caption="Приходы" columns={cols} rows={rows} rowKey={(r) => r.id} selected={new Set(["1", "2"])} onSelect={sel} />);
+    rerender(<DataTable caption="Приёмки" columns={cols} rows={rows} rowKey={(r) => r.id} selected={new Set(["1", "2"])} onSelect={sel} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все строки на странице" }));
     expect([...sel.mock.calls[1][0]]).toEqual([]);
   });
@@ -220,7 +220,7 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
 
   it("ошибка сервера остаётся в окне", async () => {
     const fail = vi.fn().mockRejectedValue(new Error("Неверный PIN-код"));
-    render(<ConfirmDialog title="Отменить проведение прихода?" okLabel="Отменить проведение" onConfirm={fail} onClose={() => {}} />);
+    render(<ConfirmDialog title="Отменить проведение приёмки?" okLabel="Отменить проведение" onConfirm={fail} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
     fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
     expect(await screen.findByText("Неверный PIN-код")).toBeTruthy();
@@ -228,7 +228,7 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
 
   it("причина из справочника: без выбора — «Выберите причину», «Другое» — своими словами", async () => {
     const ok = vi.fn().mockResolvedValue(undefined);
-    render(<ConfirmDialog title="Отменить проведение прихода?" okLabel="Отменить проведение" reasonLabel="Причина отмены" reasons={["ошибка в цене"]} onConfirm={ok} onClose={() => {}} />);
+    render(<ConfirmDialog title="Отменить проведение приёмки?" okLabel="Отменить проведение" reasonLabel="Причина отмены" reasons={["ошибка в цене"]} onConfirm={ok} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
     const go = () => fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
     go();
@@ -245,7 +245,7 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
 
   it("действие невозможно — причина и одна кнопка «Закрыть», без PIN", () => {
     const close = vi.fn();
-    render(<ConfirmDialog title="Отменить проведение прихода?" okLabel="Отменить проведение" reasons={[]} blocked="Товар уже продан" onConfirm={vi.fn()} onClose={close} />);
+    render(<ConfirmDialog title="Отменить проведение приёмки?" okLabel="Отменить проведение" reasons={[]} blocked="Товар уже продан" onConfirm={vi.fn()} onClose={close} />);
     expect(screen.getByRole("alert").textContent).toBe("Товар уже продан");
     expect(screen.queryByLabelText("PIN-код")).toBeNull();
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Закрыть"]);
@@ -255,7 +255,7 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
 });
 
 describe("окно «Печать и экспорт» (ADR-0049)", () => {
-  const book = [tableSheet({ name: "Приход", header: ["№"], rows: [["№ 13"]] }), tableSheet({ name: "История изменений", header: ["Действие"], rows: [["Проведение"]] })];
+  const book = [tableSheet({ name: "Приёмка", header: ["№"], rows: [["№ 13"]] }), tableSheet({ name: "История изменений", header: ["Действие"], rows: [["Проведение"]] })];
   const preview = (c: PrintChoice) =>
     c.file === "xlsx" ? (
       <ExcelSheet sheets={book} />
@@ -264,7 +264,7 @@ describe("окно «Печать и экспорт» (ADR-0049)", () => {
         settings={{ orientation: "portrait", margins: "normal", logo: true, signatures: true }}
         storeName="Магазин"
         storeLine="г. Астана"
-        title="Приходы"
+        title="Приёмки"
         subtitle="Весь список"
         head={["№"]}
         rows={[["№ 13"]]}
@@ -276,10 +276,10 @@ describe("окно «Печать и экспорт» (ADR-0049)", () => {
     const close = vi.fn();
     render(
       <PrintExportDialog
-        title="Приход № 13"
+        title="Приёмка № 13"
         subtitle="20.11.2026"
         forms={[
-          { key: "form", title: "Приход", kind: "sheet" },
+          { key: "form", title: "Приёмка", kind: "sheet" },
           { key: "z1", title: "Приходный ордер (З-1)", kind: "sheet" },
           { key: "labels", title: "Этикетки товаров", kind: "labels" },
         ]}
@@ -321,8 +321,8 @@ describe("окно «Печать и экспорт» (ADR-0049)", () => {
   });
 
   it("недоступная форма не выбирается и объясняет почему; начальная форма — заданная", () => {
-    open({ initialForm: "labels", forms: [{ key: "form", title: "Приход", kind: "sheet", disabled: "Нет строк" }, { key: "labels", title: "Этикетки товаров", kind: "labels" }] });
-    expect((screen.getByRole("radio", { name: "Приход" }) as HTMLInputElement).disabled).toBe(true);
+    open({ initialForm: "labels", forms: [{ key: "form", title: "Приёмка", kind: "sheet", disabled: "Нет строк" }, { key: "labels", title: "Этикетки товаров", kind: "labels" }] });
+    expect((screen.getByRole("radio", { name: "Приёмка" }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("Нет строк")).toBeTruthy();
     expect((screen.getByRole("radio", { name: "Этикетки товаров" }) as HTMLInputElement).checked).toBe(true);
   });
@@ -356,7 +356,7 @@ describe("верхняя полоса (макет TopBar)", () => {
   it("путь: последняя часть — текущая страница; меню магазина открывается и закрывается по Esc", () => {
     render(
       <TopBar
-        crumbs={[{ label: "Склад", href: "#/stock" }, { label: "Приход № 13" }]}
+        crumbs={[{ label: "Склад", href: "#/stock" }, { label: "Приёмка № 13" }]}
         onToggleMenu={() => {}}
         onBack={() => {}}
         onForward={() => {}}
@@ -367,7 +367,7 @@ describe("верхняя полоса (макет TopBar)", () => {
       />,
     );
     expect(screen.getByRole("link", { name: "Склад" })).toBeTruthy();
-    expect(screen.getByText("Приход № 13").getAttribute("aria-current")).toBe("page");
+    expect(screen.getByText("Приёмка № 13").getAttribute("aria-current")).toBe("page");
     fireEvent.click(screen.getByRole("button", { name: /Магазин/ }));
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Сменить пользователя"]);
     fireEvent.keyDown(window, { key: "Escape" });
@@ -401,17 +401,17 @@ describe("уведомления (замечания 398, 400, 401)", () => {
 
 describe("выгрузка в Excel (ТЗ 10.5)", () => {
   it("книга .xlsx — ZIP с листом, строкой заголовка, названиями столбцов и числами", () => {
-    const bytes = buildXlsx("Приходы", ["№", "Сумма"], [["№ 1", 60000], [null, 1.5]], "Приходы · Весь список");
+    const bytes = buildXlsx("Приёмки", ["№", "Сумма"], [["№ 1", 60000], [null, 1.5]], "Приёмки · Весь список");
     expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
     const text = new TextDecoder().decode(bytes);
     expect(text).toContain("xl/worksheets/sheet1.xml");
-    expect(text).toContain('<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">Приходы · Весь список</t></is></c>');
+    expect(text).toContain('<c r="A1" t="inlineStr" s="1"><is><t xml:space="preserve">Приёмки · Весь список</t></is></c>');
     expect(text).toContain('<c r="B3"><v>60000</v></c>');
-    expect(text).toContain('name="Приходы"');
+    expect(text).toContain('name="Приёмки"');
   });
 
   it("суммы — числами с форматом ₸ и строка «Итого» (замечание 20 к b1.3)", () => {
-    const text = new TextDecoder().decode(buildXlsx("Приходы", ["№", "Сумма закупа"], [["№ 1", "7\u00a0500,50\u00a0₸"], ["№ 2", "−1\u00a0000\u00a0₸"]]));
+    const text = new TextDecoder().decode(buildXlsx("Приёмки", ["№", "Сумма закупа"], [["№ 1", "7\u00a0500,50\u00a0₸"], ["№ 2", "−1\u00a0000\u00a0₸"]]));
     expect(text).toContain('<c r="B2" s="2"><v>7500.5</v></c>');
     expect(text).toContain('<c r="B3" s="2"><v>-1000</v></c>');
     expect(text).toContain("Итого");
@@ -430,8 +430,8 @@ describe("выгрузка в Excel (ТЗ 10.5)", () => {
 
   it("черновики в «Итого» не входят; артикул остаётся текстом", () => {
     const sheet = tableSheet({
-      name: "Приходы",
-      title: "Приходы",
+      name: "Приёмки",
+      title: "Приёмки",
       header: ["№", "Сумма закупа"],
       rows: [
         ["№ 1", "100 ₸"],
@@ -449,9 +449,9 @@ describe("выгрузка в Excel (ТЗ 10.5)", () => {
 
   it("листы с одинаковыми и запрещёнными именами получают разные допустимые имена", () => {
     const s = (name: string) => ({ name, header: ["№"], rows: [] });
-    const text = new TextDecoder().decode(buildXlsxBook([s("Приход 1/2"), s("Приход 1/2")]));
-    expect(text).toContain('name="Приход 1 2"');
-    expect(text).toContain('name="Приход 1 2 2"');
+    const text = new TextDecoder().decode(buildXlsxBook([s("Приёмка 1/2"), s("Приёмка 1/2")]));
+    expect(text).toContain('name="Приёмка 1 2"');
+    expect(text).toContain('name="Приёмка 1 2 2"');
   });
 
   it("фото — снимком в первом столбце своей строки", () => {

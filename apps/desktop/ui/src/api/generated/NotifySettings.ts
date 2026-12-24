@@ -3,4 +3,8 @@ import type { NotifyEventSetting } from "./NotifyEventSetting";
 import type { NotifyMine } from "./NotifyMine";
 import type { NotifyRoleOption } from "./NotifyRoleOption";
 
-export type NotifySettings = { roles: Array<NotifyRoleOption>, role_id: string, can_manage: boolean, events: Array<NotifyEventSetting>, mine: NotifyMine, };
+export type NotifySettings = { roles: Array<NotifyRoleOption>, role_id: string, 
+/**
+ * Есть право «Настройки уведомлений»: выбор роли, порог и уровень.
+ */
+can_manage: boolean, events: Array<NotifyEventSetting>, mine: NotifyMine, };

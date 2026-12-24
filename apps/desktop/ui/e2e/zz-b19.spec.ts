@@ -20,9 +20,9 @@ async function newReceiptHead(page: Page) {
   await page.evaluate(() => {
     window.location.hash = "#/stock/receipts";
   });
-  await page.getByRole("button", { name: "Новый приход", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Новый приход", exact: true }).click();
-  return page.getByRole("dialog", { name: "Новый приход", exact: true });
+  await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
+  return page.getByRole("dialog", { name: "Новая приёмка", exact: true });
 }
 
 test("235: дата накладной в будущем — ошибка у поля, шапка не сохраняется", async ({ page }) => {
@@ -50,7 +50,7 @@ test("237: история черновика — сразу после прав�
   await pick(panel, "Размеры от", "37");
   await panel.getByLabel("Количество, размер 37: количество").fill("2");
   await panel.getByLabel("Цена продажи").fill("24000");
-  await panel.getByRole("button", { name: /^Добавить в приход/ }).click();
+  await panel.getByRole("button", { name: /^Добавить в приёмку/ }).click();
   await expect(panel).toHaveCount(0);
   // Без перехода и обновления экрана: строка истории — с тем, что добавлено.
   await expect(page.getByRole("table", { name: "История документа" })).toContainText("добавлено: История черновика (новый товар)");

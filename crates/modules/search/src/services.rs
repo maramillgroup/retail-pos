@@ -25,6 +25,8 @@ pub async fn search(db: &Db, ctx: &Ctx, q: &str) -> AppResult<SearchResult> {
         q,
         &[
             (i18n::tr("doc-receipt"), &[Kind::Receipt]),
+            // Прежнее название приёмки (ADR-0064): по нему тоже находим.
+            (i18n::tr("search-receipt-former"), &[Kind::Receipt]),
             (i18n::tr("doc-writeoff"), &[Kind::Writeoff]),
             (i18n::tr("doc-revaluation"), &[Kind::Revalue]),
             (i18n::tr("search-inventory"), &[Kind::Inventory]),

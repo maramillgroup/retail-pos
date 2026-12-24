@@ -2,4 +2,7 @@
 import type { NotifyEventInput } from "./NotifyEventInput";
 import type { NotifyMineInput } from "./NotifyMineInput";
 
+/**
+ * «Сохранить» в «Настройки › Уведомления».
+ */
 export type SaveNotifySettings = { role_id: string, events: Array<NotifyEventInput>, mine: NotifyMineInput, };
