@@ -4,9 +4,8 @@ import { api, type InventoryReviewList, type InventoryReviewRow } from "../../..
 import { showNotice } from "../../../app/notice";
 import { ActionConfirm } from "../../../app/security";
 import { tr } from "../../../i18n";
-import { can, errorText, type StockEnv } from "../env";
+import { can, errorText, productRows, type StockEnv } from "../env";
 import { useStoredView } from "../receipt/ReceiptDoc";
-import { GoodsLink } from "./GoodsLink";
 import { StartBlocked } from "./StartBlocked";
 import { DIFF_PILL, DIFF_TEXT, ROW_FORMS, confirmation, signedMoney, signedQty, sizePair } from "./text";
 
@@ -19,7 +18,7 @@ const regrade = (r: InventoryReviewRow) => r.kind === "regrade";
 
 function reviewColumns(env: StockEnv): Column<InventoryReviewRow>[] {
   return [
-    { key: "product", title: tr("kit.product"), flex: true, render: (r) => <GoodsLink env={env} id={r.product_id} name={r.name} /> },
+    { key: "product", title: tr("kit.product"), flex: true, render: (r) => r.name },
     { key: "size", width: 84, title: tr("kit.size"), render: (r) => sizePair(r.size_label, r.pair_size) },
     { key: "place", width: 70, hideBelow: 700, title: tr("common.place"), render: (r) => r.place_code ?? "—" },
     { key: "book", width: 100, hideBelow: 960, title: tr("inventory.book"), render: (r) => (regrade(r) ? "—" : r.qty_book) },
@@ -118,7 +117,7 @@ export function OpenReviews({ env, docId, onDecided }: { env: StockEnv; docId: s
         )
       ) : (
         <>
-          <DataTable caption={tr("inventory.reviews")} columns={columns} rows={rows} rowKey={(r) => r.id} selected={selected} onSelect={setSelected} order={view.order} hidden={view.hidden} minWidth={520} />
+          <DataTable caption={tr("inventory.reviews")} columns={columns} rows={rows} rowKey={(r) => r.id} rowHref={productRows(env.me.permissions)} rowLabel={(r) => r.name} selected={selected} onSelect={setSelected} order={view.order} hidden={view.hidden} minWidth={520} />
           <SectionBar foot>
             <span>{ids.length ? tr("inventory.reviews_chosen", { rows: chosen }) : tr("inventory.choose_reviews")}</span>
             <span className="uk-dsbar__btns">
