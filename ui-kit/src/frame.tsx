@@ -35,6 +35,7 @@ export function TopBar({
   canForward = true,
   search,
   storeName,
+  storeLogo,
   userName,
   userLine,
   menu,
@@ -52,6 +53,8 @@ export function TopBar({
   /** Поле поиска (вместе с выпадающими результатами) — даёт экран-владелец. */
   search?: ReactNode;
   storeName: string;
+  /** Логотип магазина (ADR-0089); нет — первая буква имени сотрудника. */
+  storeLogo?: string | null;
   userName: string;
   /** «Владелец · Демо-магазин обуви, Астана». */
   userLine: string;
@@ -134,8 +137,8 @@ export function TopBar({
         <div className="uk-store" ref={box}>
           <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
             {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
-            <span className="uk-store__mark" aria-hidden="true">
-              {(userName.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
+            <span className="uk-store__mark" data-logo={storeLogo ? "true" : undefined} aria-hidden="true">
+              {storeLogo ? <img src={storeLogo} alt="" draggable={false} /> : (userName.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
             </span>
             <span className="uk-store__name">{storeName}</span>
             <Icon name="chevronDown" size={14} strokeWidth={2} />

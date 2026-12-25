@@ -1319,9 +1319,17 @@ iban-format = Шот нөмірінде қате бар: толық енгізі
 bic-format = Банктің БСК-сі — 8 немесе 11 латын әрпі мен цифр
 city-required = Қаланы көрсетіңіз
 city = Қала
+phone-own-country = Дүкен телефоны — Қазақстан нөмірі: +7 701 123 45 67
+iban-own-country = Қазақстан банкінің шоты «KZ» әріптерінен басталады
+vat-rate-max = ҚҚС мөлшерлемесі { $max } %-дан аспайды
+legal-name-required = Ұйымның атауын көрсетіңіз
 legal-name = Атауы
 bank-name = Банк
 settings-company-details = Байланыс және деректемелер
+settings-start-look = Бағдарламаны іске қосу
+start-look-invalid = Анимация мен қаріпті тізімнен таңдаңыз
+settings-company-logo = Компания логотипі
+logo-invalid = Логотип сақталмады: PNG, JPG немесе WebP суреті керек
 
 ## notify: операции, сводки, даты (ADR-0084)
 

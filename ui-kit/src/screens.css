@@ -1433,3 +1433,38 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-slip__total { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-16); }
 /* Курсор на самом окне подтверждения — без обводки вокруг всего окна. */
 .uk-cf:focus { outline: none; }
+
+/* Логотип магазина в круге (ADR-0089): профиль компании, меню магазина, вход. */
+.uk-mark { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-22); flex: 0 0 auto; }
+.uk-mark[data-size="l"] { width: 120px; height: 120px; font-size: var(--text-32); }
+.uk-mark img, .uk-store__mark img, .uk-brand-mark img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.uk-mark[data-logo], .uk-store__mark[data-logo], .uk-brand-mark[data-logo] { background: var(--surface); overflow: hidden; }
+.uk-profile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); padding: 24px 24px; }
+.uk-profile__text { flex: 1 1 280px; min-width: 0; }
+.uk-profile__name { margin: 0; font-size: var(--text-24); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.uk-profile__line { margin: 4px 0 0; color: var(--muted); font-size: var(--text-14); overflow-wrap: anywhere; }
+.uk-profile__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.uk-dialog:has(.uk-logo) { width: 660px; }
+.uk-logo { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.uk-logo__frame { position: relative; width: 300px; max-width: 100%; aspect-ratio: 1; justify-self: center; border-radius: var(--radius-lg); overflow: hidden; touch-action: none; cursor: grab; }
+.uk-logo__frame:active { cursor: grabbing; }
+.uk-logo__frame:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.uk-logo__canvas { display: block; width: 100%; height: 100%; }
+.uk-logo__frame::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px var(--scrim); outline: 2px solid var(--paper); outline-offset: -2px; pointer-events: none; }
+.uk-logo__side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.uk-logo__samples { display: flex; align-items: center; gap: var(--space-4); }
+.uk-logo__sample { width: 96px; height: 96px; border-radius: 50%; border: 1px solid var(--line); }
+.uk-logo__sample--s { width: 32px; height: 32px; }
+.uk-logo__group { display: flex; flex-direction: column; gap: 8px; }
+.uk-logo__zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.uk-logo__range { flex: 1 1 80px; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); }
+.uk-logo__colors { display: flex; flex-wrap: wrap; gap: 12px; }
+.uk-logo__color { width: 36px; height: 36px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; cursor: pointer; }
+.uk-logo__color[aria-checked="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) { .uk-logo { grid-template-columns: minmax(0, 1fr); } }
+/* Образец запуска (public/boot.css): тот же вид, мельче. Шрифты названия — public/boot-fonts.css. */
+.uk-start { display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: 16px; }
+.uk-start__sample { position: relative; height: 240px; border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.uk-start__sample > .boot { position: absolute; z-index: 0; font-size: var(--text-22); }
+.uk-start__full { position: fixed; inset: 0; z-index: 90; cursor: pointer; }
+.uk-font { font-size: var(--text-16); line-height: 1.2; }

@@ -147,11 +147,33 @@ fn clean(d: &CompanyDetails) -> AppResult<(CompanyDetails, Option<serde_json::Va
     Ok((clean, hours))
 }
 
+/// Правила для нового значения (замечания 590, 591). Сохраняется вся карточка разом, поэтому прежнее значение, которое
+/// правило не проходит, остальным строкам не мешает.
+fn check_changed(old: &CompanyDetails, new: &CompanyDetails) -> AppResult<()> {
+    let pack = country::pack();
+    let invalid = |text: String| Err(AppError::Validation(text));
+    if new.phone != old.phone && !new.phone.as_deref().is_none_or(|p| pack.own_phone(p)) {
+        return invalid(i18n::tr("phone-own-country").into());
+    }
+    if new.iban != old.iban && !new.iban.as_deref().is_none_or(|v| pack.own_iban(v)) {
+        return invalid(i18n::tr("iban-own-country").into());
+    }
+    let max = pack.region().vat_rate_bp;
+    if new.vat_rate_bp != old.vat_rate_bp && new.vat_rate_bp.is_some_and(|v| v > max) {
+        return invalid(i18n::t!("vat-rate-max", max = max / 100));
+    }
+    if new.legal_name.is_empty() && !old.legal_name.is_empty() {
+        return invalid(i18n::tr("legal-name-required").into());
+    }
+    Ok(())
+}
+
 pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyDetails) -> AppResult<CompanyDetails> {
     let by = ctx.user()?;
     let store = ctx.device()?.store_id;
     let (c, hours) = clean(input)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    check_changed(&read(&mut tx, store).await?, &c)?;
     sqlx::query(
         "UPDATE stores SET city = $2, phone = $3, whatsapp = $4, instagram = $5, work_hours = $6, updated_at = now(),
                 updated_by = $7, version = version + 1 WHERE id = $1",

@@ -23,6 +23,7 @@ import { tr } from "../i18n";
 export function LockScreen({
   deviceToken,
   storeName,
+  logo,
   reason,
   previous = null,
   onLogin,
@@ -31,6 +32,7 @@ export function LockScreen({
 }: {
   deviceToken: string;
   storeName: string;
+  logo: string | null;
   reason: string | null;
   /** Кто работал до «Смены пользователя» — выбран в списке сразу. */
   previous?: string | null;
@@ -112,7 +114,7 @@ export function LockScreen({
   });
 
   return (
-    <EntryScreen title={tr("app.login_title")} lead={reason ?? storeName}>
+    <EntryScreen logo={logo} title={tr("app.login_title")} lead={reason ?? storeName}>
         <section className="uk-card uk-lock-card" aria-label={tr("app.login")}>
           <span className="uk-lock-card__title">{tr("app.scan_your_badge")}</span>
           <span className="uk-lock-card__sub">{tr("app.or_pick_yourself")}</span>
