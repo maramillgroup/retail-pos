@@ -87,6 +87,7 @@ export {
   PosError,
   PosSlot,
   PosDateField, PosField,
+  PosFoot,
   PosKey,
   PosLabel,
   PosLines,

@@ -105,6 +105,14 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
           [tr("money.left_for_change"), formatMoney(d.cash_next)],
           [tr("money.taken_at_close"), `${formatMoney(d.cash_taken)}${d.closed_by ? ` · ${d.closed_by}` : ""}`],
         ];
+  // Поля закрытия — только у закрытой смены, причина — только когда касса не сошлась (замечание 524).
+  const closed = s.status === "closed";
+  const atClose: [string, string][] = [
+    [tr("money.counted_at_close"), r.cash_counted === null ? "—" : formatMoney(r.cash_counted)],
+    ...left,
+    ...(d.diff_reason || (diff !== null && diff !== 0) ? [[tr("common.difference_reason"), d.diff_reason ?? "—"] as [string, string]] : []),
+    [tr("money.z_report"), r.z_sum === null ? tr("money.not_entered") : `${formatMoney(r.z_sum)}${d.z_number ? ` · ${d.z_number}` : ""}`],
+  ];
   const zRows: [string, string][] = [
     ...totals.map((t): [string, string] => [t.label, t.value]),
     [tr("money.cash_at_start"), formatMoney(s.cash_start)],
@@ -139,13 +147,10 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
       }
       fields={[
         [tr("money.opened_by"), `${s.opened_by} · ${hm(s.opened_at)}`],
-        [tr("money.closed_by"), d.closed_by ? `${d.closed_by} · ${hm(d.closed_at)}` : "—"],
+        ...(closed ? [[tr("money.closed_by"), d.closed_by ? `${d.closed_by} · ${hm(d.closed_at)}` : "—"] as [string, string]] : []),
         [tr("money.cash_at_start"), formatMoney(s.cash_start)],
         [tr("money.cash_at_end_program"), formatMoney(r.cash_expected)],
-        [tr("money.counted_at_close"), r.cash_counted === null ? "—" : formatMoney(r.cash_counted)],
-        ...left,
-        [tr("common.difference_reason"), d.diff_reason ?? "—"],
-        [tr("money.z_report"), r.z_sum === null ? tr("money.not_entered") : `${formatMoney(r.z_sum)}${d.z_number ? ` · ${d.z_number}` : ""}`],
+        ...(closed ? atClose : []),
       ]}
       banners={printError && <Banner kind="error">{printError}</Banner>}
     >

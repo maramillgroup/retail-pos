@@ -4,7 +4,7 @@ import { boxInWindow } from "./place";
 import { tr } from "./i18n";
 
 /**
- * Список выбора ui-kit вместо системного (замечание 18 к b1.2): открывается на подсказанном значении (`anchor`),
+ * Список выбора ui-kit вместо системного (замечание 18 к b1.2): открывается на выбранном или подсказанном (`anchor`),
  * но сам ничего не выбирает; ↑↓ и Enter, набор цифр — к значению, Esc и щелчок мимо — закрыть без изменений.
  * Длинный справочник (больше 8 вариантов: поставщики, единицы, принтеры) — с полем поиска над списком
  * (замечание 16 к b1.3); поиск — без учёта регистра и одинаковых русских/латинских букв.
@@ -27,7 +27,7 @@ export function PickList({
   /** `[значение, текст]` или `[значение, текст, группа]` — группа выводится заголовком над своими пунктами. */
   options: ([string, string] | [string, string, string])[];
   onChange: (v: string) => void;
-  /** Где открыть список, если значения нет: последний выбор, середина. */
+  /** Где открыть список, если значения нет: последний выбор. */
   anchor?: string | null;
   placeholder?: string;
   /** Поле поиска; по умолчанию — когда вариантов больше 8. */
@@ -60,9 +60,12 @@ export function PickList({
   }, [options, q]);
 
   const show = () => {
-    const at = options.findIndex(([v]) => v === (value || anchor));
+    // Ничего не выбрано и подсказать нечего — ни один пункт не подсвечен, иначе он кажется выбранным (замечание 529).
+    const chosen = options.findIndex(([v]) => v === value);
     setQ("");
-    setActive(at >= 0 ? at : Math.floor(options.length / 2));
+    setActive(chosen >= 0 && (value || !anchor) ? chosen : options.findIndex(([v]) => v === anchor));
+    // На Mac щелчок мышью не ставит курсор на кнопку, и стрелки с Enter уходили мимо списка (замечание 519).
+    if (!withSearch) btn.current?.focus();
     const r = btn.current && boxInWindow(btn.current);
     // Высота списка — до ~320 px; нижняя кромка боковой панели с кнопками — около 90 px.
     const isUp = Boolean(r && r.height - r.bottom < 330 && r.top > r.height - r.bottom);

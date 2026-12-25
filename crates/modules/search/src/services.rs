@@ -3,7 +3,7 @@
 
 use contracts::Permission;
 use contracts::search::{SearchGroup, SearchHit, SearchMore, SearchResult};
-use platform::text::{fold, matches_label, matches_words};
+use platform::text::{fold, matches_label, matches_words, other_layout};
 use platform::{AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -21,6 +21,15 @@ const DOCS: [Kind; 4] = [Kind::Receipt, Kind::Writeoff, Kind::Revalue, Kind::Inv
 const CHECKS: [Kind; 2] = [Kind::Sale, Kind::Return];
 
 pub async fn search(db: &Db, ctx: &Ctx, q: &str) -> AppResult<SearchResult> {
+    let found = search_as_typed(db, ctx, q).await?;
+    // Ничего нет — возможно, набрано не в той раскладке (замечание 608).
+    match other_layout(q).filter(|_| found.groups.is_empty()) {
+        Some(other) => search_as_typed(db, ctx, &other).await,
+        None => Ok(found),
+    }
+}
+
+async fn search_as_typed(db: &Db, ctx: &Ctx, q: &str) -> AppResult<SearchResult> {
     let p = query::parse(
         q,
         &[

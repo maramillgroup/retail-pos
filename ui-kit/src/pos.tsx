@@ -2,10 +2,11 @@ import { numberText } from "./number";
 import { useBackdropClose } from "./backdrop";
 import { Icon, type IconName } from "./icons";
 import { Skeleton } from "./components";
-import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Code128 } from "./barcode";
 import { ConfirmDialog, type ConfirmBy } from "./confirm";
 import { DateField } from "./period";
+import { useScanner } from "./scanner";
 import { tr } from "./i18n";
 
 /**
@@ -13,6 +14,26 @@ import { tr } from "./i18n";
  * сенсора, поэтому детали крупнее набора склада: поля 44–56 px, текст 15–20 px, «Оплатить» 76 px / 22 px на красном,
  * «Открыть смену» 60 px. Размеры — из разметки макета, цвета — токены.
  */
+
+const ROOM_W = [1250, 1050, 700];
+const ROOM_H = [800, 680, 640];
+
+/**
+ * Сколько места в окне кассы: `data-room="w1250 h800"` у `<html>` — ширина не больше 1250, высота не больше 800 px. Размер
+ * текста 90 и 115 % — это `zoom` у `body`, и @media о нём не знает (замечания 605, 606).
+ */
+function useRoom() {
+  useLayoutEffect(() => {
+    const measure = () => {
+      const zoom = Number(getComputedStyle(document.body).getPropertyValue("zoom")) || 1;
+      const [w, h] = [window.innerWidth / zoom, window.innerHeight / zoom];
+      document.documentElement.dataset.room = [...ROOM_W.filter((x) => w <= x).map((x) => `w${x}`), ...ROOM_H.filter((x) => h <= x).map((x) => `h${x}`)].join(" ");
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+}
 
 /** Экран кассы: полоса (продажа — красная, возврат — коричневая), чек слева, итог и оплата справа (360 px), плитки снизу. */
 export function PosScreen({
@@ -22,6 +43,7 @@ export function PosScreen({
   side,
   keys,
   embedded,
+  covered = false,
 }: {
   mode: "sale" | "return";
   bar: ReactNode;
@@ -30,7 +52,10 @@ export function PosScreen({
   keys: ReactNode;
   /** На витрине — в рамке, а не во всё окно. */
   embedded?: boolean;
+  /** Поверх открыто окно: касса под ним не принимает ни курсор, ни набор (замечание 523). */
+  covered?: boolean;
 }) {
+  useRoom();
   useEffect(() => {
     if (embedded) return;
     // «Назад» кассы стоит над значком меню: после выхода курсор уже на нём — подсказка и раскрытие меню ждут, пока мышь
@@ -50,7 +75,7 @@ export function PosScreen({
     };
   }, [embedded]);
   return (
-    <div className="uk-rmk" data-mode={mode} data-embedded={embedded ? "true" : undefined}>
+    <div className="uk-rmk" data-mode={mode} data-embedded={embedded ? "true" : undefined} {...(covered ? { inert: "" } : {})}>
       <header className="uk-rmk__bar">{bar}</header>
       <div className="uk-rmk__grid">
         <section className="uk-rmk__check" aria-label={tr("kit.check")}>
@@ -200,7 +225,7 @@ export function PosScan({
     <div className="uk-rmk__scanwrap">
       <div className="uk-rmk__scan">
         <span className="uk-rmk__scanicon" aria-hidden="true">
-          ▥
+          <Icon name="barcode" size={24} strokeWidth={2} />
         </span>
         <label htmlFor={id} className="uk-visually-hidden">
           {tr("kit.scan_or_search_product")}
@@ -477,15 +502,18 @@ export function PosPayMethods<T extends string>({
   value,
   onChange,
   options,
+  off = [],
 }: {
   value: T;
   onChange: (v: T) => void;
   options: readonly (readonly [T, string, string])[];
+  /** Способы, которыми этот чек оплатить нельзя. */
+  off?: readonly T[];
 }) {
   return (
     <div className="uk-rmk__paym" role="radiogroup" aria-label={tr("kit.payment_method")}>
       {options.map(([v, label, key]) => (
-        <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onChange(v)}>
+        <button key={v} type="button" role="radio" aria-checked={v === value} disabled={off.includes(v)} onClick={() => onChange(v)}>
           <span>{label}</span>
           <small>{key}</small>
         </button>
@@ -507,6 +535,11 @@ export function PosPay({ label, disabled, onClick, children }: { label: string; 
       </button>
     </div>
   );
+}
+
+/** Низ правой колонки: итог, «Применить акцию» и оплата — видны при любой высоте окна (замечание 605). */
+export function PosFoot({ children }: { children: ReactNode }) {
+  return <div className="uk-rmk__foot">{children}</div>;
 }
 
 /** Плитка операции — 60 px, текст 15 px жирный, подпись клавиши; `tone="return"` — «Возврат». */
@@ -532,6 +565,7 @@ export function PosModal({
   children,
   center,
   view,
+  noScan = view,
 }: {
   title: string;
   width?: 480 | 520 | 560 | 640 | 900;
@@ -544,14 +578,28 @@ export function PosModal({
   center?: boolean;
   /** Окно просмотра, ввода нет: щелчок мимо закрывает его. Остальные закрывают только кнопка и Esc (замечание 444). */
   view?: boolean;
+  /** Считанный товар окно не принимает: иначе Enter сканера нажал бы его кнопку (замечание 611). */
+  noScan?: boolean;
 }) {
   const id = useId();
+  useRoom();
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>("input, [aria-haspopup], .uk-rmk__btn")?.focus();
+    // Первым стоит поле — курсор в нём, иначе — на главной кнопке, а не на «Отмене» (замечание 610); нажимать нечего — на самом окне:
+    // считанный товар не уходит в поле под ним (замечание 611).
+    const el = box.current;
+    const first = el?.querySelector<HTMLElement>("input, [aria-haspopup], .uk-rmk__btn");
+    const field = first?.classList.contains("uk-rmk__btn") ? null : first;
+    const go = el?.querySelector<HTMLElement>(".uk-rmk__btn--go:not(:disabled)");
+    // Фокус окну — только здесь: иначе его забирал бы щелчок по пустому месту.
+    if (el && !field && !go) {
+      el.tabIndex = -1;
+      el.addEventListener("blur", () => el.removeAttribute("tabindex"), { once: true });
+    }
+    (field ?? go ?? el)?.focus();
     // Esc закрывает только верхнее окно (окно PIN поверх окна кассы).
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || !close.current) return;
@@ -564,6 +612,7 @@ export function PosModal({
       prev?.focus();
     };
   }, []);
+  useScanner(() => undefined, noScan);
   const backdrop = useBackdropClose(view ? onClose : undefined);
   return (
     <div className="uk-rmk__scrim" {...backdrop}>
@@ -868,7 +917,7 @@ export function PosAsk({
     const t = window.setTimeout(() => {
       setWait(false);
       // Второе нажатие двойного щелчка снимает фокус — вернуть его на «Нет».
-      if (document.activeElement === document.body) first.current?.focus();
+      if (!document.activeElement?.closest(".uk-rmk__ask")) first.current?.focus();
     }, DANGER_PAUSE_MS);
     return () => window.clearTimeout(t);
   }, [danger]);

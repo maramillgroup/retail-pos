@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog, ConfirmPeopleContext } from "./confirm";
 import { setPinFree } from "./pin";
+import { PickList } from "./picklist";
 import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
 import { DataTable, flexTableMin, type Column } from "./table";
 import { ExcelSheet, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice } from "./share";
@@ -236,6 +237,35 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     } finally {
       setPinFree(false);
     }
+  });
+
+  it("курсор — в окне, а не в поле под ним: в PIN-коде, а без PIN-кодов на самом окне (замечание 523)", () => {
+    const under = document.body.appendChild(document.createElement("input"));
+    const show = () => render(<ConfirmDialog title="Вернуть?" okLabel="Вернуть" onConfirm={vi.fn()} onClose={() => {}} />);
+    try {
+      under.focus();
+      const { unmount } = show();
+      expect(document.activeElement).toBe(screen.getByLabelText("PIN-код"));
+      unmount();
+      setPinFree(true);
+      under.focus();
+      show();
+      expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    } finally {
+      setPinFree(false);
+      under.remove();
+    }
+  });
+
+  it("Enter на самом окне подтверждает; удаление без PIN-кода — только кнопкой", () => {
+    const ok = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<ConfirmDialog title="Сохранить?" okLabel="Сохранить" danger={false} pin={false} onConfirm={ok} onClose={() => {}} />);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Enter" });
+    expect(ok).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<ConfirmDialog title="Удалить?" okLabel="Удалить" pin={false} onConfirm={ok} onClose={() => {}} />);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Enter" });
+    expect(ok).toHaveBeenCalledTimes(1);
   });
 
   it("выбор сотрудника на месте ещё до загрузки списка — окно не прыгает (замечания 104, 470)", () => {
@@ -676,5 +706,40 @@ describe("filtersDiffer", () => {
     expect(filtersDiffer({ a: "", b: "x", c: null }, { b: "x", a: null })).toBe(false);
     expect(filtersDiffer({ from: "01.12.2026", rest: { s: "" } }, { rest: {}, from: "01.12.2026" })).toBe(false);
     expect(filtersDiffer({ status: "posted" }, { status: "" })).toBe(true);
+  });
+});
+
+describe("список выбора", () => {
+  const options: [string, string][] = [
+    ["a", "Не подошёл размер"],
+    ["b", "Брак"],
+    ["c", "Не понравился"],
+  ];
+  const active = () => document.querySelector(".uk-pick__opt--active")?.textContent ?? null;
+
+  it("519: открыт мышью — курсор на кнопке, стрелка и Enter выбирают", () => {
+    const pick = vi.fn();
+    render(<PickList label="Причина" value="" options={options} onChange={pick} />);
+    const btn = screen.getByRole("button", { name: "Причина" });
+    // Как на Mac: щелчок сам курсор на кнопку не ставит.
+    fireEvent.click(btn);
+    expect(document.activeElement).toBe(btn);
+    fireEvent.keyDown(btn, { key: "ArrowDown" });
+    expect(active()).toBe("Не подошёл размер");
+    fireEvent.keyDown(btn, { key: "Enter" });
+    expect(pick).toHaveBeenCalledWith("a");
+  });
+
+  it("529: ничего не выбрано — ни один пункт не подсвечен; выбранный и подсказанный — подсвечены", () => {
+    const show = (value: string, anchor?: string) => {
+      const { unmount } = render(<PickList label="Причина" value={value} anchor={anchor} options={options} onChange={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Причина" }));
+      const now = active();
+      unmount();
+      return now;
+    };
+    expect(show("")).toBeNull();
+    expect(show("c")).toBe("Не понравился");
+    expect(show("", "b")).toBe("Брак");
   });
 });

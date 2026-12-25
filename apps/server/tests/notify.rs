@@ -341,16 +341,16 @@ async fn pos_and_stock_events_follow_thresholds() {
     )
     .await;
     assert_eq!(held.status, StatusCode::OK, "{:?}", held.body);
-    // Возврат 1 пары на 24 000 ₸ — дороже 20 000 ₸.
+    // Возврат 1 пары на 24 000 ₸ — дороже 20 000 ₸; причина — своими словами (замечание 612).
     let reason = id(&refs["reasons"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|x| x["operation"] == "return" && x["name"] != "другое")
+        .find(|x| x["operation"] == "return" && x["name"] == "другое")
         .unwrap()["id"]);
     let line = id(&minus.body["lines"][0]["id"]);
     let ret = post(&app, &owner, "/api/v1/pos/returns", json!({ "id": Uuid::now_v7(), "original_check_id": a,
-        "lines": [{ "line_id": line, "qty": 1 }], "reason_id": reason, "reason_text": null, "confirmation": pin("4821") })).await;
+        "lines": [{ "line_id": line, "qty": 1 }], "reason_id": reason, "reason_text": "жмёт в подъёме", "confirmation": pin("4821") })).await;
     assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
     run_outbox(&t).await;
     run_outbox(&t).await;
@@ -376,6 +376,10 @@ async fn pos_and_stock_events_follow_thresholds() {
         "{returned:?}"
     );
     assert_eq!(returned[0]["object_kind"], "shift");
+    assert!(
+        returned[0]["sub"].as_str().unwrap().contains("жмёт в подъёме"),
+        "{returned:?}"
+    );
     let negative = of(&items, "stock.negative");
     assert_eq!(negative.len(), 1, "{items:?}");
     assert_eq!(negative[0]["title"], "Остаток в минусе: Ботильоны замша, 37");

@@ -173,7 +173,7 @@ test.describe.serial("аудит экранов склада «как прода
       const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
       if (!(await map.isVisible().catch(() => false))) await page.getByRole("button", { name: "Сопоставление столбцов" }).click();
       await check(page, `Дарья · ${w} · Из Excel · окно сопоставления`);
-      await pick(map, "Поле для столбца «Розница»", "Цена продажи *");
+      await pick(map, "Поле для столбца «Розница»", "Цена продажи (обязательно)");
       await map.getByRole("button", { name: "Проверить строки" }).click();
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });

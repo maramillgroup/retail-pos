@@ -115,6 +115,7 @@ export const kk: Record<KitKey, string> = {
   "kit.example_label": "мысалы:",
   "kit.field_for_column": "«{i}» бағанының өрісі",
   "kit.skip": "— өткізіп жіберу —",
+  "kit.required": "міндетті",
   "kit.required_missing": "Міндетті өрістерге баған жоқ:",
   "kit.check_rows": "Жолдарды тексеру",
   "kit.give_reason": "Себебін көрсетіңіз",
