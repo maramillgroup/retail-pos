@@ -276,8 +276,8 @@ test("470: у продавца в кассе продажу без остатк�
   if (await seller.isVisible()) await pick(page, "Продавец", "Татьяна");
   await page.keyboard.press("F2");
   const ask = page.getByRole("dialog", { name: "Нет на складе" });
-  await expect(ask.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Татьяна");
-  await pick(ask, "Сотрудник", "Дарья С. — Владелец");
+  // У продавца права нет — выбран тот, у кого оно есть (замечание 617).
+  await expect(ask.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Дарья С. — Владелец");
   await ask.getByLabel("PIN-код").fill("4821");
   await ask.getByRole("button", { name: "Продать" }).click();
   const pay = page.getByRole("dialog", { name: /^Оплата / });
