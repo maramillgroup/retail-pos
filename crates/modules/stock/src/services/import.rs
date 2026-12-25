@@ -8,7 +8,7 @@ use std::io::Cursor;
 use calamine::{Reader, Xlsx};
 use contracts::permissions::Permission;
 use contracts::stock::{
-    DocumentView, ImportApplyInput, ImportCheck, ImportColumn, ImportFile, ImportRowInput, ImportRowView,
+    DocumentView, ImportApplyInput, ImportCheck, ImportColumn, ImportFile, ImportRowInput, ImportRowView, TraitDiff,
 };
 use domain::sizes::{self, SizeQty};
 use domain::{Currency, Money};
@@ -21,16 +21,31 @@ use uuid::Uuid;
 
 use super::drafts::{lock_draft, view_in};
 use super::posting::money_text;
+use super::similar::{self, Traits};
 use super::{DocType, record};
 use crate::repo::{documents as docs, import as r};
 
 /// Строк данных в файле — не больше (ТЗ 10.5).
 pub const MAX_ROWS: usize = 5_000;
 
+/// Поле «Заводской артикул» (ADR-0083).
+const FACTORY: &str = "factory";
+
 /// Поля программы и заголовки, по которым они узнаются (без учёта регистра, пробелов и «ё»); казахские — как в
 /// шаблоне на казахском.
-const FIELDS: [(&str, &[&str]); 14] = [
+const FIELDS: [(&str, &[&str]); 15] = [
     ("article", &["артикул", "арт", "код товара", "тауар коды"]),
+    (
+        FACTORY,
+        &[
+            "заводской артикул",
+            "артикул завода",
+            "артикул производителя",
+            "артикул поставщика",
+            "артикул фабрики",
+            "зауыт артикулы",
+        ],
+    ),
     (
         "name",
         &["название", "наименование", "товар", "модель", "атауы", "тауар"],
@@ -88,7 +103,13 @@ pub async fn read_file(db: &Db, ctx: &Ctx, file_name: &str, bytes: &[u8]) -> App
     tx.commit().await?;
     if let Some(serde_json::Value::Object(m)) = saved {
         for (h, c) in f.headers.iter().zip(f.columns.iter_mut()) {
-            if let Some(field) = m.get(&norm(h)).and_then(|v| v.as_str()).filter(|v| known_field(v)) {
+            if let Some(field) = m
+                .get(&norm(h))
+                .and_then(|v| v.as_str())
+                .filter(|v| known_field(v))
+                // До появления поля заводской артикул писали своей характеристикой: этот выбор больше не действует.
+                .filter(|v| !(*v == "attr" && field_of(h) == Some(FACTORY)))
+            {
                 *c = Some(field.to_owned());
             }
         }
@@ -105,12 +126,13 @@ async fn remember(conn: &mut PgConnection, ctx: &Ctx, by: Uuid, columns: &[Impor
         Some(serde_json::Value::Object(m)) => m,
         _ => serde_json::Map::new(),
     };
+    let headers: Vec<&str> = columns.iter().map(|c| c.header.as_str()).collect();
     for c in columns {
         let h = norm(&c.header);
         if h.is_empty() || h.chars().count() > 60 || !known_field(&c.field) {
             continue;
         }
-        if field_of(&c.header) == Some(c.field.as_str()) {
+        if default_field(&c.header, &headers) == Some(c.field.as_str()) {
             m.remove(&h);
         } else {
             m.insert(h, serde_json::Value::String(c.field.clone()));
@@ -122,16 +144,18 @@ async fn remember(conn: &mut PgConnection, ctx: &Ctx, by: Uuid, columns: &[Impor
     module_core::settings::put(conn, ctx.tenant_id, COLUMNS_KEY, &serde_json::Value::Object(m), by).await
 }
 
-/// Обязательные поля строки (ADR-0028 п. 2).
-pub const REQUIRED: [&str; 5] = ["article", "name", "category", "sizes", "price"];
-
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.trim()
         .to_lowercase()
         .replace('ё', "е")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Артикул без разделителей: «0045 (B-7)» и «0045b7» — один и тот же.
+fn code(s: &str) -> String {
+    s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// Поле программы по заголовку столбца файла.
@@ -141,6 +165,15 @@ pub fn field_of(header: &str) -> Option<&'static str> {
         .iter()
         .find(|(_, names)| names.iter().any(|n| *n == h))
         .map(|(f, _)| *f)
+}
+
+/// Поле столбца в этом файле. «Артикул» без столбца «Заводской артикул» — артикул поставщика, то есть заводской; свой
+/// номер назначит программа (ADR-0083). Есть оба столбца — «Артикул» свой.
+fn default_field(header: &str, all: &[&str]) -> Option<&'static str> {
+    match field_of(header) {
+        Some("article") if !all.iter().any(|h| field_of(h) == Some(FACTORY)) => Some(FACTORY),
+        f => f,
+    }
 }
 
 /// Чтение файла: первая непустая строка — заголовки, пустые строки пропускаются.
@@ -197,9 +230,10 @@ pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
         r.resize(width, String::new());
     }
     let mut used = HashSet::new();
-    let columns = headers
+    let names: Vec<&str> = headers.iter().map(String::as_str).collect();
+    let columns = names
         .iter()
-        .map(|h| field_of(h).filter(|f| used.insert(*f)).map(str::to_owned))
+        .map(|h| default_field(h, &names).filter(|f| used.insert(*f)).map(str::to_owned))
         .collect();
     Ok(ImportFile {
         file_name: file_name.to_owned(),
@@ -257,6 +291,7 @@ const MAX_QTY: u32 = 999;
 fn blank(r: &ImportRowInput) -> bool {
     [
         &r.article,
+        &r.factory_article,
         &r.name,
         &r.category,
         &r.product_type,
@@ -375,6 +410,8 @@ struct Fill {
     brand: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     country: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    factory_article: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attributes: Vec<(String, String)>,
 }
@@ -391,6 +428,7 @@ impl Fill {
             material: cell(&r.row.material),
             brand: cell(&r.row.brand),
             country: cell(&r.row.country),
+            factory_article: cell(&r.row.factory_article),
             attributes: r
                 .row
                 .attributes
@@ -401,6 +439,23 @@ impl Fill {
         }
     }
 
+    /// Карточку выбрали среди похожих: дописывается только незаполненное — спорная характеристика из накладной не
+    /// заменяет ту, что в карточке (ADR-0083).
+    fn only_missing(mut self, card: &r::SimilarRow) -> Self {
+        let blank = |v: &Option<String>| v.as_deref().is_none_or(|v| v.trim().is_empty());
+        self.type_name = self.type_name.filter(|_| card.product_type.is_empty());
+        self.gender = self.gender.filter(|_| card.gender.is_empty());
+        self.season = self.season.filter(|_| card.season.is_empty());
+        self.color = self.color.filter(|_| blank(&card.color));
+        self.material = self.material.filter(|_| blank(&card.material));
+        self.brand = self.brand.filter(|_| blank(&card.brand));
+        self.country = self.country.filter(|_| blank(&card.country));
+        let have = similar::attributes(card);
+        self.attributes
+            .retain(|(n, _)| !have.iter().any(|(h, _)| norm(h) == norm(n)));
+        self
+    }
+
     fn is_empty(&self) -> bool {
         self.type_name.is_none()
             && self.gender.is_none()
@@ -409,6 +464,7 @@ impl Fill {
             && self.material.is_none()
             && self.brand.is_none()
             && self.country.is_none()
+            && self.factory_article.is_none()
             && self.attributes.is_empty()
     }
 }
@@ -435,6 +491,7 @@ pub(crate) async fn fill_cards(conn: &mut PgConnection, ctx: &Ctx, doc: Uuid, nu
                 material: fill.material,
                 brand: fill.brand,
                 country: fill.country,
+                factory_article: fill.factory_article,
                 attributes: fill.attributes,
             },
             &comment,
@@ -448,6 +505,8 @@ pub(crate) async fn fill_cards(conn: &mut PgConnection, ctx: &Ctx, doc: Uuid, nu
 struct Ready {
     line: i32,
     found: Option<Uuid>,
+    /// Карточка найдена по заводскому артикулу, а не по своему.
+    card: Option<r::SimilarRow>,
     category_id: Uuid,
     sizes: Vec<(Option<Uuid>, i32)>,
     cost: Option<i64>,
@@ -464,6 +523,7 @@ struct Checked {
 }
 
 /// Первая строка артикула в файле: с ней объединяются дубли.
+#[derive(Clone)]
 struct FirstRow {
     line: i32,
     cost: Option<i64>,
@@ -486,14 +546,50 @@ impl FirstRow {
     }
 }
 
+/// По чему искать похожие карточки: заводской артикул, а если его столбца нет — то, что вписано в «Артикул».
+fn factory_of(row: &ImportRowInput) -> &str {
+    match row.factory_article.trim() {
+        "" => row.article.trim(),
+        f => f,
+    }
+}
+
+/// Одинаковые строки новых товаров: совпали заводской артикул и все характеристики.
+fn same_goods(row: &ImportRowInput) -> String {
+    let mut attributes: Vec<String> = row
+        .attributes
+        .iter()
+        .filter(|a| !a.value.trim().is_empty())
+        .map(|a| format!("{}\u{1}{}", norm(&a.name), norm(&a.value)))
+        .collect();
+    attributes.sort_unstable();
+    [
+        &row.factory_article,
+        &row.name,
+        &row.category,
+        &row.product_type,
+        &row.gender,
+        &row.season,
+        &row.color,
+        &row.brand,
+        &row.material,
+        &row.country,
+    ]
+    .iter()
+    .map(|v| norm(v))
+    .chain(attributes)
+    .collect::<Vec<_>>()
+    .join("\u{0}")
+}
+
 /// Проверка строк (ADR-0028): ничего не записывает.
-pub async fn check(db: &Db, ctx: &Ctx, rows: &[ImportRowInput]) -> AppResult<ImportCheck> {
+pub async fn check(db: &Db, ctx: &Ctx, doc: Option<Uuid>, rows: &[ImportRowInput]) -> AppResult<ImportCheck> {
     if rows.len() > MAX_ROWS {
         return Err(AppError::Validation(i18n::t!("rows-max", max = MAX_ROWS)));
     }
     let rows = without_cost(ctx, rows);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let c = check_in(&mut tx, None, &rows).await?;
+    let c = check_in(&mut tx, ctx.device()?.store_id, doc, &rows).await?;
     tx.commit().await?;
     Ok(c.view)
 }
@@ -513,7 +609,19 @@ fn without_cost(ctx: &Ctx, rows: &[ImportRowInput]) -> Vec<ImportRowInput> {
         .collect()
 }
 
-async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowInput]) -> AppResult<Checked> {
+/// Товар из базы, к которому относится строка.
+struct Known {
+    id: Uuid,
+    name: String,
+    category_id: Uuid,
+}
+
+async fn check_in(
+    conn: &mut PgConnection,
+    store: Uuid,
+    doc: Option<Uuid>,
+    rows: &[ImportRowInput],
+) -> AppResult<Checked> {
     let categories = r::categories(conn).await?;
     let scales: Vec<Uuid> = categories.iter().filter_map(|c| c.size_scale_id).collect();
     let values = r::scale_values(conn, &scales).await?;
@@ -523,6 +631,17 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         .filter(|a| !a.is_empty())
         .collect();
     let found = r::products_by_articles(conn, &articles).await?;
+    let mut asked: Vec<String> = rows
+        .iter()
+        .map(|r| factory_of(r).to_owned())
+        .filter(|a| !a.is_empty())
+        .collect();
+    asked.sort_unstable();
+    asked.dedup();
+    let mut cards: HashMap<String, Vec<r::SimilarRow>> = HashMap::new();
+    for c in r::similar(conn, store, &asked).await? {
+        cards.entry(c.asked.clone()).or_default().push(c);
+    }
     let codes: Vec<String> = rows
         .iter()
         .map(|r| r.barcode.trim().to_owned())
@@ -531,7 +650,9 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
     let owners = r::barcode_owners(conn, &codes).await?;
 
     let mut seen: HashMap<String, FirstRow> = HashMap::new();
+    let mut lines: HashMap<i32, FirstRow> = HashMap::new();
     let mut seen_codes: HashMap<String, i32> = HashMap::new();
+    let mut seen_products: HashMap<Uuid, i32> = HashMap::new();
     let mut views = Vec::with_capacity(rows.len());
     let mut ready = Vec::new();
     for row in rows {
@@ -542,12 +663,14 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
         let mut v = ImportRowView {
             line: row.line,
             article: row.article.trim().to_owned(),
+            factory_article: row.factory_article.trim().to_owned(),
             name: row.name.trim().to_owned(),
             sizes_text: row.sizes.trim().to_owned(),
             qty: 0,
             cost: None,
             price: None,
             status: "error".into(),
+            similar: Vec::new(),
             error: None,
             error_field: None,
             errors: Vec::new(),
@@ -563,36 +686,137 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             v.errors.push(text);
         };
         let art = norm(&row.article);
-        if art.is_empty() {
-            fail(&mut v, "article", i18n::tr("import-no-article").into());
-        } else if let Some(first) = seen.get(&art) {
+        let g = gender(&row.gender);
+        let s = season(&row.season);
+        let named = categories.iter().find(|c| norm(&c.name) == norm(&row.category));
+        if row.article.trim().chars().count() > 40 {
+            fail(&mut v, "article", i18n::tr("article-length").into());
+        }
+        if row.factory_article.trim().chars().count() > 100 {
+            fail(&mut v, "factory", i18n::tr("factory-article-length").into());
+        }
+
+        // Свой артикул — всегда одна карточка; без него — по заводскому: сама складывается только та карточка, у
+        // которой совпали и он, и все характеристики, иначе решает сотрудник (ADR-0083).
+        let own = found.iter().find(|p| norm(&p.article) == art && !art.is_empty());
+        if own.is_some_and(|p| p.draft_doc_id.is_some() && p.draft_doc_id != doc) {
+            fail(&mut v, "article", i18n::tr("import-article-in-draft").into());
+        }
+        let mut card = None;
+        let mut asking = false;
+        if own.is_none() {
+            let traits = Traits {
+                name: &row.name,
+                category: &row.category,
+                type_name: &row.product_type,
+                gender: g.flatten().unwrap_or(&row.gender),
+                season: s.flatten().unwrap_or(&row.season),
+                color: &row.color,
+                brand: &row.brand,
+                material: &row.material,
+                country: &row.country,
+                attributes: &row.attributes,
+            };
+            let factory = factory_of(row);
+            let all = cards.get(factory).map(Vec::as_slice).unwrap_or_default();
+            let near: Vec<(&r::SimilarRow, Vec<TraitDiff>)> = all
+                .iter()
+                .filter(|c| c.draft_doc_id.is_none() || c.draft_doc_id == doc)
+                // В файле только свой артикул, такого в базе нет: спрашивать — лишь о карточке с таким заводским.
+                .filter(|c| !row.factory_article.trim().is_empty() || c.factory_article.is_some())
+                .map(|c| (c, similar::differs(c, &traits)))
+                .collect();
+            // Файл сам назначил новый номер — это новая карточка.
+            let numbered = !art.is_empty() && !row.factory_article.trim().is_empty();
+            let same: Vec<&r::SimilarRow> = near
+                .iter()
+                .filter(|(c, d)| d.is_empty() && c.factory_article.is_some())
+                .map(|(c, _)| *c)
+                .collect();
+            card = match row.choice.trim() {
+                "new" => None,
+                id => near
+                    .iter()
+                    .map(|(c, _)| *c)
+                    .find(|c| c.id.to_string() == id)
+                    .or(match same.as_slice() {
+                        [only] if !numbered => Some(only),
+                        _ => None,
+                    }),
+            };
+            asking = card.is_none() && !near.is_empty() && !numbered && row.choice.trim() != "new";
+            if numbered && let Some((c, _)) = near.first() {
+                v.warning = Some(i18n::t!("import-factory-exists", article = c.article));
+            } else if near.is_empty() && !all.is_empty() && !row.factory_article.trim().is_empty() {
+                v.warning = Some(i18n::tr("import-factory-in-draft").into());
+            }
+            v.similar = near.into_iter().map(|(c, d)| similar::view(c, d)).collect();
+            v.similar.sort_by_key(|p| p.differs.len());
+        } else if let Some(other) = own.and_then(|p| p.factory_article.as_deref())
+            && !row.factory_article.trim().is_empty()
+            && code(other) != code(&row.factory_article)
+        {
+            v.warning = Some(i18n::t!("import-factory-differs", article = other));
+        }
+        let product = own
+            .map(|p| Known {
+                id: p.id,
+                name: p.name.clone(),
+                category_id: p.category_id,
+            })
+            .or_else(|| {
+                card.map(|c| Known {
+                    id: c.id,
+                    name: c.name.clone(),
+                    category_id: c.category_id,
+                })
+            });
+
+        // Дубль: тот же свой артикул, та же карточка или — у новых товаров — всё, кроме размеров и цен.
+        let key = if !art.is_empty() {
+            Some(art.clone())
+        } else if row.factory_article.trim().is_empty() || asking {
+            None
+        } else {
+            Some(same_goods(row))
+        };
+        let first = key.as_ref().and_then(|k| seen.get(k)).or_else(|| {
+            product
+                .as_ref()
+                .and_then(|p| seen_products.get(&p.id))
+                .and_then(|k| lines.get(k))
+        });
+        if let Some(first) = first {
             v.duplicate_of = Some(first.line);
             fail(&mut v, "article", i18n::t!("import-duplicate", first = first.line));
             v.warning = first.kept_prices(row);
         } else {
-            seen.insert(
-                art.clone(),
-                FirstRow {
-                    line: row.line,
-                    cost: money(&row.cost).ok().flatten(),
-                    price: money(&row.price).ok().flatten(),
-                },
-            );
+            let first = FirstRow {
+                line: row.line,
+                cost: money(&row.cost).ok().flatten(),
+                price: money(&row.price).ok().flatten(),
+            };
+            if let Some(p) = &product {
+                seen_products.insert(p.id, row.line);
+            }
+            lines.insert(row.line, first.clone());
+            if let Some(k) = key {
+                seen.insert(k, first);
+            }
         }
-        let product = found.iter().find(|p| norm(&p.article) == art && !art.is_empty());
-        if let Some(p) = product
-            && p.draft_doc_id.is_some()
-            && p.draft_doc_id != doc
-        {
-            fail(&mut v, "article", i18n::tr("import-article-in-draft").into());
-        }
-        let category = categories.iter().find(|c| norm(&c.name) == norm(&row.category));
-        // Найденный по артикулу товар остаётся в своей категории (карточка не меняется, ADR-0028 п. 8).
-        let category = match product {
-            Some(p) => categories.iter().find(|c| c.id == p.category_id),
-            None => category,
+        // Найденный товар остаётся в своей категории (карточка не меняется, ADR-0028 п. 8). Пока не выбрали — размеры
+        // читаются по категории строки, а нет её — ближайшей из похожих карточек.
+        let near_category = || {
+            let near = v.similar.first()?.product_id;
+            let c = cards.get(factory_of(row))?.iter().find(|c| c.id == near)?;
+            categories.iter().find(|x| x.id == c.category_id)
         };
-        if product.is_none() {
+        let category = match &product {
+            Some(p) => categories.iter().find(|c| c.id == p.category_id),
+            None if asking => named.or_else(near_category),
+            None => named,
+        };
+        if product.is_none() && !asking {
             if row.name.trim().is_empty() {
                 fail(&mut v, "name", i18n::tr("import-no-name").into());
             } else if row.name.trim().chars().count() > 120 {
@@ -607,7 +831,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                     i18n::t!("import-category-unknown", name = row.category.trim()),
                 );
             }
-        } else if let Some(p) = product
+        } else if let Some(p) = &product
             && !row.name.trim().is_empty()
             && norm(&row.name) != norm(&p.name)
             && v.warning.is_none()
@@ -615,8 +839,6 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             v.warning = Some(i18n::t!("import-from-catalog", name = p.name));
         }
         // Пол и сезон проверяются и у найденного товара: заполненная ячейка дописывается в карточку (п. 12).
-        let g = gender(&row.gender);
-        let s = season(&row.season);
         if g.is_none() {
             fail(
                 &mut v,
@@ -724,6 +946,8 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 "price",
                 i18n::t!("import-price-not-number", value = row.price.trim()),
             ),
+            // Цену найденного товара подскажет карточка — сначала выбор.
+            Ok(None) if asking => {}
             Ok(None) => fail(&mut v, "price", i18n::tr("import-no-price").into()),
             // Цена 0 и больше 100 млн — ошибка, а не «готово» (замечания 214, 215).
             Ok(Some(..=0)) => fail(&mut v, "price", i18n::tr("import-price-above-zero").into()),
@@ -749,7 +973,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 );
             } else if let Some(o) = owners
                 .iter()
-                .find(|o| o.code == code && Some(o.product_id) != product.map(|p| p.id))
+                .find(|o| o.code == code && Some(o.product_id) != product.as_ref().map(|p| p.id))
             {
                 fail(
                     &mut v,
@@ -767,7 +991,9 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
             }
         }
 
-        if v.error.is_none() {
+        if v.error.is_none() && asking {
+            v.status = "choice".into();
+        } else if v.error.is_none() {
             v.status = if product.is_some() {
                 "found".into()
             } else {
@@ -777,6 +1003,7 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
                 ready.push(Ready {
                     line: row.line,
                     found: product.map(|p| p.id),
+                    card: card.cloned(),
                     category_id: cat.id,
                     sizes: parsed,
                     cost: v.cost,
@@ -794,9 +1021,14 @@ async fn check_in(conn: &mut PgConnection, doc: Option<Uuid>, rows: &[ImportRowI
     let view = ImportCheck {
         ready: count("new") + count("found"),
         errors: count("error"),
+        choices: count("choice"),
         new_count: count("new"),
         found_count: count("found"),
-        qty: views.iter().filter(|v| v.status != "error").map(|v| v.qty).sum(),
+        qty: views
+            .iter()
+            .filter(|v| v.status == "new" || v.status == "found")
+            .map(|v| v.qty)
+            .sum(),
         rows: views,
     };
     Ok(Checked { view, ready })
@@ -829,7 +1061,7 @@ pub async fn apply_from(
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(input.version)).await?;
     let rows = without_cost(ctx, &input.rows);
-    let checked = check_in(&mut tx, Some(id), &rows).await?;
+    let checked = check_in(&mut tx, h.store_id, Some(id), &rows).await?;
     if checked.ready.is_empty() {
         return Err(AppError::Validation(i18n::tr("import-nothing-ready").into()));
     }
@@ -848,6 +1080,7 @@ pub async fn apply_from(
                     NewProduct {
                         name: r.row.name.trim().to_owned(),
                         article: r.row.article.trim().to_owned(),
+                        factory_article: Some(r.row.factory_article.trim().to_owned()),
                         category_id: r.category_id,
                         type_name: r.row.product_type.trim().to_owned(),
                         gender: r.gender.unwrap_or_default().to_owned(),
@@ -894,7 +1127,10 @@ pub async fn apply_from(
             }
             Some(pid) => {
                 // Заполненные ячейки — в карточку при проведении; название и цена товара не меняются (п. 12).
-                let fill = Fill::of(r);
+                let fill = match &r.card {
+                    Some(card) => Fill::of(r).only_missing(card),
+                    None => Fill::of(r),
+                };
                 if !fill.is_empty() {
                     let fields = serde_json::to_value(&fill).map_err(|e| AppError::Internal(e.to_string()))?;
                     r::add_fill(&mut tx, ctx.tenant_id, id, pid, &fields).await?;
@@ -1054,7 +1290,11 @@ mod tests {
             "Артикул;Название;Примечание\n3712;Ботильоны;x\n\n3713;Туфли;\n".as_bytes(),
         );
         let f = f.unwrap_or_else(|_| panic!("csv"));
-        assert_eq!(f.columns, [Some("article".to_owned()), Some("name".to_owned()), None]);
+        // Один столбец «Артикул» — заводской (ADR-0083); с «Заводским артикулом» рядом — свой.
+        assert_eq!(f.columns, [Some("factory".to_owned()), Some("name".to_owned()), None]);
+        let both = read("приход.csv", "Артикул;Заводской артикул\n7354;AB 12 (3)\n".as_bytes());
+        let both = both.unwrap_or_else(|_| panic!("csv"));
+        assert_eq!(both.columns, [Some("article".to_owned()), Some("factory".to_owned())]);
         assert_eq!(f.rows.len(), 2);
         assert_eq!(f.first_line, 2);
         assert!(read("пусто.csv", b"").is_err());

@@ -2,7 +2,11 @@
 import type { ProductAttribute } from "./ProductAttribute";
 import type { SkuView } from "./SkuView";
 
-export type ProductCard = { id: string, name: string, article: string, category_id: string, category: string, product_type: string, gender: string, season: string, color: string | null, material: string | null, brand: string | null, country: string | null, description: string | null, 
+export type ProductCard = { id: string, name: string, article: string, 
+/**
+ * Заводской артикул (ADR-0083); пусто — не указан.
+ */
+factory_article: string | null, category_id: string, category: string, product_type: string, gender: string, season: string, color: string | null, material: string | null, brand: string | null, country: string | null, description: string | null, 
 /**
  * Свои характеристики: «Высота голенища» — «32 см».
  */

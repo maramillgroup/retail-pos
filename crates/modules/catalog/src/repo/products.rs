@@ -72,6 +72,7 @@ pub struct ProductInsert<'a> {
     pub tenant_id: Uuid,
     pub name: &'a str,
     pub article: &'a str,
+    pub factory_article: Option<&'a str>,
     pub category_id: Uuid,
     /// Тип, пол и сезон могут быть не указаны (ADR-0028 п. 2).
     pub type_id: Option<Uuid>,
@@ -96,8 +97,8 @@ pub async fn insert_product(conn: &mut PgConnection, p: ProductInsert<'_>) -> Re
     sqlx::query!(
         r#"INSERT INTO products (id, tenant_id, name, article, category_id, type_id, gender, season, color, material, brand,
                                  country, attributes, description, unit_code, sale_price, location_id, supplier_id,
-                                 marking_required, draft_doc_id, created_by, updated_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $21, $20, $20)"#,
+                                 marking_required, draft_doc_id, created_by, updated_by, factory_article)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $21, $20, $20, $22)"#,
         p.id,
         p.tenant_id,
         p.name,
@@ -118,7 +119,8 @@ pub async fn insert_product(conn: &mut PgConnection, p: ProductInsert<'_>) -> Re
         p.supplier_id,
         p.marking_required,
         p.by,
-        p.draft_doc_id
+        p.draft_doc_id,
+        p.factory_article
     )
     .execute(conn)
     .await?;
@@ -187,6 +189,43 @@ pub async fn lock_barcode_counter(conn: &mut PgConnection, tenant_id: Uuid) -> A
     Ok(())
 }
 
+/// Последний свой номер артикула магазина (ADR-0083); блокирует выдачу до конца транзакции.
+pub async fn last_article_no(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<i32> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("article:{tenant_id}"))
+        .execute(&mut *conn)
+        .await?;
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(max(substring(article FROM '[0-9]{1,6}$')::integer), 0) FROM products
+         WHERE tenant_id = $1 AND article ~ '^([0-9]{1,3}-)?[0-9]{1,6}$'",
+    )
+    .bind(tenant_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Приставка артикула: у первого действующего компьютера и у сервера её нет, у остальных — номер компьютера.
+pub async fn article_prefix(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<String> {
+    Ok(sqlx::query_scalar(
+        "SELECT CASE WHEN EXISTS (SELECT 1 FROM devices d WHERE d.tenant_id = $1 AND d.revoked_at IS NULL
+                                    AND d.number BETWEEN 1 AND n.no - 1)
+                     THEN n.no || '-' ELSE '' END
+         FROM (SELECT node_no() AS no) n",
+    )
+    .bind(tenant_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+pub async fn article_taken(conn: &mut PgConnection, article: &str) -> AppResult<bool> {
+    Ok(
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM products WHERE article = $1)")
+            .bind(article)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
 /// Номер этого компьютера (0 — сервер учёта).
 pub async fn node_no(conn: &mut PgConnection) -> AppResult<u32> {
     let n: i32 = sqlx::query_scalar("SELECT node_no()").fetch_one(conn).await?;
@@ -246,6 +285,7 @@ pub struct CardRow {
     pub id: Uuid,
     pub name: String,
     pub article: String,
+    pub factory_article: Option<String>,
     pub category_id: Uuid,
     pub category: String,
     pub product_type: String,
@@ -272,7 +312,7 @@ pub struct CardRow {
 pub async fn card(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CardRow>> {
     Ok(sqlx::query_as!(
         CardRow,
-        r#"SELECT p.id, p.name, p.article, p.category_id, c.name AS category, COALESCE(t.name, '') AS "product_type!",
+        r#"SELECT p.id, p.name, p.article, p.factory_article, p.category_id, c.name AS category, COALESCE(t.name, '') AS "product_type!",
                   COALESCE(p.gender, '') AS "gender!", COALESCE(p.season, '') AS "season!", p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,
                   p.sale_price, p.location_id, l.code AS "location_code?", s.name AS "supplier?", p.show_online,
                   p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS "archived!"
@@ -561,6 +601,7 @@ pub struct FoundRow {
     pub id: Uuid,
     pub name: String,
     pub article: String,
+    pub factory_article: Option<String>,
     pub category: String,
     pub product_type: String,
     pub material: Option<String>,
@@ -576,20 +617,20 @@ pub struct FoundRow {
 pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i64) -> AppResult<Vec<FoundRow>> {
     Ok(sqlx::query_as!(
         FoundRow,
-        r#"SELECT p.id, p.name, p.article, c.name AS category, COALESCE(t.name, '') AS "product_type!", p.material, p.brand,
+        r#"SELECT p.id, p.name, p.article, p.factory_article, c.name AS category, COALESCE(t.name, '') AS "product_type!", p.material, p.brand,
                   p.sale_price, p.unit_code, l.code AS "location_code?"
            FROM products p
            JOIN categories c ON c.id = p.category_id
            LEFT JOIN product_types t ON t.id = p.type_id
            LEFT JOIN locations l ON l.id = p.location_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
-             AND (app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $1)
+             AND (app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, p.factory_article, $1)
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                              WHERE s.product_id = p.id AND b.code = $2))
            ORDER BY (app_lower(p.article) = app_lower($2)
                      OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                                 WHERE s.product_id = p.id AND b.code = $2)) DESC,
-                    p.name, p.article
+                    (app_code($2) <> '' AND app_code(p.factory_article) = app_code($2)) DESC, p.name, p.article
            LIMIT $3"#,
         pattern,
         code,
@@ -630,6 +671,7 @@ pub struct LabelRow {
     pub season: String,
     pub name: String,
     pub article: String,
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub location_code: Option<String>,
@@ -641,7 +683,7 @@ pub struct LabelRow {
 pub async fn label_rows(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<LabelRow>> {
     Ok(sqlx::query_as!(
         LabelRow,
-        r#"SELECT s.id AS sku_id, p.id AS product_id, p.color, COALESCE(p.season, '') AS "season!", p.name, p.article, v.label AS "size_label?",
+        r#"SELECT s.id AS sku_id, p.id AS product_id, p.color, COALESCE(p.season, '') AS "season!", p.name, p.article, p.factory_article, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,
                   l.code AS "location_code?", p.material, p.brand, p.sale_price
            FROM skus s
@@ -700,6 +742,7 @@ pub struct ProductUpdate<'a> {
     pub version: i32,
     pub name: &'a str,
     pub article: &'a str,
+    pub factory_article: Option<&'a str>,
     pub category_id: Uuid,
     /// Тип, пол и сезон могут быть не указаны (ADR-0028 п. 2).
     pub type_id: Option<Uuid>,
@@ -746,6 +789,7 @@ pub struct ProductFill<'a> {
     pub material: Option<&'a str>,
     pub brand: Option<&'a str>,
     pub country: Option<&'a str>,
+    pub factory_article: Option<&'a str>,
     pub attributes: serde_json::Value,
     pub by: Uuid,
 }
@@ -756,6 +800,7 @@ pub async fn fill_product(conn: &mut PgConnection, p: ProductFill<'_>) -> AppRes
         r#"UPDATE products SET type_id = COALESCE($2, type_id), gender = COALESCE($3, gender),
                   season = COALESCE($4, season), color = COALESCE($5, color), material = COALESCE($6, material),
                   brand = COALESCE($7, brand), country = COALESCE($8, country), attributes = $9,
+                  factory_article = COALESCE(factory_article, $11),
                   version = version + 1, updated_at = now(), updated_by = $10
            WHERE id = $1"#,
         p.id,
@@ -767,7 +812,8 @@ pub async fn fill_product(conn: &mut PgConnection, p: ProductFill<'_>) -> AppRes
         p.brand,
         p.country,
         p.attributes,
-        p.by
+        p.by,
+        p.factory_article
     )
     .execute(conn)
     .await?;
@@ -780,6 +826,7 @@ pub async fn update_product(conn: &mut PgConnection, p: ProductUpdate<'_>) -> Re
         r#"UPDATE products SET name = $3, article = $4, category_id = $5, type_id = $6, gender = $7, season = $8,
                   color = $9, material = $10, brand = $11, country = $12, attributes = $13, description = $14,
                   unit_code = $15, sale_price = $16, location_id = $17, updated_at = now(), updated_by = $18,
+                  factory_article = $19,
                   version = version + 1
            WHERE id = $1 AND version = $2
            RETURNING version"#,
@@ -800,7 +847,8 @@ pub async fn update_product(conn: &mut PgConnection, p: ProductUpdate<'_>) -> Re
         p.unit_code,
         p.sale_price,
         p.location_id,
-        p.by
+        p.by,
+        p.factory_article
     )
     .fetch_optional(conn)
     .await

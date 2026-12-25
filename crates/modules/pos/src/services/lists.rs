@@ -74,7 +74,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
            AND ($6::int IS NULL OR number_is(c.number, $6))
            AND ($7::text IS NULL OR EXISTS (
                  SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
-                 WHERE l.check_id = c.id AND app_match(pr.name, pr.article, $7)))
+                 WHERE l.check_id = c.id AND app_match(pr.name, pr.article, pr.factory_article, $7)))
          ORDER BY c.at DESC LIMIT 500",
     )
     .bind(ctx.store_id)

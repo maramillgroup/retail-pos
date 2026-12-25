@@ -3473,3 +3473,80 @@ async fn a_relinked_computer_does_not_take_its_shift_back() {
     again.db.drop().await;
     b.db.drop().await;
 }
+
+/// Заводской артикул и свои номера на двух компьютерах (ADR-0083): без связи номера не совпадают, поле доходит до
+/// соседа, а характеристика «Заводской артикул» прежней версии становится полем.
+#[tokio::test]
+async fn factory_article_and_own_numbers_on_two_computers() {
+    let central = TestDb::new().await;
+    let (da, db_) = (TestDb::new().await, TestDb::new().await);
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (dev_a, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let boot = async |ldb: &TestDb, token: &str| {
+        let up = TestUpstream {
+            app: capp.clone(),
+            token: token.into(),
+            online: AtomicBool::new(true),
+            lost: AtomicUsize::new(0),
+        };
+        let input = BootstrapInput {
+            upstream: "http://test".into(),
+            device_token: token.into(),
+        };
+        local::bootstrap(&ldb.owner, &up, &input).await.unwrap();
+        let app = local_app(ldb).await;
+        let pin = json!({ "user_id": o.user_id, "pin": PIN });
+        let l = call(
+            &app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", token)],
+            Some(pin),
+        )
+        .await;
+        (up, app, format!("Bearer {}", l.body["session_token"].as_str().unwrap()))
+    };
+    let article = |r: &common::Resp| r.body["lines"][0]["article"].as_str().unwrap().to_owned();
+
+    let (ua, aa, ka) = boot(&da, &dev_a).await;
+    receipt(&aa, &ka, "Перенос", "500", 1).await;
+    local::push_all(&da.owner, &ua).await.unwrap();
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Windows", "platform": "windows", "app_version": "1.18.0" }))).await;
+    let dev_b = reg.body["device_token"].as_str().unwrap().to_owned();
+    let (ub, ab, kb) = boot(&db_, &dev_b).await;
+
+    // Связи нет: каждый продолжает счёт магазина, у второго — номер компьютера впереди.
+    let a = receipt(&aa, &ka, "С первого", "", 1).await;
+    let b = receipt(&ab, &kb, "Со второго", "", 1).await;
+    assert_eq!((article(&a), article(&b)), ("501".to_owned(), "2-501".to_owned()));
+
+    let mut tx = db_.owner.begin().await.unwrap();
+    for sql in [
+        "SELECT set_config('retail.node', 'local', true)",
+        "UPDATE products SET attributes = '[{\"name\":\"Заводской артикул\",\"value\":\"00 77 (A)\"},{\"name\":\"Каблук\",\"value\":\"7\"}]'
+         WHERE article = '2-501'",
+    ] {
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    for (db, up) in [(&da, &ua), (&db_, &ub), (&da, &ua)] {
+        local::push_all(&db.owner, up).await.unwrap();
+        pull::pull_all(&db.owner, up).await.unwrap();
+    }
+    for db in [&central, &da] {
+        let (factory, attrs): (Option<String>, Value) =
+            sqlx::query_as("SELECT factory_article, attributes FROM products WHERE article = '2-501'")
+                .fetch_one(&db.owner)
+                .await
+                .unwrap();
+        assert_eq!(factory.as_deref(), Some("00 77 (A)"));
+        assert_eq!(attrs, json!([{ "name": "Каблук", "value": "7" }]));
+    }
+    // Счёт общий: после обмена первый идёт дальше наибольшего.
+    assert_eq!(article(&receipt(&aa, &ka, "Ещё один", "", 1).await), "502");
+    for db in [central, da, db_] {
+        db.drop().await;
+    }
+}

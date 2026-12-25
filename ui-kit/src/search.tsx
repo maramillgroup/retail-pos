@@ -155,18 +155,29 @@ export function ProductSearch<T>({
 export function ProductResult({
   name,
   meta,
+  photo,
+  note,
+  actions,
   sizes,
 }: {
   name: string;
   meta: string;
+  /** Фото крупнее обычного — когда товары сравнивают на вид. */
+  photo?: string | null;
+  note?: string;
+  /** Действия с этим товаром; без них строка — просто ссылка «›». */
+  actions?: ReactNode;
   sizes?: { key: string; label: string; ariaLabel: string; onClick: () => void }[];
 }) {
   return (
     <div className="uk-wo-result">
-      <span className="uk-wo-result__thumb" aria-hidden="true" />
+      <span className={actions ? "uk-wo-result__thumb uk-wo-result__thumb--big" : "uk-wo-result__thumb"} aria-hidden="true">
+        {photo && <img src={photo} alt="" />}
+      </span>
       <span className="uk-wo-result__text">
         <b>{name}</b>
         <small>{meta}</small>
+        {note && <small className="uk-wo-result__note">{note}</small>}
         {sizes && sizes.length > 0 && (
           <span className="uk-wo-result__sizes">
             {sizes.map((z) => (
@@ -177,9 +188,13 @@ export function ProductResult({
           </span>
         )}
       </span>
-      <span className="uk-wo-result__go" aria-hidden="true">
-        ›
-      </span>
+      {actions ? (
+        <span className="uk-wo-result__actions">{actions}</span>
+      ) : (
+        <span className="uk-wo-result__go" aria-hidden="true">
+          ›
+        </span>
+      )}
     </div>
   );
 }

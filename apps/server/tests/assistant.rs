@@ -989,3 +989,56 @@ async fn support_answers_a_ticket_from_telegram() {
     assert_eq!(get(&w.app, &w.owner, "tickets").await.body["count"], 2);
     w.t.drop().await;
 }
+
+/// Артикул из накладной — заводской (ADR-0083): похожий товар Помощник не складывает сам, а спрашивает сотрудника.
+#[tokio::test]
+async fn invoice_with_a_known_factory_article_asks_the_employee() {
+    let w = world().await;
+    let d = w.dialog(&w.owner, "receipt").await;
+    let goods = |color: &str, choice: &str| {
+        json!({ "markup_percent": 100, "lines": [{ "factory_article": "ZX 5 (1)", "name": "Туфли", "category": "Обувь",
+            "product_type": "Туфли", "color": color, "sizes": "37", "cost": "10000", "choice": choice }] })
+    };
+    w.ai.calls("create_receipt_draft", goods("чёрный", ""));
+    let a = w.ask(&w.owner, &d, "Вот накладная").await;
+    let doc = a["cards"][0]["id"].as_str().unwrap().to_owned();
+    let r = post(
+        &w.app,
+        &w.owner,
+        &format!("/api/v1/stock/receipts/{doc}/post"),
+        json!({ "confirmation": { "by": "pin", "pin": PIN } }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let own = r.body["lines"][0]["article"].as_str().unwrap().to_owned();
+
+    w.ai.calls("create_receipt_draft", goods("белый", ""));
+    let a = w.ask(&w.owner, &d, "Ещё накладная").await;
+    assert!(a["cards"].as_array().is_none_or(Vec::is_empty));
+    let (out, _) = w.ai.outcome();
+    let out: Value = serde_json::from_str(&out).unwrap();
+    let near = &out["ask_employee"][0]["similar"][0];
+    assert_eq!(
+        (near["article"].as_str(), near["qty"].as_i64()),
+        (Some(own.as_str()), Some(1)),
+        "{out}"
+    );
+    assert_eq!(near["differs"][0]["in_invoice"], "белый");
+
+    // Ответ — артикул карточки: пара складывается к ней по её цене, новой карточки нет.
+    w.ai.calls("create_receipt_draft", goods("белый", &own));
+    let a = w.ask(&w.owner, &d, "К этой").await;
+    let doc = a["cards"][0]["id"].as_str().unwrap();
+    let doc = get(&w.app, &w.owner, &format!("/api/v1/stock/documents/{doc}"))
+        .await
+        .body;
+    assert_eq!(
+        (
+            doc["lines"][0]["article"].as_str(),
+            doc["lines"][0]["sale_price"].as_i64()
+        ),
+        (Some(own.as_str()), Some(2_000_000))
+    );
+    assert_eq!(count(&w.t, "SELECT count(*) FROM products").await, 1);
+    w.t.drop().await;
+}

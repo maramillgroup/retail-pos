@@ -5,7 +5,19 @@ import type { NewProductSize } from "./NewProductSize";
 /**
  * «Форма товара» в приходе (ТЗ 9.4): новый товар и строки прихода по его размерам.
  */
-export type NewProductInput = { version: number, name: string, article: string, category_id: string, type_name: string, gender: string, season: string, color: string | null, material: string | null, brand: string | null, country: string | null, description: string | null, 
+export type NewProductInput = { version: number, name: string, 
+/**
+ * Артикул магазина; пусто — следующий номер назначит программа (ADR-0083).
+ */
+article: string, 
+/**
+ * Заводской артикул; может повторяться.
+ */
+factory_article: string | null, 
+/**
+ * Товары с тем же заводским артикулом сотрудник видел и выбрал новую карточку.
+ */
+new_card: boolean, category_id: string, type_name: string, gender: string, season: string, color: string | null, material: string | null, brand: string | null, country: string | null, description: string | null, 
 /**
  * Свои характеристики: «Высота каблука» — «7 см».
  */

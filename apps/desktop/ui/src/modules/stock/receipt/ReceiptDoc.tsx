@@ -379,11 +379,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const productLines = (productId: string) => lines.filter((l) => l.product_id === productId);
 
-  const setProductLines = (productId: string, name: string, article: string, next: ExistingLine[], unitCode = "pair") => {
+  const setProductLines = (productId: string, name: string, article: string, next: ExistingLine[], unitCode = "pair", replaces?: string) => {
     const had = productLines(productId).length > 0;
     const n = next.reduce((a, l) => a + l.qty, 0);
     setLines((ls) => {
-      const others = ls.filter((l) => l.product_id !== productId);
+      const others = ls.filter((l) => l.product_id !== productId && l.product_id !== replaces);
       const prev = ls.filter((l) => l.product_id === productId);
       const added = next.map((n) => {
         const old = prev.find((p) => p.sku_id === n.sku_id);
@@ -745,6 +745,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       {panel && refs && (editable || panel.kind !== "edit") && (
         <ProductPanel
           session={env.session}
+          receiptId={id}
           refs={refs}
           zones={zones}
           suggestions={suggestions}

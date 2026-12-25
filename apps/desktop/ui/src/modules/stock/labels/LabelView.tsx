@@ -41,6 +41,7 @@ export function LabelView({
       {on("shop") && <span className="uk-lbl__shop">{storeName}</span>}
       {on("name") && <span className="uk-lbl__name">{item.name}</span>}
       {meta && <span className="uk-lbl__meta">{meta}</span>}
+      {on("factory") && item.factory_article && <span className="uk-lbl__meta">{tr("common.factory_short", { article: item.factory_article })}</span>}
       {on("mat") && item.material && <span className="uk-lbl__mat">{item.material}</span>}
       {on("maker") && item.brand && <span className="uk-lbl__meta">{tr("labels.brand_label")} {item.brand}</span>}
       <div className="uk-lbl__mid">

@@ -9,6 +9,7 @@ pub mod product_card;
 pub mod products;
 pub mod recount;
 pub mod sales;
+pub mod similar;
 pub mod suppliers;
 
 use chrono::NaiveDate;

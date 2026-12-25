@@ -102,6 +102,8 @@ pub struct ProductCard {
     pub id: Uuid,
     pub name: String,
     pub article: String,
+    /// Заводской артикул (ADR-0083); пусто — не указан.
+    pub factory_article: Option<String>,
     pub category_id: Uuid,
     pub category: String,
     pub product_type: String,

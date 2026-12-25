@@ -64,7 +64,9 @@ pub struct NewSku {
 #[derive(Clone, Debug)]
 pub struct NewProduct {
     pub name: String,
+    /// Артикул магазина; пусто — следующий номер (ADR-0083).
     pub article: String,
+    pub factory_article: Option<String>,
     pub category_id: Uuid,
     /// Тип по названию: если такого нет в категории, создаётся (ТЗ 9.4).
     pub type_name: String,
@@ -109,12 +111,38 @@ async fn same_sku_id(conn: &mut PgConnection, product: Uuid, size: Option<Uuid>)
     repo::same_id(conn, "skus", &[&product.to_string(), &size]).await
 }
 
+/// Заводской артикул (ADR-0083): до 100 знаков, как написан; повторы допустимы.
+fn factory(v: Option<&str>) -> AppResult<Option<String>> {
+    match opt(v) {
+        Some(v) if v.chars().count() > 100 => Err(AppError::Validation(i18n::tr("factory-article-length").into())),
+        v => Ok(v),
+    }
+}
+
+/// Следующий свой артикул: последний номер магазина + 1. Компьютеры без связи не выдадут один и тот же: у всех, кроме
+/// первого, впереди номер компьютера — «7354» и «2-7354» (ADR-0083).
+async fn next_article(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<String> {
+    let mut no = i64::from(r::last_article_no(conn, tenant_id).await?);
+    let prefix = r::article_prefix(conn, tenant_id).await?;
+    loop {
+        no += 1;
+        let article = format!("{prefix}{no}");
+        if !r::article_taken(conn, &article).await? {
+            return Ok(article);
+        }
+    }
+}
+
 /// Создаёт товар, его размеры (SKU) и штрихкоды в транзакции вызывающего; пишет аудит.
 pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -> AppResult<CreatedProduct> {
     let by = ctx.user()?;
     let tenant_id = ctx.tenant_id;
     let name = required(&p.name, 120, i18n::tr("field-name"))?;
-    let article = required(&p.article, 40, i18n::tr("field-article"))?;
+    let article = match opt(Some(&p.article)) {
+        Some(a) => required(&a, 40, i18n::tr("field-article"))?,
+        None => next_article(conn, tenant_id).await?,
+    };
+    let factory_article = factory(p.factory_article.as_deref())?;
     let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
         return Err(AppError::Validation(i18n::tr("sale-price-negative").into()));
@@ -163,6 +191,7 @@ pub async fn create_product(conn: &mut PgConnection, ctx: &Ctx, p: NewProduct) -
             tenant_id,
             name: &name,
             article: &article,
+            factory_article: factory_article.as_deref(),
             category_id: p.category_id,
             type_id: ptype.as_ref().map(|t| t.id),
             gender: gender.as_deref(),
@@ -348,6 +377,7 @@ pub async fn card(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductCard> {
         id: c.id,
         name: c.name,
         article: c.article,
+        factory_article: c.factory_article,
         category_id: c.category_id,
         category: c.category,
         product_type: c.product_type,
@@ -667,6 +697,7 @@ pub struct FoundProduct {
     pub product_id: Uuid,
     pub name: String,
     pub article: String,
+    pub factory_article: Option<String>,
     pub category: String,
     pub product_type: String,
     pub material: Option<String>,
@@ -710,6 +741,7 @@ pub async fn search_products(conn: &mut PgConnection, query: &str, limit: i64) -
             product_id: p.id,
             name: p.name,
             article: p.article,
+            factory_article: p.factory_article,
             category: p.category,
             product_type: p.product_type,
             material: p.material,
@@ -745,6 +777,7 @@ pub struct ProductChange {
     pub version: i32,
     pub name: String,
     pub article: String,
+    pub factory_article: Option<String>,
     pub category_id: Uuid,
     pub type_name: String,
     /// Единица; `None` — оставить как есть. Менять может только владелец (вызывающий проверяет).
@@ -773,6 +806,11 @@ pub struct ChangedProduct {
     pub added: Vec<CreatedSku>,
 }
 
+/// Артикул магазина у товара.
+pub async fn article_of(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
+    Ok(r::card(conn, id).await?.map(|c| c.article))
+}
+
 /// Цена и версия товара до правки (для подтверждения смены цены — до транзакции правки).
 pub async fn price_and_version(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<(i64, i32)>> {
     Ok(r::card(conn, id).await?.map(|c| (c.sale_price, c.version)))
@@ -781,7 +819,7 @@ pub async fn price_and_version(conn: &mut PgConnection, id: Uuid) -> AppResult<O
 /// `confirmed` — чем подтверждена смена цены (PIN, бейдж), для аудита.
 /// Размерная сетка категории (`None` — категории нет): смена категории у товара с движением — только на категорию с
 /// Карточка товара для сравнения до и после правки (история товара, замечание 299).
-const PRODUCT_STATE: &str = "SELECT p.name, p.article, p.category_id, t.name AS type_name, p.gender, p.season, p.color, p.material, p.brand,
+const PRODUCT_STATE: &str = "SELECT p.name, p.article, p.factory_article, p.category_id, t.name AS type_name, p.gender, p.season, p.color, p.material, p.brand,
                 p.country, p.attributes, p.description, p.location_id,
                 coalesce((SELECT array_agg(f.file_id ORDER BY f.position) FROM product_photos f WHERE f.product_id = p.id),
                          ARRAY[]::uuid[]) AS photos
@@ -791,6 +829,7 @@ const PRODUCT_STATE: &str = "SELECT p.name, p.article, p.category_id, t.name AS 
 struct ProductBefore {
     name: String,
     article: String,
+    factory_article: Option<String>,
     category_id: Uuid,
     type_name: Option<String>,
     gender: Option<String>,
@@ -808,9 +847,13 @@ struct ProductBefore {
 impl ProductBefore {
     /// Изменённые поля карточки словами: «название», «цвет», «фото»…
     fn changed(&self, a: &ProductBefore) -> Vec<&'static str> {
-        let pairs: [(bool, &'static str); 14] = [
+        let pairs: [(bool, &'static str); 15] = [
             (self.name != a.name, i18n::tr("audit-field-name")),
             (self.article != a.article, i18n::tr("audit-field-article")),
+            (
+                self.factory_article != a.factory_article,
+                i18n::tr("audit-field-factory-article"),
+            ),
             (self.category_id != a.category_id, i18n::tr("audit-field-category")),
             (self.type_name != a.type_name, i18n::tr("audit-field-type")),
             (self.gender != a.gender, i18n::tr("audit-field-gender")),
@@ -853,6 +896,11 @@ pub async fn update_product(
     let before: ProductBefore = sqlx::query_as(PRODUCT_STATE).bind(id).fetch_one(&mut *conn).await?;
     let name = required(&p.name, 120, i18n::tr("field-name"))?;
     let article = required(&p.article, 40, i18n::tr("field-article"))?;
+    // Поля нет в запросе (программа прежней версии) — остаётся как было; пустая строка — стёрли в карточке.
+    let factory_article = match &p.factory_article {
+        None => before.factory_article.clone(),
+        v => factory(v.as_deref())?,
+    };
     let (gender, season) = gender_season(&p.gender, &p.season)?;
     if p.sale_price.amount() < 0 {
         return Err(AppError::Validation(i18n::tr("sale-price-negative").into()));
@@ -895,6 +943,7 @@ pub async fn update_product(
             version: p.version,
             name: &name,
             article: &article,
+            factory_article: factory_article.as_deref(),
             category_id: p.category_id,
             type_id: ptype.as_ref().map(|t| t.id),
             gender: gender.as_deref(),
@@ -1025,6 +1074,8 @@ pub struct ProductFillIn {
     pub material: Option<String>,
     pub brand: Option<String>,
     pub country: Option<String>,
+    /// Только если в карточке его ещё нет: заполненный заводской артикул не заменяется (ADR-0083).
+    pub factory_article: Option<String>,
     pub attributes: Vec<(String, String)>,
 }
 
@@ -1061,6 +1112,11 @@ pub async fn fill_product(
     let material = text("material", c.material.as_deref().unwrap_or(""), filled(&f.material));
     let brand = text("brand", c.brand.as_deref().unwrap_or(""), filled(&f.brand));
     let country = text("country", c.country.as_deref().unwrap_or(""), filled(&f.country));
+
+    let factory_article = factory(f.factory_article.as_deref())?.filter(|_| c.factory_article.is_none());
+    if let Some(v) = &factory_article {
+        diff.insert("factory_article".into(), serde_json::json!(["", v]));
+    }
 
     let mut attrs: Vec<(String, String)> = c
         .attributes
@@ -1111,6 +1167,7 @@ pub async fn fill_product(
             material: material.as_deref(),
             brand: brand.as_deref(),
             country: country.as_deref(),
+            factory_article: factory_article.as_deref(),
             attributes: serde_json::Value::Array(
                 attrs
                     .iter()

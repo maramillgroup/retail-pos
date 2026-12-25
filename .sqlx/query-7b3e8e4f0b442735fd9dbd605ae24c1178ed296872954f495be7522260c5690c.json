@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, article, name, draft_doc_id, category_id\n           FROM products WHERE app_lower(article) = ANY($1) AND archived_at IS NULL",
+  "query": "SELECT id, article, factory_article, name, draft_doc_id, category_id\n           FROM products WHERE app_lower(article) = ANY($1) AND archived_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -15,16 +15,21 @@
       },
       {
         "ordinal": 2,
-        "name": "name",
+        "name": "factory_article",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
         "name": "draft_doc_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "category_id",
         "type_info": "Uuid"
       }
@@ -37,10 +42,11 @@
     "nullable": [
       false,
       false,
+      true,
       false,
       true,
       false
     ]
   },
-  "hash": "de4e2db7896ecb2569c020c98c6bac0fcc78c19bdb1364ebd6c17cae6397b10c"
+  "hash": "7b3e8e4f0b442735fd9dbd605ae24c1178ed296872954f495be7522260c5690c"
 }

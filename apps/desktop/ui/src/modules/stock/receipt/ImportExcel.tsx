@@ -26,6 +26,7 @@ import { useDropEmptyDraft } from "../drafts";
 import { errorText, type StockEnv } from "../env";
 import { GENDERS, KINDS, SEASONS, docTitle, numSuffix, stockHref } from "../kinds";
 import { useStoredView } from "./ReceiptDoc";
+import { SimilarGoods } from "./Similar";
 import { tr, trForms } from "../../../i18n";
 
 /**
@@ -35,7 +36,8 @@ import { tr, trForms } from "../../../i18n";
  */
 
 const FIELDS: ColumnMapField[] = [
-  { key: "article", title: tr("common.article"), required: true },
+  { key: "article", title: tr("common.article") },
+  { key: "factory", title: tr("common.factory_article") },
   { key: "name", title: tr("common.name"), required: true },
   { key: "category", title: tr("common.category"), required: true },
   { key: "type", title: tr("common.type") },
@@ -55,6 +57,7 @@ const ATTR: ColumnMapField = { key: "attr", title: tr("receipt.own_attribute") }
 /** Поле программы → поле строки запроса. */
 const ROW_KEY: Record<string, keyof ImportRowInput> = {
   article: "article",
+  factory: "factory_article",
   name: "name",
   category: "category",
   type: "product_type",
@@ -76,7 +79,7 @@ const LINES_ACC: [string, string, string] = trForms("receipt.line_acc_forms");
 
 function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
   return file.rows.map((cells, i) => {
-    const r: ImportRowInput = { line: file.first_line + i, article: "", name: "", category: "", product_type: "", gender: "", season: "", color: "", brand: "", material: "", country: "", attributes: [], sizes: "", cost: "", price: "", barcode: "" };
+    const r: ImportRowInput = { line: file.first_line + i, article: "", factory_article: "", choice: "", name: "", category: "", product_type: "", gender: "", season: "", color: "", brand: "", material: "", country: "", attributes: [], sizes: "", cost: "", price: "", barcode: "" };
     map.forEach((f, c) => {
       if (f === ATTR.key && file.headers[c]?.trim() && cells[c]?.trim()) r.attributes.push({ name: file.headers[c].trim(), value: cells[c] });
       else if (f && ROW_KEY[f]) (r as unknown as Record<string, string | number>)[ROW_KEY[f]] = cells[c] ?? "";
@@ -89,13 +92,14 @@ function rowsOf(file: ImportFile, map: (string | null)[]): ImportRowInput[] {
 function template(refs: References): Uint8Array {
   const shoes = refs.categories.find((c) => c.size_scale_id) ?? refs.categories[0];
   const scale = refs.size_scales.find((s) => s.id === shoes?.size_scale_id);
-  const head = [tr("common.article"), tr("common.name"), tr("common.category"), tr("common.type"), tr("common.gender"), tr("common.season"), tr("common.color"), tr("common.brand"), tr("common.material"), tr("common.country"), tr("common.sizes"), tr("receipt.cost_price"), tr("common.sale_price"), tr("kit.barcode")];
+  const head = [tr("common.article"), tr("common.factory_article"), tr("common.name"), tr("common.category"), tr("common.type"), tr("common.gender"), tr("common.season"), tr("common.color"), tr("common.brand"), tr("common.material"), tr("common.country"), tr("common.sizes"), tr("receipt.cost_price"), tr("common.sale_price"), tr("kit.barcode")];
   const rows = [
-    [tr("receipt.sample_article_1"), tr("receipt.sample_name_1"), shoes?.name ?? tr("receipt.sample_category"), tr("receipt.sample_type"), tr("common.gender_female"), tr("common.season_demi"), tr("common.sample_color"), "", tr("receipt.sample_material"), tr("receipt.sample_country"), "36, 36,5, 37×2, 38", 12500, 24000, ""],
-    [tr("receipt.sample_article_2"), tr("receipt.sample_name_2"), shoes?.name ?? tr("receipt.sample_category"), "", "", "", "", "", "", "", "37; 38; 38; 39", "", 15000, ""],
+    ["", tr("receipt.sample_article_1"), tr("receipt.sample_name_1"), shoes?.name ?? tr("receipt.sample_category"), tr("receipt.sample_type"), tr("common.gender_female"), tr("common.season_demi"), tr("common.sample_color"), "", tr("receipt.sample_material"), tr("receipt.sample_country"), "36, 36,5, 37×2, 38", 12500, 24000, ""],
+    ["", tr("receipt.sample_article_2"), tr("receipt.sample_name_2"), shoes?.name ?? tr("receipt.sample_category"), "", "", "", "", "", "", "", "37; 38; 38; 39", "", 15000, ""],
   ];
   const hints = [
-    [tr("common.article"), tr("receipt.required"), tr("receipt.hint_article")],
+    [tr("common.article"), tr("receipt.may_be_empty"), tr("receipt.hint_article")],
+    [tr("common.factory_article"), tr("receipt.may_be_empty"), tr("receipt.hint_factory")],
     [tr("common.name"), tr("receipt.required"), tr("receipt.hint_name")],
     [tr("common.category"), tr("receipt.required"), refs.categories.map((c) => c.name).join(", ")],
     [tr("common.type"), tr("receipt.may_be_empty"), tr("receipt.hint_type")],
@@ -115,6 +119,13 @@ function template(refs: References): Uint8Array {
   ]);
 }
 
+/** Готовая строка: к какой карточке добавится или что заведётся новая. */
+function resultText(r: ImportRowView, choice: string): string {
+  const card = r.similar.find((p) => (choice ? p.product_id === choice : p.differs.length === 0));
+  if (r.status === "found") return card ? tr("receipt.found_by_factory", { article: card.article }) : tr("receipt.found_by_article");
+  return tr(choice === "new" ? "receipt.new_card_chosen" : "receipt.new_product");
+}
+
 export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const session = env.session;
   const envRef = useRef(env);
@@ -128,7 +139,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const [rows, setRows] = useState<ImportRowInput[]>([]);
   const [check, setCheck] = useState<ImportCheck | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [tab, setTab] = useState<"errors" | "all">("errors");
+  const [tab, setTab] = useState<"errors" | "choice" | "all">("errors");
   const [askCancel, setAskCancel] = useState(false);
   const [page, setPage] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
@@ -170,7 +181,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
       try {
         const c = await api.importCheck(session, id, list);
         setCheck(c);
-        setTab((t) => (c.errors === 0 ? "all" : t));
+        // Вкладка без строк не показывается: сначала ошибки, затем выбор, затем все.
+        setTab((t) => (t === "all" ? t : t === "errors" && c.errors > 0 ? t : c.choices > 0 ? "choice" : c.errors > 0 && t === "choice" ? "errors" : "all"));
       } catch (e) {
         const t = errorText(envRef.current, e, tr("receipt.check_rows_failed"));
         if (t) setError(t);
@@ -212,7 +224,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const setCell = (line: number, field: keyof ImportRowInput, value: string) => {
-    const next = rows.map((r) => (r.line === line ? { ...r, [field]: value } : r));
+    const next = rows.map((r) => (r.line === line ? { ...r, ...(field === "factory_article" ? { choice: "" } : {}), [field]: value } : r));
     setRows(next);
     void runCheck(next);
   };
@@ -274,6 +286,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             fix(r, "name", tr("common.name"), raw(r.line)?.name ?? "")
           ) : r.error_field === "article" && !r.duplicate_of ? (
             fix(r, "article", tr("common.article"), raw(r.line)?.article ?? "")
+          ) : r.error_field === "factory" ? (
+            fix(r, "factory", tr("common.factory_article"), raw(r.line)?.factory_article ?? "")
           ) : (
             <strong>{r.name || "—"}</strong>
           ),
@@ -305,10 +319,21 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
               {r.warning && <span className="uk-imp-warn">{r.warning}</span>}
               {r.error_field && ["category", "gender", "season", "barcode", "material", "country"].includes(r.error_field) && fix(r, r.error_field, FIELDS.find((f) => f.key === r.error_field)?.title ?? "", String(raw(r.line)?.[ROW_KEY[r.error_field]] ?? ""))}
             </span>
-          ) : r.warning ? (
-            <span className="uk-imp-warn">{r.warning}</span>
+          ) : r.status === "choice" ? (
+            <span className="uk-imp-cell">
+              <span className="uk-imp-warn">{tr("receipt.choose_card", { article: r.factory_article || r.article })}</span>
+              <SimilarGoods all session={session} list={r.similar} disabled={Boolean(busy)} onPick={(p) => setCell(r.line, "choice", p.product_id)} onNew={() => setCell(r.line, "choice", "new")} />
+            </span>
           ) : (
-            <span className="uk-imp-muted">{r.status === "found" ? tr("receipt.found_by_article") : tr("receipt.new_product")}</span>
+            <span className="uk-imp-cell">
+              <span className="uk-imp-muted">{resultText(r, raw(r.line)?.choice ?? "")}</span>
+              {r.warning && <span className="uk-imp-warn">{r.warning}</span>}
+              {raw(r.line)?.choice && (
+                <Button variant="text" disabled={Boolean(busy)} onClick={() => setCell(r.line, "choice", "")}>
+                  {tr("receipt.change_choice")}
+                </Button>
+              )}
+            </span>
           ),
       },
       { key: "sizes", title: tr("kit.size"), wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", tr("kit.size"), raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
@@ -318,7 +343,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
     ],
     // Строки и исправления меняются вместе с проверкой.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows],
+    [rows, busy],
   );
   const [view, saveView] = useStoredView("import.rows", columns);
 
@@ -335,7 +360,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
     return <ErrorBanner message={tr("receipt.already_posted", { doc: numSuffix(doc.number) })} />;
   }
 
-  const shown = check ? (tab === "errors" ? check.rows.filter((r) => r.status === "error") : check.rows) : [];
+  const shown = check ? check.rows.filter((r) => tab === "all" || r.status === (tab === "errors" ? "error" : "choice")) : [];
   const perPage = view.perPage;
   const pageRows = shown.slice(page * perPage, (page + 1) * perPage);
   const ready = check?.ready ?? 0;
@@ -387,7 +412,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           <b>{tr("receipt.check_and_add")}</b>
           <span>
             {check
-              ? tr("receipt.ready_and_errors", { ready: check.ready, ready2: plural(check.ready, trForms("receipt.ready_forms")), errors: check.errors, errors2: check.errors === 1 ? tr("receipt.with_error") : tr("receipt.with_errors") })
+              ? tr("receipt.ready_and_errors", { ready: check.ready, ready2: plural(check.ready, trForms("receipt.ready_forms")), errors: check.errors, errors2: check.errors === 1 ? tr("receipt.with_error") : tr("receipt.with_errors") }) + (check.choices ? ` · ${tr("receipt.and_choices", { count: check.choices })}` : "")
               : tr("receipt.after_upload")}
           </span>
         </div>
@@ -422,8 +447,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
               value={tab}
               options={[
                 ["errors", tr("receipt.rows_with_errors", { errors: check.errors })],
+                ...(check.choices ? [["choice", tr("receipt.rows_choice", { count: check.choices })] as const] : []),
                 ["all", tr("receipt.rows_all", { rows: check.rows.length })],
-              ] as const}
+              ]}
               onChange={(t) => {
                 setTab(t);
                 setPage(0);
@@ -461,7 +487,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             />
           )}
           <div className="uk-imp-foot">
-            <span>{check.errors ? tr("receipt.errors_hint") : tr("receipt.ready_qty", { qty: check.qty, qty2: plural(check.qty, trForms("common.pair_forms")) })}</span>
+            <span>{check.choices ? tr("receipt.choices_hint") : check.errors ? tr("receipt.errors_hint") : tr("receipt.ready_qty", { qty: check.qty, qty2: plural(check.qty, trForms("common.pair_forms")) })}</span>
             <Button variant="primary" size="lg" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
               {tr("receipt.add")} {ready} {plural(ready, LINES_ACC)} {tr("receipt.to_receipt")}
             </Button>
