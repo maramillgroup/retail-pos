@@ -14,4 +14,8 @@ cash_suggested: number | null,
 /**
  * Номер идущей полной инвентаризации: продажи остановлены до её проведения (ADR-0052).
  */
-inventory: number | null, };
+inventory: number | null, 
+/**
+ * Общие продажи (ADR-0080): продавца не выбирают.
+ */
+shared_sales: boolean, };

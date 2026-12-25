@@ -278,3 +278,41 @@ test("499, 504: слова в таблице Помощника не рвутс�
   });
   expect(lines).toBe(1);
 });
+
+test("общие продажи: касса не спрашивает продавца, в чеке — между кем поделено (ADR-0080)", async ({ page }) => {
+  await enter(page);
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  await receive(call, "Лоферы общие", "ZK-80");
+  await go(page, "#/settings/company");
+  const save = page.locator(".uk-set-card").filter({ has: page.getByRole("heading", { name: "Продажи", exact: true }) }).getByRole("button", { name: "Сохранить" });
+  await pick(page, "Продажи сотрудников", "Общие, поровну за день");
+  await expect(page.getByText("Продажи дня делятся поровну между работавшими в этот день")).toBeVisible();
+  await save.click();
+  await expect(save).toBeDisabled();
+  try {
+    await go(page, "#/pos");
+    const dlg = page.getByRole("dialog", { name: "Открытие смены" });
+    await expect(dlg.getByRole("button", { name: "‹ На главную" })).toBeFocused();
+    await scanCode(page, seed.users["Татьяна"].badge);
+    await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
+    await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
+    await dlg.getByRole("button", { name: "Открыть смену" }).click();
+    await page.getByLabel("Сканер или поиск товара").fill("Лоферы общие");
+    await page.getByRole("listbox", { name: "Найденные товары" }).getByRole("button", { name: /^Лоферы общие/ }).click();
+    await expect(page.getByText("Общие продажи", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Продавец", exact: true })).toHaveCount(0);
+    await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
+    await page.getByRole("button", { name: /^Оплатить / }).click();
+    await page.getByRole("dialog", { name: /^Оплата картой · / }).getByRole("button", { name: "Провести оплату" }).click();
+    await page.getByRole("button", { name: "Готово" }).click();
+    const list = await call<{ rows: { id: string; seller: string }[] }>("GET", "/pos/receipts?days=1&q=ZK-80");
+    expect(list.rows[0].seller).toBe("Общая продажа");
+    // Владелец на смене, но в делении не участвует.
+    await go(page, `#/sales/checks/${list.rows[0].id}`);
+    await expect(page.getByText(/^Общая продажа: Татьяна/)).toBeVisible();
+    await go(page, "#/pos");
+    await closeShift(page);
+  } finally {
+    await call("POST", "/core/settings/sales", { share_by: null });
+  }
+});
