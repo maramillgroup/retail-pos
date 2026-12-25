@@ -229,7 +229,10 @@ test("касса: оплаченный заказ не берут второй �
 test("525, 530: кнопки «Настроек» у края окна, меню «+» под своей кнопкой при любом размере текста", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await enter(page);
-  await go(page, "#/settings/customers");
+  // «Отменить · Сохранить роль» — после правки права (ADR-0086).
+  await go(page, "#/settings/roles");
+  await pick(page, "Роль", /^Продавец/);
+  await page.getByRole("checkbox", { name: "Продавать", exact: true }).click();
   const dock = page.locator(".uk-set-dock");
   await expect(dock).toBeVisible();
   const edge = async () => {
@@ -237,6 +240,8 @@ test("525, 530: кнопки «Настроек» у края окна, меню
     return Math.round(b.y + b.height);
   };
   expect(await edge()).toBe(768);
+  await dock.getByRole("button", { name: "Отменить" }).click();
+  await expect(dock).toHaveCount(0);
 
   await go(page, "#/stock/receipts");
   for (const scale of ["90", "", "115"]) {

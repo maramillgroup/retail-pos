@@ -245,6 +245,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
 
   await enter("Дарья С. — Владелец");
   await openSync(page);
+  await openSetting(page, "Отключение компьютера");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: /^Отвязать этот компьютер/ });
   await expect(ask.getByLabel("PIN-код")).toHaveCount(0);

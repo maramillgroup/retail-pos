@@ -306,10 +306,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
   }, [link.localFailed, session]);
   const [epoch, setEpoch] = useState(0);
   // Связь вернулась — экран загружается заново, но остаётся на том же месте прокрутки; несохранённое не теряется
-  // (замечание 512).
+  // (замечание 512). Раскрытая строка «Настроек» не закрывается: они перечитывают данные сами (`useSetting`).
   useReconnect(
     useCallback(() => {
-      if (document.querySelector('[aria-modal="true"]') || hasUnsaved()) return;
+      if (document.querySelector('[aria-modal="true"]') || document.querySelector(".uk-nset-ev__set") || hasUnsaved()) return;
       keepScroll();
       setEpoch((n) => n + 1);
     }, []),
