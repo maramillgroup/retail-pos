@@ -119,7 +119,7 @@ function template(refs: References): Uint8Array {
   ]);
 }
 
-/** Готовая строка без предупреждений: к какой карточке добавится или что заведётся новая. */
+/** Готовая строка: к какой карточке добавится или что заведётся новая. */
 function resultText(r: ImportRowView, choice: string): string {
   const card = r.similar.find((p) => (choice ? p.product_id === choice : p.differs.length === 0));
   if (r.status === "found") return card ? tr("receipt.found_by_factory", { article: card.article }) : tr("receipt.found_by_article");
@@ -326,7 +326,8 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             </span>
           ) : (
             <span className="uk-imp-cell">
-              {r.warning ? <span className="uk-imp-warn">{r.warning}</span> : <span className="uk-imp-muted">{resultText(r, raw(r.line)?.choice ?? "")}</span>}
+              <span className="uk-imp-muted">{resultText(r, raw(r.line)?.choice ?? "")}</span>
+              {r.warning && <span className="uk-imp-warn">{r.warning}</span>}
               {raw(r.line)?.choice && (
                 <Button variant="text" disabled={Boolean(busy)} onClick={() => setCell(r.line, "choice", "")}>
                   {tr("receipt.change_choice")}
