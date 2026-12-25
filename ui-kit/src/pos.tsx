@@ -978,11 +978,12 @@ export function PosToast({ message, onDone }: { message: string; onDone: () => v
   );
 }
 
-/** Строка состояния в области чека: «Добавлено: …» (зелёная) или ошибка скана (красная). */
-export function PosNotice({ kind = "ok", children }: { kind?: "ok" | "error"; children: ReactNode }) {
+/** Строка состояния в области чека: «Добавлено: …» (зелёная), ошибка скана (красная), предупреждение с кнопкой `action`. */
+export function PosNotice({ kind = "ok", action, children }: { kind?: "ok" | "error" | "warn"; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="uk-rmk__notice" data-kind={kind} role={kind === "error" ? "alert" : "status"}>
-      {children}
+      {action ? <span>{children}</span> : children}
+      {action}
     </div>
   );
 }

@@ -389,3 +389,60 @@ test("609, 614: CSV в Windows-1251 узнаётся, на 1366 × 768 видн�
   expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await expect(table.getByRole("columnheader", { name: "Цена продажи" })).toBeInViewport({ ratio: 1 });
 });
+
+test("601: общие продажи — отметка с прошлого дня: касса предупреждает, продаёт и предлагает отметиться заново", async ({ page }) => {
+  await enter(page);
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  await receive(call, "Лоферы вчерашние", "ZK-601");
+  await call("POST", "/core/settings/sales", { share_by: "day" });
+  // Вчерашнюю отметку показывает сервер; здесь она подставлена, пока Татьяна не отметится. Новую отметку сервер
+  // проверяет в своём тесте (mark_of_yesterday_is_renewed).
+  let old = true;
+  let marked = "";
+  type State = { staff: { name: string; stale: boolean }[] };
+  const withOld = (b: State) => ({ ...b, staff: b.staff.map((s) => ({ ...s, stale: old && s.name.startsWith("Татьяна") })) });
+  try {
+    await go(page, "#/pos");
+    const dlg = page.getByRole("dialog", { name: "Открытие смены" });
+    await expect(dlg).toBeFocused();
+    await scanCode(page, seed.users["Татьяна"].badge);
+    await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
+    await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
+    await dlg.getByRole("button", { name: "Открыть смену" }).click();
+    await expect(page.getByText("Общие продажи", { exact: true })).toBeVisible();
+    const warn = page.getByText(/^Отметка на смене с прошлого дня: Татьяна/);
+    await expect(warn).toHaveCount(0);
+
+    await page.route("**/pos/state", async (r) => {
+      const res = await r.fetch();
+      await r.fulfill({ response: res, json: withOld(await res.json()) });
+    });
+    await page.route("**/pos/staff", async (r) => {
+      marked = r.request().postDataJSON().confirmation.by;
+      old = false;
+      await r.fulfill({ json: await call("GET", "/pos/state") });
+    });
+    // Касса узнаёт сама, без перезахода.
+    await expect(warn).toBeVisible({ timeout: 20_000 });
+
+    await page.getByLabel("Сканер или поиск товара").fill("Лоферы вчерашние");
+    await page.getByRole("listbox", { name: "Найденные товары" }).getByRole("button", { name: /^Лоферы вчерашние/ }).click();
+    await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
+    await page.getByRole("button", { name: /^Оплатить / }).click();
+    await page.getByRole("dialog", { name: /^Оплата картой · / }).getByRole("button", { name: "Провести оплату" }).click();
+    await page.getByRole("button", { name: "Готово" }).click();
+
+    await page.getByRole("button", { name: "Отметиться заново" }).click();
+    const crew = page.getByRole("dialog", { name: "Состав смены" });
+    await expect(crew.getByText(/^отметка с прошлого дня, /)).toBeVisible();
+    await scanCode(page, seed.users["Татьяна"].badge);
+    await expect(crew.getByText(/^отметка с прошлого дня, /)).toHaveCount(0);
+    expect(marked).toBe("badge");
+    await page.keyboard.press("Escape");
+    await expect(warn).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
+    await closeShift(page);
+  } finally {
+    await call("POST", "/core/settings/sales", { share_by: null });
+  }
+});
