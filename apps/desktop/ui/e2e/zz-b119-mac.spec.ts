@@ -163,7 +163,7 @@ test("553, 554, 556: поля приёмки в ряд, шапка правки 
   const frame = await box(main);
   const over = await page.evaluate(
     ([x, y1, y2]) => [document.elementFromPoint(x, y1), document.elementFromPoint(x, y2)].map((e) => Boolean(e?.closest(".uk-sp__body"))),
-    [head.x + 60, frame.y + 2, head.y + head.height + 6] as const,
+    [head.x + 60, frame.y + 2, head.y + head.height - 6] as const,
   );
   expect(over).toEqual([false, false]);
   await form.getByRole("button", { name: "Отмена" }).click();

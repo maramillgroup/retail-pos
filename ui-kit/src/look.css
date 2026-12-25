@@ -319,11 +319,11 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-crumbs__btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .uk-page { min-width: 0; }
 .uk-page > .uk-sp { width: auto; height: auto; overflow: visible; background: none; box-shadow: none; border-radius: 0; gap: 12px; }
-.uk-page > .uk-sp > .uk-sp__head { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; padding: 20px 24px; border: 0; background: none; }
-/* Закреплённая шапка отделена от формы полосой фона: прокрученные поля не видны ни над ней, ни у скруглённых углов
-   (замечание 554). */
-.uk-page > .uk-sp > .uk-sp__head::before { content: ""; position: absolute; inset: -8px 0 -12px; z-index: -2; background: var(--ground); }
-.uk-page > .uk-sp > .uk-sp__head::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius-xl); background: var(--surface); }
+/* Прилипшая шапка закрывает всё до верхней полосы, вокруг неё — полоска цвета окна: поля уходят под неё с видимой границей. */
+.uk-page > .uk-sp > .uk-sp__head { position: sticky; top: -8px; z-index: 5; flex-wrap: wrap; margin: -8px 0 -12px; padding: 28px 24px 32px; border: 0; border-radius: 0; background: var(--ground); }
+.uk-page > .uk-sp > .uk-sp__head::before { content: ""; position: absolute; inset: 8px 0 12px; z-index: -1; border-radius: var(--radius-xl); background: var(--surface); }
+/* Поле, выбранное клавишей Tab, не остаётся под шапкой. */
+.uk-frame__main[data-covered] { scroll-padding-top: 124px; }
 .uk-page > .uk-sp > .uk-sp__head .uk-sp__title { font-size: var(--text-24); overflow-wrap: anywhere; }
 .uk-page .uk-sp__titles { flex: 1 1 200px; }
 .uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end { flex-wrap: wrap; }
