@@ -3,8 +3,12 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
-use contracts::sync::{Presence, PresenceInput, PushFailed, PushInput, PushResult, Snapshot, SnapshotTable, SyncRow};
+use contracts::sync::{
+    HandOver, Presence, PresenceInput, PushFailed, PushInput, PushResult, Snapshot, SnapshotTable, SyncRow,
+};
+use module_core::audit::Confirmed;
 use module_core::links;
+use module_pos::services::handover::{self, Incoming};
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::Value;
 use sqlx::{Connection, PgConnection, Row};
@@ -192,11 +196,25 @@ async fn apply(
                     return Err(AppError::Forbidden);
                 }
                 let fixed;
+                let mut back = false;
                 let row = if lost_refs {
                     fixed = tables::without_lost_refs(conn, &r.tbl, row).await?;
                     &fixed
                 } else {
                     row
+                };
+                let changed;
+                let row = match handover::incoming(conn, from.device, &r.tbl, row, r.cols.as_deref()).await? {
+                    Incoming::Apply => row,
+                    Incoming::Skip => {
+                        echo(conn, from, r).await?;
+                        continue;
+                    }
+                    Incoming::Changed(to) => {
+                        changed = to;
+                        back = true;
+                        &changed
+                    }
                 };
                 let merged = match &r.cols {
                     Some(cols) => merge(conn, from, s, r, row, cols).await?,
@@ -218,6 +236,9 @@ async fn apply(
                     continue;
                 }
                 tables::upsert(conn, &r.tbl, s, row).await?;
+                if back {
+                    echo(conn, from, r).await?;
+                }
             }
             ("delete", _) => tables::delete(conn, &r.tbl, s, &r.pk).await?,
             _ => return Err(AppError::Validation(i18n::tr("sync-bad-row").into())),
@@ -231,6 +252,21 @@ fn returned_lines(rows: &[&SyncRow]) -> impl Iterator<Item = Uuid> {
     rows.iter()
         .filter(|r| r.tbl == "pos_check_lines")
         .filter_map(|r| r.row.as_ref()?.get("original_line_id")?.as_str()?.parse().ok())
+}
+
+/// Смены среди строк и сколько в каждую пришло новых чеков и кассовых операций (отложенные не в счёт).
+fn arrived_in_shifts(rows: &[&SyncRow]) -> Vec<(Uuid, i64)> {
+    let id = |r: &SyncRow, k: &str| r.row.as_ref()?.get(k)?.as_str()?.parse::<Uuid>().ok();
+    rows.iter()
+        .filter_map(|r| match r.tbl.as_str() {
+            "shifts" => Some((id(r, "id")?, 0)),
+            "pos_checks" | "cash_operations" => {
+                let held = r.row.as_ref()?.get("status").and_then(Value::as_str) == Some("held");
+                Some((id(r, "shift_id")?, i64::from(r.cols.is_none() && !held)))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Чьи изменения записываются в журнал выдачи: `None` — самого сервера, их получат все компьютеры.
@@ -296,6 +332,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
     let mut failed: Vec<PushFailed> = Vec::new();
     let mut skus: HashSet<Uuid> = HashSet::new();
     let mut delivered: HashSet<Uuid> = HashSet::new();
+    let mut arrived: HashMap<Uuid, i64> = HashMap::new();
     let mut applied = 0;
     for (id, rows) in operations(&input.rows) {
         let mut part = tx.begin().await?;
@@ -315,6 +352,9 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
                 skus.extend(moved_skus(&rows));
                 delivered.extend(rows.iter().filter_map(|r| delivered_batch(&r.tbl, &r.pk)));
                 returned.extend(returned_lines(&rows));
+                for (shift, n) in arrived_in_shifts(&rows) {
+                    *arrived.entry(shift).or_default() += n;
+                }
             }
             Err(e) if !old_pc && tables::is_data_error(&e) => {
                 part.rollback().await?;
@@ -333,6 +373,8 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
         let about = serde_json::json!({ "line_id": line, "returned": back });
         module_core::outbox::publish(&mut tx, d.tenant_id, "pos.return.twice", about).await?;
     }
+    let arrived: Vec<(Uuid, i64)> = arrived.into_iter().collect();
+    handover::settle(&mut tx, d.tenant_id, d.device_id, &arrived).await?;
     let n = i32::try_from(applied).unwrap_or(i32::MAX);
     let status = match (failed.is_empty(), applied) {
         (true, _) => "ok",
@@ -467,6 +509,34 @@ pub async fn take(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
         .bind(d.device_id)
         .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// «Продолжить смену» на этом компьютере (ADR-0082).
+pub async fn take_shift(db: &Db, ctx: &Ctx, input: &HandOver) -> AppResult<()> {
+    let d = ctx.device()?;
+    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    // Пакет прежнего компьютера применяется целиком до перевода смены или целиком после него.
+    data::lock(&mut tx, d.tenant_id).await?;
+    handover::hand_over(
+        &mut tx,
+        &handover::Takes {
+            tenant: d.tenant_id,
+            store: d.store_id,
+            shift: input.shift_id,
+            from: input.from_device,
+            to: d.device_id,
+            user: input.user_id,
+            confirmed: match input.confirmed_by.as_str() {
+                "badge" => Confirmed::Badge,
+                "pin" => Confirmed::Pin,
+                _ => Confirmed::None,
+            },
+            cash_counted: input.cash_counted,
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }

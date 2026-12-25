@@ -18,6 +18,8 @@ const PIN_FAILED: &str = "auth.pin_failed";
 /// Событие шины: новый заказ онлайн (модуль sales).
 const ORDER_CREATED: &str = "sales.order.created";
 const RETURN_TWICE: &str = "pos.return.twice";
+const SHIFT_MOVED: &str = "pos.shift.moved";
+const SHIFT_LATE: &str = "pos.shift.late";
 const PRICE_CONFLICT: &str = "catalog.price.conflict";
 const WENT_NEGATIVE: &str = "stock.balance.negative";
 const SYNC_HELD: &str = "sync.operation.held";
@@ -36,6 +38,8 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
         PIN_FAILED => pin_failed(conn, payload).await,
         ORDER_CREATED => order_created(conn, payload).await,
         RETURN_TWICE => return_twice(conn, payload).await,
+        SHIFT_MOVED => shift_moved(conn, payload).await,
+        SHIFT_LATE => shift_late(conn, payload).await,
         PRICE_CONFLICT => price_conflict(conn, payload).await,
         WENT_NEGATIVE => went_negative(conn, payload).await,
         SYNC_HELD => sync_held(conn, payload).await,
@@ -261,7 +265,7 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         .and_then(|s| Uuid::parse_str(s).ok())
         .ok_or_else(|| AppError::Internal("pos.shift.closed без shift_id".into()))?;
     let Some(s): Option<ClosedShift> = sqlx::query_as(
-        "SELECT s.tenant_id, s.store_id, s.number, s.cash_diff, s.diff_comment AS comment, r.name AS reason,
+        "SELECT s.tenant_id, s.store_id, s.number, s.cash_diff - s.late_cash AS cash_diff, s.diff_comment AS comment, r.name AS reason,
                 u.first_name || COALESCE(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS first_name
          FROM shifts s LEFT JOIN reasons r ON r.id = s.diff_reason_id LEFT JOIN users u ON u.id = s.closed_by
          WHERE s.id = $1",
@@ -702,6 +706,109 @@ async fn return_twice(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
     )
     .await?;
     Ok(())
+}
+
+/// Смену продолжили на другом компьютере: владельца при этом нет, он узнаёт, кто и с какими деньгами (ADR-0082).
+async fn shift_moved(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    #[derive(FromRow)]
+    struct Moved {
+        id: Uuid,
+        tenant_id: Uuid,
+        store_id: Uuid,
+        number: i32,
+        from_name: String,
+        to_name: String,
+        who: String,
+        diff: i64,
+    }
+    let (Some(shift), Some(def)) = (uuid_of(payload, "shift_id"), reg::event("pos.shift_moved")) else {
+        return Ok(());
+    };
+    let Some(m): Option<Moved> = sqlx::query_as(
+        "SELECT m.id, m.tenant_id, s.store_id, s.number, f.name AS from_name, t.name AS to_name,
+                u.first_name || coalesce(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS who,
+                m.cash_counted - m.cash_expected AS diff
+         FROM shift_moves m JOIN shifts s ON s.id = m.shift_id JOIN devices f ON f.id = m.from_device_id
+              JOIN devices t ON t.id = m.to_device_id JOIN users u ON u.id = m.user_id
+         WHERE m.shift_id = $1 ORDER BY m.at DESC LIMIT 1",
+    )
+    .bind(shift)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let no = contracts::numbering::text(m.number);
+    let title = i18n::t!("notify-shift-moved", number = no, name = m.to_name);
+    let sub = i18n::t!(
+        "notify-shift-moved-text",
+        from = m.from_name,
+        who = m.who,
+        diff = diff_text(m.diff)
+    );
+    let source = format!("{}:{}", def.code, m.id);
+    create(
+        conn,
+        m.tenant_id,
+        Some(m.store_id),
+        def,
+        &source,
+        &title,
+        &sub,
+        "shift",
+        Some(shift),
+    )
+    .await?;
+    Ok(())
+}
+
+/// В закрытую смену пришли чеки компьютера, на котором она начиналась (ADR-0082).
+async fn shift_late(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(shift), Some(event), Some(def)) = (
+        uuid_of(payload, "shift_id"),
+        uuid_of(payload, "event_id"),
+        reg::event("pos.shift_late"),
+    ) else {
+        return Ok(());
+    };
+    let Some((tenant, store, number, diff, late)): Option<(Uuid, Uuid, i32, i64, i64)> = sqlx::query_as(
+        "SELECT tenant_id, store_id, number, coalesce(cash_diff, 0), late_cash FROM shifts WHERE id = $1",
+    )
+    .bind(shift)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let title = i18n::t!("notify-shift-late", number = contracts::numbering::text(number));
+    let sub = i18n::t!(
+        "notify-shift-late-text",
+        old = diff_text(diff),
+        new = diff_text(diff - late)
+    );
+    let source = format!("{}:{event}", def.code);
+    create(
+        conn,
+        tenant,
+        Some(store),
+        def,
+        &source,
+        &title,
+        &sub,
+        "shift",
+        Some(shift),
+    )
+    .await?;
+    Ok(())
+}
+
+/// «сходится», «недостача 500 ₸», «излишек 500 ₸».
+fn diff_text(diff: i64) -> String {
+    match diff {
+        0 => i18n::tr("shift-move-match").into(),
+        d if d < 0 => i18n::t!("shift-move-shortage", sum = money_text(d)),
+        d => i18n::t!("shift-move-surplus", sum = money_text(d)),
+    }
 }
 
 /// Цену товара изменили на двух компьютерах, не зная друг о друге (вопрос 128).

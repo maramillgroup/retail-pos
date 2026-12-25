@@ -19,6 +19,44 @@ pub struct PosState {
     pub cash_suggested: Option<i64>,
     /// Номер идущей полной инвентаризации: продажи остановлены до её проведения (ADR-0052).
     pub inventory: Option<i32>,
+    /// Смены, открытые на других компьютерах магазина: их можно продолжить здесь (ADR-0082). Пусто, если здесь смена есть.
+    pub elsewhere: Vec<OtherShift>,
+    /// Этот компьютер без связи: продолжить чужую смену нельзя, свою открыть можно.
+    pub offline: bool,
+}
+
+/// Смена, открытая на другом компьютере; суммы — по чекам, которые он успел передать.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct OtherShift {
+    pub shift: ShiftView,
+    pub device_id: Uuid,
+    pub computer: String,
+    pub staff: Vec<String>,
+    /// Когда компьютер последний раз был на связи; нет — неизвестно.
+    pub seen_at: Option<String>,
+    pub online: bool,
+}
+
+/// «Продолжить смену» на этом компьютере: пересчитанные наличные и подтверждение, как при открытии смены (ADR-0082).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TakeShiftInput {
+    pub shift_id: Uuid,
+    /// Компьютер, на котором смена открыта сейчас.
+    pub device_id: Uuid,
+    #[ts(type = "number")]
+    pub cash_counted: i64,
+    #[serde(default)]
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Компьютер, на котором смена была раньше: часть его чеков могла ещё не прийти.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WaitingComputer {
+    pub computer: String,
+    pub seen_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -544,6 +582,10 @@ pub struct ShiftReport {
     #[ts(type = "number | null")]
     pub z_diff: Option<i64>,
     pub held: i32,
+    /// На сколько изменили «Должно быть в кассе» чеки, пришедшие после закрытия (ADR-0082); `cash_diff` — уже с ними.
+    #[ts(type = "number")]
+    pub late_cash: i64,
+    pub waiting: Option<WaitingComputer>,
 }
 
 /// Поиск чека для возврата (ТЗ §9.1): номер, дата `ГГГГ-ММ-ДД`, телефон покупателя — от четырёх последних цифр.

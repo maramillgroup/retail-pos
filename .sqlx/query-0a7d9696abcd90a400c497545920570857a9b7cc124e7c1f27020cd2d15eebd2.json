@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,\n                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum\n           FROM shifts s JOIN users u ON u.id = s.opened_by\n           WHERE s.id = $1",
+  "query": "SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,\n                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum\n           FROM shifts s JOIN users u ON u.id = s.opened_by\n           WHERE s.id = $1",
   "describe": {
     "columns": [
       {
@@ -50,6 +50,11 @@
       },
       {
         "ordinal": 9,
+        "name": "late_cash",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
         "name": "z_sum",
         "type_info": "Int8"
       }
@@ -68,9 +73,10 @@
       false,
       false,
       true,
-      true,
+      null,
+      false,
       true
     ]
   },
-  "hash": "83a95195b2c09ecc5cd3a9c80adf5ef8794d9072cda2171ec11baab697591cdd"
+  "hash": "0a7d9696abcd90a400c497545920570857a9b7cc124e7c1f27020cd2d15eebd2"
 }

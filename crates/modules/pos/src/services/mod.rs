@@ -17,6 +17,7 @@ use domain::pricing;
 use domain::{Currency, Money};
 use module_auth::Confirmer;
 use module_core::audit::{self, Action, Confirmed};
+use module_core::links;
 use module_stock::services::sales::{self, ReturnLine, SaleLine};
 use platform::http::{DeviceCtx, Discounts};
 use platform::{AppError, AppResult, Ctx, Db};
@@ -26,6 +27,7 @@ use uuid::Uuid;
 use crate::repo as r;
 
 pub mod expenses;
+pub mod handover;
 pub mod lists;
 pub mod payees;
 pub mod promos;
@@ -141,9 +143,18 @@ fn summary(c: r::SummaryRow) -> CheckSummary {
 
 /// Открытая смена этого компьютера — для продажи, возврата, кассовых операций.
 async fn need_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow> {
-    r::open_shift(conn, ctx.device()?.device_id)
-        .await?
-        .ok_or_else(|| AppError::Validation(i18n::tr("shift-not-open").into()))
+    let device = ctx.device()?.device_id;
+    if let Some(s) = r::open_shift(conn, device).await? {
+        return Ok(s);
+    }
+    Err(AppError::Validation(match handover::moved_away(conn, device).await? {
+        Some((number, computer)) => i18n::t!(
+            "shift-moved-away",
+            number = contracts::numbering::text(number),
+            name = computer
+        ),
+        None => i18n::tr("shift-not-open").into(),
+    }))
 }
 
 /// Касса сейчас (ТЗ §9.1): смена, кто на смене, отложенные чеки, размен прошлой смены.
@@ -165,6 +176,8 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
             held: Vec::new(),
             cash_suggested,
             inventory,
+            elsewhere: handover::elsewhere(conn, device, store).await?,
+            offline: links::cut_off(conn, store).await?,
         });
     };
     let id = s.id;
@@ -189,6 +202,8 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
         held,
         cash_suggested,
         inventory,
+        elsewhere: Vec::new(),
+        offline: false,
     })
 }
 
@@ -210,6 +225,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     }
     let confirmed = confirm_opt(db, ctx, Permission::PosShiftOpenClose, input.confirmation.as_ref(), now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    r::lock_register(&mut tx, d.device_id).await?;
     if r::open_shift(&mut tx, d.device_id).await?.is_some() {
         return Err(AppError::Validation(i18n::tr("shift-already-open").into()));
     }
@@ -227,11 +243,13 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         input.cash_start,
     )
     .await?;
-    if r::staff_open(&mut tx, by).await?.is_none() {
+    // Без связи смену сломанного компьютера сюда не перевести: отметка на нём не мешает работать здесь (ADR-0082).
+    let offline = links::cut_off(&mut tx, d.store_id).await?;
+    if offline || !r::busy_elsewhere(&mut tx, by, d.device_id).await? {
         r::start_staff(&mut tx, ctx.tenant_id, id, by, now, "pin").await?;
     }
     for who in &crew {
-        if r::staff_open(&mut tx, who.user_id).await?.is_some() {
+        if !offline && r::busy_elsewhere(&mut tx, who.user_id, d.device_id).await? {
             return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
         }
         r::start_staff(&mut tx, ctx.tenant_id, id, who.user_id, now, who.by.as_str()).await?;
@@ -282,8 +300,13 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
-    if r::staff_open(&mut tx, who.user_id).await?.is_some() {
+    if r::on_shift(&mut tx, shift.id, who.user_id).await? {
         return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
+    }
+    if r::busy_elsewhere(&mut tx, who.user_id, device).await?
+        && !links::cut_off(&mut tx, ctx.device()?.store_id).await?
+    {
+        return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
     }
     r::start_staff(&mut tx, ctx.tenant_id, shift.id, who.user_id, now, who.by.as_str()).await?;
     record(
@@ -763,7 +786,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     }
     let shift = need_shift(&mut tx, ctx).await?;
     // Кто не отмечен на смене, не продаёт (замечание 429); отложить набранное можно и после «Окончания работы».
-    if !input.hold && r::staff_open(&mut tx, cashier).await? != Some(shift.id) {
+    if !input.hold && !r::on_shift(&mut tx, shift.id, cashier).await? {
         return Err(AppError::Validation(i18n::tr("cashier-not-on-shift").into()));
     }
     let cur = currency(&mut tx, ctx.tenant_id).await?;
@@ -816,7 +839,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317). Отложенный чек
     // не теряется, если продавец уже закончил работу: продавца выберут заново.
     let seller_id = match input.seller_id {
-        Some(s) if r::staff_open(&mut tx, s).await? == Some(shift.id) => Some(s),
+        Some(s) if r::on_shift(&mut tx, shift.id, s).await? => Some(s),
         _ if input.hold => None,
         Some(_) => return Err(AppError::Validation(i18n::tr("seller-from-shift").into())),
         None => {
@@ -1523,6 +1546,8 @@ async fn report_in(conn: &mut PgConnection, shift: r::ShiftRow) -> AppResult<Shi
     let counted = shift.cash_counted;
     let diff = shift.cash_diff;
     let z_sum = shift.z_sum;
+    let late_cash = shift.late_cash;
+    let waiting = handover::waiting(conn, shift.id).await?;
     let view = shift_view(conn, shift).await?;
     let expected = start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
     let revenue = sums.sales_total - sums.returns_total;
@@ -1541,6 +1566,8 @@ async fn report_in(conn: &mut PgConnection, shift: r::ShiftRow) -> AppResult<Shi
         z_sum,
         z_diff: z_sum.map(|z| z - revenue),
         held: i32::try_from(sums.held).unwrap_or(i32::MAX),
+        late_cash,
+        waiting,
     })
 }
 
@@ -1741,6 +1768,7 @@ struct ShiftClose {
     comment: Option<String>,
     cash_next: Option<i64>,
     z_number: Option<String>,
+    late_at: Option<DateTime<Utc>>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -1780,7 +1808,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     let start = shift.cash_start;
     let close: ShiftClose = sqlx::query_as(
         "SELECT s.closed_at, u.first_name AS closed_first, u.last_name AS closed_last, rs.name AS reason,
-                s.diff_comment AS comment, s.cash_next, s.z_number
+                s.diff_comment AS comment, s.cash_next, s.z_number, s.late_at
          FROM shifts s LEFT JOIN users u ON u.id = s.closed_by LEFT JOIN reasons rs ON rs.id = s.diff_reason_id
          WHERE s.id = $1",
     )
@@ -1816,8 +1844,10 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
         .into_iter()
         .map(summary)
         .collect();
+    let moves = handover::move_rows(&mut tx, id).await?;
     let report = report_in(&mut tx, shift).await?;
     tx.commit().await?;
+    let late = report.late_cash;
     let mut cash = vec![CashMove {
         at: started.to_rfc3339(),
         to: None,
@@ -1887,6 +1917,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             to: None,
         });
     }
+    cash.extend(moves);
     cash.sort_by(|a, b| a.at.cmp(&b.at));
     // Закрытие: сколько должно быть по программе и сколько посчитали (макет ShiftView, замечание 355).
     if let Some(closed) = close.closed_at {
@@ -1897,11 +1928,11 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             what: i18n::tr("shift-move-expected").into(),
             who: String::new(),
             reason: String::new(),
-            amount: report.cash_expected,
+            amount: report.cash_expected - late,
             balance: true,
         });
         if let Some(counted) = report.cash_counted {
-            let diff = report.cash_diff.unwrap_or(0);
+            let diff = report.cash_diff.unwrap_or(0) + late;
             cash.push(CashMove {
                 at,
                 to: None,
@@ -1911,15 +1942,28 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
                     .clone()
                     .map(|f| name(Some(f), close.closed_last.clone()))
                     .unwrap_or_default(),
-                reason: match diff {
-                    0 => i18n::tr("shift-move-match").into(),
-                    d if d < 0 => i18n::t!("shift-move-shortage", sum = tenge(-d)),
-                    d => i18n::t!("shift-move-surplus", sum = tenge(d)),
-                },
+                reason: handover::diff_text(diff),
                 amount: counted,
                 balance: true,
             });
         }
+    }
+    // Чеки прежнего компьютера пришли после закрытия: итоги закрытия прежние, пересчёт — отдельной строкой (ADR-0082).
+    if let Some(at) = close.late_at.filter(|_| late != 0) {
+        let now = report.cash_diff.unwrap_or(0);
+        cash.push(CashMove {
+            at: at.to_rfc3339(),
+            to: None,
+            what: i18n::tr("shift-late-checks").into(),
+            who: String::new(),
+            reason: i18n::t!(
+                "shift-late-diff",
+                old = handover::diff_text(now + late),
+                new = handover::diff_text(now)
+            ),
+            amount: late,
+            balance: false,
+        });
     }
     cash.extend(corrections);
     let diff_reason = match (close.reason, close.comment) {

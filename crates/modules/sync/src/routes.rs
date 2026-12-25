@@ -6,7 +6,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use contracts::sync::{
-    FilesInput, Presence, PresenceInput, Pull, PullQuery, PushInput, PushResult, Snapshot, TakeInput,
+    FilesInput, HandOver, Presence, PresenceInput, Pull, PullQuery, PushInput, PushResult, Snapshot, TakeInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -19,6 +19,7 @@ pub fn routes() -> Routes {
         .post("/push", Access::Device, push)
         .get("/pull", Access::Device, pull)
         .post("/take", Access::Device, take)
+        .post("/take-shift", Access::Device, take_shift)
         .post("/files/missing", Access::Device, files_missing)
         .post("/files/{id}", Access::Device, file_put)
         .get("/files/{id}", Access::Device, file_get)
@@ -32,6 +33,11 @@ async fn push(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) ->
 
 async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
     central::take(&st.db, &ctx, b.document_id).await?;
+    Ok(Json(()))
+}
+
+async fn take_shift(State(st): State<AppState>, ctx: Ctx, Json(b): Json<HandOver>) -> AppResult<Json<()>> {
+    central::take_shift(&st.db, &ctx, &b).await?;
     Ok(Json(()))
 }
 

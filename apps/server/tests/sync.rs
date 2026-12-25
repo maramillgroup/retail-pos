@@ -18,7 +18,9 @@ use axum::response::IntoResponse;
 use axum::{Json, Router};
 use common::{TestDb, call, sign_in};
 use contracts::RoleCode;
-use contracts::sync::{BootstrapInput, FilesInput, Presence, PresenceInput, Pull, PushInput, PushResult, Snapshot};
+use contracts::sync::{
+    BootstrapInput, FilesInput, HandOver, Presence, PresenceInput, Pull, PushInput, PushResult, Snapshot,
+};
 use http_body_util::BodyExt;
 use module_sync::files;
 use module_sync::local::{self, Upstream};
@@ -55,6 +57,9 @@ impl TestUpstream {
             return Err(AppError::Internal("нет связи с сервером".into()));
         }
         let r = call(&self.app, method, path, &[("x-device-token", &self.token)], body).await;
+        if r.status == StatusCode::CONFLICT && r.body["code"] == "conflict" {
+            return Err(AppError::Conflict(r.body["message"].as_str().unwrap().to_owned()));
+        }
         if r.status != StatusCode::OK {
             return Err(AppError::Internal(format!("сервер ответил {}: {}", r.status, r.body)));
         }
@@ -114,6 +119,14 @@ impl Upstream for TestUpstream {
         Box::pin(async move {
             let body = json!({ "document_id": document });
             self.send("POST", "/api/v1/sync/take", Some(body)).await.map(|_| ())
+        })
+    }
+    fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>> {
+        Box::pin(async move {
+            let body = serde_json::to_value(input).unwrap();
+            self.send("POST", "/api/v1/sync/take-shift", Some(body))
+                .await
+                .map(|_| ())
         })
     }
     fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>> {
@@ -2831,6 +2844,9 @@ impl Upstream for OldServer {
     fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>> {
         self.0.take(document)
     }
+    fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>> {
+        self.0.take_shift(input)
+    }
     fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>> {
         self.0.files_missing(q)
     }
@@ -2931,6 +2947,314 @@ async fn a_relinked_computer_keeps_its_open_shift() {
     assert_eq!(on(&again.db.owner).await, ["Касса заново open"]);
     assert_eq!(on(&central.owner).await, ["Касса заново open"]);
 
+    central.drop().await;
+    again.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Наличные одной проданной пары.
+const PAIR: i64 = 2_000_000;
+
+async fn sell_cash(pc: &Pc, sku: &Value) -> common::Resp {
+    let body = json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],
+                       "payments": [{ "method": "cash", "amount": PAIR, "cash_given": PAIR }] });
+    post(&pc.app, &pc.auth, "/api/v1/pos/checks", body).await
+}
+
+async fn sold_cash(pc: &Pc, sku: &Value) {
+    let c = sell_cash(pc, sku).await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+}
+
+async fn park(pc: &Pc, sku: &Value) {
+    let body = json!({ "id": Uuid::now_v7(), "hold": true, "lines": [{ "sku_id": sku, "qty": 1 }], "payments": [] });
+    let c = post(&pc.app, &pc.auth, "/api/v1/pos/checks", body).await;
+    assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+}
+
+async fn read(pc: &Pc, path: &str) -> Value {
+    let r = call(&pc.app, "GET", path, &[("authorization", &pc.auth)], None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r.body
+}
+
+async fn pos_state(pc: &Pc) -> Value {
+    read(pc, "/api/v1/pos/state").await
+}
+
+async fn open_shift(pc: &Pc, cash: i64) -> common::Resp {
+    post(
+        &pc.app,
+        &pc.auth,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": cash }),
+    )
+    .await
+}
+
+/// Закрыть смену; расхождение — с первой причиной справочника.
+async fn close_shift(pc: &Pc, counted: i64) -> common::Resp {
+    let refs = read(pc, "/api/v1/catalog/references").await;
+    let reasons = refs["reasons"].as_array().unwrap();
+    let why = reasons
+        .iter()
+        .find(|x| x["operation"] == "cash_diff" && x["name"] != "другое")
+        .unwrap();
+    let body = json!({ "cash_counted": counted, "cash_next": 0, "diff_reason_id": why["id"], "diff_comment": null,
+                       "z_sum": null, "z_number": null, "drop_held": true });
+    post(&pc.app, &pc.auth, "/api/v1/pos/shifts/current/close", body).await
+}
+
+/// Продолжить на этом компьютере первую из смен, открытых на других.
+async fn continue_here(pc: &Pc, counted: i64) -> AppResult<()> {
+    let other = pos_state(pc).await["elsewhere"][0].clone();
+    let (tenant_id, store_id, device_id): (Uuid, Uuid, Uuid) =
+        sqlx::query_as("SELECT d.tenant_id, d.store_id, d.id FROM devices d JOIN sync_state s ON s.device_id = d.id")
+            .fetch_one(&pc.db.owner)
+            .await
+            .unwrap();
+    let owner = "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'owner'";
+    let ctx = platform::Ctx {
+        tenant_id,
+        store_id: Some(store_id),
+        device_id: Some(device_id),
+        user_id: Some(sqlx::query_scalar(owner).fetch_one(&pc.db.owner).await.unwrap()),
+        granted: Default::default(),
+    };
+    let input = serde_json::from_value(json!({
+        "shift_id": other["shift"]["id"], "device_id": other["device_id"], "cash_counted": counted,
+        "confirmation": { "by": "pin", "pin": PIN }
+    }))
+    .unwrap();
+    local::take_shift(&local_pool(&pc.db).await, &pc.db.owner, &pc.up, &ctx, &input).await
+}
+
+/// Кто ведёт смену и открыта ли она — «Windows open».
+async fn shift_on(pool: &PgPool) -> Vec<String> {
+    let sql =
+        "SELECT d.name || ' ' || s.status FROM shifts s JOIN devices d ON d.id = s.device_id ORDER BY s.opened_at";
+    sqlx::query_scalar(sql).fetch_all(pool).await.unwrap()
+}
+
+/// На A открыта смена (100 000 тиын), продана пара и отложен чек, B всё это видит; потом A пропал, продав ещё пару.
+async fn broken_register() -> (TestDb, Pc, Pc, Uuid, Value) {
+    let (central, a, b, tenant) = two_linked().await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "MOV-1", 10).await.body["lines"][0]["sku_id"].clone();
+    let open = open_shift(&a, 100_000).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    sold_cash(&a, &sku).await;
+    park(&a, &sku).await;
+    a.meet().await;
+    b.meet().await;
+    a.up.online.store(false, Ordering::SeqCst);
+    sold_cash(&a, &sku).await;
+    (central, a, b, tenant, sku)
+}
+
+/// ADR-0082: компьютер сломался — продавец сам продолжает ту же смену на другом. Непереданный чек приходит, когда
+/// сломанный включится; закрыть смену или продать в ней он уже не может; ведёт смену один компьютер.
+#[tokio::test]
+async fn a_shift_continues_on_another_computer() {
+    let (central, a, b, tenant, sku) = broken_register().await;
+    let before = pos_state(&b).await;
+    assert_eq!(before["shift"], Value::Null);
+    let id = before["elsewhere"][0]["shift"]["id"].clone();
+    assert_eq!(before["elsewhere"][0]["shift"]["cash_now"], 100_000 + PAIR);
+
+    // Нет связи на новом компьютере — смена остаётся где была.
+    b.up.online.store(false, Ordering::SeqCst);
+    assert!(matches!(continue_here(&b, 0).await, Err(AppError::Conflict(_))));
+    assert_eq!(pos_state(&b).await["shift"], Value::Null);
+    b.up.online.store(true, Ordering::SeqCst);
+
+    // Насчитали с деньгами за непереданный чек; работать это не мешает.
+    continue_here(&b, 100_000 + 2 * PAIR).await.unwrap();
+    let now = pos_state(&b).await;
+    assert_eq!(now["shift"]["id"], id);
+    assert_eq!(now["shift"]["cash_now"], 100_000 + PAIR);
+    assert_eq!(now["staff"].as_array().unwrap().len(), 1);
+    assert_eq!(now["held"].as_array().unwrap().len(), 1);
+    assert_eq!(now["elsewhere"], json!([]));
+    sold_cash(&b, &sku).await;
+    let report = "/api/v1/pos/shifts/current/report";
+    assert!(read(&b, report).await["waiting"]["computer"].is_string());
+
+    // Сломанный включился, о переводе не знает и закрывает смену у себя.
+    let closed = close_shift(&a, 0).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    a.up.online.store(true, Ordering::SeqCst);
+    a.meet().await;
+    b.meet().await;
+    a.meet().await;
+    for p in [&central.owner, &a.db.owner, &b.db.owner] {
+        assert_eq!(shift_on(p).await, ["Windows open"]);
+    }
+    let there = pos_state(&a).await;
+    assert_eq!(there["shift"], Value::Null);
+    assert_eq!(there["elsewhere"][0]["shift"]["id"], id);
+    let no = sell_cash(&a, &sku).await;
+    assert_eq!(no.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", no.body);
+    assert!(
+        no.body["message"].as_str().unwrap().contains("Windows"),
+        "{:?}",
+        no.body
+    );
+
+    // Чек сломанного — в той же смене; сотрудник на ней по-прежнему отмечен.
+    let r = read(&b, report).await;
+    assert_eq!(
+        (&r["cash_expected"], &r["waiting"]),
+        (&json!(100_000 + 3 * PAIR), &Value::Null)
+    );
+    sold_cash(&b, &sku).await;
+    let closed = close_shift(&b, 100_000 + 4 * PAIR).await;
+    assert_eq!(closed.body["cash_diff"], 0, "{:?}", closed.body);
+    b.meet().await;
+    a.meet().await;
+    b.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    assert_eq!(shift_on(&central.owner).await, ["Windows closed"]);
+    assert_eq!(told(&central, "pos.shift_moved").await, 1);
+    assert_eq!(told(&central, "pos.shift_late").await, 0);
+    let row = read(&a, &format!("/api/v1/pos/shifts/{}", id.as_str().unwrap())).await["cash"].clone();
+    let moved = row
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["amount"] == 100_000 + 2 * PAIR && x["balance"] == true);
+    assert!(
+        moved.is_some_and(|m| m["what"].as_str().unwrap().contains("Windows")),
+        "{row}"
+    );
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// ADR-0082: чеки сломанного компьютера пришли после закрытия смены: они в ней, расхождение пересчитано, записанное
+/// при закрытии осталось, владельцу — уведомление. Сломанный свободен для новой смены.
+#[tokio::test]
+async fn checks_that_come_after_closing_are_counted_in_their_shift() {
+    let (central, a, b, tenant, sku) = broken_register().await;
+    continue_here(&b, 100_000 + 2 * PAIR).await.unwrap();
+    let closed = close_shift(&b, 100_000 + 2 * PAIR).await;
+    assert_eq!(closed.body["cash_diff"], PAIR, "{:?}", closed.body);
+    b.meet().await;
+    park(&a, &sku).await;
+    a.up.online.store(true, Ordering::SeqCst);
+    for pc in [&a, &b, &a] {
+        pc.meet().await;
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    let held: i64 = sqlx::query_scalar("SELECT count(*) FROM pos_checks WHERE status = 'held'")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(held, 0);
+    let list = read(&b, "/api/v1/pos/shifts").await;
+    assert_eq!(
+        (&list["rows"][0]["cash_diff"], &list["month_diff"]),
+        (&json!(0), &json!(0))
+    );
+    let id = list["rows"][0]["id"].as_str().unwrap();
+    let detail = read(&b, &format!("/api/v1/pos/shifts/{id}")).await;
+    let r = &detail["report"];
+    assert_eq!((&r["cash_diff"], &r["late_cash"]), (&json!(0), &json!(PAIR)));
+    // Итоги закрытия прежние, пересчёт — последней строкой.
+    let cash = detail["cash"].as_array().unwrap();
+    let tail: Vec<&Value> = cash[cash.len() - 3..].iter().map(|x| &x["amount"]).collect();
+    assert_eq!(tail, [&json!(100_000 + PAIR), &json!(100_000 + 2 * PAIR), &json!(PAIR)]);
+    assert_eq!(told(&central, "pos.shift_late").await, 1);
+
+    let open = open_shift(&a, 0).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    sold_cash(&a, &sku).await;
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// ADR-0082: на новом компьютере нет связи — продавец открывает свою смену, хотя отмечен на сломанном. Прежнюю смену
+/// продолжают потом, закрыв свою. Сервер перевёл смену, а ответ не дошёл — своя новая смена и её чеки не теряются.
+#[tokio::test]
+async fn without_a_link_a_new_shift_opens_and_the_old_one_waits() {
+    let (central, a, b, tenant, sku) = broken_register().await;
+    b.up.online.store(false, Ordering::SeqCst);
+    wait_silent(&b.db.owner, 60.0).await;
+    let st = pos_state(&b).await;
+    assert_eq!(st["offline"], true);
+    let open = open_shift(&b, 50_000).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    assert_eq!(open.body["staff"].as_array().unwrap().len(), 1);
+    sold_cash(&b, &sku).await;
+    b.up.online.store(true, Ordering::SeqCst);
+
+    // Тем временем сервер перевёл сюда и прежнюю.
+    let (shift, device): (Uuid, Uuid) = sqlx::query_as("SELECT id, device_id FROM shifts")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    let user: Uuid = sqlx::query_scalar("SELECT opened_by FROM shifts")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    let ask = HandOver {
+        shift_id: shift,
+        from_device: device,
+        user_id: user,
+        confirmed_by: "pin".into(),
+        cash_counted: 0,
+    };
+    b.up.take_shift(&ask).await.unwrap();
+    // Повтор ничего не меняет, а сломанный компьютер со старыми сведениями получает отказ.
+    b.up.take_shift(&ask).await.unwrap();
+    a.up.online.store(true, Ordering::SeqCst);
+    assert!(matches!(a.up.take_shift(&ask).await, Err(AppError::Conflict(_))));
+
+    for pc in [&b, &a, &b] {
+        pc.meet().await;
+    }
+    assert_eq!(local::status(&b.db.owner).await.unwrap().pending, 0);
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    assert_eq!(shift_on(&central.owner).await, ["Windows open", "Windows open"]);
+    assert_eq!(pos_state(&b).await["shift"]["cash_now"], 50_000 + PAIR);
+    assert_eq!(close_shift(&b, 50_000 + PAIR).await.status, StatusCode::OK);
+    let old = pos_state(&b).await["shift"].clone();
+    assert_eq!((id(&old["id"]), &old["cash_now"]), (shift, &json!(100_000 + 2 * PAIR)));
+    assert_eq!(close_shift(&b, 100_000 + 2 * PAIR).await.status, StatusCode::OK);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Сломанный компьютер зарегистрировали заново, а его смену уже продолжают на другом: назад он её не забирает.
+#[tokio::test]
+async fn a_relinked_computer_does_not_take_its_shift_back() {
+    let (central, a, b, _, _) = broken_register().await;
+    continue_here(&b, 0).await.unwrap();
+    let reg = call(&a.up.app, "POST", "/api/v1/auth/devices/register", &[], Some(json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Касса заново", "platform": "windows", "app_version": "1.17.0" }))).await;
+    let token = reg.body["device_token"].as_str().unwrap().to_owned();
+    let up = TestUpstream {
+        app: a.up.app.clone(),
+        token: token.clone(),
+        online: AtomicBool::new(true),
+        lost: AtomicUsize::new(0),
+    };
+    let input = BootstrapInput {
+        upstream: "http://test".into(),
+        device_token: token,
+    };
+    local::bootstrap(&a.db.owner, &up, &input).await.unwrap();
+    let again = Pc { up, ..a };
+    again.meet().await;
+    b.meet().await;
+    for p in [&central.owner, &again.db.owner, &b.db.owner] {
+        assert_eq!(shift_on(p).await, ["Windows open"]);
+    }
+    let r = read(&b, "/api/v1/pos/shifts/current/report").await;
+    assert_eq!(r["cash_expected"], 100_000 + 2 * PAIR);
     central.drop().await;
     again.db.drop().await;
     b.db.drop().await;
