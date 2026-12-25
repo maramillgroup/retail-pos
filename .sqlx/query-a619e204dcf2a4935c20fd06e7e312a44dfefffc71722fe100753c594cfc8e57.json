@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.color, COALESCE(p.season, '') AS \"season!\", p.name, p.article, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,\n                  l.code AS \"location_code?\", p.material, p.brand, p.sale_price\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE s.id = ANY($1)",
+  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.color, COALESCE(p.season, '') AS \"season!\", p.name, p.article, p.factory_article, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1) AS barcode,\n                  l.code AS \"location_code?\", p.material, p.brand, p.sale_price\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE s.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -35,31 +35,36 @@
       },
       {
         "ordinal": 6,
-        "name": "size_label?",
+        "name": "factory_article",
         "type_info": "Text"
       },
       {
         "ordinal": 7,
-        "name": "barcode",
+        "name": "size_label?",
         "type_info": "Text"
       },
       {
         "ordinal": 8,
-        "name": "location_code?",
+        "name": "barcode",
         "type_info": "Text"
       },
       {
         "ordinal": 9,
-        "name": "material",
+        "name": "location_code?",
         "type_info": "Text"
       },
       {
         "ordinal": 10,
-        "name": "brand",
+        "name": "material",
         "type_info": "Text"
       },
       {
         "ordinal": 11,
+        "name": "brand",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
         "name": "sale_price",
         "type_info": "Int8"
       }
@@ -77,6 +82,7 @@
       false,
       false,
       true,
+      true,
       null,
       true,
       true,
@@ -84,5 +90,5 @@
       false
     ]
   },
-  "hash": "918525c50343764dd2cdb835dd01f897e674d6a4ad1e5cac99e99d2666c62241"
+  "hash": "a619e204dcf2a4935c20fd06e7e312a44dfefffc71722fe100753c594cfc8e57"
 }

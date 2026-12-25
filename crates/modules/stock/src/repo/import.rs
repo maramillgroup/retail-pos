@@ -42,6 +42,7 @@ pub async fn scale_values(conn: &mut PgConnection, scales: &[Uuid]) -> AppResult
 pub struct ArticleRow {
     pub id: Uuid,
     pub article: String,
+    pub factory_article: Option<String>,
     pub name: String,
     pub draft_doc_id: Option<Uuid>,
     pub category_id: Uuid,
@@ -51,10 +52,65 @@ pub struct ArticleRow {
 pub async fn products_by_articles(conn: &mut PgConnection, articles: &[String]) -> AppResult<Vec<ArticleRow>> {
     Ok(sqlx::query_as!(
         ArticleRow,
-        r#"SELECT id, article, name, draft_doc_id, category_id
+        r#"SELECT id, article, factory_article, name, draft_doc_id, category_id
            FROM products WHERE lower(article) = ANY($1) AND archived_at IS NULL"#,
         articles
     )
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Карточка с тем же заводским артикулом (ADR-0083) и всё, по чему её сравнивают.
+#[derive(Clone, sqlx::FromRow)]
+pub struct SimilarRow {
+    /// Заводской артикул из запроса, на который нашлась карточка.
+    pub asked: String,
+    pub id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub factory_article: Option<String>,
+    pub category_id: Uuid,
+    pub category: String,
+    pub product_type: String,
+    pub gender: String,
+    pub season: String,
+    pub color: Option<String>,
+    pub brand: Option<String>,
+    pub material: Option<String>,
+    pub country: Option<String>,
+    pub attributes: serde_json::Value,
+    pub draft_doc_id: Option<Uuid>,
+    pub photo_file_id: Option<Uuid>,
+    pub unit_code: String,
+    pub sale_price: i64,
+    pub qty: i32,
+}
+
+/// Карточки по заводским артикулам, как их ищет поиск: без разделителей и регистра. У карточки без заводского
+/// артикула сравнивается «Артикул»: до ADR-0083 в него вписывали артикул поставщика.
+pub async fn similar(conn: &mut PgConnection, store: Uuid, factory: &[String]) -> AppResult<Vec<SimilarRow>> {
+    if factory.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as(
+        "WITH i AS MATERIALIZED (SELECT DISTINCT v, app_code(v) AS code FROM unnest($1::text[]) v),
+              c AS MATERIALIZED (SELECT id, app_code(coalesce(factory_article, article)) AS code FROM products
+                                 WHERE archived_at IS NULL)
+         SELECT i.v AS asked, p.id, p.name, p.article, p.factory_article, p.category_id, g.name AS category,
+                coalesce(t.name, '') AS product_type, coalesce(p.gender, '') AS gender, coalesce(p.season, '') AS season,
+                p.color, p.brand, p.material, p.country, p.attributes, p.draft_doc_id, p.unit_code, p.sale_price,
+                (SELECT ph.file_id FROM product_photos ph WHERE ph.product_id = p.id ORDER BY ph.position LIMIT 1)
+                    AS photo_file_id,
+                (SELECT coalesce(sum(b.qty), 0)::int FROM skus k JOIN stock_balances b ON b.sku_id = k.id AND b.store_id = $2
+                 WHERE k.product_id = p.id) AS qty
+         FROM i JOIN c ON c.code = i.code AND i.code <> ''
+         JOIN products p ON p.id = c.id
+         JOIN categories g ON g.id = p.category_id
+         LEFT JOIN product_types t ON t.id = p.type_id
+         ORDER BY p.name, p.article",
+    )
+    .bind(factory)
+    .bind(store)
     .fetch_all(conn)
     .await?)
 }

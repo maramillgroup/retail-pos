@@ -108,6 +108,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
             product_id: p.id,
             name: p.name,
             article: p.article,
+            factory_article: p.factory_article,
             category: p.category,
             product_type: p.product_type,
             season: p.season,

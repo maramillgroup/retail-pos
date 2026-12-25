@@ -4,7 +4,11 @@ import type { ImportRowView } from "./ImportRowView";
 /**
  * Итог проверки: «258 готовы (200 новых, 58 из базы) · 3 с ошибками».
  */
-export type ImportCheck = { rows: Array<ImportRowView>, ready: number, errors: number, new_count: number, found_count: number, 
+export type ImportCheck = { rows: Array<ImportRowView>, ready: number, errors: number, 
+/**
+ * Строки, где нужно выбрать: добавить к товару из базы или создать новый.
+ */
+choices: number, new_count: number, found_count: number, 
 /**
  * Пар (штук) в готовых строках.
  */

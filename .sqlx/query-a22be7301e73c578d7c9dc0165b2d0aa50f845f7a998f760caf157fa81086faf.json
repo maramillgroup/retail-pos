@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.name, p.article, p.category_id, c.name AS category, COALESCE(t.name, '') AS \"product_type!\",\n                  COALESCE(p.gender, '') AS \"gender!\", COALESCE(p.season, '') AS \"season!\", p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,\n                  p.sale_price, p.location_id, l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online,\n                  p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS \"archived!\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           LEFT JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
+  "query": "SELECT p.id, p.name, p.article, p.factory_article, p.category_id, c.name AS category, COALESCE(t.name, '') AS \"product_type!\",\n                  COALESCE(p.gender, '') AS \"gender!\", COALESCE(p.season, '') AS \"season!\", p.color, p.material, p.brand, p.country, p.description, p.attributes, p.unit_code,\n                  p.sale_price, p.location_id, l.code AS \"location_code?\", s.name AS \"supplier?\", p.show_online,\n                  p.draft_doc_id, p.version, p.created_at, p.archived_at IS NOT NULL AS \"archived!\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           LEFT JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           LEFT JOIN suppliers s ON s.id = p.supplier_id\n           WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -20,106 +20,111 @@
       },
       {
         "ordinal": 3,
+        "name": "factory_article",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
         "name": "category_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "category",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "product_type!",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "gender!",
         "type_info": "Text"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "season!",
         "type_info": "Text"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "color",
         "type_info": "Text"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "material",
         "type_info": "Text"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "brand",
         "type_info": "Text"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "country",
         "type_info": "Text"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "description",
         "type_info": "Text"
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "attributes",
         "type_info": "Jsonb"
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "unit_code",
         "type_info": "Text"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "sale_price",
         "type_info": "Int8"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "location_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "location_code?",
         "type_info": "Text"
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "supplier?",
         "type_info": "Text"
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "show_online",
         "type_info": "Bool"
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "draft_doc_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "version",
         "type_info": "Int4"
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "archived!",
         "type_info": "Bool"
       }
@@ -133,6 +138,7 @@
       false,
       false,
       false,
+      true,
       false,
       false,
       null,
@@ -156,5 +162,5 @@
       null
     ]
   },
-  "hash": "4eea2f44a193ec4266bff7a25751177a78c3787e5069652b86da6ff424922299"
+  "hash": "a22be7301e73c578d7c9dc0165b2d0aa50f845f7a998f760caf157fa81086faf"
 }

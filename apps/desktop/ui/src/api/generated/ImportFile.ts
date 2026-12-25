@@ -6,7 +6,7 @@
  */
 export type ImportFile = { file_name: string, headers: Array<string>, 
 /**
- * Поле программы: `article`, `name`, `category`, `type`, `gender`, `season`, `color`, `brand`, `material`,
+ * Поле программы: `article`, `factory`, `name`, `category`, `type`, `gender`, `season`, `color`, `brand`, `material`,
  * `country`, `sizes`, `cost`, `price`, `barcode`; `attr` — своя характеристика (заголовок — название),
  * `skip` — пропустить; `None` — не узнан. Сопоставление, запомненное магазином, учтено (ADR-0028 п. 11).
  */

@@ -5,7 +5,11 @@ import type { ProductAttribute } from "./ProductAttribute";
 /**
  * Правка карточки товара (ADR-0027). Смена цены продажи — с подтверждением PIN или бейджем.
  */
-export type ProductEditInput = { version: number, name: string, article: string, category_id: string, type_name: string, 
+export type ProductEditInput = { version: number, name: string, article: string, 
+/**
+ * Заводской артикул (ADR-0083); пусто — не указан.
+ */
+factory_article: string | null, category_id: string, type_name: string, 
 /**
  * Единица — меняет только владелец; пусто — как есть.
  */

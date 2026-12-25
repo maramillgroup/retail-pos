@@ -417,7 +417,7 @@ test("168, 170: «Добавить товар» — кнопка не гасне
   const add = panel.getByRole("button", { name: /^Добавить в приёмку/ });
   await expect(add).toBeEnabled();
   await add.click();
-  for (const text of ["Введите название", "Введите артикул", "Укажите количество хотя бы по одному размеру", "Введите цену продажи"]) {
+  for (const text of ["Введите название", "Укажите количество хотя бы по одному размеру", "Введите цену продажи"]) {
     await expect(panel.getByRole("alert").filter({ hasText: text })).toBeVisible();
   }
   await expect(panel.getByLabel(/^Название\*?$/)).toBeFocused();
@@ -640,8 +640,8 @@ test("213, 218–221: загрузка из Excel — кнопки шагов, �
   // 213: шаг — блок с кнопкой.
   await expect(page.getByRole("button", { name: "Скачать шаблон" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Выбрать файл" })).toBeVisible();
-  // Файл: строка без артикула, пустая строка, строка с ценой 0.
-  const csv = ["Артикул;Название;Категория;Размеры;Цена продажи", ";Без артикула;Обувь;37;20000", "   ;  ;  ;  ;  ", "EX-0;Цена ноль;Обувь;38;0"].join("\n");
+  // Файл: строка без названия, пустая строка, строка с ценой 0.
+  const csv = ["Артикул;Название;Категория;Размеры;Цена продажи", "EX-1;;Обувь;37;20000", "   ;  ;  ;  ;  ", "EX-0;Цена ноль;Обувь;38;0"].join("\n");
   await page.getByLabel("Файл приёмки").setInputFiles({ name: "проверка.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
   const map = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
   if (await map.isVisible().catch(() => false)) await map.getByRole("button", { name: "Проверить строки" }).click();
@@ -651,7 +651,7 @@ test("213, 218–221: загрузка из Excel — кнопки шагов, �
   await expect(page.getByRole("radio", { name: /^С ошибками · 2$/ })).toBeVisible();
   await expect(table).toContainText("Цена продажи должна быть больше нуля");
   // 218: поле исправления подписано.
-  await expect(table.getByLabel("Артикул, строка 2")).toHaveAttribute("placeholder", "введите артикул");
+  await expect(table.getByLabel("Название, строка 2")).toHaveAttribute("placeholder", "введите название");
   // 219: «Отмена» с загруженными строками — вопрос.
   await page.getByRole("button", { name: "Отмена" }).click();
   const ask = page.getByRole("dialog", { name: "Отменить загрузку?" });

@@ -3089,7 +3089,7 @@ async fn product_card_rights_price_with_pin_sizes_and_revalue_unpost_rule() {
 /// половинные размеры, пустая закупка, неузнанный заголовок «Розница», артикул из каталога с другим названием.
 fn import_csv() -> String {
     let mut s = String::from(
-        "Артикул;Название;Категория;Тип;Пол;Сезон;Цвет;Бренд;Размеры;Закупочная цена;Розница;Штрихкод;Подошва;Подкладка;Материал\n",
+        "Артикул;Название;Категория;Тип;Пол;Сезон;Цвет;Бренд;Размеры;Закупочная цена;Розница;Штрихкод;Подошва;Подкладка;Материал;Заводской артикул\n",
     );
     for i in 0..500 {
         let mut article = format!("T-{i:04}");
@@ -3119,7 +3119,7 @@ fn import_csv() -> String {
             name = "Ботильоны другие".into();
         }
         s.push_str(&format!(
-            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;\"{sizes}\";{cost};{price};;резина;{};кожа\n",
+            "{article};{name};{category};Ботильоны;Женское;Осень-весна;чёрный;;\"{sizes}\";{cost};{price};;резина;{};кожа;FAB {i}\n",
             if i % 2 == 0 { "байка" } else { "" }
         ));
     }
@@ -5833,5 +5833,187 @@ async fn excel_negative_price_and_duplicate_with_other_price() {
         "Закупочные цены разные: 9\u{a0}000\u{a0}₸ и 9\u{a0}500\u{a0}₸. Останется 9\u{a0}000\u{a0}₸ — из строки 4."
     );
     assert_eq!(line(7)["warning"], Value::Null);
+    t.drop().await;
+}
+
+/// Строка файла для проверок заводского артикула: туфли чёрные, размер 37.
+fn factory_row(line: i32, article: &str, factory: &str, color: &str) -> Value {
+    json!({ "line": line, "article": article, "factory_article": factory, "name": "Туфли лодочки", "category": "Обувь",
+        "product_type": "Туфли", "gender": "Женское", "season": "Лето", "color": color, "brand": "", "material": "",
+        "country": "", "attributes": [], "sizes": "37", "cost": "9000", "price": "20000", "barcode": "" })
+}
+
+/// Заводской артикул (ADR-0083): свой номер назначает программа и продолжает счёт магазина; одинаковый товар
+/// складывается сам, похожий ждёт выбора; ни в одном поиске заводской артикул не теряется.
+#[tokio::test]
+async fn factory_article_numbers_similar_goods_and_search() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let new_doc = async || {
+        let d = post(
+            &app,
+            &owner,
+            "/api/v1/stock/receipts",
+            json!({ "doc_date": DATE, "lines": [] }),
+        )
+        .await;
+        (id(&d.body["id"]), d.body["version"].clone())
+    };
+    let check = async |doc: Uuid, rows: Value| {
+        let c = post(
+            &app,
+            &owner,
+            &format!("/api/v1/stock/receipts/{doc}/import/check"),
+            json!({ "rows": rows }),
+        )
+        .await;
+        assert_eq!(c.status, StatusCode::OK, "{:?}", c.body);
+        c.body
+    };
+    let load = async |doc: Uuid, version: Value, rows: Value| {
+        let r = post(
+            &app,
+            &owner,
+            &format!("/api/v1/stock/receipts/{doc}/import"),
+            json!({ "version": version, "file_name": "x.csv", "rows": rows, "columns": [] }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let p = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+        assert_eq!(p.status, StatusCode::OK, "{:?}", p.body);
+        r.body
+    };
+    let products = async || {
+        scalar(
+            &t,
+            &s,
+            "SELECT count(*) FROM products WHERE $1 IS NOT NULL",
+            s.tenant_id,
+        )
+        .await
+    };
+
+    // Перенос: свои номера заданы файлом, заводские повторяются, один пуст; вопросов нет.
+    let (doc, v) = new_doc().await;
+    let rows = json!([
+        factory_row(2, "120", "0045 (B-7) XL", "чёрный"),
+        factory_row(3, "119-2", "0045 (B-7) XL", "белый"),
+        factory_row(4, "118", "", "синий"),
+    ]);
+    let c = check(doc, rows.clone()).await;
+    assert_eq!(
+        (c["new_count"].as_i64(), c["choices"].as_i64()),
+        (Some(3), Some(0)),
+        "{c}"
+    );
+    load(doc, v, rows).await;
+
+    // Поступление по накладной: первый — тот же товар, второй отличается цветом, третий — новый, четвёртый — повтор третьего.
+    let (doc, v) = new_doc().await;
+    let mut rows = json!([
+        factory_row(2, "", "0045(b7)xl", "Чёрный"),
+        factory_row(3, "", "0045 (B-7) XL", "красный"),
+        factory_row(4, "", "NEW-1", "чёрный"),
+        factory_row(5, "", "NEW-1", "чёрный"),
+        factory_row(6, "", "NEW-1", "белый"),
+    ]);
+    let c = check(doc, rows.clone()).await;
+    let status: Vec<&str> = c["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(status[1..], ["choice", "new", "error", "new"], "{c}");
+    assert_eq!(c["rows"][3]["duplicate_of"].as_i64(), Some(4));
+    let similar = &c["rows"][1]["similar"];
+    assert_eq!(similar.as_array().unwrap().len(), 2, "{similar}");
+    assert!(
+        similar
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["differs"].as_array().unwrap().len() == 1
+                && p["differs"][0]["incoming"] == "красный"
+                && p["qty"].as_i64() == Some(1))
+    );
+    assert_eq!(status[0], "found", "{c}");
+
+    // Добавить к белой карточке: цвет карточки остаётся прежним; остальные новые получают следующие свои номера.
+    let white = similar
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["article"] == "119-2")
+        .unwrap();
+    rows[1]["choice"] = white["product_id"].clone();
+    rows.as_array_mut().unwrap().remove(3);
+    let c = check(doc, rows.clone()).await;
+    assert_eq!(
+        (c["found_count"].as_i64(), c["new_count"].as_i64()),
+        (Some(2), Some(2)),
+        "{c}"
+    );
+    let b = load(doc, v, rows).await;
+    let mut articles: Vec<&str> = b["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["article"].as_str().unwrap())
+        .collect();
+    articles.sort_unstable();
+    assert_eq!(articles, ["119-2", "120", "121", "122"]);
+    assert_eq!(products().await, 5);
+    let kept = "SELECT count(*) FROM products WHERE id = $1 AND color = 'белый' AND factory_article = '0045 (B-7) XL'";
+    assert_eq!(scalar(&t, &s, kept, id(&white["product_id"])).await, 1);
+
+    // Форма приёмки: молча вторую карточку с тем же заводским артикулом не завести, увидев похожие — можно.
+    let r = refs(&app, &owner).await;
+    let (doc, v) = new_doc().await;
+    let mut body = json!({ "version": v, "name": "Туфли лодочки", "factory_article": "new 1", "category_id": r.shoes,
+        "type_name": "Туфли", "gender": "female", "season": "summer", "unit_cost": 900_000, "sale_price": 2_000_000,
+        "sizes": [{ "size_value_id": r.s37, "qty": 1 }] });
+    let path = format!("/api/v1/stock/receipts/{doc}/products");
+    let refused = post(&app, &owner, &path, body.clone()).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+    assert_eq!(products().await, 5);
+    let near = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/similar"),
+        json!({ "factory_article": "new 1", "name": "Туфли лодочки", "category_id": r.shoes, "type_name": "Туфли",
+            "gender": "female", "season": "summer", "color": "белый", "brand": "", "material": "", "country": "",
+            "attributes": [], "except": null }),
+    )
+    .await;
+    assert_eq!(near.body.as_array().unwrap().len(), 2, "{:?}", near.body);
+    assert_eq!(near.body[0]["differs"], json!([]), "совпавшая — первой");
+    assert_eq!(near.body[0]["color"], "белый");
+    body["new_card"] = json!(true);
+    let made = post(&app, &owner, &path, body).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    assert_eq!(made.body["lines"][0]["article"], "123");
+
+    // Поиски: без скобок и дефисов, в русской раскладке; список, документы и касса, общий поиск.
+    for q in ["0045b7xl", "0045 (B-7) XL", "0045и7чд"] {
+        let q: String = q.bytes().map(|b| format!("%{b:02X}")).collect();
+        let list = get(&app, &owner, &format!("/api/v1/stock/catalog?q={q}")).await.body;
+        assert_eq!(list["rows"].as_array().unwrap().len(), 2, "список, {q}");
+        let docs = get(&app, &owner, &format!("/api/v1/stock/products?q={q}")).await.body;
+        assert_eq!(docs.as_array().unwrap().len(), 2, "документы и касса, {q}");
+        assert_eq!(docs[0]["factory_article"], "0045 (B-7) XL");
+        let all = get(&app, &owner, &format!("/api/v1/search?q={q}")).await.body;
+        assert_eq!(
+            all["groups"][0]["hits"].as_array().unwrap().len(),
+            2,
+            "общий, {q}: {all}"
+        );
+        let docs = get(&app, &owner, &format!("/api/v1/stock/receipts?q={q}"))
+            .await
+            .body;
+        assert_eq!(docs["rows"].as_array().unwrap().len(), 2, "приёмки, {q}: {docs}");
+    }
     t.drop().await;
 }

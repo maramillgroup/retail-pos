@@ -14,7 +14,6 @@ import {
   type SizeRow,
   ProductResult,
   ProductSearch,
-  fold,
   Pill,
   scrollToFirstError,
 } from "@retail/ui-kit";
@@ -24,6 +23,7 @@ import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { reasonTitle } from "../pages/WriteoffList";
 import { compress, usePhotos } from "../receipt/photos";
+import { exactGoods, goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";
 import { REASON_INVENTORY, REASON_OTHER, WRITEOFF_ORDER, WRITEOFF_WITH_PHOTO } from "../../../i18n/data";
 
@@ -123,6 +123,7 @@ export function WriteoffPanel({
             product_id: c.id,
             name: c.name,
             article: c.article,
+            factory_article: c.factory_article,
             category: c.category,
             product_type: c.product_type,
             material: c.material,
@@ -297,7 +298,7 @@ export function WriteoffPanel({
             label={tr("common.find_product")}
             placeholder={tr("common.search_placeholder")}
             search={(q) => api.searchProducts(session, q)}
-            exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
+            exact={exactGoods}
             keyOf={(p) => p.product_id}
             onPick={(p) => setProduct(p)}
             onCode={(code) => void scan(code)}
@@ -307,7 +308,7 @@ export function WriteoffPanel({
               return (
                 <ProductResult
                   name={p.name}
-                  meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("common.in_stock_left", { left: formatCount(left), left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
+                  meta={[goodsArticles(p), p.product_type, tr("common.in_stock_left", { left: formatCount(left), left2: plural(left, FORMS) })].filter(Boolean).join(" · ")}
                   sizes={p.skus
                     .filter((s) => s.qty > 0)
                     .map((s) => ({
@@ -333,7 +334,7 @@ export function WriteoffPanel({
             <>
               <ProductSummary
                 name={card.name}
-                meta={[tr("common.article_short", { article: card.article }), card.product_type, card.supplier].filter(Boolean).join(" · ")}
+                meta={[goodsArticles(card), card.product_type, card.supplier].filter(Boolean).join(" · ")}
                 photo={cardPhoto}
                 href={card.is_draft ? undefined : `#/stock/products/${card.id}`}
                 hint={card.is_draft ? tr("common.card_after_post") : undefined}

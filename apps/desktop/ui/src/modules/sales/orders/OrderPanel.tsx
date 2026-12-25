@@ -13,7 +13,6 @@ import {
   ProductResult,
   ProductSearch,
   QtyStepper,
-  fold,
   formatMoney,
   formatPhone,
   phoneError,
@@ -22,6 +21,7 @@ import {
   useScanner,
 } from "@retail/ui-kit";
 import { api, RequestError, type OrderQuote, type OrderView, type StockProduct, type StockSku } from "../../../api/client";
+import { exactGoods, goodsArticles } from "../../stock/goods";
 import { tr } from "../../../i18n";
 import { freeOf } from "../../stock/kinds";
 import { CHANNELS, DELIVERIES } from "./model";
@@ -155,7 +155,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
           label={tr("common.find_product")}
           placeholder={tr("common.search_placeholder")}
           search={(q) => api.searchProducts(session, q)}
-          exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((s) => s.barcode === q)}
+          exact={exactGoods}
           keyOf={(p) => p.product_id}
           onPick={(p) => {
             // Размер один — добавляем сразу, иначе выбирают таблеткой размера.
@@ -170,7 +170,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
             return (
               <ProductResult
                 name={p.name}
-                meta={[tr("common.article_short", { article: p.article }), formatMoney(p.sale_price), tr("orders.free", { count: free })].join(" · ")}
+                meta={[goodsArticles(p), formatMoney(p.sale_price), tr("orders.free", { count: free })].join(" · ")}
                 sizes={p.skus
                   .filter((s) => freeOf(s) > 0)
                   .map((s) => ({ key: s.sku_id, label: s.size_label ?? "—", ariaLabel: tr("common.line_size", { l: p.name, sizeLabel: s.size_label ?? "—" }), onClick: () => add(p, s) }))}
