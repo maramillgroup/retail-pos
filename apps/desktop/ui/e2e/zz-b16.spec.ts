@@ -144,6 +144,8 @@ test("25: поставщик с приёмками — «Нельзя удали
   // Кнопка неактивна, подсказка — почему (замечание 42 к b1.6).
   await expect(page.getByRole("button", { name: "Удалить поставщика" })).toBeDisabled();
   await expect(page.locator('[data-tip^="Нельзя удалить: есть приёмки"]')).toHaveCount(1);
+  // Кнопка стоит под списком приёмок: пока он грузится, она сдвигается из-под указателя.
+  await expect(page.getByRole("table", { name: "Приёмки" }).getByRole("row").nth(1)).toBeVisible();
   // 265: кнопка красная (не серая), подсказка видна при наведении и не уходит за край панели.
   const del = page.getByRole("button", { name: "Удалить поставщика" });
   expect(await del.evaluate((el) => el.classList.contains("uk-btn--danger"))).toBe(true);
