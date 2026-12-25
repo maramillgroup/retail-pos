@@ -162,7 +162,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   // окне прячутся статус, раздел и уровень: строка помещается вместе с «›» (замечание 402).
   const known: ListColumn<NotificationView>[] = [
     { key: "at", title: tr("common.date_time"), plain: true, width: 140, sortValue: (n) => n.at, text: (n) => formatDateTime(n.at), render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
-    { key: "section", title: tr("notify.section"), width: 120, hideBelow: 820, sortValue: (n) => label(NOTIFY_SECTIONS, n.section), text: (n) => label(NOTIFY_SECTIONS, n.section) },
+    { key: "section", title: tr("notify.section"), width: 180, hideBelow: 820, sortValue: (n) => label(NOTIFY_SECTIONS, n.section), text: (n) => label(NOTIFY_SECTIONS, n.section) },
     {
       key: "title",
       title: tr("notify.notification"),

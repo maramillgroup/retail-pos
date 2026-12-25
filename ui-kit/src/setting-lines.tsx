@@ -44,6 +44,7 @@ export function SettingLine({
   onSwitch,
   disabled,
   error,
+  warning,
   open,
   onToggle,
   children,
@@ -55,6 +56,7 @@ export function SettingLine({
   /** Переключатель недоступен. */
   disabled?: boolean;
   error?: string | null;
+  warning?: string | null;
   /** Раскрытие снаружи; без него строка помнит его сама. */
   open?: boolean;
   onToggle?: () => void;
@@ -95,6 +97,11 @@ export function SettingLine({
       {error && (
         <p className="uk-set-err" role="alert">
           {error}
+        </p>
+      )}
+      {warning && (
+        <p className="uk-set-warn" role="status">
+          {warning}
         </p>
       )}
       {children && shown && (
@@ -191,6 +198,7 @@ export function SettingPick({
   options,
   summary,
   hint,
+  warning,
   disabled,
   onSave,
   children,
@@ -201,13 +209,15 @@ export function SettingPick({
   /** Итог в строке; без него — название выбранного. */
   summary?: ReactNode;
   hint?: ReactNode;
+  /** Выбранное сработает не так, как ждут: видно и в закрытой строке. */
+  warning?: string | null;
   disabled?: boolean;
   onSave: SaveSetting<string>;
   children?: ReactNode;
 }) {
   const { error, run } = useSaving(onSave);
   return (
-    <SettingLine name={name} summary={summary ?? options.find(([v]) => v === value)?.[1] ?? value} error={error}>
+    <SettingLine name={name} summary={summary ?? options.find(([v]) => v === value)?.[1] ?? value} error={error} warning={warning}>
       {options.length > 8 ? (
         <PickList
           label={name}

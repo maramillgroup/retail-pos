@@ -154,6 +154,12 @@ impl NumberSettings {
             _ => 1,
         }
     }
+
+    /// Посчитанная сумма (средний чек) с теми же знаками, что у цен (замечание 593).
+    pub fn rounded(&self, amount: i64) -> i64 {
+        let step = self.price_step();
+        (amount + amount.signum() * (step / 2)) / step * step
+    }
 }
 
 impl Default for NumberSettings {
@@ -530,4 +536,24 @@ pub struct CompanyInput {
     /// «Пол новых товаров»: `female`, `male` или `None` — не заполнять.
     #[serde(default)]
     pub new_product_gender: Option<String>,
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::NumberSettings;
+
+    /// Замечание 593: цены без тиынов — и средний чек без них.
+    #[test]
+    fn averages_follow_price_decimals() {
+        let with = |price_decimals| NumberSettings {
+            price_decimals,
+            ..NumberSettings::default()
+        };
+        assert_eq!(
+            [0, 1, 2].map(|d| with(d).rounded(1_602_857)),
+            [1_602_900, 1_602_860, 1_602_857]
+        );
+        assert_eq!(with(0).rounded(-150), -200);
+        assert_eq!(with(0).rounded(149), 100);
+    }
 }

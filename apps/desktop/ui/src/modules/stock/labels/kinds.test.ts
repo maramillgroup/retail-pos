@@ -1,4 +1,4 @@
-import { LABEL_KINDS, fieldsOf, fitsKind, fitsPaper, kindOf, priceMode, sheetFor } from "./kinds";
+import { LABEL_KINDS, fieldsOf, fitsKind, fitsPaper, kindOf, onlyBarcode, priceMode, printedOn, sheetFor } from "./kinds";
 
 describe("виды этикеток (ADR-0025, ADR-0049)", () => {
   it("лист A4: 58×40 и мельче — 21 наклейка 70 × 42,3, 58×60 — 12 наклеек 70 × 67,7", () => {
@@ -35,6 +35,13 @@ describe("виды этикеток (ADR-0025, ADR-0049)", () => {
     expect(fitsPaper(kindOf("classic"), "a4-21")).toBe(true);
     expect(fitsPaper(kindOf("showcase"), "a4-21")).toBe(false);
     expect(fitsPaper(kindOf("showcase"), "a4-12")).toBe(true);
+    // 584: «Мини» на ленте 58 × 40 — «Классика»; ни один вид не подходит — остаётся выбранный.
+    expect(printedOn(kindOf("mini"), LABEL_KINDS, "58x40").key).toBe("classic");
+    expect(printedOn(kindOf("mini"), LABEL_KINDS, "40x25").key).toBe("mini");
+    expect(printedOn(kindOf("mini"), LABEL_KINDS, "100x70").key).toBe("mini");
+    // 587
+    expect(onlyBarcode(["code"])).toBe(true);
+    expect(onlyBarcode(["size", "code"])).toBe(false);
     expect(fitsPaper({ w: 100, h: 70 }, "a4-12")).toBe(false);
   });
 });

@@ -130,7 +130,7 @@ test("покупатель регистрируется по ссылке, на�
   expect(link).toMatch(/\/reg\/[^/?]+\?s=link$/);
   await invite.getByRole("button", { name: "Закрыть" }).click();
 
-  // Анкета на телефоне: без согласия кнопка не работает.
+  // Анкета на телефоне: без согласия — надпись, чего не хватает (замечание 596).
   const phone = await phonePage(page, link);
   await phone.getByLabel(/^Номер телефона/).pressSequentially(`8700111${tail}`);
   await expect(phone.getByLabel(/^Номер телефона/)).toHaveValue(`+7 700 111 ${tail.slice(0, 2)} ${tail.slice(2)}`);
@@ -146,7 +146,8 @@ test("покупатель регистрируется по ссылке, на�
   await phone.getByLabel(/^Город.*необязательно/).fill("Алматы");
   await phone.getByLabel(/^E-mail.*необязательно/).fill("vera@test.kz");
   const send = phone.getByRole("button", { name: "Зарегистрироваться" });
-  await expect(send).toBeDisabled();
+  await send.click();
+  await expect(phone.getByText("Для регистрации отметьте согласие с правилами")).toBeVisible();
   await phone.getByLabel(/^С правилами программы/).check();
   await phone.getByLabel(/^Согласен/).check();
   expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "страница шире телефона").toBe(true);

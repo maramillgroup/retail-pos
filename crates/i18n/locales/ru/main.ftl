@@ -184,7 +184,7 @@ perm-settings-assistant = Помощник
 perm-settings-backup-restore = скачать и восстановить копию, выгрузить все данные
 perm-settings-modules = включить и выключить модули магазина
 section-personal = Личное
-perm-self-pin-change = сменить свой PIN
+perm-self-pin-change = сменить свой PIN-код
 perm-self-look = Внешний вид (личные настройки)
 
 ## domain/barcode.rs
@@ -955,6 +955,7 @@ reg-rules = Правила программы
 reg-operator = Оператор данных
 reg-version = Версия правил
 reg-agree = С правилами программы ознакомлен(а) и согласен(на) на обработку моих персональных данных
+reg-agree-needed = Для регистрации отметьте согласие с правилами
 reg-marketing = Согласен(на) получать сообщения об акциях и скидках на мой номер телефона
 reg-submit = Зарегистрироваться
 reg-done = Готово!

@@ -27,8 +27,8 @@ describe("порог события в настройках уведомлени
   it("пары и разы — целые от 1", () => {
     expect(parseThreshold("qty", "0")).toBe("Не меньше 1");
     expect(parseThreshold("times", "5")).toBe(5);
-    expect(thresholdUnit("qty", 2, "₸")).toBe("пары");
-    expect(thresholdUnit("qty", 5, "₸")).toBe("пар");
+    expect(thresholdUnit("qty", 2, "₸")).toBe("шт");
+    expect(thresholdUnit("qty", 5, "₸")).toBe("шт");
     expect(thresholdUnit("tiyn", 0, "₸")).toBe("₸");
   });
   it("тихие часы", () => {

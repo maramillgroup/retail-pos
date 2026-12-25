@@ -125,16 +125,62 @@ interface Page {
   path?: string;
   href: string;
   icon: IconName;
+  /** Строки карточки настроек: найдена по строке — она в пути. */
+  rows?: string[];
+  /** Другие слова, которыми ищут. */
+  words?: string;
 }
 
-/** Карточки настроек, которые ищут по названию, а не по вкладке. */
-const SETTINGS: Record<string, string[]> = {
-  company: [tr("settings.store"), tr("settings.organization"), tr("settings.bank_details"), tr("settings.sales_way"), tr("settings.contacts"), tr("settings.numbers_rounding"), tr("settings.region")],
-  security: [tr("settings.autolock"), tr("settings.wrong_pin"), tr("settings.confirm_till"), tr("settings.confirm_stock")],
-  customers: [tr("customers.form"), tr("customers.rules_and_consent"), tr("customers.invitation")],
-  print: [tr("settings.check_printer"), tr("settings.label_printer"), tr("settings.product_labels"), tr("settings.place_marks"), tr("settings.a4_docs")],
-  sync: [tr("settings.link_state"), tr("settings.backups"), tr("settings.export_data"), tr("settings.this_computer")],
-  look: [tr("kit.theme"), tr("settings.text_size"), tr("settings.my_tables"), tr("settings.menu_left")],
+/** Карточка настроек: название и строки в ней — ищут и «Принтер этикеток», и «Часы работы» (замечание 599). */
+type Card = [title: string, ...rows: string[]];
+const SETTINGS: Record<string, Card[]> = {
+  company: [
+    [tr("settings.store"), tr("common.store_name"), tr("settings.work_time"), tr("settings.open_time"), tr("settings.days_off")],
+    [tr("settings.organization"), tr("settings.legal_form"), tr("settings.legal_name"), tr("common.bin_iin"), tr("settings.vat_payer"), tr("settings.vat_rate")],
+    [tr("settings.bank_details"), tr("settings.bank"), tr("settings.iban"), tr("settings.bic")],
+    [tr("settings.sales_way")],
+    [tr("settings.contacts"), tr("common.phone"), tr("settings.city"), tr("common.address")],
+    [tr("settings.numbers_rounding"), tr("settings.price_decimals"), tr("settings.percent_decimals"), tr("settings.price_rounding")],
+    [tr("settings.region"), tr("common.country"), tr("settings.currency"), tr("settings.time_zone"), tr("settings.app_language")],
+  ],
+  security: [
+    [tr("settings.autolock"), tr("settings.autolock_after"), tr("settings.lock_after_shift")],
+    [tr("settings.wrong_pin"), tr("settings.wrong_pin_after"), tr("settings.wrong_pin_notice")],
+    [tr("settings.confirm_till")],
+    [tr("settings.confirm_stock")],
+    [tr("settings.sign_in"), tr("settings.sign_in_how")],
+  ],
+  customers: [
+    [tr("customers.form")],
+    [tr("customers.rules_and_consent"), tr("customers.rules"), tr("customers.pd_consent"), tr("customers.ask_marketing"), tr("customers.keep")],
+    [tr("customers.invitation"), tr("customers.link"), tr("customers.message"), tr("customers.poster")],
+  ],
+  print: [
+    [tr("settings.check_printer"), tr("settings.tape"), tr("settings.after_payment"), tr("settings.test_print")],
+    [tr("kit.check"), tr("settings.check_footer"), tr("settings.check_text_size"), tr("settings.logo"), tr("settings.return_copy")],
+    [tr("settings.label_printer"), tr("settings.label_paper")],
+    [tr("settings.product_labels"), tr("settings.default_kind"), tr("settings.after_receipt"), tr("settings.label_price"), tr("settings.label_shop"), tr("settings.label_fields")],
+    [tr("settings.place_marks"), tr("settings.default_mark"), tr("settings.mark_fields")],
+    [tr("settings.a4_docs"), tr("settings.doc_logo"), tr("settings.doc_signature_lines"), tr("settings.margins"), tr("settings.default_form")],
+  ],
+  sync: [
+    [tr("settings.link_state"), tr("settings.unsent"), tr("settings.program_server"), tr("settings.offline_work")],
+    [tr("settings.backups"), tr("settings.new_copy"), tr("settings.restore_from_copy")],
+    [tr("settings.export_data")],
+    [tr("settings.this_computer"), tr("settings.unlink_line")],
+  ],
+  look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.my_tables")], [tr("settings.menu_left")]],
+};
+
+/** Как ещё ищут вкладку: «роль», «права», «телеграм». */
+const TAB_WORDS: Record<string, string> = {
+  company: tr("search.words_company"),
+  roles: tr("search.words_roles"),
+  security: tr("search.words_security"),
+  notify: tr("search.words_notify"),
+  print: tr("search.words_print"),
+  sync: tr("search.words_sync"),
+  look: tr("search.words_look"),
 };
 
 const ANALYTICS: [string, string][] = [
@@ -166,8 +212,8 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
     ...(name("staff") && can("staff.timesheet.view") ? [{ title: tr("settings.timesheet_and_pay"), path: name("staff"), href: "#/staff/timesheet", icon: "staff" as const }] : []),
     ...(name("assistant") ? [{ title: tr("assistant.kb"), path: name("assistant"), href: KB_HASH, icon: "assistant" as const }] : []),
     ...(name("assistant") && can("ai.tickets.all") ? [{ title: tr("assistant.tickets"), path: name("assistant"), href: TICKETS_HASH, icon: "assistant" as const }] : []),
-    ...tabs.map((t): Page => ({ title: t.label, path: settings, href: t.href ?? "", icon: "settings" })),
-    ...tabs.flatMap((t) => (SETTINGS[t.key] ?? []).map((title): Page => ({ title, path: `${settings} › ${t.label}`, href: t.href ?? "", icon: "settings" }))),
+    ...tabs.map((t): Page => ({ title: t.label, path: settings, href: t.href ?? "", icon: "settings", words: TAB_WORDS[t.key] })),
+    ...tabs.flatMap((t) => (SETTINGS[t.key] ?? []).map(([title, ...rows]): Page => ({ title, rows, path: `${settings} › ${t.label}`, href: t.href ?? "", icon: "settings" }))),
   ];
 }
 
@@ -183,7 +229,14 @@ export function findPages(pages: Page[], q: string): SearchSection[] {
     // Одно «настройки» — это раздел, а не все его карточки: в самом названии должно быть хотя бы одно слово.
     return words.some((w) => hay.includes(w)) && words.every((w) => hay.includes(w) || path.includes(w));
   });
-  const rows = [...found.filter(starts), ...found.filter((p) => !starts(p))].slice(0, SHOWN);
+  // По строке карточки и другим словам — после найденного по названию.
+  const inside = pages.flatMap((p): Page[] => {
+    if (found.includes(p)) return [];
+    const row = p.rows?.find((r) => words.every((w) => fold(r).includes(w)));
+    if (row) return [{ ...p, path: `${p.path} › ${row}` }];
+    return p.words && words.every((w) => fold(p.words ?? "").includes(w)) ? [p] : [];
+  });
+  const rows = [...found.filter(starts), ...found.filter((p) => !starts(p)), ...inside].slice(0, SHOWN);
   return rows.length
     ? [{ key: "pages", title: tr("search.pages"), rows: rows.map((p) => ({ key: `${p.href} ${p.title}`, icon: p.icon, title: p.title, sub: p.path, href: p.href })) }]
     : [];

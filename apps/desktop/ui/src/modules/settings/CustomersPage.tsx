@@ -47,6 +47,7 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
   const [posterError, setPosterError] = useState<string | null>(null);
   // Правила: набранный текст, пока его не сохранили кнопкой.
   const [rules, setRules] = useState<string | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [rulesError, setRulesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const s = view?.settings;
@@ -90,6 +91,8 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
               <SettingsGroup title={tr("customers.rules_and_consent")} hint={tr("customers.rules_lead")}>
                 <SettingLine
                   name={tr("customers.rules")}
+                  open={rulesOpen}
+                  onToggle={() => setRulesOpen(!rulesOpen)}
                   summary={s.rules_version === null ? tr("customers.rules_draft") : tr("customers.rules_from", { version: rulesVersion(s.rules_version) })}
                 >
                   <textarea
@@ -126,8 +129,23 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
                   value={s.retention_months === null ? "" : String(s.retention_months)}
                   options={KEEP}
                   hint={tr("customers.keep_hint")}
+                  warning={view.rules_fix && rules === null ? tr("customers.keep_mismatch") : null}
                   onSave={(v) => set({ retention_months: v ? Number(v) : null })}
                 />
+                {/* Исправленный текст открывается в правилах: новую версию сохраняет владелец (замечание 595). */}
+                {view.rules_fix && rules === null && (
+                  <span className="uk-set-acts">
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setRules(view.rules_fix);
+                        setRulesOpen(true);
+                      }}
+                    >
+                      {tr("customers.keep_fix")}
+                    </Button>
+                  </span>
+                )}
               </SettingsGroup>
               <SettingsGroup title={tr("customers.invitation")} hint={tr("customers.qr_and_link")}>
                 <SettingLine name={tr("customers.link")} summary={view.invite.open ? signupLink(view.invite, "link") : tr("customers.link_closed")}>

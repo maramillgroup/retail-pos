@@ -113,6 +113,14 @@ export function fitsPaper(size: { w: number; h: number }, p: LabelPaperKey): boo
   return `${size.w}x${size.h}` === p;
 }
 
+/** Что напечатается на этой бумаге: сам вид или, если он к ней не подходит, первый подходящий. */
+export function printedOn<K extends { w: number; h: number }>(wanted: K, kinds: K[], p: LabelPaperKey): K {
+  return fitsPaper(wanted, p) ? wanted : (kinds.find((k) => fitsPaper(k, p)) ?? wanted);
+}
+
+/** На этикетке нечего прочитать: ни товара, ни размера, ни цены — только штрихкод (замечание 587). */
+export const onlyBarcode = (fields: LabelField[]): boolean => fields.every((f) => f === REQUIRED_FIELD);
+
 /** Метки мест хранения (макет «Печать и экспорт»): размер в мм. */
 export type PlaceKindKey = "58x40" | "100x70";
 export interface PlaceKind {

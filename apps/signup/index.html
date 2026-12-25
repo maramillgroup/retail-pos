@@ -155,9 +155,9 @@ function show(f) {
     ...s.values.map((v) => el('option', { value: v }, v)))]);
   const agree = el('input', { type: 'checkbox' });
   const news = el('input', { type: 'checkbox' });
-  const button = el('button', { type: 'submit', className: 'main', disabled: true }, t('submit'));
+  const button = el('button', { type: 'submit', className: 'main' }, t('submit'));
   const error = el('p', { className: 'error', role: 'alert', hidden: true });
-  agree.onchange = () => { button.disabled = !agree.checked; };
+  agree.onchange = () => { if (agree.checked) error.hidden = true; };
 
   const rules = el('details', {}, el('summary', {}, t('rules')),
     el('div', {}, `${f.rules_text}\n\n${t('operator')}: ${f.operator}. ${t('version')}: ${f.rules_version}.`));
@@ -178,6 +178,13 @@ function show(f) {
     error, button);
   form.onsubmit = async (e) => {
     e.preventDefault();
+    // Кнопка нажимается всегда: чего не хватает, говорит надпись, а не серая кнопка (замечание 596).
+    if (!agree.checked) {
+      error.textContent = t('agree-needed');
+      error.hidden = false;
+      agree.focus();
+      return;
+    }
     button.disabled = true;
     error.hidden = true;
     try {
@@ -190,7 +197,7 @@ function show(f) {
     } catch (err) {
       error.textContent = err.message || t(err.status === 404 ? 'not-found' : 'offline');
       error.hidden = false;
-      button.disabled = !agree.checked;
+      button.disabled = false;
     }
   };
   put(el('h1', {}, t('title')), el('p', {}, t('lead')), form);

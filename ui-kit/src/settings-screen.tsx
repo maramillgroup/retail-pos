@@ -7,7 +7,7 @@ import { tr } from "./i18n";
  */
 export function SettingsScreen({ tabs, lead, label, children, after }: { tabs?: ReactNode; lead?: ReactNode; label?: string; children: ReactNode; after?: ReactNode }) {
   return (
-    <section className="uk-scr-page" aria-label={label}>
+    <section className="uk-scr-page uk-scr-page--set" aria-label={label}>
       {tabs}
       {lead && <p className="uk-scr-page__lead">{lead}</p>}
       {children}

@@ -30,7 +30,7 @@ export const notifyArea = (section: string): SettingsArea => (section === "pos" 
 
 /** Группы разделов — той же лентой с прокруткой влево и вправо, что и остальные вкладки. */
 export function AreaTabs({ label, value, onChange }: { label: string; value: SettingsArea; onChange: (a: SettingsArea) => void }) {
-  return <SectionTabs label={label} current={value} tabs={AREAS.map(([key, title]) => ({ key, label: title }))} onSelect={(key) => onChange(key as SettingsArea)} />;
+  return <SectionTabs sub label={label} current={value} tabs={AREAS.map(([key, title]) => ({ key, label: title }))} onSelect={(key) => onChange(key as SettingsArea)} />;
 }
 
 /** Карточка типа: заголовок с цветной отметкой, пояснение и события. */
