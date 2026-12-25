@@ -8,6 +8,7 @@ import {
   MoneyInput,
   PanelRow,
   PickList,
+  MoreFields,
   PanelSection,
   PanelValue,
   PhotoPicker,
@@ -800,6 +801,10 @@ export function ProductPanel({
         {choice(tr("common.gender"), ro?.gender ?? card.gender, GENDERS, (v) => set({ gender: v }))}
         {choice(tr("common.season"), ro?.season ?? card.season, SEASONS, (v) => set({ season: v }))}
       </PanelSection>
+      <MoreFields
+        names={[tr("common.color"), tr("common.material"), tr("common.brand"), tr("common.country"), tr("kit.description")].join(", ")}
+        filled={Boolean(ro || card.color || card.material || card.brand || card.country || card.description || card.attributes.length)}
+      >
       <PanelSection title={tr("common.attributes")}>
         {text(tr("common.color"), ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: tr("receipt.color_example"), list: `${ids}-colors` })}
         {text(tr("common.material"), ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: tr("receipt.material_example"), list: `${ids}-materials` })}
@@ -861,6 +866,7 @@ export function ProductPanel({
           onChange={(e) => set({ description: e.target.value })}
         />
       </PanelSection>
+      </MoreFields>
       <PanelSection
         title={tr("kit.sizes_and_qty")}
         tools={

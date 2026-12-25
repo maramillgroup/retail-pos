@@ -121,7 +121,7 @@ test("набор 1: закрытие смены, размен на завтра,
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   await page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ }).getByRole("button", { name: "Готово" }).click();
 
-  // 319: «Закрыть смену» в окне — главная кнопка набора рядом с «Отмена»; 354: размен не ввели — остаётся всё
+  // 319: «Далее» и «Закрыть смену» в окне — главная кнопка набора рядом с «Отмена»; 354: размен не ввели — остаётся всё
   // посчитанное.
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
@@ -131,9 +131,7 @@ test("набор 1: закрытие смены, размен на завтра,
   await close.getByLabel("Посчитайте наличные в кассе").fill(sum);
   await expect(close.getByLabel("Посчитайте наличные в кассе")).toHaveValue(/\d \d{3}$/);
   await expect(close.getByRole("button", { name: "Отмена" })).toBeVisible();
-  const btn = close.getByRole("button", { name: "Закрыть смену" });
-  expect(await btn.evaluate((el) => el.className)).toContain("uk-rmk__btn--go");
-  await btn.click();
+  expect(await close.getByRole("button", { name: "Далее" }).evaluate((el) => el.className)).toContain("uk-rmk__btn--go");
   await finishShift(page);
   await leaveShift(page);
   // 354: новая смена — размен из посчитанного.

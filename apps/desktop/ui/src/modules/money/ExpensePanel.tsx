@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PhotoPicker, PhotoViewer, PickList, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PhotoPicker, PhotoViewer, PickList, PillRow, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseCategory, type ExpenseDue, type ExpenseEvent, type ExpenseInput, type ExpenseReceipt, type ExpenseView } from "../../api/client";
 import { tr } from "../../i18n";
 import { compress, usePhotos } from "../stock/receipt/photos";
@@ -236,7 +236,9 @@ export function ExpensePanel({
         {(fid) => <PickList id={fid} label={tr("money.for_month")} value={month} options={months} disabled={view} onChange={(v) => set({ month: v })} />}
       </PanelRow>
       <PanelRow label={tr("money.paid_from")} required error={errors.method} hint={form.method === "cash" && !saved?.after_shift ? tr("money.cash_hint") : null}>
-        {(fid) => <PickList id={fid} label={tr("money.paid_from")} value={form.method} options={METHODS} invalid={Boolean(errors.method)} disabled={view} onChange={(v) => set({ method: v })} />}
+        {() => (
+          <PillRow label={tr("money.paid_from")} value={form.method} options={METHODS} disabled={view} onChange={(v) => set({ method: v })} />
+        )}
       </PanelRow>
       {delivery && (
         <PanelRow label={tr("money.to_receipt")} hint={tr("money.to_receipt_hint")}>

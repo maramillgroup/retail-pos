@@ -629,6 +629,42 @@ export function PosField({
   );
 }
 
+/** Круглые цифры для суммы в окнах кассы — те же, что у PIN-кода; поле можно заполнить и с клавиатуры. */
+export function PosPad({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="uk-pinpad uk-rmk__pad" role="group" aria-label={tr("kit.digits")}>
+      {["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "erase"].map((d) => (
+        <button
+          key={d}
+          type="button"
+          className={d === "erase" ? "uk-pinpad__key uk-pinpad__key--erase" : "uk-pinpad__key"}
+          aria-label={d === "erase" ? tr("kit.erase_digit") : undefined}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onChange(numberText(d === "erase" ? value.trimEnd().slice(0, -1) : value + d))}
+        >
+          {d === "erase" ? <Icon name="backspace" size={26} strokeWidth={1.8} /> : d}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Шаги закрытия смены: пройденные нажимаются, следующие — нет. */
+export function PosSteps({ steps, at, onStep }: { steps: string[]; at: number; onStep: (i: number) => void }) {
+  return (
+    <ol className="uk-rmk__steps">
+      {steps.map((t, i) => (
+        <li key={t}>
+          <button type="button" aria-current={i === at ? "step" : undefined} data-done={i < at || undefined} disabled={i > at} onClick={() => onStep(i)}>
+            <i>{i < at ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : i + 1}</i>
+            {t}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** Дата в окне кассы — общее поле даты: маска, ошибка у поля, календарь (ADR-0031, замечание 365). */
 export function PosDateField({ label, value, error, max, onChange }: { label: string; value: string; error?: string | null; max?: string; onChange: (v: string) => void }) {
   const id = useId();

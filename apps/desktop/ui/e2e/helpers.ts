@@ -243,14 +243,33 @@ export async function menuCloseShift(page: Page) {
   await page.locator(".uk-rmk__bar").getByRole("button", { name: "Закрыть смену" }).click();
 }
 
-/** «Закрыть смену» нажато: без Z-отчёта, отложенные чеки удаляются. Возвращает окно «Смена № N закрыта». */
+/** Необязательные поля новой карточки — под «Ещё поля» (ADR-0078). */
+export async function openMore(scope: Page | Locator) {
+  await scope.getByRole("button", { name: /^Ещё поля/ }).click();
+}
+
+/** Закрытие смены, следующий шаг: 1 наличные → 2 размен → 3 Z-отчёт → 4 проверка (ADR-0078). */
+export async function closeStep(close: Locator, name: "Размен на завтра" | "Z-отчёт" | "Проверка") {
+  await close.getByRole("button", { name: "Далее" }).click();
+  await expect(close.locator("[aria-current=step]")).toContainText(name);
+}
+
+/**
+ * Закрытие смены до конца с любого шага: без Z-отчёта (об этом сказано на «Проверке»), отложенные чеки удаляются.
+ * Возвращает окно «Смена № N закрыта».
+ */
 export async function finishShift(page: Page): Promise<Locator> {
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await close.getByRole("alertdialog").getByRole("button", { name: "Закрыть без Z-отчёта" }).click();
-  const held = close.getByRole("alertdialog").filter({ hasText: /^Отложенных чеков: / });
+  for (const step of ["Размен на завтра", "Z-отчёт", "Проверка"] as const) {
+    const now = (await close.locator("[aria-current=step]").innerText()).replace(/\s+/g, " ");
+    if (now.includes("Проверка") || (step === "Размен на завтра" && !now.includes("Наличные")) || (step === "Z-отчёт" && now.includes("Z-отчёт"))) continue;
+    await closeStep(close, step);
+  }
+  await expect(close.getByText(/^Z-отчёт внешней кассы не введён/)).toBeVisible();
+  const held = close.getByRole("checkbox", { name: "Удалить отложенные чеки" });
+  if (await held.isVisible()) await held.check();
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
   const done = page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ });
-  await expect(held.or(done)).toBeVisible();
-  if (await held.isVisible()) await held.getByRole("button", { name: "Удалить чеки и закрыть смену" }).click();
   await expect(done).toBeVisible();
   return done;
 }
@@ -277,7 +296,6 @@ export async function closeShift(page: Page, pin?: string) {
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
   await close.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
   await finishShift(page);
   await leaveShift(page, pin);
 }

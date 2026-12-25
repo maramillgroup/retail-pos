@@ -58,6 +58,19 @@ export function Pill({
   );
 }
 
+/** Выбор одного из 2–4 вариантов кнопками вместо выпадающего списка: источник оплаты, доставка. */
+export function PillRow({ label, value, options, disabled, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; disabled?: boolean; onChange: (v: string) => void }) {
+  return (
+    <div className="uk-pillrow" role="radiogroup" aria-label={label}>
+      {options.map(([v, t]) => (
+        <Pill key={v} radio selected={v === value} disabled={disabled} onClick={() => onChange(v)}>
+          {t}
+        </Pill>
+      ))}
+    </div>
+  );
+}
+
 /** Плитка выбора (ADR-0036 п. 1): «Вид этикетки» — название, размер и описание; вид инвентаризации — без размера. */
 export function ChoiceTile({
   title,

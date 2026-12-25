@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, closePanel, openLabels, pair, pick, printHtml, printShot, scanCode, shots, skipLabels, typePin, docMenu } from "./helpers";
+import { clickPost, closePanel, openLabels, openMore, pair, pick, printHtml, printShot, scanCode, shots, skipLabels, typePin, docMenu } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -63,6 +63,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
       await card.getByLabel("БИН / ИИН").fill(bin);
       await card.getByLabel("Контактное лицо").fill(contact);
       await card.getByLabel("Телефон").fill("+7 701 111 22 33");
+      await openMore(card);
       await card.getByLabel("Город").fill(city);
       await card.getByRole("button", { name: "Сохранить" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -162,6 +163,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await panel.getByLabel(/^Название\*?$/).fill("Ботильоны замша");
     await panel.getByLabel(/^Артикул\*?$/).fill("BT-001");
     await panel.getByLabel(/^Тип\*?$/).fill("Ботильоны");
+    await openMore(panel);
     await panel.getByLabel("Цвет").fill("чёрный");
     await panel.getByRole("button", { name: "+ Добавить характеристику" }).click();
     await panel.getByLabel("Название характеристики").fill("Высота каблука");
@@ -1677,7 +1679,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await expect(crumbs).toHaveText("Склад›Товары›Сапоги тестовые 4");
     const data = page.getByRole("region", { name: "Фото и данные" });
     await expect(data).toContainText("Закупочная цена, последняяне указана");
-    await expect(data).toContainText("Наценка—");
+    await expect(data).toContainText(/Не указано: наценка/);
     // «Каблук» пустой — характеристика не создаётся.
     await expect(data).toContainText("Подошварезина");
     await expect(data).not.toContainText("Каблук");
