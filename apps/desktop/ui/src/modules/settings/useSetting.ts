@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useReconnect } from "../../api/link";
 import { tr } from "../../i18n";
 import { note } from "./saveNote";
 
@@ -42,6 +43,13 @@ export function useSetting<T extends object>(load: () => Promise<T>, save: (v: T
       mounted.current = false;
     };
   }, []);
+
+  // Связь вернулась — после правок, которые ещё сохраняются.
+  useReconnect(
+    useCallback(() => {
+      queue.current = queue.current.then(() => reload());
+    }, [reload]),
+  );
 
   /** Действие над сохранённым: `null` — выполнено, иначе — текст ошибки. */
   const run = (act: (cur: T) => Promise<T>): Promise<string | null> => {

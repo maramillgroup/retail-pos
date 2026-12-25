@@ -405,7 +405,7 @@ test("179: у владельца раздел «Главная» полный �
   await pick(page, "Роль", /^Владелец/);
   await page.getByRole("radio", { name: /^Главная/ }).click();
   await expect(await openSetting(page, "Все права раздела")).toContainText("Разрешено 2 из 2");
-  const blocks = page.getByRole("region", { name: "Блоки Главной" }).getByRole("checkbox");
+  const blocks = page.getByRole("region", { name: "Блоки на Главной" }).getByRole("checkbox");
   await expect(blocks).toHaveCount(7);
   for (const b of await blocks.all()) await expect(b).toBeChecked();
 });
