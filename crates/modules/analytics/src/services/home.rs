@@ -43,7 +43,8 @@ pub async fn view(db: &Db, ctx: &Ctx, q: &HomeQuery) -> AppResult<HomeView> {
         } else {
             None
         },
-        mine: if on("my_sales") {
+        // Не продаёт — «Моя выручка» всегда была бы нулём (замечание 713).
+        mine: if on("my_sales") && ctx.granted.has(Permission::PosSell) {
             Some(sales(&mut tx, x, &w, Some(me)).await?.kpi)
         } else {
             None

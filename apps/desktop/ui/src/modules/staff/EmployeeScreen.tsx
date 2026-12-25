@@ -243,7 +243,7 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
           {ask && (
             <ConfirmDialog
               title={ask === "pin" ? tr("staff.reset_pin_question") : tr(ask === "close" ? "staff.close_question" : "staff.open_question", { name: e.first_name })}
-              text={ask === "pin" ? tr("staff.reset_pin_text") : ask === "close" ? tr("staff.close_text") : tr("staff.open_text")}
+              text={ask === "pin" ? tr("staff.reset_pin_text") : ask === "close" ? [e.on_shift ? tr("staff.close_on_shift") : "", tr("staff.close_text")].filter(Boolean).join(" ") : tr("staff.open_text")}
               okLabel={ask === "pin" ? tr("staff.reset") : ask === "close" ? tr("staff.close_access") : tr("staff.open_access")}
               reasonLabel={ask === "close" ? tr("kit.reason") : undefined}
               reasons={ask === "close" ? CLOSE_REASONS.map(([, t]) => t) : undefined}

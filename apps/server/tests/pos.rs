@@ -413,7 +413,8 @@ async fn shift_sale_return_cash_and_close() {
             sh["card"].as_i64(),
             sh["returns"].as_i64()
         ),
-        (Some(3), Some(3_066_667), Some(6_800_000), Some(2_400_000))
+        // Средний чек — выручка за вычетом возвратов на три чека (замечание 701).
+        (Some(3), Some(2_266_667), Some(6_800_000), Some(2_400_000))
     );
     assert_eq!(
         (sh["discounts"].as_i64(), sh["profit"].as_i64()),

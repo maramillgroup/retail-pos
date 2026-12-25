@@ -102,12 +102,12 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
       render: (s) => (s.cash_diff ? <StatusPill kind="warn">{diffMoney(s.cash_diff)}</StatusPill> : "—"),
     },
     { key: "checks", off: true, title: tr("money.checks_count"), align: "right", sortValue: (s) => s.checks, text: (s) => String(s.checks), cell: (s) => s.checks },
-    { key: "avg", off: true, title: tr("money.avg_check"), align: "right", sortValue: (s) => s.avg_check ?? 0, text: (s) => orDash(s.avg_check ?? 0) },
+    { key: "avg", off: true, title: tr("money.avg_check"), align: "right", sortValue: (s) => s.avg_check ?? 0, text: (s) => (s.avg_check === null ? "—" : profitMoney(s.avg_check)) },
     { key: "card", off: true, title: tr("money.cashless"), align: "right", sortValue: (s) => s.card, text: (s) => formatMoney(s.card) },
     { key: "returns", off: true, title: tr("common.returns"), align: "right", sortValue: (s) => s.returns, text: (s) => orDash(s.returns) },
     { key: "discounts", off: true, title: tr("settings.discounts"), align: "right", sortValue: (s) => s.discounts, text: (s) => orDash(s.discounts) },
     ...(profit
-      ? [{ key: "profit", off: true, title: tr("money.profit"), align: "right" as const, sortValue: (s: ShiftRowView) => s.profit ?? 0, text: (s: ShiftRowView) => (s.profit === null ? "—" : profitMoney(s.profit)) }]
+      ? [{ key: "profit", off: true, title: tr("money.gross"), align: "right" as const, sortValue: (s: ShiftRowView) => s.profit ?? 0, text: (s: ShiftRowView) => (s.profit === null ? "—" : profitMoney(s.profit)) }]
       : []),
     { key: "z", off: true, title: tr("money.z_report"), align: "right", sortValue: (s) => s.z_sum ?? 0, text: (s) => (s.z_sum === null ? "—" : formatMoney(s.z_sum)) },
   ];

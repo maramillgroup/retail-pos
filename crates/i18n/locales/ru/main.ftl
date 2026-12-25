@@ -261,7 +261,7 @@ login-too-many-wrong = Слишком много неверных попыток
 login-wrong-password = Неверный e-mail или пароль
 pin-free-on = «Проверка без PIN-кодов» включена на этом компьютере
 pin-free-off = «Проверка без PIN-кодов» выключена на этом компьютере
-login-paused = Вход приостановлен на 5 минут после 5 неверных PIN-кодов
+login-paused = Вход приостановлен на { $minutes } мин: неверный PIN-код { $count } раз подряд
 pin-same-as-current = Новый PIN-код совпадает с текущим
 pin-changed-own = Смена своего PIN-кода
 
@@ -458,11 +458,16 @@ notify-return = Возврат № { $no }‑В на { $sum }
 notify-return-reason = причина: «{ $r }»
 notify-manual-discount = Ручная скидка { $sum } в чеке № { $no }
 notify-receipt-sum = сумма чека { $sum }
-notify-negative = Остаток в минусе: { $name }, { $size }
+notify-negative = Остаток в минусе: { $what }
 notify-after-sale = { $qty } после продажи по чеку № { $no }
-notify-low = Размер заканчивается: { $name }, { $size }
-notify-left = осталось { $qty }
-notify-wrong-pin = { $count } неверных PIN-кодов подряд: { $first }
+notify-low = Размер заканчивается: { $what }
+notify-low-product = Товар заканчивается: { $what }
+notify-left = остаток: { $qty }
+notify-wrong-pin = { $count ->
+        [one] { $count } неверный PIN-код
+        [few] { $count } неверных PIN-кода
+       *[other] { $count } неверных PIN-кодов
+    } подряд: { $first }
 notify-login-paused = Вход по PIN-коду приостановлен
 notify-not-from-pc = Это событие программа на компьютере не передаёт
 notify-empty = Пустое уведомление
@@ -760,7 +765,7 @@ error-device-unknown = компьютер не зарегистрирован
 error-forbidden = Недостаточно прав. Обратитесь к владельцу
 error-not-found = не найдено
 error-wrong-pin = Неверный PIN-код
-error-locked = Вход приостановлен после 5 неверных PIN-кодов. Повторите через { $minutes } мин
+error-locked = Вход приостановлен: слишком много неверных PIN-кодов. Повторите через { $minutes } мин
 error-server-old = Сервер магазина ещё не обновлён. Данные сохранены на компьютере и отправятся после его обновления.
 error-no-number = Компьютер ещё не получил номер от сервера, поэтому операция не проведена. Подключите интернет, подождите минуту и повторите.
 error-data-restored = Данные магазина восстановлены из копии — программа загружает их заново, подождите

@@ -497,6 +497,14 @@ async fn reviews_wait_only_for_a_real_count_and_can_be_rejected() {
         StatusCode::CONFLICT,
         "второй раз — список изменился"
     );
+    // В итоге отклонена только эта строка, сосчитанное количество видно.
+    let view = get(&x.app, &x.owner, &first).await.body;
+    for r in view["review"]["rows"].as_array().unwrap() {
+        assert_eq!(r["rejected"], json!(r["sku_id"] == json!(x.sneakers38)), "{r}");
+        if r["rejected"] == json!(true) {
+            assert_eq!((&r["qty_book"], &r["qty_fact"]), (&json!(2), &json!(1)));
+        }
+    }
     let doc = first.rsplit('/').next().unwrap();
     let history = get(&x.app, &x.owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
     let last = &history.body[0];
@@ -506,6 +514,34 @@ async fn reviews_wait_only_for_a_real_count_and_can_be_rejected() {
         history.body
     );
     assert!(!last["author"].as_str().unwrap().is_empty());
+    x.t.drop().await;
+}
+
+/// Отклонённая пересортица: в отчёте отклонены обе её строки, соседний излишек — нет.
+#[tokio::test]
+async fn rejected_regrade_marks_both_sizes() {
+    let x = Shop::new().await;
+    let p = x.start("partial").await;
+    x.count(
+        &p,
+        x.a1,
+        &[(x.boots37, 1), (x.boots38, 4), (x.sneakers37, 2), (x.sneakers38, 3)],
+    )
+    .await;
+    x.act(&p, "finish", json!({})).await;
+    x.act(&p, "post", pin(PIN)).await;
+    let list = get(&x.app, &x.owner, REVIEWS).await.body;
+    let g = list["rows"].as_array().unwrap().iter().find(|r| r["kind"] == "regrade");
+    let mut b = pin(PIN);
+    b["ids"] = json!([g.unwrap()["id"]]);
+    ok(&x.app, &x.owner, &format!("{REVIEWS}/reject"), b).await;
+    let view = get(&x.app, &x.owner, &p).await.body;
+    let rows = view["review"]["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    for r in rows {
+        assert_eq!(r["rejected"], json!(r["kind"] == "regrade"), "{r}");
+    }
+    assert_eq!(x.stock(x.boots37).await.0, 2, "остаток прежний");
     x.t.drop().await;
 }
 

@@ -499,7 +499,7 @@ async fn return_does_not_warn_about_low_stock() {
     let (_, items) = unread(&app, &owner).await;
     let low = of(&items, "stock.low");
     assert_eq!(low.len(), 1, "{items:?}");
-    assert_eq!(low[0]["sub"], "осталось 1 пара");
+    assert_eq!(low[0]["sub"], "остаток: 1 пара");
 
     // Замечание 510: пару вернули, порог 2 — уведомление говорит об остатке на сейчас, а не об остатке после продажи.
     let back = |check: &Value| {
@@ -510,7 +510,7 @@ async fn return_does_not_warn_about_low_stock() {
     assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
     run_outbox(&t).await;
     let (_, items) = unread(&app, &owner).await;
-    assert_eq!(of(&items, "stock.low")[0]["sub"], "осталось 2 пары");
+    assert_eq!(of(&items, "stock.low")[0]["sub"], "остаток: 2 пары");
     // Остаток стал больше порога — сообщать не о чем: в непрочитанных нет, в журнале осталось.
     let sold = post(
         &app,
