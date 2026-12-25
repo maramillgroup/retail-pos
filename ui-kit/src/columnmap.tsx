@@ -84,7 +84,7 @@ export function ColumnMapDialog({
                 {fields.map((f) => (
                   <option key={f.key} value={f.key}>
                     {f.title}
-                    {f.required ? " *" : ""}
+                    {f.required ? ` (${tr("kit.required")})` : ""}
                   </option>
                 ))}
               </SelectBox>

@@ -44,7 +44,7 @@ async function openShift(page: Page) {
   await go(page, "#/pos");
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   // Окно открылось и слушает сканер: курсор окно ставит вместе с этим.
-  await expect(dlg.getByRole("button", { name: "‹ На главную" })).toBeFocused();
+  await expect(dlg).toBeFocused();
   await scanCode(page, seed.users["Татьяна"].badge);
   await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
   await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
@@ -402,7 +402,7 @@ test("382, 417, 422: ошибка «Смешанной» — у поля и ух
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   // 391: курсор — сразу в поле номера.
   await done.getByRole("button", { name: "Отправить в WhatsApp" }).click();
-  await expect(done.getByLabel("Номер покупателя")).toBeFocused();
+  await expect(done.getByLabel("Телефон покупателя")).toBeFocused();
   await done.getByRole("button", { name: "Готово" }).click();
   await expect(methods.getByRole("radio", { name: "Наличные" })).toHaveAttribute("aria-checked", "true");
 

@@ -1948,6 +1948,7 @@ dependencies = [
  "chrono",
  "contracts",
  "domain",
+ "encoding_rs",
  "i18n",
  "module-auth",
  "module-catalog",

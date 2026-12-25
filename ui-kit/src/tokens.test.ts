@@ -104,6 +104,7 @@ const PAIRS: [string, string][] = [
   ["info", "surface"],
   ["info", "info-soft"],
   ["on-rmk", "rmk"],
+  ["on-rmk-return", "rmk-return"],
   ["ink", "field"],
   ["muted", "field"],
   ["ink", "fill"],

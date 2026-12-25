@@ -528,6 +528,7 @@ async fn price(
             }),
         }
     }
+    let due = totals.total.amount() - order.as_ref().filter(|o| o.paid).map_or(0, |o| o.total);
     Ok(Priced {
         view: QuoteView {
             lines: views,
@@ -545,6 +546,8 @@ async fn price(
             shortages,
             change: None,
             card_rest: None,
+            due: due.max(0),
+            terminal: due.max(0),
         },
         applied,
         order,
@@ -572,6 +575,7 @@ pub async fn quote(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &QuoteInput
             return Err(AppError::Validation(i18n::tr("cash-part-range").into()));
         }
         q.card_rest = Some(q.total - part);
+        q.terminal = (q.due - part).max(0);
     }
     Ok(q)
 }

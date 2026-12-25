@@ -2,6 +2,7 @@
 //! поля по заголовкам, проверка строк (новый товар / найден по артикулу / ошибка) и добавление готовых строк в
 //! черновик прихода одной транзакцией. Строка файла — товар (модель + цвет), размеры — в одной ячейке.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
@@ -12,6 +13,7 @@ use contracts::stock::{
 };
 use domain::sizes::{self, SizeQty};
 use domain::{Currency, Money};
+use encoding_rs::{UTF_8, WINDOWS_1251};
 use module_catalog::{NewProduct, NewSku, ProductFillIn};
 use module_core::audit::{Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
@@ -185,7 +187,7 @@ pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
         return Err(AppError::Validation(i18n::tr("import-save-xlsx").into()));
     }
     let table = if lower.ends_with(".csv") {
-        csv(&String::from_utf8_lossy(bytes))
+        csv(&csv_text(bytes))
     } else {
         let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes.to_vec()))
             .map_err(|_| AppError::Validation(i18n::tr("import-not-xlsx").into()))?;
@@ -242,6 +244,17 @@ pub fn read(file_name: &str, bytes: &[u8]) -> AppResult<ImportFile> {
         rows: data,
         first_line: if first_line == 0 { 2 } else { first_line },
     })
+}
+
+/// Текст CSV: UTF-8 (или то, что указано в начале файла), иначе Windows-1251 — так «CSV» сохраняет Excel на Windows
+/// (замечание 609).
+fn csv_text(bytes: &[u8]) -> Cow<'_, str> {
+    let (text, used, broken) = UTF_8.decode(bytes);
+    if broken && used == UTF_8 {
+        WINDOWS_1251.decode_without_bom_handling(bytes).0
+    } else {
+        text
+    }
 }
 
 /// CSV: разделитель — «;» или «,» (что чаще в строке заголовков), кавычки по правилам CSV.
@@ -1281,6 +1294,18 @@ mod tests {
         assert_eq!(t[0], ["Артикул", "Размеры", "Цена"]);
         assert_eq!(t[1], ["3712", "36, 36,5", "22000"]);
         assert_eq!(t[2], ["3713", "37×2", ""]);
+    }
+
+    #[test]
+    fn csv_in_windows_1251_reads_like_utf8() {
+        let text = "Артикул;Название;Размеры;Цена продажи\n3712;Туфли «Ёлка»;36, 37;22000\n";
+        let (win, _, lost) = WINDOWS_1251.encode(text);
+        assert!(!lost);
+        let of = |bytes: &[u8]| read("приход.csv", bytes).unwrap_or_else(|_| panic!("csv"));
+        let (a, b) = (of(text.as_bytes()), of(&win));
+        assert_eq!(b.headers, ["Артикул", "Название", "Размеры", "Цена продажи"]);
+        assert_eq!(b.rows[0][1], "Туфли «Ёлка»");
+        assert_eq!((a.headers, a.columns, a.rows), (b.headers, b.columns, b.rows));
     }
 
     #[test]
