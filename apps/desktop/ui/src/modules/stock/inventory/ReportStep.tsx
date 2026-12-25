@@ -53,7 +53,7 @@ export function ReportStep({ env, doc, units }: { env: StockEnv; doc: InventoryV
           </>
         ) : (
           <>
-            {tr("inventory.done_partial")}
+            {tr(moved ? "inventory.done_partial" : "inventory.done_unchanged")}
             {doc.reviews_open > 0 && (
               <>
                 {" "}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Banner,
   Button,
   ColumnsMenu,
   CurrentPlace,
@@ -22,6 +23,7 @@ import {
   type Column,
 } from "@retail/ui-kit";
 import { api, type InventoryFound, type InventoryLine, type InventoryPlace, type InventoryStep, type InventoryView } from "../../../api/client";
+import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
 import type { StockEnv } from "../env";
 import { stockHref, unitsText, type Units } from "../kinds";
@@ -188,6 +190,9 @@ export function CountStep({
         )}
         {current && (
           <>
+            {current.also_in !== null && (
+              <Banner kind="warn">{tr("inventory.also_counted", { place: current.location_code, n: noText(current.also_in) })}</Banner>
+            )}
             <SectionBar>
               <div className="uk-wo-search">
                 <ProductSearch<InventoryFound>

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::Utc;
-use contracts::inventory::{InventoryReviewConfirm, InventoryReviewList, InventoryReviewRow};
+use contracts::inventory::{DocLink, InventoryBlock, InventoryReviewConfirm, InventoryReviewList, InventoryReviewRow};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -26,8 +26,9 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<InventoryReviewList> {
 
 async fn list_in(conn: &mut PgConnection, ctx: &Ctx, store: Uuid) -> AppResult<InventoryReviewList> {
     let found = r::open_reviews(&mut *conn, store, None).await?;
-    let rows = rows(conn, ctx, store, found).await?;
+    let rows = rows(&mut *conn, ctx, store, found).await?;
     Ok(InventoryReviewList {
+        blocked: blocked(conn, store).await?,
         count: len32(rows.len()),
         overdue: len32(rows.iter().filter(|x| x.overdue).count()),
         rows,
@@ -91,6 +92,51 @@ async fn rows(
         .collect())
 }
 
+/// Идёт счёт: он сравнивается с остатком на «Место готово», и решение посреди него списало бы товар второй раз.
+async fn blocked(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<InventoryBlock>> {
+    Ok(r::counting(conn, store).await?.map(|(id, number)| InventoryBlock {
+        message: i18n::t!("inventory-review-running", n = contracts::numbering::text(number)),
+        document: Some(DocLink { id, number }),
+    }))
+}
+
+/// Выбранные строки под блокировкой, по инвентаризациям. Хоть одну уже решили — список показывают заново.
+async fn chosen(conn: &mut PgConnection, store: Uuid, ids: &[Uuid]) -> AppResult<BTreeMap<(i32, Uuid), Vec<Review>>> {
+    r::lock_reviews(&mut *conn, store).await?;
+    let mut groups: BTreeMap<(i32, Uuid), Vec<Review>> = BTreeMap::new();
+    let mut picked = 0;
+    for x in r::open_reviews(conn, store, None).await? {
+        if ids.contains(&x.id) {
+            picked += 1;
+            groups.entry((x.number, x.document_id)).or_default().push(x);
+        }
+    }
+    if picked == 0 || picked != ids.len() {
+        return Err(AppError::Conflict(i18n::tr("inventory-review-changed").to_owned()));
+    }
+    Ok(groups)
+}
+
+/// «Отклонить» (замечание 542, ADR-0085): расхождение снято, остаток прежний, кто отклонил — в истории инвентаризации.
+/// Остаток не меняется, поэтому идущий счёт не мешает.
+pub async fn reject(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppResult<InventoryReviewList> {
+    let by = confirmed(db, ctx, input.confirmation.as_ref()).await?;
+    let store = ctx.device()?.store_id;
+    let user = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    r::lock_store(&mut tx, store).await?;
+    let at = now_micros();
+    for ((_, doc), found) in chosen(&mut tx, store, &input.ids).await? {
+        let ids: Vec<Uuid> = found.iter().map(|x| x.id).collect();
+        r::close_reviews(&mut tx, &ids, "rejected", user, at, None).await?;
+        let text = i18n::t!("inventory-audit-reviews-rejected", n = found.len());
+        note(&mut tx, ctx, doc, by, &text).await?;
+    }
+    let v = list_in(&mut tx, ctx, store).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
 /// «Подтвердить выбранные»: недостача — списание, излишек — приход по себестоимости, пересортица — зачёт. Проданное
 /// после счёта повторно не списывается: недостача и пересортица не больше остатка.
 pub async fn confirm(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppResult<InventoryReviewList> {
@@ -99,25 +145,10 @@ pub async fn confirm(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppR
     let user = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     r::lock_store(&mut tx, store).await?;
-    // Начатый счёт сравнивается с остатком на «Место готово»: решение посреди него списало бы товар второй раз.
-    if let Some((_, n, _)) = r::running(&mut tx, store, None).await?.first() {
-        return Err(AppError::Conflict(i18n::t!(
-            "inventory-review-running",
-            n = contracts::numbering::text(*n)
-        )));
+    if let Some(b) = blocked(&mut tx, store).await? {
+        return Err(AppError::Conflict(b.message));
     }
-    r::lock_reviews(&mut tx, store).await?;
-    let mut groups: BTreeMap<(i32, Uuid), Vec<Review>> = BTreeMap::new();
-    let mut picked = 0;
-    for x in r::open_reviews(&mut tx, store, None).await? {
-        if input.ids.contains(&x.id) {
-            picked += 1;
-            groups.entry((x.number, x.document_id)).or_default().push(x);
-        }
-    }
-    if picked == 0 || picked != input.ids.len() {
-        return Err(AppError::Conflict(i18n::tr("inventory-review-changed").to_owned()));
-    }
+    let groups = chosen(&mut tx, store, &input.ids).await?;
     let skus: Vec<Uuid> = groups.values().flatten().map(|x| x.sku_id).collect();
     let mut left: HashMap<Uuid, i32> = reg::balances(&mut tx, store, &skus)
         .await?

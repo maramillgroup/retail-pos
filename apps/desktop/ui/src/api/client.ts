@@ -980,6 +980,7 @@ export const api = {
   inventorySheet: (session: string, id: string, form: "sheet" | "act") => request<InventorySheetRow[]>("GET", `/stock/inventories/${id}/${form}`, { session }),
   inventoryReviews: (session: string) => request<InventoryReviewList>("GET", "/stock/inventory-reviews", { session }),
   confirmReviews: (session: string, body: InventoryReviewConfirm) => request<InventoryReviewList>("POST", "/stock/inventory-reviews/confirm", { session }, body),
+  rejectReviews: (session: string, body: InventoryReviewConfirm) => request<InventoryReviewList>("POST", "/stock/inventory-reviews/reject", { session }, body),
   document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
   createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
     request<DocumentView>("POST", `/stock/${kind}`, { session }, body),

@@ -315,7 +315,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await shots(page, "08f-places");
     await places.getByRole("button", { name: "Место A1", exact: true }).click();
     const a1 = page.getByRole("dialog", { name: "Место A1" });
-    await expect(a1.getByText("На этом месте · 1 тов.")).toBeVisible();
+    await expect(a1.getByText("На этом месте · 1 товар")).toBeVisible();
     await expect(a1.getByRole("table", { name: "Товары на месте" }).locator(".uk-szp__p")).toHaveText(["37", "38"]);
     await expect(a1.getByText("Чтобы убрать место, сначала переложите товар")).toBeVisible();
     await expect(a1.getByRole("img", { name: "Штрихкод LA1" })).toBeVisible();

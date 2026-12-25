@@ -438,6 +438,93 @@ async fn confirmed_regrade_and_surplus_keep_money() {
     x.t.drop().await;
 }
 
+/// 539, 540: забытая пустая инвентаризация решению не мешает; начатый счёт мешает — причина видна в списке до PIN-кода.
+/// 542: отклонить можно и при счёте, остаток прежний, кто отклонил — в истории.
+#[tokio::test]
+async fn reviews_wait_only_for_a_real_count_and_can_be_rejected() {
+    let x = Shop::new().await;
+    let first = x.start("partial").await;
+    x.count(
+        &first,
+        x.a1,
+        &[(x.boots37, 1), (x.boots38, 3), (x.sneakers37, 2), (x.sneakers38, 1)],
+    )
+    .await;
+    x.act(&first, "finish", json!({})).await;
+    x.act(&first, "post", pin(PIN)).await;
+    let list = async || get(&x.app, &x.owner, REVIEWS).await.body;
+    let review = async |sku: Uuid| {
+        let l = list().await;
+        let row = l["rows"].as_array().unwrap().iter().find(|r| r["sku_id"] == json!(sku));
+        let mut b = pin(PIN);
+        b["ids"] = json!([row.unwrap()["id"]]);
+        b
+    };
+
+    let empty = x.start("partial").await;
+    x.act(&empty, "place", json!({ "location_id": x.a2 })).await;
+    assert_eq!(list().await["blocked"], Value::Null, "места не посчитаны");
+    let b = review(x.boots37).await;
+    ok(&x.app, &x.owner, &format!("{REVIEWS}/confirm"), b).await;
+    assert_eq!(x.stock(x.boots37).await, (1, BOOTS));
+
+    x.act(&empty, "add", json!({ "sku_id": x.boots38, "qty": 1 })).await;
+    let blocked = list().await["blocked"].clone();
+    assert!(
+        empty.ends_with(blocked["document"]["id"].as_str().unwrap()),
+        "{blocked}"
+    );
+    let b = review(x.sneakers38).await;
+    let r = post(&x.app, &x.owner, &format!("{REVIEWS}/confirm"), b.clone()).await;
+    assert_eq!(
+        (r.status, &r.body["message"]),
+        (StatusCode::CONFLICT, &blocked["message"])
+    );
+
+    let reject = format!("{REVIEWS}/reject");
+    let mut no_pin = b.clone();
+    no_pin["confirmation"] = Value::Null;
+    let r = post(&x.app, &x.owner, &reject, no_pin).await;
+    assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED, "{:?}", r.body);
+    assert_eq!(
+        post(&x.app, &x.seller, &reject, b.clone()).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(ok(&x.app, &x.owner, &reject, b.clone()).await["count"], 0);
+    assert_eq!(x.stock(x.sneakers38).await, (2, 2 * SNEAKERS), "остаток прежний");
+    assert_eq!(
+        post(&x.app, &x.owner, &reject, b).await.status,
+        StatusCode::CONFLICT,
+        "второй раз — список изменился"
+    );
+    let doc = first.rsplit('/').next().unwrap();
+    let history = get(&x.app, &x.owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
+    let last = &history.body[0];
+    assert_eq!(
+        last["comment"], "Отклонены строки «На проверке»: 1, остаток не изменён",
+        "новые записи сверху: {:?}",
+        history.body
+    );
+    assert!(!last["author"].as_str().unwrap().is_empty());
+    x.t.drop().await;
+}
+
+/// 540: место уже посчитано в другой незаконченной инвентаризации — при счёте видно, в какой.
+#[tokio::test]
+async fn place_counted_in_another_inventory_is_shown() {
+    let x = Shop::new().await;
+    let first = x.start("partial").await;
+    x.count(&first, x.a1, &[(x.boots37, 2)]).await;
+    let number = get(&x.app, &x.owner, &first).await.body["number"].clone();
+    let second = x.start("partial").await;
+    let v = x.act(&second, "place", json!({ "location_id": x.a1 })).await;
+    assert_eq!(v["current"]["also_in"], number);
+    x.act(&second, "done", json!({})).await;
+    let v = x.act(&second, "place", json!({ "location_id": x.a2 })).await;
+    assert_eq!(v["current"]["also_in"], Value::Null);
+    x.t.drop().await;
+}
+
 /// Товар не на своём месте, основное не посчитано — не расхождение, а предложение посчитать основное место.
 #[tokio::test]
 async fn partial_suggests_main_place() {

@@ -1681,6 +1681,7 @@ dependencies = [
  "module-auth",
  "module-catalog",
  "module-core",
+ "module-money",
  "module-notify",
  "module-pos",
  "module-stock",

@@ -431,11 +431,14 @@ async fn month_from_marks_to_closing() {
 async fn cash_payments_from_the_till() {
     let x = Shop::new().await;
     let seller = x.user(RoleCode::Seller);
-    x.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 5_000_000 }))
-        .await;
     let mut cash = x.entry(x.today, "pay", 1_000_000);
     cash["method"] = json!("cash");
     cash["confirmation"] = Value::Null;
+    // Смена закрыта — отказ сразу, без PIN-кода (замечание 539).
+    let why = x.refused(ENTRIES, cash.clone()).await;
+    assert!(why.starts_with("Смена не открыта"), "{why}");
+    x.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 5_000_000 }))
+        .await;
     assert_eq!(
         x.post(ENTRIES, cash.clone()).await.status,
         StatusCode::PRECONDITION_REQUIRED

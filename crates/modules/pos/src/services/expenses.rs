@@ -43,6 +43,16 @@ pub async fn cash_now(conn: &mut PgConnection, device: Uuid) -> AppResult<Option
     ))
 }
 
+/// Можно ли взять столько из кассы: смена открыта и денег хватает. Спрашивают до PIN-кода (замечание 539).
+pub async fn can_take(conn: &mut PgConnection, ctx: &Ctx, amount: i64) -> AppResult<()> {
+    need_shift(&mut *conn, ctx).await?;
+    let have = cash_now(conn, ctx.device()?.device_id).await?.unwrap_or(0);
+    if amount > have {
+        return Err(AppError::Validation(i18n::t!("cash-out-max", sum = tenge(have))));
+    }
+    Ok(())
+}
+
 /// Изъятие под расход: не больше, чем есть в кассе. Причина — та, что ведёт в статью расхода, иначе «другое».
 pub async fn take(
     conn: &mut PgConnection,
@@ -53,11 +63,8 @@ pub async fn take(
     note: &str,
     who: Confirmer,
 ) -> AppResult<Uuid> {
+    can_take(&mut *conn, ctx, amount).await?;
     let shift = need_shift(&mut *conn, ctx).await?;
-    let have = cash_now(&mut *conn, ctx.device()?.device_id).await?.unwrap_or(0);
-    if amount > have {
-        return Err(AppError::Validation(i18n::t!("cash-out-max", sum = tenge(have))));
-    }
     let reason: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM reasons WHERE operation = 'cash_out' AND (expense_category_id = $1 OR name = 'другое')
          ORDER BY expense_category_id IS NULL, name LIMIT 1",

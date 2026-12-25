@@ -32,7 +32,7 @@ const view = (p: Partial<InventoryView>): InventoryView => ({
 });
 const at = (id: string, lines: InventoryLine[], last: string | null = null) => ({
   location_id: id,
-  location_code: id,
+  also_in: null, location_code: id,
   lines,
   qty: lines.length ? [{ unit_code: "pair", qty: lines.reduce((a, l) => a + l.qty, 0) }] : [],
   last_sku: last,
@@ -81,6 +81,8 @@ describe("тексты инвентаризации (ADR-0052)", () => {
     expect(metaText(view({ status: "posted", places_text: "C1–C4", started_at: "2026-11-17T05:05:00Z", finished_at: "2026-11-17T05:48:00Z" }))).toMatch(
       /^Частичная · места C1–C4 · \d\d\.11\.2026, \d\d:\d\d–\d\d:\d\d · только просмотр$/,
     );
+    // На бумаге «только просмотр» не пишется (замечание 538).
+    expect(metaText(view({ status: "posted", places_text: "C1" }), true)).toBe("Частичная · места C1");
   });
 
   it("сообщения счёта: бейдж, место, скан, вручную, «Место готово»", () => {

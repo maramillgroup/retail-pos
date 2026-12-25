@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, FormPanel, type Column, type NumberRules } from "@retail/ui-kit";
+import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, FormPanel, plural, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
-import { tr } from "../../../i18n";
+import { tr, trForms } from "../../../i18n";
 
 /**
  * Панели экрана «Места хранения» (макет Places, ADR-0016): место (новое и правка) с кодом, который собирается
@@ -245,7 +245,7 @@ export function PlacePanel({
       {row && goods && goods.length > 0 && (
         <div className="uk-sp__section">
           <div className="uk-sp__section-head">
-            <h3 className="uk-sp__h3">{tr("places.at_this_place")} {goods.length} {tr("places.goods_abbr")}</h3>
+            <h3 className="uk-sp__h3">{tr("places.at_this_place")} {goods.length} {plural(goods.length, trForms("common.product_forms"))}</h3>
             <ColumnsMenu
               columns={goodsCols.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
               order={goodsView.order}
