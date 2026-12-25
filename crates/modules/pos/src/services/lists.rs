@@ -219,7 +219,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
             .map(|t| t.to_lowercase());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let all: Vec<ShiftDb> = sqlx::query_as(
-        "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff,
+        "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff - s.late_cash AS cash_diff,
                 coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total ELSE -c.total END)
                          FILTER (WHERE c.status <> 'held'), 0)::bigint AS revenue,
                 count(c.id) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale') AS checks,

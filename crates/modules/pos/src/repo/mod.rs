@@ -30,18 +30,32 @@ pub struct ShiftRow {
     pub status: String,
     pub cash_start: i64,
     pub cash_counted: Option<i64>,
+    /// Расхождение с учётом чеков, пришедших после закрытия.
     pub cash_diff: Option<i64>,
+    /// На сколько они изменили наличные «по программе» (ADR-0082).
+    pub late_cash: i64,
     pub z_sum: Option<i64>,
 }
 
-/// Открытая смена этого компьютера.
+/// Две смены одного компьютера не открываются одновременно: до конца транзакции остальные ждут.
+pub async fn lock_register(conn: &mut PgConnection, device_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('shift:' || $1::text, 0))")
+        .bind(device_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Открытая смена этого компьютера. Обычно одна; две — если без связи открыли свою, пока сервер переводил сюда прежнюю
+/// (ADR-0082): текущая — открытая позже, после её закрытия продолжается прежняя.
 pub async fn open_shift(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<ShiftRow>> {
     Ok(sqlx::query_as!(
         ShiftRow,
         r#"SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,
-                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum
+                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum
            FROM shifts s JOIN users u ON u.id = s.opened_by
-           WHERE s.device_id = $1 AND s.status = 'open'"#,
+           WHERE s.device_id = $1 AND s.status = 'open'
+           ORDER BY s.opened_at DESC LIMIT 1"#,
         device_id
     )
     .fetch_optional(conn)
@@ -52,7 +66,7 @@ pub async fn shift(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ShiftR
     Ok(sqlx::query_as!(
         ShiftRow,
         r#"SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,
-                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum
+                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum
            FROM shifts s JOIN users u ON u.id = s.opened_by
            WHERE s.id = $1"#,
         id
@@ -61,10 +75,12 @@ pub async fn shift(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ShiftR
     .await?)
 }
 
-/// «Размен на завтра» последней закрытой смены этой кассы.
+/// «Размен на завтра» последней закрытой смены этой кассы. Смену потом продолжили на другом компьютере — деньги там.
 pub async fn last_cash_next(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<i64>> {
     Ok(sqlx::query_scalar!(
-        "SELECT cash_next FROM shifts WHERE device_id = $1 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1",
+        "SELECT cash_next FROM shifts s WHERE device_id = $1 AND status = 'closed'
+           AND NOT EXISTS (SELECT 1 FROM shift_moves m WHERE m.from_device_id = $1 AND m.at > s.closed_at)
+         ORDER BY closed_at DESC LIMIT 1",
         device_id
     )
     .fetch_optional(conn)
@@ -122,13 +138,26 @@ pub async fn staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<Sta
     .await?)
 }
 
-/// Открытая запись «на смене» сотрудника — на любой кассе магазина.
-pub async fn staff_open(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar!(
-        "SELECT shift_id FROM shift_staff WHERE user_id = $1 AND ended_at IS NULL",
-        user_id
+/// Сотрудник отмечен на этой смене.
+pub async fn on_shift(conn: &mut PgConnection, shift_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM shift_staff WHERE shift_id = $1 AND user_id = $2 AND ended_at IS NULL)",
     )
-    .fetch_optional(conn)
+    .bind(shift_id)
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Сотрудник отмечен на открытой смене другого компьютера.
+pub async fn busy_elsewhere(conn: &mut PgConnection, user_id: Uuid, device_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM shift_staff st JOIN shifts s ON s.id = st.shift_id
+                        WHERE st.user_id = $1 AND st.ended_at IS NULL AND s.status = 'open' AND s.device_id <> $2)",
+    )
+    .bind(user_id)
+    .bind(device_id)
+    .fetch_one(conn)
     .await?)
 }
 

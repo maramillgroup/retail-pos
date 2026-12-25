@@ -346,8 +346,8 @@ const BOOKS: &[Book] = &[
         sql: "SELECT ARRAY[h.number::text, to_char(h.opened_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'),
                      trim(concat(o.last_name, ' ', o.first_name)),
                      to_char(h.closed_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'),
-                     trim(concat(c.last_name, ' ', c.first_name)), h.cash_start::text, h.cash_expected::text,
-                     h.cash_counted::text, h.cash_diff::text, h.cash_next::text,
+                     trim(concat(c.last_name, ' ', c.first_name)), h.cash_start::text, (h.cash_expected + h.late_cash)::text,
+                     h.cash_counted::text, (h.cash_diff - h.late_cash)::text, h.cash_next::text,
                      coalesce(nullif(h.diff_comment, ''), r.name), h.z_number, h.z_sum::text]
               FROM shifts h LEFT JOIN users o ON o.id = h.opened_by LEFT JOIN users c ON c.id = h.closed_by
               LEFT JOIN reasons r ON r.id = h.diff_reason_id ORDER BY h.opened_at, h.id",

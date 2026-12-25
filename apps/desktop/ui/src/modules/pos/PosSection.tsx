@@ -75,6 +75,8 @@ import {
   usePinFree,
 } from "@retail/ui-kit";
 import { noHas, noText, parseNo } from "../../app/docNumber";
+import { confirmation, errText, type PosEnv } from "./env";
+import { OtherShifts } from "./OtherShifts";
 import { hhmm } from "./time";
 import { CustomerPlate } from "./CustomerPlate";
 import { OrderPlate } from "./OrderPlate";
@@ -93,7 +95,6 @@ import {
   type Confirmation,
   type CustomerFound,
   type LockScreenUser,
-  type Me,
   type PosState,
   type CashPayees,
   type QuoteView,
@@ -113,18 +114,6 @@ import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { tr, trForms } from "../../i18n";
 import { PosActionConfirm, useNeedsPin } from "../../app/security";
-
-/**
- * Касса — строго по макету RMK, кассовый размер (ТЗ §9.1; ADR-0038, ADR-0041): открытие смены → продажа (скан или поиск
- * → чек → оплата → «Чек проведён») → возврат по чеку → отложенные → история → внесение и изъятие → закрытие смены.
- * Клавиши: F2 оплатить, F3 возврат, F4 отложенные, F7 история, F8 внесение и изъятие, F9 / F10 / F11 — наличные, карта,
- * смешанная; Enter — оплатить или подтвердить; Esc — закрыть окно. Суммы, скидки, сдачу и остаток картой считает сервер.
- */
-export interface PosEnv {
-  session: string;
-  me: Me;
-  onLock: (reason: string | null) => void;
-}
 
 const CHECK_FORMS: [string, string, string] = trForms("common.check_forms");
 const PAIR_FORMS: [string, string, string] = trForms("pos.position_forms");
@@ -153,19 +142,6 @@ type Modal =
   | { kind: "return"; check: CheckView }
   | { kind: "find" }
   | { kind: "report" };
-
-function errText(env: PosEnv, e: unknown, fallback: string): string | null {
-  if (e instanceof RequestError && e.status === 401) {
-    env.onLock(null);
-    return null;
-  }
-  if (e instanceof RequestError && e.offline) return tr("pos.offline_retry_later");
-  return e instanceof RequestError ? e.message : fallback;
-}
-
-function confirmation(by: ConfirmBy): Confirmation {
-  return by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code };
-}
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -201,6 +177,12 @@ function useEnter(fn: () => void, on = true) {
   }, [on]);
 }
 
+/**
+ * Касса — строго по макету RMK, кассовый размер (ТЗ §9.1; ADR-0038, ADR-0041): открытие смены → продажа (скан или поиск
+ * → чек → оплата → «Чек проведён») → возврат по чеку → отложенные → история → внесение и изъятие → закрытие смены.
+ * Клавиши: F2 оплатить, F3 возврат, F4 отложенные, F7 история, F8 внесение и изъятие, F9 / F10 / F11 — наличные, карта,
+ * смешанная; Enter — оплатить или подтвердить; Esc — закрыть окно. Суммы, скидки, сдачу и остаток картой считает сервер.
+ */
 export function PosSection(env: PosEnv) {
   const [pos, setPos] = useState<PosState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -229,6 +211,18 @@ export function PosSection(env: PosEnv) {
       .then((r) => setReasons(r.reasons))
       .catch(() => undefined);
   }, [load, env.session]);
+  // Смены нет: что происходит на других компьютерах и есть ли связь, видно без перезахода в кассу (ADR-0082).
+  const waiting = pos !== null && !pos.shift;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(() => {
+      api
+        .posState(env.session)
+        .then((p) => (p.shift ? void load() : setPos(p)))
+        .catch(() => undefined);
+    }, 5_000);
+    return () => window.clearInterval(t);
+  }, [waiting, env.session, load]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
   if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
@@ -346,6 +340,8 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
   const [busy, setBusy] = useState(false);
   const pin = useNeedsPin("shift");
   const [start, setStart] = useState<number | null>(null);
+  // Открыто окно «Продолжить смену»: Enter в нём не открывает новую.
+  const [taking, setTaking] = useState(false);
   const today = cap(new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
   const open = async (zero: boolean) => {
     const empty = cash.trim() === "";
@@ -364,7 +360,7 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
       setBusy(false);
     }
   };
-  useEnter(() => void open(false), !ask && start === null);
+  useEnter(() => void open(false), !ask && start === null && !taking);
   return (
     <div className="uk-rmk" data-mode="sale">
       {start !== null && (
@@ -386,6 +382,7 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
         }
       >
         <PosNote>{today}</PosNote>
+        <OtherShifts env={env} pos={pos} onTaken={onOpened} onAsk={setTaking} />
         <PosLabel>{tr("pos.shift_crew")}</PosLabel>
         <PosNote>{tr("pos.shift_crew_hint")}</PosNote>
         <BadgeField
@@ -729,17 +726,19 @@ function Sale({
   // Идёт полная инвентаризация — продажи и возвраты остановлены (ADR-0052): касса сама видит начало и конец. Возврат к продаже
   // не ждёт перезахода в кассу.
   const stopped = pos.inventory;
+  const shiftId = pos.shift?.id;
   useEffect(() => {
     const t = window.setInterval(() => {
       api
         .posState(env.session)
         .then((p) => {
-          if (p.inventory !== stopped) setPos(p);
+          // Смену продолжили на другом компьютере — касса здесь закрывается (ADR-0082).
+          if (p.inventory !== stopped || p.shift?.id !== shiftId) setPos(p);
         })
         .catch(() => undefined);
     }, 15_000);
     return () => window.clearInterval(t);
-  }, [env.session, stopped, setPos]);
+  }, [env.session, stopped, shiftId, setPos]);
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
   const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].manual === l.discount) && (quote.birthday?.applied ?? false) === (birthday && (quote.birthday?.available ?? false));
@@ -2357,6 +2356,7 @@ function CloseDialog({
                 <>
                   <PosField label={tr("pos.count_till")} strong money placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
                   <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
+                  {rep.waiting && <PosNote>{rep.waiting.seen_at ? tr("pos.takes_wait", { name: rep.waiting.computer, time: hhmm(rep.waiting.seen_at) }) : tr("pos.takes_unknown", { name: rep.waiting.computer })}</PosNote>}
                   <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
                   <PosSlot show={diff !== null && diff !== 0}>
                     <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>

@@ -111,6 +111,17 @@ pub struct TakeInput {
     pub document_id: Uuid,
 }
 
+/// Компьютер просит у сервера учёта смену, открытую на другом (ADR-0082). Подтверждение уже проверено на нём.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HandOver {
+    pub shift_id: Uuid,
+    pub from_device: Uuid,
+    pub user_id: Uuid,
+    /// `pin`, `badge` или `none`.
+    pub confirmed_by: String,
+    pub cash_counted: i64,
+}
+
 /// Файлы, о содержимом которых ПК спрашивает сервер учёта; ответ — те, которых у него нет.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesInput {

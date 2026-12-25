@@ -74,7 +74,9 @@ import type { ProductFilter } from "./generated/ProductFilter";
 import type { ProductScreen } from "./generated/ProductScreen";
 import type { ProductSizeView } from "./generated/ProductSizeView";
 import type { ProductList } from "./generated/ProductList";
+import type { OtherShift } from "./generated/OtherShift";
 import type { PosState } from "./generated/PosState";
+import type { TakeShiftInput } from "./generated/TakeShiftInput";
 import type { ShiftView } from "./generated/ShiftView";
 import type { StaffOnShift } from "./generated/StaffOnShift";
 import type { PromoInput } from "./generated/PromoInput";
@@ -350,6 +352,7 @@ export type {
   ProductEvent,
   ProductFilter,
   ProductList,
+  OtherShift,
   PosState,
   ShiftView,
   StaffOnShift,
@@ -797,6 +800,8 @@ export const api = {
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
   openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
     request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
+  /** Продолжить здесь смену, открытую на другом компьютере (ADR-0082). */
+  takeShift: (session: string, body: TakeShiftInput) => request<undefined>("POST", "/sync/local/take-shift", { session }, body),
   /** «Удаление товара из чека» с подтверждением — в журнал (ADR-0068). */
   removeLine: (session: string, body: RemoveLineInput) => request<undefined>("POST", "/pos/removed-lines", { session }, body),
   /** Кто это — бейдж или PIN сотрудника → имя; ничего не меняет (ADR-0041). */
