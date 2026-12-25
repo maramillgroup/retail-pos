@@ -273,6 +273,7 @@ confirm-own-pin-or-badge = Подтвердите своим PIN-кодом ил
 role-unknown-permission = Неизвестное право «{ $code }»
 role-unknown-block = Неизвестный блок Главной «{ $b }»
 role-owner-all = У владельца все права — их не снять
+role-owner-name = Название роли «Владелец» меняет только владелец
 role-own-roles-right = Нельзя снять у своей роли право «Роли и права» — иначе роли будет некому менять
 role-right-needs = Право «{ $right }» действует только вместе с правом «{ $needs }». Отметьте оба
 role-right-needs-all = Для права «{ $right }» у права «{ $needs }» нужна область «все»
@@ -1373,6 +1374,20 @@ notify-my-salary = Выплачена зарплата: { $name }
 notify-role-of = Изменена роль сотрудника: { $name }
 notify-role-now = новая роль: { $role }
 notify-rights = Изменены права роли: { $role }
+notify-rights-added = добавлено: { $list }
+notify-rights-removed = снято: { $list }
+notify-rights-own = только свои: { $list }
+notify-rights-all = все записи: { $list }
+notify-role-new = Новая роль: { $role }
+notify-employee-new = Новый сотрудник: { $name }
+notify-employee-role = роль: { $role }
+notify-computer = Компьютер: { $name }
+qty-pcs = { $n } шт
+qty-sets = { $n } { $n ->
+        [one] комплект
+        [few] комплекта
+       *[other] комплектов
+    }
 notify-device = Подключён компьютер: { $name }
 notify-device-text = Вход по e-mail и паролю владельца
 notify-digest = { $event }: { $n }

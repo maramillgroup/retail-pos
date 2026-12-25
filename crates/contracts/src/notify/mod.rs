@@ -367,14 +367,16 @@ pub struct NotifyMineInput {
     pub quiet_to: i32,
 }
 
-/// «Сохранить» в «Настройки › Уведомления».
+/// Правка в «Настройки › Уведомления»: присылается только изменённое, остальное остаётся как на сервере — с двух
+/// компьютеров настройки друг друга не затирают (замечание 563). Порог события `null` — не менялся.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SaveNotifySettings {
     pub role_id: Uuid,
+    #[serde(default)]
     pub events: Vec<NotifyEventInput>,
-    pub digest: NotifyDigest,
-    pub mine: NotifyMineInput,
+    pub digest: Option<NotifyDigest>,
+    pub mine: Option<NotifyMineInput>,
 }
 
 #[cfg(test)]

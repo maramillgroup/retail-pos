@@ -375,7 +375,12 @@ async fn pos_and_stock_events_follow_thresholds() {
         returned[0]["title"].as_str().unwrap().contains("24\u{a0}000\u{a0}₸"),
         "{returned:?}"
     );
-    assert_eq!(returned[0]["object_kind"], "shift");
+    // Нажатие открывает сам чек, а не смену (замечание 570).
+    assert_eq!(
+        (&returned[0]["object_kind"], &returned[0]["object_id"]),
+        (&json!("check"), &ret.body["id"])
+    );
+    assert_eq!(discount[0]["object_id"], big.body["id"]);
     assert!(
         returned[0]["sub"].as_str().unwrap().contains("жмёт в подъёме"),
         "{returned:?}"
@@ -777,19 +782,22 @@ async fn notify_settings_by_role() {
     assert_eq!(setting(&mgr, "pos.return", "threshold").as_i64(), Some(3_000_000));
     assert_eq!(mgr["digest"], json!({ "minute": 1110, "weekday": 5 }));
 
-    // Управляющий без права: свою роль — может, пороги и время сводок не меняет, чужую роль — нет.
-    let mut body = save_body(&mgr, |code, e| match code {
-        "pos.return" => e["threshold"] = json!(100),
-        "system.printer" => e["desktop"] = json!(true),
-        _ => {}
-    });
-    body["mine"]["desktop"] = json!(false);
-    body["digest"] = json!({ "minute": 0, "weekday": 1 });
-    let mut other = body.clone();
-    other["role_id"] = own["role_id"].clone();
-    let refused = post(&app, &manager, URL, other).await;
-    assert_eq!(refused.status, StatusCode::FORBIDDEN);
-    let saved = post(&app, &manager, URL, body).await;
+    // Управляющий без права: ни события своей роли, ни пороги, ни время сводок, ни чужую роль (замечание 565) —
+    // только «Мои каналы».
+    let one = |s: &Value, code: &str, patch: Value| {
+        let mut e = ev(s, code).clone();
+        e.as_object_mut().unwrap().extend(patch.as_object().unwrap().clone());
+        json!({ "role_id": s["role_id"], "events": [e] })
+    };
+    for body in [
+        one(&mgr, "system.printer", json!({ "freq": "off" })),
+        one(&own, "system.printer", json!({ "freq": "off" })),
+        json!({ "role_id": mgr["role_id"], "digest": { "minute": 0, "weekday": 1 } }),
+    ] {
+        assert_eq!(post(&app, &manager, URL, body).await.status, StatusCode::FORBIDDEN);
+    }
+    let mine = json!({ "role_id": mgr["role_id"], "mine": { "desktop": false, "quiet_from": 1320, "quiet_to": 540 } });
+    let saved = post(&app, &manager, URL, mine).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(
         setting(&saved.body, "pos.return", "threshold").as_i64(),
@@ -803,6 +811,19 @@ async fn notify_settings_by_role() {
         .unwrap();
     assert_eq!(audited, 2);
 
+    // Два компьютера правят разное: уходит только изменённое, чужая правка цела (замечание 563).
+    let off_return = one(&own, "pos.return", json!({ "freq": "off", "threshold": null }));
+    let off_cash = one(&own, "pos.cash", json!({ "freq": "off", "threshold": 7_000_000 }));
+    for body in [off_return, off_cash] {
+        assert_eq!(post(&app, &owner, URL, body).await.status, StatusCode::OK);
+    }
+    let now = get(&app, &owner, URL).await.body;
+    assert_eq!(*setting(&now, "pos.return", "freq"), json!("off"));
+    assert_eq!(setting(&now, "pos.return", "threshold").as_i64(), Some(3_000_000));
+    assert_eq!(*setting(&now, "pos.cash", "freq"), json!("off"));
+    assert_eq!(setting(&now, "pos.cash", "threshold").as_i64(), Some(7_000_000));
+    assert_eq!(now["digest"], json!({ "minute": 1110, "weekday": 5 }));
+
     // Ошибку нельзя выключить у последней роли; событие без места показа и чужая периодичность не сохраняются.
     let off = |s: &Value, code: &'static str| {
         save_body(s, move |c, e| {
@@ -811,7 +832,7 @@ async fn notify_settings_by_role() {
             }
         })
     };
-    let r = post(&app, &manager, URL, off(&mgr, "system.backup_failed")).await;
+    let r = post(&app, &owner, URL, off(&mgr, "system.backup_failed")).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let r = post(&app, &owner, URL, off(&own, "system.backup_failed")).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
@@ -841,7 +862,15 @@ async fn notify_settings_by_role() {
     assert!(of(&unread(&app, &seller).await.1, "system.printer").is_empty());
     let (_, ml) = unread(&app, &manager).await;
     assert_eq!(of(&ml, "system.printer")[0]["desktop"], false);
-    assert_eq!(of(&ml, "system.printer")[0]["till"], true);
+    let printer = json!({ "event": "system.printer", "title": "Чековый принтер не отвечает" });
+    post(&app, &manager, "/api/v1/notify/client-events", printer).await;
+    let (_, ml) = unread(&app, &manager).await;
+    let own = of(&ml, "system.printer")
+        .into_iter()
+        .find(|n| n["title"] == "Чековый принтер не отвечает")
+        .unwrap();
+    // «Мои каналы»: системное уведомление выключено, касса своего компьютера — нет.
+    assert_eq!((&own["desktop"], &own["till"]), (&json!(false), &json!(true)));
     t.drop().await;
 }
 
@@ -916,8 +945,10 @@ async fn the_till_shows_current_work_and_own_operations() {
         .iter()
         .map(|i| i["event"].as_str().unwrap())
         .collect();
-    assert_eq!(events, ["my.sale", "system.printer"], "{till:?}");
-    assert_eq!(till["unread_till"].as_i64(), Some(1), "подтверждение не считается");
+    // Принтер не отвечает на компьютере владельца: в кассе продавца об этом не пишем (замечание 580).
+    assert_eq!(events, ["my.sale"], "{till:?}");
+    assert_eq!(till["unread_till"].as_i64(), Some(0), "подтверждение не считается");
+    assert_eq!(till["items"][0]["object_kind"], "check");
     assert!(
         till["items"][0]["title"]
             .as_str()
@@ -930,6 +961,13 @@ async fn the_till_shows_current_work_and_own_operations() {
     // Владельцу — об открытии смены, но не о продаже продавца.
     let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
     let all = all["items"].as_array().unwrap();
+    let printer = of(all, "system.printer")[0];
+    assert_eq!(printer["till"], true);
+    let device: String = sqlx::query_scalar("SELECT name FROM devices ORDER BY created_at LIMIT 1")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(printer["sub"], format!("Компьютер: {device}"));
     assert!(of(all, "my.sale").is_empty());
     assert_eq!(of(all, "my.receipt").len(), 1);
     assert_eq!(of(all, "pos.shift_start").len(), 1);
@@ -1318,5 +1356,115 @@ async fn demo_notifications_cover_sections_and_levels() {
         .await
         .unwrap();
     assert_eq!(logged, 2);
+    t.drop().await;
+}
+
+/// Права роли, новая роль и новый сотрудник: владелец видит, что именно изменилось (замечания 571, 576).
+#[tokio::test]
+async fn rights_changes_are_named() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let made = post(
+        &app,
+        &owner,
+        "/api/v1/auth/roles",
+        json!({ "name": "Кассир", "copy_from": null }),
+    )
+    .await;
+    let role = made.body["role_id"].as_str().unwrap().to_owned();
+    let save = async |rights: Value, own: Value| {
+        let body = json!({ "name": "Кассир", "permissions": rights, "own": own, "home_blocks": [], "confirmation": pin("4821") });
+        let r = post(&app, &owner, &format!("/api/v1/auth/roles/{role}"), body).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    save(json!(["pos.sell", "sales.receipts.view"]), json!([])).await;
+    save(
+        json!(["sales.receipts.view", "stock.products.view"]),
+        json!(["sales.receipts.view"]),
+    )
+    .await;
+    let hired = post(
+        &app,
+        &owner,
+        "/api/v1/staff/employees",
+        json!({ "first_name": "Алия", "role_id": role }),
+    )
+    .await;
+    assert_eq!(hired.status, StatusCode::OK, "{:?}", hired.body);
+    run_outbox(&t).await;
+    let got: Vec<(String, String)> = sqlx::query_as(
+        "SELECT n.title, n.sub FROM notifications n JOIN users u ON u.id = n.user_id JOIN roles r ON r.id = u.role_id
+         WHERE n.event = 'staff.rights' AND r.code = 'owner' ORDER BY n.id",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    let titles: Vec<&str> = got.iter().map(|g| g.0.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Новая роль: Кассир",
+            "Изменены права роли: Кассир",
+            "Изменены права роли: Кассир",
+            "Новый сотрудник: Алия"
+        ]
+    );
+    let name = |code: &str| contracts::Permission::from_code(code).unwrap().def().title();
+    let expected = format!(
+        "добавлено: {} · снято: {} · только свои: {} · ",
+        name("stock.products.view"),
+        name("pos.sell"),
+        name("sales.receipts.view")
+    );
+    assert!(got[2].1.starts_with(&expected), "{got:?}");
+    assert!(got[3].1.starts_with("роль: Кассир"), "{got:?}");
+    t.drop().await;
+}
+
+/// Смену закрыли — «Смена не закрыта» больше не ждёт (замечание 568); время сводок сменили — накопленное придёт
+/// в новое время (замечание 578).
+#[tokio::test]
+async fn what_is_done_no_longer_waits_and_digests_follow_the_new_time() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (_, sku38, _) = receipt(&app, &owner).await;
+    post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    let sold = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1 }],
+        "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    run_outbox(&t).await;
+    const URL: &str = "/api/v1/notify/settings";
+    let set = get(&app, &owner, URL).await.body;
+    let mut early = ev(&set, "pos.shift_open").clone();
+    early["threshold"] = json!(0);
+    let body = json!({ "role_id": set["role_id"], "events": [early], "digest": { "minute": 1111, "weekday": 5 } });
+    let saved = post(&app, &owner, URL, body).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let minutes: Vec<i32> = sqlx::query_scalar(
+        "SELECT DISTINCT (extract(hour FROM due AT TIME ZONE tz) * 60 + extract(minute FROM due AT TIME ZONE tz))::int
+         FROM notifications, (SELECT timezone AS tz FROM tenants) z WHERE due IS NOT NULL",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(minutes, [1111]);
+
+    assert!(module_notify::check_open_shifts(&t.db).await.unwrap() > 0);
+    assert_eq!(of(&unread(&app, &owner).await.1, "pos.shift_open").len(), 1);
+    let close = json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null, "z_number": null });
+    let closed = post(&app, &owner, "/api/v1/pos/shifts/current/close", close).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    run_outbox(&t).await;
+    assert!(of(&unread(&app, &owner).await.1, "pos.shift_open").is_empty());
     t.drop().await;
 }

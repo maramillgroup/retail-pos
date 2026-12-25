@@ -103,8 +103,17 @@ fn field(f: FormField) -> FormField {
 
 /// Сохранить. Новый текст правил — новая версия по дню магазина: «2026-12-24», второй раз за день — «2026-12-24.2».
 /// Присланная версия не читается. С `keep_rules` правила остаются как были: анкету меняют, не открывая регистрацию.
-pub async fn save(db: &Db, ctx: &Ctx, body: &CustomerSettingsInput) -> AppResult<CustomerSettingsView> {
+/// Присылается только изменённое, остальное — как на сервере (замечание 563).
+pub async fn save(db: &Db, ctx: &Ctx, change: serde_json::Value) -> AppResult<CustomerSettingsView> {
     let by = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    store::lock(&mut tx, ctx.tenant_id, KEY).await?;
+    let old = read(&mut tx).await?;
+    let now = CustomerSettingsInput {
+        settings: old.clone(),
+        keep_rules: false,
+    };
+    let body: CustomerSettingsInput = store::patched(&now, change)?;
     let input = &body.settings;
     let refuse = |text: &str| Err(AppError::Validation(text.into()));
     let rules_text = input.rules_text.trim().replace("\r\n", "\n");
@@ -118,8 +127,6 @@ pub async fn save(db: &Db, ctx: &Ctx, body: &CustomerSettingsInput) -> AppResult
     if signup_message.chars().count() > 500 || !signup_message.contains("[ссылка]") {
         return refuse(i18n::tr("customers-message-link"));
     }
-    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let old = read(&mut tx).await?;
     let known = scales(&mut tx).await?;
     let rules_text = if body.keep_rules {
         old.rules_text.clone()

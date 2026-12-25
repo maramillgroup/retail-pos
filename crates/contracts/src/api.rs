@@ -320,6 +320,22 @@ pub struct SecuritySettings {
     pub confirm: Vec<String>,
 }
 
+/// Правка «PIN и защиты»: только изменённое, остальное остаётся как на сервере (замечание 563).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct SaveSecuritySettings {
+    pub autolock_min: Option<i32>,
+    pub lock_after_shift: Option<bool>,
+    pub pin_attempts: Option<i16>,
+    #[ts(type = "number | null")]
+    pub pin_pause_min: Option<i64>,
+    /// Действия, у которых подтверждение включают или выключают: код → включено.
+    pub switch: std::collections::BTreeMap<String, bool>,
+    /// Весь список сразу — так присылает программа прежней версии.
+    pub confirm: Option<Vec<String>>,
+}
+
 impl Default for SecuritySettings {
     fn default() -> Self {
         SecuritySettings {

@@ -732,3 +732,34 @@ async fn list_search_filters_and_rights() {
     assert_eq!(ask().await.status, StatusCode::FORBIDDEN);
     shop.t.drop().await;
 }
+
+/// Заказ выдан или отменён — «Новый заказ» у сотрудников больше не ждёт (замечание 568).
+#[tokio::test]
+async fn finished_order_leaves_no_unread_notifications() {
+    let shop = Shop::new().await;
+    let cancelled = shop.order(json!([item(&shop.boots, 1)])).await;
+    let issued = shop.order(json!([item(&shop.bag, 1)])).await;
+    shop.events().await;
+    let waiting = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM notifications WHERE event = 'orders.new' AND read_at IS NULL")
+            .fetch_one(&shop.t.owner)
+            .await
+            .unwrap()
+    };
+    let each = waiting().await / 2;
+    assert!(each > 0);
+    let reason = shop.reason("другое");
+    shop.act(
+        &cancelled,
+        "cancel",
+        json!({ "reason_id": reason, "text": "Передумал" }),
+    )
+    .await;
+    shop.events().await;
+    assert_eq!(waiting().await, each);
+    let c = check(json!([item(&shop.bag, 1)]), "cash", 1_000_000, Some(&issued));
+    shop.ok(CHECKS, c).await;
+    shop.events().await;
+    assert_eq!(waiting().await, 0);
+    shop.t.drop().await;
+}
