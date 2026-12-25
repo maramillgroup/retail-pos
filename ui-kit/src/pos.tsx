@@ -965,8 +965,8 @@ export function PosMeta({ items }: { items: string[] }) {
 }
 
 /** Растяжка полосы: дальше — «На связи» и «Закрыть смену» справа. */
-export function PosFill() {
-  return <span className="uk-rmk__fill" />;
+export function PosFill({ children }: { children?: ReactNode }) {
+  return <span className="uk-rmk__fill">{children}</span>;
 }
 
 export interface ReceiptLine {

@@ -103,6 +103,8 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
         },
     )
     .await?;
+    let about = serde_json::json!({ "device_id": device.device_id });
+    module_core::outbox::publish(&mut tx, owner.tenant_id, contracts::events::DEVICE_REGISTERED, about).await?;
     let store_name = tenants::store_name(&mut tx, store_id).await?;
     tx.commit().await?;
     Ok(RegisterDeviceResponse {

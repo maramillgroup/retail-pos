@@ -358,6 +358,10 @@ pub async fn save_role(
         .map(|(c, _, _)| c.as_str())
         .filter(|c| !wanted.iter().any(|w| w.permission.code() == *c))
         .collect();
+    if !added.is_empty() || !removed.is_empty() {
+        let about = serde_json::json!({ "role_id": role_id, "user_id": by });
+        module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
+    }
     audit::record(
         &mut tx,
         audit::Entry {

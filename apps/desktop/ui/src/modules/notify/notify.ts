@@ -1,5 +1,7 @@
 import type { NotifyItem } from "@retail/ui-kit";
+import type { Section } from "../../api/generated/Section";
 import type { NotificationView } from "../../api/client";
+import { sectionFromHash } from "../../app/sections";
 import { tr } from "../../i18n";
 
 /** Журнал уведомлений — открывается из центра уведомлений и с Главной; в боковом меню его нет (ADR-0046 п. 6). */
@@ -7,25 +9,66 @@ export const NOTIFY_LOG_HASH = "#/notifications";
 /** «Настройки › Уведомления» — у каждого сотрудника (своя роль, «Мои каналы»), даже без других настроек. */
 export const NOTIFY_SETTINGS_HASH = "#/settings/notify";
 
-/** Куда ведёт нажатие на уведомление: объект события. */
-export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id">): string | null {
-  // Предел Помощника — у события нет своей записи, открываются его настройки.
-  if (n.object_kind === "assistant") return "#/settings/assist";
+function hrefOf(n: Pick<NotificationView, "object_kind" | "object_id">): string | null {
+  switch (n.object_kind) {
+    // Своей записи у события нет — открывается раздел.
+    case "assistant":
+      return "#/settings/assist";
+    case "digest":
+      return NOTIFY_LOG_HASH;
+    case "expense":
+    case "expenses":
+      return "#/money/expenses";
+    case "role":
+      return "#/settings/roles";
+    case "device":
+      return "#/settings/sync";
+  }
   if (!n.object_id) return null;
   switch (n.object_kind) {
     case "shift":
       return `#/money/shifts/${n.object_id}`;
     case "product":
       return `#/stock/products/${n.object_id}`;
+    case "receipt":
+      return `#/stock/receipts/${n.object_id}`;
+    case "writeoff":
+      return `#/stock/writeoffs/${n.object_id}`;
+    case "revalue":
+      return `#/stock/revaluations/${n.object_id}`;
+    case "inventory":
+      return `#/stock/inventory/${n.object_id}`;
     case "ticket":
       return `#/assistant/tickets/${n.object_id}`;
     case "order":
       return `#/sales/orders/${n.object_id}`;
     case "promo":
       return `#/sales/promos/${n.object_id}`;
+    case "user":
+      return `#/staff/employees/${n.object_id}`;
     default:
       return null;
   }
+}
+
+/** Куда ведёт нажатие на уведомление: объект события. Раздел закрыт для роли — никуда (`allowed` — разделы меню). */
+export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id">, allowed?: readonly Section[]): string | null {
+  const href = hrefOf(n);
+  if (!href || href === NOTIFY_LOG_HASH || !allowed) return href;
+  return sectionFromHash(href, allowed) ? href : null;
+}
+
+/** Уведомления о заказах в кассе остаются, пока их не откроют или не закроют; остальные гаснут сами. */
+export const staysInTill = (n: Pick<NotificationView, "section">) => n.section === "orders";
+
+/**
+ * Очередь уведомлений в полосе кассы: сначала те, что гаснут сами, за ними — заказы. `news` — свежий ответ сервера:
+ * прочитанное на другом экране или компьютере из очереди уходит.
+ */
+export function tillQueue(queue: NotificationView[], added: NotificationView[], news: NotificationView[], full: boolean): NotificationView[] {
+  const live = new Set(news.map((n) => n.id));
+  const next = [...queue.filter((n) => full || live.has(n.id)), ...added.filter((n) => n.till)];
+  return [...next.filter((n) => !staysInTill(n)), ...next.filter(staysInTill)];
 }
 
 /**
@@ -46,7 +89,7 @@ function dayStart(d: Date): number {
 }
 
 /** Строка центра уведомлений: группа «Сегодня · Вчера · Ранее», время «18:42» или «18.12, 16:00». */
-export function toItem(n: NotificationView, manyStores: boolean, now = new Date()): NotifyItem {
+export function toItem(n: NotificationView, manyStores: boolean, now = new Date(), allowed?: readonly Section[]): NotifyItem {
   const at = new Date(n.at);
   const days = Math.round((dayStart(now) - dayStart(at)) / 86_400_000);
   const hm = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
@@ -59,7 +102,7 @@ export function toItem(n: NotificationView, manyStores: boolean, now = new Date(
     time: days <= 0 ? hm : `${pad(at.getDate())}.${pad(at.getMonth() + 1)}, ${hm}`,
     group: days <= 0 ? tr("kit.today") : days === 1 ? tr("kit.yesterday") : tr("notify.earlier"),
     unread: !n.read,
-    opens: objectHref(n) !== null,
+    opens: objectHref(n, allowed) !== null,
     store: manyStores ? n.store : undefined,
   };
 }

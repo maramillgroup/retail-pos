@@ -17,7 +17,7 @@ export const SECTION_PLAN: Record<Section, string> = {
 export const ALL_SECTIONS: Section[] = ["pos", "home", "sales", "stock", "money", "analytics", "staff", "assistant", "settings"];
 
 /** Раздел из адреса `#/stock`, `#/pos?order=…`; недоступный роли раздел не открывается (П7). */
-export function sectionFromHash(hash: string, allowed: Section[]): Section | null {
+export function sectionFromHash(hash: string, allowed: readonly Section[]): Section | null {
   const s = hash.replace(/^#\/?/, "").split(/[/?]/)[0] as Section;
   return allowed.includes(s) ? s : null;
 }

@@ -98,7 +98,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.getByRole("alert").filter({ hasText: "Роль «Продавец» уже есть" })).toBeVisible();
     await page.getByLabel("Название роли").fill("Управляющая");
     await save("4821");
-    await expect(page.getByRole("status")).toContainText("Роль «Управляющая» сохранена");
+    await expect(page.getByRole("status").filter({ hasText: "Роль «Управляющая» сохранена" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющая");
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
     await page.getByLabel("Название роли").fill("Управляющий");

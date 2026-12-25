@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseThreshold, parseTime, thresholdInput, thresholdText, thresholdUnit, timeText } from "./settings";
+import { eventSummary, parseThreshold, parseTime, thresholdInput, thresholdText, thresholdUnit, timeText } from "./settings";
 
 describe("порог события в настройках уведомлений (ADR-0046 п. 7)", () => {
   it("деньги — тенге в поле, тиыны на сервере", () => {
@@ -35,5 +35,20 @@ describe("порог события в настройках уведомлени
     expect(timeText(22 * 60)).toBe("22:00");
     expect(parseTime("08:00")).toBe(480);
     expect(parseTime("8")).toBeNull();
+  });
+});
+
+describe("итог настройки события (ADR-0084)", () => {
+  const e = { unit: "tiyn", threshold: 2_000_000, text: "20 000", freq: "now", freqs: ["now", "day", "week"], in_app: true, till: true, desktop: false, telegram: false };
+  it("порог, периодичность и места", () => {
+    expect(eventSummary(e, "₸")).toBe("От 20 000 ₸ · сразу · программа, касса");
+    expect(eventSummary({ ...e, unit: "minute_of_day", text: "21:30", threshold: 1290, till: false, telegram: true }, "₸")).toBe("В 21:30 · сразу · программа, Telegram");
+    expect(eventSummary({ ...e, unit: "", text: "", threshold: null, freq: "day", till: false }, "₸")).toBe("Раз в день · программа");
+  });
+  it("день рождения и выключенное", () => {
+    const b = { ...e, unit: "", text: "", threshold: null, freqs: ["lead", "now"], till: false };
+    expect(eventSummary(b, "₸")).toBe("В сам день · программа");
+    expect(eventSummary({ ...b, freq: "lead" }, "₸")).toBe("За 3 дня и в сам день · программа");
+    expect(eventSummary({ ...e, freq: "off" }, "₸")).toBe("Выключено");
   });
 });

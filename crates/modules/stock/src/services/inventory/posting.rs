@@ -457,6 +457,9 @@ pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> App
         None,
     )
     .await?;
+    let about = serde_json::json!({ "doc_id": id, "doc_type": "inventory", "number": d.number, "store_id": d.store_id,
+        "lines": [] });
+    module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::STOCK_DOCUMENT_POSTED, about).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)

@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, finishShift, menuCloseShift, pick, typePin } from "./helpers";
+import { apiAs, finishShift, menuCloseShift, pick, receiveShoe, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
  * Уведомления, задача 1 (ADR-0046): смена закрыта с расхождением → счётчик на колокольчике → центр уведомлений →
- * нажатие открывает смену и отмечает прочитанным; строка нового уведомления (задача 2). В кассе колокольчика нет.
+ * нажатие открывает смену и отмечает прочитанным; строка нового уведомления (задача 2). В кассе — свой
+ * колокольчик и строка в верхней полосе (ADR-0084).
  */
 const seed = readSeed();
 
@@ -33,7 +34,7 @@ test("уведомление «Смена закрыта с расхождени
   await expect(bell).toBeVisible();
   const before = Number(((await bell.getAttribute("aria-label")) ?? "").replace(/\D/g, ""));
 
-  // Касса: открыть смену (если закрыта), закрыть с излишком 1 ₸. В кассе колокольчика нет.
+  // Касса: открыть смену (если закрыта), закрыть с излишком 1 ₸.
   await page.evaluate(() => {
     window.location.hash = "#/pos";
   });
@@ -45,7 +46,35 @@ test("уведомление «Смена закрыта с расхождени
     await openDlg.getByRole("button", { name: "Открыть смену" }).click();
   }
   await expect(sale).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Уведомления/ })).toHaveCount(0);
+  // Новый заказ записал другой сотрудник: уведомление в полосе кассы ничего не сдвигает и само не гаснет, счётчик растёт.
+  const bar = page.locator(".uk-rmk__bar");
+  const tillBell = bar.getByRole("button", { name: /^Уведомления: непрочитанных/ });
+  await expect(tillBell).toBeVisible();
+  const height = (await bar.boundingBox())?.height;
+  const seller = await apiAs(page, seed.users["Татьяна"].badge);
+  await receiveShoe(api, "Туфли для уведомления", "38", "UV-84");
+  const goods = await api<{ skus: { sku_id: string; qty: number; reserved: number }[] }[]>("GET", "/stock/products?q=UV-84");
+  const sku = goods.flatMap((p) => p.skus).find((x) => x.qty - x.reserved > 0);
+  const orderId = crypto.randomUUID();
+  await seller("POST", "/sales/orders", {
+    id: orderId, channel: "phone", contact_name: "Тест", contact_phone: "+77010000000", delivery: "pickup", address: null, comment: null, paid: false,
+    lines: [{ sku_id: sku?.sku_id, qty: 1 }], version: null,
+  });
+  const alert = bar.getByRole("status").filter({ hasText: /^Новый заказ №/ });
+  await expect(alert).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(8000);
+  await expect(alert).toBeVisible();
+  await expect(alert.getByRole("button", { name: "Открыть" })).toBeVisible();
+  expect((await bar.boundingBox())?.height).toBe(height);
+  await alert.getByRole("button", { name: "Закрыть уведомление" }).click();
+  await expect(alert).toHaveCount(0);
+  await tillBell.click();
+  const notes = page.getByRole("dialog", { name: "Уведомления кассы" });
+  await expect(notes.getByText(/^Новый заказ №/).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(notes).toHaveCount(0);
+  const refs = await api<{ reasons: { id: string; operation: string; name: string }[] }>("GET", "/catalog/references");
+  await api("POST", `/sales/orders/${orderId}/cancel`, { reason_id: refs.reasons.find((r) => r.operation === "order_cancel")?.id, text: "Проверка" });
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
@@ -122,42 +151,60 @@ test("уведомление «Смена закрыта с расхождени
   await expect(page).toHaveURL(/#\/notifications$/);
 });
 
-test("«Настройки › Уведомления»: роль, порог для всех ролей, закреплённое не снимается, «Мои каналы»", async ({ page }) => {
+test("«Настройки › Уведомления»: роль, карточки типов, порог, периодичность, места показа, «Мои каналы»", async ({ page }) => {
   await enter(page);
   // ⚙ в центре уведомлений → «Настройки › Уведомления».
   await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).click();
   await page.getByRole("dialog", { name: "Центр уведомлений" }).getByRole("link", { name: /Настройки уведомлений/ }).click();
   await expect(page).toHaveURL(/#\/settings\/notify$/);
-  await expect(page.getByRole("tab", { name: "Уведомления" }).or(page.getByRole("link", { name: "Уведомления" })).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Роль", exact: true })).toBeEnabled();
+  await pick(page, "Роль", "Управляющий");
 
-  // Владелец выбирает роль; раздел «Касса» раскрыт, «Система» — свёрнут.
-  await expect(page.getByRole("button", { name: /^Роль/ })).toBeEnabled();
-  const cash = page.getByRole("table", { name: "Касса" });
-  await expect(cash.getByRole("columnheader")).toHaveText(["Событие", "Порог", "Уровень", "Получает", "В программе", "На компьютере", "В Telegram"]);
-  await expect(page.getByRole("table", { name: "Система" })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Система/ }).click();
-  await expect(page.getByRole("checkbox", { name: "Нет связи дольше: получает роль" })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "Нет связи дольше: в Telegram" })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "Нет связи дольше: в Telegram" })).toBeChecked();
-
-  // Порог «Возврат дороже»: ошибка у поля, затем 30 000 ₸ — сохранено, после перехода — то же.
-  const threshold = cash.getByRole("textbox", { name: "Возврат дороже: порог" });
-  await expect(threshold).toHaveValue("20 000");
-  await threshold.fill("тридцать");
+  // Раздел «Касса»: карточки типов; ошибку у всех ролей сразу выключить нельзя — это проверяет сервер.
+  await expect(page.getByRole("region", { name: "Ошибки" })).toContainText("Расхождение при закрытии смены");
+  const control = page.getByRole("region", { name: "Контроль операций" });
+  const event = control.getByRole("button", { name: /^Крупный возврат/ });
+  await expect(event).toContainText("От 20 000 ₸ · сразу");
+  await event.click();
+  const limit = control.getByRole("textbox", { name: "Крупный возврат: сумма" });
+  await limit.fill("тридцать");
   await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(cash.getByText("Введите целое число")).toBeVisible();
-  await threshold.fill("30 000");
+  await expect(control.getByText("Введите целое число")).toBeVisible();
+  await limit.fill("30 000");
+  await control.getByRole("radio", { name: "Раз в день" }).click();
+  await control.getByRole("button", { name: "Компьютер", exact: true }).click();
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Настройки уведомлений сохранены")).toBeVisible();
-  // Уйти с экрана и вернуться — значение с сервера.
-  await page.evaluate(() => {
-    window.location.hash = "#/home";
-  });
-  await expect(page.getByRole("region", { name: "Уведомления" })).toBeVisible();
-  await page.evaluate(() => {
-    window.location.hash = "#/settings/notify";
-  });
-  await expect(page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" })).toHaveValue("30 000");
+  const reopen = async () => {
+    await page.evaluate(() => {
+      window.location.hash = "#/home";
+    });
+    await expect(page.getByRole("region", { name: "Уведомления" })).toBeVisible();
+    await page.evaluate(() => {
+      window.location.hash = "#/settings/notify";
+    });
+    await pick(page, "Роль", "Управляющий");
+  };
+  await reopen();
+  await expect(event).toContainText("От 30 000 ₸ · раз в день");
+  await expect(event).toContainText("компьютер");
+
+  // Выключено — серым и без настройки; сняли последнее место — тоже выключено.
+  const total = page.getByRole("checkbox", { name: "Крупный возврат" });
+  await total.click();
+  await expect(event).toContainText("Выключено");
+  await expect(event).toBeDisabled();
+  await total.click();
+  await expect(event).toContainText("раз в день");
+
+  // Вкладка раздела; время сводок — с ошибкой у поля.
+  await page.getByRole("radio", { name: "Заказы" }).click();
+  await expect(page.getByRole("button", { name: /^Новый заказ/ })).toBeVisible();
+  const digest = page.getByRole("textbox", { name: "Время сводок" });
+  await expect(digest).toHaveValue("09:00");
+  await digest.fill("25:00");
+  await expect(page.getByText("Время — от 00:00 до 23:59")).toBeVisible();
+  await digest.fill("09:00");
 
   // «Мои каналы»: тихие часы 22:00–08:00 по умолчанию; неверное время — ошибка у поля.
   await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
@@ -168,8 +215,12 @@ test("«Настройки › Уведомления»: роль, порог д
   await page.getByRole("button", { name: "Отменить" }).click();
   await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
 
-  // Вернуть порог 20 000 ₸ — другие сценарии рассчитывают на значение по умолчанию.
-  await page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" }).fill("20 000");
+  // Вернуть настройки — другие сценарии рассчитывают на значения по умолчанию.
+  await page.getByRole("radio", { name: "Касса" }).click();
+  if (!(await limit.isVisible())) await event.click();
+  await limit.fill("20 000");
+  await control.getByRole("radio", { name: "Сразу" }).click();
+  await control.getByRole("button", { name: "Компьютер", exact: true }).click();
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Настройки уведомлений сохранены")).toBeVisible();
 });

@@ -57,10 +57,10 @@ async function notes(page: Page, start: Note[]) {
     const items = list
       .map((n) => ({
         event: "demo", section: "stock", sub: "Пояснение к уведомлению, достаточно длинное, чтобы занять больше одной строки на узком окне", at: at.toISOString(),
-        object_kind: "", object_id: null, desktop: false, store: "", ...n, read: read.has(n.id),
+        object_kind: "", object_id: null, desktop: false, in_app: true, till: false, store: "", ...n, read: read.has(n.id),
       }))
-      .filter((n) => q.get("unread") !== "true" || !n.read);
-    await route.fulfill({ response, json: { items, unread: list.length - read.size, many_stores: false } });
+      .filter((n) => (q.get("unread") !== "true" && q.get("news") !== "true") || !n.read);
+    await route.fulfill({ response, json: { items, unread: list.length - read.size, unread_till: 0, many_stores: false } });
   });
   await page.route(/\/notify\/notifications\/[^/]+\/read$/, async (route) => {
     read.add(/notifications\/([^/]+)\/read$/.exec(route.request().url())?.[1] ?? "");
@@ -278,11 +278,13 @@ test("413, 414, 415: путь «Настройки › вкладка»; тек�
   expect((await box(page.getByLabel("Текст внизу чека"))).width).toBeGreaterThan(400);
 });
 
-test("416: «Настройки › Уведомления» на 640 px — названия событий строкой, каналы на экране", async ({ page }) => {
+test("416, ADR-0084: «Настройки › Уведомления» от 640 px — всё на экране, названия не в столбик", async ({ page }) => {
   await enter(page);
   await go(page, "#/settings/notify");
-  const cash = page.getByRole("table", { name: "Касса" });
-  await expect(cash).toBeVisible();
+  const event = page.getByRole("button", { name: /^Крупный возврат/ });
+  await event.click();
+  const places = page.getByRole("group", { name: "Где показывать" });
+  await expect(places).toBeVisible();
   for (const width of [640, 760, 960, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     for (const scale of ["90", "100", "115"]) {
@@ -290,11 +292,9 @@ test("416: «Настройки › Уведомления» на 640 px — н�
         document.documentElement.dataset.scale = s;
       }, scale);
       const at = `${width} px, ${scale} %`;
-      // Слово целиком помещается в строку названия.
-      expect((await box(cash.getByRole("rowheader").first())).width, at).toBeGreaterThan(110);
-      const wrap = cash.locator("xpath=..");
-      expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), at).toBe(true);
-      for (const c of await cash.getByRole("row").nth(1).getByRole("checkbox").all()) expect((await box(c)).right, at).toBeLessThanOrEqual(width);
+      expect((await box(event)).width, at).toBeGreaterThan(200);
+      for (const c of await page.locator(".uk-nset-cols").getByRole("checkbox").all()) expect((await box(c)).right, at).toBeLessThanOrEqual(width);
+      for (const b of await places.getByRole("button").all()) expect((await box(b)).right, at).toBeLessThanOrEqual(width);
     }
   }
 });

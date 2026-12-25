@@ -491,6 +491,8 @@ pub async fn create(db: &Db, ctx: &Ctx, i: &ExpenseInput) -> AppResult<ExpenseVi
         None,
     )
     .await?;
+    let about = json!({ "expense_id": i.id });
+    module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::EXPENSE_CREATED, about).await?;
     let v = view_in(&mut tx, ctx, i.id).await?;
     tx.commit().await?;
     Ok(v)

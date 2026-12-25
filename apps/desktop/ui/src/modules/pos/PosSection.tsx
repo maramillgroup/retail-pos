@@ -76,6 +76,7 @@ import {
 } from "@retail/ui-kit";
 import { noHas, noText, parseNo } from "../../app/docNumber";
 import { confirmation, errText, type PosEnv } from "./env";
+import { TillAlert, TillBell } from "../notify/till";
 import { OtherShifts } from "./OtherShifts";
 import { hhmm } from "./time";
 import { CustomerPlate } from "./CustomerPlate";
@@ -891,11 +892,13 @@ function Sale({
         bar={
           <>
             {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи и четыре значка с
-                подсказками; на узком окне — точка и ☰ с теми же пунктами. Колокольчика в кассе нет. */}
+                подсказками; на узком окне — точка и ☰ с теми же пунктами. Между «Касса» и точкой связи — новое уведомление, колокольчик —
+                первым из значков (ADR-0084). */}
             <PosBack label={tr("pos.to_home")} onClick={() => (window.location.hash = "#/home")} />
             <h1>{tr("pos.title.sale")}</h1>
-            <PosFill />
+            <PosFill>{env.notes && <TillAlert session={env.session} notes={env.notes} hold={modal !== null} />}</PosFill>
             <PosLink online={!link.offline} onlineOnly={link.localFailed} />
+            {env.notes && <TillBell session={env.session} notes={env.notes} />}
             <span className="uk-rmk__icons uk-rmk__wide-only">
               <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
               <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />

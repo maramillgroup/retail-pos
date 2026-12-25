@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepRead, objectHref, toItem } from "./notify";
+import { keepRead, objectHref, tillQueue, toItem } from "./notify";
 
 const base = {
   id: "1",
@@ -12,6 +12,8 @@ const base = {
   object_kind: "shift",
   object_id: "0193",
   desktop: false,
+  in_app: true,
+  till: true,
   store: "Демо",
 };
 
@@ -44,5 +46,26 @@ describe("строка уведомления (ADR-0046)", () => {
     const fresh = [shown[0], shown[2]];
     expect(keepRead(fresh, shown, new Set(["3"])).map((x) => [x.id, x.read])).toEqual([["4", false], ["3", true], ["2", false]]);
     expect(keepRead(fresh, shown, new Set())).toBe(fresh);
+  });
+  it("раздел закрыт для роли — нажатие никуда не ведёт", () => {
+    expect(objectHref(base, ["pos", "stock"])).toBeNull();
+    expect(objectHref(base, ["pos", "money"])).toBe("#/money/shifts/0193");
+    expect(objectHref({ object_kind: "digest", object_id: null }, ["pos"])).toBe("#/notifications");
+    expect(objectHref({ object_kind: "inventory", object_id: "0195" })).toBe("#/stock/inventory/0195");
+  });
+});
+
+describe("очередь уведомлений кассы (ADR-0084)", () => {
+  const n = (id: string, p: object = {}) => ({ ...base, at: "2026-12-25T10:00:00Z", id, ...p });
+  const ids = (q: { id: string }[]) => q.map((x) => x.id);
+  it("заказ — после тех, что гаснут сами; не для кассы — не показывается", () => {
+    const order = n("o", { section: "orders" });
+    const added = [order, n("a"), n("b", { till: false })];
+    expect(ids(tillQueue([], added, added, false))).toEqual(["a", "o"]);
+  });
+  it("прочитанное в другом месте уходит; неполный список сервера ничего не убирает", () => {
+    const queue = [n("a"), n("o", { section: "orders" })];
+    expect(ids(tillQueue(queue, [], [queue[1]], false))).toEqual(["o"]);
+    expect(ids(tillQueue(queue, [], [], true))).toEqual(["a", "o"]);
   });
 });

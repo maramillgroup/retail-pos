@@ -62,10 +62,20 @@ async fn close_short(app: &Router, owner: &str) -> Uuid {
 async fn unread(app: &Router, auth: &str) -> (i64, Vec<Value>) {
     let r = get(app, auth, "/api/v1/notify/notifications?unread=true").await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    (
-        r.body["unread"].as_i64().unwrap(),
-        r.body["items"].as_array().unwrap().clone(),
-    )
+    let items = r.body["items"].as_array().unwrap().clone();
+    assert_eq!(r.body["unread"].as_i64(), Some(items.len() as i64));
+    // Каждый вход в тестах — с нового компьютера: о них — отдельный тест.
+    let items: Vec<Value> = items.into_iter().filter(|i| i["event"] != "system.device").collect();
+    (items.len() as i64, items)
+}
+
+/// Собрать сводки, не дожидаясь их времени.
+async fn digest(t: &TestDb) -> usize {
+    sqlx::query("UPDATE notifications SET due = now() - interval '1 minute' WHERE due IS NOT NULL")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    module_notify::digest::send(&t.db, 0).await.unwrap()
 }
 
 #[tokio::test]
@@ -129,8 +139,9 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     assert_eq!(unread(&app, &owner).await.0, 0);
     let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
-    assert_eq!(all["items"].as_array().unwrap().len(), 1);
-    assert_eq!(all["items"][0]["read"], true);
+    let all = of(all["items"].as_array().unwrap(), "pos.shift_diff");
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["read"], true);
     // Чужое уведомление прочитать нельзя.
     let foreign = post(
         &app,
@@ -150,20 +161,25 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
     let read = get(&app, &owner, "/api/v1/notify/notifications?status=read&days=90")
         .await
         .body;
-    assert_eq!(read["items"].as_array().unwrap().len(), 1);
+    assert_eq!(of(read["items"].as_array().unwrap(), "pos.shift_diff").len(), 1);
     // Поиск в журнале — без учёта регистра (замечание 522 к b1.17).
-    let title = read["items"][0]["title"].as_str().unwrap();
+    let read = of(read["items"].as_array().unwrap(), "pos.shift_diff");
+    let title = read[0]["title"].as_str().unwrap();
     for q in [title.to_uppercase(), title.to_lowercase()] {
         let q: String = q.bytes().map(|b| format!("%{b:02X}")).collect();
         let found = get(&app, &owner, &format!("/api/v1/notify/notifications?q={q}"))
             .await
             .body;
-        assert_eq!(found["items"].as_array().unwrap().len(), 1, "{title}");
+        assert_eq!(
+            of(found["items"].as_array().unwrap(), "pos.shift_diff").len(),
+            1,
+            "{title}"
+        );
     }
     let none = get(&app, &owner, "/api/v1/notify/notifications?status=unread&days=90")
         .await
         .body;
-    assert!(none["items"].as_array().unwrap().is_empty());
+    assert!(of(none["items"].as_array().unwrap(), "pos.shift_diff").is_empty());
     sqlx::query("UPDATE notifications SET at = now() - interval '91 days'")
         .execute(&t.owner)
         .await
@@ -174,7 +190,7 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(removed, 2);
+    assert!(removed >= 2);
     t.drop().await;
 }
 
@@ -206,7 +222,10 @@ async fn shift_closed_without_difference_creates_nothing_and_companies_are_isola
     // Компания Б не видит уведомлений компании А (RLS).
     assert_eq!(unread(&app, &owner_b).await.0, 0);
     let all_b = get(&app, &owner_b, "/api/v1/notify/notifications").await.body;
-    assert!(all_b["items"].as_array().unwrap().is_empty(), "{all_b:?}");
+    assert!(
+        of(all_b["items"].as_array().unwrap(), "pos.shift_diff").is_empty(),
+        "{all_b:?}"
+    );
     t.drop().await;
 }
 
@@ -335,6 +354,9 @@ async fn pos_and_stock_events_follow_thresholds() {
     assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
     run_outbox(&t).await;
     run_outbox(&t).await;
+    // «Низкий остаток» по умолчанию — раз в день: до сводки его нет.
+    assert!(of(&unread(&app, &owner).await.1, "stock.low").is_empty());
+    assert_eq!(digest(&t).await, 2);
 
     let (_, items) = unread(&app, &owner).await;
     let discount = of(&items, "pos.manual_discount");
@@ -346,7 +368,7 @@ async fn pos_and_stock_events_follow_thresholds() {
             .starts_with("Ручная скидка 6\u{a0}000\u{a0}₸"),
         "{discount:?}"
     );
-    assert_eq!(discount[0]["level"], "warning");
+    assert_eq!(discount[0]["level"], "control");
     let returned = of(&items, "pos.return");
     assert_eq!(returned.len(), 1, "{items:?}");
     assert!(
@@ -364,6 +386,7 @@ async fn pos_and_stock_events_follow_thresholds() {
     assert_eq!(low.len(), 1, "{items:?}");
     assert_eq!(low[0]["title"], "Размер заканчивается: Ботильоны замша, 38");
     assert_eq!(low[0]["level"], "info");
+    // Ещё три пары в чеке — не ниже закупочной; открыл смену сам владелец: ему об этом не пишем.
     assert_eq!(items.len(), 4, "{items:?}");
     assert_eq!(unread(&app, &manager).await.0, 4);
     assert_eq!(unread(&app, &seller).await.0, 0);
@@ -463,6 +486,7 @@ async fn return_does_not_warn_about_low_stock() {
     .await;
     assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
     run_outbox(&t).await;
+    digest(&t).await;
     let (_, items) = unread(&app, &owner).await;
     let low = of(&items, "stock.low");
     assert_eq!(low.len(), 1, "{items:?}");
@@ -489,6 +513,7 @@ async fn return_does_not_warn_about_low_stock() {
     .await;
     assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
     run_outbox(&t).await;
+    digest(&t).await;
     let (_, items) = unread(&app, &owner).await;
     assert_eq!(of(&items, "stock.low").len(), 2, "{items:?}");
     let ret = post(&app, &owner, "/api/v1/pos/returns", back(&sold.body)).await;
@@ -504,7 +529,7 @@ async fn return_does_not_warn_about_low_stock() {
 }
 
 /// Задача 5: «Неверный PIN-код подряд» — на пятой ошибке, только владельцу; «Смена не закрыта» — по местному
-/// времени магазина, раз за день; «Нет связи», «Резервная копия не создана» — всем ролям; принтер — всем, выгрузка —
+/// времени магазина, раз за день; «Нет связи» — всем ролям, «Резервная копия не создана» — не продавцу; принтер — всем, выгрузка —
 /// только тому, кто запросил.
 #[tokio::test]
 async fn staff_and_system_events() {
@@ -554,7 +579,8 @@ async fn staff_and_system_events() {
         "{pin_items:?}"
     );
     assert_eq!(pin_items[0]["object_kind"], "user");
-    assert_eq!(unread(&app, &manager).await.0, 0);
+    assert_eq!(of(&unread(&app, &manager).await.1, "staff.wrong_pin").len(), 1);
+    assert_eq!(unread(&app, &seller).await.0, 0);
 
     // Смена открыта; порог «к 00:00» — уже наступил в любом часовом поясе. Повторная проверка — без второго.
     let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
@@ -564,7 +590,7 @@ async fn staff_and_system_events() {
         .execute(&t.owner)
         .await
         .unwrap();
-    assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 2);
+    assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 3);
     assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 0);
     let (_, items) = unread(&app, &manager).await;
     let open = of(&items, "pos.shift_open");
@@ -591,7 +617,6 @@ async fn staff_and_system_events() {
     .await
     .unwrap();
     assert_eq!(open[0]["sub"], format!("открыта {local}"), "{tz}");
-    assert_eq!(unread(&app, &seller).await.0, 0);
 
     // Нет связи 30 минут — рано; 2 часа — всем ролям, раз на перерыв связи.
     let now = chrono::Utc::now();
@@ -604,14 +629,15 @@ async fn staff_and_system_events() {
     let since = now - chrono::Duration::hours(2);
     assert!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap() >= 3);
     assert_eq!(module_notify::offline(&t.db, s.tenant_id, since).await.unwrap(), 0);
-    assert!(module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap() >= 3);
+    // Резервная копия — владельцу и управляющему, продавцу — нет.
+    assert_eq!(module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap(), 2);
     let (_, items) = unread(&app, &seller).await;
     assert_eq!(
         of(&items, "system.offline")[0]["title"],
         "Нет связи с сервером дольше 1 ч"
     );
     assert_eq!(of(&items, "system.offline")[0]["level"], "error");
-    assert_eq!(of(&items, "system.backup_failed").len(), 1);
+    assert!(of(&items, "system.backup_failed").is_empty());
 
     // Принтер не отвечает — всем; выгрузка готова — только запросившему; другое событие программа не передаёт.
     let r = post(
@@ -677,18 +703,21 @@ fn save_body(s: &Value, patch: impl Fn(&str, &mut Value)) -> Value {
         .unwrap()
         .iter()
         .map(|e| {
-            let mut x = json!({ "code": e["code"], "threshold": e["threshold"], "level": e["level"], "receive": e["receive"],
-                "in_app": e["in_app"], "desktop": e["desktop"], "telegram": e["telegram"] });
+            let mut x = json!({ "code": e["code"], "threshold": e["threshold"], "freq": e["freq"],
+                "in_app": e["in_app"], "till": e["till"], "desktop": e["desktop"], "telegram": e["telegram"] });
             patch(e["code"].as_str().unwrap(), &mut x);
             x
         })
         .collect();
-    json!({ "role_id": s["role_id"], "events": events, "mine": { "desktop": s["mine"]["desktop"], "quiet_from": s["mine"]["quiet_from"], "quiet_to": s["mine"]["quiet_to"] } })
+    json!({ "role_id": s["role_id"], "events": events, "digest": s["digest"], "mine": { "desktop": s["mine"]["desktop"], "quiet_from": s["mine"]["quiet_from"], "quiet_to": s["mine"]["quiet_to"] } })
 }
 
-/// Задача 6: «Настройки › Уведомления» — выбор роли с правом «Настройки уведомлений», без него — своя роль; порог и
-/// уровень едины для всех ролей и меняются только с правом; системную ошибку не снять; «Ошибка» в программе и в
-/// Telegram не отключается; «Получает» и каналы роли действуют на новые уведомления; «Мои каналы» — личные.
+fn setting<'a>(s: &'a Value, code: &str, field: &str) -> &'a Value {
+    &ev(s, code)[field]
+}
+
+/// «Настройки › Уведомления» (ADR-0084): чужая роль — только с правом «Настройки уведомлений»; пороги и время сводок —
+/// одни на магазин и меняются с правом; периодичность и место — по ролям; «Мои каналы» — личные.
 #[tokio::test]
 async fn notify_settings_by_role() {
     let t = TestDb::new().await;
@@ -697,97 +726,72 @@ async fn notify_settings_by_role() {
     let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
     let manager = login(&app, &s, "owner@notify.test", RoleCode::Manager, "5937").await;
     let seller = login(&app, &s, "owner@notify.test", RoleCode::Seller, "6048").await;
+    const URL: &str = "/api/v1/notify/settings";
 
-    // Право «Настройки уведомлений» — у владельца, в разделе «Настройки».
-    let me = get(&app, &owner, "/api/v1/auth/me").await.body;
-    assert!(
-        me["permissions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|p| p == "settings.notify"),
-        "{me:?}"
-    );
-
-    let own = get(&app, &owner, "/api/v1/notify/settings").await;
+    let own = get(&app, &owner, URL).await;
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
-    assert_eq!(own.body["can_manage"], true);
-    assert_eq!(own.body["events"].as_array().unwrap().len(), 24);
-    assert!(own.body["roles"].as_array().unwrap().len() >= 3);
-    assert_eq!(own.body["mine"]["quiet_from"].as_i64(), Some(22 * 60));
-    assert_eq!(own.body["mine"]["quiet_to"].as_i64(), Some(8 * 60));
-    let ret = ev(&own.body, "pos.return");
+    let own = own.body;
+    assert_eq!(own["can_manage"], true);
+    assert_eq!(own["events"].as_array().unwrap().len(), 44);
+    assert!(own["roles"].as_array().unwrap().len() >= 3);
+    assert_eq!(own["mine"]["quiet_from"].as_i64(), Some(22 * 60));
+    assert_eq!(own["digest"], json!({ "minute": 540, "weekday": 1 }));
+    assert_eq!(setting(&own, "pos.return", "threshold").as_i64(), Some(2_000_000));
     assert_eq!(
-        (ret["threshold"].as_i64(), ret["unit"].as_str()),
-        (Some(2_000_000), Some("tiyn"))
+        setting(&own, "pos.shift_open", "threshold").as_i64(),
+        Some(21 * 60 + 30)
     );
-    assert_eq!(ev(&own.body, "pos.shift_diff")["pinned"], true);
+    assert_eq!(*setting(&own, "stock.low", "freqs"), json!(["now", "day", "week"]));
+    assert_eq!(*setting(&own, "orders.new", "freqs"), json!(["now"]));
+    assert_eq!(*setting(&own, "pos.shift_total", "freq"), json!("off"));
 
-    // Продавец: только своя роль — чужая не открывается; системные ошибки получает без возможности снять.
-    let sel = get(&app, &seller, "/api/v1/notify/settings").await.body;
+    // Продавец: только своя роль.
+    let sel = get(&app, &seller, URL).await.body;
     assert_eq!(sel["can_manage"], false);
     assert_eq!(sel["roles"].as_array().unwrap().len(), 1);
-    let seller_role = sel["role_id"].as_str().unwrap().to_owned();
-    let owner_role = own.body["role_id"].as_str().unwrap().to_owned();
-    assert_eq!(
-        get(&app, &seller, &format!("/api/v1/notify/settings?role_id={owner_role}"))
-            .await
-            .status,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(ev(&sel, "system.offline")["receive_locked"], true);
-    assert_eq!(ev(&sel, "pos.return")["receive"], false);
-    assert_eq!(ev(&sel, "system.printer")["receive"], true);
+    let of_role = |id: &Value| format!("{URL}?role_id={}", id.as_str().unwrap());
+    let foreign = get(&app, &seller, &of_role(&own["role_id"])).await;
+    assert_eq!(foreign.status, StatusCode::FORBIDDEN);
+    assert_eq!(*setting(&sel, "pos.return", "freq"), json!("off"));
+    assert_eq!(*setting(&sel, "orders.new", "till"), json!(true));
 
-    // Владелец для роли «Продавец»: принтер не получает, снять «Нет связи» нельзя; возврат — порог 30 000 ₸.
-    let for_seller = get(&app, &owner, &format!("/api/v1/notify/settings?role_id={seller_role}"))
-        .await
-        .body;
-    let body = save_body(&for_seller, |code, e| match code {
-        "system.printer" | "system.offline" => e["receive"] = json!(false),
+    // Владелец для продавца: принтер выключен, порог возврата 30 000 ₸, сводка в 18:30 по пятницам.
+    let for_seller = get(&app, &owner, &of_role(&sel["role_id"])).await.body;
+    let mut body = save_body(&for_seller, |code, e| match code {
+        "system.printer" => e["freq"] = json!("off"),
         "pos.return" => e["threshold"] = json!(3_000_000),
-        "stock.low" => e["level"] = json!("warning"),
-        "pos.shift_diff" => e["level"] = json!("info"),
+        // Не о текущей работе: в кассе не показывается, даже если попросить.
+        "stock.low" => e["till"] = json!(true),
         _ => {}
     });
-    let saved = post(&app, &owner, "/api/v1/notify/settings", body).await;
+    body["digest"] = json!({ "minute": 1110, "weekday": 5 });
+    let saved = post(&app, &owner, URL, body).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
-    assert_eq!(ev(&saved.body, "system.printer")["receive"], false);
-    assert_eq!(ev(&saved.body, "system.offline")["receive"], true);
-    assert_eq!(ev(&saved.body, "pos.return")["threshold"].as_i64(), Some(3_000_000));
-    assert_eq!(ev(&saved.body, "stock.low")["level"], "warning");
-    assert_eq!(ev(&saved.body, "pos.shift_diff")["level"], "error", "уровень закреплён");
-    // Порог и уровень — едины для всех ролей.
-    let mgr = get(&app, &manager, "/api/v1/notify/settings").await.body;
-    assert_eq!(ev(&mgr, "pos.return")["threshold"].as_i64(), Some(3_000_000));
+    assert_eq!(*setting(&saved.body, "system.printer", "freq"), json!("off"));
+    assert_eq!(*setting(&saved.body, "stock.low", "till"), json!(false));
+    let mgr = get(&app, &manager, URL).await.body;
+    assert_eq!(setting(&mgr, "pos.return", "threshold").as_i64(), Some(3_000_000));
+    assert_eq!(mgr["digest"], json!({ "minute": 1110, "weekday": 5 }));
 
-    // Управляющий без права: свою роль — может, порог не меняет, чужую — нет; «Ошибка» в программе и Telegram не
-    // отключается.
-    let body = save_body(&mgr, |code, e| match code {
+    // Управляющий без права: свою роль — может, пороги и время сводок не меняет, чужую роль — нет.
+    let mut body = save_body(&mgr, |code, e| match code {
         "pos.return" => e["threshold"] = json!(100),
-        "system.backup_failed" => {
-            e["in_app"] = json!(false);
-            e["telegram"] = json!(false);
-        }
-        "system.printer" => e["desktop"] = json!(false),
+        "system.printer" => e["desktop"] = json!(true),
         _ => {}
     });
-    let mut other = body.clone();
-    other["role_id"] = json!(owner_role);
-    assert_eq!(
-        post(&app, &manager, "/api/v1/notify/settings", other).await.status,
-        StatusCode::FORBIDDEN
-    );
-    let mut body = body;
     body["mine"]["desktop"] = json!(false);
-    let saved = post(&app, &manager, "/api/v1/notify/settings", body).await;
+    body["digest"] = json!({ "minute": 0, "weekday": 1 });
+    let mut other = body.clone();
+    other["role_id"] = own["role_id"].clone();
+    let refused = post(&app, &manager, URL, other).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let saved = post(&app, &manager, URL, body).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
-    assert_eq!(ev(&saved.body, "pos.return")["threshold"].as_i64(), Some(3_000_000));
-    let backup = ev(&saved.body, "system.backup_failed");
     assert_eq!(
-        (backup["in_app"].as_bool(), backup["telegram"].as_bool()),
-        (Some(true), Some(true))
+        setting(&saved.body, "pos.return", "threshold").as_i64(),
+        Some(3_000_000)
     );
+    assert_eq!(saved.body["digest"]["minute"].as_i64(), Some(1110));
     assert_eq!(saved.body["mine"]["desktop"], false);
     let audited: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity = 'notify_settings'")
         .fetch_one(&t.owner)
@@ -795,21 +799,268 @@ async fn notify_settings_by_role() {
         .unwrap();
     assert_eq!(audited, 2);
 
+    // Ошибку нельзя выключить у последней роли; событие без места показа и чужая периодичность не сохраняются.
+    let off = |s: &Value, code: &'static str| {
+        save_body(s, move |c, e| {
+            if c == code {
+                e["freq"] = json!("off");
+            }
+        })
+    };
+    let r = post(&app, &manager, URL, off(&mgr, "system.backup_failed")).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = post(&app, &owner, URL, off(&own, "system.backup_failed")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let nowhere = save_body(&own, |c, e| {
+        if c == "pos.return" {
+            e["in_app"] = json!(false);
+        }
+    });
+    assert_eq!(
+        post(&app, &owner, URL, nowhere).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let weekly = save_body(&own, |c, e| {
+        if c == "orders.new" {
+            e["freq"] = json!("week");
+        }
+    });
+    assert_eq!(
+        post(&app, &owner, URL, weekly).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
     // Действует на новые уведомления: продавец принтер не получает; у управляющего — без системного уведомления.
-    let r = post(
-        &app,
-        &owner,
-        "/api/v1/notify/client-events",
-        json!({ "event": "system.printer", "title": "Принтер этикеток не отвечает" }),
-    )
-    .await;
+    let printer = json!({ "event": "system.printer", "title": "Принтер этикеток не отвечает" });
+    let r = post(&app, &owner, "/api/v1/notify/client-events", printer).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
-    let (_, sl) = unread(&app, &seller).await;
-    assert!(of(&sl, "system.printer").is_empty(), "{sl:?}");
+    assert!(of(&unread(&app, &seller).await.1, "system.printer").is_empty());
     let (_, ml) = unread(&app, &manager).await;
     assert_eq!(of(&ml, "system.printer")[0]["desktop"], false);
-    let (_, ol) = unread(&app, &owner).await;
-    assert_eq!(of(&ol, "system.printer")[0]["desktop"], true);
+    assert_eq!(of(&ml, "system.printer")[0]["till"], true);
+    t.drop().await;
+}
+
+/// ADR-0084: сводка — одно уведомление о нескольких событиях; сами события — в журнале прочитанными.
+#[tokio::test]
+async fn a_digest_is_one_notification_about_many_events() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (sku37, sku38, _) = receipt(&app, &owner).await;
+    post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    for sku in [sku37, sku38] {
+        let sold = post(
+            &app,
+            &owner,
+            "/api/v1/pos/checks",
+            json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],
+            "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+        )
+        .await;
+        assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    }
+    run_outbox(&t).await;
+    let low = |items: &[Value]| -> Vec<Value> { of(items, "stock.low").into_iter().cloned().collect() };
+    assert!(low(&unread(&app, &owner).await.1).is_empty());
+    let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
+    assert!(
+        low(all["items"].as_array().unwrap()).is_empty(),
+        "до сводки в журнале нет"
+    );
+    digest(&t).await;
+    assert_eq!(digest(&t).await, 0);
+    let got = low(&unread(&app, &owner).await.1);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0]["title"], "Низкий остаток размера: 2");
+    assert_eq!(got[0]["sub"], "Ботильоны замша, 37, Ботильоны замша, 38");
+    assert_eq!(got[0]["object_kind"], "digest");
+    let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
+    assert_eq!(low(all["items"].as_array().unwrap()).len(), 3);
+    t.drop().await;
+}
+
+/// ADR-0084: касса видит только текущую работу; подтверждение получает тот, кто провёл, и в непрочитанные оно не входит.
+#[tokio::test]
+async fn the_till_shows_current_work_and_own_operations() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (sku37, _, _) = receipt(&app, &owner).await;
+    let seller = login(&app, &s, "owner@notify.test", RoleCode::Seller, "6048").await;
+    let opened = post(&app, &seller, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let sold = post(
+        &app,
+        &seller,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku37, "qty": 1 }],
+        "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    let printer = json!({ "event": "system.printer", "title": "Чековый принтер не отвечает" });
+    post(&app, &owner, "/api/v1/notify/client-events", printer).await;
+    run_outbox(&t).await;
+
+    let till = get(&app, &seller, "/api/v1/notify/notifications?till=true").await.body;
+    let events: Vec<&str> = till["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["event"].as_str().unwrap())
+        .collect();
+    assert_eq!(events, ["my.sale", "system.printer"], "{till:?}");
+    assert_eq!(till["unread_till"].as_i64(), Some(1), "подтверждение не считается");
+    assert!(
+        till["items"][0]["title"]
+            .as_str()
+            .unwrap()
+            .starts_with("Продажа: чек № 1")
+    );
+    // Новые: подтверждение показывается, хотя уже прочитано.
+    let news = get(&app, &seller, "/api/v1/notify/notifications?news=true").await.body;
+    assert_eq!(of(news["items"].as_array().unwrap(), "my.sale").len(), 1);
+    // Владельцу — об открытии смены, но не о продаже продавца.
+    let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
+    let all = all["items"].as_array().unwrap();
+    assert!(of(all, "my.sale").is_empty());
+    assert_eq!(of(all, "my.receipt").len(), 1);
+    assert_eq!(of(all, "pos.shift_start").len(), 1);
+    // «Прочитать все» в кассе не трогает остальные.
+    post(&app, &owner, "/api/v1/notify/read-all", json!({ "till": true })).await;
+    let (_, left) = unread(&app, &owner).await;
+    assert!(
+        of(&left, "system.printer").is_empty() && of(&left, "pos.shift_start").len() == 1,
+        "{left:?}"
+    );
+    t.drop().await;
+}
+
+/// ADR-0084: контроль операций — цена, наличные, права, новый компьютер; роль, созданная магазином, начинает с
+/// настроек продавца.
+#[tokio::test]
+async fn control_events_reach_the_owner() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let manager = login(&app, &s, "owner@notify.test", RoleCode::Manager, "5937").await;
+    let (sku37, _, refs) = receipt(&app, &owner).await;
+    post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    let reason = refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "cash_in" && x["name"] != "другое")
+        .unwrap()["id"]
+        .clone();
+    for amount in [1_999_900, 2_000_000] {
+        let r = post(
+            &app,
+            &owner,
+            "/api/v1/pos/cash-ops",
+            json!({ "id": Uuid::now_v7(), "kind": "in", "amount": amount,
+            "reason_id": reason, "comment": null, "confirmation": pin("4821") }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    // Продажа за 6 000 ₸ при закупочной 12 000 ₸ — ниже закупочной.
+    let cheap = post(&app, &owner, "/api/v1/pos/checks", json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku37, "qty": 1, "discount": 1_800_000 }],
+        "payments": [{ "method": "card", "amount": 600_000, "cash_given": null }], "discount_confirmation": pin("4821") })).await;
+    assert_eq!(cheap.status, StatusCode::OK, "{:?}", cheap.body);
+    let seller = get(&app, &owner, "/api/v1/notify/settings").await.body["roles"][2]["id"].clone();
+    let made = json!({ "name": "Кассир", "copy_from": seller });
+    let made = post(&app, &owner, "/api/v1/auth/roles", made).await;
+    assert!(made.status.is_success(), "{:?}", made.body);
+    let role: Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE name = 'Кассир'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let set = get(&app, &owner, &format!("/api/v1/notify/settings?role_id={role}"))
+        .await
+        .body;
+    assert_eq!(*setting(&set, "system.printer", "desktop"), json!(true));
+    assert_eq!(*setting(&set, "pos.return", "freq"), json!("off"));
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    let cash = of(&items, "pos.cash");
+    assert_eq!(cash.len(), 1, "{items:?}");
+    assert_eq!(cash[0]["title"], "Внесение наличных: 20\u{a0}000\u{a0}₸");
+    let below = of(&items, "pos.below_cost");
+    assert_eq!(below.len(), 1, "{items:?}");
+    assert!(!below[0]["sub"].as_str().unwrap().contains('₸'), "{below:?}");
+    assert!(of(&unread(&app, &manager).await.1, "pos.below_cost").is_empty());
+    let all = get(&app, &owner, "/api/v1/notify/notifications?section=system")
+        .await
+        .body;
+    assert_eq!(
+        of(all["items"].as_array().unwrap(), "system.device").len(),
+        1,
+        "первый компьютер — не событие"
+    );
+    t.drop().await;
+}
+
+/// ADR-0084: день рождения — за 3 дня только тем, кто так выбрал, и в сам день; самому сотруднику не пишем; срок
+/// ежемесячного расхода — один раз за месяц.
+#[tokio::test]
+async fn birthdays_and_expense_dates() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let manager = login(&app, &s, "owner@notify.test", RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, "owner@notify.test", RoleCode::Seller, "6048").await;
+    let user = |r: RoleCode| s.users.iter().find(|u| u.role == r).unwrap().user_id;
+    // Сводка в 00:00 — время уже наступило в любом часовом поясе.
+    sqlx::query("INSERT INTO notify_digest (tenant_id, minute, weekday) VALUES ($1, 0, 1)")
+        .bind(s.tenant_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    for (who, days) in [(user(RoleCode::Manager), 3), (user(RoleCode::Seller), 0)] {
+        sqlx::query(
+            "INSERT INTO staff_profiles (user_id, tenant_id, birth_date)
+             SELECT $1, t.id, ((now() AT TIME ZONE t.timezone)::date + $2 - interval '30 years')::date FROM tenants t WHERE t.id = $3
+             ON CONFLICT (user_id) DO UPDATE SET birth_date = EXCLUDED.birth_date",
+        )
+        .bind(who)
+        .bind(days)
+        .bind(s.tenant_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO expense_plans (id, tenant_id, store_id, category_id, amount, method, day, since)
+         SELECT gen_random_uuid(), $1, s.id, (SELECT id FROM expense_categories WHERE tenant_id = $1 ORDER BY name LIMIT 1),
+                15000000, 'bank', 1, date_trunc('month', now() - interval '40 days')::date FROM stores s WHERE s.tenant_id = $1 LIMIT 1",
+    )
+    .bind(s.tenant_id)
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    assert!(module_notify::digest::check_dates(&t.db).await.unwrap() > 0);
+    assert_eq!(module_notify::digest::check_dates(&t.db).await.unwrap(), 0);
+    let titles = |items: &[Value], code: &str| of(items, code).len();
+    let o = unread(&app, &owner).await.1;
+    assert_eq!(
+        (titles(&o, "staff.birthday"), titles(&o, "money.expense_due")),
+        (2, 1),
+        "{o:?}"
+    );
+    let m = unread(&app, &manager).await.1;
+    assert_eq!(
+        (titles(&m, "staff.birthday"), titles(&m, "money.expense_due")),
+        (1, 0),
+        "{m:?}"
+    );
+    // Продавцу — только в сам день, а сегодня день рождения у него самого.
+    assert_eq!(titles(&unread(&app, &seller).await.1, "staff.birthday"), 0);
     t.drop().await;
 }
 
@@ -907,7 +1158,16 @@ async fn telegram_binding_and_delivery() {
             .is_none()
     );
 
-    // Расхождение на закрытии смены — уровень «Ошибка», в Telegram всегда; второй раз не отправляется.
+    // Telegram по умолчанию выключен везде: включим для расхождения и резервной копии. Второй раз не отправляется.
+    let own = get(&app, &owner, "/api/v1/notify/settings").await.body;
+    assert!(own["events"].as_array().unwrap().iter().all(|e| e["telegram"] == false));
+    let body = save_body(&own, |code, e| {
+        if ["pos.shift_diff", "system.backup_failed"].contains(&code) {
+            e["telegram"] = json!(true);
+        }
+    });
+    let r = post(&app, &owner, "/api/v1/notify/settings", body).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     close_short(&app, &owner).await;
     run_outbox(&t).await;
     fake.calls.lock().unwrap().clear();
@@ -932,7 +1192,8 @@ async fn telegram_binding_and_delivery() {
          FROM users u JOIN tenants t ON t.id = u.tenant_id,
               LATERAL (SELECT (extract(hour FROM now() AT TIME ZONE t.timezone) * 60
                                + extract(minute FROM now() AT TIME ZONE t.timezone))::int AS m) x
-         WHERE u.id = (SELECT user_id FROM notify_telegram LIMIT 1)",
+         WHERE u.id = (SELECT user_id FROM notify_telegram LIMIT 1)
+         ON CONFLICT (user_id) DO UPDATE SET quiet_from = EXCLUDED.quiet_from, quiet_to = EXCLUDED.quiet_to",
     )
     .execute(&t.owner)
     .await
@@ -1041,10 +1302,10 @@ async fn demo_notifications_cover_sections_and_levels() {
             "{pair:?}"
         );
     }
-    for section in ["pos", "stock", "staff", "system"] {
+    for section in ["pos", "orders", "staff", "system"] {
         assert!(demo.iter().any(|i| i["section"] == section), "{section}: {demo:?}");
     }
-    for level in ["error", "warning", "info"] {
+    for level in ["error", "warning", "control", "info"] {
         assert!(demo.iter().any(|i| i["level"] == level), "{level}: {demo:?}");
     }
     let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity = 'notifications' AND tenant_id = $1 AND comment LIKE 'Демо-уведомления%'")

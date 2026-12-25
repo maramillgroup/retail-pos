@@ -29,7 +29,7 @@ import {
   type StoreMenuItem,
   KitShowcase,
 } from "@retail/ui-kit";
-import { RequestError, api, type Me, type NotificationList } from "../api/client";
+import { CHANGED_EVENT, RequestError, api, type Me, type NotificationList, type NotificationView } from "../api/client";
 import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
 import { openDraftOf } from "../modules/stock/drafts";
@@ -38,7 +38,7 @@ import { MoneySection } from "../modules/money/MoneySection";
 import { SalesSection } from "../modules/sales/SalesSection";
 import { StaffSection } from "../modules/staff/StaffSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
-import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, objectHref, toItem } from "../modules/notify/notify";
+import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, objectHref, tillQueue, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
@@ -368,6 +368,14 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
   const clearToast = useCallback(() => setToast(null), []);
   // Уведомления (ADR-0046): счётчик непрочитанных раз в 20 с; центр уведомлений — по колокольчику.
   const [unread, setUnread] = useState(0);
+  // Касса: свой счётчик и очередь новых уведомлений — только о текущей работе (ADR-0084).
+  const [tillUnread, setTillUnread] = useState(0);
+  const [tillNews, setTillNews] = useState<NotificationView[]>([]);
+  const inTill = useRef(false);
+  inTill.current = section === "pos";
+  useEffect(() => {
+    if (section !== "pos") setTillNews([]);
+  }, [section]);
   const [ntOpen, setNtOpen] = useState(false);
   const closeCenter = useCallback(() => setNtOpen(false), []);
   const [ntTab, setNtTab] = useState<"unread" | "all">("unread");
@@ -397,14 +405,17 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
     let live = true;
     const load = () =>
       void api
-        .notifications(session, { unread: true, limit: 10 })
+        .notifications(session, { news: true, limit: 20 })
         .then((r) => {
           if (!live) return;
           setUnread(r.unread);
+          setTillUnread(r.unread_till);
           const known = seen.current;
           const added = known ? r.items.filter((n) => !known.has(n.id)) : [];
           seen.current = new Set([...(known ?? []), ...r.items.map((n) => n.id)]);
-          if (added.length > 0) setFresh({ list: { ...r, items: added }, more: added.length - 1 });
+          const shown = added.filter((n) => n.in_app);
+          if (inTill.current) setTillNews((q) => tillQueue(q, added, r.items, r.items.length >= 20));
+          else if (shown.length > 0) setFresh({ list: { ...r, items: shown }, more: shown.length - 1 });
           // Программа свёрнута — системное уведомление Windows / macOS, если включено у роли и в «Моих каналах».
           for (const n of added) if (n.desktop) void osNotify(n.title, n.sub).catch(() => undefined);
         })
@@ -417,6 +428,19 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
     };
     // Переход между экранами — сразу свежий счётчик.
   }, [session, ntTick, hash]);
+  // Провели операцию — проверить через 3 с: сервер создаёт уведомления по своей очереди событий.
+  useEffect(() => {
+    let t: number | undefined;
+    const on = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(refreshNotify, 3000);
+    };
+    window.addEventListener(CHANGED_EVENT, on);
+    return () => {
+      window.removeEventListener(CHANGED_EVENT, on);
+      window.clearTimeout(t);
+    };
+  }, [refreshNotify]);
   useEffect(() => {
     if (!ntOpen) return;
     let live = true;
@@ -615,14 +639,14 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
             userLine={`${me.role_name} · ${me.store_name}`}
             menu={menu}
             link={<LinkDot offline={link.offline} since={link.since} onlineOnly={link.localFailed} />}
-            // В кассе колокольчика и уведомлений нет (ADR-0046 п. 3).
+            // В кассе — свой колокольчик в её полосе (ADR-0084).
             bell={
               section === "pos" ? undefined : (
               <>
                 <NotifyBell count={unread} open={ntOpen} onClick={() => setNtOpen((o) => !o)} />
                 {ntOpen && (
                   <NotifyCenter
-                    items={(ntList?.items ?? []).map((n) => toItem(n, ntList?.many_stores ?? false))}
+                    items={(ntList?.items ?? []).map((n) => toItem(n, ntList?.many_stores ?? false, undefined, allowed))}
                     unread={unread}
                     tab={ntTab}
                     onTab={setNtTab}
@@ -631,7 +655,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
                     loading={ntList === null}
                     onOpen={(item) => {
                       const n = ntList?.items.find((x) => x.id === item.id);
-                      const href = n ? objectHref(n) : null;
+                      const href = n ? objectHref(n, allowed) : null;
                       if (href) setNtOpen(false);
                       else ntKept.current.add(item.id);
                       void api.readNotification(session, item.id).finally(refreshNotify);
@@ -651,14 +675,14 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
         notice={
           section !== "pos" && fresh && !ntOpen && fresh.list.items[0] && (
             <NotifyBanner
-              item={toItem(fresh.list.items[0], fresh.list.many_stores)}
+              item={toItem(fresh.list.items[0], fresh.list.many_stores, undefined, allowed)}
               more={fresh.more}
               onOpen={() => {
                 const n = fresh.list.items[0];
                 setFresh(null);
                 if (!n) return;
                 void api.readNotification(session, n.id).finally(refreshNotify);
-                const href = objectHref(n);
+                const href = objectHref(n, allowed);
                 if (href) window.location.hash = href;
                 else {
                   // Открывать нечего — центр уведомлений, где эта строка уже прочитана (замечание 398).
@@ -749,7 +773,12 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (
-            <PosSection session={session} me={me} onLock={onLock} />
+            <PosSection
+              session={session}
+              me={me}
+              onLock={onLock}
+              notes={{ unread: tillUnread, next: tillNews[0] ?? null, onClose: (id) => setTillNews((q) => q.filter((n) => n.id !== id)), onChanged: refreshNotify }}
+            />
           ) : section === "home" ? (
             <Home session={session} permissions={me.permissions} tick={ntTick} unread={unread} onLock={onLock} onChanged={refreshNotify} />
           ) : section === "analytics" ? (

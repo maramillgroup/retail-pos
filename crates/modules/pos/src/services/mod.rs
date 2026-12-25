@@ -287,6 +287,8 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         serde_json::json!({ "number": number, "cash_start": input.cash_start }),
     )
     .await?;
+    let about = serde_json::json!({ "shift_id": id });
+    module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::SHIFT_OPENED, about).await?;
     let s = state_in(&mut tx, d.device_id, d.store_id).await?;
     tx.commit().await?;
     Ok(s)
@@ -1561,6 +1563,8 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
             serde_json::json!({ "kind": kind, "amount": input.amount, "shift": shift.number }),
         )
         .await?;
+        let about = serde_json::json!({ "op_id": input.id });
+        module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::CASH_MOVED, about).await?;
     }
     let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
     tx.commit().await?;

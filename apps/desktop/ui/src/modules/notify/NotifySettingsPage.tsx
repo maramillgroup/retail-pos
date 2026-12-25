@@ -5,12 +5,13 @@ import {
   ConfirmDialog,
   currencySign,
   ErrorBanner,
-  NOTIFY_LEVELS,
-  NOTIFY_SECTIONS,
-  NotifyEventGroup,
-  NotifyEventRow,
-  NotifyLevel,
+  NotifyChips,
+  NotifyColumns,
+  NotifyEventLine,
+  NotifyField,
+  NotifySectionTabs,
   NotifyThreshold,
+  NotifyTypeCard,
   PickList,
   SettingsCard,
   SettingsDock,
@@ -19,10 +20,11 @@ import {
   SettingsScreen,
   Skeleton,
   useLeaveGuard,
+  type NotifySection,
 } from "@retail/ui-kit";
 import { api, RequestError, type NotifyEventSetting, type NotifySettings, type TelegramCode } from "../../api/client";
 import { SettingsTabs } from "../settings/tabs";
-import { parseThreshold, parseTime, thresholdInput, thresholdText, thresholdUnit, timeText } from "./settings";
+import { eventSummary, freqLabel, PLACES, parseThreshold, parseTime, placeLabel, thresholdInput, thresholdLabel, thresholdText, thresholdUnit, thresholdWord, timeText, type Place } from "./settings";
 import { tr } from "../../i18n";
 
 /** Правка события на экране: порог — текстом поля. */
@@ -37,18 +39,30 @@ interface Mine {
 const toDrafts = (s: NotifySettings): Draft[] => s.events.map((e) => ({ ...e, text: thresholdText(e.unit, e.threshold) }));
 const toMine = (s: NotifySettings): Mine => ({ desktop: s.mine.desktop, from: timeText(s.mine.quiet_from), to: timeText(s.mine.quiet_to) });
 
+/** Карточки типов по колонкам: слева то, что требует внимания, справа — контроль и сведения. */
+const LEFT = ["error", "warning", "confirm"];
+const RIGHT = ["control", "info"];
+
+/** Время сводок на экране: время — текстом поля. */
+interface Digest {
+  time: string;
+  weekday: string;
+}
+const toDigest = (s: NotifySettings): Digest => ({ time: timeText(s.digest.minute), weekday: String(s.digest.weekday) });
+
 /**
- * «Настройки › Уведомления» (макет SetNotify; ADR-0046 п. 7): выбор роли сверху — без права «Настройки уведомлений»
- * только своя; разделы сворачиваются; порог и уровень едины для всех ролей, «Получает» и каналы — для роли. Системную
- * ошибку получают все роли, «Ошибка» в программе и в Telegram не отключается, у «Смена закрыта с расхождением» и «Нет
- * связи» уровень закреплён. «Мои каналы» — личные.
+ * «Настройки › Уведомления» (ADR-0084): роль — сверху, разделы — вкладками, внутри — карточки типов. У события —
+ * переключатель и строка с итогом, настройка раскрывается нажатием. Порог и время сводок едины для всех ролей,
+ * периодичность и места показа — для роли. «Мои каналы» — личные, отдельной карточкой.
  */
 export function NotifySettingsPage({ session, company, roles, onLock }: { session: string; company: boolean; roles: boolean; onLock: (reason: string | null) => void }) {
   const [data, setData] = useState<NotifySettings | null>(null);
   const [events, setEvents] = useState<Draft[]>([]);
   const [mine, setMine] = useState<Mine>({ desktop: true, from: "22:00", to: "08:00" });
   const [role, setRole] = useState<string | null>(null);
-  const [open, setOpen] = useState<Record<string, boolean>>({ pos: true });
+  const [digest, setDigest] = useState<Digest>({ time: "09:00", weekday: "1" });
+  const [section, setSection] = useState<NotifySection>("pos");
+  const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -57,6 +71,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
     setData(s);
     setEvents(toDrafts(s));
     setMine(toMine(s));
+    setDigest(toDigest(s));
     setErrors({});
   };
   const load = () => {
@@ -72,7 +87,10 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [session, role]);
   const changed = Boolean(
-    data && (JSON.stringify(events) !== JSON.stringify(toDrafts(data)) || JSON.stringify(mine) !== JSON.stringify(toMine(data))),
+    data &&
+      (JSON.stringify(events) !== JSON.stringify(toDrafts(data)) ||
+        JSON.stringify(mine) !== JSON.stringify(toMine(data)) ||
+        JSON.stringify(digest) !== JSON.stringify(toDigest(data))),
   );
   useLeaveGuard(changed);
   const edit = (code: string, p: Partial<Draft>) => {
@@ -85,22 +103,43 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
     setMine((m) => ({ ...m, ...p }));
     setErrors((x) => ({ ...x, quiet: "" }));
   };
+  const editDigest = (p: Partial<Digest>) => {
+    setDone(false);
+    setDigest((d) => ({ ...d, ...p }));
+    setErrors((x) => ({ ...x, digest: "" }));
+  };
+  const toggle = (e: Draft) => {
+    if (e.freq !== "off") return edit(e.code, { freq: "off" });
+    const was = data?.events.find((x) => x.code === e.code)?.freq;
+    // Включили — с прежней периодичностью; мест нет — в программе.
+    edit(e.code, { freq: was && was !== "off" ? was : e.freqs[0], in_app: e.in_app || !PLACES.some((p) => e[p]) });
+  };
+  // Сняли последнее место — показывать негде, событие выключается.
+  const togglePlace = (e: Draft, p: Place) => edit(e.code, e[p] && PLACES.every((x) => x === p || !e[x]) ? { freq: "off" } : { [p]: !e[p] });
   const save = async (): Promise<boolean> => {
     if (!data) return false;
     const errs: Record<string, string> = {};
     const out = events.map((e) => {
       const t = e.unit && data.can_manage ? parseThreshold(e.unit, e.text) : e.threshold;
       if (typeof t === "string") errs[e.code] = t;
-      return { code: e.code, threshold: typeof t === "number" ? t : e.threshold, level: e.level, receive: e.receive, in_app: e.in_app, desktop: e.desktop, telegram: e.telegram };
+      return { code: e.code, threshold: typeof t === "number" ? t : e.threshold, freq: e.freq, in_app: e.in_app, till: e.till, desktop: e.desktop, telegram: e.telegram };
     });
     const from = parseTime(mine.from);
     const to = parseTime(mine.to);
     if (from === null || to === null) errs.quiet = tr("notify.time_range_error");
+    const at = parseTime(digest.time);
+    if (at === null) errs.digest = tr("notify.time_range_error");
     setErrors(errs);
-    if (Object.values(errs).some(Boolean) || from === null || to === null) {
+    if (Object.values(errs).some(Boolean) || from === null || to === null || at === null) {
+      // Ошибка в свёрнутом событии или в другом разделе — открыть его.
+      const wrong = events.find((e) => errs[e.code]);
+      if (wrong) {
+        setSection(wrong.section as NotifySection);
+        setOpen(wrong.code);
+      }
       // К первому полю с ошибкой — его видно, даже если раздел ниже (замечание 333).
       window.setTimeout(() => {
-        const bad = document.querySelector<HTMLElement>('.uk-nset-table [aria-invalid="true"], .uk-nset-time [aria-invalid="true"]');
+        const bad = document.querySelector<HTMLElement>('.uk-nset-ev [aria-invalid="true"], .uk-nset-time [aria-invalid="true"]');
         bad?.scrollIntoView({ block: "center" });
         bad?.focus({ preventScroll: true });
       });
@@ -109,7 +148,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
     setBusy(true);
     setError(null);
     try {
-      adopt(await api.saveNotifySettings(session, { role_id: data.role_id, events: out, mine: { desktop: mine.desktop, quiet_from: from, quiet_to: to } }));
+      adopt(await api.saveNotifySettings(session, { role_id: data.role_id, events: out, digest: { minute: at, weekday: Number(digest.weekday) }, mine: { desktop: mine.desktop, quiet_from: from, quiet_to: to } }));
       setDone(true);
       return true;
     } catch (e) {
@@ -129,7 +168,62 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
   // Тихие часы: неверное время — поле красное и ошибка под полями сразу (замечание 337).
   const badFrom = mine.from.trim() !== "" && parseTime(mine.from) === null;
   const badTo = mine.to.trim() !== "" && parseTime(mine.to) === null;
+  const badDigest = digest.time.trim() !== "" && parseTime(digest.time) === null;
   const currency = currencySign();
+  const card = (level: string) => {
+    const rows = events.filter((e) => e.section === section && e.level === level);
+    if (!data || rows.length === 0) return null;
+    return (
+      <NotifyTypeCard key={level} level={level}>
+        {rows.map((e) => (
+          <NotifyEventLine
+            key={e.code}
+            name={e.name}
+            summary={eventSummary(e, currency)}
+            on={e.freq !== "off"}
+            open={open === e.code}
+            onToggle={() => setOpen((o) => (o === e.code ? null : e.code))}
+            onSwitch={() => toggle(e)}
+          >
+            {e.unit && (
+              <NotifyField label={thresholdLabel(e.unit)}>
+                {data.can_manage ? (
+                  <NotifyThreshold
+                    label={`${e.name}: ${thresholdLabel(e.unit).toLowerCase()}`}
+                    word={thresholdWord(e.unit)}
+                    value={e.text}
+                    unit={thresholdUnit(e.unit, e.threshold, currency)}
+                    error={errors[e.code] || null}
+                    onChange={(v) => {
+                      const text = thresholdInput(e.unit, v);
+                      edit(e.code, { text });
+                      // Ошибка — у поля сразу при наборе, а не после «Сохранить» (замечание 333).
+                      const r = text.trim() ? parseThreshold(e.unit, text) : null;
+                      if (typeof r === "string") setErrors((x) => ({ ...x, [e.code]: r }));
+                    }}
+                  />
+                ) : (
+                  <span>{`${thresholdWord(e.unit)} ${e.text} ${thresholdUnit(e.unit, e.threshold, currency)}`.trim()}</span>
+                )}
+              </NotifyField>
+            )}
+            {e.freqs.length > 1 && (
+              <NotifyField label={tr("notify.frequency")}>
+                <NotifyChips radio options={e.freqs.map((f): [string, string] => [f, freqLabel(f, e.freqs)])} selected={[e.freq]} onPick={(f) => edit(e.code, { freq: f })} />
+              </NotifyField>
+            )}
+            <NotifyField label={tr("notify.where")}>
+              <NotifyChips
+                options={PLACES.filter((p) => p !== "till" || e.till_allowed).map((p): [string, string] => [p, placeLabel(p)])}
+                selected={PLACES.filter((p) => e[p])}
+                onPick={(p) => togglePlace(e, p as Place)}
+              />
+            </NotifyField>
+          </NotifyEventLine>
+        ))}
+      </NotifyTypeCard>
+    );
+  };
   return (
     <SettingsScreen
       tabs={<SettingsTabs current="notify" company={company} roles={roles} />}
@@ -153,72 +247,25 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
               />
             </SettingsRow>
           </SettingsCard>
-          <SettingsCard title={tr("notify.event_params")} wide>
-            <SettingsNote>{tr("notify.event_params_hint")}</SettingsNote>
-            {NOTIFY_SECTIONS.map(([section, title]) => {
-              const rows = events.filter((e) => e.section === section);
-              if (rows.length === 0) return null;
-              return (
-                <NotifyEventGroup
-                  key={section}
-                  title={title}
-                  summary={tr("notify.receives_of", { receive: rows.filter((e) => e.receive).length, rows: rows.length })}
-                  open={Boolean(open[section])}
-                  onToggle={() => setOpen((o) => ({ ...o, [section]: !o[section] }))}
-                >
-                  {rows.map((e) => {
-                    const error = e.level === "error";
-                    const locked = error && e.receive;
-                    return (
-                      <NotifyEventRow
-                        key={e.code}
-                        name={e.label}
-                        cells={[
-                          e.unit ? (
-                            data.can_manage ? (
-                              <NotifyThreshold
-                                label={tr("notify.event_threshold", { e: e.label })}
-                                value={e.text}
-                                unit={thresholdUnit(e.unit, e.threshold, currency)}
-                                error={errors[e.code] || null}
-                                onChange={(v) => {
-                                  const text = thresholdInput(e.unit, v);
-                                  edit(e.code, { text });
-                                  // Ошибка — у поля сразу при наборе, а не после «Сохранить» (замечание 333).
-                                  const r = text.trim() ? parseThreshold(e.unit, text) : null;
-                                  if (typeof r === "string") setErrors((x) => ({ ...x, [e.code]: r }));
-                                }}
-                              />
-                            ) : (
-                              `${e.text} ${thresholdUnit(e.unit, e.threshold, currency)}`.trim()
-                            )
-                          ) : (
-                            "—"
-                          ),
-                          e.pinned || !data.can_manage ? (
-                            <NotifyLevel level={e.level} />
-                          ) : (
-                            <PickList label={tr("notify.event_level", { e: e.label })} value={e.level} options={NOTIFY_LEVELS} onChange={(v) => edit(e.code, { level: v })} />
-                          ),
-                          <Checkbox
-                            label={tr("notify.event_role_receives", { e: e.label })}
-                            checked={e.receive}
-                            disabled={e.receive_locked}
-                            onChange={() => edit(e.code, { receive: !e.receive, in_app: !e.receive, telegram: !e.receive && e.telegram })}
-                          />,
-                          <Checkbox label={tr("notify.event_in_app", { e: e.label })} checked={e.receive && (locked || e.in_app)} disabled={locked || !e.receive} onChange={() => edit(e.code, { in_app: !e.in_app })} />,
-                          <Checkbox label={tr("notify.event_on_computer", { e: e.label })} checked={e.receive && e.desktop} disabled={!e.receive} onChange={() => edit(e.code, { desktop: !e.desktop })} />,
-                          <Checkbox label={tr("notify.event_in_telegram", { e: e.label })} checked={e.receive && (locked || e.telegram)} disabled={locked || !e.receive} onChange={() => edit(e.code, { telegram: !e.telegram })} />,
-                        ]}
-                      />
-                    );
-                  })}
-                </NotifyEventGroup>
-              );
-            })}
-            <SettingsNote>
-              {tr("notify.footnote")}
-            </SettingsNote>
+          <NotifySectionTabs value={section} onChange={setSection} />
+          <NotifyColumns left={LEFT.map(card)} right={RIGHT.map(card)} />
+          <SettingsCard title={tr("notify.digest_time")}>
+            <SettingsNote>{tr("notify.digest_hint")}</SettingsNote>
+            <SettingsRow label={tr("notify.once_a_day")} error={badDigest ? tr("notify.time_range_error") : errors.digest || null} reserve>
+              <span className="uk-nset-time">
+                {tr("notify.at")}
+                <input className="uk-fp__input" aria-label={tr("notify.digest_time")} aria-invalid={badDigest || undefined} disabled={!data.can_manage} value={digest.time} onChange={(ev) => editDigest({ time: ev.target.value })} />
+              </span>
+            </SettingsRow>
+            <SettingsRow label={tr("notify.once_a_week")}>
+              <PickList
+                label={tr("notify.weekday")}
+                value={digest.weekday}
+                options={["1", "2", "3", "4", "5", "6", "7"].map((d): [string, string] => [d, tr(`common.weekday_${d}` as "common.weekday_1")])}
+                disabled={!data.can_manage}
+                onChange={(weekday) => editDigest({ weekday })}
+              />
+            </SettingsRow>
           </SettingsCard>
           <SettingsCard title={tr("notify.my_channels")}>
             <SettingsNote>{tr("notify.my_channels_hint")}</SettingsNote>
