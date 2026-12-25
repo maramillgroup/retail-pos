@@ -3231,6 +3231,7 @@ async fn continue_here(pc: &Pc, counted: i64) -> AppResult<()> {
         device_id: Some(device_id),
         user_id: Some(sqlx::query_scalar(owner).fetch_one(&pc.db.owner).await.unwrap()),
         granted: Default::default(),
+        pin_free: false,
     };
     let input = serde_json::from_value(json!({
         "shift_id": other["shift"]["id"], "device_id": other["device_id"], "cash_counted": counted,
