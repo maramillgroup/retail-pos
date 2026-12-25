@@ -5,11 +5,11 @@
  */
 export type NotificationView = { id: string, event: string, 
 /**
- * `pos` / `stock` / `staff` / `system`.
+ * `pos` / `orders` / `stock` / `staff` / `system`.
  */
 section: string, 
 /**
- * `error` / `warning` / `info`.
+ * `error` / `warning` / `control` / `info` / `confirm`.
  */
 level: string, 
 /**
@@ -23,4 +23,8 @@ object_kind: string, object_id: string | null,
 /**
  * Показать системным уведомлением Windows / macOS, если программа свёрнута (каналы роли и «Мои каналы»).
  */
-desktop: boolean, store: string, };
+desktop: boolean, 
+/**
+ * Показывать в программе и в кассе.
+ */
+in_app: boolean, till: boolean, store: string, };

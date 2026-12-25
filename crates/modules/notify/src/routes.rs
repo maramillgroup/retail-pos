@@ -41,10 +41,13 @@ async fn read(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> App
 #[derive(Deserialize)]
 struct ReadAll {
     section: Option<String>,
+    /// Уведомления кассы.
+    #[serde(default)]
+    till: bool,
 }
 
 async fn read_all(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ReadAll>) -> AppResult<StatusCode> {
-    s::read_all(&st.db, &ctx, b.section.as_deref()).await?;
+    s::read_all(&st.db, &ctx, b.section.as_deref(), b.till).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

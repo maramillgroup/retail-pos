@@ -347,6 +347,10 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &EmployeeInput) -> AppResul
     repo::save_profile(&mut tx, ctx.tenant_id, id, &c.profile(personal(ctx)), by).await?;
     let diff = json!({ "event": "update", "changes": changes });
     log(&mut tx, ctx, id, Action::Update, Confirmed::None, diff).await?;
+    if old.role_id != c.role_id {
+        let about = json!({ "employee_id": id, "user_id": by });
+        module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
+    }
     tx.commit().await?;
     Ok(())
 }

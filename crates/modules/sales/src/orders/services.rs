@@ -580,6 +580,8 @@ pub async fn cancel(db: &Db, ctx: &Ctx, id: Uuid, b: &OrderCancelInput) -> AppRe
     repo::cancel(&mut tx, id, &reason, by).await?;
     let diff = json!({ "event": "cancel", "number": old.number, "paid": old.paid_at.is_some() });
     log(&mut tx, ctx, id, Action::Update, diff).await?;
+    let about = json!({ "order_id": id, "user_id": by });
+    outbox::publish(&mut tx, ctx.tenant_id, contracts::events::ORDER_CANCELLED, about).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)

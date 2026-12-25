@@ -85,8 +85,10 @@ pub async fn take(
     sqlx::query("UPDATE cash_operations SET expense_id = $2 WHERE id = $1")
         .bind(id)
         .bind(expense)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+    let about = serde_json::json!({ "op_id": id });
+    module_core::outbox::publish(conn, ctx.tenant_id, contracts::events::CASH_MOVED, about).await?;
     Ok(id)
 }
 
