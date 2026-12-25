@@ -1583,7 +1583,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await expect(map.getByLabel("Поле для столбца «Материал»")).toHaveText("Материал");
     await expect(map.getByRole("button", { name: "Проверить строки" })).toBeDisabled();
     await shots(page, "20b-import-column-map");
-    await pick(map, "Поле для столбца «Розница»", "Цена продажи *");
+    await pick(map, "Поле для столбца «Розница»", "Цена продажи (обязательно)");
     // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение.
     for (const h of ["Подошва", "Подкладка", "Каблук"]) await pick(map, `Поле для столбца «${h}»`, "Своя характеристика");
     await expect(map.getByLabel("Поле для столбца «Артикул»").locator("option", { hasText: "Своя характеристика" })).toHaveCount(0);
@@ -1710,7 +1710,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await page.getByRole("button", { name: "Сопоставление столбцов" }).click();
     const again = page.getByRole("dialog", { name: "Сопоставьте столбцы" });
     await expect(again).toContainText("все столбцы узнаны");
-    await expect(again.getByLabel("Поле для столбца «Розница»")).toHaveText("Цена продажи *");
+    await expect(again.getByLabel("Поле для столбца «Розница»")).toHaveText("Цена продажи (обязательно)");
     await expect(again.getByLabel("Поле для столбца «Подошва»")).toHaveText("Своя характеристика");
     await again.getByLabel("Поле для столбца «Каблук»").scrollIntoViewIfNeeded();
     await shots(page, "20i-import-second-file-columns");

@@ -83,7 +83,7 @@ test("486, 488, 500: отложенное для заказов видно в к
 
   await go(page, "#/pos");
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
-  await expect(dlg.getByRole("button", { name: "‹ На главную" })).toBeFocused();
+  await expect(dlg).toBeFocused();
   await scanCode(page, seed.users["Татьяна"].badge);
   await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
   await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
@@ -316,7 +316,7 @@ test("общие продажи: касса не спрашивает прода
   try {
     await go(page, "#/pos");
     const dlg = page.getByRole("dialog", { name: "Открытие смены" });
-    await expect(dlg.getByRole("button", { name: "‹ На главную" })).toBeFocused();
+    await expect(dlg).toBeFocused();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
     await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");

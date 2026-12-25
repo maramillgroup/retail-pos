@@ -44,7 +44,7 @@ async function openShift(page: Page) {
   await go(page, "#/pos");
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   // Окно открылось и слушает сканер: курсор окно ставит вместе с этим.
-  await expect(dlg.getByRole("button", { name: "‹ На главную" })).toBeFocused();
+  await expect(dlg).toBeFocused();
   await scanCode(page, seed.users["Татьяна"].badge);
   await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
   await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
