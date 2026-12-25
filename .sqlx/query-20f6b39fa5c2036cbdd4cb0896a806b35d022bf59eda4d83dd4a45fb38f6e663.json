@@ -1,0 +1,97 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.kind, c.number, c.at, c.status,\n                  (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS \"items!\",\n                  c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,\n                  c.share_by IS NOT NULL AS \"shared!\", su.first_name AS \"seller_first?\", su.last_name AS \"seller_last?\",\n                  (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END\n                   FROM pos_check_payments p WHERE p.check_id = c.id) AS \"pay!\"\n           FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id\n           JOIN tenants t ON t.id = c.tenant_id\n           WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held'\n             AND ($2::int IS NULL OR number_starts(c.number, $2))\n             AND ($3::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date = $3)\n             AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM customers cs WHERE cs.id = c.customer_id\n                                                AND cs.phone LIKE '%' || $4::text))\n           ORDER BY number_is(c.number, $2) DESC NULLS LAST, c.at DESC\n           LIMIT 100",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "items!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "total",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "cashier_first",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "cashier_last",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "shared!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "seller_first?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "seller_last?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "pay!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      null,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "20f6b39fa5c2036cbdd4cb0896a806b35d022bf59eda4d83dd4a45fb38f6e663"
+}

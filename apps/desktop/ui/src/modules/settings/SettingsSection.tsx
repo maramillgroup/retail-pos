@@ -34,6 +34,7 @@ import { printReceipt } from "../pos/receiptPrint";
 import { LabelPrinterCard, PrintCards, printerOptions } from "./PrintCards";
 import { BackupCards, LinkCards } from "./BackupCards";
 import { DetailsCard } from "./DetailsCard";
+import { SalesCard } from "./SalesCard";
 import { SecurityPage } from "./SecurityPage";
 import { RolesPage } from "./Roles";
 import { CustomersPage } from "./CustomersPage";
@@ -159,6 +160,7 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
       {error && <ErrorBanner message={error} onRetry={load} />}
       <RegionCard session={session} />
       <DetailsCard session={session} />
+      <SalesCard session={session} />
       <SettingsCard title={tr("settings.numbers_rounding")}>
         {!n ? (
           <Skeleton />

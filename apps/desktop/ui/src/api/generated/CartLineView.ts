@@ -9,7 +9,11 @@ export type CartLineView = { sku_id: string, product_id: string, name: string, s
  */
 discount_kind: string | null, promo_name: string | null, amount: number, 
 /**
- * Свободный остаток сейчас — «последняя штука», «ещё 2», «нет на складе».
+ * Единица товара: `pair`, `pcs`, `set` — «последняя пара» или «последняя штука» (замечание 513).
+ */
+unit_code: string, 
+/**
+ * Свободный остаток сейчас — «последняя пара», «ещё 2», «нет на складе».
  */
 stock: number, 
 /**

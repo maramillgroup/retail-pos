@@ -23,6 +23,8 @@ pub struct PosState {
     pub elsewhere: Vec<OtherShift>,
     /// Этот компьютер без связи: продолжить чужую смену нельзя, свою открыть можно.
     pub offline: bool,
+    /// Общие продажи (ADR-0080): продавца не выбирают.
+    pub shared_sales: bool,
 }
 
 /// Смена, открытая на другом компьютере; суммы — по чекам, которые он успел передать.
@@ -197,7 +199,9 @@ pub struct CartLineView {
     pub promo_name: Option<String>,
     #[ts(type = "number")]
     pub amount: i64,
-    /// Свободный остаток сейчас — «последняя штука», «ещё 2», «нет на складе».
+    /// Единица товара: `pair`, `pcs`, `set` — «последняя пара» или «последняя штука» (замечание 513).
+    pub unit_code: String,
+    /// Свободный остаток сейчас — «последняя пара», «ещё 2», «нет на складе».
     pub stock: i32,
     /// Отложено для заказов онлайн — в `stock` не входит.
     pub reserved: i32,
@@ -412,6 +416,9 @@ pub struct CheckView {
     pub seller: Option<String>,
     /// Продавец — для продолжения отложенного чека (замечание 435).
     pub seller_id: Option<Uuid>,
+    /// Общая продажа (ADR-0080): `seller` — «Общая продажа», `shared_with` — между кем она делится.
+    pub shared: bool,
+    pub shared_with: Vec<String>,
     pub customer: Option<CheckCustomer>,
     pub order: Option<CheckOrder>,
     pub lines: Vec<CheckLineView>,

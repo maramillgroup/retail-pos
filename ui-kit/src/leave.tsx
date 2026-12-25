@@ -20,6 +20,9 @@ export function useLeaveGuard(dirty: boolean): void {
   }, [dirty]);
 }
 
+/** На экране есть несохранённые изменения. */
+export const hasUnsaved = (): boolean => guards.size > 0;
+
 let ask: ((run: () => void) => void) | null = null;
 
 /** Уход не по ссылке (создать документ из общего поиска): несохранённого нет — сразу, иначе с тем же вопросом. */

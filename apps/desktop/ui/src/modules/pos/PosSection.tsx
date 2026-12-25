@@ -116,6 +116,8 @@ import { tr, trForms } from "../../i18n";
 import { PosActionConfirm, useNeedsPin } from "../../app/security";
 
 const CHECK_FORMS: [string, string, string] = trForms("common.check_forms");
+/** Остался последний — словом единицы товара (замечание 513). */
+const LAST: Record<string, string> = { pair: tr("pos.last_pair"), pcs: tr("pos.last_piece"), set: tr("pos.last_set") };
 const PAIR_FORMS: [string, string, string] = trForms("pos.position_forms");
 /** Бейдж сотрудника: «B» + 11 символов (ТЗ 7.7). */
 const BADGE = /^B[0-9A-Z]{11}$/;
@@ -534,7 +536,7 @@ function Sale({
 
   const checkInput = (payments: CheckInput["payments"], hold: boolean): CheckInput => ({
     id: checkId,
-    seller_id: seller || null,
+    seller_id: pos.shared_sales ? null : seller || null,
     customer_id: customer?.id ?? null,
     lines,
     payments,
@@ -671,7 +673,8 @@ function Sale({
       if (!pos.staff.some((s) => s.user_id === p.user_id)) setPos(await api.addStaff(env.session, by));
       setSeller(p.user_id);
       setSellerErr(null);
-      setNotice({ kind: "ok", text: tr("pos.seller_named", { p: p.name }) });
+      // Общие продажи (ADR-0080): бейдж только отмечает на смене.
+      setNotice({ kind: "ok", text: tr(pos.shared_sales ? "pos.on_shift_named" : "pos.seller_named", { p: p.name }) });
     } catch (e) {
       const t = errText(env, e, tr("pos.badge_not_found"));
       if (t) setNotice({ kind: "error", text: t });
@@ -756,7 +759,7 @@ function Sale({
     if (!quote || !fresh) return setPayWaits(true);
     if (!onShift) return setModal({ kind: "start" });
     // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
-    if (!seller) {
+    if (!seller && !pos.shared_sales) {
       setSellerErr(pos.staff.length >= 2 ? tr("pos.choose_seller") : tr("pos.choose_seller_one"));
       document.getElementById("pos-seller")?.focus();
       return;
@@ -863,7 +866,7 @@ function Sale({
   const view = (sku: string) => quote?.lines.find((x) => x.sku_id === sku);
   const cart: PosLine[] = lines.map((l, i) => {
     const v = view(l.sku_id);
-    const last = v && v.stock === l.qty ? tr("pos.last_piece") : null;
+    const last = v && v.stock === l.qty ? LAST[v.unit_code] ?? LAST.pcs : null;
     return {
       key: l.sku_id,
       n: i + 1,
@@ -959,22 +962,28 @@ function Sale({
         }
         side={
           <>
-            <PosCard>
-              <PosLabel htmlFor="pos-seller">{tr("common.seller")}</PosLabel>
-              <PickList
-                id="pos-seller"
-                label={tr("common.seller")}
-                value={seller}
-                placeholder={tr("common.not_selected")}
-                options={[["", tr("common.not_selected")], ...pos.staff.map((s): [string, string] => [s.user_id, s.name])]}
-                invalid={Boolean(sellerErr)}
-                onChange={(v) => {
-                  setSeller(v);
-                  setSellerErr(null);
-                }}
-              />
-              {sellerErr && <PosError>{sellerErr}</PosError>}
-            </PosCard>
+            {pos.shared_sales ? (
+              <PosCard>
+                <PosNote>{tr("pos.shared_sales")}</PosNote>
+              </PosCard>
+            ) : (
+              <PosCard>
+                <PosLabel htmlFor="pos-seller">{tr("common.seller")}</PosLabel>
+                <PickList
+                  id="pos-seller"
+                  label={tr("common.seller")}
+                  value={seller}
+                  placeholder={tr("common.not_selected")}
+                  options={[["", tr("common.not_selected")], ...pos.staff.map((s): [string, string] => [s.user_id, s.name])]}
+                  invalid={Boolean(sellerErr)}
+                  onChange={(v) => {
+                    setSeller(v);
+                    setSellerErr(null);
+                  }}
+                />
+                {sellerErr && <PosError>{sellerErr}</PosError>}
+              </PosCard>
+            )}
             {order && <OrderPlate order={order} onDrop={reset} />}
             {(customer || can("pos.customer.find")) && (
               <CustomerPlate
@@ -1007,32 +1016,33 @@ function Sale({
             <PosButton kind="soft" disabled={!quote || lines.length === 0} onClick={() => setModal({ kind: "promo" })}>
               {tr("pos.apply_promo")}
             </PosButton>
-            <PosPayMethods
-              value={pay}
-              onChange={setPay}
-              options={[
-                ["cash", tr("common.cash"), "F9"],
-                ["card", tr("common.card"), "F10"],
-                ["mixed", tr("common.mixed"), "F11"],
-              ] as const}
-            />
-            {pay === "mixed" && (
-              <div className="uk-rmk__mixed">
-                <PosField
-                  label={tr("common.in_cash")}
-                  size={44}
-                  money
-                  value={part}
-                  error={partBad ? tr("pos.mixed_enter_cash") : null}
-                  onChange={(e) => {
-                    setPart(e.target.value);
-                    setPartAsked(false);
-                  }}
-                />
-                <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : tr("pos.the_rest")} />
-              </div>
-            )}
-            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow} />
+            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow}>
+              <PosPayMethods
+                value={pay}
+                onChange={setPay}
+                options={[
+                  ["cash", tr("common.cash"), "F9"],
+                  ["card", tr("common.card"), "F10"],
+                  ["mixed", tr("common.mixed"), "F11"],
+                ] as const}
+              />
+              {pay === "mixed" && (
+                <div className="uk-rmk__mixed">
+                  <PosField
+                    label={tr("common.in_cash")}
+                    size={44}
+                    money
+                    value={part}
+                    error={partBad ? tr("pos.mixed_enter_cash") : null}
+                    onChange={(e) => {
+                      setPart(e.target.value);
+                      setPartAsked(false);
+                    }}
+                  />
+                  <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : tr("pos.the_rest")} />
+                </div>
+              )}
+            </PosPay>
           </>
         }
         keys={
@@ -1847,7 +1857,7 @@ function CheckDialog({
             items={[
               ret ? tr("pos.return_for_check", { originalNumber: noText(c.original_number) }) : tr("common.sale"),
               formatDateTime(c.at),
-              ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : []),
+              ...(c.seller ? [c.shared ? c.seller : tr("pos.seller_named", { p: c.seller })] : []),
               ...(c.customer ? [tr("pos.customer_named", { name: c.customer.name ?? tr("customers.erased") })] : []),
               tr("pos.cashier_named", { cashier: c.cashier }),
               ...(c.return_reason ? [tr("pos.reason_named", { returnReason: c.return_reason })] : []),

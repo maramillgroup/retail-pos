@@ -167,6 +167,16 @@ impl Default for NumberSettings {
     }
 }
 
+/// «Настройки › Компания › Продажи» (ADR-0080): правила продажи, общие для магазина.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SalesSettings {
+    /// Пусто — личные продажи: у каждого чека свой продавец. Иначе общие: касса продавца не спрашивает, сумма делится
+    /// поровну между работавшими в этот день (`day`) или в этом месяце (`month`).
+    #[serde(default)]
+    pub share_by: Option<String>,
+}
+
 /// «Настройки › Печать › Чек» (ТЗ §10.3, ADR-0039 п. 2; замечание 376): общие для магазина — текст внизу чека,
 /// размер текста, логотип. Лента и принтер — настройка компьютера кассы.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

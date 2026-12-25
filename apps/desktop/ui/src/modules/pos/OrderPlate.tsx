@@ -1,4 +1,4 @@
-import { PosButton, PosCard, PosLabel, PosNote, formatMoney } from "@retail/ui-kit";
+import { PosButton, PosCard, PosNote, formatMoney } from "@retail/ui-kit";
 import type { CheckOrder } from "../../api/client";
 import { tr } from "../../i18n";
 import { orderHref, orderNo } from "../sales/orders/model";
@@ -7,7 +7,6 @@ import { orderHref, orderNo } from "../sales/orders/model";
 export function OrderPlate({ order, onDrop }: { order: CheckOrder; onDrop: () => void }) {
   return (
     <PosCard label={tr("orders.order")}>
-      <PosLabel>{tr("orders.order")}</PosLabel>
       <div className="uk-rmk__cust">
         <span className="uk-rmk__cust-text">
           <b>

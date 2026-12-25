@@ -173,7 +173,8 @@ pub async fn drop_fix(conn: &mut PgConnection, user: Uuid, day: NaiveDate) -> Ap
     Ok(())
 }
 
-/// Продажи продавца за день по категориям, возвраты — с минусом у того же продавца.
+/// Продажи продавца за день по категориям, возвраты — с минусом у того же продавца. Общая продажа (ADR-0080) —
+/// долями у всех, кто работал в этот день.
 #[derive(FromRow)]
 pub struct SaleRow {
     pub seller_id: Option<Uuid>,
@@ -184,9 +185,10 @@ pub struct SaleRow {
 
 pub async fn sales(conn: &mut PgConnection, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<SaleRow>> {
     Ok(sqlx::query_as(
-        "SELECT c.seller_id, (c.at AT TIME ZONE t.timezone)::date AS day, p.category_id,
-                sum(CASE WHEN c.kind = 'sale' THEN l.amount ELSE -l.amount END)::bigint AS amount
-         FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id JOIN pos_check_lines l ON l.check_id = c.id
+        "SELECT w.user_id AS seller_id, (c.at AT TIME ZONE t.timezone)::date AS day, p.category_id,
+                sum(CASE WHEN c.kind = 'sale' THEN 1 ELSE -1 END * share_of(l.amount, w.k, w.n))::bigint AS amount
+         FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id JOIN pos_check_sellers w ON w.check_id = c.id
+              JOIN pos_check_lines l ON l.check_id = c.id
               JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id
          WHERE c.status <> 'held' AND c.at >= $1::timestamp AT TIME ZONE t.timezone
            AND c.at < ($2::date + 1)::timestamp AT TIME ZONE t.timezone

@@ -41,24 +41,38 @@ pub async fn now(conn: &mut PgConnection) -> AppResult<NaiveDateTime> {
 
 #[derive(FromRow, Default, Clone, Copy)]
 pub struct Totals {
+    /// У сотрудника общий чек (ADR-0080) — его долей.
     pub revenue: i64,
+    /// Те же чеки целиком: по ним средний чек.
+    pub full: i64,
     pub checks: i64,
 }
 
 /// Выручка (продажи − возвраты) и число чеков продажи; `seller` — только его.
 pub async fn totals(conn: &mut PgConnection, x: Scope<'_>, d: Slice, seller: Option<Uuid>) -> AppResult<Totals> {
-    Ok(sqlx::query_as(checks!(
-        "coalesce(sum(s * c.total), 0)::bigint AS revenue, count(*) FILTER (WHERE c.kind = 'sale') AS checks",
-        "",
-        "AND ($5::uuid IS NULL OR c.seller_id = $5)"
-    ))
-    .bind(x.store)
-    .bind(d.from)
-    .bind(d.to)
-    .bind(x.channel)
-    .bind(seller)
-    .fetch_one(conn)
-    .await?)
+    let sql = if seller.is_some() {
+        checks!(
+            "coalesce(sum(s * w.amount), 0)::bigint AS revenue, coalesce(sum(s * c.total), 0)::bigint AS full,
+             count(*) FILTER (WHERE c.kind = 'sale') AS checks",
+            "JOIN pos_check_sellers w ON w.check_id = c.id",
+            "AND w.user_id = $5"
+        )
+    } else {
+        checks!(
+            "coalesce(sum(s * c.total), 0)::bigint AS revenue, coalesce(sum(s * c.total), 0)::bigint AS full,
+             count(*) FILTER (WHERE c.kind = 'sale') AS checks",
+            "",
+            "AND $5::uuid IS NULL"
+        )
+    };
+    Ok(sqlx::query_as(sql)
+        .bind(x.store)
+        .bind(d.from)
+        .bind(d.to)
+        .bind(x.channel)
+        .bind(seller)
+        .fetch_one(conn)
+        .await?)
 }
 
 #[derive(FromRow)]
@@ -73,7 +87,9 @@ pub async fn units(conn: &mut PgConnection, x: Scope<'_>, d: Slice, seller: Opti
         "p.unit_code, coalesce(sum(l.qty) FILTER (WHERE c.kind = 'sale'), 0)::bigint AS sold,
          coalesce(sum(l.qty) FILTER (WHERE c.kind = 'return'), 0)::bigint AS returned",
         "JOIN pos_check_lines l ON l.check_id = c.id JOIN skus k ON k.id = l.sku_id JOIN products p ON p.id = k.product_id",
-        "AND ($5::uuid IS NULL OR c.seller_id = $5) GROUP BY p.unit_code ORDER BY 2 DESC, 1"
+        "AND ($5::uuid IS NULL OR c.seller_id = $5
+              OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $5)))
+         GROUP BY p.unit_code ORDER BY 2 DESC, 1"
     ))
     .bind(x.store)
     .bind(d.from)
@@ -316,22 +332,24 @@ pub struct Seller {
     pub checks: i64,
     pub returns: i64,
     pub revenue: i64,
+    pub full: i64,
     pub units: i64,
     pub subtotal: i64,
     pub discount: i64,
 }
 
-/// Чеки по продавцам; возврат — на продавца исходного чека (замечание 428).
+/// Чеки по продавцам; возврат — на продавца исходного чека (замечание 428). Общий чек (ADR-0080) — у каждого участника:
+/// выручка — его доля, остальное — по чеку целиком.
 pub async fn sellers(conn: &mut PgConnection, x: Scope<'_>, d: Slice) -> AppResult<Vec<Seller>> {
     Ok(sqlx::query_as(checks!(
-        "c.seller_id AS user_id, concat_ws(' ', u.first_name, nullif(u.last_name, '')) AS name,
+        "w.user_id, concat_ws(' ', u.first_name, nullif(u.last_name, '')) AS name,
          count(*) FILTER (WHERE c.kind = 'sale') AS checks, count(*) FILTER (WHERE c.kind = 'return') AS returns,
-         sum(s * c.total)::bigint AS revenue,
+         sum(s * w.amount)::bigint AS revenue, sum(s * c.total)::bigint AS full,
          coalesce(sum((SELECT sum(l.qty) FROM pos_check_lines l WHERE l.check_id = c.id)) FILTER (WHERE c.kind = 'sale'), 0)::bigint AS units,
          coalesce(sum(c.subtotal) FILTER (WHERE c.kind = 'sale'), 0)::bigint AS subtotal,
          coalesce(sum(c.discount_total) FILTER (WHERE c.kind = 'sale'), 0)::bigint AS discount",
-        "LEFT JOIN users u ON u.id = c.seller_id",
-        "GROUP BY c.seller_id, u.first_name, u.last_name ORDER BY revenue DESC, name"
+        "JOIN pos_check_sellers w ON w.check_id = c.id LEFT JOIN users u ON u.id = w.user_id",
+        "GROUP BY w.user_id, u.first_name, u.last_name ORDER BY revenue DESC, name"
     ))
     .bind(x.store)
     .bind(d.from)
@@ -403,14 +421,17 @@ pub struct OnShift {
     pub revenue: i64,
 }
 
-/// Кто сейчас на смене и сколько продал за неё.
+/// Кто сейчас на смене и сколько продал за неё; общие продажи (ADR-0080) — доля с касс всего магазина.
 pub async fn on_shift(conn: &mut PgConnection, store: Uuid) -> AppResult<Vec<OnShift>> {
     Ok(sqlx::query_as(
         "SELECT u.id AS user_id, concat_ws(' ', u.first_name, nullif(u.last_name, '')) AS name, w.started_at,
                 count(c.id) FILTER (WHERE c.kind = 'sale') AS checks,
-                coalesce(sum(CASE c.kind WHEN 'sale' THEN c.total ELSE -c.total END), 0)::bigint AS revenue
+                coalesce(sum(CASE c.kind WHEN 'sale' THEN c.amount ELSE -c.amount END), 0)::bigint AS revenue
          FROM shift_staff w JOIN shifts h ON h.id = w.shift_id JOIN users u ON u.id = w.user_id
-              LEFT JOIN pos_checks c ON c.shift_id = h.id AND c.seller_id = u.id AND c.status <> 'held'
+              LEFT JOIN (SELECT k.id, k.kind, k.shift_id, k.share_by, p.user_id, p.amount
+                         FROM pos_checks k JOIN shifts o ON o.id = k.shift_id JOIN pos_check_sellers p ON p.check_id = k.id
+                         WHERE o.store_id = $1 AND o.status = 'open' AND k.status <> 'held') c
+                     ON c.user_id = u.id AND (c.share_by IS NOT NULL OR c.shift_id = h.id)
          WHERE h.store_id = $1 AND h.status = 'open' AND w.ended_at IS NULL
          GROUP BY u.id, w.id ORDER BY w.started_at, u.id",
     )
@@ -450,7 +471,8 @@ pub async fn events(conn: &mut PgConnection, store: Uuid, see: &See) -> AppResul
                     CASE c.kind WHEN 'sale' THEN c.total ELSE -c.total END AS amount,
                     (SELECT sum(l.qty) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS qty, NULL::text AS note
              FROM pos_checks c
-             WHERE $2 AND c.store_id = $1 AND c.status <> 'held' AND ($3::uuid IS NULL OR c.seller_id = $3 OR c.cashier_id = $3)
+             WHERE $2 AND c.store_id = $1 AND c.status <> 'held' AND ($3::uuid IS NULL OR c.seller_id = $3 OR c.cashier_id = $3
+                    OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $3)))
              ORDER BY c.at DESC LIMIT 10)
             UNION ALL
             (SELECT h.opened_at, 'shift_open', h.id, h.number, h.opened_by, h.cash_start, NULL, NULL

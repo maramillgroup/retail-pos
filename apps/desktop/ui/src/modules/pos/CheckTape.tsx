@@ -18,7 +18,7 @@ export function CheckTape({ check, store, look, copy = false, fiscal = "" }: { c
       meta={[
         formatDateTime(check.at),
         tr("pos.cashier_named", { cashier: check.cashier }),
-        ...(check.seller ? [tr("pos.seller_named", { p: check.seller })] : []),
+        ...(check.seller && !check.shared ? [tr("pos.seller_named", { p: check.seller })] : []),
         ...(fiscal.trim() ? [tr("pos.fiscal_check_no", { fiscal: fiscal.trim() })] : []),
       ]}
       lines={check.lines.map(receiptLine)}

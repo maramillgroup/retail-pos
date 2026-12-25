@@ -196,10 +196,14 @@ async fn checks(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, p: &Parsed) -> 
             kind: r.kind,
             id: r.id,
             number: r.number,
-            notes: Some(full_name(r.first_name, r.last_name))
-                .filter(|n| !n.is_empty())
-                .into_iter()
-                .collect(),
+            notes: Some(if r.shared {
+                i18n::tr("shared-sale").to_owned()
+            } else {
+                full_name(r.first_name, r.last_name)
+            })
+            .filter(|n| !n.is_empty())
+            .into_iter()
+            .collect(),
             amount: Some(r.total),
             at: Some(r.at.to_rfc3339()),
             ..SearchHit::default()

@@ -52,6 +52,7 @@ import type { BackupView } from "./generated/BackupView";
 import type { CompanyDetails } from "./generated/CompanyDetails";
 import type { RemoveLineInput } from "./generated/RemoveLineInput";
 import type { RestoreInput } from "./generated/RestoreInput";
+import type { SalesSettings } from "./generated/SalesSettings";
 import type { SecuritySettings } from "./generated/SecuritySettings";
 import type { CompanyInput } from "./generated/CompanyInput";
 import type { CompanyView } from "./generated/CompanyView";
@@ -257,7 +258,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -735,6 +736,8 @@ export const api = {
   numbers: (session: string) => request<NumberSettings>("GET", "/core/settings/numbers", { session }),
   saveNumbers: (session: string, n: NumberSettings) => request<NumberSettings>("POST", "/core/settings/numbers", { session }, n),
   /** Чек магазина: текст внизу, размер текста, логотип (замечание 376). */
+  salesSettings: (session: string) => request<SalesSettings>("GET", "/core/settings/sales", { session }),
+  saveSalesSettings: (session: string, s: SalesSettings) => request<SalesSettings>("POST", "/core/settings/sales", { session }, s),
   receiptSettings: (session: string) => request<ReceiptSettings>("GET", "/core/settings/receipt", { session }),
   saveReceiptSettings: (session: string, r: ReceiptSettings) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
   /** Этикетки, метки и документы на А4 — для магазина (ADR-0049). */

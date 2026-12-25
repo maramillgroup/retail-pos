@@ -116,7 +116,23 @@ test("заказ онлайн: оформить, собрать, выдать ч
   await expect(page.getByRole("group", { name: "Заказ" })).toBeVisible();
   const total = page.getByRole("status", { name: /^Итого: / });
   await expect.poll(async () => money(((await total.getAttribute("aria-label")) ?? "").replace("Итого:", ""))).toBeGreaterThan(0);
-  await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
+  // 506: на экране ноутбука и в невысоком окне способы оплаты видны целиком — их ничто не закрывает.
+  const methods = page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio");
+  for (const size of [{ width: 1366, height: 768 }, { width: 1280, height: 640 }, { width: 1000, height: 640 }]) {
+    await page.setViewportSize(size);
+    for (const name of ["Смешанная", "Наличные"]) {
+      await methods.filter({ hasText: name }).click();
+      const open = await methods.evaluateAll((all) =>
+        all.map((b) => {
+          const r = b.getBoundingClientRect();
+          return [r.top + 3, r.bottom - 3].every((y) => b.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+        }),
+      );
+      expect(open, `${size.width}×${size.height}, ${name}`).toEqual([true, true, true]);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await methods.filter({ hasText: "Карта" }).click();
   await page.getByRole("button", { name: /^Оплатить / }).click();
   // Отложенный для этого заказа товар продаётся без вопроса «Нет на складе».
   await page.getByRole("dialog", { name: /^Оплата картой · / }).getByRole("button", { name: "Провести оплату" }).click();

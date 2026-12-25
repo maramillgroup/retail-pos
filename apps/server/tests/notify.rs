@@ -414,7 +414,7 @@ async fn return_does_not_warn_about_low_stock() {
     let app = t.app();
     let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
     let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
-    let (sku37, _, refs) = receipt(&app, &owner).await;
+    let (sku37, sku38, refs) = receipt(&app, &owner).await;
     let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
     let a = Uuid::now_v7();
@@ -455,7 +455,42 @@ async fn return_does_not_warn_about_low_stock() {
     assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
     run_outbox(&t).await;
     let (_, items) = unread(&app, &owner).await;
-    assert_eq!(of(&items, "stock.low").len(), 1, "{items:?}");
+    let low = of(&items, "stock.low");
+    assert_eq!(low.len(), 1, "{items:?}");
+    assert_eq!(low[0]["sub"], "осталось 1 пара");
+
+    // Замечание 510: пару вернули, порог 2 — уведомление говорит об остатке на сейчас, а не об остатке после продажи.
+    let back = |check: &Value| {
+        json!({ "id": Uuid::now_v7(), "original_check_id": check["id"], "lines": [{ "line_id": check["lines"][0]["id"], "qty": 1 }],
+                "reason_id": reason, "reason_text": null, "confirmation": pin("4821") })
+    };
+    let ret = post(&app, &owner, "/api/v1/pos/returns", back(&sold.body)).await;
+    assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    assert_eq!(of(&items, "stock.low")[0]["sub"], "осталось 2 пары");
+    // Остаток стал больше порога — сообщать не о чем: в непрочитанных нет, в журнале осталось.
+    let sold = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1 }],
+        "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    assert_eq!(of(&items, "stock.low").len(), 2, "{items:?}");
+    let ret = post(&app, &owner, "/api/v1/pos/returns", back(&sold.body)).await;
+    assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
+    run_outbox(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    let low = of(&items, "stock.low");
+    assert_eq!(low.len(), 1, "{items:?}");
+    assert_eq!(low[0]["title"], "Размер заканчивается: Ботильоны замша, 37");
+    let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
+    assert_eq!(of(all["items"].as_array().unwrap(), "stock.low").len(), 2);
     t.drop().await;
 }
 
