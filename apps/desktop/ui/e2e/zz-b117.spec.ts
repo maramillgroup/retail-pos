@@ -151,7 +151,7 @@ test("486, 488, 500: отложенное для заказов видно в к
   await call("POST", `/sales/orders/${order.order.id}/cancel`, { reason_id: reason, text: null });
 });
 
-test("485, 490: в «Новом расходе» одна галочка своего размера, настройка статей — у списка; в «Новом заказе» подписи слева", async ({ page }) => {
+test("485, 490: в «Новом расходе» один переключатель своего размера, настройка статей — у списка; в «Новом заказе» подписи слева", async ({ page }) => {
   await page.setViewportSize({ width: 1368, height: 860 });
   await enter(page);
   await go(page, "#/money");
@@ -159,7 +159,8 @@ test("485, 490: в «Новом расходе» одна галочка сво�
   await page.getByRole("button", { name: "Новый расход" }).click();
   const expense = page.getByRole("dialog", { name: "Новый расход" });
   const repeat = await box(expense.getByRole("checkbox", { name: "Повторять каждый месяц" }));
-  expect([Math.round(repeat.width), Math.round(repeat.height)]).toEqual([18, 18]);
+  // Галочки форм — переключатели одного размера (ADR-0078).
+  expect([Math.round(repeat.width), Math.round(repeat.height)]).toEqual([46, 28]);
   const gear = await box(expense.getByRole("button", { name: "Настроить статьи" }));
   const list = await box(expense.getByRole("button", { name: "Статья", exact: true }));
   expect(Math.abs(gear.y + gear.height / 2 - list.y - list.height / 2)).toBeLessThan(3);

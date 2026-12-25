@@ -72,6 +72,8 @@ td .uk-icon-btn, td .uk-tb--grey, .uk-stabs__arrow .uk-icon-btn, .uk-chat__form 
 }
 .uk-sp__row > input[readonly], .uk-sp__row > input:disabled, .uk-sp__row > textarea[readonly], .uk-sp__row > select:disabled { background: transparent; padding-left: 0; }
 .uk-table .uk-pick__btn, .uk-table .uk-input, .uk-table .uk-fp__input, .uk-table .uk-numf > input { min-height: 36px; border-radius: var(--radius); }
+/* «Новая цена» и «%» — одной высоты (замечание 242). */
+.uk-rv-price .uk-numf > input, .uk-rv-price input.uk-rv-price__new, .uk-rv-pct input { height: 46px; min-height: 46px; }
 .stepper .uk-numf > input.stepper__input { min-height: 40px; padding: 0; }
 
 /* Выпадающие списки и меню. */
@@ -106,6 +108,11 @@ input.uk-check:disabled { opacity: .45; }
 .uk-table th:first-child, .uk-table td:first-child { padding-left: 24px; }
 .uk-table__sel:first-child { padding-left: 0 !important; }
 .uk-table th:last-child, .uk-table td:last-child { padding-right: 24px; }
+/* В узком окне поля у краёв обычные: иначе таблица документа шире окна (замечания 164, 165). */
+@container (max-width: 820px) {
+  .uk-table th:first-child, .uk-table td:first-child { padding-left: var(--space-2); }
+  .uk-table th:last-child, .uk-table td:last-child { padding-right: var(--space-2); }
+}
 .uk-pc__thumb { border-radius: 50%; }
 .uk-chip, .uk-pill, .uk-scr-pill, .uk-szp__p, .uk-prod-size { border-radius: var(--radius-pill); }
 .uk-chip { min-height: 34px; padding-left: 16px; }
@@ -127,15 +134,13 @@ input.uk-check:disabled { opacity: .45; }
 /* Касса — вариант 1. */
 .uk-rmk { background: var(--ground); }
 .uk-rmk__back, .uk-rmk__close, .uk-rmk__x { border-radius: 50%; }
-.uk-rmk__back { width: 44px; height: 44px; }
+.uk-rmk__back { width: 40px; height: 40px; }
 .uk-rmk__close { background: var(--key); }
 .uk-rmk__barbtn, .uk-rmk__barbtn--soft { border-radius: var(--radius-pill); padding: 0 16px; min-height: 40px; }
 /* Просторные размеры — только в широком окне: уже 1250 px действуют правила узкой кассы из screens.css. */
 @media (min-width: 1251px) {
   .uk-rmk__bar { padding: 12px 16px; }
   .uk-rmk__grid { padding: 16px 16px 12px; gap: 16px; grid-template-columns: minmax(0, 1fr) 380px; }
-  .uk-rmk__pay { min-height: 78px; }
-  .uk-rmk__side .uk-rmk__pay { min-height: 70px; }
   .uk-rmk__keys { padding: 0 16px 16px; }
   .uk-rmk__key { min-height: 58px; }
 }
@@ -203,8 +208,10 @@ input.uk-check:disabled { opacity: .45; }
 
 /* Круглые цифры в окнах кассы и шаги закрытия смены. */
 .uk-rmk__pad { --pin-key: 58px; gap: 8px 16px; }
-.uk-rmk__steps { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
-.uk-rmk__steps button { display: flex; align-items: center; gap: 8px; padding: 4px 16px 4px 4px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-14); font-weight: 600; white-space: nowrap; cursor: pointer; }
+/* Низкое окно: заголовок, поле и кнопки видны сразу, сумму набирают с клавиатуры. */
+@media (max-height: 640px) { .uk-rmk__pad { display: none; } }
+.uk-rmk__steps { display: flex; justify-content: space-between; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
+.uk-rmk__steps button { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-14); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .uk-rmk__steps button:disabled { cursor: default; }
 .uk-rmk__steps i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--key); font-style: normal; font-weight: 700; }
 .uk-rmk__steps [aria-current] { background: var(--accent-soft); color: var(--accent-soft-ink); }
@@ -237,6 +244,7 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-rmk__side { gap: 12px; }
 .uk-rmk__side .uk-rmk__field > .uk-rmk__err:empty, .uk-rmk__side .uk-rmk__err[aria-hidden="true"] { display: none; }
 .uk-rmk__side .uk-rmk__card { padding: 12px 20px 16px; }
+@media (min-width: 1251px) and (max-height: 800px) { .uk-rmk__side .uk-rmk__pay { min-height: 70px; } }
 @media (max-height: 800px) { .uk-rmk__side > .uk-rmk__btn { min-height: 44px; } .uk-rmk__paym button { min-height: 46px; } .uk-rmk__side { gap: 8px; } .uk-rmk__total b { font-size: var(--text-32); } }
 .uk-morefields { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 20px; border: 0; border-radius: var(--radius-lg); background: var(--soft); color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
 .uk-morefields:hover { background: var(--row-hover); }
