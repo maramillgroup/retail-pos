@@ -778,6 +778,16 @@ pub async fn close_reviews(
     Ok(())
 }
 
+/// Отклонённые строки «На проверке» документа: вид, размер и его пара в зачёте.
+pub async fn rejected(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<(String, Uuid, Option<Uuid>)>> {
+    Ok(sqlx::query_as(
+        "SELECT kind, sku_id, pair_sku_id FROM inventory_reviews WHERE document_id = $1 AND closed_how = 'rejected'",
+    )
+    .bind(doc)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Открытых строк «На проверке» документа и ближайший срок.
 pub async fn reviews_of(conn: &mut PgConnection, doc: Uuid) -> AppResult<(i32, Option<DateTime<Utc>>)> {
     Ok(sqlx::query_as(

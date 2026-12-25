@@ -329,7 +329,16 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
             let mut skus: Vec<Uuid> = rows.iter().map(|x| x.sku_id).collect();
             skus.extend(rows.iter().filter_map(|x| x.pair_sku_id));
             let infos = by_sku(r::skus(conn, d.store_id, &skus).await?);
-            Some(review_view(ctx, &rows, &HashMap::new(), &[], &infos, &spots))
+            let mut v = review_view(ctx, &rows, &HashMap::new(), &[], &infos, &spots);
+            let rejected = r::rejected(conn, id).await?;
+            for x in &mut v.rows {
+                // Пересортица «На проверке» — одна строка, в итоге — две: обе стороны зачёта.
+                let (sku, pair) = (x.sku_id, x.pair_sku_id);
+                x.rejected = rejected
+                    .iter()
+                    .any(|(k, s, p)| *k == x.kind && ((*s, *p) == (sku, pair) || (Some(*s), *p) == (pair, Some(sku))));
+            }
+            Some(v)
         }
         _ => None,
     };
@@ -628,6 +637,7 @@ fn review_view(
                     pair_sku_id: pair,
                     pair_size: size(pair),
                     regrade_off: removed.is_some(),
+                    rejected: false,
                 }
             })
             .collect(),

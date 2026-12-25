@@ -1,7 +1,7 @@
 import type { InventoryLine, InventoryView } from "../../../api/client";
 import type { Units } from "../kinds";
 import { exactPlace, findPlaces } from "./PlacePicker";
-import { countNote, countTime, goodsName, metaText, rowStatus, signedMoney, signedQty, sizePair, turnText } from "./text";
+import { countNote, countTime, diffText, goodsName, metaText, rowStatus, signedMoney, signedQty, sizePair, turnText } from "./text";
 
 const units: Units = new Map([["pair", { code: "pair", name_short: "пар", plural_forms: ["пара", "пары", "пар"] } as never]]);
 const line = (sku: string, qty: number, size = "38"): InventoryLine => ({ sku_id: sku, product_id: "p", name: "Ботильоны", article: "1", size_label: size, unit_code: "pair", qty, manual: false });
@@ -67,6 +67,11 @@ describe("тексты инвентаризации (ADR-0052)", () => {
     expect(rowStatus({ status: "counting", places_done: 0, places_total: 0, reviews_open: 0 })).toBe("Идёт счёт");
     expect(rowStatus({ status: "posted", places_done: 4, places_total: 4, reviews_open: 0 })).toBe("Проведена");
     expect(rowStatus({ status: "posted", places_done: 4, places_total: 4, reviews_open: 3 })).toBe("На проверке · 3");
+  });
+
+  it("итог отклонённой строки — «Отклонена», а не вид расхождения", () => {
+    expect(diffText({ kind: "regrade", rejected: false })).toBe("Пересортица");
+    expect(diffText({ kind: "regrade", rejected: true })).toBe("Отклонена");
   });
 
   it("сколько шёл счёт", () => {

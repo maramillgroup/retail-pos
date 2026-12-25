@@ -223,6 +223,8 @@ pub struct InventoryDiff {
     pub pair_size: Option<String>,
     /// Зачёт с размером `pair_sku_id` снят при сверке; его можно вернуть.
     pub regrade_off: bool,
+    /// Строку «На проверке» отклонили: сосчитано так, но остаток прежний (ADR-0085).
+    pub rejected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
