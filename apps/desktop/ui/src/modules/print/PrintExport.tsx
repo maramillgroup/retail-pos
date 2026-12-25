@@ -284,7 +284,7 @@ export function PrintExport({
   const sheets = (f: PrintForm, c: PrintChoice, max?: number) => {
     const s = look(f, c);
     const add = partsOf(c);
-    const page = { storeName, storeLine, date: today };
+    const page = { storeName, storeLogo: prefs.storeLogo()?.data, storeLine, date: today };
     const photosOf = (p: PrintPart) => (max ? p.photos?.slice(0, max) : p.photos)?.flatMap((x) => (urlOf(x.id) ? [{ src: urlOf(x.id) ?? "", caption: x.caption }] : []));
     const separate = card ? add.filter((p) => p.photos) : add;
     return (

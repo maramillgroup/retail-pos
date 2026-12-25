@@ -11,6 +11,7 @@
 body { margin: 0; background: #f6f6f3; color: var(--ink); font: 16px/1.45 Inter, system-ui, -apple-system, sans-serif; }
 main { max-width: 440px; margin: 0 auto; padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 18px; overflow-wrap: anywhere; }
 header { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+header img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
 header b { flex: 1; font-size: 15px; }
 h1 { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.15; }
 p { margin: 0; color: var(--soft); }
@@ -128,7 +129,7 @@ function phoneText(raw) {
 
 function show(f) {
   const t = (k) => f.texts['reg-' + k] || '';
-  const head = el('header', {}, el('b', {}, f.shop),
+  const head = el('header', {}, f.logo ? el('img', { src: api + '/logo', alt: '' }) : null, el('b', {}, f.shop),
     el('button', { type: 'button', className: 'lang', lang: lang === 'ru' ? 'kk' : 'ru',
       onclick: () => { lang = lang === 'ru' ? 'kk' : 'ru'; start(); } }, lang === 'ru' ? 'Қазақша' : 'Русский'));
   const test = f.test ? el('p', { className: 'test' }, t('test')) : null;

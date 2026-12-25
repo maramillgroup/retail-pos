@@ -641,10 +641,9 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
             onForward={() => window.history.forward()}
             // Общий поиск — на всех экранах, кроме кассы (ТЗ §9.10, замечание 423).
             search={section === "pos" ? undefined : <GlobalSearch session={session} me={me} onOpen={closeCenter} onLock={onLock} />}
-            storeName={me.store_name}
             storeLogo={storeLogo}
             userName={me.display_name}
-            userLine={`${me.role_name} · ${me.store_name}`}
+            userLine={me.role_name}
             menu={menu}
             link={<LinkDot offline={link.offline} since={link.since} onlineOnly={link.localFailed} />}
             // В кассе — свой колокольчик в её полосе (ADR-0084).

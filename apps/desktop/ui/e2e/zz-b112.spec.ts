@@ -177,7 +177,7 @@ test("326: «Заблокировать кассу» — экран блокир
   await enter(page);
   await openShift(page);
   await page.locator(".uk-rmk__bar").getByRole("button", { name: "Заблокировать кассу" }).click();
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   await page.getByRole("button", { name: "Войти" }).click();

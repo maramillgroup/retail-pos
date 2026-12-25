@@ -48,7 +48,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-store__btn { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2) 0 var(--space-1); border-radius: var(--radius); border: 0; background: transparent; font: inherit; font-size: var(--text-14); color: var(--ink); cursor: pointer; }
 .uk-store__btn:hover, .uk-store__btn[aria-expanded="true"] { background: var(--hover); }
 .uk-store__mark { width: 28px; height: 28px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-13); }
-.uk-store__name { font-weight: 600; white-space: nowrap; }
+.uk-store__name { font-weight: 600; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .uk-store__menu { position: absolute; right: 0; top: 44px; width: 280px; padding: var(--space-2); box-sizing: border-box; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); display: flex; flex-direction: column; gap: 4px; }
 .uk-store__who { display: flex; flex-direction: column; gap: 4px; padding: var(--space-2) var(--space-3) var(--space-2); border-bottom: 1px solid var(--line-soft); margin-bottom: var(--space-1); }
 .uk-store__user { font-size: var(--text-14); font-weight: 700; }
@@ -418,7 +418,7 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-a4 { width: 100%; max-width: 560px; aspect-ratio: 1 / 1.414; flex: 0 0 auto; box-sizing: border-box; background: var(--paper); box-shadow: var(--shadow-paper); padding: 28px 32px; font-family: var(--font); font-size: var(--paper-text-9); font-variant-numeric: var(--print-digits); color: var(--paper-ink); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .uk-a4--land { max-width: 680px; aspect-ratio: 1.414 / 1; }
 .uk-a4__hd { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--paper-ink); }
-.uk-a4__logo { width: 34px; height: 20px; border-radius: var(--radius); background: var(--accent); color: var(--paper); font-size: var(--paper-text-7); display: flex; align-items: center; justify-content: center; }
+.uk-a4__logo { width: 3.3em; height: 3.3em; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
 .uk-a4 h3 { margin: 8px 0 0; font-size: var(--paper-text-13); }
 .uk-a4__official { text-align: right; font-size: var(--paper-text-8); }
 .uk-a4__photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
@@ -1379,6 +1379,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-qr-box { display: block; width: 240px; max-width: 100%; margin: 0 auto; border-radius: var(--radius); overflow: hidden; }
 .uk-poster { align-items: center; justify-content: center; gap: 1.4em; font-size: var(--paper-poster-a4); line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
 .uk-poster--a5 { max-width: 400px; font-size: var(--paper-poster-a5); }
+.uk-poster__logo { width: 6em; height: 6em; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
 .uk-poster__store { font-size: 2em; line-height: 1.2; }
 .uk-poster__title { font-size: 1.5em; line-height: 1.3; }
 .uk-poster__qr { width: 19.5em; }

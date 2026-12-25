@@ -34,7 +34,6 @@ export function TopBar({
   canBack = true,
   canForward = true,
   search,
-  storeName,
   storeLogo,
   userName,
   userLine,
@@ -52,11 +51,10 @@ export function TopBar({
   canForward?: boolean;
   /** Поле поиска (вместе с выпадающими результатами) — даёт экран-владелец. */
   search?: ReactNode;
-  storeName: string;
   /** Логотип магазина (ADR-0089); нет — первая буква имени сотрудника. */
   storeLogo?: string | null;
   userName: string;
-  /** «Владелец · Демо-магазин обуви, Астана». */
+  /** Роль под именем в меню: «Владелец». */
   userLine: string;
   menu: StoreMenuItem[];
   /** Индикатор связи (`LinkDot`) — справа, перед меню магазина, на всех экранах (замечание 313). */
@@ -135,12 +133,12 @@ export function TopBar({
       <div className="uk-topbar__right">
         {link}
         <div className="uk-store" ref={box}>
-          <button type="button" className="uk-store__btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {/* Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
+          <button type="button" className="uk-store__btn" aria-label={userName} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {/* Название магазина — в строке заголовка окна, здесь — кто вошёл (ADR-0089). Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}
             <span className="uk-store__mark" data-logo={storeLogo ? "true" : undefined} aria-hidden="true">
               {storeLogo ? <img src={storeLogo} alt="" draggable={false} /> : (userName.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
             </span>
-            <span className="uk-store__name">{storeName}</span>
+            <span className="uk-store__name">{userName}</span>
             <Icon name="chevronDown" size={14} strokeWidth={2} />
           </button>
           {open && (

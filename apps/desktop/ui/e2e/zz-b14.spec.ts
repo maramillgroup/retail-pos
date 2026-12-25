@@ -131,7 +131,7 @@ test("16: поставщик в шапке приёмки — список ui-ki
 
 test("38, 69: на экране входа «Подключить другой магазин» нет — только в «Настройки › Связь и копии» с PIN владельца", async ({ page }) => {
   await enter(page);
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
   await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Подключить другой магазин" })).toHaveCount(0);

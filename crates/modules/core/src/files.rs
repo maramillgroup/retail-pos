@@ -69,11 +69,17 @@ async fn save(db: &Db, store: &FileStore, ctx: &Ctx, mime: &str, bytes: Bytes) -
 /// Содержимое и тип файла магазина.
 pub async fn download(db: &Db, store: &FileStore, ctx: &Ctx, id: Uuid) -> AppResult<(String, Vec<u8>)> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let file = read(&mut tx, store, id).await?;
+    tx.commit().await?;
+    Ok(file)
+}
+
+/// То же без сотрудника: логотип на странице регистрации покупателя (ADR-0089).
+pub async fn read(conn: &mut PgConnection, store: &FileStore, id: Uuid) -> AppResult<(String, Vec<u8>)> {
     let row = sqlx::query!("SELECT storage_key, mime FROM files WHERE id = $1", id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(conn)
         .await?
         .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok((row.mime, store.get(&row.storage_key).await?))
 }
 

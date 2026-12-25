@@ -3,6 +3,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::IntoResponse;
 use contracts::Permission;
 use contracts::customers::{
     CustomerErase, CustomerFound, CustomerInput, CustomerList, CustomerQuery, CustomerSettingsView, CustomerView,
@@ -45,6 +46,7 @@ pub(crate) fn public_routes() -> Routes {
     Routes::new()
         .get("/signup/{code}", Access::Public, signup_form)
         .post("/signup/{code}", Access::Public, sign_up)
+        .get("/signup/{code}/logo", Access::Public, signup_logo)
 }
 
 async fn list(State(st): State<AppState>, ctx: Ctx, Query(q): Query<CustomerQuery>) -> AppResult<Json<CustomerList>> {
@@ -106,6 +108,16 @@ async fn save_settings(
 
 async fn signup_form(State(st): State<AppState>, Path(code): Path<String>) -> AppResult<Json<SignupForm>> {
     Ok(Json(signup::form(&st.db, &code).await?))
+}
+
+async fn signup_logo(State(st): State<AppState>, Path(code): Path<String>) -> AppResult<impl IntoResponse> {
+    let (mime, bytes) = signup::logo(&st.db, &st.files, &code).await?;
+    let headers = [
+        (header::CONTENT_TYPE, mime),
+        (header::CACHE_CONTROL, "public, max-age=3600".into()),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
+    ];
+    Ok((headers, bytes))
 }
 
 async fn sign_up(

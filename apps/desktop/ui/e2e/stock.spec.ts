@@ -1474,7 +1474,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await expect(page.getByRole("button", { name: "Удалить черновик" })).toHaveCount(0);
 
     // Управляющий (Марина): в «Изменить товар» единица — текстом, как в макете 05-edit.
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await pick(page, "Сотрудник", "Марина — Управляющий");
     await typePin(page, "7395");
@@ -1492,7 +1492,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await managerPanel.getByRole("button", { name: "Отмена" }).click();
 
     // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Переоценить» нет, этикетки печатать может.
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
@@ -1538,7 +1538,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     mkdirSync("e2e/screenshots/import", { recursive: true });
     const crumbs = page.getByRole("navigation", { name: "Где вы" });
     // Прошлый тест закончился под продавцом — загружает и проводит приёмка владелец.
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
