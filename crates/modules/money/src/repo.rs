@@ -53,8 +53,6 @@ pub struct Filter<'a> {
 
 /// Расходы трёх источников одним списком: записанные в «Деньгах», изъятия из кассы под статью, списания.
 pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppResult<Vec<Row>> {
-    let like =
-        f.q.map(|q| format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")));
     Ok(sqlx::query_as(
         "WITH a AS (
             SELECT e.id, e.source, e.expense_date AS date, e.for_month AS month, c.id AS category_id, c.name AS category,
@@ -89,7 +87,7 @@ pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppRe
          WHERE ($2::uuid IS NULL OR id = $2) AND ($3::date IS NULL OR date >= $3) AND ($4::date IS NULL OR date <= $4)
            AND ($5::date IS NULL OR month = $5) AND ($6::uuid IS NULL OR category_id = $6)
            AND ($7::text IS NULL OR method = $7)
-           AND ($8::text IS NULL OR category ILIKE $8 OR comment ILIKE $8 OR supplier ILIKE $8)
+           AND ($8::text IS NULL OR app_match(concat_ws(' ', category, comment, supplier), '', $8))
          ORDER BY date DESC, at DESC, id",
     )
     .bind(store)
@@ -99,7 +97,7 @@ pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppRe
     .bind(f.month)
     .bind(f.category)
     .bind(f.method)
-    .bind(like)
+    .bind(f.q)
     .bind(f.writeoffs)
     .bind(i18n::tr("doc-writeoff"))
     .fetch_all(conn)

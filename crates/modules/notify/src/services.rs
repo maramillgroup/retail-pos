@@ -409,11 +409,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
         date(&q.from, i18n::tr("period-from"))?,
         date(&q.to, i18n::tr("period-to"))?,
     );
-    let text =
-        q.q.as_deref()
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .map(|t| format!("%{t}%"));
+    let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT n.id, n.event, n.section, n.level, n.title, n.sub, n.at, n.read_at, n.object_kind, n.object_id,
@@ -426,7 +422,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
            AND (NOT $3 OR n.read_at IS NULL)
            AND ($4::text IS NULL OR n.section = $4)
            AND ($5::text IS NULL OR n.level = $5)
-           AND ($6::text IS NULL OR n.title ILIKE $6 OR n.sub ILIKE $6)
+           AND ($6::text IS NULL OR app_match(concat_ws(' ', n.title, n.sub), '', $6))
            AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
            AND ($9::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date >= $9)
            AND ($10::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date <= $10)
@@ -437,7 +433,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(q.unread)
     .bind(q.section.as_deref())
     .bind(q.level.as_deref())
-    .bind(text.as_deref())
+    .bind(text)
     .bind(limit)
     .bind(q.status.as_deref())
     .bind(from)
