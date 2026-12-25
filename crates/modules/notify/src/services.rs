@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use contracts::events::{STOCK_DOCUMENT_POSTED, STOCK_DOCUMENT_UNPOSTED};
 use contracts::notify::{self as reg, EventDef, NotificationList, NotificationQuery, NotificationView, Recipients};
 use module_core::outbox::Handler;
 use platform::{AppError, AppResult, Ctx, Db};
@@ -18,6 +19,9 @@ const PIN_FAILED: &str = "auth.pin_failed";
 /// Событие шины: новый заказ онлайн (модуль sales).
 const ORDER_CREATED: &str = "sales.order.created";
 const RETURN_TWICE: &str = "pos.return.twice";
+const SHIFT_MOVED: &str = "pos.shift.moved";
+const SHIFT_LATE: &str = "pos.shift.late";
+const PROMO_CREATED: &str = "sales.promo.created";
 const PRICE_CONFLICT: &str = "catalog.price.conflict";
 const WENT_NEGATIVE: &str = "stock.balance.negative";
 const SYNC_HELD: &str = "sync.operation.held";
@@ -32,10 +36,17 @@ pub fn handlers() -> Vec<Handler> {
 async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppResult<()> {
     match event {
         SHIFT_CLOSED => shift_closed(conn, payload).await,
-        CHECK_CREATED => check_created(conn, payload).await,
+        CHECK_CREATED => {
+            check_created(conn, payload).await?;
+            refresh_low(conn).await
+        }
+        STOCK_DOCUMENT_POSTED | STOCK_DOCUMENT_UNPOSTED => refresh_low(conn).await,
         PIN_FAILED => pin_failed(conn, payload).await,
         ORDER_CREATED => order_created(conn, payload).await,
         RETURN_TWICE => return_twice(conn, payload).await,
+        SHIFT_MOVED => shift_moved(conn, payload).await,
+        SHIFT_LATE => shift_late(conn, payload).await,
+        PROMO_CREATED => promo_created(conn, payload).await,
         PRICE_CONFLICT => price_conflict(conn, payload).await,
         WENT_NEGATIVE => went_negative(conn, payload).await,
         SYNC_HELD => sync_held(conn, payload).await,
@@ -85,6 +96,8 @@ async fn config(conn: &mut PgConnection, tenant: Uuid, def: &EventDef) -> AppRes
 struct Recipient {
     user_id: Uuid,
     code: String,
+    /// Право события (`Recipients::With`) у роли есть.
+    able: bool,
     receive: Option<bool>,
     in_app: Option<bool>,
     desktop: Option<bool>,
@@ -109,14 +122,20 @@ async fn recipients(
     level: &str,
     requester: Option<Uuid>,
 ) -> AppResult<Vec<Target>> {
+    let right = match def.recipients {
+        Recipients::With(p) => p.code(),
+        _ => "",
+    };
     let rows: Vec<Recipient> = sqlx::query_as(
-        "SELECT u.id AS user_id, r.code, e.receive, e.in_app, e.desktop, e.telegram, p.desktop AS my_desktop
+        "SELECT u.id AS user_id, r.code,
+                EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id AND rp.permission = $2) AS able, e.receive, e.in_app, e.desktop, e.telegram, p.desktop AS my_desktop
          FROM users u JOIN roles r ON r.id = u.role_id
          LEFT JOIN notify_role_events e ON e.role_id = r.id AND e.event = $1
          LEFT JOIN notify_user_prefs p ON p.user_id = u.id
          WHERE u.access_closed_at IS NULL",
     )
     .bind(def.code)
+    .bind(right)
     .fetch_all(&mut *conn)
     .await?;
     let error = level == "error";
@@ -124,6 +143,7 @@ async fn recipients(
         .into_iter()
         .filter(|r| match def.recipients {
             Recipients::All => error || r.receive.unwrap_or(true),
+            Recipients::With(_) => r.receive.unwrap_or(r.able),
             Recipients::Requester => requester == Some(r.user_id),
             Recipients::Roles(roles) => r.receive.unwrap_or_else(|| roles.iter().any(|c| c.as_str() == r.code)),
         })
@@ -261,7 +281,7 @@ async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
         .and_then(|s| Uuid::parse_str(s).ok())
         .ok_or_else(|| AppError::Internal("pos.shift.closed без shift_id".into()))?;
     let Some(s): Option<ClosedShift> = sqlx::query_as(
-        "SELECT s.tenant_id, s.store_id, s.number, s.cash_diff, s.diff_comment AS comment, r.name AS reason,
+        "SELECT s.tenant_id, s.store_id, s.number, s.cash_diff - s.late_cash AS cash_diff, s.diff_comment AS comment, r.name AS reason,
                 u.first_name || COALESCE(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS first_name
          FROM shifts s LEFT JOIN reasons r ON r.id = s.diff_reason_id LEFT JOIN users u ON u.id = s.closed_by
          WHERE s.id = $1",
@@ -628,6 +648,44 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     Ok(())
 }
 
+/// Остаток изменился — непрочитанные «Размер заканчивается» говорят об остатке на сейчас; стало больше порога —
+/// уведомление прочитано: сообщать не о чем (замечание 510). Размер — в `source`: `stock.low:<sku>:<день>`.
+async fn refresh_low(conn: &mut PgConnection) -> AppResult<()> {
+    let Some(def) = reg::event("stock.low") else {
+        return Ok(());
+    };
+    let rows: Vec<(Uuid, Uuid, String, i32)> = sqlx::query_as(
+        "SELECT n.id, n.tenant_id, n.sub, coalesce(b.qty, 0) FROM notifications n
+         LEFT JOIN stock_balances b ON b.sku_id::text = split_part(n.source, ':', 2) AND b.store_id = n.store_id
+         WHERE n.event = $1 AND n.read_at IS NULL AND n.source LIKE $1 || ':%'",
+    )
+    .bind(def.code)
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(&(_, tenant, _, _)) = rows.first() else {
+        return Ok(());
+    };
+    let (threshold, _) = config(conn, tenant, def).await?;
+    for (id, _, old, qty) in rows {
+        if i64::from(qty) > threshold.unwrap_or(2) {
+            sqlx::query("UPDATE notifications SET read_at = now() WHERE id = $1")
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            continue;
+        }
+        let sub = i18n::t!("notify-left", qty = qty_text(qty.max(0)));
+        if sub != old {
+            sqlx::query("UPDATE notifications SET sub = $2 WHERE id = $1")
+                .bind(id)
+                .bind(&sub)
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
 /// «2 пары», «−1 пара».
 fn qty_text(q: i32) -> String {
     let text = i18n::t!("qty-pairs", n = q.unsigned_abs());
@@ -702,6 +760,109 @@ async fn return_twice(conn: &mut PgConnection, payload: &Value) -> AppResult<()>
     )
     .await?;
     Ok(())
+}
+
+/// Смену продолжили на другом компьютере: владельца при этом нет, он узнаёт, кто и с какими деньгами (ADR-0082).
+async fn shift_moved(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    #[derive(FromRow)]
+    struct Moved {
+        id: Uuid,
+        tenant_id: Uuid,
+        store_id: Uuid,
+        number: i32,
+        from_name: String,
+        to_name: String,
+        who: String,
+        diff: i64,
+    }
+    let (Some(shift), Some(def)) = (uuid_of(payload, "shift_id"), reg::event("pos.shift_moved")) else {
+        return Ok(());
+    };
+    let Some(m): Option<Moved> = sqlx::query_as(
+        "SELECT m.id, m.tenant_id, s.store_id, s.number, f.name AS from_name, t.name AS to_name,
+                u.first_name || coalesce(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS who,
+                m.cash_counted - m.cash_expected AS diff
+         FROM shift_moves m JOIN shifts s ON s.id = m.shift_id JOIN devices f ON f.id = m.from_device_id
+              JOIN devices t ON t.id = m.to_device_id JOIN users u ON u.id = m.user_id
+         WHERE m.shift_id = $1 ORDER BY m.at DESC LIMIT 1",
+    )
+    .bind(shift)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let no = contracts::numbering::text(m.number);
+    let title = i18n::t!("notify-shift-moved", number = no, name = m.to_name);
+    let sub = i18n::t!(
+        "notify-shift-moved-text",
+        from = m.from_name,
+        who = m.who,
+        diff = diff_text(m.diff)
+    );
+    let source = format!("{}:{}", def.code, m.id);
+    create(
+        conn,
+        m.tenant_id,
+        Some(m.store_id),
+        def,
+        &source,
+        &title,
+        &sub,
+        "shift",
+        Some(shift),
+    )
+    .await?;
+    Ok(())
+}
+
+/// В закрытую смену пришли чеки компьютера, на котором она начиналась (ADR-0082).
+async fn shift_late(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(shift), Some(event), Some(def)) = (
+        uuid_of(payload, "shift_id"),
+        uuid_of(payload, "event_id"),
+        reg::event("pos.shift_late"),
+    ) else {
+        return Ok(());
+    };
+    let Some((tenant, store, number, diff, late)): Option<(Uuid, Uuid, i32, i64, i64)> = sqlx::query_as(
+        "SELECT tenant_id, store_id, number, coalesce(cash_diff, 0), late_cash FROM shifts WHERE id = $1",
+    )
+    .bind(shift)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let title = i18n::t!("notify-shift-late", number = contracts::numbering::text(number));
+    let sub = i18n::t!(
+        "notify-shift-late-text",
+        old = diff_text(diff),
+        new = diff_text(diff - late)
+    );
+    let source = format!("{}:{event}", def.code);
+    create(
+        conn,
+        tenant,
+        Some(store),
+        def,
+        &source,
+        &title,
+        &sub,
+        "shift",
+        Some(shift),
+    )
+    .await?;
+    Ok(())
+}
+
+/// «сходится», «недостача 500 ₸», «излишек 500 ₸».
+fn diff_text(diff: i64) -> String {
+    match diff {
+        0 => i18n::tr("shift-move-match").into(),
+        d if d < 0 => i18n::t!("shift-move-shortage", sum = money_text(d)),
+        d => i18n::t!("shift-move-surplus", sum = money_text(d)),
+    }
 }
 
 /// Цену товара изменили на двух компьютерах, не зная друг о друге (вопрос 128).
@@ -918,6 +1079,69 @@ async fn order_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     sqlx::query("DELETE FROM notifications WHERE source = $1 AND user_id = $2")
         .bind(&source)
         .bind(author)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct NewPromo {
+    tenant_id: Uuid,
+    name: String,
+    kind: String,
+    percent_bp: Option<i32>,
+    money: Option<i64>,
+    created_by: Option<Uuid>,
+    author: Option<String>,
+}
+
+/// «10 %», «12,5 %» — проценты из сотых долей.
+fn percent_text(bp: i32) -> String {
+    let (whole, frac) = (bp / 100, bp % 100);
+    let tail = match frac {
+        0 => String::new(),
+        f if f % 10 == 0 => format!(",{}", f / 10),
+        f => format!(",{f:02}"),
+    };
+    format!("{whole}{tail}\u{a0}%")
+}
+
+/// «Новая акция: Осень» — размер скидки и кто создал (ADR-0081, вопрос 233). Тому, кто создал, не пишем.
+async fn promo_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(def), Some(id)) = (reg::event("promos.new"), uuid_of(payload, "promo_id")) else {
+        return Ok(());
+    };
+    let Some(p): Option<NewPromo> = sqlx::query_as(
+        "SELECT p.tenant_id, p.name, p.kind, p.percent_bp, p.money, p.created_by,
+                u.first_name || COALESCE(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS author
+         FROM promotions p LEFT JOIN users u ON u.id = p.created_by WHERE p.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let size = match (p.percent_bp, p.money) {
+        (Some(bp), _) => percent_text(bp),
+        (_, Some(m)) => money_text(m),
+        _ => String::new(),
+    };
+    let mut sub = if p.kind == "fixed_price" {
+        i18n::t!("notify-promo-price", size = size)
+    } else {
+        i18n::t!("notify-promo-discount", size = size)
+    };
+    if let Some(n) = p.author {
+        sub.push_str(" · ");
+        sub.push_str(&i18n::t!("notify-promo-by", n = n));
+    }
+    let source = format!("{}:{id}", def.code);
+    let title = i18n::t!("notify-promo-new", name = p.name);
+    create(conn, p.tenant_id, None, def, &source, &title, &sub, "promo", Some(id)).await?;
+    sqlx::query("DELETE FROM notifications WHERE source = $1 AND user_id = $2")
+        .bind(&source)
+        .bind(p.created_by)
         .execute(conn)
         .await?;
     Ok(())

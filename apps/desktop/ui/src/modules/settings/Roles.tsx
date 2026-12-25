@@ -36,17 +36,17 @@ export const HOME_BLOCKS: [string, string][] = [
   ["recent_events", tr("settings.block_events")],
 ];
 
-/** Пункт меню виден, если у роли есть хоть одно право его раздела (предпросмотр меню роли, ТЗ 9.9). */
-const MENU: [string, string][] = [
-  [tr("kit.till"), "pos."],
-  [tr("kit.home"), "home."],
-  [tr("common.sales"), "sales."],
-  [tr("kit.stock"), "stock."],
-  [tr("common.money"), "money."],
-  [tr("settings.analytics"), "analytics."],
-  [tr("kit.staff"), "staff."],
-  [tr("settings.assistant"), "ai."],
-  [tr("settings.settings"), "settings."],
+/** Разделы прав в порядке меню (ТЗ 8.1). */
+const MENU: string[] = [
+  tr("kit.till"),
+  tr("kit.home"),
+  tr("common.sales"),
+  tr("kit.stock"),
+  tr("common.money"),
+  tr("settings.analytics"),
+  tr("kit.staff"),
+  tr("settings.assistant"),
+  tr("settings.settings"),
 ];
 
 /**
@@ -56,7 +56,7 @@ const MENU: [string, string][] = [
 const PARTS: Record<string, [string, string[]][]> = {
   home: [[tr("settings.access"), ["home.view", "home.profit"]]],
   pos: [
-    [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.return"]],
+    [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.sell.no_stock", "pos.return"]],
     [tr("settings.discounts"), ["pos.discount.birthday"]],
     [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.cash_in_out"]],
   ],
@@ -116,9 +116,35 @@ export function sectionsOf(perms: RoleDetail["permissions"], on: Set<string>) {
   return out;
 }
 
-/** Меню роли по её правам. */
-export function menuOf(on: Set<string>): string[] {
-  return MENU.filter(([, prefix]) => [...on].some((c) => c.startsWith(prefix))).map(([t]) => t);
+/**
+ * Отметить или снять право вместе со связанными (ADR-0081): право, без которого это не действует, отмечается само, а
+ * вместе с нужным снимаются и те, что без него не действуют.
+ */
+export function toggleRight(perms: RoleDetail["permissions"], on: Set<string>, code: string): Set<string> {
+  const n = new Set(on);
+  if (n.has(code)) {
+    n.delete(code);
+    perms.filter((p) => p.requires === code).forEach((p) => n.delete(p.code));
+  } else {
+    n.add(code);
+    const need = perms.find((p) => p.code === code)?.requires;
+    if (need) n.add(need);
+  }
+  return n;
+}
+
+type Right = RoleDetail["permissions"][number];
+
+/** Область «все» можно выдать: она есть у вошедшего или уже была у роли (ADR-0081, вопрос 230). */
+export function mayAll(p: Right): boolean {
+  return (p.yours ?? "all") === "all" || (p.granted && p.scope !== "own");
+}
+
+/** Право, которое вошедший выдать не может: у него нет ни его, ни права, без которого оно не действует. */
+export function beyondYours(perms: Right[], p: Right): boolean {
+  if (p.yours === "none" && !p.granted) return true;
+  const need = p.requires && perms.find((x) => x.code === p.requires);
+  return !!need && !p.granted && !mayAll(need);
 }
 
 /**
@@ -199,8 +225,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
 
   // Разделы — в порядке меню (§9.9; замечание 32 к b1.6): Касса, Главная, Продажи…
   const sections = useMemo(() => {
-    const order = MENU.map(([t]) => t);
-    const rank = (t: string) => (order.indexOf(t) < 0 ? 99 : order.indexOf(t));
+    const rank = (t: string) => (MENU.indexOf(t) < 0 ? 99 : MENU.indexOf(t));
     return detail ? sectionsOf(detail.permissions, on).sort((a, b) => rank(a.title) - rank(b.title)) : [];
   }, [detail, on]);
   const total = detail?.permissions.length ?? 0;
@@ -214,13 +239,29 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   // Уход на другую вкладку настроек или в другой раздел — вопрос о несохранённом (замечание 6 к b1.4).
   useLeaveGuard(dirty);
 
-  const toggle = (code: string) =>
-    setOn((s) => {
-      const n = new Set(s);
-      if (n.has(code)) n.delete(code);
-      else n.add(code);
+  const toggle = (code: string) => {
+    if (!detail) return;
+    const n = toggleRight(detail.permissions, on, code);
+    setOn(n);
+    // Нужному праву нужна область «все»: выплата зарплаты — по чужому табелю.
+    const need = detail.permissions.find((p) => p.code === code)?.requires;
+    if (need && n.has(code)) setScope(need, "all");
+    // Есть только на свои записи — и выдаётся только на свои.
+    const right = detail.permissions.find((p) => p.code === code);
+    if (right && n.has(code) && !mayAll(right)) setScope(code, "own");
+    // «Прибыль и маржа» на Главной и право её видеть — одно и то же.
+    if (code === "home.profit" || !n.has("home.profit")) showProfit(n.has("home.profit"));
+  };
+  const showProfit = (yes: boolean) =>
+    setBlocks((b) => {
+      if (b.has("profit") === yes) return b;
+      const n = new Set(b);
+      if (yes) n.add("profit");
+      else n.delete("profit");
       return n;
     });
+  /** «Свои» нельзя, пока отмечено право, которому нужны «все». */
+  const needsAll = (code: string) => detail?.permissions.some((p) => p.requires === code && on.has(p.code)) ?? false;
   const setScope = (code: string, scope: "own" | "all") =>
     setOwn((s) => {
       const n = new Set(s);
@@ -228,10 +269,14 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       else n.delete(code);
       return n;
     });
+  const locked = (p: Right) => detail !== null && beyondYours(detail.permissions, p);
   const toggleSection = (items: RoleDetail["permissions"], full: boolean) =>
     setOn((s) => {
       const n = new Set(s);
-      items.forEach((p) => (full ? n.delete(p.code) : n.add(p.code)));
+      items.forEach((p) => {
+        if (full) n.delete(p.code);
+        else if (!locked(p)) n.add(p.code);
+      });
       return n;
     });
 
@@ -311,7 +356,8 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         label: `${capital(p.title)}${p.require_pin && on.has(p.code) ? " · PIN" : ""}`,
         checked: on.has(p.code),
         toggle: () => toggle(p.code),
-        disabled: !rightsEditable,
+        disabled: !rightsEditable || (locked(p) && !on.has(p.code)),
+        onlyOwn: !mayAll(p),
         scope: p.scoped && on.has(p.code) ? (own.has(p.code) ? ("own" as const) : ("all" as const)) : null,
       })),
     }));
@@ -321,15 +367,23 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         title: tr("settings.home_blocks"),
         entries: HOME_BLOCKS.map(([k, t]) =>
           ownerRole && k === "my_sales"
-            ? { key: `block:${k}`, label: tr("settings.seller_block", { t }), checked: false, toggle: () => undefined, disabled: true, scope: null }
-            : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing, scope: null },
+            ? { key: `block:${k}`, label: tr("settings.seller_block", { t }), checked: false, toggle: () => undefined, disabled: true, onlyOwn: false, scope: null }
+            : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing || (k === "profit" && !on.has("home.profit")), onlyOwn: false, scope: null },
         ),
       });
     }
     const full = s.count === s.items.length && (!home || blocksOn === blockKeys.length);
     const none = s.count === 0 && (!home || blocksOn === 0);
     const setAll = () => {
-      if (rightsEditable) toggleSection(s.items, s.count === s.items.length);
+      if (rightsEditable) {
+        // Добавить больше нечего (остальное выдать нельзя) — раздел снимается.
+        const clear = s.items.every((p) => on.has(p.code) || locked(p));
+        toggleSection(s.items, clear);
+        if (!clear) {
+          s.items.forEach((p) => !on.has(p.code) && !mayAll(p) && setScope(p.code, "own"));
+          s.items.forEach((p) => p.requires && !locked(p) && setScope(p.requires, "all"));
+        }
+      }
       if (home && editing) setBlocks(full ? new Set() : new Set(blockKeys));
     };
     const countText = home ? tr("settings.rights_and_blocks", { count: s.count, items: s.items.length, blocksOn, blockKeys: blockKeys.length }) : tr("settings.count_of", { count: s.count, items: s.items.length });
@@ -408,6 +462,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               {nameErr ?? ""}
             </span>
             {!detail.editable && <p className="uk-scr-page__lead">{tr("settings.owner_all_rights")}</p>}
+            {rightsEditable && detail.permissions.some(locked) && <p className="uk-scr-page__lead">{tr("settings.only_your_rights")}</p>}
             <div className="uk-roles__bar">
               <span>
                 {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечания 25 к b1.3, 84 к b1.6). */}
@@ -459,7 +514,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                                     ["own", tr("settings.own")],
                                     ["all", tr("settings.all_word")],
                                   ] as const}
-                                  disabled={!rightsEditable}
+                                  disabled={!rightsEditable || needsAll(e.key) || (e.onlyOwn && e.scope === "own")}
                                   onChange={(sc) => setScope(e.key, sc)}
                                 />
                               )}

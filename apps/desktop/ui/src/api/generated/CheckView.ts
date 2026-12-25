@@ -14,7 +14,11 @@ shift_id: string, shift_number: number, cashier: string, seller: string | null,
 /**
  * Продавец — для продолжения отложенного чека (замечание 435).
  */
-seller_id: string | null, customer: CheckCustomer | null, order: CheckOrder | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, 
+seller_id: string | null, 
+/**
+ * Общая продажа (ADR-0080): `seller` — «Общая продажа», `shared_with` — между кем она делится.
+ */
+shared: boolean, shared_with: Array<string>, customer: CheckCustomer | null, order: CheckOrder | null, lines: Array<CheckLineView>, payments: Array<PaymentView>, subtotal: number, discount_total: number, total: number, change: number, fiscal_number: string | null, 
 /**
  * Возврат: номер чека продажи; продажа: номера возвратов по ней.
  */

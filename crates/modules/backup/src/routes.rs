@@ -82,6 +82,7 @@ async fn forward(owner: &PgPool, net: &Net, path: &str, body: impl Into<reqwest:
 async fn ask<T: Serialize>(owner: &PgPool, net: &Net, ctx: &Ctx, path: &str, input: T) -> AppResult<Response> {
     let body = OnBehalf {
         user_id: ctx.user()?,
+        pin_free: ctx.pin_free,
         input,
     };
     let body = serde_json::to_vec(&body).map_err(|e| AppError::Internal(e.to_string()))?;
@@ -199,8 +200,10 @@ async fn device_download(
     Path(id): Path<Uuid>,
     Json(b): Json<OnBehalf<BackupConfirm>>,
 ) -> AppResult<Response> {
-    let ctx = behalf(&st, ctx, b.user_id, Permission::SettingsBackupRestore).await?;
-    download_here(&st, server(&at)?, &ctx, id, b.input).await
+    let store = server(&at)?;
+    let mut ctx = behalf(&st, ctx, b.user_id, Permission::SettingsBackupRestore).await?;
+    ctx.pin_free = b.pin_free && store.is_dev();
+    download_here(&st, store, &ctx, id, b.input).await
 }
 
 async fn download_here(st: &AppState, store: &Backups, ctx: &Ctx, id: Uuid, b: BackupConfirm) -> AppResult<Response> {
@@ -229,8 +232,10 @@ async fn device_restore(
     Path(id): Path<Uuid>,
     Json(b): Json<OnBehalf<RestoreInput>>,
 ) -> AppResult<Response> {
-    let ctx = behalf(&st, ctx, b.user_id, Permission::SettingsBackupRestore).await?;
-    restore_here(&st, server(&at)?, &ctx, id, b.input).await
+    let store = server(&at)?;
+    let mut ctx = behalf(&st, ctx, b.user_id, Permission::SettingsBackupRestore).await?;
+    ctx.pin_free = b.pin_free && store.is_dev();
+    restore_here(&st, store, &ctx, id, b.input).await
 }
 
 async fn restore_here(st: &AppState, store: &Backups, ctx: &Ctx, id: Uuid, b: RestoreInput) -> AppResult<Response> {

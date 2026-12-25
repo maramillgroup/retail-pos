@@ -114,7 +114,7 @@ async fn login_pin(
     Json(req): Json<PinLoginRequest>,
 ) -> AppResult<Json<LoginResponse>> {
     Ok(Json(
-        login::login_pin(&s.db, &s.sessions, ctx.device()?, req.user_id, &req.pin, Utc::now()).await?,
+        login::login_pin(&s.db, &s.sessions, &ctx, req.user_id, &req.pin, Utc::now()).await?,
     ))
 }
 
@@ -124,7 +124,7 @@ async fn login_badge(
     Json(req): Json<BadgeLoginRequest>,
 ) -> AppResult<Json<LoginResponse>> {
     Ok(Json(
-        login::login_badge(&s.db, &s.sessions, ctx.device()?, &req.code, Utc::now()).await?,
+        login::login_badge(&s.db, &s.sessions, &ctx, &req.code, Utc::now()).await?,
     ))
 }
 

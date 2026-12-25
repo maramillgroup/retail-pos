@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useReorder } from "./reorder";
+import { ScanBuffer, scanChar } from "./scanner";
 import { tr } from "./i18n";
 
 // Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
@@ -312,6 +313,7 @@ export function PlusButton({ label, items }: { label: string; items: PlusItem[] 
 export function ListToolbar({
   search,
   onSearch,
+  onScan,
   placeholder,
   filterCount = 0,
   filtersOpen = false,
@@ -325,6 +327,8 @@ export function ListToolbar({
 }: {
   search: string;
   onSearch: (v: string) => void;
+  /** Скан в поле поиска: код — латиницей при любой раскладке, вместо набранного (замечание 515). */
+  onScan?: (code: string) => void;
   placeholder: string;
   filterCount?: number;
   filtersOpen?: boolean;
@@ -346,12 +350,19 @@ export function ListToolbar({
   const auto = useNarrow(900);
   const narrow = forceNarrow ?? auto;
   const ghost = useRef<HTMLSpanElement>(null);
+  const scan = useRef(new ScanBuffer(50, 3));
+  const onKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    const code = scan.current.push(scanChar(e.nativeEvent), e.timeStamp);
+    if (!code || !onScan) return;
+    e.preventDefault();
+    onScan(code);
+  };
   const searchBox = (
     <>
       <label htmlFor={id} className="uk-visually-hidden">
         {tr("kit.search")}
       </label>
-      <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} />
+      <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} onKeyDown={onKey} />
     </>
   );
   if (narrow)

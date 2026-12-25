@@ -5,8 +5,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use contracts::Permission;
 use contracts::api::{
-    CompanyDetails, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings, SupportInfo,
-    SupportLogInput, UserPref, UserPrefInput,
+    CompanyDetails, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings, SalesSettings,
+    SupportInfo, SupportLogInput, UserPref, UserPrefInput,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -39,6 +39,17 @@ pub fn routes() -> Routes {
             "/settings/receipt",
             Access::Permission(Permission::SettingsCompany),
             save_receipt,
+        )
+        // Общие продажи (ADR-0080): касса узнаёт о них из своего состояния.
+        .get(
+            "/settings/sales",
+            Access::Permission(Permission::SettingsCompany),
+            get_sales,
+        )
+        .post(
+            "/settings/sales",
+            Access::Permission(Permission::SettingsCompany),
+            save_sales,
         )
         // Этикетки, метки и документы на А4 (ADR-0049): читает окно печати, меняет право «Компания».
         .get("/settings/print", Access::Session, get_print)
@@ -227,6 +238,42 @@ async fn get_receipt(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Rece
     let r = settings::receipt(&mut tx).await?;
     tx.commit().await?;
     Ok(Json(r))
+}
+
+async fn get_sales(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<SalesSettings>> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let v = settings::sales(&mut tx).await?;
+    tx.commit().await?;
+    Ok(Json(v))
+}
+
+/// От настройки зависит зарплата продавцов: кто и когда её менял — в журнале действий.
+async fn save_sales(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<SalesSettings>,
+) -> AppResult<Json<SalesSettings>> {
+    let by = ctx.user()?;
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let was = settings::sales(&mut tx).await?;
+    settings::save_sales(&mut tx, ctx.tenant_id, &b, by).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "stores",
+            entity_id: ctx.device()?.store_id,
+            action: Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "sales": { "from": was, "to": b } })),
+            comment: Some(i18n::tr("shared-sales-title")),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(b))
 }
 
 async fn save_receipt(

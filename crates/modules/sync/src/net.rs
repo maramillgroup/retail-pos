@@ -17,6 +17,9 @@ struct Saved {
     dev_server: Option<String>,
     /// Выход к нему закрыт.
     closed: bool,
+    /// «Проверка без PIN-кодов» (ADR-0079).
+    #[serde(default)]
+    pin_free: bool,
 }
 
 /// Последнее состояние, о котором знает отправка в фоне.
@@ -76,9 +79,35 @@ impl Net {
         } else if next.dev_server.as_deref() != Some(base) {
             next = Saved {
                 dev_server: Some(base.to_owned()),
-                closed: false,
+                ..Saved::default()
             };
         }
+        self.save(next)
+    }
+
+    /// Компьютер связали с сервером `base`: средства проверки, включённые для другого сервера, выключаются, не дожидаясь
+    /// его ответа.
+    pub(crate) fn linked(&self, base: &str) -> AppResult<()> {
+        if self.state.borrow().dev_server.as_deref() == Some(base) {
+            return Ok(());
+        }
+        self.save(Saved::default())
+    }
+
+    /// PIN-код не сверяется (ADR-0079). С рабочим сервером — никогда.
+    pub fn is_pin_free(&self) -> bool {
+        let s = self.state.borrow();
+        s.pin_free && s.dev_server.is_some()
+    }
+
+    pub fn set_pin_free(&self, on: bool) -> AppResult<()> {
+        if on && !self.is_dev() {
+            return Err(AppError::Forbidden);
+        }
+        let next = Saved {
+            pin_free: on,
+            ..self.state.borrow().clone()
+        };
         self.save(next)
     }
 

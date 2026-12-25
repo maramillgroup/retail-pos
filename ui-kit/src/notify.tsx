@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useBackdropClose } from "./backdrop";
 import { Icon } from "./icons";
 import { StatusPill } from "./list";
@@ -237,9 +237,33 @@ export function NotifyCenter({
   );
 }
 
+/** Отступ строки уведомления от низа окна и от кнопок, px. */
+const EDGE = 16;
+const GAP = 8;
+
 /**
- * Строка нового уведомления (ADR-0046 п. 4; макет TopBar, banner): под верхней полосой справа, поверх экрана — кнопки
- * под ней не сдвигаются, «КАССА» и вкладки слева открыты (замечание 446, ADR-0058); 7 с; при наведении не гаснет;
+ * Насколько поднять строку от низа, чтобы она не легла на кнопки и вкладки. Строки таблиц и списков не считаются: ими
+ * занят весь экран, и они прокручиваются.
+ */
+function freeBottom(el: HTMLElement): number {
+  const { left, right, height } = el.getBoundingClientRect();
+  const taken = [...document.querySelectorAll<HTMLElement>(".uk-frame :is(button, a[href]):not(td *, li *), .uk-set-dock, .uk-toast, .uk-undo, .uk-ds__toast")]
+    .filter((x) => !el.contains(x))
+    .map((x) => x.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0 && r.right > left && r.left < right);
+  const lowest = window.innerHeight / 2;
+  let bottom = window.innerHeight - EDGE;
+  while (bottom - height > lowest) {
+    const over = taken.filter((r) => r.bottom + GAP > bottom - height && r.top - GAP < bottom);
+    if (over.length === 0) return window.innerHeight - bottom;
+    bottom = Math.min(...over.map((r) => r.top)) - GAP;
+  }
+  return EDGE;
+}
+
+/**
+ * Строка нового уведомления (ADR-0046 п. 4): внизу справа, поверх экрана — ничего не сдвигает и не закрывает кнопки,
+ * вкладки, «КАССА» и меню (замечания 446 и 509, ADR-0058); 7 с; при наведении не гаснет;
  * нажатие открывает объект, «ещё N» — центр уведомлений, × закрывает. Время — самого события (замечание 400).
  */
 export function NotifyBanner({
@@ -267,8 +291,28 @@ export function NotifyBanner({
     return () => window.clearTimeout(t);
   }, [hover, seconds, item.id]);
   const section = NOTIFY_SECTIONS.find(([k]) => k === item.section)?.[1] ?? "";
+  const box = useRef<HTMLDivElement>(null);
+  const [bottom, setBottom] = useState(EDGE);
+  useLayoutEffect(() => {
+    const place = () => box.current && setBottom(freeBottom(box.current));
+    place();
+    // Перешли на другой экран — кнопки там в других местах, и появляются они после загрузки.
+    let t = 0;
+    const later = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(place, 300);
+    };
+    later();
+    window.addEventListener("hashchange", later);
+    window.addEventListener("resize", later);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("hashchange", later);
+      window.removeEventListener("resize", later);
+    };
+  }, [item.id]);
   return (
-    <div className="uk-nt-banner" data-level={item.level} role="status" aria-live="polite" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+    <div ref={box} style={{ bottom }} className="uk-nt-banner" data-level={item.level} role="status" aria-live="polite" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <span className="uk-nt-banner__ico" aria-hidden="true">
         {GLYPH[item.section] ?? "•"}
       </span>

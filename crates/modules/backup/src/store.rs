@@ -14,6 +14,8 @@ pub struct Backups {
     key: Vec<u8>,
     /// Одна копия или одно восстановление за раз: на слабом сервере две сразу мешают работе касс.
     turn: Arc<Mutex<()>>,
+    /// Сервер разработки: копии доступны и при «Проверке без PIN-кодов» на компьютере (ADR-0079).
+    dev: bool,
 }
 
 impl Backups {
@@ -22,7 +24,16 @@ impl Backups {
             dir: dir.into(),
             key,
             turn: Arc::default(),
+            dev: false,
         }
+    }
+
+    pub fn with_dev(self, dev: bool) -> Backups {
+        Backups { dev, ..self }
+    }
+
+    pub(crate) fn is_dev(&self) -> bool {
+        self.dev
     }
 
     /// `RETAIL_BACKUPS_DIR` — папка (без неё — рядом с папкой фото); `RETAIL_BACKUP_KEY` — ключ шифрования, 64
@@ -40,7 +51,8 @@ impl Backups {
             }
             None => sessions.derive("backup")?,
         };
-        Ok(Backups::new(dir, key))
+        let dev = var("RETAIL_DEV_SERVER").is_some_and(|v| v == "1");
+        Ok(Backups::new(dir, key).with_dev(dev))
     }
 
     pub(crate) fn key(&self) -> &[u8] {

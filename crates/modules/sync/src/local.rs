@@ -8,13 +8,15 @@ use std::time::Duration;
 
 use axum::extract::State;
 use axum::{Extension, Json, Router};
+use contracts::Permission;
+use contracts::pos::TakeShiftInput;
 use contracts::sync::{
-    BootstrapInput, FilesInput, LocalStatus, OfflineTest, Presence, PresenceInput, Pull, PushFailed, PushInput,
-    PushResult, Snapshot, SyncRow, TakeInput,
+    BootstrapInput, FilesInput, HandOver, LocalStatus, OfflineTest, Presence, PresenceInput, Pull, PushFailed,
+    PushInput, PushResult, Snapshot, SyncRow, TakeInput,
 };
-use module_core::links;
+use module_core::{audit, links};
 use platform::http::{BoxFuture, DEVICE_HEADER};
-use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
+use platform::{Access, AppError, AppResult, AppState, Ctx, Db, Routes};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
@@ -39,6 +41,8 @@ pub trait Upstream: Send + Sync {
     fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>>;
     /// Забрать документ, начатый на другом компьютере.
     fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>>;
+    /// Продолжить здесь смену, открытую на другом компьютере.
+    fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>>;
     /// У каких файлов на сервере нет содержимого.
     fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>>;
     fn file_put(&self, id: Uuid, bytes: Vec<u8>) -> BoxFuture<'_, AppResult<()>>;
@@ -191,6 +195,17 @@ impl Upstream for HttpUpstream {
             Ok(())
         })
     }
+    fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>> {
+        Box::pin(async move {
+            self.send(
+                self.client
+                    .post(format!("{}/api/v1/sync/take-shift", self.base))
+                    .json(input),
+            )
+            .await?;
+            Ok(())
+        })
+    }
     fn files_missing<'a>(&'a self, q: &'a FilesInput) -> BoxFuture<'a, AppResult<Vec<Uuid>>> {
         Box::pin(async move {
             let r = self
@@ -268,18 +283,22 @@ async fn load(tx: &mut PgConnection, snap: &Snapshot) -> AppResult<()> {
 
 /// Компьютер зарегистрировали заново, а смена на нём открыта: она остаётся за ним. Иначе её не закрыть, и сотрудники,
 /// отмеченные на ней, нигде не смогли бы продавать. Правка уходит на сервер, как любая правка кассы.
-async fn keep_shift(tx: &mut PgConnection, device: Uuid) -> AppResult<()> {
+/// Пока он был без связи, смену могли продолжить на другом компьютере (ADR-0082): `now` — где она по данным сервера.
+async fn keep_shift(tx: &mut PgConnection, device: Uuid, now: &[Value]) -> AppResult<()> {
     sqlx::query("SELECT set_config('retail.node', 'local', true)")
         .execute(&mut *tx)
         .await?;
     sqlx::query(
         "UPDATE shifts SET device_id = $1
          WHERE status = 'open' AND device_id <> $1 AND device_id = (SELECT device_id FROM sync_state WHERE id = 1)
+           AND NOT EXISTS (SELECT FROM jsonb_array_elements($2) x
+                           WHERE x ->> 'id' = shifts.id::text AND x ->> 'device_id' <> shifts.device_id::text)
            AND EXISTS (SELECT FROM devices n JOIN devices o ON o.store_id = n.store_id
                        WHERE n.id = $1 AND o.id = shifts.device_id)
            AND NOT EXISTS (SELECT FROM shifts x WHERE x.device_id = $1 AND x.status = 'open')",
     )
     .bind(device)
+    .bind(Value::Array(now.to_vec()))
     .execute(&mut *tx)
     .await?;
     sqlx::query("SELECT set_config('retail.node', '', true)")
@@ -383,7 +402,8 @@ pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput
                 tables::upsert(&mut tx, "devices", &s, r).await?;
             }
             number_devices(&mut tx).await?;
-            keep_shift(&mut tx, snap.device_id).await?;
+            let shifts = snap.tables.iter().find(|t| t.name == "shifts");
+            keep_shift(&mut tx, snap.device_id, shifts.map_or(&[], |t| &t.rows)).await?;
         }
     } else {
         load(&mut tx, &snap).await?;
@@ -685,6 +705,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
             last_ok_at: None,
             last_error: None,
             server_old: false,
+            pin_free: false,
             epoch: None,
         },
         Some(r) => LocalStatus {
@@ -699,6 +720,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
                 .map(|t| t.to_rfc3339()),
             last_error: r.get("last_error"),
             server_old: r.get("server_old"),
+            pin_free: false,
             epoch: r.get::<Option<Uuid>, _>("epoch").map(|e| e.to_string()),
         },
     })
@@ -825,10 +847,17 @@ pub fn routes() -> Routes {
         .post("/bootstrap", Access::Public, bootstrap_route)
         .get("/status", Access::Public, status_route)
         .post("/take", Access::Session, take_route)
+        .post(
+            "/take-shift",
+            Access::Permission(Permission::PosShiftOpenClose),
+            take_shift_route,
+        )
         .get("/offline-test", Access::Public, offline_test)
         .post("/offline-test/start", Access::Session, offline_test_start)
         // Выключить можно и без входа: компьютер отвязали — войти некому, а регистрации нужна связь.
         .post("/offline-test/stop", Access::Public, offline_test_stop)
+        .post("/pin-free/start", Access::Session, pin_free_start)
+        .post("/pin-free/stop", Access::Session, pin_free_stop)
 }
 
 /// Маршруты сервера ПК поверх маршрутов сервера учёта.
@@ -843,7 +872,10 @@ async fn bootstrap_route(
     Json(b): Json<BootstrapInput>,
 ) -> AppResult<Json<LocalStatus>> {
     let up = HttpUpstream::new(&b.upstream, &b.device_token, &st.net)?;
-    Ok(Json(bootstrap(&st.owner, &up, &b).await?))
+    let mut linked = bootstrap(&st.owner, &up, &b).await?;
+    st.net.linked(&up.base)?;
+    linked.pin_free = st.net.is_pin_free();
+    Ok(Json(linked))
 }
 
 /// «Продолжить здесь»: сервер передаёт документ, и он сразу приходит сюда.
@@ -866,19 +898,78 @@ pub async fn take(owner: &PgPool, up: &dyn Upstream, document: Uuid) -> AppResul
     Ok(())
 }
 
+/// «Продолжить смену» здесь: PIN-код проверяется на этом компьютере, чья смена — решает сервер.
+async fn take_shift_route(
+    State(s): State<AppState>,
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+    Json(b): Json<TakeShiftInput>,
+) -> AppResult<Json<()>> {
+    let up = upstream_of(&st.owner, &st.net).await?.ok_or(AppError::NotFound)?;
+    take_shift(&s.db, &st.owner, &up, &ctx, &b).await?;
+    Ok(Json(()))
+}
+
+/// Продолжить смену другого компьютера и получить её чеки. Смену берёт вошедший сотрудник.
+pub async fn take_shift(
+    db: &Db,
+    owner: &PgPool,
+    up: &dyn Upstream,
+    ctx: &Ctx,
+    input: &TakeShiftInput,
+) -> AppResult<()> {
+    let user_id = ctx.user()?;
+    let given = input.confirmation.as_ref();
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosShiftOpenClose, given, chrono::Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    module_pos::services::handover::check(&mut tx, ctx.device()?.device_id, input.cash_counted).await?;
+    tx.commit().await?;
+    let ask = HandOver {
+        shift_id: input.shift_id,
+        from_device: input.device_id,
+        user_id,
+        confirmed_by: who.by.as_str().to_owned(),
+        cash_counted: input.cash_counted,
+    };
+    // Своё — раньше: только что закрытую здесь смену сервер ещё считал бы открытой.
+    let done = async {
+        push_all(owner, up).await?;
+        up.take_shift(&ask).await?;
+        crate::pull::pull_all(owner, up).await
+    };
+    match done.await {
+        Err(AppError::Internal(e)) => {
+            tracing::info!(error = %e, "sync: смену не продолжить");
+            Err(AppError::Conflict(i18n::tr("shift-take-offline").into()))
+        }
+        other => other.map(|_| ()),
+    }
+}
+
 async fn status_route(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<LocalStatus>> {
-    Ok(Json(status(&st.owner).await?))
+    Ok(Json(LocalStatus {
+        pin_free: st.net.is_pin_free(),
+        ..status(&st.owner).await?
+    }))
 }
 
 fn offline_test_of(net: &Net) -> Json<OfflineTest> {
     Json(OfflineTest {
         available: net.is_dev(),
         on: net.is_closed(),
+        pin_free: net.is_pin_free(),
     })
 }
 
 async fn offline_test(Extension(st): Extension<Arc<LocalState>>) -> Json<OfflineTest> {
     offline_test_of(&st.net)
+}
+
+async fn owner_only(s: &AppState, ctx: &Ctx) -> AppResult<()> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let owner = module_auth::is_owner(&mut tx, ctx.user()?).await?;
+    tx.commit().await?;
+    if owner { Ok(()) } else { Err(AppError::Forbidden) }
 }
 
 /// Включает только владелец (задача 442).
@@ -887,16 +978,60 @@ async fn offline_test_start(
     Extension(st): Extension<Arc<LocalState>>,
     ctx: Ctx,
 ) -> AppResult<Json<OfflineTest>> {
-    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
-    if !module_auth::is_owner(&mut tx, ctx.user()?).await? {
-        return Err(AppError::Forbidden);
-    }
-    tx.commit().await?;
+    owner_only(&s, &ctx).await?;
     st.net.set_closed(true)?;
     Ok(offline_test_of(&st.net))
 }
 
 async fn offline_test_stop(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<OfflineTest>> {
     st.net.set_closed(false)?;
+    Ok(offline_test_of(&st.net))
+}
+
+/// «Проверка без PIN-кодов» (ADR-0079): включает только владелец; включение и выключение — в журнале действий.
+async fn pin_free_start(
+    State(s): State<AppState>,
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+) -> AppResult<Json<OfflineTest>> {
+    owner_only(&s, &ctx).await?;
+    pin_free_set(&s, &st, &ctx, true).await
+}
+
+async fn pin_free_stop(
+    State(s): State<AppState>,
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+) -> AppResult<Json<OfflineTest>> {
+    pin_free_set(&s, &st, &ctx, false).await
+}
+
+async fn pin_free_set(s: &AppState, st: &LocalState, ctx: &Ctx, on: bool) -> AppResult<Json<OfflineTest>> {
+    if st.net.is_pin_free() != on {
+        let device = ctx.device()?.device_id;
+        let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+        audit::record(
+            &mut tx,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: Some(ctx.user()?),
+                device_id: Some(device),
+                entity: "devices",
+                entity_id: device,
+                action: audit::Action::Update,
+                confirmed_by: audit::Confirmed::None,
+                diff: Some(serde_json::json!({ "pin_free": on })),
+                comment: Some(if on {
+                    i18n::tr("pin-free-on")
+                } else {
+                    i18n::tr("pin-free-off")
+                }),
+            },
+        )
+        .await?;
+        // Отказ (рабочий сервер) — раньше записи в журнал: транзакция не фиксируется.
+        st.net.set_pin_free(on)?;
+        tx.commit().await?;
+    }
     Ok(offline_test_of(&st.net))
 }

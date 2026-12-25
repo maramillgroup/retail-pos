@@ -10,7 +10,7 @@ use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::{check_number_from_code, name};
+use super::{check_number_from_code, name, seller_text};
 
 /// Товаров в строке списка, дальше — «и ещё N».
 const ITEMS_SHOWN: usize = 3;
@@ -22,6 +22,7 @@ struct ReceiptDb {
     number: Option<i32>,
     at: DateTime<Utc>,
     total: i64,
+    shared: bool,
     seller_first: Option<String>,
     seller_last: Option<String>,
     customer_id: Option<Uuid>,
@@ -54,7 +55,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     let like = text.filter(|_| number.is_none()).map(|t| format!("%{t}%"));
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows: Vec<ReceiptDb> = sqlx::query_as(
-        "SELECT c.id, c.kind, c.number, c.at, c.total, su.first_name AS seller_first, su.last_name AS seller_last,
+        "SELECT c.id, c.kind, c.number, c.at, c.total, c.share_by IS NOT NULL AS shared, su.first_name AS seller_first, su.last_name AS seller_last,
                 c.customer_id, cs.first_name AS customer_first, cs.last_name AS customer_last,
                 (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
                  FROM pos_check_payments p WHERE p.check_id = c.id) AS pay,
@@ -66,8 +67,10 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
            AND ($1::uuid IS NULL OR c.store_id = $1)
            AND ($2::int IS NULL OR (c.at AT TIME ZONE t.timezone)::date > (now() AT TIME ZONE t.timezone)::date - $2)
            AND ($3::text IS NULL OR c.kind = $3)
-           AND ($4::uuid IS NULL OR c.seller_id = $4)
-           AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5)
+           AND ($4::uuid IS NULL OR c.seller_id = $4
+                OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $4)))
+           AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5
+                OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $5)))
            AND ($6::int IS NULL OR number_is(c.number, $6))
            AND ($7::text IS NULL OR EXISTS (
                  SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
@@ -131,7 +134,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
                     at: r.at.to_rfc3339(),
                     items: mine.into_iter().take(ITEMS_SHOWN).collect(),
                     more: i32::try_from(more).unwrap_or(i32::MAX),
-                    seller: r.seller_first.map(|f| name(Some(f), r.seller_last)),
+                    seller: seller_text(r.shared, r.seller_first, r.seller_last),
                     customer: r.customer_id.map(|_| match r.customer_first {
                         Some(f) => name(Some(f), r.customer_last),
                         None => i18n::tr("customer-erased").to_owned(),
@@ -164,7 +167,8 @@ pub async fn receipt(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CheckView> {
     if let Some(me) = own_only(ctx, Permission::SalesReceiptsView) {
         let mut tx = db.tenant_tx(ctx.tenant_id).await?;
         let mine: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pos_checks WHERE id = $1 AND (seller_id = $2 OR cashier_id = $2))",
+            "SELECT EXISTS (SELECT 1 FROM pos_checks WHERE id = $1 AND (seller_id = $2 OR cashier_id = $2))
+                 OR EXISTS (SELECT 1 FROM pos_check_sellers WHERE check_id = $1 AND user_id = $2)",
         )
         .bind(id)
         .bind(me)
@@ -219,7 +223,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
             .map(|t| t.to_lowercase());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let all: Vec<ShiftDb> = sqlx::query_as(
-        "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff,
+        "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff - s.late_cash AS cash_diff,
                 coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total ELSE -c.total END)
                          FILTER (WHERE c.status <> 'held'), 0)::bigint AS revenue,
                 count(c.id) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale') AS checks,

@@ -2,7 +2,7 @@ import { Button, SelectBox } from "./components";
 import { useBackdropClose } from "./backdrop";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScanner } from "./scanner";
-import { PinBox, PinEntry } from "./pin";
+import { PIN_FREE, PinBox, PinEntry, usePinFree } from "./pin";
 import { tr } from "./i18n";
 
 const OTHER = tr("kit.other");
@@ -72,7 +72,9 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   const id = useId();
-  const [code, setCode] = useState("");
+  const free = usePinFree();
+  const [typedCode, setCode] = useState("");
+  const code = free ? PIN_FREE : typedCode;
   const [reason, setReason] = useState("");
   const [choice, setChoice] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -264,7 +266,7 @@ export function ConfirmDialog({
                 ))}
               </SelectBox>
             )}
-            {pinInput}
+            {!free && pinInput}
           </PinBox>
         )}
         {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}

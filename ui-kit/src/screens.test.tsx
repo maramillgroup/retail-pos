@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ConfirmDialog, ConfirmPeopleContext } from "./confirm";
+import { setPinFree } from "./pin";
 import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
 import { DataTable, flexTableMin, type Column } from "./table";
 import { ExcelSheet, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice } from "./share";
@@ -216,6 +217,25 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
     await Promise.resolve();
     expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, "");
+  });
+
+  it("«Проверка без PIN-кодов»: окно то же, поля PIN-кода нет, причина по-прежнему обязательна (ADR-0079)", async () => {
+    const ok = vi.fn().mockResolvedValue(undefined);
+    setPinFree(true);
+    try {
+      render(<ConfirmDialog title="Отменить проведение?" okLabel="Отменить проведение" reasonLabel="Причина" onConfirm={ok} onClose={() => {}} />);
+      expect(screen.queryByLabelText("PIN-код")).toBeNull();
+      expect(screen.getByText("Проверка без PIN-кодов: вводить код не нужно")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
+      expect(ok).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toBe("Укажите причину");
+      fireEvent.change(screen.getByLabelText("Причина"), { target: { value: "Ошибка в цене" } });
+      fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
+      await Promise.resolve();
+      expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "0000", user_id: null }, "Ошибка в цене");
+    } finally {
+      setPinFree(false);
+    }
   });
 
   it("выбор сотрудника на месте ещё до загрузки списка — окно не прыгает (замечания 104, 470)", () => {

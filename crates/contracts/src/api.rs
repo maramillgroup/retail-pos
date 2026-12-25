@@ -167,6 +167,16 @@ impl Default for NumberSettings {
     }
 }
 
+/// «Настройки › Компания › Продажи» (ADR-0080): правила продажи, общие для магазина.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SalesSettings {
+    /// Пусто — личные продажи: у каждого чека свой продавец. Иначе общие: касса продавца не спрашивает, сумма делится
+    /// поровну между работавшими в этот день (`day`) или в этом месяце (`month`).
+    #[serde(default)]
+    pub share_by: Option<String>,
+}
+
 /// «Настройки › Печать › Чек» (ТЗ §10.3, ADR-0039 п. 2; замечание 376): общие для магазина — текст внизу чека,
 /// размер текста, логотип. Лента и принтер — настройка компьютера кассы.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -377,6 +387,15 @@ pub struct RolePermissionView {
     pub require_pin: bool,
     pub scoped: bool,
     pub scope: String,
+    /// Право, без которого это не действует (ADR-0081): отмечаются вместе. Сервер прежней версии его не присылает.
+    #[serde(default)]
+    #[ts(optional)]
+    pub requires: Option<String>,
+    /// Что может выдать сам вошедший (ADR-0081, вопрос 230): `all`, `own` (только «свои») или `none`. Сервер прежней
+    /// версии его не присылает — тогда без предела.
+    #[serde(default)]
+    #[ts(optional)]
+    pub yours: Option<String>,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).

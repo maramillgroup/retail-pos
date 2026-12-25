@@ -136,9 +136,10 @@ pub async fn month(conn: &mut PgConnection, user_id: Uuid) -> AppResult<MonthRow
                     date_trunc('month', now() AT TIME ZONE t.timezone) AT TIME ZONE t.timezone AS since
              FROM tenants t JOIN users u ON u.tenant_id = t.id WHERE u.id = $1
          ), c AS (
-             SELECT coalesce(sum(CASE WHEN k.kind = 'sale' THEN k.total ELSE -k.total END), 0)::bigint AS sales,
+             SELECT coalesce(sum(CASE WHEN k.kind = 'sale' THEN w.amount ELSE -w.amount END), 0)::bigint AS sales,
                     (count(*) FILTER (WHERE k.kind = 'sale'))::int AS checks
-             FROM pos_checks k, m WHERE k.seller_id = $1 AND k.status <> 'held' AND k.at >= m.since
+             FROM pos_checks k JOIN pos_check_sellers w ON w.check_id = k.id, m
+             WHERE w.user_id = $1 AND k.status <> 'held' AND k.at >= m.since
          )
          SELECT m.month, m.today, c.sales, c.checks FROM m, c",
     )
@@ -167,8 +168,9 @@ pub async fn shifts(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<Shi
              FROM shift_staff ss WHERE ss.user_id = $1 GROUP BY ss.shift_id
          ), c AS (
              SELECT k.shift_id, (count(*) FILTER (WHERE k.kind = 'sale'))::int AS checks,
-                    sum(CASE WHEN k.kind = 'sale' THEN k.total ELSE -k.total END)::bigint AS sales
-             FROM pos_checks k WHERE k.seller_id = $1 AND k.status <> 'held' GROUP BY k.shift_id
+                    sum(CASE WHEN k.kind = 'sale' THEN p.amount ELSE -p.amount END)::bigint AS sales
+             FROM pos_checks k JOIN pos_check_sellers p ON p.check_id = k.id
+             WHERE p.user_id = $1 AND k.status <> 'held' GROUP BY k.shift_id
          )
          SELECT w.shift_id, w.started_at, w.ended_at, w.minutes, coalesce(c.checks, 0) AS checks,
                 coalesce(c.sales, 0) AS sales

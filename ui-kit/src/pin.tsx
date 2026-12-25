@@ -4,6 +4,28 @@ import { tr } from "./i18n";
 
 export const PIN_LENGTH = 4;
 
+/**
+ * «Проверка без PIN-кодов» (ADR-0079): окна те же, а вместо поля — пояснение. Действует только с сервером разработки:
+ * сообщает сервер ПК, сам он код и не сверяет. Уходит `PIN_FREE`.
+ */
+export const PIN_FREE = "0000";
+let pinFree = false;
+const freeListeners = new Set<() => void>();
+export function setPinFree(on: boolean) {
+  if (on === pinFree) return;
+  pinFree = on;
+  freeListeners.forEach((f) => f());
+}
+export function usePinFree(): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      freeListeners.add(f);
+      return () => freeListeners.delete(f);
+    },
+    () => pinFree,
+  );
+}
+
 /** Добавить цифру к PIN (не длиннее 4). */
 export function pinPush(pin: string, digit: string): string {
   return pin.length >= PIN_LENGTH || !/^\d$/.test(digit) ? pin : pin + digit;
@@ -189,9 +211,10 @@ export function PinEntry({
 
 /** Блок «Отсканируйте свой бейдж или введите PIN-код» с кружками — в окнах подтверждения и в кассе. */
 export function PinBox({ children }: { children: ReactNode }) {
+  const free = usePinFree();
   return (
     <div className="uk-cf__pinbox">
-      <span className="uk-cf__hint">{tr("kit.scan_badge_or_pin")}</span>
+      <span className="uk-cf__hint">{tr(free ? "kit.pin_free" : "kit.scan_badge_or_pin")}</span>
       {children}
     </div>
   );

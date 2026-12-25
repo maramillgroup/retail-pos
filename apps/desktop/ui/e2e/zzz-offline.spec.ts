@@ -205,3 +205,97 @@ test("442: имитация — продажа и возврат без связ
   expect(Math.abs(server.checks.returns_total - before.checks.returns_total)).toBe(sold);
   await program.close();
 });
+
+test("ADR-0079: проверка без PIN-кодов — включает владелец; вход и подтверждение проходят без кода и после перезапуска", async ({ context }) => {
+  test.setTimeout(300_000);
+  const data = mkdtempSync(join(tmpdir(), "retail-pc-"));
+  let program = await start(context, data);
+  let { page } = program;
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await expect(page.getByLabel("Сотрудник")).toBeVisible({ timeout: 60_000 });
+  const known = async () => ((await (await page.request.get(`${program.pc}/api/v1/sync/local/offline-test`)).json()) as { available: boolean }).available;
+  await expect.poll(known, { timeout: 20_000 }).toBe(true);
+  await login(page, "Дарья С. — Владелец", "4821");
+  await openSync(page);
+  const free = page.getByRole("checkbox", { name: "Проверка без PIN-кодов" });
+  await free.click();
+  await expect(free).toBeChecked();
+
+  // Перезапуск: на входе поля PIN-кода нет, у управляющего прежние права — переключателей проверки он не видит.
+  await program.close();
+  program = await start(context, data);
+  page = program.page;
+  const enter = async (who: string) => {
+    await expect(page.getByText("Проверка без PIN-кодов: вводить код не нужно")).toBeVisible();
+    await expect(page.getByLabel("PIN-код")).toHaveCount(0);
+    await pick(page, "Сотрудник", who);
+    await page.getByRole("button", { name: "Войти" }).click();
+    await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+  };
+  await enter("Марина — Управляющий");
+  await openSync(page);
+  await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Проверка без PIN-кодов" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+
+  await enter("Дарья С. — Владелец");
+  await openSync(page);
+  await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  const ask = page.getByRole("dialog", { name: /^Отвязать этот компьютер/ });
+  await expect(ask.getByLabel("PIN-код")).toHaveCount(0);
+  await ask.getByRole("button", { name: "Отвязать", exact: true }).click();
+  await expect(page.getByLabel("E-mail владельца")).toBeVisible();
+  await program.close();
+});
+
+test("ADR-0082: смена сломанного компьютера продолжается на другом, один продавец, наличные пересчитаны", async ({ browser }) => {
+  test.setTimeout(420_000);
+  const computer = async (name: string) => {
+    const context = await browser.newContext();
+    const program = await start(context, mkdtempSync(join(tmpdir(), "retail-pc-")));
+    const { page } = program;
+    await page.getByLabel("E-mail владельца").fill(seed.email);
+    await page.getByLabel("Пароль").fill(seed.password);
+    await page.getByLabel("Название компьютера").fill(name);
+    await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+    await expect(page.getByLabel("Сотрудник")).toBeVisible({ timeout: 60_000 });
+    await login(page, "Дарья С. — Владелец", "4821");
+    await page.evaluate(() => {
+      window.location.hash = "#/pos";
+    });
+    return program;
+  };
+  const broken = await computer("Сломается");
+  await broken.page.getByLabel("Наличные в кассе на начало").fill("12345");
+  await broken.page.getByRole("button", { name: "Открыть смену" }).click();
+  await expect(broken.page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  await expect
+    .poll(async () => ((await (await broken.page.request.get(`${broken.pc}/api/v1/sync/local/status`)).json()) as { pending: number }).pending, { timeout: 30_000 })
+    .toBe(0);
+
+  const { page, close } = await computer("Запасной");
+  const item = page.locator(".uk-rmk__item-box", { hasText: "на компьютере «Сломается»" });
+  await item.getByRole("button", { name: "Продолжить здесь" }).click({ timeout: 30_000 });
+  const ask = page.getByRole("dialog", { name: /^Продолжить смену № / });
+  await expect(ask.getByText(/12\s345/)).toBeVisible();
+  await ask.getByLabel("Посчитайте наличные в кассе").fill("12000");
+  await expect(ask.getByText(/недостача 345/)).toBeVisible();
+  await ask.getByRole("button", { name: "Продолжить смену" }).click();
+  // Под окном — поле PIN-кода экрана открытия смены: нужно поле окна.
+  const pin = ask.getByLabel("PIN-код");
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
+  await expect(pin.or(sale).first()).toBeVisible({ timeout: 20_000 });
+  if (!(await sale.isVisible())) {
+    await pin.fill("4821");
+    await ask.getByRole("button", { name: "Продолжить смену" }).click();
+  }
+  await expect(sale).toBeVisible({ timeout: 20_000 });
+
+  // Прежний компьютер узнаёт о переводе сам: касса на нём закрывается.
+  await expect(broken.page.getByText(/открыта на компьютере «Запасной»/)).toBeVisible({ timeout: 40_000 });
+  await close();
+  await broken.close();
+});

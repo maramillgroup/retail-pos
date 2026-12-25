@@ -371,7 +371,7 @@ test("386, 387, 388: товар стрелками и Enter; «Штрихкод 
   await scan.press("Enter");
   await expect(lines(page)).toHaveCount(1);
   await expect(list).toHaveCount(0);
-  await expect(lines(page).first().locator('td[data-c="st"]')).toHaveText(/^(−?\d+|последняя штука)$/);
+  await expect(lines(page).first().locator('td[data-c="st"]')).toHaveText(/^(−?\d+|последняя пара)$/);
   // Со сканом неизвестного кода ошибка уходит и от «+».
   await scan.fill("2999999999999");
   await scan.press("Enter");

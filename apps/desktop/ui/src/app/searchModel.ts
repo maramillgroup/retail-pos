@@ -3,6 +3,7 @@ import type { Me, SearchHit, SearchResult } from "../api/client";
 import { tr } from "../i18n";
 import { receiptNo } from "../modules/sales/Receipts";
 import { settingsTabs } from "../modules/settings/tabs";
+import { KB_HASH, TICKETS_HASH } from "../modules/assistant/links";
 import { stockTabs } from "../modules/stock/StockSection";
 import { KIND_BY_TYPE, KINDS, stockHref } from "../modules/stock/kinds";
 import { STATUS_PILL, STATUS_TEXT } from "../modules/stock/inventory/text";
@@ -128,20 +129,28 @@ interface Page {
 
 /** Карточки настроек, которые ищут по названию, а не по вкладке. */
 const SETTINGS: Record<string, string[]> = {
-  company: [tr("settings.store_region"), tr("settings.numbers_rounding")],
+  company: [tr("settings.store_region"), tr("settings.contacts"), tr("settings.organization"), tr("settings.numbers_rounding")],
+  security: [tr("settings.autolock"), tr("settings.wrong_pin"), tr("settings.confirm_actions")],
   customers: [tr("customers.form"), tr("customers.rules_and_consent"), tr("customers.qr_and_link")],
   print: [tr("settings.check_printer"), tr("settings.label_printer"), tr("settings.labels_and_marks"), tr("settings.a4_docs")],
-  sync: [tr("settings.this_computer")],
+  sync: [tr("settings.link_state"), tr("settings.backups"), tr("settings.export_data"), tr("settings.this_computer")],
   look: [tr("settings.look"), tr("settings.text_size"), tr("settings.my_tables"), tr("settings.menu_left")],
 };
+
+const ANALYTICS: [string, string][] = [
+  ["overview", tr("analytics.tab_overview")],
+  ["goods", tr("analytics.tab_goods")],
+  ["stock", tr("analytics.tab_stock")],
+  ["sizes", tr("analytics.tab_sizes")],
+  ["sellers", tr("analytics.tab_sellers")],
+];
 
 /** Разделы, вкладки и настройки, которые сотруднику доступны; вкладок «скоро» нет. */
 export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
   const can = (p: string) => me.permissions.includes(p);
   const name = (s: string) => me.menu.find((m) => m.section === s)?.title;
   const settings = tr("settings.settings");
-  const setup = Boolean(name("settings")) && (can("settings.company") || can("settings.roles"));
-  const tabs = settingsTabs(me.permissions).filter((t) => t.href && (setup || ["notify", "look", "assist"].includes(t.key)));
+  const tabs = settingsTabs(me.permissions).filter((t) => t.href);
   return [
     ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section })),
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),
@@ -150,7 +159,13 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
     ...(name("sales") && can("sales.promos.manage") ? [{ title: tr("sales.promos"), path: name("sales"), href: "#/sales/promos", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.customers.view") ? [{ title: tr("common.customers"), path: name("sales"), href: "#/sales/customers", icon: "sales" as const }] : []),
     ...(name("money") && can("money.cash.view") ? [{ title: tr("kit.till"), path: name("money"), href: "#/money", icon: "money" as const }] : []),
+    ...(name("money") && can("money.expenses.manage") ? [{ title: tr("money.expenses"), path: name("money"), href: "#/money/expenses", icon: "money" as const }] : []),
+    ...(name("money") && can("money.profit.view") ? [{ title: tr("money.profit"), path: name("money"), href: "#/money/profit", icon: "money" as const }] : []),
+    ...(name("analytics") ? ANALYTICS.map(([key, title]): Page => ({ title, path: name("analytics"), href: `#/analytics/${key}`, icon: "analytics" })) : []),
     ...(name("staff") && can("staff.view") ? [{ title: tr("settings.employees"), path: name("staff"), href: "#/staff", icon: "staff" as const }] : []),
+    ...(name("staff") && can("staff.timesheet.view") ? [{ title: tr("settings.timesheet_and_pay"), path: name("staff"), href: "#/staff/timesheet", icon: "staff" as const }] : []),
+    ...(name("assistant") ? [{ title: tr("assistant.kb"), path: name("assistant"), href: KB_HASH, icon: "assistant" as const }] : []),
+    ...(name("assistant") && can("ai.tickets.all") ? [{ title: tr("assistant.tickets"), path: name("assistant"), href: TICKETS_HASH, icon: "assistant" as const }] : []),
     ...tabs.map((t): Page => ({ title: t.label, path: settings, href: t.href ?? "", icon: "settings" })),
     ...tabs.flatMap((t) => (SETTINGS[t.key] ?? []).map((title): Page => ({ title, path: `${settings} › ${t.label}`, href: t.href ?? "", icon: "settings" }))),
   ];

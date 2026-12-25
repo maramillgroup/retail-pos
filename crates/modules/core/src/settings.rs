@@ -76,6 +76,28 @@ pub async fn save_receipt(
     Ok(r)
 }
 
+/// «Настройки › Компания › Продажи» (ADR-0080); не задано — продажи личные.
+pub async fn sales(conn: &mut PgConnection) -> AppResult<contracts::api::SalesSettings> {
+    Ok(get(conn, SALES)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default())
+}
+
+/// Записать настройки продаж. Действуют на новые чеки: пробитые остаются личными или общими, как были.
+pub async fn save_sales(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    s: &contracts::api::SalesSettings,
+    by: Uuid,
+) -> AppResult<()> {
+    if s.share_by.as_deref().is_some_and(|k| !["day", "month"].contains(&k)) {
+        return Err(platform::AppError::Validation(i18n::tr("share-by-unknown").into()));
+    }
+    let v = serde_json::to_value(s).map_err(|e| platform::AppError::Internal(e.to_string()))?;
+    put(conn, tenant_id, SALES, &v, by).await
+}
+
 /// «Этикетки и метки», «Документы на А4» магазина (ADR-0049); не задано — значения по умолчанию.
 pub async fn print(conn: &mut PgConnection) -> AppResult<contracts::api::PrintSettings> {
     Ok(get(conn, PRINT)
@@ -122,6 +144,7 @@ const A4_FORMS: [(&str, &[&str]); 3] = [
 ];
 const PRINT: &str = "print";
 const RECEIPT: &str = "receipt";
+const SALES: &str = "sales";
 const NUMBERS: &str = "numbers";
 
 /// Значение ключа или `None`.

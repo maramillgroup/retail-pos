@@ -74,6 +74,7 @@ pub struct CheckDb {
     pub number: Option<i32>,
     pub at: DateTime<Utc>,
     pub total: i64,
+    pub shared: bool,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
     pub found: i64,
@@ -91,12 +92,13 @@ pub struct CheckFilter<'a> {
 /// Проведённые чеки магазина, новые сверху.
 pub async fn checks(conn: &mut PgConnection, store: Uuid, f: &CheckFilter<'_>, limit: i64) -> AppResult<Vec<CheckDb>> {
     Ok(sqlx::query_as(
-        "SELECT c.id, c.kind, c.number, c.at, c.total, u.first_name, u.last_name, count(*) OVER () AS found
+        "SELECT c.id, c.kind, c.number, c.at, c.total, c.share_by IS NOT NULL AS shared, u.first_name, u.last_name, count(*) OVER () AS found
          FROM pos_checks c LEFT JOIN users u ON u.id = c.seller_id
          WHERE c.store_id = $1 AND c.status <> 'held' AND c.kind = ANY($2::text[])
            AND ($3::int IS NULL OR number_is(c.number, $3))
            AND ($4::text IS NULL OR app_match(concat_ws(' ', u.first_name, u.last_name), '', $4))
-           AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5)
+           AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5
+                OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $5)))
          ORDER BY c.at DESC LIMIT $6",
     )
     .bind(store)

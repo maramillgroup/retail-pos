@@ -83,7 +83,7 @@ export function ReceiptScreen({ session, storeName, id, canReturn, customers, or
         />
       }
       fields={[
-        [tr("common.seller"), c.seller ?? "—"],
+        [tr("common.seller"), [c.seller ?? "—", ...(c.shared_with.length > 0 ? [c.shared_with.join(", ")] : [])].join(": ")],
         [tr("sales.cashier"), c.cashier],
         [tr("sales.customer"), buyer],
         [tr("sales.channel"), channel],

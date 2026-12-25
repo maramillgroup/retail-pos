@@ -52,6 +52,7 @@ import type { BackupView } from "./generated/BackupView";
 import type { CompanyDetails } from "./generated/CompanyDetails";
 import type { RemoveLineInput } from "./generated/RemoveLineInput";
 import type { RestoreInput } from "./generated/RestoreInput";
+import type { SalesSettings } from "./generated/SalesSettings";
 import type { SecuritySettings } from "./generated/SecuritySettings";
 import type { CompanyInput } from "./generated/CompanyInput";
 import type { CompanyView } from "./generated/CompanyView";
@@ -74,7 +75,9 @@ import type { ProductFilter } from "./generated/ProductFilter";
 import type { ProductScreen } from "./generated/ProductScreen";
 import type { ProductSizeView } from "./generated/ProductSizeView";
 import type { ProductList } from "./generated/ProductList";
+import type { OtherShift } from "./generated/OtherShift";
 import type { PosState } from "./generated/PosState";
+import type { TakeShiftInput } from "./generated/TakeShiftInput";
 import type { ShiftView } from "./generated/ShiftView";
 import type { StaffOnShift } from "./generated/StaffOnShift";
 import type { PromoInput } from "./generated/PromoInput";
@@ -255,7 +258,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -350,6 +353,7 @@ export type {
   ProductEvent,
   ProductFilter,
   ProductList,
+  OtherShift,
   PosState,
   ShiftView,
   StaffOnShift,
@@ -634,6 +638,7 @@ export const api = {
   /** «Имитация отсутствия связи» (задача 442): хранит и исполняет сервер ПК; включает только владелец. */
   offlineTest: () => request<OfflineTest>("GET", "/sync/local/offline-test", {}),
   startOfflineTest: (session: string) => request<OfflineTest>("POST", "/sync/local/offline-test/start", { session }, {}),
+  setPinFree: (session: string, on: boolean) => request<OfflineTest>("POST", `/sync/local/pin-free/${on ? "start" : "stop"}`, { session }, {}),
   stopOfflineTest: () => request<OfflineTest>("POST", "/sync/local/offline-test/stop", {}, {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
   notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
@@ -731,6 +736,8 @@ export const api = {
   numbers: (session: string) => request<NumberSettings>("GET", "/core/settings/numbers", { session }),
   saveNumbers: (session: string, n: NumberSettings) => request<NumberSettings>("POST", "/core/settings/numbers", { session }, n),
   /** Чек магазина: текст внизу, размер текста, логотип (замечание 376). */
+  salesSettings: (session: string) => request<SalesSettings>("GET", "/core/settings/sales", { session }),
+  saveSalesSettings: (session: string, s: SalesSettings) => request<SalesSettings>("POST", "/core/settings/sales", { session }, s),
   receiptSettings: (session: string) => request<ReceiptSettings>("GET", "/core/settings/receipt", { session }),
   saveReceiptSettings: (session: string, r: ReceiptSettings) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
   /** Этикетки, метки и документы на А4 — для магазина (ADR-0049). */
@@ -796,6 +803,8 @@ export const api = {
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
   openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
     request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
+  /** Продолжить здесь смену, открытую на другом компьютере (ADR-0082). */
+  takeShift: (session: string, body: TakeShiftInput) => request<undefined>("POST", "/sync/local/take-shift", { session }, body),
   /** «Удаление товара из чека» с подтверждением — в журнал (ADR-0068). */
   removeLine: (session: string, body: RemoveLineInput) => request<undefined>("POST", "/pos/removed-lines", { session }, body),
   /** Кто это — бейдж или PIN сотрудника → имя; ничего не меняет (ADR-0041). */

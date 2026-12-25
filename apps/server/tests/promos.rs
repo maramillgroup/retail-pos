@@ -563,3 +563,49 @@ async fn prices_for_labels_goods_and_rights() {
     assert_eq!(r.status, StatusCode::OK);
     shop.t.drop().await;
 }
+
+/// О новой акции узнаёт владелец; о своей ему не пишут (ADR-0081, вопрос 233).
+#[tokio::test]
+async fn owner_is_told_about_a_promo_made_by_someone_else() {
+    let shop = Shop::new().await;
+    let boss = shop.s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
+    let (_, auth) = sign_in(&shop.app, EMAIL, PASSWORD, boss.user_id, &boss.temporary_pin, "5937").await;
+    shop.promo("Моя", "percent", json!({ "percent_bp": 1000, "all_products": true }))
+        .await;
+    let body = promo_body("Осень", "percent", json!({ "percent_bp": 1250, "all_products": true }));
+    let made = call(
+        &shop.app,
+        "POST",
+        "/api/v1/sales/promos",
+        &[("authorization", &auth)],
+        Some(body),
+    )
+    .await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    module_core::outbox::run_once(&shop.t.db, &retail_server::outbox_handlers(), 100)
+        .await
+        .unwrap();
+    let got: Vec<(Uuid, String, String, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT user_id, title, sub, object_kind, object_id FROM notifications WHERE event = 'promos.new'",
+    )
+    .fetch_all(&shop.t.owner)
+    .await
+    .unwrap();
+    assert_eq!(got.len(), 1, "{got:?}");
+    let owner = shop.s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    assert_eq!(
+        (got[0].0, got[0].1.as_str(), got[0].3.as_str(), got[0].4),
+        (
+            owner.user_id,
+            "Новая акция: Осень",
+            "promo",
+            Some(id(&made.body["promo"]["id"]))
+        )
+    );
+    assert!(
+        got[0].2.starts_with("Скидка 12,5\u{a0}% · создал сотрудник: "),
+        "{}",
+        got[0].2
+    );
+    shop.t.drop().await;
+}

@@ -74,6 +74,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     let grants = repo::role_grants_full(&mut tx, role_id).await?;
     let confirms = super::security::switched(&mut tx).await?;
+    let limited = !super::authz::is_owner(&mut tx, ctx.user()?).await?;
     tx.commit().await?;
     let editable = head.code != RoleCode::Owner.as_str();
     Ok(contracts::api::RoleDetail {
@@ -83,7 +84,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
         home_blocks: head.home_blocks,
         permissions: MATRIX
             .iter()
-            .filter(|d| !d.permission.by_employee())
+            .filter(|d| !d.permission.by_employee() && (!editable || !d.permission.owner_only()))
             .map(|d| {
                 let g = grants.iter().find(|(c, _, _)| c == d.permission.code());
                 contracts::api::RolePermissionView {
@@ -94,11 +95,52 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                     require_pin: g.is_some_and(|(_, _, p)| confirms.get(d.permission.code()).copied().unwrap_or(*p)),
                     scoped: d.scoped(),
                     scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
+                    requires: d.permission.requires().map(|p| p.code().to_owned()),
+                    yours: limited.then(|| yours(ctx, d.permission).to_owned()),
                 }
             })
             .collect(),
         editable,
     })
+}
+
+/// Что может выдать не-владелец: право на все записи, только на свои или никак (ADR-0081, вопрос 230).
+fn yours(ctx: &Ctx, p: Permission) -> &'static str {
+    match (ctx.granted.all(p), ctx.granted.has(p)) {
+        (true, _) => "all",
+        (_, true) => "own",
+        _ => "none",
+    }
+}
+
+/// Право с этой областью шире, чем есть у вошедшего.
+fn beyond(ctx: &Ctx, p: Permission, scope: &str) -> bool {
+    match yours(ctx, p) {
+        "all" => false,
+        "own" => scope != "own",
+        _ => true,
+    }
+}
+
+/// Роль с правами шире своих не-владелец не назначает и не копирует; отказ называет роль и право.
+pub async fn within_own(conn: &mut PgConnection, ctx: &Ctx, role_id: Uuid) -> AppResult<()> {
+    if super::authz::is_owner(conn, ctx.user()?).await? {
+        return Ok(());
+    }
+    let wider = repo::role_grants_full(conn, role_id)
+        .await?
+        .into_iter()
+        .filter_map(|(code, scope, _)| Permission::from_code(&code).map(|p| (p, scope)))
+        .find(|(p, scope)| !p.by_employee() && beyond(ctx, *p, scope));
+    let Some((right, _)) = wider else {
+        return Ok(());
+    };
+    let name = repo::role_name(conn, role_id).await?.unwrap_or_default();
+    Err(AppError::Validation(i18n::t!(
+        "role-wider",
+        name = name,
+        right = right.def().title()
+    )))
 }
 
 /// Блоки Главной, которые можно выбрать для роли (ТЗ 5.3).
@@ -145,6 +187,7 @@ pub async fn create_role(
     let (blocks, grants) = match req.copy_from {
         Some(src) => {
             let head = repo::role_head(&mut tx, src).await?.ok_or(AppError::NotFound)?;
+            within_own(&mut tx, ctx, src).await?;
             (head.home_blocks, repo::role_grants_full(&mut tx, src).await?)
         }
         None => (Vec::new(), Vec::new()),
@@ -163,7 +206,8 @@ pub async fn create_role(
     {
         return Err(unique_name(e, name));
     }
-    for (code, scope, pin) in &grants {
+    let owner_only = |code: &str| Permission::from_code(code).is_some_and(Permission::owner_only);
+    for (code, scope, pin) in grants.iter().filter(|(c, _, _)| !owner_only(c)) {
         repo::insert_role_permission(&mut tx, ctx.tenant_id, id, code, scope, *pin).await?;
     }
     audit::record(
@@ -222,6 +266,29 @@ pub async fn save_role(
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    if head.code != RoleCode::Owner.as_str() {
+        wanted.retain(|w| !w.permission.owner_only());
+    }
+    let is_own = |p: Permission| req.own.iter().any(|o| o == p.code());
+    for w in &wanted {
+        // Право, которым негде воспользоваться, не сохраняется (ADR-0081).
+        if let Some(need) = w.permission.requires()
+            && (is_own(need) || !wanted.iter().any(|x| x.permission == need))
+        {
+            return Err(AppError::Validation(if is_own(need) {
+                i18n::t!("role-right-needs-all", right = w.title(), needs = need.def().title())
+            } else {
+                i18n::t!("role-right-needs", right = w.title(), needs = need.def().title())
+            }));
+        }
+    }
+    let home_blocks: Vec<String> = req
+        .home_blocks
+        .iter()
+        // «Прибыль и маржа» на Главной — только с правом видеть прибыль.
+        .filter(|b| *b != "profit" || wanted.iter().any(|w| w.permission == Permission::HomeProfit))
+        .cloned()
+        .collect();
     let old = repo::role_grants_full(&mut tx, role_id).await?;
     let changed = old.len() != wanted.len()
         || wanted
@@ -229,6 +296,23 @@ pub async fn save_role(
             .any(|w| !old.iter().any(|(c, _, _)| c == w.permission.code()));
     if head.code == RoleCode::Owner.as_str() && changed {
         return Err(AppError::Validation(i18n::tr("role-owner-all").into()));
+    }
+    // Не-владелец добавляет только то, что есть у него; прежние права роли остаются (ADR-0081, вопрос 230).
+    if !super::authz::is_owner(&mut tx, by).await? {
+        for w in &wanted {
+            let p = w.permission;
+            let scope = if w.scoped() && is_own(p) { "own" } else { "all" };
+            let kept = old
+                .iter()
+                .any(|(c, s, _)| c == p.code() && (s != "own" || !w.scoped() || scope == "own"));
+            if !kept && beyond(ctx, p, scope) {
+                return Err(AppError::Validation(if ctx.granted.has(p) {
+                    i18n::t!("role-right-beyond-all", right = w.title())
+                } else {
+                    i18n::t!("role-right-beyond", right = w.title())
+                }));
+            }
+        }
     }
     let own = repo::user_role(&mut tx, by).await? == Some(role_id);
     if own && !wanted.iter().any(|w| w.permission == Permission::SettingsRoles) {
@@ -263,7 +347,7 @@ pub async fn save_role(
         };
         repo::insert_role_permission(&mut tx, ctx.tenant_id, role_id, code, &scope, pin).await?;
     }
-    repo::set_role_home_blocks(&mut tx, role_id, &req.home_blocks, by).await?;
+    repo::set_role_home_blocks(&mut tx, role_id, &home_blocks, by).await?;
     let added: Vec<&str> = wanted
         .iter()
         .map(|w| w.permission.code())
@@ -288,7 +372,7 @@ pub async fn save_role(
                 "name": [head.name, name],
                 "added": added,
                 "removed": removed,
-                "home_blocks": [head.home_blocks, req.home_blocks],
+                "home_blocks": [head.home_blocks, home_blocks],
             })),
             comment: None,
         },

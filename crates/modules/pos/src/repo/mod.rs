@@ -30,18 +30,32 @@ pub struct ShiftRow {
     pub status: String,
     pub cash_start: i64,
     pub cash_counted: Option<i64>,
+    /// Расхождение с учётом чеков, пришедших после закрытия.
     pub cash_diff: Option<i64>,
+    /// На сколько они изменили наличные «по программе» (ADR-0082).
+    pub late_cash: i64,
     pub z_sum: Option<i64>,
 }
 
-/// Открытая смена этого компьютера.
+/// Две смены одного компьютера не открываются одновременно: до конца транзакции остальные ждут.
+pub async fn lock_register(conn: &mut PgConnection, device_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('shift:' || $1::text, 0))")
+        .bind(device_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Открытая смена этого компьютера. Обычно одна; две — если без связи открыли свою, пока сервер переводил сюда прежнюю
+/// (ADR-0082): текущая — открытая позже, после её закрытия продолжается прежняя.
 pub async fn open_shift(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<ShiftRow>> {
     Ok(sqlx::query_as!(
         ShiftRow,
         r#"SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,
-                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum
+                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum
            FROM shifts s JOIN users u ON u.id = s.opened_by
-           WHERE s.device_id = $1 AND s.status = 'open'"#,
+           WHERE s.device_id = $1 AND s.status = 'open'
+           ORDER BY s.opened_at DESC LIMIT 1"#,
         device_id
     )
     .fetch_optional(conn)
@@ -52,7 +66,7 @@ pub async fn shift(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ShiftR
     Ok(sqlx::query_as!(
         ShiftRow,
         r#"SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,
-                  s.status, s.cash_start, s.cash_counted, s.cash_diff, s.z_sum
+                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum
            FROM shifts s JOIN users u ON u.id = s.opened_by
            WHERE s.id = $1"#,
         id
@@ -61,10 +75,12 @@ pub async fn shift(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ShiftR
     .await?)
 }
 
-/// «Размен на завтра» последней закрытой смены этой кассы.
+/// «Размен на завтра» последней закрытой смены этой кассы. Смену потом продолжили на другом компьютере — деньги там.
 pub async fn last_cash_next(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<i64>> {
     Ok(sqlx::query_scalar!(
-        "SELECT cash_next FROM shifts WHERE device_id = $1 AND status = 'closed' ORDER BY closed_at DESC LIMIT 1",
+        "SELECT cash_next FROM shifts s WHERE device_id = $1 AND status = 'closed'
+           AND NOT EXISTS (SELECT 1 FROM shift_moves m WHERE m.from_device_id = $1 AND m.at > s.closed_at)
+         ORDER BY closed_at DESC LIMIT 1",
         device_id
     )
     .fetch_optional(conn)
@@ -122,13 +138,26 @@ pub async fn staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<Sta
     .await?)
 }
 
-/// Открытая запись «на смене» сотрудника — на любой кассе магазина.
-pub async fn staff_open(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar!(
-        "SELECT shift_id FROM shift_staff WHERE user_id = $1 AND ended_at IS NULL",
-        user_id
+/// Сотрудник отмечен на этой смене.
+pub async fn on_shift(conn: &mut PgConnection, shift_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM shift_staff WHERE shift_id = $1 AND user_id = $2 AND ended_at IS NULL)",
     )
-    .fetch_optional(conn)
+    .bind(shift_id)
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Сотрудник отмечен на открытой смене другого компьютера.
+pub async fn busy_elsewhere(conn: &mut PgConnection, user_id: Uuid, device_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM shift_staff st JOIN shifts s ON s.id = st.shift_id
+                        WHERE st.user_id = $1 AND st.ended_at IS NULL AND s.status = 'open' AND s.device_id <> $2)",
+    )
+    .bind(user_id)
+    .bind(device_id)
+    .fetch_one(conn)
     .await?)
 }
 
@@ -185,6 +214,7 @@ pub struct CheckHead {
     pub cashier_first: String,
     pub cashier_last: Option<String>,
     pub seller_id: Option<Uuid>,
+    pub share_by: Option<String>,
     pub seller_first: Option<String>,
     pub seller_last: Option<String>,
     pub original_check_id: Option<Uuid>,
@@ -204,7 +234,7 @@ pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckH
         CheckHead,
         r#"SELECT c.id, c.store_id, c.device_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
                   cu.first_name AS cashier_first, cu.last_name AS cashier_last,
-                  c.seller_id, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.seller_id, c.share_by, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   c.original_check_id, o.number AS "original_number?",
                   COALESCE(c.return_reason_text, rr.name) AS return_reason,
                   c.subtotal, c.discount_total, c.total, c.fiscal_number,
@@ -220,6 +250,17 @@ pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckH
         id
     )
     .fetch_optional(conn)
+    .await?)
+}
+
+/// Между кем делится общая продажа (ADR-0080).
+pub async fn shared_with(conn: &mut PgConnection, check: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT concat_ws(' ', u.first_name, nullif(u.last_name, ''))
+         FROM pos_check_sellers w JOIN users u ON u.id = w.user_id WHERE w.check_id = $1 ORDER BY 1",
+    )
+    .bind(check)
+    .fetch_all(conn)
     .await?)
 }
 
@@ -287,6 +328,8 @@ pub struct NewCheck<'a> {
     pub status: &'a str,
     pub cashier_id: Uuid,
     pub seller_id: Option<Uuid>,
+    /// Общая продажа (ADR-0080): `day` или `month`; `seller_id` пуст.
+    pub share_by: Option<&'a str>,
     pub original_check_id: Option<Uuid>,
     pub return_reason_id: Option<Uuid>,
     pub return_reason_text: Option<&'a str>,
@@ -346,9 +389,9 @@ pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResul
         r#"INSERT INTO pos_checks (id, tenant_id, store_id, shift_id, device_id, kind, number, at, status, cashier_id,
                                    seller_id, original_check_id, return_reason_id, return_reason_text, subtotal,
                                    discount_total, total, fiscal_number, currency, customer_id, order_id, channel,
-                                   synced_at)
+                                   synced_at, share_by)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-                   coalesce((SELECT o.channel FROM pos_checks o WHERE o.id = $12), $22), now())"#,
+                   coalesce((SELECT o.channel FROM pos_checks o WHERE o.id = $12), $22), now(), $23)"#,
         c.id,
         c.tenant_id,
         c.store_id,
@@ -370,7 +413,8 @@ pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResul
         c.currency,
         c.customer_id,
         c.order_id,
-        c.channel
+        c.channel,
+        c.share_by
     )
     .execute(conn)
     .await?;
@@ -585,6 +629,7 @@ pub struct SummaryRow {
     pub total: i64,
     pub cashier_first: String,
     pub cashier_last: Option<String>,
+    pub shared: bool,
     pub seller_first: Option<String>,
     pub seller_last: Option<String>,
     pub pay: String,
@@ -597,7 +642,7 @@ pub async fn shift_checks(conn: &mut PgConnection, shift_id: Uuid, held: bool) -
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
                   c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
-                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.share_by IS NOT NULL AS "shared!", su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
            FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id
@@ -761,7 +806,7 @@ pub async fn search_sales(
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
                   c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
-                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.share_by IS NOT NULL AS "shared!", su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
            FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id

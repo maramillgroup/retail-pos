@@ -111,6 +111,17 @@ pub struct TakeInput {
     pub document_id: Uuid,
 }
 
+/// Компьютер просит у сервера учёта смену, открытую на другом (ADR-0082). Подтверждение уже проверено на нём.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HandOver {
+    pub shift_id: Uuid,
+    pub from_device: Uuid,
+    pub user_id: Uuid,
+    /// `pin`, `badge` или `none`.
+    pub confirmed_by: String,
+    pub cash_counted: i64,
+}
+
 /// Файлы, о содержимом которых ПК спрашивает сервер учёта; ответ — те, которых у него нет.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesInput {
@@ -169,13 +180,17 @@ pub struct LocalStatus {
     pub last_error: Option<String>,
     /// Сервер старше программы: данные хранятся на компьютере и уйдут после обновления сервера (483а).
     pub server_old: bool,
+    /// Включена «Проверка без PIN-кодов» (ADR-0079): окна не просят PIN-код.
+    pub pin_free: bool,
 }
 
-/// «Имитация отсутствия связи» на этом компьютере (задача 442).
+/// Средства проверки: «Имитация отсутствия связи» на этом компьютере (задача 442).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct OfflineTest {
     /// Программа связана с сервером разработки; с рабочим сервером имитации нет.
     pub available: bool,
     pub on: bool,
+    /// «Проверка без PIN-кодов» (ADR-0079).
+    pub pin_free: bool,
 }

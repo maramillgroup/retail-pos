@@ -638,6 +638,29 @@ impl Pc {
     }
 }
 
+/// ADR-0079: компьютер с «Проверкой без PIN-кодов» просит копию без верного кода. Рабочий сервер отказывает, сервер
+/// разработки отдаёт — но только сотруднику с правом.
+#[tokio::test]
+async fn device_backup_without_pin_only_on_dev_server() {
+    let s = shop().await;
+    let id = s.create().await;
+    let ask = async |app: &Router, user: Uuid, pin_free: bool| {
+        let body = json!({ "user_id": user, "pin_free": pin_free,
+                           "input": { "confirmation": { "by": "pin", "pin": "0000", "user_id": null } } });
+        let path = format!("/api/v1/backup/device/{id}/download");
+        call(app, "POST", &path, &[("x-device-token", &s.device)], Some(body))
+            .await
+            .status
+    };
+    assert_ne!(ask(&s.app, s.owner, true).await, StatusCode::OK);
+    let dev = retail_server::app_with_backups(s.state.clone(), &[], s.backups.clone().with_dev(true));
+    assert_ne!(ask(&dev, s.owner, false).await, StatusCode::OK);
+    assert_eq!(ask(&dev, s.seller, true).await, StatusCode::FORBIDDEN);
+    assert_eq!(ask(&dev, s.owner, true).await, StatusCode::OK);
+    std::fs::remove_dir_all(&s.dir).ok();
+    s.t.drop().await;
+}
+
 async fn until(what: &str, mut ok: impl AsyncFnMut() -> bool) {
     for _ in 0..150 {
         if ok().await {

@@ -29,6 +29,7 @@ fn ctx_of(s: &Seeded, role: RoleCode) -> Ctx {
         device_id: None,
         user_id: Some(user(s, role).user_id),
         granted: Granted::default(),
+        pin_free: false,
     }
 }
 
@@ -525,5 +526,202 @@ async fn shop_chooses_what_to_confirm_and_the_pause() {
         assert_eq!(try_pin().await.body["code"], "wrong_pin");
     }
     assert_eq!(try_pin().await.body["code"], "locked");
+    t.drop().await;
+}
+
+/// Связанные права (ADR-0081): право, которым негде воспользоваться, не сохраняется; «Закрывать доступ» — только у
+/// владельца; раздел без экрана в меню не показывается.
+#[tokio::test]
+async fn role_keeps_only_rights_that_work() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = user(&s, RoleCode::Owner);
+    let (_, auth) = sign_in(&app, EMAIL, PASSWORD, owner.user_id, &owner.temporary_pin, "4821").await;
+    let created = call(
+        &app,
+        "POST",
+        "/api/v1/auth/roles",
+        &[("authorization", &auth)],
+        Some(json!({ "name": "Бухгалтер", "copy_from": null })),
+    )
+    .await;
+    let path = format!("/api/v1/auth/roles/{}", created.body["role_id"].as_str().unwrap());
+    let save = |permissions: Vec<&'static str>, own: Vec<&'static str>| {
+        let (app, auth, path) = (app.clone(), auth.clone(), path.clone());
+        async move {
+            let body = json!({ "name": "Бухгалтер", "permissions": permissions, "own": own, "home_blocks": ["profit", "attention"],
+                "confirmation": { "by": "pin", "pin": "4821" } });
+            call(&app, "POST", &path, &[("authorization", &auth)], Some(body)).await
+        }
+    };
+    let alone = save(vec!["money.month.close"], vec![]).await;
+    assert_eq!(alone.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        alone.body["message"],
+        "Право «закрыть и открыть месяц» действует только вместе с правом «прибыль и убытки». Отметьте оба"
+    );
+    let own = save(
+        vec!["staff.payroll.pay", "staff.timesheet.view"],
+        vec!["staff.timesheet.view"],
+    )
+    .await;
+    assert_eq!(own.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let ok = save(
+        vec![
+            "money.month.close",
+            "money.profit.view",
+            "pos.return",
+            "staff.view",
+            "staff.access.close",
+        ],
+        vec![],
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    let rights = ok.body["permissions"].as_array().unwrap();
+    assert!(rights.iter().all(|p| p["code"] != "staff.access.close"));
+    assert!(
+        rights
+            .iter()
+            .any(|p| p["code"] == "money.month.close" && p["requires"] == "money.profit.view")
+    );
+    // Блок «Прибыль и маржа» без права видеть прибыль не сохраняется.
+    assert_eq!(ok.body["home_blocks"], json!(["attention"]));
+
+    // Сотрудник с этой ролью: «Кассы» в меню нет — возврат он только подтверждает.
+    let tatiana = user(&s, RoleCode::Seller);
+    sqlx::query("UPDATE users SET role_id = $1 WHERE id = $2")
+        .bind(uuid::Uuid::parse_str(created.body["role_id"].as_str().unwrap()).unwrap())
+        .bind(tatiana.user_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let (_, a) = sign_in(&app, EMAIL, PASSWORD, tatiana.user_id, &tatiana.temporary_pin, "6048").await;
+    let me = call(&app, "GET", "/api/v1/auth/me", &[("authorization", &a)], None).await;
+    let menu: Vec<&str> = me.body["menu"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["section"].as_str().unwrap())
+        .collect();
+    assert_eq!(menu, ["money", "staff"]);
+    t.drop().await;
+}
+
+/// Управляющий, которому владелец дал «Роли и права» и сотрудников, выдаёт не больше своего (ADR-0081, вопрос 230).
+#[tokio::test]
+async fn appointed_manager_gives_no_more_than_own_rights() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let boss = user(&s, RoleCode::Manager);
+    sqlx::query(
+        "INSERT INTO role_permissions (tenant_id, role_id, permission, scope, require_pin)
+         SELECT tenant_id, id, p, 'all', false FROM roles, unnest(ARRAY['settings.roles', 'staff.edit']) p
+         WHERE code = 'manager' ON CONFLICT DO NOTHING",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE role_permissions SET scope = 'own' WHERE permission = 'staff.timesheet.view'
+         AND role_id IN (SELECT id FROM roles WHERE code = 'manager')",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let (_, auth) = sign_in(&app, EMAIL, PASSWORD, boss.user_id, &boss.temporary_pin, "5937").await;
+    let post = |path: String, body: serde_json::Value| {
+        let (app, auth) = (app.clone(), auth.clone());
+        async move { call(&app, "POST", &path, &[("authorization", &auth)], Some(body)).await }
+    };
+    let role = |code: &'static str| {
+        let pool = t.owner.clone();
+        async move {
+            sqlx::query_scalar::<_, uuid::Uuid>("SELECT id FROM roles WHERE code = $1")
+                .bind(code)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let (owner_role, seller_role) = (role("owner").await, role("seller").await);
+
+    // Права владельца не скопировать, права продавца — можно.
+    let copy = post(
+        "/api/v1/auth/roles".into(),
+        json!({ "name": "Как владелец", "copy_from": owner_role }),
+    )
+    .await;
+    assert_eq!(copy.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let made = post(
+        "/api/v1/auth/roles".into(),
+        json!({ "name": "Старший продавец", "copy_from": seller_role }),
+    )
+    .await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    let yours = |code: &str| {
+        let list = made.body["permissions"].as_array().unwrap();
+        list.iter().find(|p| p["code"] == code).unwrap()["yours"].clone()
+    };
+    assert_eq!(yours("pos.sell"), "all");
+    assert_eq!(yours("staff.timesheet.view"), "own");
+    assert_eq!(yours("settings.security"), "none");
+
+    let senior = made.body["role_id"].as_str().unwrap().to_owned();
+    let save = |rights: Vec<&'static str>, own: Vec<&'static str>| {
+        post(
+            format!("/api/v1/auth/roles/{senior}"),
+            json!({ "name": "Старший продавец", "permissions": rights, "own": own, "home_blocks": [],
+                    "confirmation": { "by": "pin", "pin": "5937" } }),
+        )
+    };
+    let alien = save(vec!["pos.sell", "settings.security"], vec![]).await;
+    assert_eq!(alien.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        alien.body["message"].as_str().unwrap().ends_with("у вас его нет"),
+        "{:?}",
+        alien.body
+    );
+    let wide = save(vec!["staff.timesheet.view"], vec![]).await;
+    assert_eq!(wide.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let fine = save(
+        vec!["pos.sell", "stock.products.view", "staff.timesheet.view"],
+        vec!["staff.timesheet.view"],
+    )
+    .await;
+    assert_eq!(fine.status, StatusCode::OK, "{:?}", fine.body);
+
+    // Право, которое роли дал владелец, при правке остаётся, но такую роль управляющий никому не назначит.
+    sqlx::query(
+        "INSERT INTO role_permissions (tenant_id, role_id, permission, scope, require_pin)
+         SELECT tenant_id, id, 'settings.security', 'all', false FROM roles WHERE id = $1::uuid",
+    )
+    .bind(&senior)
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let kept = save(vec!["pos.sell", "settings.security"], vec![]).await;
+    assert_eq!(kept.status, StatusCode::OK, "{:?}", kept.body);
+    let hire = |role_id: String| {
+        post(
+            "/api/v1/staff/employees".into(),
+            json!({ "first_name": "Алия", "role_id": role_id }),
+        )
+    };
+    let refused = hire(senior.clone()).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+    assert!(
+        refused.body["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Роль «Старший продавец» шире вашей"),
+        "{:?}",
+        refused.body
+    );
+    let hired = hire(seller_role.to_string()).await;
+    assert_eq!(hired.status, StatusCode::OK, "{:?}", hired.body);
     t.drop().await;
 }

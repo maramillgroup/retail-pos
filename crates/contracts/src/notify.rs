@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::RoleCode;
+use crate::{Permission, RoleCode};
 
 /// Раздел события.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +50,8 @@ impl Level {
 pub enum Recipients {
     /// Роли по коду (владелец, управляющий…); свои роли — по настройке.
     Roles(&'static [RoleCode]),
+    /// Все роли с этим правом, в том числе свои: событие нужно тем, кто может с ним что-то сделать (ADR-0081).
+    With(Permission),
     /// Все роли, снять нельзя (системные ошибки).
     All,
     /// Только тот, кто запросил (выгрузка).
@@ -142,13 +144,33 @@ pub const EVENTS: &[EventDef] = &[
         channels: [true, false, true],
     },
     EventDef {
+        code: "pos.shift_moved",
+        section: Section::Pos,
+        level: Level::Warning,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        channels: [true, false, true],
+    },
+    EventDef {
+        code: "pos.shift_late",
+        section: Section::Pos,
+        level: Level::Warning,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::Roles(OWNER_MANAGER),
+        channels: [true, false, true],
+    },
+    EventDef {
         code: "orders.new",
         section: Section::Pos,
         level: Level::Info,
         pinned: false,
         threshold: None,
         threshold_unit: "",
-        recipients: Recipients::Roles(OWNER_MANAGER),
+        recipients: Recipients::With(Permission::SalesOrdersManage),
         channels: [true, true, true],
     },
     EventDef {
@@ -158,7 +180,7 @@ pub const EVENTS: &[EventDef] = &[
         pinned: false,
         threshold: None,
         threshold_unit: "",
-        recipients: Recipients::Roles(OWNER_MANAGER),
+        recipients: Recipients::With(Permission::SalesOrdersManage),
         channels: [true, false, true],
     },
     EventDef {
@@ -170,6 +192,16 @@ pub const EVENTS: &[EventDef] = &[
         threshold_unit: "days",
         recipients: Recipients::Roles(OWNER_MANAGER),
         channels: [true, false, false],
+    },
+    EventDef {
+        code: "promos.new",
+        section: Section::Pos,
+        level: Level::Info,
+        pinned: false,
+        threshold: None,
+        threshold_unit: "",
+        recipients: Recipients::Roles(&[RoleCode::Owner]),
+        channels: [true, false, true],
     },
     EventDef {
         code: "stock.price_conflict",

@@ -13,7 +13,7 @@ export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, 
 export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRows, FeedList, HeatMap, ReportBar, ShareBars, SizeTiles, type Bar, type FeedItem, type HeatCell, type ShareItem } from "./charts";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush } from "./pin";
+export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush, setPinFree, usePinFree } from "./pin";
 export { ScanBuffer, useScanner } from "./scanner";
 export { latinText } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
@@ -62,7 +62,7 @@ export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, nu
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
 export { CurrentPlace, GuideCards, NextStep, PlaceTiles, ProgressBar, SectionBar, StepFoot, StepNav, type GuideStep, type PlaceTile, type StepItem } from "./inventory";
-export { LeaveGuardHost, confirmLeave, useLeaveGuard } from "./leave";
+export { LeaveGuardHost, confirmLeave, hasUnsaved, useLeaveGuard } from "./leave";
 export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
 export { PayLayout, PaySlip, TimesheetGrid, type TimesheetCell } from "./timesheet";
