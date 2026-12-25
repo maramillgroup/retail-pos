@@ -145,6 +145,11 @@ export function SidePanel({
       {footer}
     </span>
   );
+  const message = error !== undefined && (
+    <div className="uk-sp__msg" role={error ? "alert" : undefined}>
+      {error ?? ""}
+    </div>
+  );
   const node = (
     <div className={flat ? "uk-page" : place === "window" ? "uk-sp-bg uk-sp-bg--win" : "uk-sp-bg"} {...(flat ? {} : backdrop)}>
       <section
@@ -179,6 +184,7 @@ export function SidePanel({
               ×
             </button>
           )}
+          {flat && message}
         </header>
         {/* Тот же вид, что у окон подтверждения, поверх панели — панель не сдвигается (замечание 173). */}
         {asking && (
@@ -195,11 +201,7 @@ export function SidePanel({
           />
         )}
         <div className="uk-sp__body">{children}</div>
-        {error !== undefined && (
-          <div className="uk-sp__msg" role={error ? "alert" : undefined}>
-            {error ?? ""}
-          </div>
-        )}
+        {!flat && message}
         {below}
         {(flat ? footerStart : footer || footerStart) && (
           <footer className="uk-sp__foot">

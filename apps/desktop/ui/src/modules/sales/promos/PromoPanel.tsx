@@ -264,7 +264,7 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
       {f.kind === "amount" && money(tr("promos.amount_each"), "money", tr("promos.amount_hint"))}
       {f.kind === "fixed_price" && money(tr("promos.kind_fixed_price"), "money", tr("promos.fixed_price_hint"))}
       {!byMoney(f.kind) && (
-        <PanelRow label={f.kind === "second_item" ? tr("promos.second_percent") : tr("promos.percent")} wide required error={errs.percent} hint={f.kind === "second_item" ? tr("promos.second_hint") : undefined}>
+        <PanelRow label={f.kind === "second_item" ? tr("promos.second_percent") : tr("promos.percent")} wide required error={errs.percent ?? (f.percent.trim() ? numberError(f.percent, percentR) : null)} hint={f.kind === "second_item" ? tr("promos.second_hint") : undefined}>
           {(id) => <NumberField id={id} showError={false} rules={percentR} value={f.percent} onChange={(v) => set({ percent: v })} />}
         </PanelRow>
       )}

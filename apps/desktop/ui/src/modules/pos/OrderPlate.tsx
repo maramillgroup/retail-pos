@@ -20,7 +20,7 @@ export function OrderPlate({ order, onDrop }: { order: CheckOrder; onDrop: () =>
           {tr("kit.remove")}
         </PosButton>
       </div>
-      {order.paid && <PosNote small>{tr("pos.order_paid")}</PosNote>}
+      {order.paid && <PosNote small>{`${tr("pos.order_paid")}. ${tr("pos.order_no_discount")}`}</PosNote>}
     </PosCard>
   );
 }

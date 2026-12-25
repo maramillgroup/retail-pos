@@ -481,7 +481,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "size", width: 96, hideBelow: 1, title: tr("kit.size"), render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
-      width: 80,
+      width: 108,
       title: tr("kit.quantity"),
       render: (l) => (
         <span className="uk-wo-qty">

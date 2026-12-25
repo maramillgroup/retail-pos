@@ -634,6 +634,9 @@ async fn expense_from_the_till() {
     };
     let why = x.refused("/api/v1/money/expenses", without_pin(100_000)).await;
     assert!(why.starts_with("Смена не открыта"), "{why}");
+    // Программа ставит ошибку у «Источника оплаты» по коду, а не по тексту (замечание 557).
+    let r = x.post("/api/v1/money/expenses", without_pin(100_000)).await;
+    assert_eq!(r.body["code"], "no_shift");
 
     x.open_shift().await;
     let why = x.refused("/api/v1/money/expenses", without_pin(5_000_100)).await;

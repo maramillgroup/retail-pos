@@ -111,8 +111,10 @@ export function HeadPanel({
 
   const fields = (
     <>
-      <PanelSection title={tr("common.supplier")}>
+      {/* Поставщик и накладная — одним рядом, под ними дата приёмки и комментарий (замечание 553). */}
+      <PanelSection title={tr("receipt.head_title")}>
         {/* Список ui-kit с поиском, а не системный (замечание 16 к b1.3). */}
+        <div className="uk-sp__with-act">
         <PanelRow label={tr("common.supplier")}>
           {() => <PickList label={tr("common.supplier")} value={supplier} search options={[["", tr("receipt.none_selected")], ...suppliers.map((s): [string, string] => [s.id, s.name])]} onChange={setSupplier} />}
         </PanelRow>
@@ -121,6 +123,7 @@ export function HeadPanel({
             {tr("common.new_supplier_plus")}
           </Button>
         )}
+        </div>
         <PanelRow label={tr("receipt.invoice_no")}>
           {(id) => <CountedInput id={id} maxLength={40} placeholder={tr("receipt.as_in_invoice")} value={docNo} onChange={setDocNo} />}
         </PanelRow>
@@ -136,8 +139,6 @@ export function HeadPanel({
             />
           )}
         </PanelRow>
-      </PanelSection>
-      <PanelSection title={tr("common.receipt")}>
         <PanelRow label={tr("receipt.receipt_date")} required error={errs.date} check={dateErr}>
           {(id) => (
             <DateField

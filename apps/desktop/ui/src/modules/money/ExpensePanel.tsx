@@ -106,6 +106,8 @@ function ExpenseForm({
   const photos = usePhotos(session, form.photo ? [form.photo] : []);
   const failed = (e: unknown) => {
     if (e instanceof RequestError && e.status === 401) return onLock(null);
+    // Смена не открыта — ошибка у «Источника оплаты»: её исправляют там (замечание 557).
+    if (e instanceof RequestError && e.code === "no_shift") return setErrors((x) => ({ ...x, method: e.message }));
     setError(e instanceof Error ? e.message : tr("common.save_failed"));
   };
   useEffect(() => {

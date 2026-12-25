@@ -4452,6 +4452,11 @@ async fn company_contacts_and_requisites() {
     assert_eq!(now["work_hours"]["days_off"], json!(["sun"]));
     assert_eq!(now["vat_rate_bp"], 1600);
     assert_eq!(now["iban"], "KZ86125KZT5004100100");
+    // Шапка чека нужна и продавцу (замечание 559): часы и контакты — без банковских реквизитов.
+    let head = get(&app, &seller, "/api/v1/core/company").await.body;
+    assert_eq!(head["work_hours"], now["work_hours"]);
+    assert_eq!((&head["phone"], &head["instagram"]), (&now["phone"], &now["instagram"]));
+    assert!(head.get("iban").is_none());
     // Ошибка не сохраняет ничего.
     for (key, bad) in [
         ("city", json!(" ")),

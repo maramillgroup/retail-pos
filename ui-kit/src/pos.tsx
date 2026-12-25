@@ -343,6 +343,8 @@ export interface PosLine {
   /** Откуда скидка: «акция «Осень»» — под названием. */
   promo?: string;
   sum: string;
+  /** Скидку на товар дать нельзя — почему (товар оплаченного заказа); кнопка «Скидка» неактивна. */
+  noDisc?: string;
 }
 
 /**
@@ -365,7 +367,7 @@ export function PosLines({
 }) {
   const disc = (l: PosLine) =>
     onDisc ? (
-      <button type="button" className="uk-rmk__disc" data-on={l.disc ? "true" : undefined} aria-label={l.disc ? tr("kit.change_discount", { l: l.name, disc: l.disc }) : undefined} onClick={() => onDisc(l.key)}>
+      <button type="button" className="uk-rmk__disc" disabled={Boolean(l.noDisc)} title={l.noDisc} data-on={l.disc ? "true" : undefined} aria-label={l.disc ? tr("kit.change_discount", { l: l.name, disc: l.disc }) : undefined} onClick={() => onDisc(l.key)}>
         {l.disc || tr("kit.discount")}
       </button>
     ) : (
@@ -1036,6 +1038,7 @@ export interface ReceiptLine {
 export function CheckReceipt({
   tape = 80,
   store,
+  head = [],
   title,
   meta,
   lines,
@@ -1054,6 +1057,8 @@ export function CheckReceipt({
   /** Чековая лента: 80 или 58 мм (настройка компьютера, ADR-0044 п. 3). */
   tape?: 80 | 58;
   store: string;
+  /** Под названием магазина: организация, адрес, часы работы, контакты (замечание 559). */
+  head?: string[];
   title: string;
   meta: string[];
   lines: ReceiptLine[];
@@ -1064,6 +1069,11 @@ export function CheckReceipt({
     <div className="uk-rcpt" data-tape={tape} data-size={size}>
       {logo && <img className="uk-rcpt__logo" src={logo} alt="" />}
       <div className="uk-rcpt__store">{store}</div>
+      {head.map((h) => (
+        <div key={h} className="uk-rcpt__meta">
+          {h}
+        </div>
+      ))}
       <div className="uk-rcpt__title">{title}</div>
       {meta.map((m) => (
         <div key={m} className="uk-rcpt__meta">

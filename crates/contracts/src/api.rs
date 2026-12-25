@@ -467,6 +467,11 @@ pub struct CompanyView {
     /// Организация и город — для шапки печатных документов; правятся в «Контактах» и «Организации».
     pub city: String,
     pub legal_name: String,
+    /// Часы работы и контакты — для шапки чека (замечание 559); правятся в `CompanyDetails`.
+    pub work_hours: Option<WorkHours>,
+    pub phone: Option<String>,
+    pub whatsapp: Option<String>,
+    pub instagram: Option<String>,
 }
 
 /// Часы работы: одни на все рабочие дни, выходные — списком (`mon` … `sun`).

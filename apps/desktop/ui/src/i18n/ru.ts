@@ -2475,6 +2475,8 @@ export const ru = {
   "orders.reserved": "Отложено",
   "orders.reserved_hint": "Отложено для заказов онлайн: {count}",
   "pos.order_unpaid": "К оплате при выдаче",
+  "pos.order_no_discount": "Скидки на товары заказа не действуют",
+  "pos.phone_short": "Тел.",
   "pos.order_paid": "Оплачен безналично: чек — на оплату картой, весь заказ целиком",
   "pos.order_failed": "Не удалось открыть заказ в кассе",
   "notify.days_unit": "дн.",
