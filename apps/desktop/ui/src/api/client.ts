@@ -254,6 +254,7 @@ import type { AssistantState } from "./generated/AssistantState";
 import type { KbArticle } from "./generated/KbArticle";
 import type { KbArticleInput } from "./generated/KbArticleInput";
 import type { KbList } from "./generated/KbList";
+import type { SaveSecuritySettings } from "./generated/SaveSecuritySettings";
 import type { NewTicket } from "./generated/NewTicket";
 import type { SpeechText } from "./generated/SpeechText";
 import type { TicketFilter } from "./generated/TicketFilter";
@@ -653,7 +654,7 @@ export const api = {
   setPinFree: (session: string, on: boolean) => request<OfflineTest>("POST", `/sync/local/pin-free/${on ? "start" : "stop"}`, { session }, {}),
   stopOfflineTest: () => request<OfflineTest>("POST", "/sync/local/offline-test/stop", {}, {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
-  notifications: (session: string, q: { unread?: boolean; news?: boolean; till?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
+  notifications: (session: string, q: { unread?: boolean; news?: boolean; till?: boolean; status?: string | null; section?: string | null; level?: string | null; event?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.unread) p.set("unread", "true");
     if (q.news) p.set("news", "true");
@@ -661,6 +662,7 @@ export const api = {
     if (q.status) p.set("status", q.status);
     if (q.section) p.set("section", q.section);
     if (q.level) p.set("level", q.level);
+    if (q.event) p.set("event", q.event);
     if (q.q) p.set("q", q.q);
     if (q.days) p.set("days", String(q.days));
     if (q.from) p.set("from", q.from);
@@ -674,7 +676,7 @@ export const api = {
   /** «Настройки › Уведомления»: своя роль или выбранная (с правом «Настройки уведомлений»). */
   notifySettings: (session: string, roleId: string | null = null) =>
     request<NotifySettings>("GET", `/notify/settings${roleId ? `?role_id=${encodeURIComponent(roleId)}` : ""}`, { session }),
-  saveNotifySettings: (session: string, body: SaveNotifySettings) => request<NotifySettings>("POST", "/notify/settings", { session }, body),
+  saveNotifySettings: (session: string, body: Partial<SaveNotifySettings> & Pick<SaveNotifySettings, "role_id">) => request<NotifySettings>("POST", "/notify/settings", { session }, body),
   /** Telegram: одноразовый код привязки для бота (10 минут) и «Отвязать». */
   telegramCode: (session: string) => request<TelegramCode>("POST", "/notify/telegram/code", { session }, {}),
   telegramUnlink: (session: string) => request<undefined>("POST", "/notify/telegram/unlink", { session }, {}),
@@ -753,14 +755,14 @@ export const api = {
   salesSettings: (session: string) => request<SalesSettings>("GET", "/core/settings/sales", { session }),
   saveSalesSettings: (session: string, s: SalesSettings) => request<SalesSettings>("POST", "/core/settings/sales", { session }, s),
   receiptSettings: (session: string) => request<ReceiptSettings>("GET", "/core/settings/receipt", { session }),
-  saveReceiptSettings: (session: string, r: ReceiptSettings) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
+  saveReceiptSettings: (session: string, r: Partial<ReceiptSettings>) => request<ReceiptSettings>("POST", "/core/settings/receipt", { session }, r),
   /** Этикетки, метки и документы на А4 — для магазина (ADR-0049). */
   printSettings: (session: string) => request<PrintSettings>("GET", "/core/settings/print", { session }).then(withForms),
-  savePrintSettings: (session: string, p: PrintSettings) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
+  savePrintSettings: (session: string, p: Partial<PrintSettings>) => request<PrintSettings>("POST", "/core/settings/print", { session }, p),
   /** Печать, файл, «Поделиться» — в журнал действий (ТЗ 10.1). */
   output: (session: string, o: OutputInput) => request<undefined>("POST", "/core/output", { session }, o),
   security: (session: string) => request<SecuritySettings>("GET", "/auth/security", { session }),
-  saveSecurity: (session: string, s: SecuritySettings) => request<SecuritySettings>("POST", "/auth/security", { session }, s),
+  saveSecurity: (session: string, s: Partial<SaveSecuritySettings>) => request<SecuritySettings>("POST", "/auth/security", { session }, s),
   companyDetails: (session: string) => request<CompanyDetails>("GET", "/core/company/details", { session }),
   /** Логотип магазина (ADR-0089). */
   companyLogo: (session: string) => request<CompanyLogo>("GET", "/core/company/logo", { session }),
@@ -942,7 +944,7 @@ export const api = {
   foundCustomer: (session: string, id: string) => request<CustomerFound>("GET", `/sales/customers/find/${id}`, { session }),
   signupInvite: (session: string) => request<SignupInvite>("GET", "/sales/customers/invite", { session }),
   customerSettings: (session: string) => request<CustomerSettingsView>("GET", "/sales/customers/settings", { session }),
-  saveCustomerSettings: (session: string, body: CustomerSettingsInput) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
+  saveCustomerSettings: (session: string, body: Partial<CustomerSettingsInput>) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
   // Заказы онлайн (ADR-0072).
   orders: (session: string, q: Partial<OrderQuery> = {}) => {
     const p = new URLSearchParams();

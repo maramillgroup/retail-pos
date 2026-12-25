@@ -29,7 +29,7 @@ import { useLink } from "../../api/link";
 import { useAnswered } from "../../app/listState";
 import { useCrumbs } from "../../app/crumbs";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useAllowedSections } from "../../app/security";
+import { useViewer } from "../../app/security";
 import { objectHref } from "./notify";
 import { tr, trForms } from "../../i18n";
 
@@ -42,6 +42,9 @@ interface Filters {
   section: string;
   level: string;
   status: string;
+  /** Одно событие и его название: журнал открыт из сводки. */
+  event?: string;
+  eventName?: string;
 }
 
 const DEFAULTS: Filters = { days: "30", section: "", level: "", status: "" };
@@ -73,6 +76,13 @@ const STATUSES: [string, string][] = [
 ];
 const FORMS: [string, string, string] = trForms("notify.notification_forms");
 
+/** Адрес `#/notifications?event=…&name=…` — из сводки. */
+function fromHash(): Filters {
+  const p = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+  const event = p.get("event");
+  return event ? { ...DEFAULTS, event, eventName: p.get("name") || event } : DEFAULTS;
+}
+
 const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
 const periodLabel = (f: Filters) => (f.days === "custom" ? `${f.from ?? ""} — ${f.to ?? ""}` : label(PERIODS, f.days));
 
@@ -83,10 +93,16 @@ const periodLabel = (f: Filters) => (f.days === "custom" ? `${f.from ?? ""} — 
  */
 export function NotifyLog({ session, onLock, onChanged }: { session: string; onLock: (reason: string | null) => void; onChanged: () => void }) {
   const link = useLink();
-  const allowed = useAllowedSections();
+  const viewer = useViewer();
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<Filters>(DEFAULTS);
-  const [draft, setDraft] = useState<Filters>(DEFAULTS);
+  const [filters, setFilters] = useState<Filters>(fromHash);
+  const [draft, setDraft] = useState<Filters>(filters);
+  // Сводку открыли прямо из журнала — отбор по её событию.
+  useEffect(() => {
+    const on = () => window.location.hash.includes("?event=") && setFilters(fromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   const [page, setPage] = useState(0);
   // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
   const { stale, answered } = useAnswered(filters, search);
@@ -110,6 +126,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
           ...periodQuery(filters),
           section: filters.section || null,
           level: filters.level || null,
+          event: filters.event || null,
           q: search.trim() || null,
           limit: 500,
           ...(filters.status ? { status: filters.status } : {}),
@@ -136,6 +153,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
 
   const chips = [
     { key: "days", label: filters.days === "custom" ? periodLabel(filters) : tr("notify.for_days", { days: label(PERIODS, filters.days).toLowerCase() }), onRemove: () => setFilters({ ...filters, days: "90" }) },
+    ...(filters.event ? [{ key: "event", label: filters.eventName ?? filters.event, onRemove: () => setFilters({ ...filters, event: undefined }) }] : []),
     ...(filters.section ? [{ key: "section", label: label(NOTIFY_SECTIONS, filters.section), onRemove: () => setFilters({ ...filters, section: "" }) }] : []),
     ...(filters.level ? [{ key: "level", label: label(NOTIFY_LEVELS, filters.level), onRemove: () => setFilters({ ...filters, level: "" }) }] : []),
     ...(filters.status ? [{ key: "status", label: label(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
@@ -144,7 +162,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   // окне прячутся статус, раздел и уровень: строка помещается вместе с «›» (замечание 402).
   const known: ListColumn<NotificationView>[] = [
     { key: "at", title: tr("common.date_time"), plain: true, width: 140, sortValue: (n) => n.at, text: (n) => formatDateTime(n.at), render: (n) => (n.read ? formatDateTime(n.at) : <b>{formatDateTime(n.at)}</b>) },
-    { key: "section", title: tr("notify.section"), width: 120, hideBelow: 820, sortValue: (n) => label(NOTIFY_SECTIONS, n.section), text: (n) => label(NOTIFY_SECTIONS, n.section) },
+    { key: "section", title: tr("notify.section"), width: 180, hideBelow: 820, sortValue: (n) => label(NOTIFY_SECTIONS, n.section), text: (n) => label(NOTIFY_SECTIONS, n.section) },
     {
       key: "title",
       title: tr("notify.notification"),
@@ -284,10 +302,10 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
           setSelected(new Set([...kept, ...next]));
         }}
         footer={<Pager page={page} pageSize={view.perPage} total={rows.length} unit={plural(rows.length, FORMS)} onPage={setPage} />}
-        rowOpens={(n) => objectHref(n, allowed) !== null}
+        rowOpens={(n) => objectHref(n, viewer) !== null}
         onRowClick={(n) => {
           void api.readNotification(session, n.id).finally(onChanged);
-          const href = objectHref(n, allowed);
+          const href = objectHref(n, viewer);
           if (href) window.location.hash = href;
           // Открыть нечего — строка остаётся на месте прочитанной, даже при отборе «Не прочитано» (замечание 398).
           else setList((l) => l && { ...l, items: l.items.map((x) => (x.id === n.id ? { ...x, read: true } : x)) });

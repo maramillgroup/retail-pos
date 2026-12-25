@@ -7,7 +7,6 @@ import {
   EmptyState,
   formatDateTime,
   localDay,
-  PanelRow,
   PickList,
   saveFile,
   SettingHint,
@@ -75,14 +74,11 @@ export function LinkCards({ session }: { session: string }) {
   const choose = async (v: string): Promise<string | null> => {
     if (!notify || !event) return null;
     const { code, freq, in_app, till, desktop, telegram } = event;
-    const { digest, mine } = notify;
     try {
       setNotify(
         await api.saveNotifySettings(session, {
           role_id: notify.role_id,
           events: [{ code, freq, in_app, till, desktop, telegram, threshold: Number(v) }],
-          digest,
-          mine: { desktop: mine.desktop, quiet_from: mine.quiet_from, quiet_to: mine.quiet_to },
         }),
       );
       note(tr("settings.saved"));
@@ -121,7 +117,7 @@ export function LinkCards({ session }: { session: string }) {
             onSave={choose}
           />
         )}
-        <NotifyLink name={tr("settings.warn_offline_who")} />
+        <NotifyLink name={tr("settings.warn_offline_who")} event="system.offline" />
       </SettingsGroup>
     </>
   );
@@ -294,15 +290,16 @@ function RestorePanel({ session, copies, onUploaded, onRestored, onClose }: { se
       }
     >
       <SettingsNote>{tr("settings.restore_text")}</SettingsNote>
-      <PanelRow label={tr("settings.copy")}>
-        {(rowId) => <PickList id={rowId} label={tr("settings.copy")} value={id} options={copies.map((b): [string, string] => [b.id, `${copyName(b)} · ${sizeText(b.size_bytes)}`])} onChange={setId} />}
-      </PanelRow>
-      <PanelRow label={tr("settings.from_file")} hint={tr("settings.from_file_hint")}>
-        {(rowId) => (
+      {/* Поля одно под другим: рядом они перекрывались (замечание 562). */}
+      <SettingsRow stack label={tr("settings.copy")} htmlFor="restore-copy">
+        <PickList id="restore-copy" label={tr("settings.copy")} value={id} options={copies.map((b): [string, string] => [b.id, `${copyName(b)} · ${sizeText(b.size_bytes)}`])} onChange={setId} />
+      </SettingsRow>
+      <SettingsRow stack label={tr("settings.from_file")} hint={tr("settings.from_file_hint")}>
+        <span>
           <label className="uk-btn uk-btn--secondary" data-no-dirty>
             {busy ? tr("settings.uploading") : tr("settings.choose_file")}
             <input
-              id={rowId}
+              aria-label={tr("settings.from_file")}
               type="file"
               className="uk-visually-hidden"
               disabled={busy}
@@ -312,8 +309,8 @@ function RestorePanel({ session, copies, onUploaded, onRestored, onClose }: { se
               }}
             />
           </label>
-        )}
-      </PanelRow>
+        </span>
+      </SettingsRow>
       {blockers && blockers.length > 0 && (
         <Banner kind="warn">
           {tr("settings.restore_blocked")}
@@ -325,7 +322,7 @@ function RestorePanel({ session, copies, onUploaded, onRestored, onClose }: { se
         </Banner>
       )}
       {silent && (
-        <SettingsRow label={tr("settings.skip_silent")} htmlFor="restore-skip" hint={tr("settings.skip_silent_hint")}>
+        <SettingsRow stack label={tr("settings.skip_silent")} htmlFor="restore-skip" hint={tr("settings.skip_silent_hint")}>
           <Checkbox id="restore-skip" label={tr("settings.skip_silent")} checked={skip} onChange={() => setSkip(!skip)} />
         </SettingsRow>
       )}

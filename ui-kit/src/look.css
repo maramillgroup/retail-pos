@@ -31,6 +31,13 @@
 .uk-stabs__tab:hover { background: var(--hover); color: var(--ink); }
 .uk-stabs__tab[aria-current="page"], button.uk-stabs__tab[aria-current="page"], .uk-stabs__tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .uk-stabs .uk-stabs__tab:focus-visible { border-radius: var(--radius-pill); }
+/* Второй ряд — мельче, выбранная светлее: группы прав и уведомлений не путаются с вкладками «Настроек» (замечание 598). */
+.uk-stabs[data-sub] button.uk-stabs__tab { min-height: 36px; padding: 0 12px; font-size: var(--text-13); }
+.uk-stabs[data-sub] button.uk-stabs__tab[aria-current="page"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+/* Вкладки «Настроек» видны при прокрутке и на 1440 px помещаются с открытым меню (замечание 597). */
+.uk-scr-page--set > .uk-stabs:first-child { position: sticky; top: -8px; z-index: 5; margin: -8px 0 -8px; padding: 8px 0; background: var(--ground); }
+.uk-scr-page--set > .uk-stabs:first-child .uk-stabs__strip { gap: 0; }
+.uk-scr-page--set > .uk-stabs:first-child .uk-stabs__tab { padding: 0 12px; }
 .uk-stabs__soon { border-radius: var(--radius-pill); }
 
 /* Карточки. */

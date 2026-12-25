@@ -26,6 +26,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
+import { useViewer } from "../../app/security";
 import { SettingsTabs } from "./tabs";
 import { tr, trForms } from "../../i18n";
 
@@ -154,13 +155,32 @@ export function beyondYours(perms: Right[], p: Right): boolean {
   return !!need && !p.granted && !mayAll(need);
 }
 
+/** Без этих прав продавец действие начинает, а подтверждает сотрудник с правом (замечание 567). */
+const BY_OTHER = ["pos.return", "pos.cash_in_out", "pos.sell.no_stock"];
+
+/** Что изменится при сохранении: добавлено, снято, область — с названиями прав (замечание 571). */
+export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>): [string, string[]][] {
+  const names = (f: (p: Right) => boolean) => perms.filter(f).map((p) => p.title);
+  const kept = (p: Right) => p.granted && on.has(p.code) && p.scoped;
+  const list: [string, string[]][] = [
+    [tr("settings.rights_added"), names((p) => !p.granted && on.has(p.code))],
+    [tr("settings.rights_removed"), names((p) => p.granted && !on.has(p.code))],
+    [tr("settings.rights_own"), names((p) => kept(p) && p.scope !== "own" && own.has(p.code))],
+    [tr("settings.rights_all"), names((p) => kept(p) && p.scope === "own" && !own.has(p.code))],
+  ];
+  return list.filter(([, l]) => l.length > 0);
+}
+
+/** С этими правами в программе не открывается ни один раздел (замечание 573). Прежний сервер этого не сообщает. */
+export const opensNothing = (perms: Right[], on: Set<string>): boolean => perms.some((p) => p.opens !== undefined) && !perms.some((p) => p.opens && on.has(p.code));
+
 /**
  * Настройки › Роли и права (ТЗ 5.1, 9.9; ADR-0035, 0081, 0086): роль — списком со счётом прав, разделы программы — четырьмя
  * группами, права — переключателями в карточках; у прав с областью — «только свои / всех
  * сотрудников». Изменили — внизу «Отменить · Сохранить роль» (с PIN-кодом): права сразу действуют у всех с этой ролью.
  * Права проверяет сервер при каждом запросе.
  */
-export function RolesPage({ session, onLock, canCompany = false }: { session: string; onLock: (reason: string | null) => void; canCompany?: boolean }) {
+export function RolesPage({ session, onLock, owner, canCompany = false }: { session: string; onLock: (reason: string | null) => void; owner: boolean; canCompany?: boolean }) {
   const [roles, setRoles] = useState<RoleSummary[] | null>(null);
   const [roleId, setRoleId] = useState<string | null>(null);
   const [detail, setDetail] = useState<RoleDetail | null>(null);
@@ -176,6 +196,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const link = useLink();
+  const viewer = useViewer();
   const [toast, setToast] = useState<string | null>(null);
 
   const fail = useCallback(
@@ -332,7 +353,9 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     const summary = !yes
       ? locked(p)
         ? tr("settings.right_not_yours")
-        : tr("settings.right_off")
+        : BY_OTHER.includes(p.code) && on.has("pos.sell")
+          ? tr("settings.right_by_other")
+          : tr("settings.right_off")
       : [tr("settings.right_on"), p.scoped && (scope === "own" ? tr("settings.own") : tr("settings.all_word")), p.require_pin && tr("settings.right_pin")].filter(Boolean).join(" · ");
     return (
       <SettingLine key={p.code} name={capital(p.title)} summary={summary} on={yes} disabled={!rightsEditable || (locked(p) && !yes)} onSwitch={() => toggle(p.code)}>
@@ -379,6 +402,21 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         pt.items.length,
         <SettingsGroup key={pt.title} title={pt.title}>
           {pt.items.map(right)}
+          {/* Ручная скидка — право сотрудника, а не роли (ADR-0055); ищут её здесь (замечание 577). */}
+          {pt.items.some((p) => p.code === "pos.discount.birthday") && (
+            <SettingLine
+              name={tr("settings.manual_discount")}
+              summary={
+                viewer?.permissions.includes("staff.view") ? (
+                  <a className="uk-set-link" href="#/staff/employees">
+                    {tr("settings.manual_discount_where")}
+                  </a>
+                ) : (
+                  tr("settings.manual_discount_where")
+                )
+              }
+            />
+          )}
         </SettingsGroup>,
       );
     }
@@ -448,9 +486,12 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
               options={roles.map((r): [string, string] => [r.role_id, `${r.name} · ${r.permissions} ${plural(r.permissions, trForms("settings.right_forms"))}`])}
               onChange={pickRole}
             />
-            <IconButton label={tr("settings.rename_role")} disabled={!detail} onClick={() => setRenaming(true)}>
-              <Icon name="pencil" />
-            </IconButton>
+            {/* Название «Владелец» меняет только владелец (замечание 566). */}
+            {(owner || !ownerRole) && (
+              <IconButton label={tr("settings.rename_role")} disabled={!detail} onClick={() => setRenaming(true)}>
+                <Icon name="pencil" />
+              </IconButton>
+            )}
             {detail?.code === "custom" && (
               <IconButton label={tr("settings.delete_role")} title={dirty ? tr("settings.save_role_first") : tr("settings.delete_role")} disabled={dirty} onClick={() => setDeleting(true)}>
                 <Icon name="trash" />
@@ -480,7 +521,21 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         <ConfirmDialog
           variant="pin"
           title={tr("settings.save_role_named", { name: name.trim() })}
-          text={tr("settings.rights_change_now")}
+          text={
+            <>
+              {tr("settings.rights_change_now")}
+              {rightChanges(detail.permissions, on, own).map(([what, list]) => (
+                <span key={what} className="uk-role-diff">
+                  <b>{what}:</b> {list.join(", ")}
+                </span>
+              ))}
+              {opensNothing(detail.permissions, on) && (
+                <span className="uk-role-diff" role="alert">
+                  <b>{tr("settings.role_opens_nothing")}</b>
+                </span>
+              )}
+            </>
+          }
           okLabel={tr("settings.save_role")}
           danger={false}
           onConfirm={save}

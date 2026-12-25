@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SectionTabs, type SectionTab } from "@retail/ui-kit";
+import { EmptyState, SectionTabs, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
 import { ReceiptList } from "./pages/ReceiptList";
 import { RevalueList } from "./pages/RevalueList";
@@ -69,7 +69,10 @@ export function StockSection(env: StockEnv) {
   return (
     <section className="uk-scr-page">
       {!route.id && <SectionTabs label={tr("stock.stock_sections")} tabs={tabs} current={open ?? ""} />}
-      {open === null ? null : open === "suppliers" ? (
+      {open === null ? (
+        // Ссылка на экран, закрытый для роли: пустое место без слов — не ответ (замечание 575).
+        <EmptyState text={tr("common.closed_for_role")} />
+      ) : open === "suppliers" ? (
         <Suppliers env={env} />
       ) : open === "places" ? (
         <Places env={env} />

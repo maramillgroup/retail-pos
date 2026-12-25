@@ -609,3 +609,31 @@ async fn owner_is_told_about_a_promo_made_by_someone_else() {
     );
     shop.t.drop().await;
 }
+
+/// Акция и день рождения — не ручная скидка: о них владельцу не пишем (замечание 561).
+#[tokio::test]
+async fn promo_is_not_reported_as_a_manual_discount() {
+    let shop = Shop::new().await;
+    shop.promo("Осень", "percent", json!({ "percent_bp": 5000, "all_products": true }))
+        .await;
+    shop.sell(json!([item(&shop.boots, 1)]), 1_200_000).await;
+    let events = async || -> Vec<(String, String)> {
+        module_core::outbox::run_once(&shop.t.db, &retail_server::outbox_handlers(), 100)
+            .await
+            .unwrap();
+        sqlx::query_as("SELECT DISTINCT event, title FROM notifications WHERE event = 'pos.manual_discount'")
+            .fetch_all(&shop.t.owner)
+            .await
+            .unwrap()
+    };
+    assert_eq!(events().await, []);
+    // В том же чеке скидка по акции и ручная — в уведомлении только ручная.
+    let lines = json!([item(&shop.boots, 1), { "sku_id": shop.bag.sku, "qty": 1, "discount": 600_000 }]);
+    let mut c = check(lines, 1_600_000);
+    c["discount_confirmation"] = pin(PIN);
+    shop.ok("/api/v1/pos/checks", c).await;
+    let got = events().await;
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].1.starts_with("Ручная скидка 6\u{a0}000\u{a0}₸"), "{got:?}");
+    shop.t.drop().await;
+}

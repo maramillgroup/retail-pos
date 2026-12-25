@@ -52,6 +52,7 @@ async fn tell(
         requester: at.by,
         skip,
         ahead: false,
+        near: None,
     };
     add(conn, &new).await?;
     Ok(())
@@ -79,8 +80,8 @@ fn joined(parts: &[Option<String>]) -> String {
     parts.join(" · ")
 }
 
-/// Чек: компания, магазин, смена, кассир, вид, номер, сумма, имя кассира.
-type CheckRow = (Uuid, Uuid, Uuid, Uuid, String, i32, i64, String);
+/// Чек: компания, магазин, кассир, вид, номер, сумма, имя кассира.
+type CheckRow = (Uuid, Uuid, Uuid, String, i32, i64, String);
 /// Внесение или изъятие: компания, магазин, смена, вид, сумма, причина, сотрудник, его имя.
 type CashRow = (Uuid, Uuid, Uuid, String, i64, String, Uuid, String);
 
@@ -90,14 +91,14 @@ pub(crate) async fn check(conn: &mut PgConnection, payload: &Value) -> AppResult
         return Ok(());
     };
     let found: Option<CheckRow> = sqlx::query_as(concat!(
-        "SELECT c.tenant_id, c.store_id, c.shift_id, c.cashier_id, c.kind, coalesce(c.number, 0), c.total, ",
+        "SELECT c.tenant_id, c.store_id, c.cashier_id, c.kind, coalesce(c.number, 0), c.total, ",
         who!("u"),
         " FROM pos_checks c JOIN users u ON u.id = c.cashier_id WHERE c.id = $1 AND c.status <> 'held'"
     ))
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((tenant, store, shift, cashier, kind, number, total, name)) = found else {
+    let Some((tenant, store, cashier, kind, number, total, name)) = found else {
         return Ok(());
     };
     let at = Place {
@@ -112,7 +113,7 @@ pub(crate) async fn check(conn: &mut PgConnection, payload: &Value) -> AppResult
     };
     let sub = i18n::t!("notify-sum", sum = money_text(total));
     let key = id.to_string();
-    tell(conn, at, code, &key, (&title, &sub), ("shift", shift), None).await?;
+    tell(conn, at, code, &key, (&title, &sub), ("check", id), None).await?;
     if kind == "return" {
         return Ok(());
     }
@@ -128,7 +129,7 @@ pub(crate) async fn check(conn: &mut PgConnection, payload: &Value) -> AppResult
     }
     let title = i18n::t!("notify-below-cost", no = no(number));
     let sub = joined(&[Some(names(&below)), Some(i18n::t!("notify-by", n = name))]);
-    tell(conn, at, "pos.below_cost", &key, (&title, &sub), ("shift", shift), None).await
+    tell(conn, at, "pos.below_cost", &key, (&title, &sub), ("check", id), None).await
 }
 
 /// «Первый, второй, третий и ещё 2».
@@ -289,6 +290,8 @@ struct Posted {
     total_cost: i64,
     posted_by: Uuid,
     parent_doc_id: Option<Uuid>,
+    /// Единица товаров документа; единицы разные — штуки.
+    unit: String,
     /// Повторное проведение после отмены — новое событие.
     posted: i64,
     name: String,
@@ -301,7 +304,10 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
     };
     let found: Option<Posted> = sqlx::query_as(concat!(
         "SELECT d.tenant_id, d.store_id, d.doc_type, coalesce(d.number, 0) AS number, d.total_qty, d.total_cost, d.posted_by,
-                d.parent_doc_id, extract(epoch FROM d.posted_at)::bigint AS posted, ",
+                d.parent_doc_id, extract(epoch FROM d.posted_at)::bigint AS posted,
+                (SELECT CASE WHEN count(DISTINCT p.unit_code) = 1 THEN min(p.unit_code) ELSE 'pcs' END
+                 FROM stock_moves m JOIN skus k ON k.id = m.sku_id JOIN products p ON p.id = k.product_id
+                 WHERE m.source_id = d.id) AS unit, ",
         who!("u"),
         " AS name FROM documents d JOIN users u ON u.id = d.posted_by WHERE d.id = $1 AND d.status = 'posted'"
     ))
@@ -329,7 +335,7 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
     let qty = if d.doc_type == "inventory" {
         String::new()
     } else {
-        qty_text(d.total_qty)
+        qty_text(d.total_qty, &d.unit)
     };
     tell(conn, at, code, &key, (&title, &qty), object, None).await?;
     match d.doc_type.as_str() {
@@ -339,9 +345,11 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
             tell(conn, at, "stock.writeoff", &key, (&title, &sub), object, None).await
         }
         "inventory" => {
-            let short: i64 = sqlx::query_scalar(
-                "SELECT coalesce(sum(abs(qty_diff)), 0)::bigint FROM inventory_results
-                 WHERE document_id = $1 AND kind = 'shortage'",
+            let (short, unit): (i64, String) = sqlx::query_as(
+                "SELECT coalesce(sum(abs(i.qty_diff)), 0)::bigint,
+                        CASE WHEN count(DISTINCT p.unit_code) = 1 THEN min(p.unit_code) ELSE 'pcs' END
+                 FROM inventory_results i LEFT JOIN skus k ON k.id = i.sku_id LEFT JOIN products p ON p.id = k.product_id
+                 WHERE i.document_id = $1 AND i.kind = 'shortage'",
             )
             .bind(id)
             .fetch_one(&mut *conn)
@@ -350,7 +358,7 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
                 return Ok(());
             }
             let title = i18n::t!("notify-shortage", no = number.as_str());
-            let qty = qty_text(i32::try_from(short).unwrap_or(i32::MAX));
+            let qty = qty_text(i32::try_from(short).unwrap_or(i32::MAX), &unit);
             let sub = joined(&[Some(qty), Some(d.name)]);
             tell(conn, at, "stock.shortage", &key, (&title, &sub), object, None).await
         }
@@ -456,13 +464,28 @@ pub(crate) async fn salary(conn: &mut PgConnection, payload: &Value) -> AppResul
     tell(conn, at, "my.salary", &key, (&title, &sub), ("user", employee), None).await
 }
 
-/// Изменены права роли или роль сотрудника.
+/// Названия прав из события: «Оформлять возврат, Менять цены и ещё 2» (замечание 571).
+fn right_names(payload: &Value, key: &str) -> String {
+    let titles: Vec<String> = payload
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(contracts::Permission::from_code)
+        .map(|p| p.def().title().to_owned())
+        .collect();
+    names(&titles)
+}
+
+/// Изменены права роли, роль сотрудника; новая роль или новый сотрудник (замечание 576).
 pub(crate) async fn rights(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let Some(by) = uuid_of(payload, "user_id") else {
         return Ok(());
     };
     let author = name_of(conn, by).await?;
     let key = Uuid::now_v7().to_string();
+    let created = payload.get("created").and_then(Value::as_bool).unwrap_or(false);
     if let Some(id) = uuid_of(payload, "employee_id") {
         let found: Option<(Uuid, String, String)> = sqlx::query_as(concat!(
             "SELECT u.tenant_id, r.name, ",
@@ -475,8 +498,18 @@ pub(crate) async fn rights(conn: &mut PgConnection, payload: &Value) -> AppResul
         let Some((tenant, role, name)) = found else {
             return Ok(());
         };
-        let title = i18n::t!("notify-role-of", name = name);
-        let sub = joined(&[Some(i18n::t!("notify-role-now", role = role)), author]);
+        let (title, now) = if created {
+            (
+                i18n::t!("notify-employee-new", name = name),
+                i18n::t!("notify-employee-role", role = role),
+            )
+        } else {
+            (
+                i18n::t!("notify-role-of", name = name),
+                i18n::t!("notify-role-now", role = role),
+            )
+        };
+        let sub = joined(&[Some(now), author]);
         let at = Place {
             tenant,
             store: None,
@@ -494,13 +527,24 @@ pub(crate) async fn rights(conn: &mut PgConnection, payload: &Value) -> AppResul
     let Some((tenant, role)) = found else {
         return Ok(());
     };
-    let title = i18n::t!("notify-rights", role = role);
+    let title = if created {
+        i18n::t!("notify-role-new", role = role)
+    } else {
+        i18n::t!("notify-rights", role = role)
+    };
     let at = Place {
         tenant,
         store: None,
         by: Some(by),
     };
-    let sub = author.unwrap_or_default();
+    let listed = |key: &str| Some(right_names(payload, key)).filter(|l| !l.is_empty());
+    let sub = joined(&[
+        listed("added").map(|l| i18n::t!("notify-rights-added", list = l)),
+        listed("removed").map(|l| i18n::t!("notify-rights-removed", list = l)),
+        listed("narrowed").map(|l| i18n::t!("notify-rights-own", list = l)),
+        listed("widened").map(|l| i18n::t!("notify-rights-all", list = l)),
+        author,
+    ]);
     tell(conn, at, "staff.rights", &key, (&title, &sub), ("role", id), None).await
 }
 

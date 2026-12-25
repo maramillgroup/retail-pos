@@ -154,6 +154,33 @@ pub async fn get(conn: &mut PgConnection, key: &str) -> AppResult<Option<serde_j
         .await?)
 }
 
+/// Держит ключ до конца транзакции: вторая правка ждёт первую и ложится поверх неё (замечание 563).
+pub async fn lock(conn: &mut PgConnection, tenant_id: Uuid, key: &str) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2, 0))")
+        .bind(tenant_id)
+        .bind(key)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Значение с правкой: поля правки заменяют свои, остальные — как в `now`; вложенные объекты соединяются так же.
+pub fn patched<T: serde::Serialize + serde::de::DeserializeOwned>(now: &T, patch: serde_json::Value) -> AppResult<T> {
+    fn merge(to: &mut serde_json::Value, from: serde_json::Value) {
+        match (to, from) {
+            (serde_json::Value::Object(to), serde_json::Value::Object(from)) => {
+                for (k, v) in from {
+                    merge(to.entry(k).or_insert(serde_json::Value::Null), v);
+                }
+            }
+            (to, from) => *to = from,
+        }
+    }
+    let mut v = serde_json::to_value(now).map_err(|e| platform::AppError::Internal(e.to_string()))?;
+    merge(&mut v, patch);
+    serde_json::from_value(v).map_err(|e| platform::AppError::Validation(e.to_string()))
+}
+
 /// Записывает значение ключа (создаёт или заменяет) в магазине `tenant_id`.
 pub async fn put(
     conn: &mut PgConnection,

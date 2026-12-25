@@ -8,7 +8,7 @@ use contracts::Permission;
 use contracts::api::{
     BadgeLoginRequest, ChangePinRequest, CreateRoleRequest, DeleteRoleRequest, LockScreenUser, LoginResponse, Me,
     PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary,
-    SaveRoleRequest, SecuritySettings,
+    SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -66,7 +66,7 @@ async fn get_security(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Sec
 async fn save_security(
     State(s): State<AppState>,
     ctx: Ctx,
-    Json(b): Json<SecuritySettings>,
+    Json(b): Json<SaveSecuritySettings>,
 ) -> AppResult<Json<SecuritySettings>> {
     Ok(Json(crate::services::security::save(&s.db, &ctx, &b).await?))
 }
