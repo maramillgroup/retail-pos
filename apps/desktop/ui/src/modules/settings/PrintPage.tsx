@@ -24,7 +24,7 @@ import { tr } from "../../i18n";
 import { sizeOf, useReceiptLook } from "../pos/receiptLook";
 import { printReceipt } from "../pos/receiptPrint";
 import { LabelView } from "../stock/labels/LabelView";
-import { fieldsOf, fitsKind, fitsPaper, kindOf, LABEL_FIELDS, LABEL_KINDS, LABEL_PAPERS, PLACE_KINDS, onlyBarcode, paperTitle, priceMode, printedOn, REQUIRED_FIELD, type LabelKindKey, type LabelPaperKey } from "../stock/labels/kinds";
+import { fieldsOf, fitsKind, fitsPaper, kindOf, LABEL_FIELDS, LABEL_KINDS, LABEL_PAPERS, LABEL_SHIFTS, PLACE_KINDS, onlyBarcode, paperTitle, priceMode, printedOn, REQUIRED_FIELD, shiftTitle, type LabelKindKey, type LabelPaperKey, type LabelShift } from "../stock/labels/kinds";
 import { capital } from "./Roles";
 import { note } from "./saveNote";
 import { SettingsTabs } from "./tabs";
@@ -34,6 +34,9 @@ const kindTitle = (k: { title: string; w: number; h: number }) => `${k.title}, $
 const KINDS = LABEL_KINDS.map((k): SettingOption => [k.key, kindTitle(k)]);
 const MARKS = PLACE_KINDS.map((k): SettingOption => [k.key, kindTitle(k)]);
 const PAPERS = LABEL_PAPERS.map((p): SettingOption => [p, capital(paperTitle(p))]);
+
+const SHIFTS = LABEL_SHIFTS.map((v): SettingOption => [String(v), shiftTitle(v)]);
+const isSheet = (p: LabelPaperKey) => p.startsWith("a4");
 
 const TAPES: SettingOption[] = [
   ["80", tr("settings.mm_80")],
@@ -310,6 +313,7 @@ function CheckLook({ session, tape, storeName }: { session: string; tape: 80 | 5
 /** Принтер этикеток этого компьютера и бумага в нём: размер этикетки задаёт бумага (ADR-0049). */
 function LabelPrinter({ printers, paper, onPaper }: { printers: Printers; paper: LabelPaperKey; onPaper: (p: LabelPaperKey) => void }) {
   const [printer, setPrinter] = useState(() => prefs.labelPrinter() ?? "");
+  const [shift, setShift] = useState<LabelShift>(() => prefs.labelShift());
   return (
     <SettingsGroup title={tr("settings.label_printer")} hint={tr("settings.only_this_computer")}>
       <PrinterPick
@@ -333,6 +337,21 @@ function LabelPrinter({ printers, paper, onPaper }: { printers: Printers; paper:
           })
         }
       />
+      {!isSheet(paper) && (
+        <SettingPick
+          name={tr("settings.label_shift")}
+          value={String(shift)}
+          options={SHIFTS}
+          hint={tr("settings.label_shift_hint")}
+          onSave={(v) =>
+            local(() => {
+              const mm = Number(v) as LabelShift;
+              setShift(mm);
+              prefs.saveLabelShift(mm);
+            })
+          }
+        />
+      )}
     </SettingsGroup>
   );
 }
