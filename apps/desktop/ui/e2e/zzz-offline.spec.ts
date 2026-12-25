@@ -205,3 +205,51 @@ test("442: имитация — продажа и возврат без связ
   expect(Math.abs(server.checks.returns_total - before.checks.returns_total)).toBe(sold);
   await program.close();
 });
+
+test("ADR-0082: смена сломанного компьютера продолжается на другом, один продавец, наличные пересчитаны", async ({ browser }) => {
+  test.setTimeout(420_000);
+  const computer = async (name: string) => {
+    const context = await browser.newContext();
+    const program = await start(context, mkdtempSync(join(tmpdir(), "retail-pc-")));
+    const { page } = program;
+    await page.getByLabel("E-mail владельца").fill(seed.email);
+    await page.getByLabel("Пароль").fill(seed.password);
+    await page.getByLabel("Название компьютера").fill(name);
+    await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+    await expect(page.getByLabel("Сотрудник")).toBeVisible({ timeout: 60_000 });
+    await login(page, "Дарья С. — Владелец", "4821");
+    await page.evaluate(() => {
+      window.location.hash = "#/pos";
+    });
+    return program;
+  };
+  const broken = await computer("Сломается");
+  await broken.page.getByLabel("Наличные в кассе на начало").fill("12345");
+  await broken.page.getByRole("button", { name: "Открыть смену" }).click();
+  await expect(broken.page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  await expect
+    .poll(async () => ((await (await broken.page.request.get(`${broken.pc}/api/v1/sync/local/status`)).json()) as { pending: number }).pending, { timeout: 30_000 })
+    .toBe(0);
+
+  const { page, close } = await computer("Запасной");
+  const item = page.locator(".uk-rmk__item-box", { hasText: "на компьютере «Сломается»" });
+  await item.getByRole("button", { name: "Продолжить здесь" }).click({ timeout: 30_000 });
+  const ask = page.getByRole("dialog", { name: /^Продолжить смену № / });
+  await expect(ask.getByText(/12\s345/)).toBeVisible();
+  await ask.getByLabel("Посчитайте наличные в кассе").fill("12000");
+  await expect(ask.getByText(/недостача 345/)).toBeVisible();
+  await ask.getByRole("button", { name: "Продолжить смену" }).click();
+  const pin = page.getByLabel("PIN-код");
+  const sale = page.getByRole("heading", { name: "Касса", exact: true });
+  await expect(pin.or(sale).first()).toBeVisible({ timeout: 20_000 });
+  if (!(await sale.isVisible())) {
+    await pin.fill("4821");
+    await page.getByRole("button", { name: "Продолжить смену" }).click();
+  }
+  await expect(sale).toBeVisible({ timeout: 20_000 });
+
+  // Прежний компьютер узнаёт о переводе сам: касса на нём закрывается.
+  await expect(broken.page.getByText(/открыта на компьютере «Запасной»/)).toBeVisible({ timeout: 40_000 });
+  await close();
+  await broken.close();
+});

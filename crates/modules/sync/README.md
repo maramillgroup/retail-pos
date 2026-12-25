@@ -27,6 +27,7 @@
 - Чужие изменения (`pull`, `GET /api/v1/sync/pull?after=N`): сервер отдаёт строки, изменённые не этим компьютером, вместе
   с теми, на которые они ссылаются; место хранит `sync_state.pulled`.
 - Правки одной строки соединяются по полям (`central::merge`), побеждает последняя по времени.
+- «Продолжить смену» — `POST /api/v1/sync/local/take-shift` на ПК, он вызывает `POST /api/v1/sync/take-shift` сервера (ADR-0082).
 - «Продолжить здесь» — `POST /api/v1/sync/local/take` на ПК, он вызывает `POST /api/v1/sync/take` сервера.
 - Содержимое фото (`files`): `POST /api/v1/sync/files/missing`, `POST` и `GET /api/v1/sync/files/{id}`; отдельная очередь.
 - Номера: `node_no()` — номер этого компьютера (`devices.number`), на сервере учёта 0; он входит в номера чеков, смен и

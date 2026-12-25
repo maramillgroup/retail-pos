@@ -336,8 +336,17 @@ pub async fn settle(conn: &mut PgConnection, tenant: Uuid, device: Uuid, arrived
 
 /// Переводы смены — строками в «Наличные за смену».
 pub(super) async fn move_rows(conn: &mut PgConnection, shift: Uuid) -> AppResult<Vec<CashMove>> {
-    let moves: Vec<(DateTime<Utc>, i64, i64, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT m.at, m.cash_expected, m.cash_counted, d.name, u.first_name, u.last_name
+    #[derive(sqlx::FromRow)]
+    struct Moved {
+        at: DateTime<Utc>,
+        cash_expected: i64,
+        cash_counted: i64,
+        computer: String,
+        first_name: String,
+        last_name: Option<String>,
+    }
+    let moves: Vec<Moved> = sqlx::query_as(
+        "SELECT m.at, m.cash_expected, m.cash_counted, d.name AS computer, u.first_name, u.last_name
          FROM shift_moves m JOIN devices d ON d.id = m.to_device_id JOIN users u ON u.id = m.user_id
          WHERE m.shift_id = $1 ORDER BY m.at",
     )
@@ -346,17 +355,17 @@ pub(super) async fn move_rows(conn: &mut PgConnection, shift: Uuid) -> AppResult
     .await?;
     Ok(moves
         .into_iter()
-        .map(|(at, expected, counted, computer, first, last)| CashMove {
-            at: at.to_rfc3339(),
+        .map(|m| CashMove {
+            at: m.at.to_rfc3339(),
             to: None,
-            what: i18n::t!("shift-moved-to", name = computer),
-            who: name(Some(first), last),
+            what: i18n::t!("shift-moved-to", name = m.computer),
+            who: name(Some(m.first_name), m.last_name),
             reason: i18n::t!(
                 "shift-moved-cash",
-                sum = tenge(expected),
-                diff = diff_text(counted - expected)
+                sum = tenge(m.cash_expected),
+                diff = diff_text(m.cash_counted - m.cash_expected)
             ),
-            amount: counted,
+            amount: m.cash_counted,
             balance: true,
         })
         .collect())
