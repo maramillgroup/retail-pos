@@ -51,7 +51,7 @@ test("6, 7: поставщик — маска телефона при набор
   await ask.getByRole("button", { name: "Отмена" }).click();
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Отмена" }).click();
-  await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+  await ask.getByRole("button", { name: "Не сохранять" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 

@@ -309,7 +309,7 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 /* ── Документ страницей (ADR-0088) ─────────────────────────────────────
    Форма на месте списка: шапка с «Отмена» и «Сохранить» прилипает, подписи над полями, три столбца. Экран под ней скрыт,
    но его окна (печать, подтверждение, строка «Сохранено») видны поверх страницы. */
-.uk-frame__main[data-covered] > *:not(.uk-page) { visibility: hidden; position: absolute; width: 100%; height: 0; min-height: 0; overflow: hidden; }
+.uk-frame__main[data-covered] > *:not(.uk-page, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-sp-bg, .uk-pop, .uk-suggest, .uk-undo, .uk-toast, .uk-ds__toast) { visibility: hidden; position: absolute; width: 100%; height: 0; min-height: 0; overflow: hidden; }
 .uk-frame__main[data-covered] > * :is(.uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-sp-bg, .uk-pop, .uk-suggest, .uk-undo, .uk-toast, .uk-ds__toast) { visibility: visible; }
 .uk-crumbs__btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .uk-page { min-width: 0; }
@@ -330,7 +330,9 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-page .uk-sp__label { flex: 0 0 auto; width: auto; font-size: var(--text-13); color: var(--muted); }
 .uk-page .uk-sp__row > *:not(.uk-sp__label):not(button):not([type="checkbox"]) { flex: 0 0 auto; width: 100%; max-width: none; }
 .uk-page .uk-sp__row > [type="checkbox"] { align-self: flex-start; margin: 8px 0; }
-.uk-page .uk-sp__row > .uk-sp__label ~ .uk-icon-btn { position: absolute; right: 0; top: -14px; transform: scale(.75); }
+/* Кнопка-значок у списка («Настроить статьи») — справа от него, вровень. */
+.uk-page .uk-sp__row:has(> .uk-icon-btn) { padding-right: 52px; }
+.uk-page .uk-sp__row > .uk-sp__label ~ .uk-icon-btn { position: absolute; right: 0; bottom: 0; }
 .uk-page .uk-sp__value { font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
 .uk-page .uk-sp__err, .uk-page .uk-sp__under, .uk-page .uk-sp__note { margin-left: 0; padding-left: 0; }
 .uk-page .uk-sp__section > .uk-btn--text, .uk-page .uk-sp__body > .uk-btn--text { justify-self: start; }

@@ -1433,6 +1433,7 @@ export const kk: Record<StringKey, string> = {
   "stock.posted_count": "өткізілді {qty}{money}",
   "stock.deleted_label": "Жойылды:",
   // suppliers
+  "suppliers.receipts_link": "Осы жеткізушінің қабылдаулары ›",
   "suppliers.delete_failed": "Жеткізушіні жою мүмкін болмады",
   "suppliers.enter_name": "Жеткізуші атауын енгізіңіз",
   "suppliers.save_failed": "Жеткізушіні сақтау мүмкін болмады",

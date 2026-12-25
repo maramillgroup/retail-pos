@@ -51,7 +51,7 @@ test("расход: ошибки у полей, запись, исправлен
   await expect(table.getByRole("row")).toHaveCount(2);
 
   await row.getByText(note).click();
-  const edit = page.getByRole("region", { name: "Расход", exact: true });
+  const edit = page.getByRole("region", { name: /^Расход( |$)/ });
   await expect(edit).toContainText("15 000 ₸");
   await editPage(edit);
   await expect(edit.getByLabel(/^Сумма/)).toHaveValue("15 000");

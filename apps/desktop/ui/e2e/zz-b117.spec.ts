@@ -151,7 +151,7 @@ test("486, 488, 500: отложенное для заказов видно в к
   await call("POST", `/sales/orders/${order.order.id}/cancel`, { reason_id: reason, text: null });
 });
 
-test("485, 490: в «Новом расходе» один переключатель своего размера, настройка статей — у списка; в «Новом заказе» подписи слева", async ({ page }) => {
+test("485, 490: в «Новом расходе» один переключатель своего размера, настройка статей — у списка; в «Новом заказе» поля вровень", async ({ page }) => {
   await page.setViewportSize({ width: 1368, height: 860 });
   await enter(page);
   await go(page, "#/money");
@@ -169,9 +169,11 @@ test("485, 490: в «Новом расходе» один переключате
   await go(page, "#/sales/orders");
   await page.getByRole("button", { name: /Новый заказ/ }).first().click();
   const order = page.getByRole("region", { name: "Новый заказ" });
-  const left = (await box(order.getByLabel(/^Имя/))).x;
-  expect(Math.round((await box(order.getByRole("button", { name: "Канал", exact: true }))).x), "Канал").toBe(Math.round(left));
-  expect(Math.round((await box(order.getByRole("radiogroup", { name: "Доставка" }))).x), "Доставка").toBe(Math.round(left));
+  // Страницей (ADR-0088) поля стоят в ряд, подпись над полем: «Канал» вровень с «Имя», «Доставка» — от того же края.
+  const first = await box(order.getByLabel(/^Имя/));
+  const channel = await box(order.getByRole("button", { name: "Канал", exact: true }));
+  expect(Math.abs(channel.y + channel.height / 2 - first.y - first.height / 2), "Канал").toBeLessThan(3);
+  expect(Math.round((await box(order.getByRole("radiogroup", { name: "Доставка" }))).x), "Доставка").toBe(Math.round(first.x));
 });
 
 test("492: первый выбранный товар акции не сдвигает список", async ({ page }) => {

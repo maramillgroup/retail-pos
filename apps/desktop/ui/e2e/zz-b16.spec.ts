@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closePanel, openSetting, pick, typePin } from "./helpers";
+import { closePanel, openSetting, editPage, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.5: тесты действий. */
@@ -140,6 +140,7 @@ test("25: поставщик с приёмками — «Нельзя удали
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();
+  await editPage(page.getByRole("region", { name: "Обувь Опт" }));
   // Кнопка неактивна, подсказка — почему (замечание 42 к b1.6).
   await expect(page.getByRole("button", { name: "Удалить поставщика" })).toBeDisabled();
   await expect(page.locator('[data-tip^="Нельзя удалить: есть приёмки"]')).toHaveCount(1);

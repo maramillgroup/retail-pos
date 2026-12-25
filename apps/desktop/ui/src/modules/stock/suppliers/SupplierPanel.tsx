@@ -71,7 +71,15 @@ function SupplierReceipts({ session, row }: { session: string; row: SupplierRow 
           { label: tr("suppliers.sold_percent"), value: row.sold_percent === null ? "—" : `${row.sold_percent} %` },
         ]}
       />
-      <DocSection title={tr("common.receipts")} label={tr("common.receipts")}>
+      <DocSection
+        title={tr("common.receipts")}
+        label={tr("common.receipts")}
+        tools={
+          <a className="uk-sp__link" href={`${stockHref("receipts")}?supplier=${id}`}>
+            {tr("suppliers.receipts_link")}
+          </a>
+        }
+      >
         {docs?.length === 0 ? (
           <div className="uk-ds__empty">{tr("common.no_records")}</div>
         ) : (

@@ -1434,6 +1434,7 @@ export const ru = {
   "stock.posted_count": "проведено {qty}{money}",
   "stock.deleted_label": "Удалено:",
   // suppliers
+  "suppliers.receipts_link": "Приёмки этого поставщика ›",
   "suppliers.delete_failed": "Не удалось удалить поставщика",
   "suppliers.enter_name": "Введите название поставщика",
   "suppliers.save_failed": "Не удалось сохранить поставщика",
