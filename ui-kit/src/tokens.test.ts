@@ -243,6 +243,17 @@ describe("бумага не зависит от темы (замечание 534
     for (const t of ["ink", "ink-2", "muted", "faint", "line", "accent", "accent-ink"]) expect(body, t).toMatch(new RegExp(`--${t}: var\\(--paper`));
   });
 
+  it("термопринтер: чек, этикетка, метка места и бейдж — только чистый чёрный", () => {
+    const at = src.indexOf(".uk-rcpt, .uk-lbl, .uk-place-lbl, .uk-badge-lbl {");
+    expect(at).toBeGreaterThan(0);
+    const body = src.slice(at, src.indexOf("}", at));
+    for (const t of ["paper-ink", "paper-muted", "paper-line"]) expect(body, t).toContain(`--${t}: var(--paper-ink-print)`);
+    const tokens = fs.readFileSync(`${proc.cwd()}/src/tokens.css`, "utf8");
+    expect(tokens.match(/--paper-ink-print:[^;]*/g)).toEqual(["--paper-ink-print: #000000"]);
+    // Полупрозрачное на бумаге — тот же серый.
+    for (const [rule] of src.matchAll(/^\.uk-(?:rcpt|lbl|place-lbl|badge-lbl)(?![a-z])[^{]*\{[^}]*\}/gm)) expect(rule).not.toMatch(/opacity|#[0-9a-f]{3}|rgb/i);
+  });
+
   it("штрихкод и строки этикетки — цветом бумаги", () => {
     const rules = [...src.matchAll(/^\.(uk-code128|uk-lbl__[a-z]+)[^{]*\{([^}]*)\}/gm)];
     expect(rules.length).toBeGreaterThan(5);
