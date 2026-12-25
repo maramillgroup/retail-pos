@@ -21,8 +21,6 @@ export default defineConfig({
     screenshot: "only-on-failure",
     locale: "ru-RU",
     timezoneId: "Asia/Almaty",
-    // Анимация запуска идёт 3 с при каждом открытии и отнимала у набора 10 минут; саму её проверяет zz-profile.spec.ts.
-    contextOptions: { reducedMotion: "reduce" },
   },
   // Слои и нажатия — ещё и в WebKit (WKWebView в macOS), после всех тестов в Chromium (WebView2 в Windows);
   // при аудите (AUDIT=1) — там же тот же обход экранов.

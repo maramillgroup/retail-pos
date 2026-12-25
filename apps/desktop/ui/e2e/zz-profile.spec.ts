@@ -54,9 +54,6 @@ async function picture(page: Page) {
   return { name: "logo.png", mimeType: "image/png", buffer: Buffer.from(data, "base64") };
 }
 
-// Здесь запуск идёт с анимацией, как у сотрудника; в остальных тестах — сразу последний кадр (playwright.config.ts).
-test.use({ contextOptions: { reducedMotion: "no-preference" } });
-
 test("логотип: загрузка, сдвиг и масштаб, запуск программы с ним, правка кадра, удаление", async ({ page }) => {
   await enter(page);
   await go(page, "#/settings/company");
