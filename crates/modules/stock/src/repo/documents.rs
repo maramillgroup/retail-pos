@@ -725,7 +725,7 @@ pub async fn last_size_range(
                JOIN skus k ON k.id = l.sku_id
                JOIN products p ON p.id = k.product_id
                JOIN product_types t ON t.id = p.type_id
-               WHERE d.store_id = $1 AND d.doc_type = 'receipt' AND p.category_id = $2 AND lower(t.name) = lower($3)
+               WHERE d.store_id = $1 AND d.doc_type = 'receipt' AND p.category_id = $2 AND app_lower(t.name) = app_lower($3)
                  AND k.size_value_id IS NOT NULL
                ORDER BY d.doc_date DESC, d.number DESC
                LIMIT 1)
@@ -736,7 +736,7 @@ pub async fn last_size_range(
            JOIN products p ON p.id = k.product_id
            JOIN product_types t ON t.id = p.type_id
            JOIN size_values v ON v.id = k.size_value_id
-           WHERE l.document_id = (SELECT id FROM last_doc) AND lower(t.name) = lower($3)"#,
+           WHERE l.document_id = (SELECT id FROM last_doc) AND app_lower(t.name) = app_lower($3)"#,
         store_id,
         category_id,
         type_name

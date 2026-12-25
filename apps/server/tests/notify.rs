@@ -151,6 +151,15 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
         .await
         .body;
     assert_eq!(read["items"].as_array().unwrap().len(), 1);
+    // Поиск в журнале — без учёта регистра (замечание 522 к b1.17).
+    let title = read["items"][0]["title"].as_str().unwrap();
+    for q in [title.to_uppercase(), title.to_lowercase()] {
+        let q: String = q.bytes().map(|b| format!("%{b:02X}")).collect();
+        let found = get(&app, &owner, &format!("/api/v1/notify/notifications?q={q}"))
+            .await
+            .body;
+        assert_eq!(found["items"].as_array().unwrap().len(), 1, "{title}");
+    }
     let none = get(&app, &owner, "/api/v1/notify/notifications?status=unread&days=90")
         .await
         .body;
