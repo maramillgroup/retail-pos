@@ -4,4 +4,8 @@
  * Право в карточке роли: раздел и название — из матрицы 5.2. `scoped` — у права есть область «свои / все»
  * (ТЗ 5.1: чеки, табель, обращения), `scope` — выбранная: `own` или `all` (замечание 31 к b1.6).
  */
-export type RolePermissionView = { code: string, section: string, title: string, granted: boolean, require_pin: boolean, scoped: boolean, scope: string, };
+export type RolePermissionView = { code: string, section: string, title: string, granted: boolean, require_pin: boolean, scoped: boolean, scope: string, 
+/**
+ * Право, без которого это не действует (ADR-0081): отмечаются вместе. Сервер прежней версии его не присылает.
+ */
+requires?: string, };

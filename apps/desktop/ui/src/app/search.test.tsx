@@ -68,6 +68,18 @@ describe("общий поиск: разделы и настройки — по �
     expect(titles(seller, "внешний вид")).toEqual(["Внешний вид"]);
   });
 
+  it("вкладки новых разделов находятся по их правам (ADR-0081)", () => {
+    const menu = (["money", "analytics", "staff", "assistant"] as const).map((section) => ({ section, title: { money: "Деньги", analytics: "Аналитика", staff: "Персонал", assistant: "Помощник" }[section] }));
+    const all = { menu, permissions: ["money.expenses.manage", "money.profit.view", "analytics.view", "staff.timesheet.view", "ai.tickets.all", "settings.security"] };
+    expect(titles(all, "расходы")).toEqual(["Расходы"]);
+    expect(titles(all, "прибыль")).toEqual(["Прибыль"]);
+    expect(titles(all, "аналитика размеры")).toEqual(["Размеры"]);
+    expect(titles(all, "табель")).toEqual(["Табель и зарплата"]);
+    expect(titles(all, "обращения")).toEqual(["Обращения"]);
+    expect(titles(all, "автоблок")).toEqual(["Автоблокировка"]);
+    expect(titles({ menu, permissions: [] }, "прибыль")).toEqual([]);
+  });
+
   it("коды и телефоны в «Последние запросы» не попадают", () => {
     expect(["сапоги", "D-101", "4870001234567", "+7 701 555 44 33", "3"].map(keepsRecent)).toEqual([true, true, false, false, false]);
   });

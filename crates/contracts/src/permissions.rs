@@ -181,6 +181,43 @@ impl Permission {
         matches!(self, Permission::PosDiscountManual)
     }
 
+    /// Право действует только у владельца (ADR-0050 п. 6): в других ролях его не показывают и не сохраняют.
+    pub fn owner_only(self) -> bool {
+        matches!(self, Permission::StaffAccessClose)
+    }
+
+    /// Право, без которого это не действует: нет экрана, где им пользуются (ADR-0081). Область нужного права — «все».
+    /// Права кассы, которыми только подтверждают действие другого сотрудника (возврат, внесение, продажа без остатка,
+    /// смена), отдельного права не требуют.
+    pub fn requires(self) -> Option<Permission> {
+        use Permission::*;
+        match self {
+            HomeProfit => Some(HomeView),
+            PosDiscountBirthday => Some(PosSell),
+            SalesCustomersEdit | SalesCustomersDelete | SalesCustomersEditBirthdate => Some(SalesCustomersView),
+            StockProductsViewCost
+            | StockProductsEdit
+            | StockReceiptDraft
+            | StockReceiptPost
+            | StockWriteoffDraft
+            | StockWriteoffPost
+            | StockRevalueDraft
+            | StockRevaluePost
+            | StockUnpost
+            | StockPlacesManage
+            | StockSuppliersManage
+            | StockLabelsPrint => Some(StockProductsView),
+            StockInventoryPost => Some(StockInventoryCount),
+            MoneyMonthClose => Some(MoneyProfitView),
+            AnalyticsViewCost => Some(AnalyticsView),
+            StaffEdit | StaffBadges | StaffAccessClose | StaffPersonalView => Some(StaffView),
+            StaffPayrollPay => Some(StaffTimesheetView),
+            AiDialogsAll => Some(AiChat),
+            SettingsBackupRestore => Some(SettingsCompany),
+            _ => None,
+        }
+    }
+
     pub fn all() -> impl Iterator<Item = Permission> {
         MATRIX.iter().map(|d| d.permission)
     }
@@ -236,6 +273,34 @@ mod tests {
         assert_eq!(r.default_for(RoleCode::Seller).scope(), "own");
         assert!(Permission::PosReturn.def().seller.require_pin());
         assert_eq!(Permission::HomeView.def().default_for(RoleCode::Custom), Grant::Deny);
+    }
+
+    #[test]
+    fn default_roles_have_every_required_right() {
+        for role in [RoleCode::Owner, RoleCode::Manager, RoleCode::Seller] {
+            for d in MATRIX.iter().filter(|d| d.default_for(role).is_granted()) {
+                if let Some(need) = d.permission.requires() {
+                    let g = need.def().default_for(role);
+                    assert!(
+                        g.is_granted() && g.scope() == "all",
+                        "{role:?}: {}",
+                        d.permission.code()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn required_right_is_in_the_same_section() {
+        for d in MATRIX {
+            if let Some(need) = d.permission.requires() {
+                assert_eq!(need.def().section(), d.section(), "{}", d.permission.code());
+                assert_eq!(need.requires(), None);
+            }
+        }
+        assert!(Permission::StaffAccessClose.owner_only());
+        assert_eq!(Permission::StaffAccessClose.def().manager, Grant::Deny);
     }
 
     #[test]

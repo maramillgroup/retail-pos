@@ -377,6 +377,10 @@ pub struct RolePermissionView {
     pub require_pin: bool,
     pub scoped: bool,
     pub scope: String,
+    /// Право, без которого это не действует (ADR-0081): отмечаются вместе. Сервер прежней версии его не присылает.
+    #[serde(default)]
+    #[ts(optional)]
+    pub requires: Option<String>,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).

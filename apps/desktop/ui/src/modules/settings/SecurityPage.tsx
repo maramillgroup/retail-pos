@@ -92,6 +92,7 @@ export function SecurityPage({ session, company, roles, onSecurity }: { session:
               </SettingsRow>
             ))}
             <SettingsNote>{tr("settings.confirm_no_right")}</SettingsNote>
+            <SettingsNote>{tr("settings.confirm_always")}</SettingsNote>
           </SettingsCard>
           {(changed || done) && (
             <SettingsDock>

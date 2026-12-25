@@ -72,3 +72,34 @@ test("12: сняли у «Продавца» печать этикеток — �
   await switchUser(page, "Татьяна — Продавец", "5937");
   expect(await labelsFormCount(page)).toBeGreaterThan(0);
 });
+
+test("связанные права отмечаются и снимаются вместе; у продавца в «Уведомлениях» нет вкладки «Печать» (ADR-0081)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await signIn(page, "Дарья С. — Владелец", "4821");
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
+  await page.getByRole("button", { name: "Роль", exact: true }).click();
+  await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: /^Продавец/ }).click();
+  await expect(page.getByLabel("Название роли")).toHaveValue("Продавец");
+  await page.getByRole("button", { name: "Изменить", exact: true }).click();
+  await page.getByRole("button", { name: "Развернуть все" }).click();
+  const close = page.getByRole("checkbox", { name: "Закрыть и открыть месяц" });
+  const profit = page.getByRole("checkbox", { name: "Прибыль и убытки" });
+  await close.check();
+  await expect(profit).toBeChecked();
+  await profit.uncheck();
+  await expect(close).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Закрывать доступ сотруднику" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Отмена", exact: true }).click();
+
+  await switchUser(page, "Татьяна — Продавец", "5937");
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/notify";
+  });
+  const tabs = page.getByRole("navigation", { name: "Разделы настроек" });
+  await expect(tabs.getByRole("link", { name: "Внешний вид" })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Печать" })).toHaveCount(0);
+});

@@ -83,7 +83,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
         home_blocks: head.home_blocks,
         permissions: MATRIX
             .iter()
-            .filter(|d| !d.permission.by_employee())
+            .filter(|d| !d.permission.by_employee() && (!editable || !d.permission.owner_only()))
             .map(|d| {
                 let g = grants.iter().find(|(c, _, _)| c == d.permission.code());
                 contracts::api::RolePermissionView {
@@ -94,6 +94,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                     require_pin: g.is_some_and(|(_, _, p)| confirms.get(d.permission.code()).copied().unwrap_or(*p)),
                     scoped: d.scoped(),
                     scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
+                    requires: d.permission.requires().map(|p| p.code().to_owned()),
                 }
             })
             .collect(),
@@ -163,7 +164,8 @@ pub async fn create_role(
     {
         return Err(unique_name(e, name));
     }
-    for (code, scope, pin) in &grants {
+    let owner_only = |code: &str| Permission::from_code(code).is_some_and(Permission::owner_only);
+    for (code, scope, pin) in grants.iter().filter(|(c, _, _)| !owner_only(c)) {
         repo::insert_role_permission(&mut tx, ctx.tenant_id, id, code, scope, *pin).await?;
     }
     audit::record(
@@ -222,6 +224,29 @@ pub async fn save_role(
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    if head.code != RoleCode::Owner.as_str() {
+        wanted.retain(|w| !w.permission.owner_only());
+    }
+    let is_own = |p: Permission| req.own.iter().any(|o| o == p.code());
+    for w in &wanted {
+        // Право, которым негде воспользоваться, не сохраняется (ADR-0081).
+        if let Some(need) = w.permission.requires()
+            && (is_own(need) || !wanted.iter().any(|x| x.permission == need))
+        {
+            return Err(AppError::Validation(if is_own(need) {
+                i18n::t!("role-right-needs-all", right = w.title(), needs = need.def().title())
+            } else {
+                i18n::t!("role-right-needs", right = w.title(), needs = need.def().title())
+            }));
+        }
+    }
+    let home_blocks: Vec<String> = req
+        .home_blocks
+        .iter()
+        // «Прибыль и маржа» на Главной — только с правом видеть прибыль.
+        .filter(|b| *b != "profit" || wanted.iter().any(|w| w.permission == Permission::HomeProfit))
+        .cloned()
+        .collect();
     let old = repo::role_grants_full(&mut tx, role_id).await?;
     let changed = old.len() != wanted.len()
         || wanted
@@ -263,7 +288,7 @@ pub async fn save_role(
         };
         repo::insert_role_permission(&mut tx, ctx.tenant_id, role_id, code, &scope, pin).await?;
     }
-    repo::set_role_home_blocks(&mut tx, role_id, &req.home_blocks, by).await?;
+    repo::set_role_home_blocks(&mut tx, role_id, &home_blocks, by).await?;
     let added: Vec<&str> = wanted
         .iter()
         .map(|w| w.permission.code())
@@ -288,7 +313,7 @@ pub async fn save_role(
                 "name": [head.name, name],
                 "added": added,
                 "removed": removed,
-                "home_blocks": [head.home_blocks, req.home_blocks],
+                "home_blocks": [head.home_blocks, home_blocks],
             })),
             comment: None,
         },

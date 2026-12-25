@@ -24,7 +24,8 @@ export function settingsTabs(can: string[]): SectionTab[] {
     ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security"), href: "#/settings/security" }] : []),
     // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
     { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
-    { key: "print", label: tr("kit.print"), href: "#/settings/print" },
+    // «Печать» — по праву «Компания» (ТЗ 5.2): без раздела «Настройки» вкладка вела на другой экран (ADR-0081).
+    ...(company ? [{ key: "print", label: tr("kit.print"), href: "#/settings/print" }] : []),
     ...(company ? [{ key: "customers", label: tr("common.customers"), href: "#/settings/customers" }] : []),
     ...(can.includes("settings.assistant") ? [{ key: "assist", label: tr("settings.assistant"), href: "#/settings/assist" }] : []),
     ...(company ? [{ key: "sync", label: tr("settings.link_and_backups"), href: "#/settings/sync" }] : []),
@@ -34,10 +35,15 @@ export function settingsTabs(can: string[]): SectionTab[] {
   ];
 }
 
+/** Раздел «Настройки» есть в меню: личные «Уведомления» и «Внешний вид» открываются и без него — из профиля. */
+export function opensSettings(can: string[]): boolean {
+  return ["settings.company", "settings.roles", "settings.security", "settings.notify", "settings.assistant"].some((p) => can.includes(p));
+}
+
 export function SettingsTabs({ current, company, roles }: { current: SettingsTab; company: boolean; roles: boolean }) {
   const can = useContext(SettingsAccess).filter((p) => p !== "settings.company" && p !== "settings.roles");
   const tabs = settingsTabs([...can, ...(company ? ["settings.company"] : []), ...(roles ? ["settings.roles"] : [])]);
-  const root = company || roles ? { href: "#/settings" } : {};
+  const root = opensSettings(useContext(SettingsAccess)) ? { href: "#/settings" } : {};
   useCrumbs([{ label: tr("settings.settings"), ...root }, { label: tabs.find((t) => t.key === current)?.label ?? "" }]);
   return <SectionTabs label={tr("settings.settings_sections")} current={current} tabs={tabs} />;
 }
