@@ -128,6 +128,11 @@ input.uk-check:disabled { opacity: .45; }
 .uk-sp-bg { padding: 12px; }
 .uk-sp { border-radius: var(--radius-xl); overflow: hidden; box-shadow: var(--shadow-dialog); }
 .uk-toast, .uk-undo, .uk-ds__toast { border-radius: var(--radius-pill); padding: 16px 24px; }
+/* «Найти» — вровень с полем телефона. */
+.uk-rmk__find > .uk-rmk__btn { min-height: 44px; }
+/* Сообщение светлое в тёмных темах и тёмное в светлых: ссылка — цветом его текста, подчёркнута (замечание 555). */
+.uk-toast :is(a, .uk-btn--text), .uk-ds__toast :is(a, .uk-btn--text) { color: inherit; text-decoration: underline; }
+.uk-toast .uk-btn--text:not(:disabled):hover { background: var(--on-dark-hover); }
 .uk-nt { border-radius: 0 0 var(--radius-xl) var(--radius-xl); border: 0; }
 .uk-nt__tabs button, .uk-nt__pills button { border-radius: var(--radius-pill); }
 .uk-nt-row__ico { border-radius: 50%; }
@@ -314,13 +319,18 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-crumbs__btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .uk-page { min-width: 0; }
 .uk-page > .uk-sp { width: auto; height: auto; overflow: visible; background: none; box-shadow: none; border-radius: 0; gap: 12px; }
-.uk-page > .uk-sp > .uk-sp__head { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; padding: 20px 24px; border: 0; border-radius: var(--radius-xl); background: var(--surface); }
+.uk-page > .uk-sp > .uk-sp__head { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; padding: 20px 24px; border: 0; background: none; }
+/* Закреплённая шапка отделена от формы полосой фона: прокрученные поля не видны ни над ней, ни у скруглённых углов
+   (замечание 554). */
+.uk-page > .uk-sp > .uk-sp__head::before { content: ""; position: absolute; inset: -8px 0 -12px; z-index: -2; background: var(--ground); }
+.uk-page > .uk-sp > .uk-sp__head::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--radius-xl); background: var(--surface); }
 .uk-page > .uk-sp > .uk-sp__head .uk-sp__title { font-size: var(--text-24); overflow-wrap: anywhere; }
 .uk-page .uk-sp__titles { flex: 1 1 200px; }
 .uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end { flex-wrap: wrap; }
 .uk-page > .uk-sp > .uk-sp__body { flex: none; overflow: visible; padding: 20px 24px; border-radius: var(--radius-xl); background: var(--surface); }
-.uk-page > .uk-sp > .uk-sp__msg { order: -1; padding-top: 0; }
-.uk-page > .uk-sp > .uk-sp__msg:empty { display: none; }
+/* Ошибка формы — в закреплённой шапке, под названием и кнопками: видна при любой прокрутке (замечание 557). */
+.uk-page .uk-sp__head > .uk-sp__msg { flex: 1 1 100%; min-height: 0; padding: 0; }
+.uk-page .uk-sp__head > .uk-sp__msg:empty { display: none; }
 .uk-page > .uk-sp > .uk-sp__foot { border: 0; border-radius: var(--radius-xl); background: var(--surface); }
 .uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; align-items: start; }
 .uk-page .uk-sp__body > *, .uk-page .uk-sp__section > * { grid-column: 1 / -1; min-width: 0; }
@@ -336,8 +346,9 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-page .uk-sp__value { font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
 .uk-page .uk-sp__err, .uk-page .uk-sp__under, .uk-page .uk-sp__note { margin-left: 0; padding-left: 0; }
 .uk-page .uk-sp__section > .uk-btn--text, .uk-page .uk-sp__body > .uk-btn--text { justify-self: start; }
-/* «+ Новый поставщик» — справа от списка поставщиков. */
-.uk-page .uk-sp__body .uk-sp__field + .uk-btn--text { grid-column: auto; margin-top: 24px; }
+/* «+ Новый поставщик» — в строке подписи, справа: поля ряда остаются на одной высоте (замечание 553). */
+.uk-page .uk-sp__section > .uk-sp__with-act { position: relative; grid-column: auto; }
+.uk-page .uk-sp__with-act > .uk-btn--text { position: absolute; top: 0; right: 0; min-height: 0; height: 20px; padding: 0 4px; font-size: var(--text-13); }
 .uk-page > .uk-sp > .uk-ds { margin: 0; }
 @container (max-width: 860px) { .uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 520px) { .uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { grid-template-columns: minmax(0, 1fr); } }

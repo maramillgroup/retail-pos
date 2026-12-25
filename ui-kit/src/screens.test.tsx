@@ -707,6 +707,14 @@ describe("FormPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Не сохранять" }));
     expect(close).not.toHaveBeenCalled();
   });
+  it("557: ошибка страницы — в закреплённой шапке, под названием", () => {
+    render(
+      <FormPanel place="page" title="Новый расход" onClose={() => undefined} error="Месяц закрыт" primary={{ label: "Сохранить", onClick: () => undefined }}>
+        <span />
+      </FormPanel>,
+    );
+    expect(screen.getByRole("alert").closest("header")?.contains(screen.getByRole("heading", { name: "Новый расход" }))).toBe(true);
+  });
   it("Esc закрывает верхнюю из двух панелей, нижняя остаётся", () => {
     const below = vi.fn();
     const above = vi.fn();

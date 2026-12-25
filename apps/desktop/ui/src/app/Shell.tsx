@@ -39,7 +39,7 @@ import { MoneySection } from "../modules/money/MoneySection";
 import { SalesSection } from "../modules/sales/SalesSection";
 import { StaffSection } from "../modules/staff/StaffSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
-import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, objectHref, tillQueue, toItem } from "../modules/notify/notify";
+import { NEWS_LIMIT, NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, newNews, objectHref, tillQueue, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SaveNoteHost } from "../modules/settings/saveNote";
 import { SettingsAccess } from "../modules/settings/tabs";
@@ -391,7 +391,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
   useEffect(() => ntKept.current.clear(), [ntOpen, ntTab, ntSection]);
   const refreshNotify = useCallback(() => setNtTick((t) => t + 1), []);
   // Строка нового уведомления (задача 2): новые непрочитанные с прошлой проверки; при входе — без строки.
-  const seen = useRef<Set<string> | null>(null);
+  const seen = useRef(new Set<string>());
+  const lastNews = useRef<NotificationView[] | null>(null);
   const [fresh, setFresh] = useState<{ list: NotificationList; more: number } | null>(null);
   // «Принтер не отвечает» — всем ролям; один принтер — не чаще раза в 10 минут.
   useEffect(() => {
@@ -409,16 +410,16 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
     let live = true;
     const load = () =>
       void api
-        .notifications(session, { news: true, limit: 20 })
+        .notifications(session, { news: true, limit: NEWS_LIMIT })
         .then((r) => {
           if (!live) return;
           setUnread(r.unread);
           setTillUnread(r.unread_till);
-          const known = seen.current;
-          const added = known ? r.items.filter((n) => !known.has(n.id)) : [];
-          seen.current = new Set([...(known ?? []), ...r.items.map((n) => n.id)]);
+          const added = newNews(r.items, lastNews.current, seen.current);
+          lastNews.current = r.items;
+          for (const n of r.items) seen.current.add(n.id);
           const shown = added.filter((n) => n.in_app);
-          if (inTill.current) setTillNews((q) => tillQueue(q, added, r.items, r.items.length >= 20));
+          if (inTill.current) setTillNews((q) => tillQueue(q, added, r.items, r.items.length >= NEWS_LIMIT));
           else if (shown.length > 0) setFresh({ list: { ...r, items: shown }, more: shown.length - 1 });
           // Программа свёрнута — системное уведомление Windows / macOS, если включено у роли и в «Моих каналах».
           for (const n of added) if (n.desktop) void osNotify(n.title, n.sub).catch(() => undefined);

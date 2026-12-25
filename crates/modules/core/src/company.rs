@@ -6,6 +6,7 @@ use platform::{AppError, AppResult, Ctx, Db};
 
 use crate::audit::{self, Action, Confirmed};
 use crate::country;
+use crate::details;
 use crate::repo;
 
 pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<CompanyView> {
@@ -14,6 +15,7 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<CompanyView> {
     let c = repo::company(&mut tx, ctx.tenant_id, store)
         .await?
         .ok_or(AppError::NotFound)?;
+    let d = details::read(&mut tx, store).await?;
     tx.commit().await?;
     Ok(CompanyView {
         name: c.name,
@@ -25,6 +27,10 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<CompanyView> {
         new_product_gender: c.new_product_gender,
         city: c.city,
         legal_name: c.legal_name,
+        work_hours: d.work_hours,
+        phone: d.phone,
+        whatsapp: d.whatsapp,
+        instagram: d.instagram,
     })
 }
 

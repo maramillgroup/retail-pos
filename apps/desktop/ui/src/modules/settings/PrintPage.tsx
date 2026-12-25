@@ -216,6 +216,7 @@ function CheckLook({ session, tape }: { session: string; tape: 80 | 58 }) {
           <CheckReceipt
             tape={tape}
             store={tr("settings.demo_store")}
+            head={look.head}
             title={tr("settings.sample_check_no")}
             meta={["21.12.2026, 14:05", tr("settings.sample_cashier")]}
             lines={[{ name: tr("settings.sample_product"), qty: 1, price: "24 000 ₸", amount: "24 000 ₸" }]}

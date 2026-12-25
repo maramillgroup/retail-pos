@@ -212,6 +212,23 @@ test.describe.serial("слои и нажатия", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  test("549: уведомление в полосе кассы — текст целиком, пока хватает места (Chromium и WebKit)", async () => {
+    const cut = (width: number) =>
+      page.evaluate((w) => {
+        const bar = document.createElement("div");
+        bar.style.cssText = `position:fixed;top:0;left:0;z-index:9999;display:flex;align-items:center;width:${w}px`;
+        bar.innerHTML =
+          '<span class="uk-rmk__alert"><span class="uk-rmk__alert-text"><b>Возврат</b> · Чек № 2-10 · 24 990 ₸</span><button class="uk-rmk__alert-open">Открыть</button><button class="uk-rmk__alert-x">×</button></span>';
+        document.body.append(bar);
+        const text = bar.querySelector(".uk-rmk__alert-text") as HTMLElement;
+        const res = text.scrollWidth > text.clientWidth;
+        bar.remove();
+        return res;
+      }, width);
+    expect(await cut(900)).toBe(false);
+    expect(await cut(260)).toBe(true);
+  });
+
   test.afterAll(async ({ browserName }) => {
     const video = page.video();
     await page.close();

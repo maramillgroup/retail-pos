@@ -46,18 +46,22 @@ fn hours_to(h: &WorkHours) -> AppResult<serde_json::Value> {
 }
 
 pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<CompanyDetails> {
-    let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let d = read(&mut tx, ctx.device()?.store_id).await?;
+    tx.commit().await?;
+    Ok(d)
+}
+
+pub(crate) async fn read(conn: &mut sqlx::PgConnection, store: uuid::Uuid) -> AppResult<CompanyDetails> {
     let r = sqlx::query(
         "SELECT s.city, s.phone, s.whatsapp, s.instagram, s.work_hours, t.legal_form, t.legal_name, t.vat_payer,
                 (t.vat_rate * 100)::int AS vat_rate_bp, t.bank_name, t.iban::text AS iban, t.bic::text AS bic
          FROM stores s JOIN tenants t ON t.id = s.tenant_id WHERE s.id = $1",
     )
     .bind(store)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(conn)
     .await?
     .ok_or(AppError::NotFound)?;
-    tx.commit().await?;
     Ok(CompanyDetails {
         city: r.get("city"),
         phone: r.get("phone"),
