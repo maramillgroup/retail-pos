@@ -7,7 +7,7 @@ import type { ProductAttribute } from "./ProductAttribute";
  */
 export type ProductEditInput = { version: number, name: string, article: string, 
 /**
- * Заводской артикул (ADR-0083); пусто — не указан.
+ * Заводской артикул (ADR-0083); пустая строка — не указан, `null` — не менять.
  */
 factory_article: string | null, category_id: string, type_name: string, 
 /**

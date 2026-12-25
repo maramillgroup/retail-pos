@@ -6010,10 +6010,28 @@ async fn factory_article_numbers_similar_goods_and_search() {
             2,
             "общий, {q}: {all}"
         );
-        let docs = get(&app, &owner, &format!("/api/v1/stock/receipts?q={q}"))
-            .await
-            .body;
+        let docs = get(&app, &owner, &format!("/api/v1/stock/receipts?q={q}")).await.body;
         assert_eq!(docs["rows"].as_array().unwrap().len(), 2, "приёмки, {q}: {docs}");
+    }
+    // Карточка: заводской артикул меняют и стирают; программа прежней версии его не присылает — он остаётся.
+    let edited = &white["product_id"];
+    let (card, edit) = (
+        format!("/api/v1/catalog/products/{}", edited.as_str().unwrap()),
+        format!("/api/v1/stock/products/{}", edited.as_str().unwrap()),
+    );
+    for (sent, kept) in [(Some("ZZ 1"), Some("ZZ 1")), (None, Some("ZZ 1")), (Some(""), None)] {
+        let c = get(&app, &owner, &card).await.body;
+        let mut b = json!({ "version": c["version"], "name": c["name"], "article": c["article"], "unit_code": null,
+            "category_id": c["category_id"], "type_name": c["product_type"], "gender": c["gender"], "season": c["season"],
+            "color": c["color"], "material": null, "brand": null, "country": null, "attributes": [], "description": null,
+            "photo_file_ids": [], "add_sizes": [], "remove_skus": [], "sale_price": c["sale_price"], "location_id": null,
+            "confirmation": null });
+        if let Some(v) = sent {
+            b["factory_article"] = json!(v);
+        }
+        let r = post(&app, &owner, &edit, b).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        assert_eq!(get(&app, &owner, &card).await.body["factory_article"].as_str(), kept);
     }
     t.drop().await;
 }
