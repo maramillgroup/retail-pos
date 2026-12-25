@@ -209,7 +209,9 @@ export function DataTable<T>({
     head.forEach((th) => {
       const key = th.dataset.col ?? "";
       const cs = getComputedStyle(th);
-      const w = th.getBoundingClientRect().width - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
+      // `offsetWidth` — без масштаба окна: с размером от getBoundingClientRect при 115 % столбцы росли на 15 % с каждой
+      // сортировкой. Полпикселя — на его округление вверх.
+      const w = th.offsetWidth - 0.5 - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
       // Вниз: растянутая по окну ширина с округлением вверх делала таблицу шире окна на 1–2 px (аудит b1.7).
       if (w > (grown.current.w[key] ?? 0) + 1) {
         grown.current.w[key] = Math.floor(w);
@@ -223,7 +225,7 @@ export function DataTable<T>({
     if (!w || boxWidth === 0) return;
     // Тесно и тогда, когда «Товару» (столбец `flex`) осталось меньше 160 px.
     const flexTh = w.querySelector<HTMLElement>("thead th[data-flex]");
-    const tight = w.scrollWidth > w.clientWidth + 1 || (flexTh !== null && flexTh.getBoundingClientRect().width < 160);
+    const tight = w.scrollWidth > w.clientWidth + 1 || (flexTh !== null && flexTh.offsetWidth < 160);
     if (!tight) return;
     const next = cols.filter((c) => c.hideBelow && !over.includes(c.key)).sort((a, b) => (b.hideBelow ?? 0) - (a.hideBelow ?? 0))[0];
     if (next) setOverHidden({ box: boxWidth, keys: [...over, next.key] });
