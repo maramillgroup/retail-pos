@@ -13,6 +13,7 @@ use contracts::stock::{ProductFilter, ProductRow};
 use domain::promo::{self as calc, Effect};
 use domain::{Currency, Money};
 use module_core::audit::{self, Action, Confirmed};
+use module_core::outbox;
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::json;
 use sqlx::PgConnection;
@@ -20,6 +21,8 @@ use uuid::Uuid;
 
 use super::repo::{self as r, PromoData, PromoDb};
 
+/// Событие шины: создана акция — уведомление владельцу (ADR-0081).
+const PROMO_CREATED: &str = "sales.promo.created";
 const NAME_MAX: usize = 80;
 /// Дней до и после дня рождения и после регистрации — по умолчанию (ТЗ §7.5).
 const WINDOW_DAYS: i16 = 7;
@@ -396,6 +399,7 @@ pub async fn create(db: &Db, ctx: &Ctx, b: &PromoInput) -> AppResult<PromoView> 
     r::set_items(&mut tx, ctx.tenant_id, id, &products(b, &d)).await?;
     let diff = json!({ "event": "create", "name": d.name, "kind": d.kind });
     record(&mut tx, ctx, id, Action::Create, Confirmed::None, diff).await?;
+    outbox::publish(&mut tx, ctx.tenant_id, PROMO_CREATED, json!({ "promo_id": id })).await?;
     tx.commit().await?;
     view(db, ctx, id).await
 }

@@ -21,6 +21,7 @@ const ORDER_CREATED: &str = "sales.order.created";
 const RETURN_TWICE: &str = "pos.return.twice";
 const SHIFT_MOVED: &str = "pos.shift.moved";
 const SHIFT_LATE: &str = "pos.shift.late";
+const PROMO_CREATED: &str = "sales.promo.created";
 const PRICE_CONFLICT: &str = "catalog.price.conflict";
 const WENT_NEGATIVE: &str = "stock.balance.negative";
 const SYNC_HELD: &str = "sync.operation.held";
@@ -45,6 +46,7 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
         RETURN_TWICE => return_twice(conn, payload).await,
         SHIFT_MOVED => shift_moved(conn, payload).await,
         SHIFT_LATE => shift_late(conn, payload).await,
+        PROMO_CREATED => promo_created(conn, payload).await,
         PRICE_CONFLICT => price_conflict(conn, payload).await,
         WENT_NEGATIVE => went_negative(conn, payload).await,
         SYNC_HELD => sync_held(conn, payload).await,
@@ -94,6 +96,8 @@ async fn config(conn: &mut PgConnection, tenant: Uuid, def: &EventDef) -> AppRes
 struct Recipient {
     user_id: Uuid,
     code: String,
+    /// Право события (`Recipients::With`) у роли есть.
+    able: bool,
     receive: Option<bool>,
     in_app: Option<bool>,
     desktop: Option<bool>,
@@ -118,14 +122,20 @@ async fn recipients(
     level: &str,
     requester: Option<Uuid>,
 ) -> AppResult<Vec<Target>> {
+    let right = match def.recipients {
+        Recipients::With(p) => p.code(),
+        _ => "",
+    };
     let rows: Vec<Recipient> = sqlx::query_as(
-        "SELECT u.id AS user_id, r.code, e.receive, e.in_app, e.desktop, e.telegram, p.desktop AS my_desktop
+        "SELECT u.id AS user_id, r.code,
+                EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id AND rp.permission = $2) AS able, e.receive, e.in_app, e.desktop, e.telegram, p.desktop AS my_desktop
          FROM users u JOIN roles r ON r.id = u.role_id
          LEFT JOIN notify_role_events e ON e.role_id = r.id AND e.event = $1
          LEFT JOIN notify_user_prefs p ON p.user_id = u.id
          WHERE u.access_closed_at IS NULL",
     )
     .bind(def.code)
+    .bind(right)
     .fetch_all(&mut *conn)
     .await?;
     let error = level == "error";
@@ -133,6 +143,7 @@ async fn recipients(
         .into_iter()
         .filter(|r| match def.recipients {
             Recipients::All => error || r.receive.unwrap_or(true),
+            Recipients::With(_) => r.receive.unwrap_or(r.able),
             Recipients::Requester => requester == Some(r.user_id),
             Recipients::Roles(roles) => r.receive.unwrap_or_else(|| roles.iter().any(|c| c.as_str() == r.code)),
         })
@@ -1068,6 +1079,69 @@ async fn order_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     sqlx::query("DELETE FROM notifications WHERE source = $1 AND user_id = $2")
         .bind(&source)
         .bind(author)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct NewPromo {
+    tenant_id: Uuid,
+    name: String,
+    kind: String,
+    percent_bp: Option<i32>,
+    money: Option<i64>,
+    created_by: Option<Uuid>,
+    author: Option<String>,
+}
+
+/// «10 %», «12,5 %» — проценты из сотых долей.
+fn percent_text(bp: i32) -> String {
+    let (whole, frac) = (bp / 100, bp % 100);
+    let tail = match frac {
+        0 => String::new(),
+        f if f % 10 == 0 => format!(",{}", f / 10),
+        f => format!(",{f:02}"),
+    };
+    format!("{whole}{tail}\u{a0}%")
+}
+
+/// «Новая акция: Осень» — размер скидки и кто создал (ADR-0081, вопрос 233). Тому, кто создал, не пишем.
+async fn promo_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let (Some(def), Some(id)) = (reg::event("promos.new"), uuid_of(payload, "promo_id")) else {
+        return Ok(());
+    };
+    let Some(p): Option<NewPromo> = sqlx::query_as(
+        "SELECT p.tenant_id, p.name, p.kind, p.percent_bp, p.money, p.created_by,
+                u.first_name || COALESCE(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS author
+         FROM promotions p LEFT JOIN users u ON u.id = p.created_by WHERE p.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(());
+    };
+    let size = match (p.percent_bp, p.money) {
+        (Some(bp), _) => percent_text(bp),
+        (_, Some(m)) => money_text(m),
+        _ => String::new(),
+    };
+    let mut sub = if p.kind == "fixed_price" {
+        i18n::t!("notify-promo-price", size = size)
+    } else {
+        i18n::t!("notify-promo-discount", size = size)
+    };
+    if let Some(n) = p.author {
+        sub.push_str(" · ");
+        sub.push_str(&i18n::t!("notify-promo-by", n = n));
+    }
+    let source = format!("{}:{id}", def.code);
+    let title = i18n::t!("notify-promo-new", name = p.name);
+    create(conn, p.tenant_id, None, def, &source, &title, &sub, "promo", Some(id)).await?;
+    sqlx::query("DELETE FROM notifications WHERE source = $1 AND user_id = $2")
+        .bind(&source)
+        .bind(p.created_by)
         .execute(conn)
         .await?;
     Ok(())

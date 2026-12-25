@@ -8,4 +8,9 @@ export type RolePermissionView = { code: string, section: string, title: string,
 /**
  * Право, без которого это не действует (ADR-0081): отмечаются вместе. Сервер прежней версии его не присылает.
  */
-requires?: string, };
+requires?: string, 
+/**
+ * Что может выдать сам вошедший (ADR-0081, вопрос 230): `all`, `own` (только «свои») или `none`. Сервер прежней
+ * версии его не присылает — тогда без предела.
+ */
+yours?: string, };

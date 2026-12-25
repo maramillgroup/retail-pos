@@ -391,6 +391,11 @@ pub struct RolePermissionView {
     #[serde(default)]
     #[ts(optional)]
     pub requires: Option<String>,
+    /// Что может выдать сам вошедший (ADR-0081, вопрос 230): `all`, `own` (только «свои») или `none`. Сервер прежней
+    /// версии его не присылает — тогда без предела.
+    #[serde(default)]
+    #[ts(optional)]
+    pub yours: Option<String>,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).
