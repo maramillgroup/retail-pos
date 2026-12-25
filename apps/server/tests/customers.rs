@@ -126,6 +126,32 @@ fn input(view: &Value) -> Value {
             "marketing": c["marketing"], "confirmation": null })
 }
 
+/// Анкета и согласия сохраняются сразу, не открывая регистрацию: правила публикует отдельная кнопка (ADR-0086).
+#[tokio::test]
+async fn questionnaire_is_saved_without_publishing_rules() {
+    let t = TestDb::new().await;
+    let s = Shop::new(&t).await;
+    let ask = json!({ "ask": true, "required": false });
+    let draft = s
+        .save(json!({ "city": ask, "rules_text": "Чужой текст", "keep_rules": true }))
+        .await;
+    assert_eq!(draft.status, StatusCode::OK, "{:?}", draft.body);
+    assert_eq!(draft.body["settings"]["city"]["ask"], true);
+    assert_eq!(draft.body["settings"]["rules_version"], Value::Null);
+    assert_ne!(draft.body["settings"]["rules_text"], "Чужой текст");
+    assert_eq!(draft.body["invite"]["open"], false);
+
+    // Правила сохранены кнопкой — регистрация открыта; дальше анкета меняется, версия и текст прежние.
+    let (_, version) = s.open().await;
+    let later = s
+        .save(json!({ "marketing": false, "rules_text": "Другой", "keep_rules": true }))
+        .await;
+    assert_eq!(later.body["settings"]["marketing"], false);
+    assert_eq!(later.body["settings"]["rules_version"], version.as_str());
+    assert_ne!(later.body["settings"]["rules_text"], "Другой");
+    assert_eq!(later.body["settings"]["city"]["ask"], true);
+}
+
 #[tokio::test]
 async fn customer_registers_on_public_page() {
     let t = TestDb::new().await;

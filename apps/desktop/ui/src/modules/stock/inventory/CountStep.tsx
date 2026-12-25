@@ -25,10 +25,9 @@ import {
 import { api, type InventoryFound, type InventoryLine, type InventoryPlace, type InventoryStep, type InventoryView } from "../../../api/client";
 import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
-import type { StockEnv } from "../env";
+import { productRows, type StockEnv } from "../env";
 import { stockHref, unitsText, type Units } from "../kinds";
 import { useStoredView } from "../receipt/ReceiptDoc";
-import { GoodsLink } from "./GoodsLink";
 import { PlacePicker } from "./PlacePicker";
 import { goodsName } from "./text";
 
@@ -94,7 +93,7 @@ export function CountStep({
       flex: true,
       render: (l) => (
         <>
-          <GoodsLink env={env} id={l.product_id} name={l.name} /> {l.manual && <StatusPill kind="mute">{tr("pages.manual")}</StatusPill>}
+          {l.name} {l.manual && <StatusPill kind="mute">{tr("pages.manual")}</StatusPill>}
         </>
       ),
     },
@@ -220,6 +219,8 @@ export function CountStep({
                 columns={columns}
                 rows={current.lines}
                 rowKey={(l) => l.sku_id}
+                rowHref={productRows(env.me.permissions)}
+                rowLabel={goodsName}
                 rowTone={(l) => (l.sku_id === current.last_sku ? "active" : undefined)}
                 order={view.order}
                 hidden={view.hidden}

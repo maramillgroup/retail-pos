@@ -2,10 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Button, ColumnsMenu, DataTable, DocSection, Pill, SectionBar, StatusPill, StepFoot, type Column } from "@retail/ui-kit";
 import type { InventoryDiff, InventoryReview, InventoryView } from "../../../api/client";
 import { tr } from "../../../i18n";
-import { can, type StockEnv } from "../env";
+import { can, productRows, type StockEnv } from "../env";
 import { useStoredView } from "../receipt/ReceiptDoc";
 import type { RunStep } from "./CountStep";
-import { GoodsLink } from "./GoodsLink";
 import { DIFF_PILL, DIFF_TEXT, diffKey, goodsName, signedMoney, signedQty } from "./text";
 
 const KINDS = ["shortage", "surplus", "regrade"];
@@ -17,7 +16,7 @@ const KINDS = ["shortage", "surplus", "regrade"];
 export function diffColumns(env: StockEnv, posted: boolean, what?: (r: InventoryDiff) => ReactNode): Column<InventoryDiff>[] {
   const pill = (r: InventoryDiff) => <StatusPill kind={DIFF_PILL[r.kind] ?? "mute"}>{DIFF_TEXT[r.kind] ?? r.kind}</StatusPill>;
   return [
-    { key: "product", title: tr("kit.product"), flex: true, render: (r) => <GoodsLink env={env} id={r.product_id} name={r.name} /> },
+    { key: "product", title: tr("kit.product"), flex: true, render: (r) => r.name },
     { key: "size", width: 64, title: tr("kit.size"), render: (r) => r.size_label ?? "—" },
     { key: "place", width: 70, hideBelow: 5, title: tr("common.place"), render: (r) => r.place_code ?? "—" },
     { key: "book", width: 100, hideBelow: 7, title: tr(posted ? "inventory.book_was" : "inventory.book"), render: (r) => r.qty_book },
@@ -102,6 +101,8 @@ export function ReviewStep({ env, doc, review, run, onRecount, onPost }: { env: 
                 columns={columns}
                 rows={shown}
                 rowKey={diffKey}
+                rowHref={productRows(env.me.permissions)}
+                rowLabel={goodsName}
                 selected={selected}
                 onSelect={(s) => setSelected(new Set([...[...selected].filter((k) => !shown.some((r) => diffKey(r) === k)), ...s]))}
                 order={view.order}

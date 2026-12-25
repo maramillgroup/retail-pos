@@ -88,6 +88,9 @@ pub struct StaffOnShift {
     pub name: String,
     pub role_name: String,
     pub started_at: String,
+    /// Общие продажи за день, а отметка — с прошлого дня: сегодняшние продажи на сотрудника не делятся, пока он не
+    /// отметится заново (замечание 601).
+    pub stale: bool,
 }
 
 /// Открытие смены: наличные на начало; вошедший — на смене сразу.
@@ -357,6 +360,7 @@ pub struct CheckInput {
 pub struct CheckLineView {
     pub id: Uuid,
     pub sku_id: Uuid,
+    pub product_id: Uuid,
     pub name: String,
     pub size_label: Option<String>,
     pub barcode: Option<String>,

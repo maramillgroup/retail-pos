@@ -138,6 +138,27 @@ pub async fn staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<Sta
     .await?)
 }
 
+/// Кто отмечен на смене с прошлого дня и в продажах этого дня не участвует (замечание 601). День продажи — как в
+/// `pos_check_sellers` (ADR-0080): первые 16 часов смены — день её открытия. Владелец в делении не участвует никогда.
+pub async fn stale_staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT st.user_id
+         FROM shift_staff st JOIN shifts h ON h.id = st.shift_id JOIN tenants t ON t.id = h.tenant_id
+              JOIN users u ON u.id = st.user_id JOIN roles r ON r.id = u.role_id
+              CROSS JOIN LATERAL (
+                  SELECT (CASE WHEN now() < h.opened_at + interval '16 hours' THEN h.opened_at ELSE now() END
+                          AT TIME ZONE t.timezone)::date AS day) sold
+         WHERE st.shift_id = $1 AND st.ended_at IS NULL AND r.code <> 'owner'
+           AND (st.started_at AT TIME ZONE t.timezone)::date < sold.day
+           AND NOT EXISTS (SELECT FROM shift_staff m JOIN shifts mh ON mh.id = m.shift_id
+                           WHERE m.user_id = st.user_id AND mh.store_id = h.store_id
+                             AND (m.started_at AT TIME ZONE t.timezone)::date = sold.day)",
+    )
+    .bind(shift_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Сотрудник отмечен на этой смене.
 pub async fn on_shift(conn: &mut PgConnection, shift_id: Uuid, user_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(
@@ -267,6 +288,7 @@ pub async fn shared_with(conn: &mut PgConnection, check: Uuid) -> AppResult<Vec<
 pub struct LineRow {
     pub id: Uuid,
     pub sku_id: Uuid,
+    pub product_id: Uuid,
     pub name: String,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
@@ -282,7 +304,7 @@ pub struct LineRow {
 pub async fn lines(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<LineRow>> {
     Ok(sqlx::query_as!(
         LineRow,
-        r#"SELECT l.id, l.sku_id, p.name, v.label AS "size_label?",
+        r#"SELECT l.id, l.sku_id, k.product_id, p.name, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,
                   l.qty, l.price, l.discount_amount, l.discount_kind, pr.name AS "promo_name?", l.amount,
                   l.returned_qty

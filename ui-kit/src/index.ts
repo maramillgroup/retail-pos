@@ -25,7 +25,8 @@ export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
-export { DisclosureRow, FormPanel, MoreFields, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
+export { DisclosureRow, FormPanel, MoreFields, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, PanelFields, SidePanel, type PanelAction, type PanelPlace } from "./panel";
+export { usePageForm } from "./page-form";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
@@ -52,6 +53,7 @@ export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, LineDoubt
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, PillRow, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
+export { SettingChips, SettingField, SettingHint, SettingLine, SettingPick, SettingRange, SettingSwitch, SettingText, SettingsColumns, SettingsGroup, type SaveSetting, type SettingOption } from "./setting-lines";
 export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";
@@ -119,6 +121,6 @@ export {
 } from "./pos";
 export { DEFAULT_THEME, THEMES, ThemePicker, themeOf, type ThemeId } from "./theme";
 export { NOTIFY_LEVELS, NOTIFY_SECTIONS, NotifyBanner, NotifyBell, NotifyCenter, NotifyHomeBlock, NotifyLevel, NotifyRow, NotifyText, PosAlert, PosBell, type NotifyItem, type NotifySection } from "./notify";
-export { NOTIFY_TYPES, NotifyChips, NotifyColumns, NotifyEventLine, NotifyField, NotifySectionTabs, NotifyThreshold, NotifyTypeCard } from "./notify-settings";
+export { NOTIFY_TYPES, NotifyChips, NotifyField, AreaTabs, notifyArea, type SettingsArea, NotifyTypeCard } from "./notify-settings";
 export { ChatAnswer, ChatDay, ChatDoc, ChatFeed, ChatFoot, ChatFrame, ChatHello, ChatRate, ChatSources, ChatUser, Composer, FileTiles, KbArticle, KbList, RemovableNote, RichText, TicketMessage, type ChatFile, type ChatRow } from "./assistant";
 export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";

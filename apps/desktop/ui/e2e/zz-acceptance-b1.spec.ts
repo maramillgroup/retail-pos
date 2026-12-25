@@ -72,11 +72,9 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
     // Номер — при первом сохранении с товаром (замечание 34 к b1.2).
     await expect(page.getByRole("heading", { level: 1, name: "Новая приёмка", exact: true })).toBeVisible();
-    const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
+    const head = page.getByRole("region", { name: "Поставщик, накладная и дата приёмки" });
     await pick(head, "Поставщик", "Обувь Опт");
     await head.getByLabel("№ накладной").fill("ЭТ-124");
-    await head.getByRole("button", { name: "Сохранить" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Добавить товар" }).click();
     const panel = page.getByRole("dialog", { name: "Добавить товар" });

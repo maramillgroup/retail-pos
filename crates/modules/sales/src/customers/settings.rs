@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 
 use chrono::Utc;
-use contracts::customers::{CustomerScale, CustomerSettings, CustomerSettingsView, FormField, SignupInvite};
+use contracts::customers::{
+    CustomerScale, CustomerSettings, CustomerSettingsInput, CustomerSettingsView, FormField, SignupInvite,
+};
 use module_core::audit::{self, Action, Confirmed};
 use module_core::settings as store;
 use platform::{AppError, AppResult, Ctx, Db};
@@ -100,12 +102,13 @@ fn field(f: FormField) -> FormField {
 }
 
 /// Сохранить. Новый текст правил — новая версия по дню магазина: «2026-12-24», второй раз за день — «2026-12-24.2».
-/// Присланная версия не читается.
-pub async fn save(db: &Db, ctx: &Ctx, input: &CustomerSettings) -> AppResult<CustomerSettingsView> {
+/// Присланная версия не читается. С `keep_rules` правила остаются как были: анкету меняют, не открывая регистрацию.
+pub async fn save(db: &Db, ctx: &Ctx, body: &CustomerSettingsInput) -> AppResult<CustomerSettingsView> {
     let by = ctx.user()?;
+    let input = &body.settings;
     let refuse = |text: &str| Err(AppError::Validation(text.into()));
     let rules_text = input.rules_text.trim().replace("\r\n", "\n");
-    if rules_text.is_empty() || rules_text.chars().count() > RULES_MAX {
+    if !body.keep_rules && (rules_text.is_empty() || rules_text.chars().count() > RULES_MAX) {
         return refuse(i18n::tr("customers-rules-length"));
     }
     if input.retention_months.is_some_and(|m| !RETENTION.contains(&m)) {
@@ -118,7 +121,12 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CustomerSettings) -> AppResult<Cus
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let old = read(&mut tx).await?;
     let known = scales(&mut tx).await?;
-    let new_rules = old.rules_version.is_none() || old.rules_text != rules_text;
+    let rules_text = if body.keep_rules {
+        old.rules_text.clone()
+    } else {
+        rules_text
+    };
+    let new_rules = !body.keep_rules && (old.rules_version.is_none() || old.rules_text != rules_text);
     let rules_version = if new_rules {
         let today = Utc::now().with_timezone(&store::tenant_offset(&mut tx).await?);
         Some(next_version(

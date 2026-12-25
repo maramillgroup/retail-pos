@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeStep, apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
+import { apiAs, closeShift, closeStep, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -336,7 +336,7 @@ test("«Настройки › Печать»: после оплаты — «П�
   await page.evaluate(() => {
     window.location.hash = "#/settings/print";
   });
-  const after = page.getByRole("radiogroup", { name: "После оплаты" });
+  const after = (await openSetting(page, "После оплаты")).getByRole("radiogroup");
   await expect(after.getByRole("radio", { name: "Спрашивать" })).toHaveAttribute("aria-checked", "true");
   await after.getByRole("radio", { name: "Печатать", exact: true }).click();
   expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBe("print");
@@ -367,6 +367,8 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
     await expect(page.getByRole("table", { name: "Чек" }).getByRole("columnheader", { name: "Сумма" })).toBeVisible();
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  // Раскладку меняет обработчик `resize` (`useRoom`): до него видна «Скидка» узкого окна, она тут же скроется.
+  await expect(page.getByRole("table", { name: "Чек" }).getByRole("columnheader", { name: "Скидка" })).toBeVisible();
   // 277: скидка больше суммы строки — ошибка у поля до PIN.
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
   const disc = page.getByRole("dialog", { name: /^Скидка · / });

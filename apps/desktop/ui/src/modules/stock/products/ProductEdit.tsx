@@ -288,6 +288,7 @@ export function ProductEdit({
 
   return (
     <FormPanel
+      place="page"
       title={tr("common.edit_product")}
       subtitle={tr("common.price_article", { salePrice: c.name, article: c.article })}
       onClose={onClose}

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
-  ToolButton,
   ConfirmDialog,
   Dialog,
   ErrorBanner,
+  AreaTabs,
   PickList,
   plural,
   Select,
@@ -13,11 +13,16 @@ import {
   Toast,
   useLeaveGuard,
   type ConfirmBy,
+  type SettingsArea,
   SettingsScreen,
-  Checkbox,
-  DisclosureHead,
-  Segmented,
   EmptyState,
+  Icon,
+  IconButton,
+  Segmented,
+  SettingLine,
+  SettingsColumns,
+  SettingsDock,
+  SettingsGroup,
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
@@ -51,10 +56,9 @@ const MENU: string[] = [
 
 /**
  * Подзаголовки прав внутри раздела — как в макете Roles (решение заказчика к b1.2 п. 46: набор прав по ТЗ, вид — по
- * макету). Право без подзаголовка — в «Прочее».
+ * макету). Право без подзаголовка — в карточке с названием раздела.
  */
 const PARTS: Record<string, [string, string[]][]> = {
-  home: [[tr("settings.access"), ["home.view", "home.profit"]]],
   pos: [
     [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.sell.no_stock", "pos.return"]],
     [tr("settings.discounts"), ["pos.discount.birthday"]],
@@ -75,11 +79,11 @@ const PARTS: Record<string, [string, string[]][]> = {
     [tr("settings.employees"), ["staff.view", "staff.edit", "staff.badges", "staff.access.close", "staff.personal.view"]],
     [tr("settings.timesheet_and_pay"), ["staff.timesheet.view", "staff.payroll.pay"]],
   ],
-  ai: [
-    [tr("settings.chat"), ["ai.chat", "ai.dialogs.all"]],
-    [tr("settings.kb_and_tickets"), ["ai.kb.edit", "ai.tickets.all"]],
-  ],
 };
+
+/** Разделы программы — теми же четырьмя группами, что и в уведомлениях (ADR-0086 п. 8); незнакомый раздел — в «Системе». */
+const AREA_OF: Record<string, SettingsArea> = { pos: "sales", sales: "sales", stock: "stock", money: "staff", analytics: "staff", staff: "staff", self: "staff" };
+const areaOf = (items: RoleDetail["permissions"]): SettingsArea => AREA_OF[sectionCode(items)] ?? "system";
 
 /** Право с большой буквы — как в макете. */
 export function capital(t: string): string {
@@ -91,13 +95,13 @@ function sectionCode(items: RoleDetail["permissions"]): string {
   return items[0]?.code.split(".")[0] ?? "";
 }
 
-/** Подзаголовки раздела: права по `PARTS`, остальные — «Доступ» (или «Прочее», если подзаголовки есть). */
+/** Подзаголовки раздела: права по `PARTS`, остальные — карточкой с названием раздела. */
 export function partsOf(items: RoleDetail["permissions"]): { title: string; items: RoleDetail["permissions"] }[] {
   const plan = PARTS[sectionCode(items)] ?? [];
   const used = new Set(plan.flatMap(([, codes]) => codes));
   const parts = plan.map(([title, codes]) => ({ title, items: items.filter((p) => codes.includes(p.code)) })).filter((p) => p.items.length > 0);
   const rest = items.filter((p) => !used.has(p.code));
-  if (rest.length) parts.push({ title: plan.length ? tr("settings.misc") : tr("settings.access"), items: rest });
+  if (rest.length) parts.push({ title: rest[0].section, items: rest });
   return parts;
 }
 
@@ -133,6 +137,9 @@ export function toggleRight(perms: RoleDetail["permissions"], on: Set<string>, c
   return n;
 }
 
+/** «Создать роль» поверх несохранённых прав — тот же вопрос, что и переход к другой роли. */
+const NEW_ROLE = "new";
+
 type Right = RoleDetail["permissions"][number];
 
 /** Область «все» можно выдать: она есть у вошедшего или уже была у роли (ADR-0081, вопрос 230). */
@@ -148,10 +155,10 @@ export function beyondYours(perms: Right[], p: Right): boolean {
 }
 
 /**
- * Настройки › Роли и права (ТЗ 5.1, 9.9; ADR-0035 — решения заказчика к b1.6): выбор роли списком «Роль: Продавец ·
- * 18 прав» и «+ Создать роль»; роль открывается для просмотра, «Изменить» включает правку, внизу закреплены
- * «Отмена · Сохранить роль» (с PIN). Разделы прав — в порядке меню; у прав с областью — «свои / все». Права проверяет
- * сервер при каждом запросе.
+ * Настройки › Роли и права (ТЗ 5.1, 9.9; ADR-0035, 0081, 0086): роль — списком со счётом прав, разделы программы — четырьмя
+ * группами, права — переключателями в карточках; у прав с областью — «только свои / всех
+ * сотрудников». Изменили — внизу «Отменить · Сохранить роль» (с PIN-кодом): права сразу действуют у всех с этой ролью.
+ * Права проверяет сервер при каждом запросе.
  */
 export function RolesPage({ session, onLock, canCompany = false }: { session: string; onLock: (reason: string | null) => void; canCompany?: boolean }) {
   const [roles, setRoles] = useState<RoleSummary[] | null>(null);
@@ -162,18 +169,12 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   /** Права с областью «свои» (замечание 31 к b1.6). */
   const [own, setOwn] = useState<Set<string>>(new Set());
   const [blocks, setBlocks] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  /** Открытая группа разделов, не сбрасывается при смене роли. */
+  const [tab, setTab] = useState<SettingsArea>("sales");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  /** Режим правки: роль открывается только для просмотра (замечание 29 к b1.6). */
-  const [editing, setEditing] = useState(false);
-  /** Ошибка названия — под полем, а не плашкой вверху (замечания 12, 13 к b1.5). */
-  const [nameErr, setNameErr] = useState<string | null>(null);
-  useEffect(() => {
-    setNameErr(null);
-    setEditing(false);
-  }, [roleId]);
   const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const link = useLink();
   const [toast, setToast] = useState<string | null>(null);
 
@@ -228,8 +229,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     const rank = (t: string) => (MENU.indexOf(t) < 0 ? 99 : MENU.indexOf(t));
     return detail ? sectionsOf(detail.permissions, on).sort((a, b) => rank(a.title) - rank(b.title)) : [];
   }, [detail, on]);
-  const total = detail?.permissions.length ?? 0;
-  const rightsEditable = (detail?.editable ?? false) && editing;
+  const rightsEditable = detail?.editable ?? false;
   const dirty =
     detail !== null &&
     (name.trim() !== detail.name ||
@@ -270,39 +270,6 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       return n;
     });
   const locked = (p: Right) => detail !== null && beyondYours(detail.permissions, p);
-  const toggleSection = (items: RoleDetail["permissions"], full: boolean) =>
-    setOn((s) => {
-      const n = new Set(s);
-      items.forEach((p) => {
-        if (full) n.delete(p.code);
-        else if (!locked(p)) n.add(p.code);
-      });
-      return n;
-    });
-
-  // Раздел раскрывается на месте: заголовок остаётся там, где его нажали (замечание 26 к b1.6).
-  const anchor = useRef<{ el: HTMLElement; top: number } | null>(null);
-  const flip = (title: string, el: HTMLElement) => {
-    anchor.current = { el, top: el.getBoundingClientRect().top };
-    setOpen((s) => {
-      const n = new Set(s);
-      if (n.has(title)) n.delete(title);
-      else n.add(title);
-      return n;
-    });
-  };
-  useLayoutEffect(() => {
-    const a = anchor.current;
-    anchor.current = null;
-    if (!a || !a.el.isConnected) return;
-    const delta = a.el.getBoundingClientRect().top - a.top;
-    if (Math.abs(delta) < 1) return;
-    let box: HTMLElement | null = a.el.parentElement;
-    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-    if (box) box.scrollTop += delta;
-    else window.scrollBy(0, delta);
-  }, [open]);
-
   const save = async (by: ConfirmBy) => {
     if (!detail) return;
     const d = await api.saveRole(session, detail.role_id, {
@@ -314,7 +281,6 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     });
     show(d);
     setSaving(false);
-    setEditing(false);
     setToast(tr("settings.role_saved", { d: d.name }));
     void loadRoles();
   };
@@ -341,228 +307,173 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
     await loadRoles();
   };
 
-  // Разделы прав — подзаголовки в два столбца; блоки Главной — частью раздела «Главная», такими же галочками,
-  // но считаются отдельно от прав (замечание 84 к b1.6).
-  // У владельца нет блока продавца «Мои продажи и план» (ТЗ §5.3) — он не «недостающий»: серый с пояснением, в счёт
-  // не входит (замечание 179).
+  // У владельца нет блока продавца «Мои продажи и план» (ТЗ §5.3): строка без переключателя (замечание 179).
   const ownerRole = detail?.code === "owner";
-  const blockKeys = HOME_BLOCKS.map(([k]) => k).filter((k) => !(ownerRole && k === "my_sales"));
-  const blocksOn = blockKeys.filter((k) => blocks.has(k)).length;
-  const groups = sections.map((s) => {
-    const parts = partsOf(s.items).map((pt) => ({
-      title: pt.title,
-      entries: pt.items.map((p) => ({
-        key: p.code,
-        label: `${capital(p.title)}${p.require_pin && on.has(p.code) ? " · PIN" : ""}`,
-        checked: on.has(p.code),
-        toggle: () => toggle(p.code),
-        disabled: !rightsEditable || (locked(p) && !on.has(p.code)),
-        onlyOwn: !mayAll(p),
-        scope: p.scoped && on.has(p.code) ? (own.has(p.code) ? ("own" as const) : ("all" as const)) : null,
-      })),
-    }));
-    const home = sectionCode(s.items) === "home";
-    if (home) {
-      parts.push({
-        title: tr("settings.home_blocks"),
-        entries: HOME_BLOCKS.map(([k, t]) =>
-          ownerRole && k === "my_sales"
-            ? { key: `block:${k}`, label: tr("settings.seller_block", { t }), checked: false, toggle: () => undefined, disabled: true, onlyOwn: false, scope: null }
-            : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing || (k === "profit" && !on.has("home.profit")), onlyOwn: false, scope: null },
-        ),
-      });
+  const inArea = sections.filter((x) => areaOf(x.items) === tab);
+  const items = inArea.flatMap((x) => x.items);
+  const full = items.every((p) => on.has(p.code) || locked(p));
+  /** Вся группа: выдать всё, что можно выдать, или снять всё. */
+  const setAll = () => {
+    const n = new Set(on);
+    items.forEach((p) => {
+      if (full) n.delete(p.code);
+      else if (!locked(p)) n.add(p.code);
+    });
+    setOn(n);
+    if (!full) {
+      items.forEach((p) => !on.has(p.code) && !mayAll(p) && setScope(p.code, "own"));
+      items.forEach((p) => p.requires && !locked(p) && setScope(p.requires, "all"));
     }
-    const full = s.count === s.items.length && (!home || blocksOn === blockKeys.length);
-    const none = s.count === 0 && (!home || blocksOn === 0);
-    const setAll = () => {
-      if (rightsEditable) {
-        // Добавить больше нечего (остальное выдать нельзя) — раздел снимается.
-        const clear = s.items.every((p) => on.has(p.code) || locked(p));
-        toggleSection(s.items, clear);
-        if (!clear) {
-          s.items.forEach((p) => !on.has(p.code) && !mayAll(p) && setScope(p.code, "own"));
-          s.items.forEach((p) => p.requires && !locked(p) && setScope(p.requires, "all"));
-        }
-      }
-      if (home && editing) setBlocks(full ? new Set() : new Set(blockKeys));
+    if (items.some((p) => p.code === "home.profit")) showProfit(n.has("home.profit"));
+  };
+  const right = (p: Right) => {
+    const yes = on.has(p.code);
+    const scope = own.has(p.code) ? "own" : "all";
+    const summary = !yes
+      ? locked(p)
+        ? tr("settings.right_not_yours")
+        : tr("settings.right_off")
+      : [tr("settings.right_on"), p.scoped && (scope === "own" ? tr("settings.own") : tr("settings.all_word")), p.require_pin && tr("settings.right_pin")].filter(Boolean).join(" · ");
+    return (
+      <SettingLine key={p.code} name={capital(p.title)} summary={summary} on={yes} disabled={!rightsEditable || (locked(p) && !yes)} onSwitch={() => toggle(p.code)}>
+        {p.scoped && (
+          <div className="uk-nset-field">
+            <span className="uk-nset-field__label">{tr("settings.whose_data")}</span>
+            <Segmented
+              label={tr("settings.whose", { e: capital(p.title) })}
+              value={scope}
+              options={[
+                ["own", tr("settings.own")],
+                ["all", tr("settings.all_word")],
+              ] as const}
+              disabled={!rightsEditable || needsAll(p.code) || (!mayAll(p) && scope === "own")}
+              onChange={(sc) => setScope(p.code, sc)}
+            />
+          </div>
+        )}
+      </SettingLine>
+    );
+  };
+  /** Название роли: занятое — ошибка у поля, без окна PIN-кода (замечания 12, 13 к b1.5). */
+  const rename = (v: string): string | null => {
+    const n = v.trim();
+    if (!n) return tr("settings.enter_role_name");
+    const twin = roles?.find((r) => r.role_id !== roleId && r.name.trim().toLowerCase() === n.toLowerCase());
+    if (twin) return tr("settings.role_exists", { twin: twin.name });
+    setName(n);
+    setRenaming(false);
+    if (n !== detail?.name) setSaving(true);
+    return null;
+  };
+  const cards = () => {
+    if (!detail) return { left: <Skeleton />, right: null };
+    // Карточки — по двум колонкам примерно равной высоты, порядок сверху вниз сохраняется.
+    const columns: { rows: number; cards: ReactNode[] }[] = [{ rows: 2, cards: [] }, { rows: 0, cards: [] }];
+    const place = (rows: number, card: ReactNode) => {
+      const c = columns[0].rows <= columns[1].rows ? columns[0] : columns[1];
+      c.rows += rows + 1;
+      c.cards.push(card);
     };
-    const countText = home ? tr("settings.rights_and_blocks", { count: s.count, items: s.items.length, blocksOn, blockKeys: blockKeys.length }) : tr("settings.count_of", { count: s.count, items: s.items.length });
-    const onTitles = parts.flatMap((pt) => pt.entries.filter((e) => e.checked).map((e) => e.label));
-    return { title: s.title, parts, countText, full, none, setAll, onTitles, canAll: rightsEditable || (home && editing) };
-  });
+    for (const pt of inArea.flatMap((x) => partsOf(x.items))) {
+      place(
+        pt.items.length,
+        <SettingsGroup key={pt.title} title={pt.title}>
+          {pt.items.map(right)}
+        </SettingsGroup>,
+      );
+    }
+    if (tab === "system") {
+      place(
+        HOME_BLOCKS.length,
+        <SettingsGroup key="blocks" title={tr("settings.home_blocks")}>
+          {HOME_BLOCKS.map(([k, t]) =>
+            ownerRole && k === "my_sales" ? (
+              <SettingLine key={k} name={t} summary={tr("settings.seller_block")} />
+            ) : (
+              <SettingLine
+                key={k}
+                name={t}
+                summary={k === "profit" && !on.has("home.profit") ? tr("settings.block_needs_right") : blocks.has(k) ? tr("settings.block_on") : tr("settings.block_off")}
+                on={blocks.has(k)}
+                disabled={k === "profit" && !on.has("home.profit")}
+                onSwitch={() => toggleBlock(k)}
+              />
+            ),
+          )}
+        </SettingsGroup>,
+      );
+    }
+    return {
+      left: (
+        <>
+          <SettingsGroup title={tr("settings.whole_section")} hint={!detail.editable ? tr("settings.owner_all_rights") : detail.permissions.some(locked) ? tr("settings.only_your_rights") : tr("settings.rights_at_once")}>
+            <SettingLine
+              name={tr("settings.all_rights")}
+              summary={tr("settings.rights_allowed", { count: items.filter((p) => on.has(p.code)).length, items: items.length })}
+              on={detail.editable ? full : undefined}
+              onSwitch={detail.editable ? setAll : undefined}
+            />
+          </SettingsGroup>
+          {columns[0].cards}
+        </>
+      ),
+      right: columns[1].cards,
+    };
+  };
 
   const pickRole = (id: string) => (dirty && id !== roleId ? setLeaveTo(id) : setRoleId(id));
 
   // Связи нет, а ролей ещё не загружали — не бесконечная загрузка, а «нет связи» (замечание 195).
   if (roles === null && (link.offline || error)) {
     return (
-      <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead={tr("settings.roles_lead")}>
+      <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />}>
         {error ? <ErrorBanner message={error} onRetry={() => void loadRoles()} /> : <EmptyState text={tr("settings.roles_offline")} />}
       </SettingsScreen>
     );
   }
   return (
-    <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />} lead={tr("settings.roles_lead")}>
+    <SettingsScreen tabs={<SettingsTabs current="roles" company={canCompany} roles />}>
       {error && <ErrorBanner message={error} onRetry={() => void loadRoles()} />}
-      {/* Роль — выпадающим списком со счётчиком прав и «+ Создать роль» рядом, на всех ширинах (замечание 27 к b1.6). */}
-      <div className="uk-roles__pick" role="group" aria-label={tr("settings.roles")}>
+      {/* Роль — списком со счётом прав; карандаш рядом меняет название на месте (ADR-0086 п. 8). */}
+      <div className="uk-nset-bar" role="group" aria-label={tr("settings.roles")}>
         {roles === null ? (
           <Skeleton />
+        ) : renaming && detail ? (
+          <RenameForm key={detail.role_id} name={name} onSave={rename} onCancel={() => setRenaming(false)} />
         ) : (
-          <span className="uk-roles__pick-list">
+          <>
             <PickList
               label={tr("common.role")}
               value={roleId ?? ""}
               options={roles.map((r): [string, string] => [r.role_id, `${r.name} · ${r.permissions} ${plural(r.permissions, trForms("settings.right_forms"))}`])}
               onChange={pickRole}
             />
-          </span>
-        )}
-        <Button variant="secondary" onClick={() => setCreating(true)}>
-          {tr("settings.create_role_plus")}
-        </Button>
-      </div>
-
-      <div className="uk-roles__edit uk-card">
-        {!detail ? (
-          <div aria-busy="true" aria-label={tr("settings.role_loading")}>
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </div>
-        ) : (
-          <>
-            <div className="uk-roles__name">
-              <input
-                aria-label={tr("settings.role_name")}
-                className="uk-roles__name-input"
-                value={name}
-                maxLength={40}
-                readOnly={!editing}
-                aria-invalid={nameErr ? true : undefined}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setNameErr(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    setName(detail.name);
-                    setNameErr(null);
-                    e.currentTarget.blur();
-                  }
-                }}
-              />
-              {!editing && (
-                // «✎ Изменить» — та же кнопка, что в карточке товара (замечание 231).
-                <ToolButton icon="pencil" label={tr("common.edit")} text={tr("common.edit")} onClick={() => setEditing(true)} />
-              )}
-            </div>
-            <span className={nameErr ? "uk-sp__err uk-roles__name-err" : "uk-roles__name-err"} role={nameErr ? "alert" : undefined}>
-              {nameErr ?? ""}
-            </span>
-            {!detail.editable && <p className="uk-scr-page__lead">{tr("settings.owner_all_rights")}</p>}
-            {rightsEditable && detail.permissions.some(locked) && <p className="uk-scr-page__lead">{tr("settings.only_your_rights")}</p>}
-            <div className="uk-roles__bar">
-              <span>
-                {/* Тот же счёт, что в списке ролей: права без блоков Главной (замечания 25 к b1.3, 84 к b1.6). */}
-                {tr("settings.rights_on")} <b>{on.size}</b> {tr("kit.of")} {total}
-              </span>
-              <Button variant="text" onClick={() => setOpen(new Set(groups.map((g) => g.title)))}>
-                {tr("settings.expand_all")}
-              </Button>
-              <Button variant="text" onClick={() => setOpen(new Set())}>
-                {tr("settings.collapse_all")}
-              </Button>
-            </div>
-            {groups.map((g) => {
-              const isOpen = open.has(g.title);
-              return (
-                <div key={g.title} className="uk-roles__sec">
-                  <div className="uk-roles__sec-head">
-                    <Checkbox label={tr("settings.whole_section", { g: g.title })} checked={g.full} mixed={!g.full && !g.none} disabled={!g.canAll} onChange={g.setAll} />
-                    <DisclosureHead
-                      open={isOpen}
-                      onToggle={(e) => flip(g.title, e.currentTarget)}
-                      aside={
-                        <span className="uk-roles__count" data-state={g.full ? "full" : g.none ? "none" : "part"}>
-                          {g.countText}
-                        </span>
-                      }
-                    >
-                      <b>{g.title}</b>
-                      {!isOpen && <span className="uk-roles__sum">{g.none ? tr("settings.section_hidden") : g.full ? tr("settings.all_rights") : g.onTitles.join(" · ")}</span>}
-                    </DisclosureHead>
-                  </div>
-                  {isOpen && (
-                    <div className="uk-roles__parts">
-                      {g.parts.map((pt) => (
-                        <div key={pt.title} className="uk-roles__part" role="group" aria-label={pt.title}>
-                          <span className="uk-roles__part-title">{pt.title}</span>
-                          {pt.entries.map((e) => (
-                            <span key={e.key} className="uk-roles__item">
-                              <label className="uk-roles__item-label">
-                                <input type="checkbox" checked={e.checked} disabled={e.disabled} onChange={e.toggle} />
-                                <span>{e.label}</span>
-                              </label>
-                              {/* Область «свои / все» у чеков, табеля, обращений (ТЗ 5.1; замечание 31 к b1.6). */}
-                              {e.scope && (
-                                <Segmented
-                                  label={tr("settings.whose", { e: e.label })}
-                                  value={e.scope}
-                                  options={[
-                                    ["own", tr("settings.own")],
-                                    ["all", tr("settings.all_word")],
-                                  ] as const}
-                                  disabled={!rightsEditable || needsAll(e.key) || (e.onlyOwn && e.scope === "own")}
-                                  onChange={(sc) => setScope(e.key, sc)}
-                                />
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {!editing && detail.code === "custom" && (
-              <div className="uk-roles__actions">
-                <Button variant="danger" onClick={() => setDeleting(true)}>
-                  {tr("settings.delete_role")}
-                </Button>
-              </div>
+            <IconButton label={tr("settings.rename_role")} disabled={!detail} onClick={() => setRenaming(true)}>
+              <Icon name="pencil" />
+            </IconButton>
+            {detail?.code === "custom" && (
+              <IconButton label={tr("settings.delete_role")} title={dirty ? tr("settings.save_role_first") : tr("settings.delete_role")} disabled={dirty} onClick={() => setDeleting(true)}>
+                <Icon name="trash" />
+              </IconButton>
             )}
+            <Button variant="secondary" data-no-dirty onClick={() => (dirty ? setLeaveTo(NEW_ROLE) : setCreating(true))}>
+              {tr("settings.create_role")}
+            </Button>
           </>
         )}
       </div>
-      {/* Правка — строка «Отмена · Сохранить роль» закреплена внизу экрана (замечание 30 к b1.6). */}
-      {detail && editing && (
-        <div className="uk-roles__dock">
-          <Button
-            onClick={() => {
-              show(detail);
-              setNameErr(null);
-              setEditing(false);
-            }}
-          >
-            {tr("kit.cancel")}
+      <AreaTabs label={tr("settings.program_sections")} value={tab} onChange={setTab} />
+      <SettingsColumns {...cards()} />
+      {detail && dirty && (
+        <SettingsDock>
+          <span>{tr("settings.role_changed", { name: detail.name })}</span>
+          <Button variant="secondary" onClick={() => show(detail)}>
+            {tr("common.revert")}
           </Button>
-          <Button
-            variant="primary"
-            disabled={!dirty || !name.trim()}
-            onClick={() => {
-              // Занятое название — ошибка под полем сразу, без окна PIN (замечания 12, 13 к b1.5).
-              const n = name.trim().toLowerCase();
-              const twin = roles?.find((r) => r.role_id !== detail.role_id && r.name.trim().toLowerCase() === n);
-              if (twin) setNameErr(tr("settings.role_exists", { twin: twin.name }));
-              else setSaving(true);
-            }}
-          >
+          <Button variant="primary" onClick={() => setSaving(true)}>
             {tr("settings.save_role")}
           </Button>
-        </div>
+        </SettingsDock>
       )}
 
       {saving && detail && (
@@ -583,7 +494,10 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
           okLabel={tr("settings.leave_without_saving")}
           pin={false}
           onConfirm={async () => {
-            setRoleId(leaveTo);
+            if (leaveTo === NEW_ROLE) {
+              if (detail) show(detail);
+              setCreating(true);
+            } else setRoleId(leaveTo);
             setLeaveTo(null);
           }}
           onClose={() => setLeaveTo(null)}
@@ -616,6 +530,43 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
       )}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </SettingsScreen>
+  );
+}
+
+/** Название роли на месте списка: Enter или «Сохранить» — дальше PIN-код, Esc — прежнее. */
+function RenameForm({ name, onSave, onCancel }: { name: string; onSave: (v: string) => string | null; onCancel: () => void }) {
+  const [value, setValue] = useState(name);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className="uk-nset-rename"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(onSave(value));
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onCancel();
+      }}
+    >
+      <TextField
+        label={tr("settings.role_name")}
+        value={value}
+        maxLength={40}
+        autoFocus
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setError(null);
+        }}
+        error={error ?? undefined}
+      />
+      <Button onClick={onCancel}>{tr("kit.cancel")}</Button>
+      <Button variant="primary" type="submit">
+        {tr("kit.save")}
+      </Button>
+    </form>
   );
 }
 

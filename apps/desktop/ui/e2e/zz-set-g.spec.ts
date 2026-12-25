@@ -22,8 +22,6 @@ async function receiptWithA124(page: Page) {
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приёмка", exact: true }).click();
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel("Найти в базе").fill("A-124");
@@ -65,7 +63,6 @@ test("19: «до» начинается с выбранного «от»", async
   await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Приёмка", exact: true }).click();
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await pick(panel, "Размеры от", "37");

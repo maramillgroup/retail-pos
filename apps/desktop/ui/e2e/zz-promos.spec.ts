@@ -55,7 +55,7 @@ test("акция: создать, этикетка, касса сама даёт
   await expect(page.getByText("Акций пока нет")).toBeVisible();
   await page.getByRole("button", { name: "+ Новая акция" }).click();
 
-  const panel = page.getByRole("dialog", { name: "Новая акция" });
+  const panel = page.getByRole("region", { name: "Новая акция" });
   // Шесть видов, слова «тенге» нет нигде.
   await panel.getByRole("button", { name: "Тип", exact: true }).click();
   await expect(panel.getByRole("listbox", { name: "Тип" }).getByRole("option")).toHaveText(["Скидка в процентах", "Скидка суммой", "Новая цена", "Скидка на второй товар", "Скидка от суммы чека", "День рождения"]);
@@ -127,7 +127,7 @@ test("акция: создать, этикетка, касса сама даёт
 
   // Изменить: вид не меняется, новое название видно сразу и в истории.
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Изменить акцию" });
+  const edit = page.getByRole("region", { name: "Изменить акцию" });
   await expect(edit).toContainText("уже пробитые чеки не меняются");
   await edit.getByLabel("Название").fill(`${NAME} 2`);
   await edit.getByRole("button", { name: "Сохранить" }).click();
@@ -172,7 +172,7 @@ test("акции: шесть видов создаются с экрана, за
   for (const [kind, fields, shown] of kinds) {
     await go(page, "#/sales/promos");
     await page.locator(".uk-scr-page").getByRole("button", { name: /^\+? ?Новая акция$/ }).first().click();
-    const panel = page.getByRole("dialog", { name: "Новая акция" });
+    const panel = page.getByRole("region", { name: "Новая акция" });
     await pick(panel, "Тип", kind);
     await panel.getByLabel("Название").fill(`Проверка: ${kind}`);
     for (const [label, value] of fields) await panel.getByRole("textbox", { name: label }).fill(value);

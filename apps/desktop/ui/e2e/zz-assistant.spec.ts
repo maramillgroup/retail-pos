@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, pick, scanCode } from "./helpers";
+import { apiAs, openSetting, pickSetting, scanCode, typeSetting } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -200,14 +200,12 @@ test("обращение: новое, список, ещё одно сообще
 test("настройки Помощника: неверное число не сохраняется, верное остаётся; продавцу вкладки нет", async ({ page }) => {
   await enter(page, badge("Дарья"));
   await go(page, "#/settings/assist");
-  const day = page.getByRole("textbox", { name: "На сотрудника в день" });
+  const day = (await openSetting(page, "Вопросов на сотрудника в день")).getByRole("textbox");
   await day.fill("0");
   await expect(page.getByText("Целое число от 1 до 1000")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Сохранить" })).toBeDisabled();
-  await day.fill("35");
-  await pick(page, "Хранить диалоги", "30 дней");
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("сохранены")).toBeVisible();
+  await day.press("Enter");
+  await typeSetting(page, "Вопросов на сотрудника в день", "35");
+  await pickSetting(page, "Хранить диалоги", "30 дней");
   const owner = await apiAs(page, badge("Дарья"));
   const saved = await owner<{ settings: { limit_per_user_day: number; dialog_retention_days: number } }>("GET", "/assistant/settings");
   expect(saved.settings).toMatchObject({ limit_per_user_day: 35, dialog_retention_days: 30 });
@@ -216,6 +214,6 @@ test("настройки Помощника: неверное число не с
 test("продавец: вкладки «Помощник» в настройках нет, адрес её не открывает", async ({ page }) => {
   await enter(page, badge("Татьяна"));
   await go(page, "#/settings/assist");
-  await expect(page.getByRole("textbox", { name: "На сотрудника в день" })).toHaveCount(0);
+  await expect(page.getByText("Вопросов на сотрудника в день")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Помощник", exact: true })).toHaveCount(1);
 });

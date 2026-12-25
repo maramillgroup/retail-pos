@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, pick, typePin } from "./helpers";
+import { closeShift, openSetting, pick, pickSetting, saving, typePin, typeSetting } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания владельца к набору 1 на b1.12 (360–376, ADR-0047): касса. Проверки действиями, без снимков (ADR-0030). */
@@ -166,18 +166,17 @@ test("369, 370: «Деньги › Касса» — номер смены, пу�
   await expect(page.getByText(/^Выбрано:/)).toHaveCount(0);
 });
 
-test("371, 372: «Внешний вид» — сначала светлые темы, потом тёмные, карточки на всю ширину; выбранный вариант виден в тёмной теме", async ({ page }) => {
+test("371, 372: «Внешний вид» — сначала светлые темы, потом тёмные, плитки во всю карточку; выбранный вариант виден в тёмной теме", async ({ page }) => {
   await enter(page);
   await go(page, "#/settings/look");
   const tiles = page.getByRole("radiogroup", { name: "Тема" }).getByRole("radio");
   await expect(tiles).toHaveText(["Классика", "Морская", "Карамель", "Сирень", "Лес", "Роза", "Графит", "Сумерки", "Полночь"]);
   const card = page.locator(".uk-set-card").first();
-  const main = page.locator(".uk-frame__main");
-  const [cw, mw] = [(await card.boundingBox())?.width ?? 0, (await main.boundingBox())?.width ?? 1];
-  expect(cw / mw).toBeGreaterThan(0.85);
+  const [tw, cw] = [(await page.getByRole("radiogroup", { name: "Тема" }).boundingBox())?.width ?? 0, (await card.boundingBox())?.width ?? 1];
+  expect(tw / cw).toBeGreaterThan(0.85);
   // Тёмная тема только в этом окне, без сохранения.
   await page.evaluate(() => (document.documentElement.dataset.theme = "graphite"));
-  const seg = page.getByRole("radiogroup", { name: "Масштаб" });
+  const seg = (await openSetting(page, "Размер текста")).getByRole("radiogroup");
   const on = seg.locator('[aria-checked="true"]');
   const off = seg.locator('[aria-checked="false"]').first();
   const bg = (l: typeof on) => l.evaluate((el) => `${getComputedStyle(el).backgroundColor}|${getComputedStyle(el).boxShadow}`);
@@ -189,21 +188,20 @@ test("376: «Настройки › Печать › Чек» — текст в�
   await go(page, "#/settings/print");
   const sample = page.getByLabel("Образец чека");
   await expect(sample).toBeVisible();
-  const footer = page.getByLabel("Текст внизу чека");
+  const footer = (await openSetting(page, "Текст внизу чека")).getByRole("textbox");
   await footer.fill("Обмен и возврат — 14 дней");
   await expect(sample.locator(".uk-rcpt__foot")).toHaveText("Обмен и возврат — 14 дней");
-  await page.getByRole("radiogroup", { name: "Размер текста чека" }).getByRole("radio", { name: "Крупный" }).click();
+  await saving(page, () => footer.press("Enter"));
+  await pickSetting(page, "Размер текста чека", "Крупный");
   await expect(sample.locator(".uk-rcpt")).toHaveAttribute("data-size", "l");
   // PNG 1 × 1.
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
-  await page.locator('input[type="file"][accept="image/png,image/jpeg"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+  const logo = await openSetting(page, "Логотип");
+  await logo.locator('input[type="file"][accept="image/png,image/jpeg"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
   await expect(sample.locator("img.uk-rcpt__logo")).toBeVisible();
-  await page.getByRole("button", { name: "Сохранить" }).first().click();
-  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+  await expect(logo).toContainText("Загружен");
   // Вернуть как было у демо-магазина.
-  await page.getByRole("button", { name: "Убрать" }).click();
-  await footer.fill("Спасибо за покупку!");
-  await page.getByRole("radiogroup", { name: "Размер текста чека" }).getByRole("radio", { name: "Обычный" }).click();
-  await page.getByRole("button", { name: "Сохранить" }).first().click();
-  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible();
+  await saving(page, () => logo.getByRole("button", { name: "Убрать" }).click());
+  await typeSetting(page, "Текст внизу чека", "Спасибо за покупку!");
+  await pickSetting(page, "Размер текста чека", "Обычный");
 });

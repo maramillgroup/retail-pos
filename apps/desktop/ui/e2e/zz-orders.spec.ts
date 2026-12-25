@@ -50,7 +50,7 @@ test("заказ онлайн: оформить, собрать, выдать ч
   await page.getByRole("link", { name: "Заказы онлайн" }).first().click();
   await expect(page.getByText("Заказов в работе нет")).toBeVisible();
   await page.getByRole("button", { name: /Новый заказ/ }).first().click();
-  const panel = page.getByRole("dialog", { name: "Новый заказ" });
+  const panel = page.getByRole("region", { name: "Новый заказ" });
 
   // Пустая форма — ошибки у полей, заказ не создаётся.
   await panel.getByRole("button", { name: "Оформить заказ" }).click();
@@ -137,7 +137,7 @@ test("заказ онлайн: оформить, собрать, выдать ч
   await panel.getByRole("button", { name: "Оформить заказ" }).click();
   await expect(head).toContainText("Новый");
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Изменить заказ" });
+  const edit = page.getByRole("region", { name: "Изменить заказ" });
   await edit.getByLabel(/^Имя/).fill("Дана Н.");
   await edit.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Дана Н.").first()).toBeVisible();

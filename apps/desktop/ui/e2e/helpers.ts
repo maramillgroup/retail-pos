@@ -227,9 +227,21 @@ export async function resetViews(page: Page, badge: string) {
  * (замечание 9 к b1.3); тест закрывает без сохранения.
  */
 export async function closePanel(panel: Locator) {
+  // Документ страницей (ADR-0088): «Отмена» вместо «×».
+  if ((await panel.getAttribute("role")) === "region") {
+    await panel.getByRole("button", { name: "Отмена", exact: true }).click();
+    const drop = panel.page().getByRole("dialog", { name: "Изменения не сохранены" }).getByRole("button", { name: "Не сохранять" });
+    if (await drop.isVisible()) await drop.click();
+    return;
+  }
   await panel.getByRole("button", { name: "Закрыть", exact: true }).first().click();
   const ask = panel.page().getByRole("dialog", { name: "Изменения не сохранены" });
   if (await ask.isVisible()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+}
+
+/** «Изменить» с карандашом: поля страницы открываются на том же месте (ADR-0088). */
+export async function editPage(panel: Locator) {
+  await panel.getByRole("button", { name: "Изменить", exact: true }).click();
 }
 
 /** Действие из «⋯» шапки документа (шаблон §8.3; замечание 174): «Отменить проведение», «Удалить черновик». */
@@ -341,4 +353,39 @@ export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name:
     sizes: [{ size_value_id: size, qty: 3, factory_barcode: null, ntin: null, gtin: null }],
   });
   await call("POST", `/stock/receipts/${id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
+}
+
+/** «Настройки» (ADR-0086): строка по названию, раскрытая, если есть что раскрывать. */
+export async function openSetting(page: Page, name: string, card?: string): Promise<Locator> {
+  const scope = card ? page.getByRole("region", { name: card, exact: true }) : page;
+  const row = scope.locator(".uk-nset-ev").filter({ has: page.locator("b").and(page.getByText(name, { exact: true })) });
+  await expect(row).toBeVisible();
+  const line = row.locator("button.uk-nset-ev__name");
+  if ((await line.count()) && (await line.getAttribute("aria-expanded")) === "false") await line.click();
+  return row;
+}
+
+/** Выбрать вариант в строке «Настроек»; правка сохраняется сразу — ждём ответа сервера. */
+export async function pickSetting(page: Page, name: string, option: string | RegExp, card?: string) {
+  const row = await openSetting(page, name, card);
+  const radio = row.getByRole("radio", { name: option, exact: true });
+  if ((await radio.getAttribute("aria-checked")) === "true") return;
+  await saving(page, () => radio.click());
+  await expect(radio).toHaveAttribute("aria-checked", "true");
+}
+
+/** Поле в строке «Настроек»: набрать и выйти по Enter — сохраняется. */
+export async function typeSetting(page: Page, name: string, value: string, card?: string) {
+  const row = await openSetting(page, name, card);
+  const field = row.getByRole("textbox");
+  if ((await field.inputValue()) === value) return;
+  await field.fill(value);
+  await saving(page, () => field.press("Enter"));
+}
+
+/** Действие, после которого настройка уходит на сервер: ждём ответа. */
+export async function saving(page: Page, act: () => Promise<unknown>) {
+  const done = page.waitForResponse((r) => r.request().method() !== "GET" && r.request().method() !== "OPTIONS");
+  await act();
+  expect((await done).ok()).toBe(true);
 }

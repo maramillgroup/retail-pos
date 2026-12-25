@@ -19,7 +19,6 @@ test("15: «+ Новая приёмка» и ушли, не добавив то�
   await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toBeVisible();
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Позиций нет", { exact: false })).toBeVisible();
   // Номера у пустого черновика нет (замечание 34 к b1.2) — ищем его в списке по адресу.
   const id = page.url().split("/").pop() ?? "";

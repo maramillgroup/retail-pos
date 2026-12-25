@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { openSetting, pick, pickSetting, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 1–359, набор 5 «Строки, настройки» (ADR-0047): тесты действий. */
@@ -16,23 +16,21 @@ async function enter(page: Page) {
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
-test("310: «Числа» — выбор 0 / 1 / 2, пример строкой под полем", async ({ page }) => {
+test("310: «Числа» — выбор 0 / 1 / 2, пример в строке", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
     window.location.hash = "#/settings/company";
   });
-  const card = page.locator(".uk-set-card").filter({ hasText: "Числа и округление" });
-  await page.getByRole("button", { name: "Цены: знаков после запятой", exact: true }).click();
-  await expect(page.getByRole("listbox", { name: "Цены: знаков после запятой" }).getByRole("option")).toHaveText(["0", "1", "2"]);
-  await page.keyboard.press("Escape");
-  await pick(page, "Цены: знаков после запятой", "1");
-  await expect(card).toContainText("Пример: 12 500,5");
-  await pick(page, "Проценты: знаков после запятой", "0");
-  await expect(card).toContainText("Пример: 12 %");
-  // Вернуть как было у демо-магазина: 2 и 2, не сохраняя.
-  await pick(page, "Цены: знаков после запятой", "2");
-  await pick(page, "Проценты: знаков после запятой", "2");
-  await expect(card).toContainText("Пример: 12 500,50");
+  const prices = await openSetting(page, "Цены");
+  await expect(prices.getByRole("radio")).toHaveText(["12 500 ₸", "12 500,5 ₸", "12 500,50 ₸"]);
+  await pickSetting(page, "Цены", "12 500,5 ₸");
+  await expect(prices).toContainText("12 500,5 ₸");
+  await pickSetting(page, "Проценты", "12 %");
+  await expect(await openSetting(page, "Проценты")).toContainText("12 %");
+  // Вернуть как было у демо-магазина: 2 и 2.
+  await pickSetting(page, "Цены", "12 500,50 ₸");
+  await pickSetting(page, "Проценты", "12,55 %");
+  await expect(prices).toContainText("12 500,50 ₸");
 });
 
 test("345, 350: «Настройки» открываются на первой вкладке; «PIN и защита» — после «Ролей и прав», перед «Печатью»", async ({ page }) => {

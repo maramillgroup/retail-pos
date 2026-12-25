@@ -37,6 +37,9 @@ const KINDS: [string, string][] = [
   ["partial", KIND_TEXT.partial],
 ];
 const STATUSES: [string, string][] = ["counting", "review", "posted", "draft"].map((s) => [s, STATUS_TEXT[s]]);
+/** «На проверке» — не статус документа на сервере, а проведённая с нерешёнными расхождениями: отбирается из проведённых. */
+const ON_REVIEW = "reviews";
+const REVIEW_STATUS: [string, string] = [ON_REVIEW, tr("inventory.reviews")];
 const DIFFS: [string, string][] = [
   ["shortage", tr("inventory.has_shortage")],
   ["surplus", tr("inventory.has_surplus")],
@@ -49,12 +52,20 @@ function toQuery(f: Filters, q: string): Partial<InventoryFilter> {
     from: f.from || null,
     to: f.to || null,
     kind: f.kind || null,
-    status: f.status || null,
+    status: (f.status === ON_REVIEW ? "posted" : f.status) || null,
     diff: f.diff || null,
     location_id: f.place || null,
     user_id: f.user || null,
     q: q.trim() || null,
   };
+}
+
+async function fetchList(session: string, f: Filters, q: string): Promise<Data> {
+  const d = await api.inventories(session, toQuery(f, q));
+  if (f.status !== ON_REVIEW) return d;
+  const rows = d.rows.filter((r) => r.reviews_open > 0);
+  // Недостачу за период сервер посчитал по всем проведённым — к этому отбору она не относится.
+  return { ...d, rows, count: rows.length, shortage: null };
 }
 
 export function InventoryList({ env }: { env: StockEnv }) {
@@ -97,7 +108,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
-      const d = await api.inventories(session, toQuery(filters, q));
+      const d = await fetchList(session, filters, q);
       const nothing = d.count === 0 && (await api.inventories(session)).count === 0;
       if (my !== loadSeq.current) return;
       setNone(nothing);
@@ -124,8 +135,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
     if (!panel || !draftFilters) return;
     let live = true;
     const t = window.setTimeout(() => {
-      void api
-        .inventories(session, toQuery(draftFilters, q))
+      void fetchList(session, draftFilters, q)
         .then((d) => live && setDraftCount(d.count))
         .catch(() => live && setDraftCount(null));
     }, 250);
@@ -157,7 +167,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
             { key: "surplus", hideBelow: 640, title: tr("inventory.surplus"), sortValue: (d: InventoryRow) => d.surplus ?? 0, text: (d: InventoryRow) => signedMoney(d.surplus) },
           ]
         : []),
-      { key: "status", title: tr("kit.status"), sortValue: (d) => d.status, text: rowStatus, render: (d) => <StatusPill kind={d.reviews_open ? "warn" : (STATUS_PILL[d.status] ?? "info")}>{rowStatus(d)}</StatusPill> },
+      { key: "status", title: tr("kit.status"), sortValue: (d) => (d.reviews_open ? "reviews" : d.status), text: rowStatus, render: (d) => <StatusPill kind={d.reviews_open ? "warn" : (STATUS_PILL[d.status] ?? "info")}>{rowStatus(d)}</StatusPill> },
       { key: "qty", off: true, title: tr("kit.quantity"), text: (d) => unitsText(units, d.qty) || "—" },
       ...(starts ? [{ key: "regrade", off: true, title: tr("inventory.regrade"), text: (d: InventoryRow) => unitsText(units, d.regrade) || "—" }] : []),
       { key: "author", off: true, title: tr("pages.author"), sortValue: (d) => d.author, text: (d) => d.author },
@@ -189,7 +199,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
         ]
       : []),
     ...chip("kind", name(KINDS, filters.kind)),
-    ...chip("status", name(STATUSES, filters.status)),
+    ...chip("status", name([...STATUSES, REVIEW_STATUS], filters.status)),
     ...chip("diff", name(DIFFS, filters.diff)),
     ...chip("place", tr("inventory.place_named", { place: places.length ? name(places, filters.place) : "" })),
     ...chip("user", authors.length ? name(authors, filters.user) : tr("inventory.who")),
@@ -232,7 +242,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
           >
             <FilterField label={tr("common.period")}>{() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}</FilterField>
             <Choice label={tr("inventory.kind")} all={tr("kit.all")} value={draft.rest.kind} options={KINDS} onChange={(v) => setRest({ kind: v })} />
-            <Choice label={tr("kit.status")} all={tr("kit.all")} value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
+            <Choice label={tr("kit.status")} all={tr("kit.all")} value={draft.rest.status} options={starts ? [...STATUSES, REVIEW_STATUS] : STATUSES} onChange={(v) => setRest({ status: v })} />
             {starts && <Choice label={tr("inventory.diffs")} all={tr("inventory.any_diff")} value={draft.rest.diff} options={DIFFS} onChange={(v) => setRest({ diff: v })} />}
             <Choice label={tr("common.place")} all={tr("inventory.any_place")} value={draft.rest.place} options={places} onChange={(v) => setRest({ place: v })} />
             <Choice label={tr("inventory.who")} all={tr("kit.all")} value={draft.rest.user} options={authors} onChange={(v) => setRest({ user: v })} />

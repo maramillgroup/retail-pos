@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 1–359, набор 2 «Учёт, права, история» (ADR-0047): тесты действий. */
@@ -16,23 +16,20 @@ async function enter(page: Page) {
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
-test("305: «Магазин и регион» — подсказки и ошибки начинаются с края поля", async ({ page }) => {
+test("305: «Компания» — подсказка и ошибка начинаются с края поля; Esc возвращает прежнее", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  const card = page.locator(".uk-set-card", { has: page.getByRole("heading", { name: "Магазин и регион" }) });
-  const tax = card.getByLabel("БИН / ИИН");
+  const row = await openSetting(page, "БИН / ИИН");
+  const tax = row.getByRole("textbox");
+  const was = await tax.inputValue();
   await tax.fill("000000000000");
-  await tax.blur();
-  await expect(card.getByRole("alert")).toContainText("нулей");
+  await tax.press("Enter");
+  await expect(row.getByRole("alert")).toContainText("нулей");
   const left = (await tax.boundingBox())?.x ?? -1;
-  const hints = card.locator(".uk-set-row__hint");
-  const n = await hints.count();
-  expect(n).toBeGreaterThan(2);
-  for (let i = 0; i < n; i++) {
-    const b = await hints.nth(i).boundingBox();
-    if (b && b.width > 0) expect(Math.abs(b.x - left), await hints.nth(i).innerText()).toBeLessThan(1.5);
-  }
+  for (const note of [row.getByRole("alert"), row.locator(".uk-set-hint")]) expect(Math.abs(((await note.boundingBox())?.x ?? 0) - left)).toBeLessThan(1.5);
+  await tax.press("Escape");
+  await expect(tax).toHaveValue(was);
 });
 
 test("303, 304: управляющий — «Связь и копии» по праву «Компания», отвязка PIN-кодом владельца; «Помощник» и «Модули» без прав не видны", async ({ page }) => {
@@ -44,7 +41,7 @@ test("303, 304: управляющий — «Связь и копии» по п�
   await expect(tabs()).toContainText("Модули");
   await expect(tabs().getByRole("link", { name: "Связь и копии" })).toBeVisible();
 
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.getByRole("button", { name: /^Демо-магазин/ }).click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
   await pick(page, "Сотрудник", "Марина — Управляющий");
   await typePin(page, "7395");
@@ -54,7 +51,7 @@ test("303, 304: управляющий — «Связь и копии» по п�
   await expect(tabs()).not.toContainText("Помощник");
   await expect(tabs()).not.toContainText("Модули");
   await tabs().getByRole("link", { name: "Связь и копии" }).click();
-  await expect(page.getByText("Отвязать может только владелец своим PIN-кодом")).toBeVisible();
+  await expect(await openSetting(page, "Отключение компьютера")).toContainText("Подтверждает владелец PIN-кодом");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   await expect(page.getByRole("dialog", { name: "Отвязать этот компьютер?" })).toContainText("PIN-кодом владельца");
   await page.keyboard.press("Escape");

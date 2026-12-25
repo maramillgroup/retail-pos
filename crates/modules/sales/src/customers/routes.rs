@@ -5,8 +5,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use contracts::Permission;
 use contracts::customers::{
-    CustomerErase, CustomerFound, CustomerInput, CustomerList, CustomerQuery, CustomerSettings, CustomerSettingsView,
-    CustomerView, SignupForm, SignupInput, SignupInvite,
+    CustomerErase, CustomerFound, CustomerInput, CustomerList, CustomerQuery, CustomerSettingsInput,
+    CustomerSettingsView, CustomerView, SignupForm, SignupInput, SignupInvite,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -99,7 +99,7 @@ async fn get_settings(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Cu
 async fn save_settings(
     State(st): State<AppState>,
     ctx: Ctx,
-    Json(b): Json<CustomerSettings>,
+    Json(b): Json<CustomerSettingsInput>,
 ) -> AppResult<Json<CustomerSettingsView>> {
     Ok(Json(settings::save(&st.db, &ctx, &b).await?))
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { call, type Json } from "./demo-writeoffs";
-import { clickPost, pick, scanCode, skipLabels, typePin } from "./helpers";
+import { clickPost, openSetting, pick, scanCode, skipLabels, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.6 (части 1–8): тесты действий. */
@@ -97,6 +97,7 @@ test("103, 104: окно PIN — одного вида, буквы дают по
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Связь и копии" }).click();
+  await openSetting(page, "Отключение компьютера");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
   const before = (await ask.boundingBox())?.height ?? 0;
@@ -151,7 +152,7 @@ test("74: «Новое место» — подсказка полки у пол�
   await page.getByRole("button", { name: "Новое место" }).click();
   const item = page.getByRole("menuitem", { name: "Новое место" });
   if (await item.count()) await item.click();
-  const panel = page.getByRole("dialog", { name: "Новое место" });
+  const panel = page.getByRole("region", { name: "Новое место" });
   await expect(panel).toContainText("Необязательна: без неё код короче — A5");
   await expect(panel.getByLabel("Описание")).toHaveAttribute("placeholder", "например, у окна или у примерочной");
   await expect(panel).not.toContainText("L—");
@@ -195,7 +196,7 @@ test("144: связь пропала на «Сохранить» — панел�
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Новый поставщик" });
+  const panel = page.getByRole("region", { name: "Новый поставщик" });
   const name = `ТОО «Связь ${Date.now() % 100000}»`;
   await panel.getByLabel(/^Название/).fill(name);
   await page.route("**/api/v1/catalog/suppliers", (r) => (r.request().method() === "POST" ? r.abort("internetdisconnected") : r.continue()));

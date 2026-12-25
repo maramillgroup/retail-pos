@@ -254,17 +254,17 @@ export function PosAlert({ item, seconds, onOpen, onClose }: { item: NotifyItem;
     return () => window.clearTimeout(t);
   }, [hover, seconds, item.id]);
   return (
-    <span className="uk-rmk__notice" data-level={item.level} role="status" aria-live="polite" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      <span className="uk-rmk__notice-text" title={item.sub ? `${item.title} · ${item.sub}` : item.title}>
+    <span className="uk-rmk__alert" data-level={item.level} role="status" aria-live="polite" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <span className="uk-rmk__alert-text" title={item.sub ? `${item.title} · ${item.sub}` : item.title}>
         <b>{item.title}</b>
         {item.sub && ` · ${item.sub}`}
       </span>
       {onOpen && (
-        <button type="button" className="uk-rmk__notice-open" onClick={onOpen}>
+        <button type="button" className="uk-rmk__alert-open" onClick={onOpen}>
           {tr("kit.open")}
         </button>
       )}
-      <button type="button" className="uk-rmk__notice-x" aria-label={tr("kit.close_notification")} onClick={onClose}>
+      <button type="button" className="uk-rmk__alert-x" aria-label={tr("kit.close_notification")} onClick={onClose}>
         ×
       </button>
     </span>

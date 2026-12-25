@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.13 (пакет b1.14): верхняя полоса, меню, уведомления и настройки. 377 и 419 — в zz-layers (и WebKit). */
@@ -275,7 +275,7 @@ test("413, 414, 415: путь «Настройки › вкладка»; тек�
   await crumbs(page).getByRole("link", { name: "Настройки" }).click();
   await expect(crumbs(page)).toHaveText("Настройки›Компания");
   await go(page, "#/settings/print");
-  expect((await box(page.getByLabel("Текст внизу чека"))).width).toBeGreaterThan(400);
+  expect((await box((await openSetting(page, "Текст внизу чека")).getByRole("textbox"))).width).toBeGreaterThan(400);
 });
 
 test("416, ADR-0084: «Настройки › Уведомления» от 640 px — всё на экране, названия не в столбик", async ({ page }) => {

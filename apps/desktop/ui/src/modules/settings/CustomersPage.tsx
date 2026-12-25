@@ -1,151 +1,161 @@
-import { useEffect, useState } from "react";
-import { Button, Checkbox, ErrorBanner, PanelTable, PickList, SettingsCard, SettingsDock, SettingsNote, SettingsRow, SettingsScreen, Skeleton, useLeaveGuard } from "@retail/ui-kit";
+import { useCallback, useState } from "react";
+import {
+  Button,
+  ErrorBanner,
+  SettingHint,
+  SettingLine,
+  SettingPick,
+  SettingsColumns,
+  SettingsGroup,
+  SettingsScreen,
+  SettingSwitch,
+  SettingText,
+  Skeleton,
+  useLeaveGuard,
+  type SettingOption,
+} from "@retail/ui-kit";
 import { api, type CustomerSettings, type CustomerSettingsView, type FormField } from "../../api/client";
 import { tr } from "../../i18n";
 import { LinkCopy, SignupPoster } from "../sales/SignupInvite";
 import { rulesVersion, signupLink } from "../sales/customerModel";
 import { SettingsTabs } from "./tabs";
+import { useSetting } from "./useSetting";
 
 const OFF: FormField = { ask: false, required: false };
-const KEEP: [string, string][] = [
+const ASK: SettingOption[] = [
+  ["no", tr("customers.do_not_ask")],
+  ["ask", tr("customers.optional")],
+  ["must", tr("customers.required")],
+];
+const askOf = (f: FormField) => (f.required ? "must" : f.ask ? "ask" : "no");
+const fieldOf = (v: string): FormField => ({ ask: v !== "no", required: v === "must" });
+const KEEP: SettingOption[] = [
   ["", tr("customers.keep_forever")],
   ["36", tr("customers.keep_3")],
   ["60", tr("customers.keep_5")],
 ];
 
 /**
- * «Настройки › Покупатели» (макет SetCustomers, ADR-0066): что спрашивает анкета, правила программы и согласия, срок
- * хранения, ссылка и QR-код. Пока правила не сохранены, регистрация закрыта. Условия скидок — в «Акциях».
+ * «Настройки › Покупатели» (ТЗ 9.9; ADR-0066, 0086): анкета, согласия, срок хранения, ссылка и QR-код сохраняются сразу.
+ * Текст правил — отдельной кнопкой: новый текст становится новой версией, а первый открывает регистрацию.
  */
 export function CustomersPage({ session, storeName, roles }: { session: string; storeName: string; roles: boolean }) {
-  const [view, setView] = useState<CustomerSettingsView | null>(null);
-  const [s, setS] = useState<CustomerSettings | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const load = useCallback(() => api.customerSettings(session), [session]);
+  const save = useCallback((v: CustomerSettingsView) => api.saveCustomerSettings(session, { ...v.settings, keep_rules: true }), [session]);
+  const { value: view, error, reload, put, run } = useSetting(load, save);
   const [poster, setPoster] = useState(false);
-  const adopt = (v: CustomerSettingsView) => {
-    setView(v);
-    setS(v.settings);
-  };
-  const load = () => {
-    setError(null);
-    api
-      .customerSettings(session)
-      .then(adopt)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : tr("settings.load_failed")));
-  };
-  useEffect(load, [session]);
-  const draftRules = view?.settings.rules_version === null;
-  const edited = Boolean(s && view && JSON.stringify(s) !== JSON.stringify(view.settings));
+  const [posterError, setPosterError] = useState<string | null>(null);
+  // Правила: набранный текст, пока его не сохранили кнопкой.
+  const [rules, setRules] = useState<string | null>(null);
+  const [rulesError, setRulesError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const s = view?.settings;
+  const edited = rules !== null && rules !== s?.rules_text;
   useLeaveGuard(edited);
-  const set = (p: Partial<CustomerSettings>) => {
-    setDone(false);
-    setS((x) => (x ? { ...x, ...p } : x));
-  };
-  const save = async () => {
-    if (!s) return;
+  const set = (p: Partial<CustomerSettings>) => (view ? put({ settings: { ...view.settings, ...p } }) : Promise.resolve(null));
+  const publish = async () => {
     setBusy(true);
-    setError(null);
-    try {
-      adopt(await api.saveCustomerSettings(session, s));
-      setDone(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tr("common.save_failed"));
-    } finally {
-      setBusy(false);
-    }
+    const failed = await run((cur) => api.saveCustomerSettings(session, { ...cur.settings, rules_text: rules ?? cur.settings.rules_text, keep_rules: false }));
+    setRulesError(failed);
+    if (failed === null) setRules(null);
+    setBusy(false);
   };
-  const row = (key: string, label: string, f: FormField, change: (f: FormField) => void) => ({
-    key,
-    cells: [
-      label,
-      <Checkbox key="ask" label={tr("customers.ask_field", { field: label })} checked={f.ask} onChange={() => change(f.ask ? OFF : { ask: true, required: false })} />,
-      <Checkbox key="req" label={tr("customers.require_field", { field: label })} checked={f.required} disabled={!f.ask} onChange={() => change({ ask: true, required: !f.required })} />,
-    ],
-  });
-  const always = (key: string, label: string) => ({
-    key,
-    cells: [
-      label,
-      <Checkbox key="ask" label={tr("customers.ask_field", { field: label })} checked disabled onChange={() => undefined} />,
-      <Checkbox key="req" label={tr("customers.require_field", { field: label })} checked disabled onChange={() => undefined} />,
-    ],
-  });
-
+  const ask = (key: string, name: string, f: FormField, change: (f: FormField) => Promise<string | null>, hint?: string) => (
+    <SettingPick key={key} name={name} value={askOf(f)} options={ASK} hint={hint} onSave={(v) => change(fieldOf(v))} />
+  );
   return (
-    <SettingsScreen tabs={<SettingsTabs current="customers" company roles={roles} />} lead={tr("customers.settings_lead")}>
-      {error && <ErrorBanner message={error} onRetry={view ? undefined : load} />}
+    <SettingsScreen tabs={<SettingsTabs current="customers" company roles={roles} />}>
+      {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
+      {posterError && <ErrorBanner message={posterError} />}
       {!s || !view ? (
         !error && <Skeleton />
       ) : (
-        <>
-          <SettingsCard title={tr("customers.form")}>
-            <SettingsNote>{tr("customers.form_lead")}</SettingsNote>
-            <PanelTable
-              caption={tr("customers.form")}
-              columns={[{ title: tr("customers.field") }, { title: tr("customers.ask") }, { title: tr("customers.required") }]}
-              rows={[
-                always("phone", tr("suppliers.phone")),
-                always("first", tr("staff.first_name")),
-                row("last", tr("staff.last_name"), s.last_name, (last_name) => set({ last_name })),
-                row("birth", tr("staff.birth_date"), s.birth_date, (birth_date) => set({ birth_date })),
-                ...view.scales.map((x) => row(x.id, tr("customers.size_of", { scale: x.name }), s.sizes[x.id] ?? OFF, (f) => set({ sizes: { ...s.sizes, [x.id]: f } }))),
-                row("city", tr("customers.city"), s.city, (city) => set({ city })),
-                row("email", tr("customers.email"), s.email, (email) => set({ email })),
-                row("prefs", tr("customers.preferences"), s.preferences, (preferences) => set({ preferences })),
-              ]}
-            />
-            <SettingsNote>{tr("customers.form_note")}</SettingsNote>
-          </SettingsCard>
-          <SettingsCard title={tr("customers.rules_and_consent")}>
-            <SettingsNote>{tr("customers.rules_lead")}</SettingsNote>
-            <SettingsRow
-              label={draftRules ? tr("customers.rules_draft") : tr("customers.rules_from", { version: rulesVersion(view.settings.rules_version ?? "") })}
-              htmlFor="cust-rules"
-              hint={draftRules ? tr("customers.rules_draft_hint") : tr("customers.rules_hint")}
-              stack
-            >
-              <textarea id="cust-rules" className="uk-sp__textarea" rows={12} maxLength={20000} value={s.rules_text} onChange={(e) => set({ rules_text: e.target.value })} />
-            </SettingsRow>
-            <SettingsRow label={tr("customers.pd_consent")} hint={tr("customers.pd_consent_hint")}>
-              <Checkbox label={tr("customers.pd_consent")} checked disabled onChange={() => undefined} />
-            </SettingsRow>
-            <SettingsRow label={tr("customers.ask_marketing")} htmlFor="cust-marketing" hint={tr("customers.ask_marketing_hint")}>
-              <Checkbox id="cust-marketing" label={tr("customers.ask_marketing")} checked={s.marketing} onChange={() => set({ marketing: !s.marketing })} />
-            </SettingsRow>
-            <SettingsRow label={tr("customers.keep")} hint={tr("customers.keep_hint")}>
-              <PickList label={tr("customers.keep")} value={s.retention_months === null ? "" : String(s.retention_months)} options={KEEP} onChange={(v) => set({ retention_months: v ? Number(v) : null })} />
-            </SettingsRow>
-          </SettingsCard>
-          <SettingsCard title={tr("customers.qr_and_link")}>
-            <SettingsRow label={tr("customers.link")} htmlFor="cust-link" hint={view.invite.open ? undefined : tr("customers.link_closed")}>
-              <LinkCopy id="cust-link" link={signupLink(view.invite, "link")} />
-            </SettingsRow>
-            <SettingsRow label={tr("customers.message")} htmlFor="cust-message" hint={tr("customers.message_hint")} stack>
-              <textarea id="cust-message" className="uk-sp__textarea" rows={3} maxLength={500} value={s.signup_message} onChange={(e) => set({ signup_message: e.target.value })} />
-            </SettingsRow>
-            <SettingsRow label={tr("customers.poster")}>
-              <span>
-                <Button variant="secondary" disabled={!view.invite.open} onClick={() => setPoster(true)}>
-                  {tr("customers.print_qr")}
-                </Button>
-              </span>
-            </SettingsRow>
-          </SettingsCard>
-          <SettingsDock>
-            {done && !edited && <span aria-live="polite">{tr("settings.saved")}</span>}
-            <Button variant="secondary" disabled={!edited || busy} onClick={() => setS(view.settings)}>
-              {tr("customers.revert")}
-            </Button>
-            {/* Черновик правил можно сохранить и без правок: с этого начинается регистрация. */}
-            <Button variant="primary" disabled={(!edited && !draftRules) || busy} onClick={() => void save()}>
-              {draftRules ? tr("customers.publish") : tr("kit.save")}
-            </Button>
-          </SettingsDock>
-          {poster && <SignupPoster session={session} storeName={storeName} invite={view.invite} onError={setError} onClose={() => setPoster(false)} />}
-        </>
+        <SettingsColumns
+          left={
+            <SettingsGroup title={tr("customers.form")} hint={tr("customers.form_lead")}>
+              <SettingLine name={tr("suppliers.phone")} summary={tr("customers.always_required")}>
+                <SettingHint>{tr("customers.phone_note")}</SettingHint>
+              </SettingLine>
+              <SettingLine name={tr("staff.first_name")} summary={tr("customers.always_required")} />
+              {ask("last", tr("staff.last_name"), s.last_name, (last_name) => set({ last_name }))}
+              {ask("birth", tr("staff.birth_date"), s.birth_date, (birth_date) => set({ birth_date }), tr("customers.birth_note"))}
+              {view.scales.map((x) => ask(x.id, tr("customers.size_of", { scale: x.name }), s.sizes[x.id] ?? OFF, (f) => set({ sizes: { ...s.sizes, [x.id]: f } })))}
+              {ask("city", tr("customers.city"), s.city, (city) => set({ city }))}
+              {ask("email", tr("customers.email"), s.email, (email) => set({ email }))}
+              {ask("prefs", tr("customers.preferences"), s.preferences, (preferences) => set({ preferences }))}
+            </SettingsGroup>
+          }
+          right={
+            <>
+              <SettingsGroup title={tr("customers.rules_and_consent")} hint={tr("customers.rules_lead")}>
+                <SettingLine
+                  name={tr("customers.rules")}
+                  summary={s.rules_version === null ? tr("customers.rules_draft") : tr("customers.rules_from", { version: rulesVersion(s.rules_version) })}
+                >
+                  <textarea
+                    className="uk-sp__textarea"
+                    aria-label={tr("customers.rules")}
+                    rows={12}
+                    maxLength={20000}
+                    value={rules ?? s.rules_text}
+                    onChange={(e) => {
+                      setRules(e.target.value);
+                      setRulesError(null);
+                    }}
+                  />
+                  {rulesError && (
+                    <p className="uk-set-err" role="alert">
+                      {rulesError}
+                    </p>
+                  )}
+                  <span className="uk-set-acts">
+                    <Button variant="secondary" disabled={!edited || busy} onClick={() => setRules(null)}>
+                      {tr("customers.revert")}
+                    </Button>
+                    {/* Черновик можно сохранить и без правок: с этого начинается регистрация. */}
+                    <Button variant="primary" disabled={(!edited && s.rules_version !== null) || busy} onClick={() => void publish()}>
+                      {s.rules_version === null ? tr("customers.publish") : tr("customers.save_rules")}
+                    </Button>
+                  </span>
+                  <SettingHint>{s.rules_version === null ? tr("customers.rules_draft_hint") : tr("customers.rules_hint")}</SettingHint>
+                </SettingLine>
+                <SettingLine name={tr("customers.pd_consent")} summary={tr("customers.pd_consent_hint")} />
+                <SettingSwitch name={tr("customers.ask_marketing")} hint={tr("customers.ask_marketing_hint")} on={s.marketing} onSave={(marketing) => set({ marketing })} />
+                <SettingPick
+                  name={tr("customers.keep")}
+                  value={s.retention_months === null ? "" : String(s.retention_months)}
+                  options={KEEP}
+                  hint={tr("customers.keep_hint")}
+                  onSave={(v) => set({ retention_months: v ? Number(v) : null })}
+                />
+              </SettingsGroup>
+              <SettingsGroup title={tr("customers.invitation")} hint={tr("customers.qr_and_link")}>
+                <SettingLine name={tr("customers.link")} summary={view.invite.open ? signupLink(view.invite, "link") : tr("customers.link_closed")}>
+                  {view.invite.open && <LinkCopy link={signupLink(view.invite, "link")} />}
+                </SettingLine>
+                <SettingText
+                  name={tr("customers.message")}
+                  value={s.signup_message}
+                  rows={3}
+                  maxLength={500}
+                  hint={tr("customers.message_hint")}
+                  onSave={(signup_message) => set({ signup_message })}
+                />
+                <SettingLine name={tr("customers.poster")} summary={view.invite.open ? tr("customers.poster_ready") : tr("customers.link_closed")}>
+                  {view.invite.open && (
+                    <span className="uk-set-acts">
+                      <Button variant="secondary" onClick={() => setPoster(true)}>
+                        {tr("customers.print_qr")}
+                      </Button>
+                    </span>
+                  )}
+                </SettingLine>
+              </SettingsGroup>
+            </>
+          }
+        />
       )}
+      {poster && view && <SignupPoster session={session} storeName={storeName} invite={view.invite} onError={setPosterError} onClose={() => setPoster(false)} />}
     </SettingsScreen>
   );
 }

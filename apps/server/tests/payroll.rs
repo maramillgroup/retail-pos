@@ -590,6 +590,81 @@ async fn permissions_and_schemes() {
     x.t.drop().await;
 }
 
+/// 601: при общих продажах за день отметка с прошлого дня видна кассе, продажу не останавливает и заменяется новой.
+/// Правило деления прежнее: сегодняшнее делят отмеченные сегодня.
+#[tokio::test]
+async fn mark_of_yesterday_is_renewed() {
+    let x = Shop::new().await;
+    let [owner, manager, seller] = [RoleCode::Owner, RoleCode::Manager, RoleCode::Seller].map(|r| x.user(r));
+    login(&x.app, &x.s, RoleCode::Manager, MANAGER_PIN).await;
+    login(&x.app, &x.s, RoleCode::Seller, SELLER_PIN).await;
+    let sku = x.goods(5).await;
+    let mark = |user: Uuid, p: &str| json!({ "confirmation": { "by": "pin", "pin": p, "user_id": user } });
+    x.ok("/api/v1/core/settings/sales", json!({ "share_by": "day" })).await;
+    x.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    x.ok("/api/v1/pos/staff", mark(manager, MANAGER_PIN)).await;
+    let stale = || async {
+        let state = x.get("/api/v1/pos/state").await.body;
+        let staff = state["staff"].as_array().unwrap().clone();
+        let mut old: Vec<Uuid> = staff
+            .iter()
+            .filter(|s| s["stale"] == true)
+            .map(|s| id(&s["user_id"]))
+            .collect();
+        old.sort();
+        old
+    };
+    assert_eq!(stale().await, Vec::<Uuid>::new());
+
+    // Смену открыли сутки с лишним назад и не закрыли; продавец отметился уже сегодня.
+    x.sql(
+        "UPDATE shifts SET opened_at = now() - interval '30 hours';
+           UPDATE shift_staff SET started_at = now() - interval '30 hours'",
+    )
+    .await;
+    x.ok("/api/v1/pos/staff", mark(seller, SELLER_PIN)).await;
+    assert_eq!(stale().await, [manager], "владелец {owner} в делении не участвует");
+    let check = x.sell(sku, 1).await;
+    let path = format!("/api/v1/pos/receipts/{}", check["id"].as_str().unwrap());
+    assert_eq!(x.get(&path).await.body["shared_with"].as_array().unwrap().len(), 1);
+
+    // Отметился заново — в доле, прежняя отметка закончена; второй раз отметиться нельзя.
+    x.ok("/api/v1/pos/staff", mark(manager, MANAGER_PIN)).await;
+    assert_eq!(stale().await, Vec::<Uuid>::new());
+    assert_eq!(x.get(&path).await.body["shared_with"].as_array().unwrap().len(), 2);
+    let ended: Vec<bool> =
+        sqlx::query_scalar("SELECT ended_at IS NOT NULL FROM shift_staff WHERE user_id = $1 ORDER BY started_at")
+            .bind(manager)
+            .fetch_all(&x.t.owner)
+            .await
+            .unwrap();
+    assert_eq!(ended, [true, false]);
+    let text = x.refused("/api/v1/pos/staff", mark(manager, MANAGER_PIN)).await;
+    assert_eq!(text, "Сотрудник уже на смене");
+
+    // Ночная смена: первые 16 часов продажи относятся ко дню открытия — отметка того дня верна.
+    x.sql(
+        "UPDATE shifts SET opened_at = now() - interval '15 hours';
+           DELETE FROM shift_staff WHERE ended_at IS NOT NULL;
+           UPDATE shift_staff SET started_at = now() - interval '15 hours'",
+    )
+    .await;
+    assert_eq!(stale().await, Vec::<Uuid>::new());
+
+    // Личные продажи и «за месяц» отметку с прошлого дня не проверяют.
+    x.sql(
+        "UPDATE shifts SET opened_at = now() - interval '30 hours';
+           UPDATE shift_staff SET started_at = now() - interval '30 hours'",
+    )
+    .await;
+    assert_eq!(stale().await.len(), 2);
+    for by in [json!("month"), Value::Null] {
+        x.ok("/api/v1/core/settings/sales", json!({ "share_by": by })).await;
+        assert_eq!(stale().await, Vec::<Uuid>::new());
+    }
+    x.t.drop().await;
+}
+
 /// Общие продажи (ADR-0080): день делят работавшие в этот день, месяц — работавшие в месяце, владелец не участвует, один
 /// продавец получает всё, возврат вычитается у тех же, способ в настройках прошлых чеков не меняет.
 #[tokio::test]

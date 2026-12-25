@@ -247,12 +247,14 @@ export function Suppliers({ env }: { env: StockEnv }) {
         <>
       {card && (
         <SupplierPanel
+          key={card === "new" ? "new" : card.id}
           session={session}
           supplier={card === "new" ? null : card}
-          receipts={card === "new" ? 0 : (rows.find((r) => r.supplier.id === card.id)?.receipts ?? 0)}
+          row={card === "new" ? undefined : data?.rows.find((r) => r.supplier.id === card.id)}
           canEdit={canEdit}
-          onSaved={() => {
-            setCard(null);
+          // Изменили — остаёмся на его странице, в просмотре; нового — снова список.
+          onSaved={(s) => {
+            setCard(card === "new" ? null : s);
             void load();
           }}
           onDeleted={() => {

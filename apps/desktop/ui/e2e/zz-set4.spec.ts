@@ -181,8 +181,6 @@ test("77: «Не больше 100 000 000 ₸» — одной строкой", 
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel("Цена продажи").fill("150000000");
@@ -245,33 +243,11 @@ test("314: склад — «Всего» на всех вкладках без �
   }
 });
 
-test("231: «✎ Изменить» одного вида в ролях и в карточке товара", async ({ page }) => {
-  await enter(page);
-  const look = () =>
-    page
-      .getByRole("button", { name: "Изменить", exact: true })
-      .first()
-      .evaluate((el) => {
-        const c = getComputedStyle(el);
-        return `${el.className}|${c.backgroundColor}|${c.borderTopWidth}|${c.height}`;
-      });
-  await stockTab(page, "Товары");
-  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("A-124");
-  await page.getByRole("table", { name: "Товары" }).getByRole("link").first().click();
-  await page.mouse.move(5, 500);
-  const card = await look();
-  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
-  await expect(page.getByRole("button", { name: "Изменить", exact: true })).toBeVisible();
-  await page.mouse.move(5, 500);
-  expect(await look()).toBe(card);
-});
-
 test("45: телефон поставщика — подсказка маской, бледнее значения", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Новый поставщик" });
+  const card = page.getByRole("region", { name: "Новый поставщик" });
   const phone = card.getByLabel("Телефон");
   await expect(phone).toHaveAttribute("placeholder", "+7 7__ ___ __ __");
   const [ph, val] = await phone.evaluate((el) => [getComputedStyle(el, "::placeholder").color, getComputedStyle(el).color]);

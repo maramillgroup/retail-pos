@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, pick, printHtml, resetViews, scanCode, typePin } from "./helpers";
+import { apiAs, pick, printHtml, resetViews, scanCode, typePin, finishShift, leaveShift, menuCloseShift } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 534–547 к b1.17 (склад, печатные формы, отчёты). Товары и места — свои. */
@@ -87,11 +87,18 @@ test("534, 537, 538: накладная в шапке; З-1 без цены пр
     return c;
   });
   expect(await color(sub)).toBe(paper);
-  // Этикетки: штрихкод и мелкие строки — чёрным бумаги.
+  // Этикетки: штрихкод и мелкие строки — чёрным.
   await dialog.getByRole("radio", { name: "Этикетки товаров" }).click();
   const code = dialog.locator(".uk-lbl svg").first();
   await expect(code).toBeVisible();
-  expect(await color(code)).toBe(await color(dialog.locator(".uk-lbl").first()));
+  // Термопринтер серого не умеет: каждый текст, рамка и штрихи — чистый чёрный.
+  const inks = await dialog.locator(".uk-lbl").first().evaluate((el) =>
+    [el, ...el.querySelectorAll("*")].flatMap((x) => {
+      const c = getComputedStyle(x);
+      return [c.color, ...(parseFloat(c.borderBottomWidth) > 0 ? [c.borderBottomColor] : [])];
+    }),
+  );
+  expect([...new Set(inks)]).toEqual(["rgb(0, 0, 0)"]);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
@@ -106,7 +113,7 @@ test("536: скидка 150 % — причина у поля", async ({ page }) 
   await enter(page);
   await go(page, "#/sales/promos");
   await page.getByRole("button", { name: /Новая акция/ }).first().click();
-  const panel = page.getByRole("dialog", { name: "Новая акция" });
+  const panel = page.getByRole("region", { name: "Новая акция" });
   await panel.getByLabel("Название").fill("Проверка предела");
   await panel.getByLabel("Скидка, %").fill("150");
   await panel.getByRole("button", { name: "Запустить акцию" }).click();
@@ -138,13 +145,12 @@ test("539–543, 547: «На проверке» — отказ до PIN-кода
   await go(page, "#/stock");
   await go(page, `#/stock/inventory/${a.id}`);
   await expect(page.getByText("Остатки и места не менялись.")).toBeVisible();
-  await expect(page.locator(".uk-dh .uk-pill")).toHaveText(/Проведена|На проверке/);
+  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("На проверке · 1");
 
   // Счёт идёт: причина и ссылка вместо окна PIN-кода.
   const b = await start();
   await count(b.id, [2, 3]);
-  await go(page, "#/stock/inventory");
-  await page.getByRole("radio", { name: /^На проверке/ }).click();
+  await go(page, `#/stock/inventory/${a.id}`);
   const row = page.getByRole("table", { name: "На проверке" }).locator("tbody tr", { hasText: g.name });
   await expect(row).toHaveCount(1);
   const ok = page.getByRole("button", { name: "Подтвердить выбранные" });
@@ -176,4 +182,21 @@ test("539–543, 547: «На проверке» — отказ до PIN-кода
   await scanCode(page, g.place.label_code);
   await expect(place.getByRole("status").filter({ hasText: `Место ${g.place.code} уже посчитано в инвентаризации № ${b.number}` })).toBeVisible();
   for (const id of [c.id, b.id]) await step(id, "cancel", { confirmation: PIN });
+});
+
+test("итог закрытой смены ждёт «Готово»: опрос кассы его не убирает, после него — блокировка", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/pos");
+  await page.getByLabel("Наличные в кассе на начало").fill("0");
+  await page.getByRole("button", { name: "Открыть смену" }).click();
+  await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  await menuCloseShift(page);
+  await page.getByRole("dialog", { name: "Закрытие смены" }).getByLabel("Посчитайте наличные в кассе").fill("0");
+  const done = await finishShift(page);
+  // Касса перечитывает смену каждые 15 секунд.
+  const poll = await page.waitForResponse((r) => r.url().endsWith("/pos/state") && r.request().method() === "GET", { timeout: 20_000 });
+  expect(((await poll.json()) as { shift: unknown }).shift).toBeNull();
+  await page.waitForTimeout(500);
+  await expect(done).toBeVisible();
+  await leaveShift(page);
 });

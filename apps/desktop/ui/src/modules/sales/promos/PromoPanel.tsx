@@ -242,7 +242,9 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
 
   return (
     <FormPanel
+      place="page"
       title={promo ? tr("promos.edit") : tr("promos.new")}
+      subtitle={promo?.promo.name}
       onClose={onClose}
       dirty={dirty}
       error={error}

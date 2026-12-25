@@ -68,7 +68,7 @@ test("новый сотрудник: временный PIN один раз, б�
 
   // Пустая форма — ошибки у полей, запроса нет.
   await page.getByRole("button", { name: "Новый сотрудник" }).click();
-  const panel = page.getByRole("dialog", { name: "Новый сотрудник" });
+  const panel = page.getByRole("region", { name: "Новый сотрудник" });
   await panel.getByRole("button", { name: "Сохранить" }).click();
   await expect(panel.getByText("Введите имя")).toBeVisible();
   await expect(panel.getByRole("alert").filter({ hasText: "Выберите роль" })).toBeVisible();
@@ -147,7 +147,7 @@ test("свой доступ закрыть нельзя, свою роль из�
   await expect(page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Личные данные" })).toBeVisible();
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Изменить сотрудника" });
+  const panel = page.getByRole("region", { name: "Изменить сотрудника" });
   await expect(panel.getByText("Свою роль изменить нельзя")).toBeVisible();
   await closePanel(panel);
   for (const width of [1440, 960, 760, 640]) {
@@ -165,7 +165,7 @@ test("ручная скидка — у каждого сотрудника: на
 
   // Новый сотрудник: управляющему — до 10 %, продавцу — выключена.
   await page.getByRole("button", { name: "Новый сотрудник" }).click();
-  const create = page.getByRole("dialog", { name: "Новый сотрудник" });
+  const create = page.getByRole("region", { name: "Новый сотрудник" });
   const allow = create.getByRole("checkbox", { name: "Разрешить ручную скидку в кассе" });
   await pick(create, /^Роль/, "Управляющий");
   await expect(allow).toBeChecked();
@@ -180,7 +180,7 @@ test("ручная скидка — у каждого сотрудника: на
   await expect(page.getByRole("heading", { level: 1, name: /Марина/ })).toBeVisible();
   const setMax = async (value: string) => {
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
-    const panel = page.getByRole("dialog", { name: "Изменить сотрудника" });
+    const panel = page.getByRole("region", { name: "Изменить сотрудника" });
     const max = panel.getByLabel(/^Наибольшая скидка/);
     for (const [bad, text] of [["101", /Не больше 100/], ["", /Введите наибольшую скидку/]] as const) {
       await max.fill(bad);
@@ -200,7 +200,6 @@ test("ручная скидка — у каждого сотрудника: на
   await page.evaluate(() => {
     window.location.hash = "#/settings/roles";
   });
-  await page.getByRole("button", { name: "Развернуть все" }).click();
   await expect(page.getByText("Скидка ко дню рождения").first()).toBeVisible();
   await expect(page.getByText("Ручная скидка")).toHaveCount(0);
 });

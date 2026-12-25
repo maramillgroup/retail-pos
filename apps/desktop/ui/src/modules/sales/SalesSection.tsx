@@ -37,7 +37,7 @@ export function SalesSection({ session, me, hash, onLock }: { session: string; m
   if (card && tab.key === "promos") return <PromoScreen key={card} env={env} id={card} />;
   if (card && tab.key === "customers") return <CustomerScreen key={card} session={session} storeName={storeName} id={card} permissions={me.permissions} onLock={onLock} />;
   if (card && tab.key === "orders") return <OrderScreen key={card} session={session} storeName={storeName} id={card} permissions={me.permissions} onLock={onLock} />;
-  if (card) return <ReceiptScreen key={card} session={session} storeName={storeName} id={card} canReturn={can("pos.sell") && can("pos.return")} customers={customers} orders={can("sales.orders.manage")} onLock={onLock} />;
+  if (card) return <ReceiptScreen key={card} session={session} storeName={storeName} id={card} permissions={me.permissions} onLock={onLock} />;
   const tabs: SectionTab[] = [...open, { key: "channels", label: tr("sales.channels") }];
   return (
     <section className="uk-scr-page">

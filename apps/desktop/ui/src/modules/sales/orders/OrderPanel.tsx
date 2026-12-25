@@ -24,7 +24,7 @@ import { api, RequestError, type OrderQuote, type OrderView, type StockProduct, 
 import { exactGoods, goodsArticles } from "../../stock/goods";
 import { tr } from "../../../i18n";
 import { freeOf } from "../../stock/kinds";
-import { CHANNELS, DELIVERIES } from "./model";
+import { CHANNELS, DELIVERIES, orderNo } from "./model";
 
 interface Line {
   sku_id: string;
@@ -143,7 +143,9 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
 
   return (
     <FormPanel
+      place="page"
       title={view ? tr("orders.edit") : tr("orders.new")}
+      subtitle={view ? tr("orders.order_no", { no: orderNo(view.order.number) }) : undefined}
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(initial)}
       total={quote && f.lines.length ? formatMoney(quote.total) : undefined}

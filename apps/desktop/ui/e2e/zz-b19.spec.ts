@@ -22,7 +22,7 @@ async function newReceiptHead(page: Page) {
   });
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  return page.getByRole("dialog", { name: "Новая приёмка", exact: true });
+  return page.getByRole("region", { name: "Поставщик, накладная и дата приёмки" });
 }
 
 test("235: дата накладной в будущем — ошибка у поля, шапка не сохраняется", async ({ page }) => {
@@ -31,17 +31,13 @@ test("235: дата накладной в будущем — ошибка у п�
   const d = new Date(Date.now() + 10 * 24 * 3600 * 1000);
   const future = `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
   await head.getByLabel("Дата накладной").fill(future);
-  await head.getByRole("button", { name: "Сохранить" }).click();
+  await head.getByLabel("Дата накладной").blur();
   await expect(head.getByRole("alert").filter({ hasText: "Дата накладной не может быть позже сегодняшней" })).toBeVisible();
-  await expect(head).toBeVisible();
-  await closePanel(head);
 });
 
 test("237: история черновика — сразу после правки, что добавлено", async ({ page }) => {
   await enter(page);
-  const head = await newReceiptHead(page);
-  await head.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await newReceiptHead(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel(/^Название\*?$/).fill("История черновика");

@@ -407,6 +407,13 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
   --accent-ink: var(--paper-ink);
   color-scheme: light;
 }
+/* Термопринтер печатает только чёрным: любой другой цвет, даже почти чёрный, он набирает точками, и текст выходит серым, а
+   штрихкод — с просветами. Поэтому на чеке, этикетках, метках мест и бейджах всё — чистый чёрный (замечание владельца к b1.17). */
+.uk-rcpt, .uk-lbl, .uk-place-lbl, .uk-badge-lbl {
+  --paper-ink: var(--paper-ink-print);
+  --paper-muted: var(--paper-ink-print);
+  --paper-line: var(--paper-ink-print);
+}
 /* Лист A4 и лист Excel в предварительном просмотре — цвета бумаги, не темы. */
 .uk-a4 { width: 100%; max-width: 560px; aspect-ratio: 1 / 1.414; flex: 0 0 auto; box-sizing: border-box; background: var(--paper); box-shadow: var(--shadow-paper); padding: 28px 32px; font-family: var(--font); font-size: var(--paper-text-9); font-variant-numeric: var(--print-digits); color: var(--paper-ink); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .uk-a4--land { max-width: 680px; aspect-ratio: 1.414 / 1; }
@@ -1061,6 +1068,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__confirm-text { font-size: var(--rmk-text-15); color: var(--ink-2); }
 .uk-rmk__notice { padding: 8px 12px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--text-14); font-weight: 600; }
 .uk-rmk__notice[data-kind="error"] { background: var(--danger-soft); color: var(--danger); }
+.uk-rmk__notice[data-kind="warn"] { display: flex; align-items: center; gap: 12px; background: var(--warn-soft); color: var(--warn); }
+.uk-rmk__notice[data-kind="warn"] > span { flex: 1 1 auto; min-width: 0; }
+.uk-rmk__notice[data-kind="warn"] > button { flex: 0 0 auto; }
 .uk-rmk__meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-rmk__toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 45; max-width: 640px; padding: 12px 16px; border-radius: var(--radius-lg); background: var(--accent-soft-ink); color: var(--on-accent); font-size: var(--text-14); font-weight: 600; box-shadow: var(--shadow-menu); }
 /* Узкое окно — по @media макета RMK. Ширину и высоту с учётом размера текста пишет `useRoom` (замечания 605, 606):
@@ -1183,8 +1193,6 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-home__empty { margin: 0; padding: 16px; min-height: 52px; border-top: 1px solid var(--line-soft); color: var(--muted); }
 
 /* «Настройки › Уведомления» (макет SetNotify). */
-.uk-nset-tabs { max-width: 100%; overflow-x: auto; }
-.uk-nset-tabs .uk-seg2 { width: max-content; background: var(--surface); }
 .uk-nset-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .uk-nset-cols > div { display: grid; gap: 16px; min-width: 0; }
 .uk-nset-type { margin: 0; padding: 20px 24px 8px; }
@@ -1212,13 +1220,35 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-th__word, .uk-nset-th__unit { color: var(--muted); white-space: nowrap; }
 .uk-nset-th__err { flex: 1 0 100%; color: var(--danger); font-size: var(--text-12); white-space: normal; }
 @container (max-width: 860px) { .uk-nset-cols { grid-template-columns: minmax(0, 1fr); } }
+/* Остальные «Настройки» — теми же строками (ADR-0086). */
+.uk-set-card.uk-set-group { gap: 0; max-width: none; margin: 0; padding: 20px 24px 8px; }
+.uk-set-group .uk-set-card__title { font-weight: 700; }
+.uk-set-group > .uk-set-card__title:not(:has(+ .uk-set-group__hint)) { margin-bottom: 12px; }
+.uk-set-group__hint { margin: 4px 0 12px; font-size: var(--text-13); color: var(--muted); }
+.uk-set-group__foot { padding: 8px 0 16px; }
+.uk-nset-ev button.uk-nset-ev__name { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-content: center; }
+.uk-nset-ev button.uk-nset-ev__name::after { content: ""; grid-area: 1 / 2 / 3 / 3; align-self: center; width: 8px; height: 8px; margin-right: 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.uk-nset-ev button.uk-nset-ev__name[aria-expanded="true"]::after { transform: rotate(225deg); }
+.uk-nset-ev button.uk-nset-ev__name[aria-expanded="true"] b { color: var(--accent-ink); }
+.uk-nset-ev__name small { overflow-wrap: anywhere; }
+.uk-set-hint { margin: 0; font-size: var(--text-13); color: var(--muted); }
+.uk-set-err { margin: 0; padding: 4px 0 8px; font-size: var(--text-13); color: var(--danger); }
+.uk-set-field { justify-items: stretch; }
+.uk-set-field__row { display: flex; align-items: center; gap: 8px; }
+.uk-set-field__row .uk-fp__input { flex: 1 1 auto; min-width: 0; }
+.uk-set-link { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
+.uk-set-link:hover { text-decoration: underline; }
+.uk-set-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.uk-nset-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.uk-nset-bar .uk-pick__btn { min-width: 280px; }
+.uk-nset-rename { display: grid; grid-template-columns: minmax(0, 320px) auto auto; align-items: end; gap: 12px; }
 /* Уведомление и колокольчик в полосе кассы (ADR-0084). */
 .uk-rmk__fill { min-width: 0; display: flex; justify-content: center; }
-.uk-rmk__notice { min-width: 0; max-width: 720px; height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 12px; padding: 0 4px 0 20px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); font-size: var(--text-14); }
-.uk-rmk__notice-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.uk-rmk__notice[data-level="error"] b { color: var(--danger); }
-.uk-rmk__notice-open { flex: 0 0 auto; height: 32px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
-.uk-rmk__notice-x { flex: 0 0 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink); font-size: var(--text-16); line-height: 1; cursor: pointer; }
+.uk-rmk__alert { min-width: 0; max-width: 720px; height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 12px; padding: 0 4px 0 20px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); font-size: var(--text-14); }
+.uk-rmk__alert-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uk-rmk__alert[data-level="error"] b { color: var(--danger); }
+.uk-rmk__alert-open { flex: 0 0 auto; height: 32px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.uk-rmk__alert-x { flex: 0 0 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink); font-size: var(--text-16); line-height: 1; cursor: pointer; }
 .uk-rmk__bell { position: relative; display: inline-flex; }
 .uk-rmk__bell .uk-rmk__icon { position: relative; }
 .uk-rmk__notes { position: absolute; z-index: 46; top: calc(100% + 12px); right: 0; width: min(440px, calc(100vw - 24px)); max-height: 60vh; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
@@ -1226,8 +1256,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__notes-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--text-16); font-weight: 700; }
 .uk-rmk__notes-list { min-height: 64px; overflow-y: auto; }
 @media (max-width: 760px) {
-  .uk-rmk__notice { padding-left: 12px; gap: 8px; }
-  .uk-rmk__notice-open { padding: 0 12px; }
+  .uk-rmk__alert { padding-left: 12px; gap: 8px; }
+  .uk-rmk__alert-open { padding: 0 12px; }
   .uk-rmk__notes { position: fixed; top: 60px; right: 12px; }
 }
 .uk-nset-time { display: inline-flex; align-items: center; gap: 8px; }

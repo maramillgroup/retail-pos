@@ -49,7 +49,6 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
       title: tr("kit.check"),
       sortValue: (p) => p.number ?? 0,
       text: (p) => receiptNo(p.kind, p.number),
-      render: (p) => (checks ? <a className="uk-inv-link" href={`#/sales/checks/${p.check_id}`}>{receiptNo(p.kind, p.number)}</a> : receiptNo(p.kind, p.number)),
     },
     { key: "goods", title: tr("common.goods"), wrap: true, text: (p) => [p.name, p.size, p.qty > 1 ? `× ${p.qty}` : ""].filter(Boolean).join(" · ") },
     { key: "discount", title: tr("kit.discount"), align: "right", hideBelow: 760, sortValue: (p) => p.discount, text: (p) => (p.discount ? formatMoney(p.discount) : "—") },
@@ -203,7 +202,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
         </div>
       </DocSection>
       <DocSection title={tr("customers.purchases_list")} label={tr("customers.purchases_list")} tools={d.purchases.length > 0 && menu(buyCols, buyView, setBuyView)}>
-        {d.purchases.length ? <DataTable caption={tr("customers.purchases_list")} columns={buyCols} rows={d.purchases} rowKey={(p) => p.line_id} order={buyView.order} hidden={buyView.hidden} /> : none}
+        {d.purchases.length ? <DataTable caption={tr("customers.purchases_list")} columns={buyCols} rows={d.purchases} rowKey={(p) => p.line_id} rowHref={checks ? (p) => `#/sales/checks/${p.check_id}` : undefined} rowLabel={(p) => `${p.kind === "return" ? tr("common.return") : tr("kit.check")} ${receiptNo(p.kind, p.number)}`} order={buyView.order} hidden={buyView.hidden} /> : none}
       </DocSection>
       <DocSection title={tr("common.history")} label={tr("common.history")} tools={d.history.length > 0 && menu(historyCols, historyView, setHistoryView)}>
         {d.history.length ? <DataTable caption={tr("common.history")} columns={historyCols} rows={d.history} rowKey={(h) => `${h.at}${h.event}`} order={historyView.order} hidden={historyView.hidden} /> : none}

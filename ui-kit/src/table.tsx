@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { confirmLeave } from "./leave";
 import { useReorder } from "./reorder";
 import { tr } from "./i18n";
 import { NUMERIC_TITLE } from "./i18n/data";
@@ -338,7 +339,7 @@ export function DataTable<T>({
                         const t = e.target as Element;
                         if (t.closest("a, button, input, select, textarea, label, .uk-table__sel")) return;
                         if (window.getSelection()?.toString()) return;
-                        if (href) window.location.hash = href.replace(/^.*#/, "");
+                        if (href) confirmLeave(() => (window.location.hash = href.replace(/^.*#/, "")));
                         else onRowClick?.(r);
                       }
                     : undefined

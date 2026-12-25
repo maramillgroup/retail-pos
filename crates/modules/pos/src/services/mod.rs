@@ -176,10 +176,19 @@ pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<PosState> {
     Ok(s)
 }
 
+/// Отмеченные с прошлого дня — только при общих продажах за день (замечание 601).
+async fn stale_staff(conn: &mut PgConnection, share_by: Option<&str>, shift: Uuid) -> AppResult<Vec<Uuid>> {
+    match share_by {
+        Some("day") => r::stale_staff(conn, shift).await,
+        _ => Ok(Vec::new()),
+    }
+}
+
 async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResult<PosState> {
     let cash_suggested = r::last_cash_next(conn, device).await?;
     let inventory = sales::inventory_running(conn, store).await?;
-    let shared_sales = module_core::settings::sales(conn).await?.share_by.is_some();
+    let share_by = module_core::settings::sales(conn).await?.share_by;
+    let shared_sales = share_by.is_some();
     let Some(s) = r::open_shift(conn, device).await? else {
         return Ok(PosState {
             shift: None,
@@ -193,10 +202,12 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
         });
     };
     let id = s.id;
+    let stale = stale_staff(conn, share_by.as_deref(), id).await?;
     let staff = r::staff(conn, id)
         .await?
         .into_iter()
         .map(|st| StaffOnShift {
+            stale: stale.contains(&st.user_id),
             user_id: st.user_id,
             name: name(Some(st.first_name), st.last_name),
             role_name: st.role_name,
@@ -308,7 +319,8 @@ pub async fn identify(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<Staff
     })
 }
 
-/// «+ Добавить» на смену бейджем или PIN-кодом сотрудника (ТЗ §9.1 «На смене»).
+/// «+ Добавить» на смену бейджем или PIN-кодом сотрудника (ТЗ §9.1 «На смене»). Отметка с прошлого дня при общих
+/// продажах за день заменяется новой (замечание 601).
 pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosState> {
     let now = Utc::now();
     let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), now).await?;
@@ -316,7 +328,14 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     if r::on_shift(&mut tx, shift.id, who.user_id).await? {
-        return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
+        let share_by = module_core::settings::sales(&mut tx).await?.share_by;
+        if !stale_staff(&mut tx, share_by.as_deref(), shift.id)
+            .await?
+            .contains(&who.user_id)
+        {
+            return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
+        }
+        leave_shift(&mut tx, ctx, shift.id, who.user_id, now).await?;
     }
     if r::busy_elsewhere(&mut tx, who.user_id, device).await?
         && !links::cut_off(&mut tx, ctx.device()?.store_id).await?
@@ -345,22 +364,32 @@ pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<PosState>
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
-    if r::end_staff(&mut tx, shift.id, Some(user_id), now).await? == 0 {
+    leave_shift(&mut tx, ctx, shift.id, user_id, now).await?;
+    let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+async fn leave_shift(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    shift: Uuid,
+    user_id: Uuid,
+    at: chrono::DateTime<Utc>,
+) -> AppResult<()> {
+    if r::end_staff(conn, shift, Some(user_id), at).await? == 0 {
         return Err(AppError::Validation(i18n::tr("seller-not-on").into()));
     }
     record(
-        &mut tx,
+        conn,
         ctx,
         "shift_staff",
-        shift.id,
+        shift,
         Action::Update,
         Confirmed::None,
         serde_json::json!({ "user_id": user_id, "ended": true }),
     )
-    .await?;
-    let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
-    tx.commit().await?;
-    Ok(s)
+    .await
 }
 
 /// Корзина по расчёту сервера; `applied` — откуда скидка каждой строки.
@@ -1175,6 +1204,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
             .map(|l| CheckLineView {
                 id: l.id,
                 sku_id: l.sku_id,
+                product_id: l.product_id,
                 name: l.name,
                 size_label: l.size_label,
                 barcode: l.barcode,

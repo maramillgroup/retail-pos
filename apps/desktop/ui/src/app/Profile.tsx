@@ -22,7 +22,7 @@ export function ProfilePanel({
   const [pinDone, setPinDone] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   return (
-    <FormPanel title={tr("app.my_profile")} subtitle={`${name} · ${role}`} onClose={onClose}>
+    <FormPanel place="window" title={tr("app.my_profile")} subtitle={`${name} · ${role}`} onClose={onClose}>
       {/* Тема и масштаб применяются сразу; «Отмена · Сохранить» — только у формы PIN-кода, которая открывается
           кнопкой (замечание 175). */}
       <PanelSection title={tr("app.change_own_pin")}>

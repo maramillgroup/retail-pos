@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, docMenu, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closeShift, docMenu, openSetting, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -301,7 +301,7 @@ test("465: нет мест хранения — сказано до PIN-кода
   await expect(none).toBeVisible();
   await expect(page.getByLabel("PIN-код")).toHaveCount(0);
   await none.getByRole("button", { name: "Создать место" }).click();
-  await expect(page.getByRole("dialog", { name: "Новое место" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Новое место" })).toBeVisible();
   await expect(page).toHaveURL(/#\/stock\/places$/);
 });
 
@@ -309,6 +309,7 @@ test("461, 462: «Настройки › Печать» — одна полос�
   await enter(page);
   await go(page, "#/settings/print");
   await expect(page.getByRole("heading", { name: "Чековый принтер" })).toBeVisible();
+  await openSetting(page, "Логотип");
   await expect(page.locator('input[type="file"]')).toHaveCount(1);
   expect(await noWindowScroll(page)).toBe(true);
   await page.emulateMedia({ media: "print" });

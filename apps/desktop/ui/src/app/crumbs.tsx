@@ -21,3 +21,10 @@ export function useCrumbs(crumbs: Crumb[], enabled = true) {
     return () => set(null);
   }, [key, set, enabled]);
 }
+
+/** Путь с открытой страницей документа: «Склад › Места хранения › Место А1»; список под ней — по нажатию. */
+export function withPage(crumbs: Crumb[], page: { title: string; exit: () => void } | null): Crumb[] {
+  const last = crumbs[crumbs.length - 1];
+  if (!page || !last || last.label === page.title) return crumbs;
+  return [...crumbs.slice(0, -1), { label: last.label, onClick: page.exit }, { label: page.title }];
+}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closePanel, pick, typePin } from "./helpers";
+import { closePanel, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.4: тесты действий. */
@@ -25,8 +25,6 @@ async function newReceiptPanel(page: Page) {
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog", { name: "Новая приёмка", exact: true }).getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   return page.getByRole("dialog", { name: "Добавить товар" });
 }
@@ -68,11 +66,13 @@ test("8: неверная контрольная цифра штрихкода �
   await closePanel(panel);
 });
 
-test("6: «Числа и округление» — уход на «Роли» с несохранённым спрашивает", async ({ page }) => {
+test("6: «Компания» — уход на «Роли» с неверным значением в поле спрашивает", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  await pick(page, "Проценты: знаков после запятой", "0");
+  const row = await openSetting(page, "Название магазина");
+  await row.getByRole("textbox").fill("");
+  await expect(row.getByRole("alert")).toBeVisible();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
   const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
   await expect(ask).toBeVisible();

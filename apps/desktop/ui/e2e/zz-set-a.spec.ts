@@ -33,8 +33,6 @@ async function newReceipt(page: Page) {
   // Список приёмок не пуст: «+» — меню «Новая приёмка» / «Из Excel».
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 /** «Добавить товар» → найти A-124 в базе → выбрать. */
@@ -72,7 +70,7 @@ test("А1, А4, А6: повторное добавление товара в п�
   // Строка позиций открывается щелчком и по сумме, не только по названию.
   const row = page.getByRole("table", { name: "Позиции документа" }).locator("tbody tr").first();
   await row.locator("td").filter({ hasText: "₸" }).last().click();
-  await expect(page.getByRole("dialog", { name: "Изменить товар" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Товар в приёмке" })).toBeVisible();
 });
 
 test("А5: артикул уже есть — ошибка у поля сразу при выходе и «Взять найденный товар»; у владельца выбор единицы", async ({ page }) => {

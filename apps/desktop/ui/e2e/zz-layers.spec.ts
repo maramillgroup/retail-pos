@@ -116,7 +116,7 @@ test.describe.serial("слои и нажатия", () => {
     await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText(/^(Найдено|Всего): 1 товар/);
     await page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first().click();
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
-    const panel = page.getByRole("dialog", { name: "Изменить товар" });
+    const panel = page.getByRole("region", { name: "Изменить товар" });
     const photos = panel.locator(".uk-photos [data-photo] img");
     await expect(photos).toHaveCount(3);
     const srcs = await photos.evaluateAll((is) => is.map((i) => (i as HTMLImageElement).src));
@@ -153,11 +153,12 @@ test.describe.serial("слои и нажатия", () => {
       window.location.hash = "#/stock/suppliers";
     });
     await expect(page.getByRole("table", { name: "Поставщики" })).toBeVisible();
-    // Панель поставщика закрыли Esc — первый же щелчок по «Фильтры» открывает фильтры.
+    // Страницу поставщика закрыли Esc — первый же щелчок по «Фильтры» открывает фильтры.
     await page.getByRole("table", { name: "Поставщики" }).locator("tbody tr.uk-row").first().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const supplier = page.getByRole("button", { name: "Изменить", exact: true });
+    await expect(supplier).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(supplier).toHaveCount(0);
     await page.getByRole("button", { name: "Фильтры" }).click();
     await expect(page.getByRole("button", { name: /^Показать/ })).toBeVisible();
     await page.keyboard.press("Escape");

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { scanCode, shots, typePin } from "./helpers";
+import { openSetting, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -66,7 +66,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     // «Настройки» открываются на первой вкладке — «Компания» (замечание 345); роли — своей вкладкой.
     await expect(page.getByRole("navigation", { name: "Разделы настроек" }).locator('[aria-current="page"]')).toHaveText("Компания");
     await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
-    // Роль — выпадающим списком со счётчиком прав, рядом «+ Создать роль» (замечание 27 к b1.6).
+    // Роль — выпадающим списком со счётчиком прав, рядом карандаш и «Создать роль» (замечание 27 к b1.6).
     const pickRole = async (re: RegExp) => {
       await page.getByRole("button", { name: "Роль", exact: true }).click();
       await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: re }).click();
@@ -74,34 +74,41 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByRole("button", { name: "Роль", exact: true }).click();
     await expect(page.getByRole("listbox", { name: "Роль" }).getByRole("option")).toHaveText([/^Владелец · \d+ прав/, /^Управляющий/, /^Продавец/]);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "+ Создать роль" })).toBeVisible();
-    // Счёт прав одинаковый в списке ролей и в заголовке роли (замечание 25 к b1.3).
-    const head = page.getByText(/Включено прав: \d+ из \d+/);
-    await expect(head).toBeVisible();
+    await expect(page.getByRole("button", { name: "Создать роль" })).toBeVisible();
+    // Счёт прав одинаковый в списке ролей и по разделам (замечание 25 к b1.3).
     const inList = (await page.getByRole("button", { name: "Роль", exact: true }).innerText()).match(/(\d+) прав/)?.[1];
-    expect((await head.innerText()).match(/прав: (\d+)/)?.[1]).toBe(inList);
+    let sum = 0;
+    for (const area of ["Касса и продажи", "Склад", "Персонал и деньги", "Система"]) {
+      await page.getByRole("navigation", { name: "Разделы программы" }).getByRole("button", { name: area }).click();
+      sum += Number((await page.getByText(/^Разрешено \d+ из \d+$/).innerText()).match(/\d+/)?.[0]);
+    }
+    expect(String(sum)).toBe(inList);
     await shots(page, "05-roles");
     // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
     await pickRole(/^Управляющий/);
-    await expect(page.getByLabel("Название роли")).toHaveValue("Управляющий");
-    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const rename = async (name: string) => {
+      const field = page.getByRole("textbox", { name: "Название роли" });
+      if (!(await field.isVisible())) await page.getByRole("button", { name: "Переименовать роль" }).click();
+      await field.fill(name);
+      await field.press("Enter");
+    };
+    await page.getByRole("button", { name: "Переименовать роль" }).click();
+    await expect(page.getByRole("textbox", { name: "Название роли" })).toHaveValue("Управляющий");
     const save = async (pin: string) => {
-      await page.getByRole("button", { name: "Сохранить роль" }).click();
       const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
       await dialog.getByLabel("PIN-код").fill(pin);
       await dialog.getByRole("button", { name: "Сохранить роль" }).click();
       return dialog;
     };
     // Занятое имя — ошибка под полем сразу, без окна PIN.
-    await page.getByLabel("Название роли").fill("Продавец");
-    await page.getByRole("button", { name: "Сохранить роль" }).click();
+    await rename("Продавец");
     await expect(page.getByRole("alert").filter({ hasText: "Роль «Продавец» уже есть" })).toBeVisible();
-    await page.getByLabel("Название роли").fill("Управляющая");
+    await expect(page.getByRole("button", { name: "Сохранить роль" })).toHaveCount(0);
+    await rename("Управляющая");
     await save("4821");
     await expect(page.getByRole("status").filter({ hasText: "Роль «Управляющая» сохранена" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющая");
-    await page.getByRole("button", { name: "Изменить", exact: true }).click();
-    await page.getByLabel("Название роли").fill("Управляющий");
+    await rename("Управляющий");
     await save("4821");
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");
   });
@@ -121,6 +128,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     // Внешний вид — в «Настройки › Внешний вид» (замечание 349): ссылка из профиля, меню применяется сразу.
     await profile.getByRole("link", { name: /Настройки › Внешний вид/ }).click();
     await expect(profile).toHaveCount(0);
+    await openSetting(page, "Меню слева");
     await page.getByRole("radiogroup", { name: "Меню слева" }).getByRole("radio", { name: "Значки" }).click();
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("radiogroup", { name: "Меню слева" }).getByRole("radio", { name: "Полное" }).click();
