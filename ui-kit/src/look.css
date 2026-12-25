@@ -1,0 +1,288 @@
+/* Новый вид «Круглые кнопки» для всей программы — макет на согласование (решение пользователя 25.12.2026). */
+
+:root:root:root {
+  --radius: 14px;
+  --radius-lg: 22px;
+  --field: var(--seg);
+  --rmk: var(--accent); --rmk-strong: var(--accent-hover); --on-rmk: var(--on-accent);
+}
+:root:root:root[data-theme="graphite"], :root:root:root[data-theme="dusk"], :root:root:root[data-theme="midnight"] { --rmk: var(--accent-soft); --rmk-strong: var(--accent-soft); --on-rmk: var(--accent-soft-ink); }
+
+/* Каркас: полоса и меню на общем фоне, содержимое — карточками без рамок. */
+.uk-topbar { height: 56px; background: var(--ground); border-bottom: 0; padding: 0 20px 0 16px; }
+:root { --topbar-h: 56px; }
+.uk-sb__dim { inset: 56px 0 0 0; }
+.uk-topbar__ic, .uk-store__btn { border-radius: 99px; }
+.uk-topbar__ic { width: 40px; height: 40px; }
+.uk-store__btn { padding: 0 12px 0 4px; min-height: 40px; }
+.uk-store__mark, .uk-tsearch__ico { border-radius: 50%; }
+.uk-tsearch__field { height: 40px; padding: 0 8px 0 16px; border-radius: 99px; background: var(--surface); border-color: transparent; }
+.uk-tsearch__kbd { border: 0; background: var(--seg); padding: 4px 10px; border-radius: 99px; }
+.uk-tsearch__panel { top: 48px; border: 0; padding: 12px; }
+.uk-sb__nav { background: var(--ground); border-right: 0; padding: 4px 12px 20px; gap: 4px; }
+.uk-sb[data-mode="hidden"] > .uk-sb__nav { background: var(--surface); border-radius: 0 28px 28px 0; }
+.uk-sb__item { border-radius: 99px; padding: 0 16px; min-height: 46px; }
+.uk-sb__item:hover { background: var(--hover); color: var(--ink); }
+.uk-sb__item[aria-current="page"] { background: var(--surface); color: var(--accent-ink); font-weight: 700; }
+.uk-sb__rmk { border-radius: 99px; min-height: 56px; padding: 0 16px; box-shadow: none; }
+.uk-frame__main { padding: 8px 28px 28px 16px; gap: 14px; }
+.uk-frame__main > .uk-stabs:first-child { margin-top: 0; }
+
+/* Вкладки разделов — таблетками. */
+.uk-stabs, .uk-tabs { border-bottom: 0; }
+.uk-stabs__strip { margin-bottom: 0; gap: 4px; }
+.uk-stabs__tab, button.uk-stabs__tab { min-height: 40px; padding: 0 18px; border: 0; border-radius: 99px; box-sizing: border-box; font-weight: 600; }
+.uk-stabs__tab:hover { background: var(--hover); color: var(--ink); }
+.uk-stabs__tab[aria-current="page"], button.uk-stabs__tab[aria-current="page"], .uk-stabs__tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.uk-stabs .uk-stabs__tab:focus-visible { border-radius: 99px; }
+.uk-stabs__soon { border-radius: 99px; }
+
+/* Карточки. */
+.uk-card, .uk-ds, .uk-dt, .uk-fp, .uk-table-wrap, .uk-card-scr, .uk-card-head, .uk-slip, .uk-imp-foot, .uk-disc, .uk-psum { border-color: transparent; }
+.uk-card-scr, .uk-card-head { padding: 22px 24px; }
+.uk-ds__head { padding: 12px 12px 10px 22px; border-bottom: 0; }
+.uk-ds__title { font-weight: 700; }
+.uk-ds__text, .uk-ds__note { padding-left: 22px; padding-right: 22px; }
+.uk-card-flds { padding: 4px 22px 22px; }
+.uk-banner, .uk-done { border-radius: 20px; padding: 14px 20px; }
+
+/* Кнопки — таблетки, значки — круги. */
+.uk-btn { border-radius: 99px; padding: 0 20px; min-height: 44px; }
+.uk-btn--lg { min-height: 52px; }
+.uk-btn--text { padding: 0 14px; }
+.uk-icon-btn, .uk-tb, .uk-pager__btn, .uk-pv__close, .uk-cal__day, .uk-cal__head button, .uk-period__cal { border-radius: 99px; }
+.uk-tb--text { padding: 0 18px; }
+.uk-tb--grey { background: transparent; }
+.uk-tb--grey:hover:not(:disabled) { background: var(--hover); }
+.uk-ltb .uk-tb--grey:not([data-active="true"]) { background: var(--surface); }
+.uk-ltb .uk-tb--grey:hover:not(:disabled) { background: var(--hover); }
+.uk-pager__btn { width: 40px; height: 40px; }
+.stepper__btn, .uk-stepper button { width: 40px; height: 40px; border-radius: 50%; }
+
+/* Поля — с заливкой, без рамки; рамка появляется при вводе и при ошибке. */
+.uk-input, .uk-fp__input, .uk-pick__btn, .uk-counted > input, .uk-numf > input, .uk-sp__row > input:not(:where([type="checkbox"], [type="radio"])), .uk-sp__row > textarea, .uk-sp__row > select,
+.uk-sp__charrow input, .uk-sp__find-row input, .uk-sp__range select, .uk-sp__textarea, .uk-ps__input, .uk-pick__search, .uk-rv-price__new, .uk-rv-pct input, .uk-wo-find, .stepper__input, .uk-stepper__input, .uk-cell-input, .uk-imp-input {
+  background-color: var(--field); border-color: transparent; border-radius: 16px; padding-left: 16px; min-height: 46px;
+}
+.uk-pick__btn { padding-left: 16px; padding-right: 40px; }
+.uk-ltb__search { border-radius: 99px; border-color: transparent; padding: 0 20px; min-height: 46px; background: var(--surface); }
+.uk-frame__main > .uk-pick .uk-pick__btn, .uk-frame__main > div:not(.uk-card):not(.uk-ds) > .uk-pick .uk-pick__btn { background-color: var(--surface); }
+.uk-input:focus, .uk-fp__input:focus, .uk-pick__btn:focus-visible, .uk-counted > input:focus, .uk-numf > input:focus, .uk-sp__row > input:focus, .uk-sp__row > textarea:focus, .uk-ltb__search:focus, .uk-ps__input:focus, .uk-wo-find:focus, .uk-sp__textarea:focus {
+  outline: 2px solid var(--accent-ink); outline-offset: -1px; border-color: transparent; box-shadow: none; background-color: var(--surface);
+}
+.uk-sp__row > input[readonly], .uk-sp__row > input:disabled, .uk-sp__row > textarea[readonly], .uk-sp__row > select:disabled { background: transparent; padding-left: 0; }
+.uk-table .uk-pick__btn, .uk-table .uk-input, .uk-table .uk-fp__input, .uk-table .uk-numf > input { min-height: 36px; border-radius: 12px; }
+.stepper .uk-numf > input.stepper__input { min-height: 40px; padding: 0; }
+
+/* Выпадающие списки и меню. */
+.uk-pop, .uk-pick__pop, .uk-suggest, .uk-ltb__menu, .uk-store__menu, .uk-cal, .uk-plusmenu { border: 0; border-radius: 22px; padding: 8px; }
+.uk-pick__list { padding: 0; }
+.uk-pick__opt, .uk-plusmenu__item, .uk-ltb__menu button, .uk-ltb__menu .uk-ltb__item, .uk-store__item, .uk-suggest li, .uk-cols__row { border-radius: 14px; }
+.uk-pick__opt { padding: 11px 14px; }
+.uk-pick__opt[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+
+/* Выбор из двух-трёх — круглый переключатель. */
+.uk-seg, .uk-seg2 { border: 0; border-radius: 99px; background: var(--seg); padding: 4px; }
+.uk-seg__opt, .uk-seg2__opt { border: 0; border-radius: 99px; min-height: 40px; }
+.uk-seg2__opt[aria-checked="true"], .uk-seg__opt[aria-checked="true"] { background: var(--accent); color: var(--on-accent); border: 0; box-shadow: none; font-weight: 700; }
+.uk-frame__main > .uk-seg2, .uk-frame__main > div:not(.uk-card):not(.uk-ds) > .uk-seg2 { background: var(--surface); }
+.uk-tile, .uk-themes__tile, .uk-roles__role, .uk-imp-step { border-radius: 20px; }
+
+/* Включено / выключено — переключатель; кружки остаются только для выбора строк и товаров. */
+input.uk-check, input[type="checkbox"][data-switch] {
+  --k: #fff;
+  width: 46px; height: 28px; border: 0; border-radius: 99px; background: var(--line-strong) radial-gradient(circle at 14px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px;
+}
+input.uk-check:checked { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 32px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; }
+input.uk-check:indeterminate { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 23px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; opacity: .7; }
+input.uk-check:disabled { opacity: .45; }
+.uk-promo-goods input.uk-check, .uk-ord-pick input.uk-check { width: 22px; height: 22px; border: 1.5px solid var(--line-strong); border-radius: 50%; background: var(--surface) no-repeat center / 14px 14px; }
+.uk-promo-goods input.uk-check:checked, .uk-ord-pick input.uk-check:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") no-repeat center / 14px 14px; }
+.uk-pillrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.uk-pillbtn { min-height: 44px; padding: 0 16px; }
+
+/* Списки. */
+.uk-table th { background: var(--surface); padding-top: 12px; padding-bottom: 10px; border-bottom-color: var(--line-soft); }
+.uk-table th:first-child, .uk-table td:first-child { padding-left: 22px; }
+.uk-table__sel:first-child { padding-left: 0 !important; }
+.uk-table th:last-child, .uk-table td:last-child { padding-right: 22px; }
+.uk-pc__thumb { border-radius: 50%; }
+.uk-chip, .uk-pill, .uk-scr-pill, .uk-szp__p, .uk-prod-size { border-radius: 99px; }
+.uk-chip { min-height: 34px; padding-left: 14px; }
+.uk-pill { padding: 0 12px; }
+.uk-szp__p { min-width: 32px; padding: 0 9px; }
+.uk-ts__cell { border-radius: 10px; }
+
+/* Окна и панели. */
+.uk-dialog, .uk-rmk__modal, .uk-pv { border-radius: 30px; padding: 26px 28px; }
+.uk-dialog__actions .uk-btn, .uk-cf .uk-btn { min-height: 50px; }
+.uk-sp-bg { padding: 12px; }
+.uk-sp { border-radius: 30px; overflow: hidden; box-shadow: var(--shadow-dialog); }
+.uk-toast, .uk-undo, .uk-ds__toast { border-radius: 99px; padding: 14px 24px; }
+.uk-nt { border-radius: 0 0 30px 30px; border: 0; }
+.uk-nt__tabs button, .uk-nt__pills button { border-radius: 99px; }
+.uk-nt-row__ico { border-radius: 50%; }
+.uk-nt-banner { border-radius: 99px; border: 0; padding-left: 20px; }
+
+/* Касса — вариант 1. */
+.uk-rmk { background: var(--ground); }
+.uk-rmk__bar { padding: 10px 16px; }
+.uk-rmk__back, .uk-rmk__close, .uk-rmk__x { border-radius: 50%; }
+.uk-rmk__back { width: 44px; height: 44px; }
+.uk-rmk__close { background: var(--key); }
+.uk-rmk__barbtn, .uk-rmk__barbtn--soft { border-radius: 99px; padding: 0 16px; min-height: 40px; }
+.uk-rmk__grid { padding: 14px 16px 12px; gap: 14px; grid-template-columns: minmax(0, 1fr) 380px; }
+.uk-rmk__scan { border-radius: 99px; border: 0; padding: 0 22px; min-height: 60px; }
+.uk-rmk__scan:focus-within { box-shadow: 0 0 0 2px var(--accent-ink); }
+.uk-rmk__scanicon { color: var(--accent-ink); }
+.uk-rmk__results { border: 0; border-radius: 26px; top: 70px; padding: 8px; }
+.uk-rmk__size { border: 0; border-radius: 99px; min-width: 50px; min-height: 46px; }
+.uk-rmk__lines { border: 0; border-radius: 26px; }
+.uk-rmk__table th { background: var(--surface); border-bottom-color: var(--line-soft); padding-top: 14px; }
+.uk-rmk__table th:first-child, .uk-rmk__table td:first-child { padding-left: 22px; }
+.uk-rmk__qty { gap: 6px; }
+.uk-rmk__qty button { width: 44px; height: 44px; border-radius: 50%; font-size: 22px; line-height: 1; }
+.uk-rmk__qty button:hover { background: var(--accent-soft); }
+.uk-rmk__qty button:active { background: var(--accent); color: var(--on-accent); }
+.uk-rmk__x { width: 40px; height: 40px; background: transparent; }
+.uk-rmk__disc { border: 0; border-radius: 99px; background: var(--key); color: var(--ink); min-height: 36px; padding: 0 14px; }
+.uk-rmk__disc[data-on] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-rmk__card { border: 0; border-radius: 26px; padding: 16px 20px; }
+.uk-rmk__paym { display: flex; gap: 0; padding: 5px; border-radius: 99px; background: var(--seg); }
+.uk-rmk__paym button { flex: 1 1 0; border: 0; border-radius: 99px; background: transparent; min-height: 52px; }
+.uk-rmk__paym button[aria-checked="true"] { border: 0; background: var(--accent); color: var(--on-accent); }
+.uk-rmk__pay { border-radius: 99px; min-height: 78px; }
+.uk-rmk__keys { padding: 0 16px 14px; }
+.uk-rmk__key { border-radius: 99px; min-height: 58px; }
+.uk-rmk__key:hover { background: var(--accent-soft); }
+.uk-rmk__btn, .uk-rmk__btn--close, .uk-rmk__btn--open { border-radius: 99px; }
+.uk-rmk__btn--close { background: var(--accent); color: var(--on-accent); }
+.uk-rmk__btn--close-s { background: var(--accent); color: var(--on-accent); }
+.uk-rmk__btn--soft { border: 0; }
+.uk-rmk__btn { min-height: 52px; padding: 0 22px; }
+.uk-rmk__btn--open { min-height: 64px; }
+.uk-rmk__btn--link { border-radius: 0; min-height: 0; padding: 0; color: var(--accent-ink); text-decoration: none; }
+.uk-rmk__btn[data-small] { min-height: 44px; }
+.uk-rmk__field input, .uk-rmk .uk-pick__btn { border-color: transparent; border-radius: 18px; background-color: var(--field); padding-left: 18px; min-height: 52px; }
+.uk-rmk__field input[data-size="52"] { min-height: 60px; font-size: 24px; }
+.uk-rmk__choice, .uk-rmk__bills { gap: 8px; }
+.uk-rmk__choice button, .uk-rmk__bills button { border: 0; border-radius: 99px; background: var(--key); }
+.uk-rmk__choice button[aria-checked="true"] { border: 0; background: var(--accent); color: var(--on-accent); }
+.uk-rmk__staff { border-radius: 99px; min-height: 52px; padding: 0 8px 0 20px; }
+.uk-rmk__stat { border-radius: 20px; padding: 14px 18px; }
+.uk-rmk__item-box, .uk-rmk__tablebox { border: 0; border-radius: 20px; background: var(--soft); }
+.uk-rmk__item-box { padding: 14px 18px; }
+.uk-rmk__ask { border: 0; border-radius: 22px; background: var(--accent-soft); padding: 18px 20px; }
+.uk-rmk__ask[data-danger] { background: var(--danger-soft); }
+.uk-rmk__toast { border-radius: 99px; padding: 14px 26px; }
+.uk-rmk__notice, .uk-rmk__checks { border-radius: 18px; padding: 12px 18px; }
+.uk-rmk__modal > .uk-rmk__actions { margin: 0 -28px -26px; padding: 0 28px 26px; border-radius: 0 0 30px 30px; }
+
+/* Вход. */
+.uk-lock-card, .uk-form-card { border-radius: 32px; padding: 26px 30px; }
+.uk-brand-mark { border-radius: 50%; }
+
+/* Показатели и главная. */
+.uk-kpi { border: 0; padding: 18px 20px; }
+.uk-home2 { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.uk-home2__col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.uk-home2 .uk-nt-home { margin: 0; }
+@container (max-width: 800px) { .uk-home2 { grid-template-columns: minmax(0, 1fr); } }
+.uk-card-scr__facts { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.uk-card-scr__empty { margin: 0; color: var(--muted); font-size: var(--text-13); }
+
+/* «Настройки»: разделы списком слева, все видны сразу. */
+@container (min-width: 860px) {
+  .uk-scr-page:has(> .uk-stabs[data-side]) { padding-left: 232px; min-height: 480px; }
+  .uk-stabs[data-side] { position: sticky; top: 0; z-index: 3; height: 0; margin: 0 0 -14px -232px; width: 216px; overflow: visible; }
+  .uk-stabs[data-side] .uk-stabs__strip { flex-direction: column; height: max-content; overflow: visible; -webkit-mask-image: none !important; mask-image: none !important; padding: 8px; background: var(--surface); border-radius: 26px; }
+  .uk-stabs[data-side] .uk-stabs__arrow { display: none; }
+  .uk-stabs[data-side] .uk-stabs__tab { min-height: 42px; padding: 0 16px; white-space: normal; }
+}
+
+/* Круглые цифры в окнах кассы и шаги закрытия смены. */
+.uk-rmk__pad { --pin-key: 58px; gap: 8px 16px; }
+.uk-rmk__steps { display: flex; justify-content: space-between; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.uk-rmk__steps button { display: flex; align-items: center; gap: 9px; padding: 4px 16px 4px 4px; border: 0; border-radius: 99px; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-14); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.uk-rmk__steps button:disabled { cursor: default; }
+.uk-rmk__steps i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--key); font-style: normal; font-weight: 700; }
+.uk-rmk__steps [aria-current] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-rmk__steps [aria-current] i { background: var(--accent); color: var(--on-accent); }
+.uk-rmk__steps [data-done] i { background: var(--ok-soft); color: var(--ok); }
+.uk-rmk__step { min-height: 330px; }
+.uk-rmk__step[data-pad] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center; }
+.uk-rmk__step-main { display: flex; flex-direction: column; gap: 10px; align-self: start; min-width: 0; }
+label.uk-rmk__item-box { cursor: pointer; font-size: var(--text-14); }
+@media (max-width: 700px) { .uk-rmk__step[data-pad] { grid-template-columns: minmax(0, 1fr); } .uk-rmk__steps button { font-size: 0; gap: 0; padding: 4px; } .uk-rmk__steps [aria-current] { font-size: 14px; gap: 8px; padding-right: 12px; } }
+input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 32px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; }
+.uk-theme-sample__pos { background: var(--accent); }
+.uk-seg2 { flex-wrap: nowrap; }
+.uk-seg2__opt { white-space: nowrap; padding: 0 14px; }
+/* «Уведомления»: название события не сжимается, числа и уровни — компактнее. */
+.uk-nset-table thead th:nth-child(2) { width: 128px; }
+.uk-nset-table thead th:nth-child(3) { width: 178px; }
+.uk-nset-table thead th:nth-child(n + 4) { width: 88px; white-space: normal; line-height: 1.2; }
+.uk-nset-table th, .uk-nset-table td { padding: 8px 6px; }
+.uk-nset-th { grid-template-columns: 78px auto; }
+.uk-nset-th__input { width: 78px; }
+.uk-frame__main .uk-pick__btn { background-size: auto; }
+.uk-set-dock { border-radius: 99px; border: 0; box-shadow: var(--shadow-pop); padding: 10px 12px 10px 24px; bottom: 12px; }
+.uk-rmk__icon { border-radius: 50%; }
+.uk-rmk__paybar { background: transparent; }
+.uk-rmk__choice button { text-align: center; }
+.uk-rmk__promorow > span:first-child { flex: 1 1 auto; }
+.uk-rmk__side { gap: 10px; }
+.uk-rmk__side .uk-rmk__field > .uk-rmk__err:empty, .uk-rmk__side .uk-rmk__err[aria-hidden="true"] { display: none; }
+.uk-rmk__side .uk-rmk__card { padding: 12px 18px 14px; }
+.uk-rmk__side .uk-rmk__pay { min-height: 70px; }
+@media (max-height: 800px) { .uk-rmk__side > .uk-rmk__btn { min-height: 44px; } .uk-rmk__paym button { min-height: 46px; } .uk-rmk__side { gap: 8px; } .uk-rmk__total b { font-size: 32px; } }
+.uk-morefields { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px; border: 0; border-radius: 20px; background: var(--soft); color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
+.uk-morefields:hover { background: var(--row-hover); }
+.uk-morefields b { color: var(--accent-ink); }
+.uk-morefields span { color: var(--muted); font-size: var(--text-13); }
+.uk-pillrow .uk-pillbtn:not([aria-checked="true"]) { background: var(--key); color: var(--ink); }
+/* Центр уведомлений — окном справа, а не полосой во всю ширину. */
+.uk-nt { left: auto; right: 16px; top: calc(var(--topbar-h) + 4px); width: min(520px, calc(100vw - 32px)); border-radius: 26px; }
+.uk-nt__head { padding: 16px 16px 8px 22px; }
+.uk-nt__group { background: transparent; padding-left: 22px; }
+.uk-nt-row, .uk-nt-row[data-unread] { background: transparent; padding-left: 20px; }
+.uk-nt-row:hover { background: var(--row-hover); }
+.uk-nt-home__head { padding: 16px 20px 12px; }
+
+/* Тёмные темы: поле темнее карточки, иначе его не видно. */
+:root:root:root[data-theme="graphite"], :root:root:root[data-theme="dusk"], :root:root:root[data-theme="midnight"] { --field: color-mix(in srgb, var(--ground) 82%, #000); }
+
+/* Шапка документа — такая же карточка, как у товара, чека и сотрудника. */
+.uk-scr-page > .uk-dh { background: var(--surface); border-radius: var(--radius-lg); padding: 18px 24px; }
+
+/* Карточки графиков, показателей и диалогов — без рамок, как остальные. */
+.uk-cht, .uk-kpi, .uk-stat, .uk-chat { border-color: transparent; }
+
+/* Название товара в позициях документа — в одну-две строки. */
+.uk-ds .uk-table[data-fixed] th { box-sizing: border-box; }
+.uk-ds .uk-table[data-fixed] :is(th, td):not(:first-child):not(:last-child) { padding-inline: 6px; }
+
+/* Табель: 31 день помещается на экране 1366 px. */
+.uk-ts .uk-ts__day, .uk-ts__cell { min-width: 24px; }
+.uk-ts__cell { font-size: 11px; }
+
+.uk-rmk__field input::placeholder { font-size: 15px; font-weight: 500; }
+
+/* «Оплатить» — главная кнопка кассы: в тёмных темах яркая, шапка остаётся приглушённой. */
+.uk-rmk:not([data-mode="return"]) .uk-rmk__pay { background: var(--accent); color: var(--on-accent); }
+/* Сообщение кассы — сверху, чтобы не закрывать кнопки окон. */
+.uk-rmk__toast { top: 14px; bottom: auto; }
+
+.uk-ds .uk-table[data-fixed] th:not(:first-child):not(:last-child) { padding-inline: 4px 6px; letter-spacing: -0.01em; }
+
+/* Узкое окно и телефон. */
+@media (max-width: 640px) {
+  html, body { overflow-x: clip; }
+  .uk-topbar { padding: 0 8px; gap: 6px; }
+  .uk-topbar .uk-crumbs { max-width: calc(100vw - 274px); }
+  .uk-topbar__right { gap: 2px; margin-left: auto; }
+  .uk-store__btn { padding-right: 4px; }
+  .uk-frame__main { padding: 8px 12px 24px; }
+  .uk-dh .uk-tb--text:has(> svg) { padding: 0 12px; }
+  .uk-dh .uk-tb svg { flex: 0 0 auto; }
+}

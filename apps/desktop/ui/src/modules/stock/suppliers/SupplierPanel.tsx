@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ConfirmDialog,
   CountedInput,
+  MoreFields,
   PanelRow,
   PanelValue,
   FormPanel,
@@ -177,6 +178,7 @@ export function SupplierPanel({
       {field(tr("common.bin_iin"), "tax_id", f.tax_id, (v) => set({ tax_id: opt(v) }), tr("suppliers.digits_12"), { max: 12, mode: "numeric", check: taxIdError })}
       {field(tr("suppliers.contact_person"), "contact_name", f.contact_name, (v) => set({ contact_name: opt(v) }), "", { max: 80 })}
       {field(tr("suppliers.phone"), "phone", f.phone, (v) => set({ phone: opt(v) }), PHONE_PLACEHOLDER, { type: "tel", max: 20, mode: "tel", check: phoneError })}
+      <MoreFields names={["WhatsApp", tr("suppliers.city"), tr("common.address"), tr("suppliers.terms")].join(", ")} filled={!canEdit || Boolean(f.whatsapp || f.city || f.address || f.delivery_terms || errs.whatsapp)}>
       {field("WhatsApp", "whatsapp", f.whatsapp, (v) => set({ whatsapp: opt(v) }), PHONE_PLACEHOLDER, { type: "tel", max: 20, mode: "tel", check: phoneError })}
       {field(tr("suppliers.city"), "city", f.city, (v) => set({ city: opt(v) }), "", { max: 60 })}
       {field(tr("common.address"), "address", f.address, (v) => set({ address: opt(v) }), "", { max: 200 })}
@@ -197,6 +199,7 @@ export function SupplierPanel({
         )}
       </PanelRow>
       )}
+      </MoreFields>
       {asking && supplier && (
         <ConfirmDialog
           title={tr("suppliers.delete_question", { supplier: supplier.name })}

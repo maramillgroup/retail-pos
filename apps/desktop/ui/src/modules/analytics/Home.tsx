@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BarChart, CardLink, CardRow, ChartCard, DataTable, EmptyState, ErrorBanner, FactRows, FeedList, KpiCards, ReportBar, Segmented, Skeleton, StatusPill, formatMoney, formatPercentBp, plural, type KpiItem } from "@retail/ui-kit";
+import { BarChart, CardLink, ChartCard, DataTable, EmptyState, ErrorBanner, FactRows, FeedList, KpiCards, ReportBar, Segmented, Skeleton, StatusPill, formatMoney, formatPercentBp, plural, type KpiItem } from "@retail/ui-kit";
 import { api, type HomeView } from "../../api/client";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { tr, trForms } from "../../i18n";
@@ -53,30 +53,32 @@ export function Home({ session, permissions, tick, unread, onLock, onChanged }: 
       )}
       {cards.length > 0 && <KpiCards dense label={tr("home.indicators")} items={cards} />}
       {h?.mine && <KpiCards dense label={tr("home.my_sales")} items={salesCards(h.mine, units, tr("home.my_revenue"))} />}
-      {h?.notifications && <HomeNotify session={session} tick={tick} unread={unread} onLock={onLock} onChanged={onChanged} />}
-      {h && (h.chart || h.now) && (
-        <CardRow kind={h.chart && h.now ? "wide" : "equal"}>
-          {h.chart && (
-            <ChartCard title={chartTitle(h.chart.step)} aside={can("analytics.view") && <CardLink href="#/analytics">{tr("settings.analytics")}</CardLink>}>
-              <BarChart soft label={chartTitle(h.chart.step)} bars={bars(h.chart.step, h.chart.points, true)} />
-            </ChartCard>
+      {h && (
+        <div className="uk-home2">
+          <div className="uk-home2__col">
+            {h.chart && (
+              <ChartCard title={chartTitle(h.chart.step)} aside={can("analytics.view") && <CardLink href="#/analytics">{tr("settings.analytics")}</CardLink>}>
+                <BarChart soft label={chartTitle(h.chart.step)} bars={bars(h.chart.step, h.chart.points, true)} />
+              </ChartCard>
+            )}
+            {h.top && <TopCard rows={h.top} units={units} period={period} />}
+            {h.events && (
+              <ChartCard title={tr("home.events")}>
+                {h.events.length === 0 ? (
+                  <EmptyState text={tr("home.events_none")} />
+                ) : (
+                  <FeedList label={tr("home.events")} items={h.events.map((e) => ({ key: `${e.kind}${e.id}`, time: hhmm(e.at), ...eventRow(e) }))} />
+                )}
+              </ChartCard>
+            )}
+          </div>
+          {(h.now || h.notifications) && (
+            <div className="uk-home2__col">
+              {h.now && <NowCard now={h.now} cash={can("money.cash.view")} />}
+              {h.notifications && <HomeNotify session={session} tick={tick} unread={unread} onLock={onLock} onChanged={onChanged} />}
+            </div>
           )}
-          {h.now && <NowCard now={h.now} cash={can("money.cash.view")} />}
-        </CardRow>
-      )}
-      {h && (h.top || h.events) && (
-        <CardRow kind={h.top && h.events ? "wide" : "equal"}>
-          {h.top && <TopCard rows={h.top} units={units} period={period} />}
-          {h.events && (
-            <ChartCard title={tr("home.events")}>
-              {h.events.length === 0 ? (
-                <EmptyState text={tr("home.events_none")} />
-              ) : (
-                <FeedList label={tr("home.events")} items={h.events.map((e) => ({ key: `${e.kind}${e.id}`, time: hhmm(e.at), ...eventRow(e) }))} />
-              )}
-            </ChartCard>
-          )}
-        </CardRow>
+        </div>
       )}
       {h && homeEmpty(h) && (
         <div className="uk-card">

@@ -24,6 +24,9 @@ import {
   PosMeta,
   PosModal,
   PosNote,
+  PosPad,
+  PosSteps,
+  Checkbox,
   PosNotice,
   PosPay,
   PosPromo,
@@ -990,7 +993,7 @@ function Sale({
                 <PosPromo
                   key={p.id}
                   name={p.name}
-                  note={`${p.id === quote.birthday?.promo_id ? tr("pos.promo_by_hand") : tr("pos.promo_auto")} · −${formatMoney(p.discount)}`}
+                  note={`${p.id === quote.birthday?.promo_id ? `${tr("pos.promo_by_hand")} · ` : ""}−${formatMoney(p.discount)}`}
                   onRemove={p.id === quote.birthday?.promo_id ? () => setBirthday(false) : undefined}
                 />
               ))}
@@ -1365,6 +1368,13 @@ function PayDialog({
           <PosBills
             options={billsFor(cashDue)}
             onPick={(v) => {
+              setGiven(v);
+              setError(null);
+            }}
+          />
+          <PosPad
+            value={given}
+            onChange={(v) => {
               setGiven(v);
               setError(null);
             }}
@@ -2105,7 +2115,7 @@ function CashDialog({
     );
   const clear = (k: string) => setErrs((e) => Object.fromEntries(Object.entries(e).filter(([x]) => x !== k)));
   return (
-    <PosModal title={tr("pos.cash_in_out")} width={520} onClose={onClose}>
+    <PosModal title={tr("pos.cash_in_out")} width={640} onClose={onClose}>
       <PosChoice
         label={tr("pos.operation")}
         value={kind}
@@ -2120,6 +2130,8 @@ function CashDialog({
           ["out", tr("pos.cash_out")],
         ] as const}
       />
+      <div className="uk-rmk__step" data-pad="true">
+      <div className="uk-rmk__step-main">
       <PosField
         label={tr("kit.sum")}
         money
@@ -2174,6 +2186,15 @@ function CashDialog({
           clear("comment");
         }}
       />
+      </div>
+      <PosPad
+        value={amount}
+        onChange={(x) => {
+          setAmount(x);
+          clear("amount");
+        }}
+      />
+      </div>
       <PosButton kind="go" onClick={next}>
         {tr("common.post")}
       </PosButton>
@@ -2214,7 +2235,8 @@ function CloseDialog({
   const [reason, setReason] = useState("");
   const [reasonText, setReasonText] = useState("");
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const [ask, setAsk] = useState<"" | "z" | "held">("");
+  const [step, setStep] = useState(0);
+  const [drop, setDrop] = useState(false);
   const [done, setDone] = useState<ShiftReport | null>(null);
   const pin = useNeedsPin("shift");
   const [sign, setSign] = useState(false);
@@ -2242,7 +2264,6 @@ function CloseDialog({
   const nextOver = nextT !== null && countedT !== null && nextT > countedT ? tr("pos.float_over", { counted: formatMoney(countedT) }) : null;
   const field = (k: string, set: (x: string) => void) => (x: string) => {
     set(x);
-    setAsk("");
     setErrs((e) => Object.fromEntries(Object.entries(e).filter(([key]) => key !== k && key !== "form")));
   };
   const check = (): boolean => {
@@ -2266,7 +2287,7 @@ function CloseDialog({
         diff_comment: other ? reasonText.trim() : null,
         z_sum: zT,
         z_number: zNo.trim() || null,
-        drop_held: true,
+        drop_held: drop,
         confirmation: by,
       }),
     );
@@ -2275,17 +2296,16 @@ function CloseDialog({
     try {
       await send(null);
     } catch (e) {
-      setAsk("");
-      setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
+        setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
     }
   };
-  const go = (from: "" | "z" | "held") => {
-    if (from === "" && !check()) return;
-    if (from === "" && zT === null) return setAsk("z");
-    if ((from === "" || from === "z") && rep && rep.held > 0) return setAsk("held");
+  const next_ = () => {
+    if (!check()) return;
+    if (step < 3) return setStep(step + 1);
+    if (rep && rep.held > 0 && !drop) return setErrs({ form: tr("pos.held_left") });
     void close();
   };
-  useEnter(() => (done ? onClosed() : go("")), ask === "" && !sign);
+  useEnter(() => (done ? onClosed() : next_()), !sign);
   if (sign && !done)
     return (
       <PosConfirm
@@ -2295,8 +2315,7 @@ function CloseDialog({
         tone="close"
         onConfirm={(by) => send(confirmation(by))}
         onClose={() => {
-          setAsk("");
-          setSign(false);
+                setSign(false);
         }}
       />
     );
@@ -2312,57 +2331,74 @@ function CloseDialog({
       </PosModal>
     );
   return (
-    <PosModal title={tr("pos.shift_closing")} width={560} onClose={onClose}>
+    <PosModal title={tr("pos.shift_closing")} width={640} onClose={onClose}>
       {!rep ? (
         errs.form ? <PosError>{errs.form}</PosError> : <Skeleton />
       ) : (
         <>
-          <PosRow label={tr("common.sales")} value={`${rep.shift.sales_count} ${plural(rep.shift.sales_count, CHECK_FORMS)} · ${formatMoney(rep.shift.sales_total)}`} strong />
-          <PosRow label={tr("pos.with_card")} value={formatMoney(rep.sales_card)} />
-          <PosRow label={tr("pos.with_cash")} value={formatMoney(rep.sales_cash)} />
-          <PosRow label={tr("pos.returns_word")} value={formatMoney(rep.shift.returns_total)} />
-          {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label={tr("pos.in_out_word")} value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
-          <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
-          <PosField label={tr("pos.count_till")} strong money placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
-          <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
-          <PosSlot show={diff !== null && diff !== 0}>
-            <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
-            <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
-            {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
-            <PosError>{errs.reason}</PosError>
-          </PosSlot>
-          <PosField
-            label={tr("pos.leave_float")}
-            strong
-            size={48}
-            money
-            placeholder={countedT !== null ? tr("pos.all_counted_sum", { countedT: formatMoney(countedT) }) : tr("pos.all_counted")}
-            value={next}
-            error={nextOver ?? errs.next}
-            onChange={(e) => field("next", setNext)(e.target.value)}
-          />
-          <PosField label={tr("pos.ext_z_sum")} strong size={48} money value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
-          <PosRow label={tr("pos.z_vs_program")} value={zT !== null && rep.z_diff !== null ? diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z")) : "—"} />
-          <PosField label={tr("pos.z_no")} strong size={44} maxLength={40} value={zNo} onChange={(e) => setZNo(e.target.value)} />
-          <PosError>{errs.form}</PosError>
-          {ask === "z" && (
-            <PosAsk
-              text={tr("pos.close_without_z_question")}
-              okLabel={tr("pos.close_without_z")}
-              onYes={() => go("z")}
-              onNo={() => setAsk("")}
-            />
-          )}
-          {ask === "held" && (
-            <PosAsk text={tr("pos.held_will_delete", { held: rep.held })} okLabel={tr("pos.delete_and_close")} danger onYes={() => go("held")} onNo={() => setAsk("")} />
-          )}
-          {/* Главная кнопка окна — как «Провести оплату», а не своя чёрная (замечание 319). */}
+          <PosSteps steps={[tr("common.cash"), tr("pos.step_float"), tr("pos.step_z"), tr("pos.step_check")]} at={step} onStep={setStep} />
+          <div className="uk-rmk__step" data-pad={step < 3 || undefined}>
+            <div className="uk-rmk__step-main">
+              {step === 0 && (
+                <>
+                  <PosField label={tr("pos.count_till")} strong money placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
+                  <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
+                  <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
+                  <PosSlot show={diff !== null && diff !== 0}>
+                    <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
+                    <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
+                    {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
+                    <PosError>{errs.reason}</PosError>
+                  </PosSlot>
+                </>
+              )}
+              {step === 1 && (
+                <>
+                  <PosField label={tr("pos.leave_float")} strong money placeholder={tr("pos.all_counted_sum", { countedT: formatMoney(countedT ?? 0) })} value={next} error={nextOver ?? errs.next} onChange={(e) => field("next", setNext)(e.target.value)} />
+                  <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
+                </>
+              )}
+              {step === 2 && (
+                <>
+                  <PosField label={tr("pos.ext_z_sum")} strong money placeholder={tr("common.optional")} value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
+                  <PosField label={tr("pos.z_no")} strong size={48} maxLength={40} placeholder={tr("common.optional")} value={zNo} onChange={(e) => setZNo(e.target.value)} />
+                  <PosRow label={tr("pos.z_vs_program")} value={zT !== null && rep.z_diff !== null ? diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z")) : "—"} />
+                </>
+              )}
+              {step === 3 && (
+                <>
+                  <PosRow label={tr("common.sales")} value={`${rep.shift.sales_count} ${plural(rep.shift.sales_count, CHECK_FORMS)} · ${formatMoney(rep.shift.sales_total)}`} strong />
+                  <PosRow label={tr("pos.with_card")} value={formatMoney(rep.sales_card)} />
+                  <PosRow label={tr("pos.with_cash")} value={formatMoney(rep.sales_cash)} />
+                  <PosRow label={tr("pos.returns_word")} value={formatMoney(rep.shift.returns_total)} />
+                  {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label={tr("pos.in_out_word")} value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
+                  <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
+                  <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
+                  <PosRow label={tr("pos.step_float")} value={formatMoney(nextT ?? countedT ?? 0)} strong />
+                  <PosRow label={tr("pos.step_z")} value={zT === null ? tr("pos.z_not_entered") : formatMoney(zT)} strong />
+                  {rep.held > 0 && (
+                    <label className="uk-rmk__item-box">
+                      <span>{tr("pos.held_will_delete", { held: rep.held })}</span>
+                      <Checkbox label={tr("pos.held_delete")} checked={drop} onChange={() => setDrop(!drop)} />
+                    </label>
+                  )}
+                </>
+              )}
+              <PosError>{errs.form}</PosError>
+            </div>
+            {step < 3 && (
+              <PosPad
+                value={step === 0 ? counted : step === 1 ? next : zSum}
+                onChange={step === 0 ? field("counted", setCounted) : step === 1 ? field("next", setNext) : field("z", setZSum)}
+              />
+            )}
+          </div>
           <div className="uk-rmk__actions">
-            <PosButton kind="plain" onClick={onClose}>
-              {tr("kit.cancel")}
+            <PosButton kind="plain" onClick={() => (step ? setStep(step - 1) : onClose())}>
+              {step ? tr("kit.back") : tr("kit.cancel")}
             </PosButton>
-            <PosButton kind="go" onClick={() => go("")}>
-              {tr("pos.close_shift")}
+            <PosButton kind="go" onClick={next_}>
+              {step < 3 ? tr("pos.step_next") : tr("pos.close_shift")}
             </PosButton>
           </div>
         </>

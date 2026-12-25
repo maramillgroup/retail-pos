@@ -93,16 +93,21 @@ export function MoreButton({ children, onClick }: { children: ReactNode; onClick
   );
 }
 
+/** Пустые поля не занимают места: их названия — одной строкой под заполненными. */
 function Fields({ fields }: { fields: [string, ReactNode][] }) {
+  const empty = fields.filter(([, v]) => v === "—").map(([k]) => k);
   return (
+    <div className="uk-card-scr__facts">
     <dl className="uk-card-scr__fields">
-      {fields.map(([k, v]) => (
+      {fields.filter(([, v]) => v !== "—").map(([k, v]) => (
         <div key={k} className="uk-card-scr__field">
           <dt>{k}</dt>
           <dd>{v}</dd>
         </div>
       ))}
     </dl>
+    {empty.length > 0 && <p className="uk-card-scr__empty">{tr("kit.not_filled")}: {empty.map((k) => (/^[А-ЯЁA-Z]{2}|^WhatsApp|^E-mail/.test(k) ? k : k.charAt(0).toLowerCase() + k.slice(1))).join(", ")}</p>}
+    </div>
   );
 }
 

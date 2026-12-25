@@ -292,6 +292,21 @@ export function DisclosureRow({ title, children }: { title: string; children: Re
   );
 }
 
+/**
+ * Необязательные поля — под кнопкой «Ещё поля»: в новой карточке видно только нужное. Если в полях уже что-то есть
+ * (`filled`) или в них ошибка, они открыты.
+ */
+export function MoreFields({ names, filled, children }: { names: string; filled: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (open || filled) return <>{children}</>;
+  return (
+    <button type="button" className="uk-morefields" data-no-dirty="" onClick={() => setOpen(true)}>
+      <b>{tr("kit.more_fields")}</b>
+      <span>{names}</span>
+    </button>
+  );
+}
+
 /** Кнопка внизу панели: основная — зелёная, опасная — «Убрать из документа», обычная — серая. */
 export interface PanelAction {
   label: ReactNode;
