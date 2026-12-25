@@ -23,4 +23,8 @@ elsewhere: Array<OtherShift>,
 /**
  * Этот компьютер без связи: продолжить чужую смену нельзя, свою открыть можно.
  */
-offline: boolean, };
+offline: boolean, 
+/**
+ * Общие продажи (ADR-0080): продавца не выбирают.
+ */
+shared_sales: boolean, };

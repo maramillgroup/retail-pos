@@ -269,13 +269,16 @@ const BOOKS: &[Book] = &[
         ],
         sql: "SELECT ARRAY[c.number::text, to_char(c.at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), c.kind,
                      h.number::text, trim(concat(k.last_name, ' ', k.first_name)),
-                     trim(concat(v.last_name, ' ', v.first_name)), p.article, p.name, sv.label, l.qty::text,
+                     coalesce(g.names, trim(concat(v.last_name, ' ', v.first_name))), p.article, p.name, sv.label, l.qty::text,
                      l.price::text, l.discount_amount::text, l.amount::text, l.cost_amount::text, c.fiscal_number,
                      coalesce(nullif(c.return_reason_text, ''), r.name)]
               FROM pos_checks c JOIN pos_check_lines l ON l.check_id = c.id JOIN skus s ON s.id = l.sku_id
               JOIN products p ON p.id = s.product_id LEFT JOIN size_values sv ON sv.id = s.size_value_id
               LEFT JOIN shifts h ON h.id = c.shift_id LEFT JOIN users k ON k.id = c.cashier_id
-              LEFT JOIN users v ON v.id = c.seller_id LEFT JOIN reasons r ON r.id = c.return_reason_id
+              LEFT JOIN users v ON v.id = c.seller_id
+              LEFT JOIN (SELECT w.check_id, string_agg(trim(concat(x.last_name, ' ', x.first_name)), ', ' ORDER BY w.k) AS names
+                         FROM pos_check_sellers w JOIN users x ON x.id = w.user_id WHERE w.n > 1 GROUP BY 1) g ON g.check_id = c.id
+              LEFT JOIN reasons r ON r.id = c.return_reason_id
               WHERE c.status <> 'held' ORDER BY c.at, c.id, l.line_no",
     },
     Book {

@@ -586,3 +586,155 @@ async fn permissions_and_schemes() {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     x.t.drop().await;
 }
+
+/// Общие продажи (ADR-0080): день делят работавшие в этот день, месяц — работавшие в месяце, владелец не участвует, один
+/// продавец получает всё, возврат вычитается у тех же, способ в настройках прошлых чеков не меняет.
+#[tokio::test]
+async fn shared_sales_split_equally() {
+    let x = Shop::new().await;
+    let [owner, manager, seller] = [RoleCode::Owner, RoleCode::Manager, RoleCode::Seller].map(|r| x.user(r));
+    let (m, sku) = (x.last_month(), x.goods(9).await);
+    let t = month(m);
+    for user in [manager, seller] {
+        x.ok(
+            &format!("/api/v1/staff/employees/{user}/schemes"),
+            json!({ "id": Uuid::now_v7(), "valid_from": m, "percent_bp": 300, "percent_base": "own", "goods_categories": [] }),
+        )
+        .await;
+    }
+    let share = |by: Value| x.ok("/api/v1/core/settings/sales", json!({ "share_by": by }));
+    x.refused("/api/v1/core/settings/sales", json!({ "share_by": "year" }))
+        .await;
+    share(json!("day")).await;
+    let state = x
+        .ok("/api/v1/pos/shifts/open", json!({ "cash_start": 5_000_000 }))
+        .await;
+    assert_eq!(state["shared_sales"], true);
+
+    // Отметки: 3-го все трое, 4-го один продавец, 5-го управляющий.
+    x.sql(&format!(
+        "UPDATE shifts SET opened_at = '{t}-03 09:00+05';
+         INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, ended_at, confirmed_by)
+         SELECT gen_random_uuid(), s.tenant_id, s.id, d.u::uuid, (d.day || ' 10:00+05')::timestamptz,
+                (d.day || ' 20:00+05')::timestamptz, 'pin'
+         FROM shifts s, (VALUES ('{t}-03', '{owner}'), ('{t}-03', '{manager}'), ('{t}-03', '{seller}'),
+                                ('{t}-04', '{seller}'), ('{t}-05', '{manager}')) d(day, u)"
+    ))
+    .await;
+    let on = |check: &Value, day: u32| {
+        let sql = format!(
+            "UPDATE pos_checks SET at = '{t}-{day:02} 12:00+05' WHERE id = '{}'",
+            check["id"].as_str().unwrap()
+        );
+        let x = &x;
+        async move { x.sql(&sql).await }
+    };
+    let percent = |user: Uuid| {
+        let x = &x;
+        async move {
+            let row = find(&x.sheet(m).await["rows"], "user_id", &user.to_string());
+            row["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|l| l["amount"].as_i64().unwrap())
+                .sum::<i64>()
+        }
+    };
+
+    // 3-е: 48 000, 4-е: 48 000. Продавцу 24 000 + 48 000 = 72 000, управляющему 24 000; 3 %.
+    let a = x.sell(sku, 2).await;
+    assert_eq!(
+        (&a["shared"], &a["seller"], &a["seller_id"]),
+        (&json!(true), &json!("Общая продажа"), &Value::Null)
+    );
+    on(&a, 3).await;
+    on(&x.sell(sku, 2).await, 4).await;
+    assert_eq!((percent(seller).await, percent(manager).await), (216_000, 72_000));
+    let card = x
+        .get(&format!("/api/v1/pos/receipts/{}", a["id"].as_str().unwrap()))
+        .await
+        .body;
+    assert_eq!(card["shared_with"].as_array().unwrap().len(), 2);
+
+    // Возврат пары с 3-го числа оформлен 4-го: по 12 000 у обоих, хотя 4-го управляющий не работал.
+    let reason = find(&x.refs["reasons"], "operation", "return")["id"].clone();
+    let back = x
+        .ok(
+            "/api/v1/pos/returns",
+            json!({ "id": Uuid::now_v7(), "original_check_id": a["id"], "reason_text": "не подошли",
+                "lines": [{ "line_id": a["lines"][0]["id"], "qty": 1 }], "reason_id": reason, "confirmation": pin(PIN) }),
+        )
+        .await;
+    on(&back, 4).await;
+    assert_eq!((percent(seller).await, percent(manager).await), (180_000, 36_000));
+
+    // «За месяц»: 24 000 четвёртого, когда работал один, — пополам. Прежние чеки остаются «за день».
+    share(json!("month")).await;
+    on(&x.sell(sku, 1).await, 4).await;
+    assert_eq!((percent(seller).await, percent(manager).await), (216_000, 72_000));
+
+    // Отчёт и список чеков: доли складываются в выручку 96 000; у управляющего 3 чека из 4 — продажи 3-го и «за месяц», возврат.
+    let r = x
+        .get(&format!(
+            "/api/v1/analytics/sellers?period=custom&from={t}-01&to={t}-20&compare=none"
+        ))
+        .await
+        .body;
+    let of = |user: Uuid| find(&r["rows"], "user_id", &user.to_string());
+    assert_eq!(
+        [of(seller), of(manager)].map(|s| (s["revenue"]["value"].as_i64().unwrap(), s["checks"].as_i64().unwrap())),
+        [(7_200_000, 3), (2_400_000, 2)]
+    );
+    assert_eq!(of(owner)["revenue"]["value"], 0);
+    let mine = x
+        .get(&format!("/api/v1/pos/receipts?days=0&seller={manager}"))
+        .await
+        .body;
+    assert_eq!(mine["rows"].as_array().unwrap().len(), 3);
+
+    // Исправили табель: 3-го управляющий болел — день продавца. Чек «за месяц» всё ещё пополам: 5-го он работал.
+    let sick =
+        json!({ "fix": { "kind": "sick", "from": null, "to": null, "reason": "справка" }, "confirmation": pin(PIN) });
+    x.ok(&format!("/api/v1/staff/timesheet/{manager}/{t}-03"), sick).await;
+    assert_eq!((percent(seller).await, percent(manager).await), (252_000, 36_000));
+
+    // Личные продажи: прошлые чеки не изменились, новому нужен продавец.
+    share(Value::Null).await;
+    assert_eq!((percent(seller).await, percent(manager).await), (252_000, 36_000));
+    x.sql(&format!(
+        "UPDATE shift_staff SET ended_at = NULL WHERE user_id = '{seller}' AND started_at::date = '{t}-04'"
+    ))
+    .await;
+    let text = x
+        .refused(
+            "/api/v1/pos/checks",
+            json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1, "discount": 0 }],
+                "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+        )
+        .await;
+    assert!(text.starts_with("Выберите продавца"), "{text}");
+
+    // Неделимый остаток не теряется.
+    let parts: Vec<i64> = sqlx::query_scalar("SELECT share_of(100, k, 3) FROM generate_series(0, 2) k")
+        .fetch_all(&x.t.owner)
+        .await
+        .unwrap();
+    assert_eq!(parts, [34, 33, 33]);
+
+    // Месяц закрыт: новая отметка задним числом (второй компьютер) начислений не меняет.
+    x.sql(
+        "UPDATE shift_staff SET ended_at = started_at + interval '1 hour' WHERE ended_at IS NULL;
+           UPDATE shifts SET status = 'closed', closed_at = opened_at + interval '10 hours'",
+    )
+    .await;
+    x.ok(&format!("/api/v1/staff/payroll/months/{t}/close"), confirmed())
+        .await;
+    x.sql(&format!(
+        "INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, ended_at, confirmed_by)
+         SELECT gen_random_uuid(), tenant_id, id, '{manager}', '{t}-04 10:00+05', '{t}-04 20:00+05', 'pin' FROM shifts"
+    ))
+    .await;
+    assert_eq!((percent(seller).await, percent(manager).await), (252_000, 36_000));
+    x.t.drop().await;
+}

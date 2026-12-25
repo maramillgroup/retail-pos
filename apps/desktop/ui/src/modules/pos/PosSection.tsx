@@ -536,7 +536,7 @@ function Sale({
 
   const checkInput = (payments: CheckInput["payments"], hold: boolean): CheckInput => ({
     id: checkId,
-    seller_id: seller || null,
+    seller_id: pos.shared_sales ? null : seller || null,
     customer_id: customer?.id ?? null,
     lines,
     payments,
@@ -673,7 +673,8 @@ function Sale({
       if (!pos.staff.some((s) => s.user_id === p.user_id)) setPos(await api.addStaff(env.session, by));
       setSeller(p.user_id);
       setSellerErr(null);
-      setNotice({ kind: "ok", text: tr("pos.seller_named", { p: p.name }) });
+      // Общие продажи (ADR-0080): бейдж только отмечает на смене.
+      setNotice({ kind: "ok", text: tr(pos.shared_sales ? "pos.on_shift_named" : "pos.seller_named", { p: p.name }) });
     } catch (e) {
       const t = errText(env, e, tr("pos.badge_not_found"));
       if (t) setNotice({ kind: "error", text: t });
@@ -758,7 +759,7 @@ function Sale({
     if (!quote || !fresh) return setPayWaits(true);
     if (!onShift) return setModal({ kind: "start" });
     // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
-    if (!seller) {
+    if (!seller && !pos.shared_sales) {
       setSellerErr(pos.staff.length >= 2 ? tr("pos.choose_seller") : tr("pos.choose_seller_one"));
       document.getElementById("pos-seller")?.focus();
       return;
@@ -961,22 +962,28 @@ function Sale({
         }
         side={
           <>
-            <PosCard>
-              <PosLabel htmlFor="pos-seller">{tr("common.seller")}</PosLabel>
-              <PickList
-                id="pos-seller"
-                label={tr("common.seller")}
-                value={seller}
-                placeholder={tr("common.not_selected")}
-                options={[["", tr("common.not_selected")], ...pos.staff.map((s): [string, string] => [s.user_id, s.name])]}
-                invalid={Boolean(sellerErr)}
-                onChange={(v) => {
-                  setSeller(v);
-                  setSellerErr(null);
-                }}
-              />
-              {sellerErr && <PosError>{sellerErr}</PosError>}
-            </PosCard>
+            {pos.shared_sales ? (
+              <PosCard>
+                <PosNote>{tr("pos.shared_sales")}</PosNote>
+              </PosCard>
+            ) : (
+              <PosCard>
+                <PosLabel htmlFor="pos-seller">{tr("common.seller")}</PosLabel>
+                <PickList
+                  id="pos-seller"
+                  label={tr("common.seller")}
+                  value={seller}
+                  placeholder={tr("common.not_selected")}
+                  options={[["", tr("common.not_selected")], ...pos.staff.map((s): [string, string] => [s.user_id, s.name])]}
+                  invalid={Boolean(sellerErr)}
+                  onChange={(v) => {
+                    setSeller(v);
+                    setSellerErr(null);
+                  }}
+                />
+                {sellerErr && <PosError>{sellerErr}</PosError>}
+              </PosCard>
+            )}
             {order && <OrderPlate order={order} onDrop={reset} />}
             {(customer || can("pos.customer.find")) && (
               <CustomerPlate
@@ -1850,7 +1857,7 @@ function CheckDialog({
             items={[
               ret ? tr("pos.return_for_check", { originalNumber: noText(c.original_number) }) : tr("common.sale"),
               formatDateTime(c.at),
-              ...(c.seller ? [tr("pos.seller_named", { p: c.seller })] : []),
+              ...(c.seller ? [c.shared ? c.seller : tr("pos.seller_named", { p: c.seller })] : []),
               ...(c.customer ? [tr("pos.customer_named", { name: c.customer.name ?? tr("customers.erased") })] : []),
               tr("pos.cashier_named", { cashier: c.cashier }),
               ...(c.return_reason ? [tr("pos.reason_named", { returnReason: c.return_reason })] : []),

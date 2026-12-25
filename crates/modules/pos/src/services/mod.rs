@@ -126,7 +126,17 @@ async fn shift_view(conn: &mut PgConnection, s: r::ShiftRow) -> AppResult<ShiftV
     })
 }
 
+/// Продавец чека для показа; у общего чека вместо имени — «Общая продажа» (ADR-0080).
+fn seller_text(shared: bool, first: Option<String>, last: Option<String>) -> Option<String> {
+    if shared {
+        return Some(i18n::tr("shared-sale").to_owned());
+    }
+    first.map(|f| name(Some(f), last))
+}
+
 fn summary(c: r::SummaryRow) -> CheckSummary {
+    // У отложенного общего чека продавца нет: способ продажи решается при оплате.
+    let seller = seller_text(c.shared && c.status != "held", c.seller_first, c.seller_last);
     CheckSummary {
         id: c.id,
         kind: c.kind,
@@ -136,7 +146,7 @@ fn summary(c: r::SummaryRow) -> CheckSummary {
         items: i32::try_from(c.items).unwrap_or(i32::MAX),
         total: c.total,
         cashier: name(Some(c.cashier_first), c.cashier_last),
-        seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
+        seller,
         pay: c.pay,
     }
 }
@@ -169,6 +179,7 @@ pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<PosState> {
 async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResult<PosState> {
     let cash_suggested = r::last_cash_next(conn, device).await?;
     let inventory = sales::inventory_running(conn, store).await?;
+    let shared_sales = module_core::settings::sales(conn).await?.share_by.is_some();
     let Some(s) = r::open_shift(conn, device).await? else {
         return Ok(PosState {
             shift: None,
@@ -178,6 +189,7 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
             inventory,
             elsewhere: handover::elsewhere(conn, device, store).await?,
             offline: links::cut_off(conn, store).await?,
+            shared_sales,
         });
     };
     let id = s.id;
@@ -204,6 +216,7 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
         inventory,
         elsewhere: Vec::new(),
         offline: false,
+        shared_sales,
     })
 }
 
@@ -839,7 +852,10 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     }
     // Продавец обязателен, когда на смене двое и больше; один — он и продавец (ADR-0043, замечание 317). Отложенный чек
     // не теряется, если продавец уже закончил работу: продавца выберут заново.
+    // Общие продажи (ADR-0080): продавца нет, даже если его прислали.
+    let share_by = module_core::settings::sales(&mut tx).await?.share_by;
     let seller_id = match input.seller_id {
+        _ if share_by.is_some() => None,
         Some(s) if r::on_shift(&mut tx, shift.id, s).await? => Some(s),
         _ if input.hold => None,
         Some(_) => return Err(AppError::Validation(i18n::tr("seller-from-shift").into())),
@@ -988,6 +1004,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
             status: if input.hold { "held" } else { "paid" },
             cashier_id: typed_by,
             seller_id,
+            share_by: share_by.as_deref(),
             original_check_id: None,
             return_reason_id: None,
             return_reason_text: None,
@@ -1123,6 +1140,12 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
     let history = r::history(conn, id).await?;
     let order = r::order_of(conn, id).await?;
     let change = payments.iter().filter_map(|p| p.change).sum();
+    let shared = c.share_by.is_some();
+    let shared_with = if shared && c.status != "held" {
+        r::shared_with(conn, id).await?
+    } else {
+        Vec::new()
+    };
     Ok(CheckView {
         order,
         id: c.id,
@@ -1133,8 +1156,10 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         shift_id: c.shift_id,
         shift_number: c.shift_number,
         cashier: name(Some(c.cashier_first), c.cashier_last),
-        seller: c.seller_first.map(|f| name(Some(f), c.seller_last)),
+        seller: seller_text(shared, c.seller_first, c.seller_last),
         seller_id: c.seller_id,
+        shared,
+        shared_with,
         customer: c.customer_id.map(|id| CheckCustomer {
             id,
             name: c.customer_first.map(|f| name(Some(f), c.customer_last)),
@@ -1388,6 +1413,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
             cashier_id: cashier,
             // Возврат — на продавца исходного чека (замечание 428).
             seller_id: sale.seller_id,
+            share_by: sale.share_by.as_deref(),
             original_check_id: Some(sale.id),
             return_reason_id: Some(input.reason_id),
             return_reason_text: reason_text,

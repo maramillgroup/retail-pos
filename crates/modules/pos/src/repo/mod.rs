@@ -214,6 +214,7 @@ pub struct CheckHead {
     pub cashier_first: String,
     pub cashier_last: Option<String>,
     pub seller_id: Option<Uuid>,
+    pub share_by: Option<String>,
     pub seller_first: Option<String>,
     pub seller_last: Option<String>,
     pub original_check_id: Option<Uuid>,
@@ -233,7 +234,7 @@ pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckH
         CheckHead,
         r#"SELECT c.id, c.store_id, c.device_id, c.shift_id, s.number AS shift_number, c.kind, c.number, c.at, c.status,
                   cu.first_name AS cashier_first, cu.last_name AS cashier_last,
-                  c.seller_id, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.seller_id, c.share_by, su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   c.original_check_id, o.number AS "original_number?",
                   COALESCE(c.return_reason_text, rr.name) AS return_reason,
                   c.subtotal, c.discount_total, c.total, c.fiscal_number,
@@ -249,6 +250,17 @@ pub async fn check(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<CheckH
         id
     )
     .fetch_optional(conn)
+    .await?)
+}
+
+/// Между кем делится общая продажа (ADR-0080).
+pub async fn shared_with(conn: &mut PgConnection, check: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT concat_ws(' ', u.first_name, nullif(u.last_name, ''))
+         FROM pos_check_sellers w JOIN users u ON u.id = w.user_id WHERE w.check_id = $1 ORDER BY 1",
+    )
+    .bind(check)
+    .fetch_all(conn)
     .await?)
 }
 
@@ -316,6 +328,8 @@ pub struct NewCheck<'a> {
     pub status: &'a str,
     pub cashier_id: Uuid,
     pub seller_id: Option<Uuid>,
+    /// Общая продажа (ADR-0080): `day` или `month`; `seller_id` пуст.
+    pub share_by: Option<&'a str>,
     pub original_check_id: Option<Uuid>,
     pub return_reason_id: Option<Uuid>,
     pub return_reason_text: Option<&'a str>,
@@ -375,9 +389,9 @@ pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResul
         r#"INSERT INTO pos_checks (id, tenant_id, store_id, shift_id, device_id, kind, number, at, status, cashier_id,
                                    seller_id, original_check_id, return_reason_id, return_reason_text, subtotal,
                                    discount_total, total, fiscal_number, currency, customer_id, order_id, channel,
-                                   synced_at)
+                                   synced_at, share_by)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21,
-                   coalesce((SELECT o.channel FROM pos_checks o WHERE o.id = $12), $22), now())"#,
+                   coalesce((SELECT o.channel FROM pos_checks o WHERE o.id = $12), $22), now(), $23)"#,
         c.id,
         c.tenant_id,
         c.store_id,
@@ -399,7 +413,8 @@ pub async fn insert_check(conn: &mut PgConnection, c: &NewCheck<'_>) -> AppResul
         c.currency,
         c.customer_id,
         c.order_id,
-        c.channel
+        c.channel,
+        c.share_by
     )
     .execute(conn)
     .await?;
@@ -614,6 +629,7 @@ pub struct SummaryRow {
     pub total: i64,
     pub cashier_first: String,
     pub cashier_last: Option<String>,
+    pub shared: bool,
     pub seller_first: Option<String>,
     pub seller_last: Option<String>,
     pub pay: String,
@@ -626,7 +642,7 @@ pub async fn shift_checks(conn: &mut PgConnection, shift_id: Uuid, held: bool) -
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
                   c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
-                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.share_by IS NOT NULL AS "shared!", su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
            FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id
@@ -790,7 +806,7 @@ pub async fn search_sales(
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
                   c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
-                  su.first_name AS "seller_first?", su.last_name AS "seller_last?",
+                  c.share_by IS NOT NULL AS "shared!", su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
                    FROM pos_check_payments p WHERE p.check_id = c.id) AS "pay!"
            FROM pos_checks c JOIN users cu ON cu.id = c.cashier_id LEFT JOIN users su ON su.id = c.seller_id

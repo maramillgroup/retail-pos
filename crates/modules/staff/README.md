@@ -31,6 +31,7 @@
 | `POST /payroll/entries/{id}/cancel` | `staff.payroll.pay` | по отметке «PIN» у роли |
 | `POST /payroll/months/{month}/close`, `/reopen` | `staff.payroll.pay` | по отметке «PIN» у роли |
 
+- Продажи сотрудника — из представления `pos_check_sellers`: личный чек целиком, общий — его долей (ADR-0080).
 - Начисления открытого месяца не хранятся, а считаются; при закрытии записываются в `payroll_entries`.
 - Выплата создаёт расход через `module_money::services::payroll`; номер расхода — номер записи.
 - История: `audit_log`, `entity = users`, `diff.event` = `scheme`, `scheme_delete`, `timesheet`, `advance`, `payout`, `bonus`,
