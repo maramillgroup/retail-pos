@@ -1420,7 +1420,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
       );
     await fast('.uk-page input[type="text"]', demo.barcode);
     await expect(panel).toBeVisible();
-    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}`);
+    await expect(crumbs).toHaveText(`Склад›Товары›${demo.name}›Изменить товар`);
     await panel.getByLabel("Цена продажи").fill("22 000");
     await pick(panel, "Размеры до", "41");
     await expect(panel.getByRole("table", { name: "Размеры товара" })).toContainText("создастся сам");

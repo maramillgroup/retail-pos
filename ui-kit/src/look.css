@@ -334,6 +334,8 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-page .uk-sp__value { font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
 .uk-page .uk-sp__err, .uk-page .uk-sp__under, .uk-page .uk-sp__note { margin-left: 0; padding-left: 0; }
 .uk-page .uk-sp__section > .uk-btn--text, .uk-page .uk-sp__body > .uk-btn--text { justify-self: start; }
+/* «+ Новый поставщик» — справа от списка поставщиков. */
+.uk-page .uk-sp__body .uk-sp__field + .uk-btn--text { grid-column: auto; margin-top: 24px; }
 .uk-page > .uk-sp > .uk-ds { margin: 0; }
 @container (max-width: 860px) { .uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 520px) { .uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { grid-template-columns: minmax(0, 1fr); } }

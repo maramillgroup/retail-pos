@@ -102,7 +102,7 @@ export function SidePanel({
     host.scrollTop = 0;
     return () => void requestAnimationFrame(() => (host.scrollTop = top));
   }, [page]);
-  const exit = useRef(() => undefined as void);
+  const exit = useRef<() => void>(() => undefined);
   exit.current = () => go(onClose);
   useEffect(() => (page ? openPageForm({ title, exit: () => exit.current() }) : undefined), [page, title]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
