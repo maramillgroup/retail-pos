@@ -435,8 +435,20 @@ pub async fn delete_role(
         return Err(AppError::Validation(i18n::tr("role-builtin-delete").into()));
     }
     let users = repo::role_users(&mut tx, role_id).await?;
-    if users > 0 {
-        return Err(AppError::Validation(i18n::t!("role-in-use", users = users)));
+    if !users.is_empty() {
+        // Кто именно: сотрудника с закрытым доступом в списке роли не видно (замечание 637).
+        let names: Vec<String> = users
+            .iter()
+            .map(|(first, last, closed)| {
+                let name = super::display_name(first, last.as_deref());
+                if *closed {
+                    i18n::t!("role-user-closed", name = name)
+                } else {
+                    name
+                }
+            })
+            .collect();
+        return Err(AppError::Validation(i18n::t!("role-in-use", users = names.join(", "))));
     }
     let grants = repo::role_grants_full(&mut tx, role_id).await?;
     repo::delete_role(&mut tx, role_id).await?;

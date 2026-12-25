@@ -55,6 +55,18 @@ pub struct LockScreenUser {
     pub role_name: String,
 }
 
+/// Кто может подтвердить действие другого сотрудника (замечание 617): в окне — только те, у кого есть нужное право.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
+pub struct ConfirmPerson {
+    pub user_id: Uuid,
+    pub display_name: String,
+    pub role_name: String,
+    pub is_owner: bool,
+    /// Коды прав из тех, что подтверждает любой сотрудник.
+    pub rights: Vec<String>,
+}
+
 /// Новое название роли (Настройки › Роли и права); права роли не меняются.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

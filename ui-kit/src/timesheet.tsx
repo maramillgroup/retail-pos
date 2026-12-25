@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { tr } from "./i18n";
 
 export interface TimesheetCell {
   /** Что в клетке: часы «9,5», «Б», «О»; пусто — в этот день не работал. */
@@ -23,6 +24,7 @@ export function TimesheetGrid({
   caption,
   nameTitle,
   days,
+  today,
   totals,
   rows,
   onCell,
@@ -30,6 +32,8 @@ export function TimesheetGrid({
   caption: string;
   nameTitle: string;
   days: { key: string; title: string; weekend: boolean; future: boolean }[];
+  /** Сегодня: не помещается весь месяц — таблица открывается на этом дне (замечание 639). */
+  today?: string;
   /** Заголовки итогов: «Смен», «Часов». */
   totals: string[];
   rows: { key: string; name: string; cells: TimesheetCell[]; totals: string[] }[];
@@ -37,9 +41,12 @@ export function TimesheetGrid({
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
+  const [less, setLess] = useState(false);
   const look = useCallback(() => {
     const w = wrap.current;
-    if (w) setMore(w.scrollLeft + w.clientWidth < w.scrollWidth - 2);
+    if (!w) return;
+    setMore(w.scrollLeft + w.clientWidth < w.scrollWidth - 2);
+    setLess(w.scrollLeft > 2);
   }, []);
   useEffect(() => {
     look();
@@ -49,6 +56,18 @@ export function TimesheetGrid({
     seen.observe(w);
     return () => seen.disconnect();
   }, [look, days, rows]);
+  const month = days[0]?.key;
+  useEffect(() => {
+    const w = wrap.current;
+    const at = days.findIndex((d) => d.key === today);
+    const day = w?.querySelectorAll<HTMLElement>("thead .uk-ts__day")[at];
+    if (!w || !day) return;
+    // Справа от дня — закреплённые итоги.
+    w.scrollLeft = Math.max(0, day.offsetLeft + day.offsetWidth - (w.clientWidth - totals.length * SUM_W) + 4);
+    // Один раз на месяц: дальше таблицу листает сотрудник.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month, today]);
+  const turn = (dir: 1 | -1) => wrap.current?.scrollBy({ left: dir * Math.max(120, (wrap.current?.clientWidth ?? 0) * 0.5), behavior: "smooth" });
   /** Итоги закреплены справа друг за другом (замечание 607). */
   const fromEnd = (i: number) => ({ right: (totals.length - 1 - i) * SUM_W });
   return (
@@ -96,6 +115,16 @@ export function TimesheetGrid({
           </tbody>
         </table>
       </div>
+      {less && (
+        <button type="button" className="uk-table-more uk-ts-less" aria-label={tr("kit.scroll_left")} tabIndex={-1} onClick={() => turn(-1)}>
+          ‹
+        </button>
+      )}
+      {more && (
+        <button type="button" className="uk-table-more uk-ts-more" aria-label={tr("kit.scroll_right")} tabIndex={-1} onClick={() => turn(1)}>
+          ›
+        </button>
+      )}
     </div>
   );
 }

@@ -135,7 +135,7 @@ export function LockScreen({
                   setError(null);
                 }}
               >
-                {users.length > 1 && <option value="">{tr("app.pick_yourself")}</option>}
+                {users.length > 1 && <option value="" disabled>{tr("app.pick_yourself")}</option>}
                 {users.map((u) => (
                   <option key={u.user_id} value={u.user_id}>
                     {u.display_name} — {u.role_name}

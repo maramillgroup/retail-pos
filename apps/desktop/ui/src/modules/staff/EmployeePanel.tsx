@@ -197,7 +197,7 @@ export function EmployeePanel({
       <PanelRow label={tr("common.role")} wide required error={errs.role} hint={self ? tr("staff.own_role_hint") : undefined}>
         {(id) => (
           <SelectBox id={id} value={f.role} disabled={self} onChange={(e) => setRole(e.target.value)}>
-            <option value="">{tr("staff.choose_role")}</option>
+            <option value="" disabled>{tr("staff.choose_role")}</option>
             {choices.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}

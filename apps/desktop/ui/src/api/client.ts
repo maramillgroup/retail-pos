@@ -163,6 +163,7 @@ import type { FileRef } from "./generated/FileRef";
 import type { ProductCard } from "./generated/ProductCard";
 import type { SizeRange } from "./generated/SizeRange";
 import type { Suggestions } from "./generated/Suggestions";
+import type { ConfirmPerson } from "./generated/ConfirmPerson";
 import type { LockScreenUser } from "./generated/LockScreenUser";
 import type { LoginResponse } from "./generated/LoginResponse";
 import type { Me } from "./generated/Me";
@@ -776,14 +777,17 @@ export const api = {
   /** «Справка»: номер WhatsApp поддержки и отправка журнала (замечания 31, 74 к b1.2). */
   supportInfo: (device: string) => request<SupportInfo>("GET", "/core/support", { device }),
   sendJournal: (device: string, input: SupportLogInput) => request<undefined>("POST", "/core/support/logs", { device }, input),
-  /** «Отвязать этот компьютер»: токен перестаёт действовать на сервере. */
-  // Отвязка — на сервере учёта: токен компьютера выдал он.
-  unlinkDevice: (device: string) => request<undefined>("POST", "/core/devices/unlink", { device }, undefined, API_BASE),
   changePin: (session: string, currentPin: string, newPin: string) =>
     request<undefined>("POST", "/auth/pin/change", { session }, { current_pin: currentPin, new_pin: newPin }),
   roles: (session: string) => request<RoleSummary[]>("GET", "/auth/roles", { session }),
-  /** «Отвязать этот компьютер» из меню магазина — PIN-кодом владельца (замечание 5 к b1.5). */
-  unlinkDeviceByOwner: (session: string, confirmation: Confirmation) => request<undefined>("POST", "/auth/devices/unlink", { session }, { confirmation }),
+  /** Кто может подтвердить действие другого сотрудника (замечание 617). */
+  confirmers: (session: string) => request<ConfirmPerson[]>("GET", "/auth/confirmers", { session }),
+  /**
+   * «Отвязать этот компьютер» — PIN-кодом владельца (замечание 5 к b1.5). Сервер на компьютере сначала передаёт серверу
+   * учёта всё неотправленное и отключается на нём (замечание 623).
+   */
+  unlinkDeviceByOwner: (session: string, confirmation: Confirmation) =>
+    request<undefined>("POST", isLocalServer() ? "/sync/local/unlink" : "/auth/devices/unlink", { session }, { confirmation }),
   deleteRole: (session: string, roleId: string, confirmation: Confirmation | null) =>
     request<undefined>("POST", `/auth/roles/${roleId}/delete`, { session }, { confirmation }),
   renameRole: (session: string, roleId: string, name: string) =>
@@ -867,7 +871,8 @@ export const api = {
   /** «Печать копии» — строкой в «Историю» чека: из кассы и из карточки чека (замечание 420). */
   checkPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/printed`, { session }, {}),
   receiptPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/receipts/${id}/printed`, { session }, {}),
-  deleteHeld: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/delete-held`, { session }, {}),
+  deleteHeld: (session: string, id: string, confirmation: Confirmation | null = null) =>
+    request<undefined>("POST", `/pos/checks/${id}/delete-held`, { session }, { confirmation }),
   /** Сколько и чем вернуть — до подтверждения (замечание 417). */
   quoteReturn: (session: string, body: ReturnQuoteInput) => request<ReturnQuote>("POST", "/pos/returns/quote", { session }, body),
   returnCheck: (session: string, body: ReturnInput) => request<CheckView>("POST", "/pos/returns", { session }, body),

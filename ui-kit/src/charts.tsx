@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ToolButton } from "./list";
 import { tr } from "./i18n";
 
@@ -135,17 +135,31 @@ export interface HeatCell {
   text: string;
 }
 
+/** Ширина столбца, в которой подпись часа не касается соседней. */
+const LABEL_W = 22;
+
 /** Тепловая карта: дни × часы, виды товара × размеры. */
 export function HeatMap({ caption, head, rows, wide }: { caption: string; head: string[]; rows: { key: string; label: string; cells: HeatCell[] }[]; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Подписей столько, сколько помещается: в узком окне — каждая вторая или третья (замечание 638).
+  const [step, setStep] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || wide || typeof ResizeObserver === "undefined") return;
+    const fit = () => setStep(Math.max(1, Math.ceil((head.length * LABEL_W) / Math.max(1, el.clientWidth - 32))));
+    const seen = new ResizeObserver(fit);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [head.length, wide]);
   return (
-    <div className="uk-heat__scroll">
+    <div ref={box} className="uk-heat__scroll">
       <table className={wide ? "uk-heat uk-heat--wide" : "uk-heat"} aria-label={caption}>
         <thead>
           <tr>
             <td />
-            {head.map((h) => (
-              <th key={h} scope="col">
-                {h}
+            {head.map((h, i) => (
+              <th key={h} scope="col" aria-label={h}>
+                {i % step === 0 ? h : ""}
               </th>
             ))}
           </tr>

@@ -374,6 +374,72 @@ const BOOKS: &[Book] = &[
               LEFT JOIN users u ON u.id = o.user_id ORDER BY o.at, o.id",
     },
     Book {
+        name: "expenses",
+        cols: &[
+            ("date", Date),
+            ("for-month", Date),
+            ("expense-category", Text),
+            ("amount", Money),
+            ("method", Code("spent")),
+            ("document", Number),
+            ("comment", Text),
+            ("employee", Text),
+        ],
+        sql: "SELECT ARRAY[e.expense_date::text, e.for_month::text, c.name, e.amount::text, e.method, d.number::text,
+                     e.comment, trim(concat(u.last_name, ' ', u.first_name))]
+              FROM expenses e LEFT JOIN expense_categories c ON c.id = e.category_id
+              LEFT JOIN documents d ON d.id = e.receipt_doc_id LEFT JOIN users u ON u.id = e.created_by
+              WHERE $1::text IS NOT NULL ORDER BY e.expense_date, e.created_at, e.id",
+    },
+    // День — как в «Табеле»: отметки на смене, а исправленный день — по исправлению.
+    Book {
+        name: "timesheet",
+        cols: &[
+            ("date", Date),
+            ("employee", Text),
+            ("day-kind", Code("day")),
+            ("from", Text),
+            ("to", Text),
+            ("hours", Text),
+            ("comment", Text),
+        ],
+        sql: "WITH marks AS (
+                  SELECT s.user_id, (s.started_at AT TIME ZONE $1)::date AS day, min(s.started_at) AS started,
+                         max(coalesce(s.ended_at, now())) AS ended, bool_or(s.ended_at IS NULL) AS open,
+                         range_agg(tstzrange(s.started_at, greatest(coalesce(s.ended_at, now()), s.started_at))) AS spans
+                  FROM shift_staff s GROUP BY 1, 2
+              ), days AS (
+                  SELECT m.user_id, m.day, 'work' AS kind, to_char(m.started AT TIME ZONE $1, 'HH24:MI') AS a,
+                         CASE WHEN NOT m.open THEN to_char(m.ended AT TIME ZONE $1, 'HH24:MI') END AS b,
+                         (SELECT sum(extract(epoch FROM upper(x) - lower(x))) FROM unnest(m.spans) x) AS secs, NULL AS reason
+                  FROM marks m
+                  WHERE NOT EXISTS (SELECT FROM timesheet_days f WHERE f.user_id = m.user_id AND f.day = m.day)
+                  UNION ALL
+                  SELECT f.user_id, f.day, f.kind, to_char(f.started_at, 'HH24:MI'), to_char(f.ended_at, 'HH24:MI'),
+                         extract(epoch FROM f.ended_at - f.started_at), f.reason
+                  FROM timesheet_days f
+              )
+              SELECT ARRAY[d.day::text, trim(concat(u.last_name, ' ', u.first_name)), d.kind, d.a, d.b,
+                     (floor(d.secs / 3600)::int)::text || ':' || lpad((floor(d.secs / 60)::int % 60)::text, 2, '0'), d.reason]
+              FROM days d JOIN users u ON u.id = d.user_id ORDER BY d.day, u.last_name, u.first_name, u.id",
+    },
+    Book {
+        name: "payroll",
+        cols: &[
+            ("date", Date),
+            ("for-month", Date),
+            ("employee", Text),
+            ("pay-kind", Code("pay")),
+            ("amount", Money),
+            ("method", Code("spent")),
+            ("comment", Text),
+        ],
+        sql: "SELECT ARRAY[e.entry_date::text, e.month::text, trim(concat(u.last_name, ' ', u.first_name)), e.kind,
+                     e.amount::text, e.method, e.comment]
+              FROM payroll_entries e JOIN users u ON u.id = e.user_id
+              WHERE $1::text IS NOT NULL ORDER BY e.month, u.last_name, u.first_name, e.entry_date, e.created_at, e.id",
+    },
+    Book {
         name: "moves",
         cols: &[
             ("at", Time),

@@ -50,15 +50,17 @@ struct Pending {
 }
 
 fn text(p: &Pending) -> String {
+    // Тема — первая фраза обращения: телефон покупателя бывает и в ней (замечание 629).
+    let subject = mask_phones(&p.subject);
     let head = if p.first {
         i18n::t!(
             "support-new",
             number = numbering::text(p.number),
             kind = i18n::tr(&format!("ticket-kind-{}", p.kind)),
-            subject = p.subject
+            subject = subject
         )
     } else {
-        i18n::t!("support-more", number = numbering::text(p.number), subject = p.subject)
+        i18n::t!("support-more", number = numbering::text(p.number), subject = subject)
     };
     let mut lines = vec![head, format!("{} · {}", p.store, p.author)];
     if p.first {

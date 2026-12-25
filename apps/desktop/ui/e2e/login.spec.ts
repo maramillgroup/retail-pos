@@ -29,7 +29,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await shots(page, "02-lock");
     await page.getByRole("button", { name: "Сотрудник", exact: true }).click();
     const who = page.getByRole("listbox", { name: "Сотрудник" });
-    await expect(who.getByRole("option")).toHaveText(["Выберите себя", "Дарья С. — Владелец", "Марина — Управляющий", "Татьяна — Продавец"]);
+    await expect(who.getByRole("option")).toHaveText(["Дарья С. — Владелец", "Марина — Управляющий", "Татьяна — Продавец"]);
     await who.getByRole("option", { name: "Дарья С. — Владелец", exact: true }).click();
     await typePin(page, seed.users["Дарья"].pin === "0000" ? "1111" : "0000");
     await page.getByRole("button", { name: "Войти" }).click();

@@ -32,6 +32,7 @@ const PROMO_CREATED: &str = "sales.promo.created";
 const PRICE_CONFLICT: &str = "catalog.price.conflict";
 const WENT_NEGATIVE: &str = "stock.balance.negative";
 const SYNC_HELD: &str = "sync.operation.held";
+const RESTORED_UNSENT: &str = "sync.restored.unsent";
 
 /// Подписчики шины событий (outbox) модуля.
 pub fn handlers() -> Vec<Handler> {
@@ -54,6 +55,7 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
             refresh_low(conn).await
         }
         STOCK_DOCUMENT_POSTED => {
+            settle(conn, &["stock.draft_waiting"], uuid_of(payload, "doc_id")).await?;
             operations::document(conn, payload).await?;
             refresh_low(conn).await
         }
@@ -78,6 +80,7 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
         PRICE_CONFLICT => price_conflict(conn, payload).await,
         WENT_NEGATIVE => went_negative(conn, payload).await,
         SYNC_HELD => sync_held(conn, payload).await,
+        RESTORED_UNSENT => restored_unsent(conn, payload).await,
         _ => Ok(()),
     }
 }
@@ -569,7 +572,7 @@ pub async fn read_all(db: &Db, ctx: &Ctx, section: Option<&str>, till: bool) -> 
 }
 
 /// Фоновая задача: хранение 90 дней (ADR-0046 п. 6) — старые уведомления удаляются; «Смена не закрыта» —
-/// проверка открытых смен; заказы, сроки расходов, дни рождения и сводки. Раз в 5 минут. `pc` — сервер на ПК.
+/// проверка открытых смен; заказы, черновики, сроки расходов, дни рождения и сводки. Раз в 5 минут. `pc` — сервер на ПК.
 pub fn spawn_cleanup(db: Db, pc: bool) {
     tokio::spawn(async move {
         loop {
@@ -588,6 +591,9 @@ pub fn spawn_cleanup(db: Db, pc: bool) {
             }
             if let Err(e) = check_orders(&db).await {
                 tracing::warn!(error = %e, "notify: заказы онлайн не проверены");
+            }
+            if let Err(e) = check_drafts(&db).await {
+                tracing::warn!(error = %e, "notify: черновики не проверены");
             }
             if let Err(e) = digest::check_dates(&db).await {
                 tracing::warn!(error = %e, "notify: дни рождения и сроки расходов не проверены");
@@ -611,6 +617,7 @@ pub(crate) fn uuid_of(payload: &Value, key: &str) -> Option<Uuid> {
 struct CheckInfo {
     tenant_id: Uuid,
     store_id: Uuid,
+    cashier_id: Uuid,
     kind: String,
     number: Option<i32>,
     total: i64,
@@ -635,7 +642,7 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
         return Ok(());
     };
     let Some(c): Option<CheckInfo> = sqlx::query_as(
-        "SELECT c.tenant_id, c.store_id, c.kind, c.number, c.total,
+        "SELECT c.tenant_id, c.store_id, c.cashier_id, c.kind, c.number, c.total,
                 (SELECT coalesce(sum(l.discount_amount), 0)::bigint FROM pos_check_lines l
                  WHERE l.check_id = c.id AND l.discount_kind = 'manual') AS manual_discount,
                 coalesce(nullif(trim(c.return_reason_text), ''), rs.name) AS reason
@@ -657,18 +664,21 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
                 .reason
                 .map(|r| i18n::t!("notify-return-reason", r = r))
                 .unwrap_or_default();
-            create(
-                conn,
-                c.tenant_id,
-                Some(c.store_id),
+            let new = New {
+                tenant: c.tenant_id,
+                store: Some(c.store_id),
                 def,
-                &format!("{}:{id}", def.code),
-                &title,
-                &sub,
-                "check",
-                Some(id),
-            )
-            .await?;
+                source: &format!("{}:{id}", def.code),
+                title: &title,
+                sub: &sub,
+                object: ("check", Some(id)),
+                requester: None,
+                // Кто оформил возврат сам, получает «Возврат проведён» — второе о том же не нужно (замечание 622).
+                skip: Some(c.cashier_id),
+                ahead: false,
+                near: None,
+            };
+            add(conn, &new).await?;
         }
     } else if let Some(def) = reg::event("pos.manual_discount")
         && c.manual_discount > 0
@@ -1052,6 +1062,18 @@ async fn went_negative(conn: &mut PgConnection, payload: &Value) -> AppResult<()
 
 /// Сервер учёта не принял операцию с этого компьютера (ADR-0063) — владельцу, не чаще раза в день.
 async fn sync_held(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    held(conn, payload, None).await
+}
+
+/// Магазин восстановили из копии, а компьютер не успел отправить свои изменения: они в файле рядом с копиями базы
+/// (замечание 631).
+async fn restored_unsent(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let rows = payload.get("rows").and_then(Value::as_i64).unwrap_or(0);
+    let file = payload.get("file").and_then(Value::as_str).unwrap_or_default();
+    held(conn, payload, Some((rows, file))).await
+}
+
+async fn held(conn: &mut PgConnection, payload: &Value, unsent: Option<(i64, &str)>) -> AppResult<()> {
     let (Some(device), Some(def)) = (uuid_of(payload, "device_id"), reg::event("system.sync_held")) else {
         return Ok(());
     };
@@ -1065,20 +1087,19 @@ async fn sync_held(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     };
     let offset = module_core::settings::tenant_offset(&mut *conn).await?;
     let today = chrono::Utc::now().with_timezone(&offset).date_naive();
-    let source = format!("{}:{device}:{today}", def.code);
-    let sub = i18n::t!("notify-sync-held-text", name = name);
-    create(
-        conn,
-        tenant,
-        None,
-        def,
-        &source,
-        i18n::tr("notify-sync-held"),
-        &sub,
-        "",
-        None,
-    )
-    .await?;
+    let (source, title, sub) = match unsent {
+        None => (
+            format!("{}:{device}:{today}", def.code),
+            i18n::tr("notify-sync-held").to_owned(),
+            i18n::t!("notify-sync-held-text", name = name),
+        ),
+        Some((rows, file)) => (
+            format!("{}:{device}:{file}", def.code),
+            i18n::t!("notify-restored-unsent", rows = rows),
+            i18n::t!("notify-restored-unsent-text", name = name, file = file),
+        ),
+    };
+    create(conn, tenant, None, def, &source, &title, &sub, "", None).await?;
     Ok(())
 }
 
@@ -1372,6 +1393,52 @@ pub async fn check_orders(db: &Db) -> AppResult<usize> {
             )
             .await?;
         }
+        tx.commit().await?;
+    }
+    Ok(n)
+}
+
+#[derive(FromRow)]
+struct WaitingDraft {
+    tenant_id: Uuid,
+    store_id: Uuid,
+    doc_id: Uuid,
+    doc_type: String,
+    number: i32,
+    author: String,
+}
+
+/// Черновики, которые их автор провести не может, — один раз тем, кому роль велит о них знать (замечание 634).
+pub async fn check_drafts(db: &Db) -> AppResult<usize> {
+    let Some(def) = reg::event("stock.draft_waiting") else {
+        return Ok(0);
+    };
+    let mut tx = db.system_tx().await?;
+    let drafts: Vec<WaitingDraft> = sqlx::query_as("SELECT * FROM notify_waiting_drafts()")
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let mut n = 0;
+    for d in drafts {
+        let no = contracts::numbering::text(d.number);
+        let title = match d.doc_type.as_str() {
+            "receipt" => i18n::t!("notify-draft-receipt", no = no),
+            "writeoff" => i18n::t!("notify-draft-writeoff", no = no),
+            _ => i18n::t!("notify-draft-revalue", no = no),
+        };
+        let mut tx = db.tenant_tx(d.tenant_id).await?;
+        n += create(
+            &mut tx,
+            d.tenant_id,
+            Some(d.store_id),
+            def,
+            &format!("{}:{}", def.code, d.doc_id),
+            &title,
+            &i18n::t!("notify-draft-text", n = d.author),
+            &d.doc_type,
+            Some(d.doc_id),
+        )
+        .await?;
         tx.commit().await?;
     }
     Ok(n)

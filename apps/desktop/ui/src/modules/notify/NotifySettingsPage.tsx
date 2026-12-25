@@ -18,6 +18,7 @@ import {
   SettingSwitch,
   Skeleton,
   notifyArea,
+  osNotifyAllowed,
   type SettingsArea,
 } from "@retail/ui-kit";
 import { api, RequestError, type NotifyEventSetting, type NotifySettings, type TelegramCode } from "../../api/client";
@@ -87,6 +88,14 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
   };
   const manage = data?.can_manage ?? false;
   // Открыли по ссылке на событие — его группа и строка раскрыты (замечание 581).
+  // Система запретила уведомления — переключатель включён, а показать нечего (замечание 640). Разрешили и вернулись — ушло.
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const check = () => void osNotifyAllowed().then((ok) => setBlocked(ok === false), () => undefined);
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, []);
   const [wanted, setWanted] = useState(eventFromHash);
   useEffect(() => {
     const on = () => setWanted(eventFromHash());
@@ -199,7 +208,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
   );
   const channels = data && (
     <SettingsGroup title={tr("notify.my_channels")} hint={tr("notify.my_channels_hint")}>
-      <SettingSwitch name={tr("notify.system_notifications")} hint={tr("notify.system_notifications_hint")} on={data.mine.desktop} onSave={(desktop) => put({ mine: { ...data.mine, desktop } })} />
+      <SettingSwitch name={tr("notify.system_notifications")} hint={tr("notify.system_notifications_hint")} warning={data.mine.desktop && blocked ? tr("notify.os_blocked") : null} on={data.mine.desktop} onSave={(desktop) => put({ mine: { ...data.mine, desktop } })} />
       <TelegramRow session={session} mine={data.mine} onChanged={async () => (await reload())?.mine.telegram ?? null} />
       <SettingLine name={tr("notify.telegram_quiet_hours")} summary={`${timeText(data.mine.quiet_from)}–${timeText(data.mine.quiet_to)}`}>
         <SettingRange

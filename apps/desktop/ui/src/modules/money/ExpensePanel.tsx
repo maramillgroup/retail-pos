@@ -319,6 +319,7 @@ function ExpenseForm({
       {ask === "save" && (
         <ConfirmDialog
           anyone={!saved?.after_shift}
+          right="pos.cash_in_out"
           title={tr(saved?.after_shift ? "money.after_shift_question" : "money.cash_question")}
           text={tr(saved?.after_shift ? "money.after_shift_text" : "money.cash_question_text")}
           okLabel={tr("kit.save")}
@@ -330,6 +331,7 @@ function ExpenseForm({
       {ask === "delete" && saved && (
         <ConfirmDialog
           anyone={!saved.after_shift}
+          right="pos.cash_in_out"
           title={tr("money.delete_question")}
           text={saved.after_shift ? tr("money.after_shift_text") : saved.row.method === "cash" ? tr("money.delete_cash_text") : `${saved.row.category} · ${formatMoney(saved.row.amount)}`}
           okLabel={tr("common.delete")}

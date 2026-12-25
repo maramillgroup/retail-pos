@@ -323,21 +323,15 @@ pub async fn pull_support(db: &Db, gate: &dyn Gate, tenant: Uuid) -> AppResult<u
     if tickets == 0 {
         return Ok(0);
     }
+    // Без связи новых ответов нет, но об уже пришедших обменом сообщить надо.
+    let fresh = gate.support(db, tenant, last).await;
+    let mut tx = db.tenant_tx(tenant).await?;
     let mut n = 0;
-    for m in gate.support(db, tenant, last).await? {
-        let mut tx = db.tenant_tx(tenant).await?;
-        let ticket: Option<(i32, Uuid, String)> =
-            sqlx::query_as("SELECT number, user_id, subject FROM tickets WHERE id = $1")
-                .bind(m.ticket_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-        let Some((number, user, subject)) = ticket else {
-            continue;
-        };
+    for m in fresh.iter().flatten() {
         let at = DateTime::parse_from_rfc3339(&m.created_at).map_err(|e| AppError::Internal(e.to_string()))?;
-        let new = sqlx::query(
+        let done = sqlx::query(
             "INSERT INTO ticket_messages (id, tenant_id, ticket_id, author, body, status, created_at)
-             VALUES ($1, $2, $3, 'support', $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+             SELECT $1, $2, t.id, 'support', $4, $5, $6 FROM tickets t WHERE t.id = $3 ON CONFLICT (id) DO NOTHING",
         )
         .bind(m.id)
         .bind(tenant)
@@ -346,39 +340,63 @@ pub async fn pull_support(db: &Db, gate: &dyn Gate, tenant: Uuid) -> AppResult<u
         .bind(&m.status)
         .bind(at)
         .execute(&mut *tx)
-        .await?
-        .rows_affected()
-            == 1;
-        if new {
-            n += 1;
-            if let Some(def) = contracts::notify::event("assistant.ticket_reply") {
-                let title = match &m.status {
-                    Some(s) if m.body.is_empty() => {
-                        let status = i18n::tr(&format!("ticket-status-{}", s.replace('_', "-")));
-                        i18n::t!(
-                            "notify-ticket-status",
-                            number = numbering::text(number),
-                            status = status
-                        )
-                    }
-                    _ => i18n::t!("notify-ticket-reply", number = numbering::text(number)),
-                };
-                module_notify::services::create_for(
-                    &mut tx,
-                    tenant,
-                    None,
-                    def,
-                    &format!("assistant.ticket_reply:{}", m.id),
-                    (&title, &subject),
-                    ("ticket", Some(m.ticket_id)),
-                    Some(user),
-                )
-                .await?;
-            }
-        }
-        tx.commit().await?;
+        .await?;
+        n += usize::try_from(done.rows_affected()).unwrap_or(0);
     }
-    Ok(n)
+    tell_replies(&mut tx, tenant).await?;
+    tx.commit().await?;
+    fresh.map(|_| n)
+}
+
+/// Ответ поддержки, о котором ещё не сообщали.
+#[derive(FromRow)]
+struct Untold {
+    id: Uuid,
+    ticket_id: Uuid,
+    number: i32,
+    user_id: Uuid,
+    subject: String,
+    body: String,
+    status: Option<String>,
+}
+
+/// Уведомить авторов обращений об ответах. Ответ приходит и обменом между компьютерами, и отсюда: важно не кто его
+/// записал, а сообщали ли о нём (замечание 627).
+async fn tell_replies(conn: &mut PgConnection, tenant: Uuid) -> AppResult<()> {
+    let Some(def) = contracts::notify::event("assistant.ticket_reply") else {
+        return Ok(());
+    };
+    let replies: Vec<Untold> = sqlx::query_as(
+        "SELECT m.id, m.ticket_id, t.number, t.user_id, t.subject, m.body, m.status
+         FROM ticket_messages m JOIN tickets t ON t.id = m.ticket_id
+         WHERE m.author = 'support' AND m.created_at > now() - interval '7 days'
+           AND NOT EXISTS (SELECT FROM notifications n WHERE n.source = 'assistant.ticket_reply:' || m.id)
+         ORDER BY m.created_at, m.id",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for m in replies {
+        let number = numbering::text(m.number);
+        let title = match &m.status {
+            Some(s) if m.body.is_empty() => {
+                let status = i18n::tr(&format!("ticket-status-{}", s.replace('_', "-")));
+                i18n::t!("notify-ticket-status", number = number, status = status)
+            }
+            _ => i18n::t!("notify-ticket-reply", number = number),
+        };
+        module_notify::services::create_for(
+            conn,
+            tenant,
+            None,
+            def,
+            &format!("assistant.ticket_reply:{}", m.id),
+            (&title, &m.subject),
+            ("ticket", Some(m.ticket_id)),
+            Some(m.user_id),
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -289,6 +289,7 @@ struct Posted {
     total_qty: i32,
     total_cost: i64,
     posted_by: Uuid,
+    created_by: Option<Uuid>,
     parent_doc_id: Option<Uuid>,
     /// Единица товаров документа; единицы разные — штуки.
     unit: String,
@@ -304,7 +305,7 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
     };
     let found: Option<Posted> = sqlx::query_as(concat!(
         "SELECT d.tenant_id, d.store_id, d.doc_type, coalesce(d.number, 0) AS number, d.total_qty, d.total_cost, d.posted_by,
-                d.parent_doc_id, extract(epoch FROM d.posted_at)::bigint AS posted,
+                d.created_by, d.parent_doc_id, extract(epoch FROM d.posted_at)::bigint AS posted,
                 (SELECT CASE WHEN count(DISTINCT p.unit_code) = 1 THEN min(p.unit_code) ELSE 'pcs' END
                  FROM stock_moves m JOIN skus k ON k.id = m.sku_id JOIN products p ON p.id = k.product_id
                  WHERE m.source_id = d.id) AS unit, ",
@@ -338,6 +339,16 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
         qty_text(d.total_qty, &d.unit)
     };
     tell(conn, at, code, &key, (&title, &qty), object, None).await?;
+    // Черновик готовил один, провёл другой: автор узнаёт, что его документ проведён (замечание 634).
+    if let Some(author) = d.created_by.filter(|a| *a != d.posted_by) {
+        let to = Place {
+            tenant: at.tenant,
+            store: at.store,
+            by: Some(author),
+        };
+        let sub = joined(&[Some(qty.clone()), Some(i18n::t!("notify-by", n = d.name.as_str()))]);
+        tell(conn, to, code, &key, (&title, &sub), object, None).await?;
+    }
     match d.doc_type.as_str() {
         "writeoff" if reached(conn, d.tenant_id, "stock.writeoff", d.total_cost).await? => {
             let title = i18n::t!("notify-writeoff", no = number.as_str());

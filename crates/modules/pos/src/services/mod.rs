@@ -7,10 +7,10 @@ use contracts::discounts::{AppliedDiscount, CartDiscount, DiscountCart, Discount
 use contracts::orders::OrderTerms;
 use contracts::pos::{
     ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckCustomer, CheckEvent, CheckInput,
-    CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, FiscalInput, LinkedCheck,
-    OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, RemoveLineInput, ReturnInput,
-    ReturnLineInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage, StaffInput,
-    StaffOnShift, StaffPerson, ZInput,
+    CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, DeleteHeldInput, FiscalInput,
+    LinkedCheck, OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, RemoveLineInput,
+    ReturnInput, ReturnLineInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage,
+    StaffInput, StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -1152,12 +1152,42 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     view(db, ctx, input.id).await
 }
 
-/// Отложенный чек убрать (ТЗ §9.1).
-pub async fn delete_held(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
+/// Магазин подтверждает удаление товара из чека («PIN и защита»): отложенный чек тогда удаляется тоже с подтверждением
+/// (замечание 618).
+async fn removal_confirmed(
+    db: &Db,
+    ctx: &Ctx,
+    confirmation: Option<&Confirmation>,
+    done_before: bool,
+) -> AppResult<Option<Confirmer>> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let on = module_auth::confirm_on(&mut tx, "remove_line").await?;
+    tx.commit().await?;
+    if !on || (done_before && confirmation.is_none()) {
+        return Ok(None);
+    }
+    module_auth::confirm_by_any(db, ctx, Permission::PosSell, confirmation, Utc::now())
+        .await
+        .map(Some)
+}
+
+/// Отложенный чек убрать (ТЗ §9.1). Все его товары уже убраны из чека с подтверждением — второго не нужно.
+pub async fn delete_held(db: &Db, ctx: &Ctx, id: Uuid, input: &DeleteHeldInput) -> AppResult<()> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let held = r::check(&mut tx, id)
+        .await?
+        .filter(|c| c.status == "held" && Some(c.store_id) == ctx.store_id)
+        .ok_or(AppError::NotFound)?;
+    let emptied = r::held_emptied(&mut tx, id).await?;
+    tx.commit().await?;
+    let who = removal_confirmed(db, ctx, input.confirmation.as_ref(), emptied).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if r::delete_held(&mut tx, id).await? == 0 {
         return Err(AppError::NotFound);
     }
+    let by = who.as_ref().map_or(Confirmed::None, |w| w.by);
+    let diff = serde_json::json!({ "held_deleted": held.total, "approved_by": who.as_ref().map(|w| w.user_id) });
+    record(&mut tx, ctx, "pos_checks", id, Action::Delete, by, diff).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -1378,6 +1408,11 @@ async fn sold_here_or_online(conn: &mut PgConnection, d: &DeviceCtx, sale: &r::C
     Ok(())
 }
 
+/// Наличные в кассе по учёту: размен, продажи, возвраты, внесения и изъятия.
+fn in_till(shift: &r::ShiftRow, sums: &r::ShiftSums) -> i64 {
+    shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out
+}
+
 /// Суммы возврата по способам — в окне, до подтверждения (замечание 417).
 pub async fn quote_return(db: &Db, ctx: &Ctx, input: &ReturnQuoteInput) -> AppResult<ReturnQuote> {
     let store = ctx.device()?.store_id;
@@ -1387,7 +1422,15 @@ pub async fn quote_return(db: &Db, ctx: &Ctx, input: &ReturnQuoteInput) -> AppRe
     sold_here_or_online(&mut tx, &ctx.device()?, &sale).await?;
     let sold = r::lines(&mut tx, sale.id).await?;
     let plan = plan_return(&mut tx, cur, sale.id, &sold, &input.lines).await?;
+    let in_till = match r::open_shift(&mut tx, ctx.device()?.device_id).await? {
+        Some(shift) => {
+            let sums = r::shift_sums(&mut tx, shift.id).await?;
+            Some(in_till(&shift, &sums))
+        }
+        None => None,
+    };
     let q = ReturnQuote {
+        in_till,
         total: plan.total.amount(),
         cash: plan.cash,
         card: plan.card,
@@ -1432,9 +1475,13 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
         card,
     } = plan_return(&mut tx, cur, sale.id, &sold, &input.lines).await?;
     let sums = r::shift_sums(&mut tx, shift.id).await?;
-    let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
-    if cash > drawer {
-        return Err(AppError::Validation(i18n::tr("return-no-cash").into()));
+    let have = in_till(&shift, &sums);
+    if cash > have {
+        return Err(AppError::Validation(i18n::t!(
+            "return-no-cash",
+            have = tenge(have),
+            need = tenge(cash)
+        )));
     }
     // Возврат — своя серия номеров (замечание 276).
     let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "return").await?;
@@ -1568,7 +1615,7 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     let payee = payees::check(&mut tx, input).await?;
     if kind == "out" {
         let sums = r::shift_sums(&mut tx, shift.id).await?;
-        let drawer = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
+        let drawer = in_till(&shift, &sums);
         if input.amount > drawer {
             return Err(AppError::Validation(i18n::t!("cash-out-max", sum = tenge(drawer))));
         }
@@ -1675,7 +1722,11 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
     if sums.held > 0 && !input.drop_held {
         return Err(AppError::Validation(i18n::t!("shift-held-receipts", count = sums.held)));
     }
-    let expected = shift.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
+    // Вместе со сменой удаляются отложенные чеки — подтверждение то же, что у удаления товара (замечание 618).
+    if sums.held > 0 && confirmed.by == Confirmed::None && module_auth::confirm_on(&mut tx, "remove_line").await? {
+        return Err(AppError::ConfirmRequired);
+    }
+    let expected = in_till(&shift, &sums);
     let diff = input.cash_counted - expected;
     if input.cash_next > input.cash_counted {
         return Err(AppError::Validation(i18n::tr("shift-tomorrow-cash").into()));

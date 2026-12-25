@@ -3051,6 +3051,12 @@ export const ru = {
   "search.words_print": "печать принтер чек этикетка",
   "search.words_sync": "обмен сервер интернет резервная копия восстановление",
   "search.words_look": "тема цвет шрифт тёмная",
+  "pos.less_line_question": "Уменьшить количество на 1?",
+  "pos.less_line_ok": "Уменьшить",
+  "pos.return_no_cash": "В кассе {have}, вернуть наличными нужно {need}. Внесите наличные (F8) и повторите возврат",
+  "pos.z_missing_note_staff": "Z-отчёт не введён. Его допишет владелец или управляющий",
+  "pos.closing_without_z_staff": "Z-отчёт внешней кассы не введён. Его допишет владелец или управляющий",
+  "notify.os_blocked": "macOS запретила программе показывать уведомления. Разрешите: «Системные настройки › Уведомления › Учёт магазина»",
 } as const;
 
 export type StringKey = keyof typeof ru;

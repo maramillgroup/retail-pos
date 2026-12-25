@@ -321,6 +321,7 @@ export const kk: Record<KitKey, string> = {
   "kit.next_photo": "Келесі фото",
   "kit.select_page": "Беттегі барлық жолды таңдау",
   "kit.select_row": "Жолды таңдау",
+  "kit.scroll_left": "Кестені солға жылжыту",
   "kit.scroll_right": "Кестені оңға жылжыту",
   "kit.pages": "Беттер",
   "kit.prev": "Алдыңғылары",

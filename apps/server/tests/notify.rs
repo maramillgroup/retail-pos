@@ -369,8 +369,11 @@ async fn pos_and_stock_events_follow_thresholds() {
         "{discount:?}"
     );
     assert_eq!(discount[0]["level"], "control");
-    let returned = of(&items, "pos.return");
-    assert_eq!(returned.len(), 1, "{items:?}");
+    // Оформил сам владелец: ему — «Возврат проведён», контрольное — управляющему (замечание 622).
+    assert!(of(&items, "pos.return").is_empty(), "{items:?}");
+    let (_, others) = unread(&app, &manager).await;
+    let returned = of(&others, "pos.return");
+    assert_eq!(returned.len(), 1, "{others:?}");
     assert!(
         returned[0]["title"].as_str().unwrap().contains("24\u{a0}000\u{a0}₸"),
         "{returned:?}"
@@ -396,8 +399,8 @@ async fn pos_and_stock_events_follow_thresholds() {
     assert_eq!(low[0]["title"], "Размер заканчивается: Ботильоны замша, 38");
     assert_eq!(low[0]["level"], "info");
     // Ещё три пары в чеке — не ниже закупочной; открыл смену сам владелец: ему об этом не пишем.
-    assert_eq!(items.len(), 4, "{items:?}");
-    assert_eq!(unread(&app, &manager).await.0, 4);
+    assert_eq!(items.len(), 3, "{items:?}");
+    assert_eq!(others.len(), 4, "{others:?}");
     assert_eq!(unread(&app, &seller).await.0, 0);
     t.drop().await;
 }
@@ -483,7 +486,8 @@ async fn return_does_not_warn_about_low_stock() {
     let (_, items) = unread(&app, &owner).await;
     assert_eq!(of(&items, "stock.negative").len(), 1, "{items:?}");
     assert!(of(&items, "stock.low").is_empty(), "{items:?}");
-    assert_eq!(of(&items, "pos.return").len(), 1, "{items:?}");
+    // Свой возврат — только в «Моих операциях» (замечание 622).
+    assert!(of(&items, "pos.return").is_empty(), "{items:?}");
 
     let sold = post(
         &app,
@@ -748,7 +752,7 @@ async fn notify_settings_by_role() {
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
     let own = own.body;
     assert_eq!(own["can_manage"], true);
-    assert_eq!(own["events"].as_array().unwrap().len(), 44);
+    assert_eq!(own["events"].as_array().unwrap().len(), 45);
     assert!(own["roles"].as_array().unwrap().len() >= 3);
     assert_eq!(own["mine"]["quiet_from"].as_i64(), Some(22 * 60));
     assert_eq!(own["digest"], json!({ "minute": 540, "weekday": 1 }));
@@ -1130,13 +1134,19 @@ impl FakeBot {
                       axum::Json(body): axum::Json<Value>| {
                     let me = me.clone();
                     async move {
+                        // Сотрудник с этим чатом заблокировал бота.
+                        let blocked = body["chat_id"].as_i64() == Some(403);
                         me.calls.lock().unwrap().push((format!("/{bot}/{method}"), body));
+                        if blocked {
+                            let no = json!({ "ok": false, "error_code": 403, "description": "Forbidden" });
+                            return (StatusCode::FORBIDDEN, axum::Json(no));
+                        }
                         let result = match method.as_str() {
                             "getUpdates" => Value::Array(std::mem::take(&mut *me.updates.lock().unwrap())),
                             "getMe" => json!({ "username": "retail_test_bot" }),
                             _ => json!({ "message_id": 1 }),
                         };
-                        axum::Json(json!({ "ok": true, "result": result }))
+                        (StatusCode::OK, axum::Json(json!({ "ok": true, "result": result })))
                     }
                 },
             ),
@@ -1496,5 +1506,127 @@ async fn what_is_done_no_longer_waits_and_digests_follow_the_new_time() {
     assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
     run_outbox(&t).await;
     assert!(of(&unread(&app, &owner).await.1, "pos.shift_open").is_empty());
+    t.drop().await;
+}
+
+/// Бот заблокирован — чат отвязан, и «Настройки» снова предлагают подключить (замечание 628).
+#[tokio::test]
+async fn a_blocked_bot_is_unlinked() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let fake = FakeBot::default();
+    let tg = module_notify::telegram::Telegram::new(&fake.serve().await, "TEST-TOKEN").unwrap();
+    sqlx::query(
+        "INSERT INTO notify_telegram (user_id, tenant_id, chat_id, name)
+         SELECT u.id, u.tenant_id, 403, 'Михаил' FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'owner'",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap();
+    sqlx::query("UPDATE notifications SET telegram = true")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    const URL: &str = "/api/v1/notify/settings";
+    assert_eq!(get(&app, &owner, URL).await.body["mine"]["telegram"], "Михаил");
+    assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);
+    assert_eq!(fake.sent().len(), 1);
+    assert_eq!(get(&app, &owner, URL).await.body["mine"]["telegram"], Value::Null);
+    assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);
+    assert_eq!(fake.sent().len(), 1);
+    t.drop().await;
+}
+
+/// Черновик продавца, который он провести не может: управляющий узнаёт, что документ ждёт, автор — что его провели
+/// (замечание 634). Возврат, оформленный самим владельцем, — одно уведомление, а не два (замечание 622).
+#[tokio::test]
+async fn drafts_wait_for_someone_with_the_right_and_own_return_is_told_once() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let manager = login(&app, &s, "owner@notify.test", RoleCode::Manager, "5937").await;
+    let seller = login(&app, &s, "owner@notify.test", RoleCode::Seller, "6048").await;
+    let (_, sku38, refs) = receipt(&app, &owner).await;
+    let author = s.users.iter().find(|u| u.role == RoleCode::Seller).unwrap().user_id;
+    let boss = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap().user_id;
+
+    // Проведённую приёмку «вернули» продавцу черновиком: набор строк здесь не проверяется.
+    let doc: Uuid = sqlx::query_scalar(
+        "UPDATE documents SET created_by = $1, status = 'draft', updated_at = now() - interval '5 minutes' RETURNING id",
+    )
+    .bind(author)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    // Ещё набирает — рано.
+    assert_eq!(module_notify::check_drafts(&t.db).await.unwrap(), 0);
+    let late = "UPDATE documents SET updated_at = now() - interval '1 hour'";
+    sqlx::query(late).execute(&t.owner).await.unwrap();
+    assert!(module_notify::check_drafts(&t.db).await.unwrap() > 0);
+    assert_eq!(module_notify::check_drafts(&t.db).await.unwrap(), 0);
+    let told = unread(&app, &manager).await.1;
+    let note = of(&told, "stock.draft_waiting");
+    assert_eq!(note.len(), 1, "{told:?}");
+    assert!(
+        note[0]["title"].as_str().unwrap().contains("ждёт проведения") && note[0]["object_kind"] == "receipt",
+        "{note:?}"
+    );
+    assert!(of(&unread(&app, &seller).await.1, "stock.draft_waiting").is_empty());
+
+    // Провёл владелец: «ждёт» погасло, автору — подтверждение с именем того, кто провёл.
+    sqlx::query("UPDATE documents SET status = 'posted', posted_by = $1, posted_at = now()")
+        .bind(boss)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    module_core::outbox::publish(&mut tx, s.tenant_id, "stock.document.posted", json!({ "doc_id": doc }))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    run_outbox(&t).await;
+    assert!(of(&unread(&app, &manager).await.1, "stock.draft_waiting").is_empty());
+    // Свои операции — в журнале сразу прочитанными.
+    const ALL: &str = "/api/v1/notify/notifications";
+    let mine = get(&app, &seller, ALL).await.body;
+    let mine = of(mine["items"].as_array().unwrap(), "my.receipt");
+    assert_eq!(mine.len(), 1);
+    assert!(!mine[0]["sub"].as_str().unwrap().is_empty());
+
+    post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    let sold = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1 }],
+                "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    let reason = refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "return" && x["name"] != "другое")
+        .unwrap();
+    let back = post(
+        &app,
+        &owner,
+        "/api/v1/pos/returns",
+        json!({ "id": Uuid::now_v7(), "original_check_id": sold.body["id"],
+                "lines": [{ "line_id": sold.body["lines"][0]["id"], "qty": 1 }], "reason_id": reason["id"],
+                "reason_text": null, "confirmation": pin("4821") }),
+    )
+    .await;
+    assert_eq!(back.status, StatusCode::OK, "{:?}", back.body);
+    run_outbox(&t).await;
+    let own = get(&app, &owner, ALL).await.body;
+    let own = own["items"].as_array().unwrap();
+    assert_eq!((of(own, "my.return").len(), of(own, "pos.return").len()), (1, 0));
+    assert_eq!(of(&unread(&app, &manager).await.1, "pos.return").len(), 1);
     t.drop().await;
 }

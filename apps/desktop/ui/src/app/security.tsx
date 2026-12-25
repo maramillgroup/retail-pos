@@ -44,7 +44,7 @@ export function ActionConfirm({ group, ...rest }: { group: ConfirmGroup } & Omit
   return <ConfirmDialog {...rest} pin={useNeedsPin(group)} />;
 }
 
-/** То же в кассе. */
-export function PosActionConfirm({ group, ...rest }: { group: ConfirmGroup } & Omit<ComponentProps<typeof PosConfirm>, "pin">) {
-  return <PosConfirm {...rest} pin={useNeedsPin(group)} />;
+/** То же в кассе: подтвердить может другой сотрудник, у которого есть право. */
+export function PosActionConfirm({ group, ...rest }: { group: ConfirmGroup } & Omit<ComponentProps<typeof PosConfirm>, "pin" | "right">) {
+  return <PosConfirm {...rest} right={RIGHT[group] ?? "pos.sell"} pin={useNeedsPin(group)} />;
 }

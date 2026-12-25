@@ -145,7 +145,7 @@ type Modal =
   | { kind: "start" }
   | { kind: "discount"; sku: string }
   | { kind: "promo" }
-  | { kind: "remove"; sku: string }
+  | { kind: "remove"; sku: string; /** Убрать одну штуку, а не всю строку. */ one?: boolean }
   | { kind: "nostock" }
   | { kind: "return"; check: CheckView }
   | { kind: "find" }
@@ -307,7 +307,7 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
               setErr(null);
             }}
           >
-            <option value="">{users.length > 0 && rest.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
+            <option value="" disabled>{users.length > 0 && rest.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
             {rest.map((u) => (
               <option key={u.user_id} value={u.user_id}>
                 {u.display_name} — {u.role_name}
@@ -376,6 +376,7 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
     <div className="uk-rmk" data-mode="sale">
       {start !== null && (
         <PosConfirm
+          right="pos.shift.open_close"
           title={tr("pos.shift_opening")}
           text={tr("pos.start_cash_sum", { sum: formatMoney(start) })}
           okLabel={tr("pos.open_shift")}
@@ -759,6 +760,7 @@ function Sale({
   };
   const refresh = async () => setPos(await api.posState(env.session));
   const askRemove = useNeedsPin("remove_line");
+  const less = (sku: string) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: Math.max(1, x.qty - 1) } : x)));
   const drop = (sku: string) => setLines((ls) => ls.filter((x) => x.sku_id !== sku));
   // Идёт полная инвентаризация — продажи и возвраты остановлены (ADR-0052): касса сама видит начало и конец. Возврат к продаже
   // не ждёт перезахода в кассу.
@@ -1017,7 +1019,12 @@ function Sale({
             {notice && <PosNotice kind={notice.kind}>{notice.text}</PosNotice>}
             <PosLines
               lines={cart}
-              onDec={(sku) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}
+              onDec={(sku) => {
+                if ((lines.find((x) => x.sku_id === sku)?.qty ?? 0) < 2) return;
+                // Уменьшить количество — тоже убрать товар из чека (замечание 618).
+                if (askRemove) setModal({ kind: "remove", sku, one: true });
+                else less(sku);
+              }}
               onInc={(sku) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: x.qty + 1 } : x)))}
               onRemove={(sku) => (askRemove ? setModal({ kind: "remove", sku }) : drop(sku))}
               onDisc={can("pos.discount.manual") ? (sku) => setModal({ kind: "discount", sku }) : undefined}
@@ -1155,6 +1162,7 @@ function Sale({
       {modal?.kind === "done" && <DoneDialog env={env} look={look} check={modal.check} onClose={() => setModal(null)} />}
       {modal?.kind === "nostock" && quote && (
         <PosConfirm
+          right="pos.sell.no_stock"
           title={tr("pos.not_in_stock")}
           text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: lineTitle(s), have: Math.max(s.have, 0), need: s.need }) + (s.reserved > 0 ? ` (${tr("orders.reserved_hint", { count: s.reserved }).toLowerCase()})` : "")).join("; ") })}
           okLabel={tr("pos.sell")}
@@ -1186,14 +1194,17 @@ function Sale({
         />
       )}
       {modal?.kind === "remove" && (
-        <PosConfirm
-          title={tr("pos.remove_line_question")}
+        <PosActionConfirm
+          group="remove_line"
+          title={tr(modal.one ? "pos.less_line_question" : "pos.remove_line_question")}
           text={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
-          okLabel={tr("kit.remove")}
+          okLabel={tr(modal.one ? "pos.less_line_ok" : "kit.remove")}
           tone="close"
           onConfirm={async (by) => {
-            await api.removeLine(env.session, { check_id: checkId, sku_id: modal.sku, qty: lines.find((x) => x.sku_id === modal.sku)?.qty ?? 0, confirmation: confirmation(by) });
-            drop(modal.sku);
+            const all = lines.find((x) => x.sku_id === modal.sku)?.qty ?? 0;
+            await api.removeLine(env.session, { check_id: checkId, sku_id: modal.sku, qty: modal.one ? 1 : all, confirmation: confirmation(by) });
+            if (modal.one) less(modal.sku);
+            else drop(modal.sku);
             setModal(null);
           }}
           onClose={() => setModal(null)}
@@ -1251,7 +1262,22 @@ function Sale({
               />
             ))
           )}
-          {dropHeld && (
+          {dropHeld && askRemove && (
+            <PosActionConfirm
+              group="remove_line"
+              title={tr("pos.delete_held_question", { total: formatMoney(dropHeld.total) })}
+              okLabel={tr("common.delete")}
+              tone="close"
+              onConfirm={async (by) => {
+                await api.deleteHeld(env.session, dropHeld.id, confirmation(by));
+                await refresh();
+                setDropHeld(null);
+                setToast(tr("pos.held_deleted"));
+              }}
+              onClose={() => setDropHeld(null)}
+            />
+          )}
+          {dropHeld && !askRemove && (
             <PosAsk
               text={tr("pos.delete_held_question", { total: formatMoney(dropHeld.total) })}
               okLabel={tr("common.delete")}
@@ -2029,7 +2055,7 @@ function ReturnDialog({
   // Сколько и чем вернуть — считает сервер, до подтверждения (замечание 417).
   useEffect(() => {
     const lines = Object.entries(qty).flatMap(([line_id, n]) => (n > 0 ? [{ line_id, qty: n }] : []));
-    if (lines.length === 0) return setMoney({ total: 0, cash: 0, card: 0 });
+    if (lines.length === 0) return setMoney({ total: 0, cash: 0, card: 0, in_till: null });
     let live = true;
     api
       .quoteReturn(env.session, { original_check_id: check.id, lines })
@@ -2051,6 +2077,12 @@ function ReturnDialog({
       text: other && !text.trim() ? tr("common.write_reason") : undefined,
     };
     setErrs(e);
+    // Наличных в кассе не хватает — сказать сразу, а не после PIN-кода (замечание 619).
+    if (!e.items && money.in_till !== null && money.cash > money.in_till) {
+      e.items = tr("pos.return_no_cash", { have: formatMoney(money.in_till), need: formatMoney(money.cash) });
+      setErrs(e);
+      return;
+    }
     if (!e.items && !e.reason && !e.text) setAsk(true);
   };
   const splitText = split ? tr("pos.return_split", { cash: formatMoney(money.cash), card: formatMoney(money.card) }) : "";
@@ -2318,6 +2350,8 @@ function CloseDialog({
   onClose: () => void;
   onClosed: () => void;
 }) {
+  // «Деньги › Касса» продавцу не видна: Z-отчёт допишет тот, у кого она есть (замечание 635).
+  const seesTill = env.me.permissions.includes("money.cash.view");
   const [rep, setRep] = useState<ShiftReport | null>(null);
   const [counted, setCounted] = useState("");
   const [next, setNext] = useState("");
@@ -2345,7 +2379,10 @@ function CloseDialog({
     return () => window.clearTimeout(t);
   }, [step]);
   const [done, setDone] = useState<ShiftReport | null>(null);
-  const pin = useNeedsPin("shift");
+  // Вместе со сменой удаляются отложенные чеки — подтверждение то же, что у удаления товара (замечание 618).
+  const pinShift = useNeedsPin("shift");
+  const pinHeld = useNeedsPin("remove_line") && drop;
+  const pin = pinShift || pinHeld;
   const [sign, setSign] = useState(false);
   const countedT = counted.trim() ? parseMoneyField(counted, rules) : null;
   const zT = zSum.trim() ? parseMoneyField(zSum, rules) : null;
@@ -2416,6 +2453,7 @@ function CloseDialog({
   if (sign && !done)
     return (
       <PosConfirm
+        right="pos.shift.open_close"
         title={tr("pos.shift_closing")}
         text={tr("pos.counted_sum", { sum: formatMoney(countedT ?? 0) })}
         okLabel={tr("pos.close_shift")}
@@ -2431,7 +2469,7 @@ function CloseDialog({
       <PosModal view title={tr("pos.shift_closed_no", { shift: noText(done.shift.number) })} width={560} onClose={onClosed}>
         <PosRow label={tr("pos.program_revenue")} value={formatMoney(done.revenue)} strong />
         <PosRow label={tr("common.cash")} value={diffText(done.cash_diff, tr("pos.surplus"), tr("pos.shortage"))} />
-        {done.z_sum === null && <PosNote>{tr("pos.z_missing_note")}</PosNote>}
+        {done.z_sum === null && <PosNote>{tr(seesTill ? "pos.z_missing_note" : "pos.z_missing_note_staff")}</PosNote>}
         <PosButton kind="go" onClick={onClosed}>
           {tr("common.done")}
         </PosButton>
@@ -2484,7 +2522,7 @@ function CloseDialog({
                   <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
                   <PosRow label={tr("pos.step_float")} value={formatMoney(nextT ?? countedT ?? 0)} strong />
                   <PosRow label={tr("pos.step_z")} value={zT === null ? tr("pos.z_not_entered") : formatMoney(zT)} strong />
-                  {zT === null && <PosNote>{tr("pos.closing_without_z")}</PosNote>}
+                  {zT === null && <PosNote>{tr(seesTill ? "pos.closing_without_z" : "pos.closing_without_z_staff")}</PosNote>}
                   {rep.held > 0 && (
                     <label className="uk-rmk__item-box">
                       <span className="uk-rmk__item">

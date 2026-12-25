@@ -16,7 +16,8 @@ export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { b
  */
 export interface ConfirmPeople {
   loading?: boolean;
-  people: { id: string; label: string }[];
+  /** `rights` — коды прав, которые этот сотрудник может подтвердить; пока не известны — нет. */
+  people: { id: string; label: string; rights?: string[] }[];
   me: string;
   refresh: () => void;
 }
@@ -44,6 +45,7 @@ export function ConfirmDialog({
   pin = true,
   other,
   anyone = false,
+  right,
   person,
   onConfirm,
   onClose,
@@ -70,6 +72,8 @@ export function ConfirmDialog({
    * сверяется с выбранным, а не с вошедшим (замечание 470). `person` — кто выбран сразу, иначе — вошедший.
    */
   anyone?: boolean;
+  /** Код нужного права («owner» — владелец): в списке только те, у кого оно есть (замечание 617). */
+  right?: string;
   person?: string;
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
   onClose: () => void;
@@ -85,8 +89,11 @@ export function ConfirmDialog({
   const pinRef = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const staff = useContext(ConfirmPeopleContext);
-  const people = anyone ? (staff?.people ?? []) : [];
-  const [who, setWho] = useState(person ?? staff?.me ?? "");
+  const people = anyone ? (staff?.people ?? []).filter((p) => !right || !p.rights || p.rights.includes(right)) : [];
+  const [picked, setWho] = useState<string | null>(null);
+  const first = person ?? staff?.me ?? "";
+  // Вошедшему подтвердить нельзя — сразу выбран тот, кому можно.
+  const who = picked ?? (people.length === 0 || people.some((p) => p.id === first) ? first : people[0].id);
   const refresh = staff?.refresh;
   useEffect(() => {
     if (anyone) refresh?.();
@@ -236,7 +243,7 @@ export function ConfirmDialog({
                   if (error) setError(null);
                 }}
               >
-                <option value="">{tr("kit.choose")}</option>
+                <option value="" disabled>{tr("kit.choose")}</option>
                 {[...reasons, OTHER].map((r) => (
                   <option key={r} value={r}>
                     {/* С большой буквы, как в справочнике (замечание 58 к b1.2). */}
@@ -262,7 +269,7 @@ export function ConfirmDialog({
         )}
         {pin && !blocked && (
           <PinBox>
-            {(people.length > 1 || (staff?.loading && people.length > 0)) && (
+            {(people.length > 1 || (people.length > 0 && (staff?.loading || people[0].id !== staff?.me))) && (
               <SelectBox
                 aria-label={tr("kit.employee")}
                 value={who}

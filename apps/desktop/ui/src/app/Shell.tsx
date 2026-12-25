@@ -52,7 +52,7 @@ import type { Section } from "../api/generated/Section";
 import { CrumbsProvider, withPage } from "./crumbs";
 import { ActorContext } from "./security";
 import { GlobalSearch } from "./GlobalSearch";
-import { setHashQuietly, useNavButtons } from "./nav";
+import { goBack, setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
@@ -71,7 +71,7 @@ import { tr } from "../i18n";
  */
 const KIT_HASH = "#/kit";
 
-export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, storeLogo }: { me: Me; storeLogo: string | null; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void>; onSecurity: (s: Me["security"]) => void }) {
+export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, storeLogo }: { me: Me; storeLogo: string | null; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void; session: string; onLock: (reason: string | null) => void; onUnlink: () => void; onSecurity: (s: Me["security"]) => void }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
@@ -550,7 +550,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
       const mod = mac ? e.metaKey : e.ctrlKey;
       if (mod && !e.shiftKey && !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight")) {
         e.preventDefault();
-        if (e.code === "BracketLeft") window.history.back();
+        if (e.code === "BracketLeft") goBack();
         else window.history.forward();
       } else if (mod && !e.shiftKey && !e.altKey && /^Digit[1-8]$/.test(e.code)) {
         const it = navItems.current[Number(e.code.slice(5)) - 1];
@@ -559,7 +559,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
         window.location.hash = it.href.replace(/^#/, "");
       } else if (!mac && e.altKey && !mod && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !typing(e.target)) {
         e.preventDefault();
-        if (e.key === "ArrowLeft") window.history.back();
+        if (e.key === "ArrowLeft") goBack();
         else window.history.forward();
       }
     };
@@ -567,7 +567,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
     const onMouse = (e: MouseEvent) => {
       if (e.button === 3 || e.button === 4) {
         e.preventDefault();
-        if (e.button === 3) window.history.back();
+        if (e.button === 3) goBack();
         else window.history.forward();
       }
     };
@@ -594,7 +594,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
       sum += e.deltaX;
       if (Math.abs(sum) < 160) return;
       busy = true;
-      if (sum < 0) window.history.back();
+      if (sum < 0) goBack();
       else window.history.forward();
       sum = 0;
     };
@@ -635,7 +635,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
             // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
             // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
             onPeek={hoverMenu}
-            onBack={() => (pageForm ? pageForm.exit() : window.history.back())}
+            onBack={() => (pageForm ? pageForm.exit() : goBack())}
             canBack={nav.canBack || pageForm !== null}
             canForward={nav.canForward}
             onForward={() => window.history.forward()}

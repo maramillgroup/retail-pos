@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::{Extension, Json, Router};
 use contracts::Permission;
 use contracts::pos::TakeShiftInput;
@@ -313,8 +314,14 @@ async fn number_devices(tx: &mut PgConnection) -> AppResult<()> {
     Ok(())
 }
 
+/// Неотправленные изменения, сохранённые перед заменой данных: сколько и в каком файле.
+pub struct Unsent {
+    pub rows: usize,
+    pub file: String,
+}
+
 /// Что сделать с базой ПК до замены данных: сохранить её копию и неотправленные изменения.
-pub type Keep = Arc<dyn Fn() -> BoxFuture<'static, AppResult<()>> + Send + Sync>;
+pub type Keep = Arc<dyn Fn() -> BoxFuture<'static, AppResult<Option<Unsent>>> + Send + Sync>;
 
 /// Магазин восстановили из копии (ADR-0068): база ПК заменяется данными сервера одной транзакцией. Продажа, начатая в
 /// эту минуту, ждёт; неотправленное сохраняет `keep`.
@@ -330,7 +337,7 @@ pub async fn reload(owner: &PgPool, up: &dyn Upstream, keep: &Keep) -> AppResult
     sqlx::query(&format!("LOCK TABLE {} IN EXCLUSIVE MODE", names.join(", ")))
         .execute(&mut *tx)
         .await?;
-    keep().await?;
+    let unsent = keep().await?;
     load(&mut tx, &snap).await?;
     for t in ["sync_log", "sync_missed", "sync_files"] {
         sqlx::query(&format!("DELETE FROM {t}")).execute(&mut *tx).await?;
@@ -342,8 +349,23 @@ pub async fn reload(owner: &PgPool, up: &dyn Upstream, keep: &Keep) -> AppResult
         .bind(schema)
         .execute(&mut *tx)
         .await?;
+    if let Some(u) = unsent
+        && let Some((device, tenant)) = this_device(&mut tx).await?
+    {
+        let about = serde_json::json!({ "device_id": device, "rows": u.rows, "file": u.file });
+        module_core::outbox::publish(&mut tx, tenant, "sync.restored.unsent", about).await?;
+    }
     tx.commit().await?;
     Ok(())
+}
+
+/// Этот компьютер и его магазин; `None` — ещё не связан.
+async fn this_device(conn: &mut PgConnection) -> AppResult<Option<(Uuid, Uuid)>> {
+    Ok(
+        sqlx::query_as("SELECT device_id, tenant_id FROM sync_state WHERE id = 1")
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 pub(crate) async fn epoch(owner: &PgPool) -> AppResult<Option<Uuid>> {
@@ -580,10 +602,7 @@ async fn settle(owner: &PgPool, rows: &[SyncRow], failed: &[PushFailed]) -> AppR
         .execute(&mut *tx)
         .await?;
     if !errors.is_empty()
-        && let Some((device, tenant)) =
-            sqlx::query_as::<_, (Uuid, Uuid)>("SELECT device_id, tenant_id FROM sync_state WHERE id = 1")
-                .fetch_optional(&mut *tx)
-                .await?
+        && let Some((device, tenant)) = this_device(&mut tx).await?
     {
         let about = serde_json::json!({ "device_id": device });
         module_core::outbox::publish(&mut tx, tenant, "sync.operation.held", about).await?;
@@ -846,6 +865,7 @@ pub fn routes() -> Routes {
     Routes::new()
         .post("/bootstrap", Access::Public, bootstrap_route)
         .get("/status", Access::Public, status_route)
+        .post("/unlink", Access::Permission(Permission::SettingsCompany), unlink_route)
         .post("/take", Access::Session, take_route)
         .post(
             "/take-shift",
@@ -876,6 +896,40 @@ async fn bootstrap_route(
     st.net.linked(&up.base)?;
     linked.pin_free = st.net.is_pin_free();
     Ok(Json(linked))
+}
+
+/// «Отвязать этот компьютер» (замечания 623, 624): сначала всё своё уходит на сервер учёта, потом компьютер отключается
+/// на нём и у себя. Без связи — отказ: иначе сервер считал бы компьютер действующим, а последние продажи пропали бы.
+async fn unlink_route(
+    State(s): State<AppState>,
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+    Json(req): Json<contracts::api::DeleteRoleRequest>,
+) -> AppResult<StatusCode> {
+    module_auth::services::devices::confirm_unlink(&s.db, &ctx, &req).await?;
+    let offline = || AppError::Validation(i18n::tr("device-unlink-offline").into());
+    if let Some(up) = upstream_of(&st.owner, &st.net).await? {
+        if let Err(e) = exchange(&st.owner, &up).await {
+            tracing::info!(error = %e, "sync: компьютер не отвязан, связи нет");
+            return Err(offline());
+        }
+        let left: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM sync_log)")
+            .fetch_one(&st.owner)
+            .await?;
+        if left {
+            return Err(AppError::Validation(i18n::tr("device-unlink-unsent").into()));
+        }
+        let r = up
+            .exchange(up.post("core/devices/unlink").json(&serde_json::json!({})))
+            .await
+            .map_err(|_| offline())?;
+        // 401 — сервер уже отключил этот компьютер.
+        if !r.status().is_success() && r.status() != StatusCode::UNAUTHORIZED {
+            return Err(offline());
+        }
+    }
+    module_core::devices::unlink(&s.db, ctx.device()?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// «Продолжить здесь»: сервер передаёт документ, и он сразу приходит сюда.
