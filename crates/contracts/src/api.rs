@@ -154,6 +154,12 @@ impl NumberSettings {
             _ => 1,
         }
     }
+
+    /// Посчитанная сумма (средний чек) с теми же знаками, что у цен (замечание 593).
+    pub fn rounded(&self, amount: i64) -> i64 {
+        let step = self.price_step();
+        (amount + amount.signum() * (step / 2)) / step * step
+    }
 }
 
 impl Default for NumberSettings {
@@ -320,6 +326,22 @@ pub struct SecuritySettings {
     pub confirm: Vec<String>,
 }
 
+/// Правка «PIN и защиты»: только изменённое, остальное остаётся как на сервере (замечание 563).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct SaveSecuritySettings {
+    pub autolock_min: Option<i32>,
+    pub lock_after_shift: Option<bool>,
+    pub pin_attempts: Option<i16>,
+    #[ts(type = "number | null")]
+    pub pin_pause_min: Option<i64>,
+    /// Действия, у которых подтверждение включают или выключают: код → включено.
+    pub switch: std::collections::BTreeMap<String, bool>,
+    /// Весь список сразу — так присылает программа прежней версии.
+    pub confirm: Option<Vec<String>>,
+}
+
 impl Default for SecuritySettings {
     fn default() -> Self {
         SecuritySettings {
@@ -399,6 +421,10 @@ pub struct RolePermissionView {
     #[serde(default)]
     #[ts(optional)]
     pub yours: Option<String>,
+    /// С этим правом у сотрудника есть раздел в меню (замечание 573). Сервер прежней версии его не присылает.
+    #[serde(default)]
+    #[ts(optional)]
+    pub opens: Option<bool>,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).
@@ -565,4 +591,24 @@ pub struct CompanyInput {
     /// «Пол новых товаров»: `female`, `male` или `None` — не заполнять.
     #[serde(default)]
     pub new_product_gender: Option<String>,
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::NumberSettings;
+
+    /// Замечание 593: цены без тиынов — и средний чек без них.
+    #[test]
+    fn averages_follow_price_decimals() {
+        let with = |price_decimals| NumberSettings {
+            price_decimals,
+            ..NumberSettings::default()
+        };
+        assert_eq!(
+            [0, 1, 2].map(|d| with(d).rounded(1_602_857)),
+            [1_602_900, 1_602_860, 1_602_857]
+        );
+        assert_eq!(with(0).rounded(-150), -200);
+        assert_eq!(with(0).rounded(149), 100);
+    }
 }

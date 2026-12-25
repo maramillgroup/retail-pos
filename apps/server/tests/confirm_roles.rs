@@ -442,6 +442,9 @@ async fn shop_chooses_what_to_confirm_and_the_pause() {
     assert_eq!(get(&seller, "auth/security").await.status, StatusCode::FORBIDDEN);
     let open = post(&owner, "pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    // У продавца свой компьютер и своя смена.
+    let open = post(&seller, "pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
     let reason: uuid::Uuid =
         sqlx::query_scalar("SELECT id FROM reasons WHERE operation = 'cash_in' AND name <> 'другое' LIMIT 1")
             .fetch_one(&t.owner)
@@ -471,6 +474,33 @@ async fn shop_chooses_what_to_confirm_and_the_pause() {
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }
+    // Второй компьютер меняет своё — правка первого цела (замечание 563).
+    let saved = post(
+        &owner,
+        "auth/security",
+        json!({ "switch": { "price": true, "remove_line": false } }),
+    )
+    .await;
+    assert_eq!(saved.body["confirm"], json!(["shift", "price"]), "{:?}", saved.body);
+    let saved = post(
+        &owner,
+        "auth/security",
+        json!({ "switch": { "price": false, "remove_line": true } }),
+    )
+    .await;
+    assert_eq!(saved.body, set);
+    // Продавец вносит деньги с PIN-кодом того, у кого есть право; без него и своим — нет (замечание 567).
+    let id = |pin: &str, who: uuid::Uuid| json!({ "by": "pin", "pin": pin, "user_id": who });
+    let r = post(&seller, "pos/cash-ops", cash(json!(null))).await;
+    assert_eq!(r.body["code"], "confirm_required", "{:?}", r.body);
+    let r = post(&seller, "pos/cash-ops", cash(id("6048", tatiana.user_id))).await;
+    assert!(!r.status.is_success(), "{:?}", r.body);
+    let r = post(&seller, "pos/cash-ops", cash(id("4826", olga.user_id))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    sqlx::query("DELETE FROM cash_operations")
+        .execute(&t.owner)
+        .await
+        .unwrap();
     let r = post(&owner, "pos/cash-ops", cash(no_pin.clone())).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let by: String = sqlx::query_scalar("SELECT confirmed_by FROM cash_operations")
@@ -648,6 +678,14 @@ async fn appointed_manager_gives_no_more_than_own_rights() {
         }
     };
     let (owner_role, seller_role) = (role("owner").await, role("seller").await);
+
+    // Название «Владелец» меняет только владелец (замечание 566), остальные — и управляющий.
+    let named =
+        |role: uuid::Uuid, name: &'static str| post(format!("/api/v1/auth/roles/{role}/name"), json!({ "name": name }));
+    let refused = named(owner_role, "Хозяин").await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+    assert!(named(seller_role, "Консультант").await.status.is_success());
+    assert!(named(seller_role, "Продавец").await.status.is_success());
 
     // Права владельца не скопировать, права продавца — можно.
     let copy = post(

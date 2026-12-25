@@ -313,6 +313,8 @@ pub async fn create(db: &Db, ctx: &Ctx, b: &EmployeeInput) -> AppResult<NewEmplo
     }
     let diff = json!({ "event": "create", "changes": changes });
     log(&mut tx, ctx, created.user_id, Action::Create, Confirmed::None, diff).await?;
+    let about = json!({ "employee_id": created.user_id, "user_id": by, "created": true });
+    module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
     tx.commit().await?;
     Ok(NewEmployee {
         user_id: created.user_id,

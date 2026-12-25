@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::RoleCode;
+use crate::{Permission, RoleCode};
 
 mod events;
 
@@ -164,6 +164,24 @@ impl EventDef {
         self.rules[i]
     }
 
+    /// Права, с любым из которых событие касается сотрудника; пусто — всех. Кладовщику без заказов и кассы о них не
+    /// пишем (замечание 706).
+    fn concerns(&self) -> &'static [Permission] {
+        match (self.code, self.section) {
+            ("promos.new", _) => &[Permission::SalesPromosManage],
+            (_, Section::Orders) => &[Permission::SalesOrdersManage],
+            (_, Section::Pos) => &[Permission::PosSell, Permission::MoneyCashView],
+            (_, Section::Stock) => &[Permission::StockProductsView, Permission::StockInventoryCount],
+            _ => &[],
+        }
+    }
+
+    /// Может ли роль с этими правами получать событие.
+    pub fn for_rights(&self, codes: &[String]) -> bool {
+        let need = self.concerns();
+        need.is_empty() || need.iter().any(|p| codes.iter().any(|c| c == p.code()))
+    }
+
     /// Какую периодичность можно выбрать. Сводкой приходят только контроль операций и информация; заказы ждать не могут.
     pub fn freqs(&self) -> &'static [Freq] {
         if self.code == "staff.birthday" {
@@ -245,6 +263,8 @@ pub struct NotificationQuery {
     pub status: Option<String>,
     pub section: Option<String>,
     pub level: Option<String>,
+    /// Одно событие: журнал, открытый из сводки (замечание 570).
+    pub event: Option<String>,
     pub q: Option<String>,
     /// За сколько дней (журнал: 1 / 7 / 30 / 90).
     pub days: Option<i32>,
@@ -274,6 +294,9 @@ pub struct NotifyEventSetting {
     pub till: bool,
     /// Можно показывать в кассе.
     pub till_allowed: bool,
+    /// У роли нет права на раздел события: оно ей не приходит (замечание 706).
+    #[serde(default)]
+    pub closed: bool,
     pub desktop: bool,
     pub telegram: bool,
 }
@@ -367,14 +390,16 @@ pub struct NotifyMineInput {
     pub quiet_to: i32,
 }
 
-/// «Сохранить» в «Настройки › Уведомления».
+/// Правка в «Настройки › Уведомления»: присылается только изменённое, остальное остаётся как на сервере — с двух
+/// компьютеров настройки друг друга не затирают (замечание 563). Порог события `null` — не менялся.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SaveNotifySettings {
     pub role_id: Uuid,
+    #[serde(default)]
     pub events: Vec<NotifyEventInput>,
-    pub digest: NotifyDigest,
-    pub mine: NotifyMineInput,
+    pub digest: Option<NotifyDigest>,
+    pub mine: Option<NotifyMineInput>,
 }
 
 #[cfg(test)]

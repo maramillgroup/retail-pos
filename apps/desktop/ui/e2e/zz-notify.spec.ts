@@ -190,11 +190,11 @@ test("«Настройки › Уведомления»: роль, карточ�
   await expect(event).toContainText("От 30 000 ₸ · раз в день");
   await expect(event).toContainText("компьютер");
 
-  // Выключено — серым и без настройки; сняли последнее место — тоже выключено.
+  // Выключено — серым и закрыто, посмотреть настройку можно (замечание 583).
   const total = page.getByRole("checkbox", { name: "Крупный возврат" });
   await saving(page, () => total.click());
   await expect(event).toContainText("Выключено");
-  await expect(event).toBeDisabled();
+  await expect(event).toHaveAttribute("aria-expanded", "false");
   await saving(page, () => total.click());
   await expect(event).toContainText("раз в день");
 

@@ -25,7 +25,7 @@ const LANGS: SettingOption[] = [
   ["kk", tr("assistant.set_lang_kk")],
 ];
 const dayError = (v: string) => (/^\d+$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= MAX_DAY ? null : tr("assistant.set_day_error", { max: MAX_DAY }));
-const dollars = (cents: number) => `$${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+const dollars = (cents: number) => `${Math.trunc(cents / 100)},${String(cents % 100).padStart(2, "0")}\u00a0$`;
 
 /** Первое число следующего месяца — когда расход обнулится. */
 function nextMonth(now = new Date()): string {

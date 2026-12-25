@@ -22,6 +22,20 @@ const RETENTION: [i32; 2] = [36, 60];
 const RULES_MAX: usize = 20_000;
 /// Черновик правил: владелец правит его и сохраняет, до этого регистрация закрыта.
 const RULES_DRAFT: &str = include_str!("rules_draft.txt");
+/// Пункт правил о сроке хранения: без срока, 36 и 60 месяцев — по строке.
+const RULES_KEEP: &str = include_str!("rules_keep.txt");
+
+/// Правила обещают один срок хранения, а настроен другой: текст с верным. Пункт написан своими словами — `None`.
+fn rules_fix(s: &CustomerSettings) -> Option<String> {
+    let mut lines = RULES_KEEP.lines();
+    let texts = [None, Some(36), Some(60)].map(|m| (m, lines.next().unwrap_or_default()));
+    let right = texts.iter().find(|(m, _)| *m == s.retention_months)?.1;
+    let wrong = texts
+        .iter()
+        .find(|(m, t)| *m != s.retention_months && s.rules_text.contains(t))?
+        .1;
+    Some(s.rules_text.replace(wrong, right))
+}
 
 const ASK: FormField = FormField {
     ask: true,
@@ -85,8 +99,10 @@ pub async fn invite_view(db: &Db, ctx: &Ctx) -> AppResult<SignupInvite> {
 
 pub async fn view(db: &Db, ctx: &Ctx) -> AppResult<CustomerSettingsView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let settings = read(&mut tx).await?;
     let out = CustomerSettingsView {
-        settings: read(&mut tx).await?,
+        rules_fix: rules_fix(&settings),
+        settings,
         scales: scales(&mut tx).await?,
         invite: invite(&mut tx, ctx.tenant_id).await?,
     };
@@ -103,8 +119,17 @@ fn field(f: FormField) -> FormField {
 
 /// Сохранить. Новый текст правил — новая версия по дню магазина: «2026-12-24», второй раз за день — «2026-12-24.2».
 /// Присланная версия не читается. С `keep_rules` правила остаются как были: анкету меняют, не открывая регистрацию.
-pub async fn save(db: &Db, ctx: &Ctx, body: &CustomerSettingsInput) -> AppResult<CustomerSettingsView> {
+/// Присылается только изменённое, остальное — как на сервере (замечание 563).
+pub async fn save(db: &Db, ctx: &Ctx, change: serde_json::Value) -> AppResult<CustomerSettingsView> {
     let by = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    store::lock(&mut tx, ctx.tenant_id, KEY).await?;
+    let old = read(&mut tx).await?;
+    let now = CustomerSettingsInput {
+        settings: old.clone(),
+        keep_rules: false,
+    };
+    let body: CustomerSettingsInput = store::patched(&now, change)?;
     let input = &body.settings;
     let refuse = |text: &str| Err(AppError::Validation(text.into()));
     let rules_text = input.rules_text.trim().replace("\r\n", "\n");
@@ -118,8 +143,6 @@ pub async fn save(db: &Db, ctx: &Ctx, body: &CustomerSettingsInput) -> AppResult
     if signup_message.chars().count() > 500 || !signup_message.contains("[ссылка]") {
         return refuse(i18n::tr("customers-message-link"));
     }
-    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let old = read(&mut tx).await?;
     let known = scales(&mut tx).await?;
     let rules_text = if body.keep_rules {
         old.rules_text.clone()
@@ -201,5 +224,21 @@ mod tests {
         assert_eq!(next_version(Some("2026-12-01"), "2026-12-24"), "2026-12-24");
         assert_eq!(next_version(Some("2026-12-24"), "2026-12-24"), "2026-12-24.2");
         assert_eq!(next_version(Some("2026-12-24.2"), "2026-12-24"), "2026-12-24.3");
+    }
+
+    /// Замечание 595: срок в правилах и в настройке — один; свой текст владельца не меняется.
+    #[test]
+    fn rules_name_the_chosen_term() {
+        let mut s = super::defaults();
+        assert_eq!(super::rules_fix(&s), None);
+        s.retention_months = Some(36);
+        let fixed = super::rules_fix(&s).unwrap();
+        assert!(fixed.contains("3 года после последней покупки") && !fixed.contains("пока вы не попросите"));
+        s.rules_text = fixed;
+        assert_eq!(super::rules_fix(&s), None);
+        s.retention_months = None;
+        assert_eq!(super::rules_fix(&s).as_deref(), Some(super::RULES_DRAFT.trim()));
+        s.rules_text = "Свои правила".into();
+        assert_eq!(super::rules_fix(&s), None);
     }
 }

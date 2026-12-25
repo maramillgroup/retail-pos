@@ -448,5 +448,13 @@ async fn blocks_and_sums_follow_the_role() {
         let r = get(&x.app, &seller, &format!("/api/v1/analytics/{path}")).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
     }
+    // Единицы нужны и тому, у кого склада нет: иначе «7 pair» вместо «7 пар» (замечание 574).
+    sqlx::query("DELETE FROM role_permissions WHERE permission LIKE 'stock.%'")
+        .execute(&x.t.owner)
+        .await
+        .unwrap();
+    let r = get(&x.app, &seller, "/api/v1/catalog/references").await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.body["units"].as_array().unwrap().iter().any(|u| u["code"] == "pair"));
     x.t.drop().await;
 }

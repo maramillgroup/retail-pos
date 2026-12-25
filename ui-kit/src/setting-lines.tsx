@@ -37,8 +37,8 @@ export function SettingsGroup({ title, hint, children, foot }: { title: string; 
 const FIRST_FIELD = 'input[type="text"]:not(:disabled, [readonly]), input:not([type], :disabled, [readonly]), textarea:not(:disabled, [readonly])';
 
 /**
- * Строка настройки. Без `onSwitch` — без переключателя, без `children` — нечего раскрывать. Выключенная строка не
- * раскрывается; включили — подробности открываются сами.
+ * Строка настройки. Без `onSwitch` — без переключателя, без `children` — нечего раскрывать. Выключенную тоже
+ * можно раскрыть и посмотреть (замечание 583); включили — подробности открываются сами, выключили — закрываются.
  */
 export function SettingLine({
   name,
@@ -47,6 +47,7 @@ export function SettingLine({
   onSwitch,
   disabled,
   error,
+  warning,
   open,
   onToggle,
   children,
@@ -58,6 +59,7 @@ export function SettingLine({
   /** Переключатель недоступен. */
   disabled?: boolean;
   error?: string | null;
+  warning?: string | null;
   /** Раскрытие снаружи; без него строка помнит его сама. */
   open?: boolean;
   onToggle?: () => void;
@@ -66,7 +68,7 @@ export function SettingLine({
   const id = useId();
   const [own, setOwn] = useState(false);
   const off = on === false;
-  const shown = !off && (open ?? own);
+  const shown = open ?? own;
   // Строку раскрыли — курсор сразу в её первом поле, в конце набранного (замечание 558).
   const details = useRef<HTMLDivElement>(null);
   const jump = useRef(false);
@@ -93,7 +95,7 @@ export function SettingLine({
     <div className="uk-nset-ev" data-off={off ? "true" : undefined}>
       <div className="uk-nset-ev__line">
         {children ? (
-          <button type="button" className="uk-nset-ev__name" data-no-dirty aria-expanded={shown} aria-controls={id} disabled={off} onClick={toggle}>
+          <button type="button" className="uk-nset-ev__name" data-no-dirty aria-expanded={shown} aria-controls={id} onClick={toggle}>
             {text}
           </button>
         ) : (
@@ -106,7 +108,7 @@ export function SettingLine({
             disabled={disabled}
             onChange={() => {
               jump.current = off;
-              if (off) setOwn(true);
+              setOwn(off);
               onSwitch();
             }}
           />
@@ -115,6 +117,11 @@ export function SettingLine({
       {error && (
         <p className="uk-set-err" role="alert">
           {error}
+        </p>
+      )}
+      {warning && (
+        <p className="uk-set-warn" role="status">
+          {warning}
         </p>
       )}
       {children && shown && (
@@ -211,6 +218,7 @@ export function SettingPick({
   options,
   summary,
   hint,
+  warning,
   disabled,
   onSave,
   children,
@@ -221,13 +229,15 @@ export function SettingPick({
   /** Итог в строке; без него — название выбранного. */
   summary?: ReactNode;
   hint?: ReactNode;
+  /** Выбранное сработает не так, как ждут: видно и в закрытой строке. */
+  warning?: string | null;
   disabled?: boolean;
   onSave: SaveSetting<string>;
   children?: ReactNode;
 }) {
   const { error, run } = useSaving(onSave);
   return (
-    <SettingLine name={name} summary={summary ?? options.find(([v]) => v === value)?.[1] ?? value} error={error}>
+    <SettingLine name={name} summary={summary ?? options.find(([v]) => v === value)?.[1] ?? value} error={error} warning={warning}>
       {options.length > 8 ? (
         <PickList
           label={name}

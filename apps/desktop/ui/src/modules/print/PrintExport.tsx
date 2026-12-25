@@ -33,7 +33,7 @@ import { prefs } from "../../app/prefs";
 import { tr, trForms } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
 import { BadgeView, LabelView, PlaceLabelView } from "../stock/labels/LabelView";
-import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, sheetFor, type LabelKindKey, type PlaceKindKey } from "../stock/labels/kinds";
+import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, printedOn, sheetFor, type LabelKindKey, type PlaceKindKey } from "../stock/labels/kinds";
 import { DEFAULT_PRINT, labelCount, labelKey, labelQty, labelRows, safeFileName, type LabelDoc } from "./model";
 
 /**
@@ -234,9 +234,9 @@ export function PrintExport({
   const items = docs?.flatMap((d) => d.items) ?? [];
   const promo = items.some((i) => i.old_price !== null) || (items.length > 0 && items.every((i) => i.promo_price !== undefined));
   const wanted = kindOf(kindKey ?? (promo ? "promo" : (set.label_kind as LabelKindKey)));
-  const kind = fitsPaper(wanted, paper) ? wanted : (LABEL_KINDS.find((k) => fitsPaper(k, paper)) ?? wanted);
+  const kind = printedOn(wanted, LABEL_KINDS, paper);
   const wantedPlace = PLACE_KINDS.find((k) => k.key === (placeKey ?? set.place_kind)) ?? PLACE_KINDS[0];
-  const placeKind = fitsPaper(wantedPlace, paper) ? wantedPlace : (PLACE_KINDS.find((k) => fitsPaper(k, paper)) ?? wantedPlace);
+  const placeKind = printedOn(wantedPlace, PLACE_KINDS, paper);
   const badges = labels?.kind === "badges";
   const size = badges ? PLACE_KINDS[0] : labels?.kind === "places" ? placeKind : kind;
   const sizeFits = fitsPaper(size, paper);
@@ -274,8 +274,9 @@ export function PrintExport({
   const look = (f: PrintForm, c: PrintChoice): SheetSettings => ({
     orientation: sheetOrientation(Math.max(f.table.head.length, ...partsOf(c).map((p) => p.table?.head.length ?? 0))),
     margins: set.margins as SheetSettings["margins"],
-    logo: set.logo,
-    signatures: set.signatures && f.sign === true,
+    // Унифицированная форма (З-1, ИНВ-18) без организации и подписей недействительна (замечание 585).
+    logo: set.logo || f.official !== undefined,
+    signatures: (set.signatures || f.official !== undefined) && f.sign === true,
   });
   const storeLine = [company?.legal_name ?? "", company?.tax_id ? tr("print.tax_id", { taxId: company.tax_id }) : "", [company?.city, company?.address].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const today = dmy(todayIso());
@@ -513,6 +514,7 @@ export function PrintExport({
                     ? PLACE_KINDS.map((k) => kindButton(k, k.key === placeKind.key, () => setPlaceKind(k.key)))
                     : LABEL_KINDS.map((k) => kindButton(k, k.key === kind.key, () => setKind(k.key)))}
                 </div>
+                {labels.kind === "goods" && kind !== wanted && <p className="uk-set-hint">{tr("print.kind_swapped", { wanted: wanted.title, kind: kind.title, paper: paperTitle(paper) })}</p>}
               </div>
               {labels.kind === "goods" && chosen.length > 0 && (
                 <div className="uk-sh__field">

@@ -226,13 +226,16 @@ async fn get_print(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<PrintS
     Ok(Json(p))
 }
 
+/// Присылается только изменённое, остальное — как на сервере (замечание 563).
 async fn save_print(
     State(s): State<AppState>,
     ctx: Ctx,
-    Json(p): Json<PrintSettings>,
+    Json(change): Json<serde_json::Value>,
 ) -> AppResult<Json<PrintSettings>> {
     let by = ctx.user()?;
     let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    settings::lock(&mut tx, ctx.tenant_id, "print").await?;
+    let p = settings::patched(&settings::print(&mut tx).await?, change)?;
     settings::save_print(&mut tx, ctx.tenant_id, &p, by).await?;
     tx.commit().await?;
     Ok(Json(p))
@@ -312,13 +315,16 @@ async fn save_sales(
     Ok(Json(b))
 }
 
+/// Присылается только изменённое, остальное — как на сервере (замечание 563).
 async fn save_receipt(
     State(s): State<AppState>,
     ctx: Ctx,
-    Json(r): Json<ReceiptSettings>,
+    Json(change): Json<serde_json::Value>,
 ) -> AppResult<Json<ReceiptSettings>> {
     let by = ctx.user()?;
     let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    settings::lock(&mut tx, ctx.tenant_id, "receipt").await?;
+    let r = settings::patched(&settings::receipt(&mut tx).await?, change)?;
     let saved = settings::save_receipt(&mut tx, ctx.tenant_id, &r, by).await?;
     tx.commit().await?;
     Ok(Json(saved))

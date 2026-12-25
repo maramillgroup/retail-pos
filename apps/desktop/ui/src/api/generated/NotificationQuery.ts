@@ -19,7 +19,11 @@ till: boolean,
 /**
  * Статус в журнале: `unread` / `read`.
  */
-status: string | null, section: string | null, level: string | null, q: string | null, 
+status: string | null, section: string | null, level: string | null, 
+/**
+ * Одно событие: журнал, открытый из сводки (замечание 570).
+ */
+event: string | null, q: string | null, 
 /**
  * За сколько дней (журнал: 1 / 7 / 30 / 90).
  */

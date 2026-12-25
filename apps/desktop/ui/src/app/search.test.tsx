@@ -55,9 +55,14 @@ describe("общий поиск: разделы и настройки — по �
   it("раздел, вкладка, карточка настроек", () => {
     expect(titles(owner, "склад")).toEqual(["Склад"]);
     expect(titles(owner, "постав")).toEqual(["Поставщики"]);
-    expect(titles(owner, "принтер")).toEqual(["Принтер этикеток", "Чековый принтер"]);
+    expect(titles(owner, "принтер")).toEqual(["Принтер этикеток", "Чековый принтер", "Печать"]);
     expect(titles(owner, "настройки роли")).toEqual(["Роли и права"]);
     expect(titles(owner, "п")).toEqual([]);
+    // 599: строка внутри карточки и другие слова; строка — в пути.
+    expect(titles(owner, "роль")).toEqual(["Роли и права"]);
+    const row = (q: string) => findPages(pagesOf(owner), q)[0]?.rows.map((r) => [r.title, r.sub?.split(" › ").pop()]);
+    expect(row("часы работы")).toEqual([["Магазин", "Часы работы"]]);
+    expect(row("ндс")?.[0]).toEqual(["Организация", "Плательщик НДС"]);
   });
 
   it("без права раздел не находится, личные настройки — у каждого", () => {

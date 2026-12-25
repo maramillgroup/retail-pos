@@ -3,13 +3,14 @@
 
 use chrono::{Datelike, Months, NaiveDate, Utc};
 use contracts::Permission;
+use contracts::api::NumberSettings;
 use contracts::customers::{
     Customer, CustomerErase, CustomerEvent, CustomerFound, CustomerInput, CustomerList, CustomerPurchase,
     CustomerQuery, CustomerScale, CustomerSize, CustomerView, Sizes,
 };
 use module_core::audit::{self, Action, Confirmed};
 use module_core::country;
-use module_core::settings::tenant_offset;
+use module_core::settings::{numbers as number_settings, tenant_offset};
 use platform::text::matches_words;
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::{Value, json};
@@ -62,7 +63,7 @@ fn soon(birth: Option<NaiveDate>, today: NaiveDate) -> bool {
     birth.is_some_and(|b| days_to_birthday(b, today) <= SOON_DAYS)
 }
 
-fn customer(r: CustomerRow, today: NaiveDate) -> Customer {
+fn customer(r: CustomerRow, today: NaiveDate, numbers: NumberSettings) -> Customer {
     Customer {
         id: r.id,
         first_name: r.first_name,
@@ -75,7 +76,7 @@ fn customer(r: CustomerRow, today: NaiveDate) -> Customer {
         marketing: r.marketing,
         purchases: i32::try_from(r.purchases).unwrap_or(i32::MAX),
         total: r.total,
-        avg_check: (r.purchases > 0).then(|| (r.total * 2 + r.purchases) / (r.purchases * 2)),
+        avg_check: (r.purchases > 0).then(|| numbers.rounded((r.total * 2 + r.purchases) / (r.purchases * 2))),
         returns: i32::try_from(r.returns).unwrap_or(i32::MAX),
         last_purchase_at: r.last_purchase_at.map(|t| t.to_rfc3339()),
     }
@@ -90,6 +91,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &CustomerQuery) -> AppResult<CustomerLi
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let offset = tenant_offset(&mut tx).await?;
     let today = today(&mut tx).await?;
+    let numbers = number_settings(&mut tx).await?;
     let mut rows = repo::customers(&mut tx, None).await?;
     let scales = settings::scales(&mut tx).await?;
     tx.commit().await?;
@@ -133,7 +135,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &CustomerQuery) -> AppResult<CustomerLi
                 .filter(|s| !s.is_empty())
                 .is_none_or(|s| sizes(&r.sizes).values().any(|v| v == s))
     });
-    let rows: Vec<Customer> = rows.into_iter().map(|r| customer(r, today)).collect();
+    let rows: Vec<Customer> = rows.into_iter().map(|r| customer(r, today, numbers)).collect();
     Ok(CustomerList {
         birthdays: i32::try_from(rows.iter().filter(|r| r.birthday_soon).count()).unwrap_or(i32::MAX),
         rows,
@@ -156,6 +158,7 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CustomerView> {
         .pop()
         .ok_or(AppError::NotFound)?;
     let today = today(&mut tx).await?;
+    let numbers = number_settings(&mut tx).await?;
     let out = CustomerView {
         city: row.city.clone(),
         email: row.email.clone(),
@@ -182,7 +185,7 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CustomerView> {
             })
             .collect(),
         history: repo::events(&mut tx, id).await?.into_iter().map(event).collect(),
-        customer: customer(row, today),
+        customer: customer(row, today, numbers),
     };
     // Просмотр личных данных — в журнал (ТЗ §4.4).
     log(&mut tx, ctx, id, Action::ViewPd, Confirmed::None, None).await?;

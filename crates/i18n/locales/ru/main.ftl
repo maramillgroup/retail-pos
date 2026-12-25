@@ -156,8 +156,8 @@ perm-stock-inventory-post = начинать и проводить инвент�
 perm-stock-revalue-draft = создать и править черновик переоценки
 perm-stock-revalue-post = провести переоценку
 perm-stock-unpost = отменить проведение любого документа
-perm-stock-places-manage = места хранения
-perm-stock-suppliers-manage = поставщики
+perm-stock-places-manage = изменять места хранения
+perm-stock-suppliers-manage = изменять поставщиков
 perm-stock-labels-print = печать этикеток
 perm-money-cash-view = кассовые смены и Z-отчёты
 perm-money-expenses-manage = вносить и исправлять расходы
@@ -184,7 +184,7 @@ perm-settings-assistant = Помощник
 perm-settings-backup-restore = скачать и восстановить копию, выгрузить все данные
 perm-settings-modules = включить и выключить модули магазина
 section-personal = Личное
-perm-self-pin-change = сменить свой PIN
+perm-self-pin-change = сменить свой PIN-код
 perm-self-look = Внешний вид (личные настройки)
 
 ## domain/barcode.rs
@@ -273,6 +273,7 @@ confirm-own-pin-or-badge = Подтвердите своим PIN-кодом ил
 role-unknown-permission = Неизвестное право «{ $code }»
 role-unknown-block = Неизвестный блок Главной «{ $b }»
 role-owner-all = У владельца все права — их не снять
+role-owner-name = Название роли «Владелец» меняет только владелец
 role-own-roles-right = Нельзя снять у своей роли право «Роли и права» — иначе роли будет некому менять
 role-right-needs = Право «{ $right }» действует только вместе с правом «{ $needs }». Отметьте оба
 role-right-needs-all = Для права «{ $right }» у права «{ $needs }» нужна область «все»
@@ -959,6 +960,7 @@ reg-rules = Правила программы
 reg-operator = Оператор данных
 reg-version = Версия правил
 reg-agree = С правилами программы ознакомлен(а) и согласен(на) на обработку моих персональных данных
+reg-agree-needed = Для регистрации отметьте согласие с правилами
 reg-marketing = Согласен(на) получать сообщения об акциях и скидках на мой номер телефона
 reg-submit = Зарегистрироваться
 reg-done = Готово!
@@ -1387,6 +1389,20 @@ notify-my-salary = Выплачена зарплата: { $name }
 notify-role-of = Изменена роль сотрудника: { $name }
 notify-role-now = новая роль: { $role }
 notify-rights = Изменены права роли: { $role }
+notify-rights-added = добавлено: { $list }
+notify-rights-removed = снято: { $list }
+notify-rights-own = только свои: { $list }
+notify-rights-all = все записи: { $list }
+notify-role-new = Новая роль: { $role }
+notify-employee-new = Новый сотрудник: { $name }
+notify-employee-role = роль: { $role }
+notify-computer = Компьютер: { $name }
+qty-pcs = { $n } шт
+qty-sets = { $n } { $n ->
+        [one] комплект
+        [few] комплекта
+       *[other] комплектов
+    }
 notify-device = Подключён компьютер: { $name }
 notify-device-text = Вход по e-mail и паролю владельца
 notify-digest = { $event }: { $n }

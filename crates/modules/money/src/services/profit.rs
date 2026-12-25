@@ -243,7 +243,7 @@ async fn report_in(conn: &mut PgConnection, store: Uuid, q: &ProfitQuery) -> App
     for m in &period {
         chosen.push(book.month(&mut *conn, *m).await?);
     }
-    let total = total(&chosen)?;
+    let mut total = total(&chosen)?;
     let revenue_change_bp = match period.as_slice() {
         [m] => {
             let before = book.month(&mut *conn, plus_months(*m, -1)).await?.revenue;
@@ -256,6 +256,11 @@ async fn report_in(conn: &mut PgConnection, store: Uuid, q: &ProfitQuery) -> App
         _ => None,
     };
     months.extend(chosen);
+    // Средний чек — с теми же знаками, что у цен магазина (замечание 593).
+    let numbers = module_core::settings::numbers(&mut *conn).await?;
+    for m in months.iter_mut().chain([&mut total]) {
+        m.avg_check = m.avg_check.map(|v| numbers.rounded(v));
+    }
     let next = book.next(&mut *conn, today).await?;
     let close_payroll = match next {
         Some(m) => r::payroll_left(conn, m).await?.map(str::to_owned),

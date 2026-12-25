@@ -4,7 +4,7 @@ import { api, type SecuritySettings } from "../../api/client";
 import type { ConfirmGroup } from "../../app/security";
 import { NotifyLink } from "./NotifyLink";
 import { SettingsTabs } from "./tabs";
-import { useSetting } from "./useSetting";
+import { changed, useSetting } from "./useSetting";
 import { tr } from "../../i18n";
 
 const TILL: [ConfirmGroup, string][] = [
@@ -39,8 +39,10 @@ const PAUSES: SettingOption[] = [
 export function SecurityPage({ session, company, roles, onSecurity }: { session: string; company: boolean; roles: boolean; onSecurity: (s: SecuritySettings) => void }) {
   const load = useCallback(() => api.security(session), [session]);
   const save = useCallback(
-    async (s: SecuritySettings) => {
-      const now = await api.saveSecurity(session, s);
+    async (s: SecuritySettings, was: SecuritySettings) => {
+      const { confirm, ...rest } = changed(was, s);
+      const flipped = confirm ? [...confirm.filter((c) => !was.confirm.includes(c)), ...was.confirm.filter((c) => !confirm.includes(c))] : [];
+      const now = await api.saveSecurity(session, { ...rest, switch: Object.fromEntries(flipped.map((c) => [c, s.confirm.includes(c)])) });
       onSecurity(now);
       return now;
     },
@@ -55,7 +57,7 @@ export function SecurityPage({ session, company, roles, onSecurity }: { session:
           name={name}
           on={s.confirm.includes(g)}
           hint={s.confirm.includes(g) ? tr("settings.confirm_on") : tr("settings.confirm_off")}
-          onSave={(on) => put({ confirm: on ? [...s.confirm, g] : s.confirm.filter((x) => x !== g) })}
+          onSave={(on) => put((cur) => ({ confirm: on ? [...cur.confirm, g] : cur.confirm.filter((x) => x !== g) }))}
         />
       ))
     ) : (
@@ -108,7 +110,7 @@ export function SecurityPage({ session, company, roles, onSecurity }: { session:
                   }}
                 />
               )}
-              <NotifyLink name={tr("settings.wrong_pin_notice")} />
+              <NotifyLink name={tr("settings.wrong_pin_notice")} event="staff.wrong_pin" />
             </SettingsGroup>
             <SettingsGroup title={tr("settings.confirm_always")} hint={tr("settings.confirm_always_hint")}>
               <SettingLine name={tr("settings.confirm_always_list")} summary={tr("settings.confirm_always_short")}>

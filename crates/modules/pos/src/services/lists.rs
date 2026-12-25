@@ -256,6 +256,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
     .bind(ctx.store_id)
     .fetch_all(&mut *tx)
     .await?;
+    let numbers = module_core::settings::numbers(&mut tx).await?;
     tx.commit().await?;
     let view = |s: &ShiftDb| ShiftRowView {
         id: s.id,
@@ -270,7 +271,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         status: s.status.clone(),
         checks: i32::try_from(s.checks).unwrap_or(i32::MAX),
         // Выручка на чек, как в «Аналитике» и «Прибыли» (ТЗ §7.4, замечание 701).
-        avg_check: domain::analytics::ratio(s.revenue, 1, s.checks),
+        avg_check: domain::analytics::ratio(s.revenue, 1, s.checks).map(|v| numbers.rounded(v)),
         card: s.revenue - s.cash,
         returns: s.returns,
         discounts: s.discounts,

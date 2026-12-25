@@ -408,6 +408,7 @@ div.imp-step { cursor: default; }
 .uk-set-row > .uk-btn--text { justify-self: start; padding-left: 0; }
 .uk-set-row[data-stack] { grid-template-columns: minmax(0, 1fr); }
 .uk-set-row[data-stack] .uk-set-row__hint { grid-column: 1; }
+.uk-set-row[data-stack] .uk-pick { justify-self: stretch; }
 .uk-set-row__label { font-size: var(--text-14); color: var(--ink-2); }
 .uk-set-row__hint { grid-column: 2; font-size: var(--text-13); color: var(--muted); }
 /* Ошибка под полем настроек — с края поля, как подсказка, без отступа боковой панели (замечание 305). */
@@ -450,7 +451,7 @@ div.imp-step { cursor: default; }
 /* «Настройки › Печать › Чек»: поля слева, образец чека справа (замечание 376). */
 .uk-set-rcpt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-6); align-items: start; }
 .uk-set-rcpt__form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.uk-set-rcpt__sample { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); background: var(--paper); }
+.uk-set-rcpt__sample { display: grid; justify-items: center; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); background: var(--paper); }
 .uk-set-rcpt__logo { display: inline-flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 @container (max-width: 760px) { .uk-set-rcpt { grid-template-columns: minmax(0, 1fr); } }
 
@@ -682,3 +683,5 @@ a.uk-feed__row:hover { background: var(--row-hover); }
 .uk-kpi .uk-kpi__change--up { color: var(--ok); }
 .uk-kpi .uk-kpi__change--down { color: var(--danger); }
 .uk-kpis--six { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+/* Что изменится в правах роли — строками в окне подтверждения (замечание 571). */
+.uk-role-diff { display: block; margin-top: 8px; }

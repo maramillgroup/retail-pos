@@ -97,6 +97,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                     scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
                     requires: d.permission.requires().map(|p| p.code().to_owned()),
                     yours: limited.then(|| yours(ctx, d.permission).to_owned()),
+                    opens: Some(contracts::menu::Section::any_opened_by(d.permission)),
                 }
             })
             .collect(),
@@ -163,6 +164,14 @@ fn role_name_checked(name: &str) -> AppResult<&str> {
     Ok(name)
 }
 
+/// Роль «Владелец» переименовывает только владелец (замечание 566).
+async fn may_rename(conn: &mut PgConnection, by: Uuid, code: &str) -> AppResult<()> {
+    if code == RoleCode::Owner.as_str() && !super::authz::is_owner(conn, by).await? {
+        return Err(AppError::Validation(i18n::tr("role-owner-name").into()));
+    }
+    Ok(())
+}
+
 fn unique_name(e: sqlx::Error, name: &str) -> AppError {
     match e {
         sqlx::Error::Database(d) if d.code().as_deref() == Some("23505") => {
@@ -225,6 +234,8 @@ pub async fn create_role(
         },
     )
     .await?;
+    let about = serde_json::json!({ "role_id": id, "user_id": by, "created": true });
+    module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
     tx.commit().await?;
     detail(db, ctx, id).await
 }
@@ -318,6 +329,9 @@ pub async fn save_role(
     if own && !wanted.iter().any(|w| w.permission == Permission::SettingsRoles) {
         return Err(AppError::Validation(i18n::tr("role-own-roles-right").into()));
     }
+    if head.name != name {
+        may_rename(&mut tx, by, &head.code).await?;
+    }
     if head.name != name && repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
         return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
     }
@@ -358,8 +372,19 @@ pub async fn save_role(
         .map(|(c, _, _)| c.as_str())
         .filter(|c| !wanted.iter().any(|w| w.permission.code() == *c))
         .collect();
-    if !added.is_empty() || !removed.is_empty() {
-        let about = serde_json::json!({ "role_id": role_id, "user_id": by });
+    // Область «все» ↔ «только свои» у прежнего права — тоже изменение прав (замечание 571).
+    let rescoped = |to: &str| -> Vec<&str> {
+        wanted
+            .iter()
+            .filter(|w| w.scoped() && is_own(w.permission) == (to == "own"))
+            .map(|w| w.permission.code())
+            .filter(|c| old.iter().any(|(o, s, _)| o == c && s != to))
+            .collect()
+    };
+    let (narrowed, widened) = (rescoped("own"), rescoped("all"));
+    if [&added, &removed, &narrowed, &widened].iter().any(|l| !l.is_empty()) {
+        let about = serde_json::json!({ "role_id": role_id, "user_id": by, "added": added, "removed": removed,
+            "narrowed": narrowed, "widened": widened });
         module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
     }
     audit::record(
@@ -376,6 +401,8 @@ pub async fn save_role(
                 "name": [head.name, name],
                 "added": added,
                 "removed": removed,
+                "narrowed": narrowed,
+                "widened": widened,
                 "home_blocks": [head.home_blocks, home_blocks],
             })),
             comment: None,
@@ -440,10 +467,12 @@ pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<
         return Err(AppError::Validation(i18n::tr("role-name-length").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let old = repo::role_name(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
+    let old = head.name;
     if old == name {
         return Ok(());
     }
+    may_rename(&mut tx, by, &head.code).await?;
     if repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
         return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
     }

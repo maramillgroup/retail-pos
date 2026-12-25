@@ -60,14 +60,12 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SalesReceiptsView),
             receipt_printed,
         )
-        .post(
-            "/returns/quote",
-            Access::Permission(Permission::PosReturn),
-            quote_return,
-        )
-        .post("/returns", Access::Permission(Permission::PosReturn), return_check)
-        .post("/cash-ops", Access::Permission(Permission::PosCashInOut), cash_op)
-        .get("/cash-ops/payees", Access::Permission(Permission::PosCashInOut), payees)
+        // Возврат, внесение и изъятие оформляет любой, кто продаёт: нет права — подтверждает тот, у кого оно есть
+        // (ADR-0081 п. 2; замечание 567). Проверяет `confirm_by_any`.
+        .post("/returns/quote", SELL, quote_return)
+        .post("/returns", SELL, return_check)
+        .post("/cash-ops", SELL, cash_op)
+        .get("/cash-ops/payees", SELL, payees)
 }
 
 async fn payees(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<CashPayees>> {

@@ -1,7 +1,6 @@
 import { createContext, useContext, useMemo, type ComponentProps } from "react";
 import { ConfirmDialog, PosConfirm } from "@retail/ui-kit";
 import type { Me } from "../api/client";
-import type { Section } from "../api/generated/Section";
 
 /** Действия, для которых магазин сам решает, спрашивать ли бейдж или PIN-код («Настройки › PIN и защита», ADR-0068). */
 export type ConfirmGroup = "unpost" | "return" | "cash" | "discount" | "remove_line" | "shift" | "receipt" | "writeoff" | "inventory" | "price";
@@ -24,10 +23,10 @@ type Actor = Pick<Me, "security" | "permissions"> & Partial<Pick<Me, "menu">>;
 
 export const ActorContext = createContext<Actor | null>(null);
 
-/** Разделы меню вошедшего: ссылка в закрытый для него раздел не показывается. */
-export function useAllowedSections(): Section[] | undefined {
-  const menu = useContext(ActorContext)?.menu;
-  return useMemo(() => menu?.map((m) => m.section), [menu]);
+/** Меню и права вошедшего: ссылка туда, что для него закрыто, не показывается. */
+export function useViewer(): Pick<Me, "menu" | "permissions"> | null {
+  const actor = useContext(ActorContext);
+  return useMemo(() => (actor?.menu ? { menu: actor.menu, permissions: actor.permissions } : null), [actor]);
 }
 
 /** Спрашивать ли бейдж или PIN-код: действие отмечено в настройках либо права у вошедшего нет — подтверждает другой. */
