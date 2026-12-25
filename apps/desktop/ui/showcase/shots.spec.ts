@@ -25,8 +25,9 @@ interface Shot {
 }
 
 const SHARE = { role: "button", name: "Поделиться: печать, PDF, Excel" } as const;
+const DOC_SHARE = { role: "button", name: "Печать и экспорт" } as const;
 const SCENES: Record<string, Shot[]> = {
-  TopBar: [{ file: "01-default" }, { file: "02-store-menu", steps: [{ role: "button", name: "[НАЗВАНИЕ МАГАЗИНА]" }], height: 420 }],
+  TopBar: [{ file: "01-default" }, { file: "02-store-menu", steps: [{ role: "button", name: "Михаил" }], height: 420 }],
   Sidebar: [{ file: "01-default" }],
   ReceiptList: [
     { file: "01-default" },
@@ -40,15 +41,15 @@ const SCENES: Record<string, Shot[]> = {
   Receipt: [
     { file: "01-default" },
     { file: "03-columns", steps: [{ role: "button", name: "Столбцы: показать, скрыть, порядок" }] },
-    { file: "04-share", steps: [SHARE] },
+    { file: "04-share", steps: [DOC_SHARE] },
     { file: "05-row-panel", steps: [{ role: "button", name: "Сапоги зимние кожа/мех, размер 37" }] },
     { file: "06-confirm-post", steps: [{ role: "button", name: "Провести" }] },
-    { file: "07-share-save", steps: [SHARE] },
-    { file: "08-share-whatsapp", steps: [SHARE] },
+    { file: "07-share-save", steps: [DOC_SHARE] },
+    { file: "08-share-whatsapp", steps: [DOC_SHARE] },
   ],
   ReceiptDone: [
     { file: "01-default" },
-    { file: "03-share", steps: [SHARE] },
+    { file: "03-share", steps: [DOC_SHARE] },
     { file: "05-confirm-unpost", steps: [{ role: "button", name: "Отменить проведение" }] },
   ],
   WriteoffDoc: [{ file: "01-default" }, { file: "06-confirm-post", steps: [{ role: "button", name: "Провести" }] }],
@@ -103,9 +104,9 @@ test("витрина: ColumnMap — окно «ваш столбец → пол�
   await page.goto("/?s=ColumnMap");
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${OUT}/app/ColumnMap/01-unknown.png` });
-  await pick(page, "Поле для столбца «Кат.»", "Категория *");
+  await pick(page, "Поле для столбца «Кат.»", "Категория (обязательно)");
   await pick(page, "Поле для столбца «Опт»", "Закупочная цена");
-  await pick(page, "Поле для столбца «Розница»", "Цена продажи *");
+  await pick(page, "Поле для столбца «Розница»", "Цена продажи (обязательно)");
   // Свои характеристики (ADR-0028 п. 10): заголовок — название, ячейка — значение; лишний столбец — пропустить.
   await pick(page, "Поле для столбца «Подошва»", "Своя характеристика");
   await pick(page, "Поле для столбца «Подкладка»", "Своя характеристика");
