@@ -288,6 +288,7 @@ pub async fn shared_with(conn: &mut PgConnection, check: Uuid) -> AppResult<Vec<
 pub struct LineRow {
     pub id: Uuid,
     pub sku_id: Uuid,
+    pub product_id: Uuid,
     pub name: String,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
@@ -303,7 +304,7 @@ pub struct LineRow {
 pub async fn lines(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<LineRow>> {
     Ok(sqlx::query_as!(
         LineRow,
-        r#"SELECT l.id, l.sku_id, p.name, v.label AS "size_label?",
+        r#"SELECT l.id, l.sku_id, k.product_id, p.name, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,
                   l.qty, l.price, l.discount_amount, l.discount_kind, pr.name AS "promo_name?", l.amount,
                   l.returned_qty

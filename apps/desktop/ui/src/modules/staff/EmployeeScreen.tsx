@@ -332,7 +332,7 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
       )}
       <DocSection title={tr("staff.shifts")} label={tr("staff.shifts")} tools={d.shifts.length > 0 && menu(shiftCols, shiftView, setShiftView)}>
         {d.shifts.length ? (
-          <DataTable caption={tr("staff.shifts")} columns={shiftCols} rows={d.shifts} rowKey={(s) => `${s.shift_id}${s.started_at}`} order={shiftView.order} hidden={shiftView.hidden} />
+          <DataTable caption={tr("staff.shifts")} columns={shiftCols} rows={d.shifts} rowKey={(s) => `${s.shift_id}${s.started_at}`} rowHref={me.permissions.includes("money.cash.view") ? (s) => `#/money/shifts/${s.shift_id}` : undefined} rowLabel={(s) => `${tr("common.shift")} ${dmy(localDay(s.started_at))}`} order={shiftView.order} hidden={shiftView.hidden} />
         ) : (
           none
         )}

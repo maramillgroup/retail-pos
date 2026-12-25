@@ -360,6 +360,7 @@ pub struct CheckInput {
 pub struct CheckLineView {
     pub id: Uuid,
     pub sku_id: Uuid,
+    pub product_id: Uuid,
     pub name: String,
     pub size_label: Option<String>,
     pub barcode: Option<String>,

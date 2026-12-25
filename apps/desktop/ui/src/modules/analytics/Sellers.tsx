@@ -18,14 +18,14 @@ const known: ListColumn<SellerRow>[] = [
 ];
 
 /** «Аналитика › Продавцы» (макет Analytics). «План» появится, когда магазин его задаст (ADR-0070). */
-export function Sellers({ r }: { r: SellersReport }) {
+export function Sellers({ r, staff }: { r: SellersReport; /** Есть право на сотрудников: строка открывает карточку. */ staff: boolean }) {
   const { columns, view, saveView, menu, sort, setSort, sorted } = useReportColumns("analytics.sellers", known);
   return (
     <ChartCard flush title={tr("analytics.tab_sellers")} aside={menu}>
       {r.rows.length === 0 ? (
         <EmptyState text={tr("analytics.no_sellers")} />
       ) : (
-        <DataTable caption={tr("analytics.tab_sellers")} columns={columns} rows={sorted(r.rows)} rowKey={(s) => s.user_id ?? "none"} order={view.order} hidden={view.hidden} sort={sort} onSortChange={setSort} onReorder={(order) => saveView({ ...view, order })} />
+        <DataTable caption={tr("analytics.tab_sellers")} columns={columns} rows={sorted(r.rows)} rowKey={(s) => s.user_id ?? "none"} rowHref={staff ? (s) => (s.user_id ? `#/staff/employees/${s.user_id}` : null) : undefined} rowLabel={(s) => s.name} order={view.order} hidden={view.hidden} sort={sort} onSortChange={setSort} onReorder={(order) => saveView({ ...view, order })} />
       )}
     </ChartCard>
   );

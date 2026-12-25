@@ -219,6 +219,13 @@ async fn shift_sale_return_cash_and_close() {
     assert_eq!(approved, 1);
 
     // Возврат по чеку № 1: PIN, причина; деньги — наличными, как продажа; второй раз ту же пару — нельзя.
+    // Строка чека знает товар: с неё открывается его карточка (замечание 548).
+    let product: Uuid = sqlx::query_scalar("SELECT product_id FROM skus WHERE id = $1")
+        .bind(sku37)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(id(&c1.body["lines"][0]["product_id"]), product);
     let line = id(&c1.body["lines"][0]["id"]);
     let ret = |qty: i32| {
         json!({ "id": Uuid::now_v7(), "original_check_id": a, "lines": [{ "line_id": line, "qty": qty }],

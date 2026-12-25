@@ -6,6 +6,7 @@ import { noText } from "../../app/docNumber";
 import { CheckTape, promoText } from "../pos/CheckTape";
 import { useReceiptLook } from "../pos/receiptLook";
 import { PrintExport } from "../print/PrintExport";
+import { productRows } from "../stock/env";
 import { CONFIRM_TEXT, shortDateTime } from "../stock/receipt/ReceiptDoc";
 import { receiptNo } from "./Receipts";
 import { orderHref, orderNo } from "./orders/model";
@@ -19,7 +20,8 @@ const PAIRS: [string, string, string] = trForms("common.pair_forms");
  * Чек из «Продажи › Чеки» (макет CheckView; замечания 274 / 324): продавец, кассир, смена, фискальный чек, товары,
  * итоги и оплата, связанные возвраты, «История». «Оформить возврат» открывает его в кассе (замечание 420). Пробитый чек не изменяется — ошибку исправляют возвратом в кассе.
  */
-export function ReceiptScreen({ session, storeName, id, canReturn, customers, orders, onLock }: { session: string; storeName: string; id: string; canReturn: boolean; /** Есть право на покупателей: имя — ссылкой на карточку. */ customers: boolean; orders: boolean; onLock: (reason: string | null) => void }) {
+export function ReceiptScreen({ session, storeName, id, permissions, onLock }: { session: string; storeName: string; id: string; permissions: string[]; onLock: (reason: string | null) => void }) {
+  const can = (code: string) => permissions.includes(code);
   const [c, setC] = useState<CheckView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [share, setShare] = useState(false);
@@ -52,7 +54,7 @@ export function ReceiptScreen({ session, storeName, id, canReturn, customers, or
   ];
   // У возврата деньги уходят покупателю — суммы оплаты с минусом, как «Итого» (замечание 368).
   const pays = c.payments.map((p) => ({ label: PAY_TEXT[p.method] ?? p.method, value: ret ? `−${formatMoney(p.amount)}` : formatMoney(p.amount) }));
-  const returnable = canReturn && !ret && c.lines.some((l) => l.qty > l.returned_qty);
+  const returnable = can("pos.sell") && can("pos.return") && !ret && c.lines.some((l) => l.qty > l.returned_qty);
   const events: Column<CheckEvent>[] = [
     { key: "at", title: tr("common.date_time"), width: 160, render: (e) => shortDateTime(e.at) },
     { key: "what", title: tr("common.action"), render: (e) => <b>{EVENTS[e.action] ?? e.action}</b> },
@@ -61,9 +63,10 @@ export function ReceiptScreen({ session, storeName, id, canReturn, customers, or
     { key: "note", hideBelow: 600, title: tr("common.comment"), render: (e) => e.comment ?? "—" },
   ];
   // Данные удалены по просьбе покупателя — карточки больше нет, ссылки тоже.
-  const buyer = !c.customer ? "—" : c.customer.name === null ? tr("customers.erased") : customers ? <a href={`#/sales/customers/${c.customer.id}`}>{c.customer.name}</a> : c.customer.name;
+  const buyer = !c.customer ? "—" : c.customer.name === null ? tr("customers.erased") : can("sales.customers.view") ? <a href={`#/sales/customers/${c.customer.id}`}>{c.customer.name}</a> : c.customer.name;
   const order = c.order && tr("sales.online_order_no", { no: orderNo(c.order.number) });
-  const channel = !c.order ? tr("sales.store") : orders ? <a href={orderHref(c.order.id)}>{order}</a> : order;
+  const channel = !c.order ? tr("sales.store") : can("sales.orders.manage") ? <a href={orderHref(c.order.id)}>{order}</a> : order;
+  const shift = tr("common.shift_no", { shift: noText(c.shift_number) });
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   return (
     <CardScreen
@@ -87,8 +90,8 @@ export function ReceiptScreen({ session, storeName, id, canReturn, customers, or
         [tr("sales.cashier"), c.cashier],
         [tr("sales.customer"), buyer],
         [tr("sales.channel"), channel],
-        // Смена и исходный чек — ссылками (замечание 368).
-        [tr("common.shift"), <a href={`#/money/shifts/${c.shift_id}`}>{tr("common.shift_no", { shift: noText(c.shift_number) })}</a>],
+        // Смена и исходный чек — ссылками (замечание 368); смена — тем, кому её можно открыть.
+        [tr("common.shift"), can("money.cash.view") ? <a href={`#/money/shifts/${c.shift_id}`}>{shift}</a> : shift],
         [tr("sales.fiscal_check"), c.fiscal_number ?? "—"],
         ...(ret
           ? ([
@@ -103,7 +106,7 @@ export function ReceiptScreen({ session, storeName, id, canReturn, customers, or
       banners={printError && <Banner kind="error">{printError}</Banner>}
     >
       <DocSection title={tr("common.goods_count", { lines: c.lines.length })} label={tr("common.goods")}>
-        <DataTable caption={tr("common.goods")} columns={cols} rows={c.lines} rowKey={(l) => l.id} />
+        <DataTable caption={tr("common.goods")} columns={cols} rows={c.lines} rowKey={(l) => l.id} rowHref={productRows(permissions)} rowLabel={(l) => tr("common.line_size", { l: l.name, sizeLabel: l.size_label ?? "—" })} />
       </DocSection>
       <DocTotals
         items={[

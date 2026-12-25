@@ -262,6 +262,7 @@ export function Places({ env }: { env: StockEnv }) {
 {panel?.kind === "place" && (
         <PlacePanel
           session={session}
+          permissions={env.me.permissions}
           zones={zones}
           row={panel.row}
           onSaved={(n) => {
