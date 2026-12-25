@@ -13,6 +13,8 @@ const PLACE_FORMS: [string, string, string] = trForms("inventory.place_forms");
 export const KIND_TEXT: Record<string, string> = { full: tr("inventory.full"), partial: tr("inventory.partial") };
 export const DIFF_TEXT: Record<string, string> = { shortage: tr("inventory.shortage"), surplus: tr("inventory.surplus_one"), regrade: tr("inventory.regrade") };
 export const DIFF_PILL: Record<string, "warn" | "info" | "mute"> = { shortage: "warn", surplus: "info", regrade: "mute" };
+/** Итог строки: отклонённая остатка не изменила, вид расхождения в ней уже не нужен. */
+export const diffText = (r: Pick<InventoryDiff, "kind" | "rejected">) => (r.rejected ? tr("inventory.row_rejected") : (DIFF_TEXT[r.kind] ?? r.kind));
 export const STATUS_TEXT: Record<string, string> = {
   draft: tr("kit.draft"),
   counting: tr("stock.counting"),

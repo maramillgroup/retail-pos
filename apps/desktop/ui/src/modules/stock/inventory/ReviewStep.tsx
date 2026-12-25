@@ -5,7 +5,7 @@ import { tr } from "../../../i18n";
 import { can, productRows, type StockEnv } from "../env";
 import { useStoredView } from "../receipt/ReceiptDoc";
 import type { RunStep } from "./CountStep";
-import { DIFF_PILL, DIFF_TEXT, diffKey, goodsName, signedMoney, signedQty } from "./text";
+import { DIFF_PILL, DIFF_TEXT, diffKey, diffText, goodsName, signedMoney, signedQty } from "./text";
 
 const KINDS = ["shortage", "surplus", "regrade"];
 
@@ -14,7 +14,7 @@ const KINDS = ["shortage", "surplus", "regrade"];
  * «Сумма» и «Итог» вместо «Числится», «По себестоимости» и «Что это».
  */
 export function diffColumns(env: StockEnv, posted: boolean, what?: (r: InventoryDiff) => ReactNode): Column<InventoryDiff>[] {
-  const pill = (r: InventoryDiff) => <StatusPill kind={DIFF_PILL[r.kind] ?? "mute"}>{DIFF_TEXT[r.kind] ?? r.kind}</StatusPill>;
+  const pill = (r: InventoryDiff) => <StatusPill kind={r.rejected ? "mute" : (DIFF_PILL[r.kind] ?? "mute")}>{diffText(r)}</StatusPill>;
   return [
     { key: "product", title: tr("kit.product"), flex: true, render: (r) => r.name },
     { key: "size", width: 64, title: tr("kit.size"), render: (r) => r.size_label ?? "—" },

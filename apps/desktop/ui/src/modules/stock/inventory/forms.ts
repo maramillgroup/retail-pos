@@ -4,7 +4,7 @@ import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
 import type { PrintForm } from "../../print/PrintExport";
 import type { Units } from "../kinds";
-import { DIFF_TEXT, STATUS_TEXT, metaText, signedMoney, signedQty } from "./text";
+import { STATUS_TEXT, diffText, metaText, signedMoney, signedQty } from "./text";
 
 /** Листы, которые собирает сервер: «Лист счёта» и, с правом сверки, «Инвентаризационная опись». */
 export interface InventorySheets {
@@ -47,7 +47,7 @@ export function inventoryForms(units: Units, doc: InventoryView, sheets: Invento
           String(r.qty_fact),
           signedQty(r.qty_diff),
           ...(seeCost ? [signedMoney(r.cost_diff)] : []),
-          DIFF_TEXT[r.kind] ?? r.kind,
+          diffText(r),
         ]),
         summary: review.rows.length === 0 ? tr("inventory.all_matches") : seeCost ? tr("inventory.sums", { shortage: signedMoney(review.shortage), surplus: signedMoney(review.surplus) }) : undefined,
       },

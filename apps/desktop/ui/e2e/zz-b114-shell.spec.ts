@@ -72,12 +72,12 @@ async function notes(page: Page, start: Note[]) {
 }
 
 test("380, 400, 446: плашка ничего не сдвигает и не закрывает меню, меню сотрудника — поверх неё; время — самого события", async ({ page }) => {
+  // Подмена — до входа, и дождаться счётчика: первая загрузка строки не показывает. Останься от входа настоящий полный
+  // список, уведомление трёхдневной давности старше его последнего и новым не считается (замечание 560).
+  const server = await notes(page, [{ id: "n0", level: "info", title: "Было до входа" }]);
   await enter(page);
-  const server = await notes(page, []);
-  // Первая загрузка — без строки: всё, что в ней пришло, новым не считается. Дождаться её, иначе новое попадёт в неё же.
-  const first = page.waitForRequest(/\/notify\/notifications\?/);
+  await expect(page.getByRole("button", { name: "Уведомления: непрочитанных 1", exact: true })).toBeVisible();
   await go(page, "#/stock");
-  await (await first).response();
   const pos = page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Касса", exact: true });
   const main = page.locator(".uk-frame__main");
   const was = await box(pos);

@@ -1812,6 +1812,7 @@ export const kk: Record<StringKey, string> = {
   "inventory.reject_question": "Таңдалғандарды қабылдамау керек пе?",
   "inventory.reject_text": "Жолдар «Тексеруде» тізімінен кетеді, қалдықтар өзгермейді. Кім қабылдамағаны түгендеу тарихында көрінеді.",
   "inventory.rejected": "Жолдар қабылданбады, қалдықтар өзгерген жоқ",
+  "inventory.row_rejected": "Қабылданбады",
   "inventory.confirm_blocked": "Қазір растауға болмайды",
   "inventory.reviews_chosen": "Таңдалды: {rows}",
   "inventory.choose_reviews": "Шешімі бар жолдарды белгілеңіз",

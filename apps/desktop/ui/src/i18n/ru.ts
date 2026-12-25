@@ -1813,6 +1813,7 @@ export const ru = {
   "inventory.reject_question": "Отклонить выбранные?",
   "inventory.reject_text": "Строки уйдут из «На проверке», остатки не изменятся. Кто отклонил, видно в истории инвентаризации.",
   "inventory.rejected": "Строки отклонены, остатки не изменились",
+  "inventory.row_rejected": "Отклонена",
   "inventory.confirm_blocked": "Подтвердить сейчас нельзя",
   "inventory.reviews_chosen": "Выбрано: {rows}",
   "inventory.choose_reviews": "Отметьте строки, по которым есть решение",
