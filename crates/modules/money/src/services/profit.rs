@@ -22,9 +22,9 @@ pub(super) fn money_err(e: domain::MoneyError) -> AppError {
     AppError::Validation(e.to_string())
 }
 
-/// Доля в сотых процента; `None`, если делить не на что.
+/// Доля в сотых процента; `None`, если делить не на что или выручка отрицательная (замечание 711).
 fn share_bp(part: i64, whole: i64, cur: Currency) -> AppResult<Option<i64>> {
-    if whole == 0 {
+    if whole <= 0 {
         return Ok(None);
     }
     Ok(Some(
@@ -256,12 +256,17 @@ async fn report_in(conn: &mut PgConnection, store: Uuid, q: &ProfitQuery) -> App
         _ => None,
     };
     months.extend(chosen);
-    let can_close = book.next(conn, today).await?.map(month_text);
+    let next = book.next(&mut *conn, today).await?;
+    let close_payroll = match next {
+        Some(m) => r::payroll_left(conn, m).await?.map(str::to_owned),
+        None => None,
+    };
     Ok(ProfitReport {
         months,
         total,
         revenue_change_bp,
-        can_close,
+        can_close: next.map(month_text),
+        close_payroll,
         can_reopen: book.closings.last().map(|c| month_text(c.month)),
     })
 }

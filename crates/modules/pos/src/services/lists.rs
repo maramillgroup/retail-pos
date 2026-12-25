@@ -203,13 +203,13 @@ struct ShiftDb {
     staff: Vec<String>,
     month: String,
     checks: i64,
-    sales: i64,
     returns: i64,
     discounts: i64,
     profit: i64,
 }
 
-/// «Деньги › Касса»: смены магазина, новые сверху; плашки — открытая смена, наличные в кассе, смен за месяц.
+/// «Деньги › Касса»: смены магазина, новые сверху; прибыль — без товара без закупочной цены, как в «Прибыли» (ADR-0067
+/// п. 5, замечание 702); плашки — открытая смена, наличные в кассе, смен за месяц.
 pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> {
     let see_profit = ctx.granted.has(Permission::MoneyProfitView);
     let month = q.month.as_deref().map(str::trim).filter(|m| !m.is_empty());
@@ -227,11 +227,10 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
                 coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total ELSE -c.total END)
                          FILTER (WHERE c.status <> 'held'), 0)::bigint AS revenue,
                 count(c.id) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale') AS checks,
-                coalesce(sum(c.total) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale'), 0)::bigint AS sales,
                 coalesce(sum(c.total) FILTER (WHERE c.status <> 'held' AND c.kind = 'return'), 0)::bigint AS returns,
                 coalesce(sum(c.discount_total) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale'), 0)::bigint AS discounts,
-                coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total - c.cost_total ELSE c.cost_total - c.total END)
-                         FILTER (WHERE c.status <> 'held'), 0)::bigint AS profit,
+                (coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total - c.cost_total ELSE c.cost_total - c.total END)
+                          FILTER (WHERE c.status <> 'held'), 0) - coalesce(max(w.amount), 0))::bigint AS profit,
                 coalesce((SELECT sum(CASE WHEN c2.kind = 'sale' THEN p.amount ELSE -p.amount END)
                           FROM pos_checks c2 JOIN pos_check_payments p ON p.check_id = c2.id AND p.method = 'cash'
                           WHERE c2.shift_id = s.id AND c2.status <> 'held'), 0)::bigint AS cash,
@@ -246,6 +245,10 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
                          ARRAY[]::text[]) AS staff,
                 to_char(s.opened_at AT TIME ZONE t.timezone, 'YYYY-MM') AS month
          FROM shifts s JOIN tenants t ON t.id = s.tenant_id LEFT JOIN pos_checks c ON c.shift_id = s.id
+              LEFT JOIN (SELECT x.shift_id, sum(round(l.amount::numeric * -m.qty / l.qty)) AS amount
+                         FROM batches b JOIN stock_moves m ON m.batch_id = b.id
+                              JOIN pos_check_lines l ON l.id = m.source_line_id JOIN pos_checks x ON x.id = l.check_id
+                         WHERE NOT b.cost_known AND x.status <> 'held' GROUP BY x.shift_id) w ON w.shift_id = s.id
          WHERE ($1::uuid IS NULL OR s.store_id = $1)
          GROUP BY s.id, t.timezone
          ORDER BY s.opened_at DESC LIMIT 1000",
@@ -266,7 +269,8 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         cash_diff: s.cash_diff,
         status: s.status.clone(),
         checks: i32::try_from(s.checks).unwrap_or(i32::MAX),
-        avg_check: (s.checks > 0).then(|| (s.sales * 2 + s.checks) / (s.checks * 2)),
+        // Выручка на чек, как в «Аналитике» и «Прибыли» (ТЗ §7.4, замечание 701).
+        avg_check: domain::analytics::ratio(s.revenue, 1, s.checks),
         card: s.revenue - s.cash,
         returns: s.returns,
         discounts: s.discounts,

@@ -29,8 +29,10 @@ use crate::repo as r;
 pub mod expenses;
 pub mod handover;
 pub mod lists;
+pub mod oversold;
 pub mod payees;
 pub mod promos;
+pub mod release;
 
 /// Событие шины: чек проведён (ТЗ §3.6 `pos.check.created`).
 const CHECK_CREATED: &str = "pos.check.created";
@@ -891,7 +893,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     let share_by = module_core::settings::sales(&mut tx).await?.share_by;
     let seller_id = match input.seller_id {
         _ if share_by.is_some() => None,
-        Some(s) if r::on_shift(&mut tx, shift.id, s).await? => Some(s),
+        Some(s) if r::staff(&mut tx, shift.id).await?.iter().any(|p| p.user_id == s) => Some(s),
         _ if input.hold => None,
         Some(_) => return Err(AppError::Validation(i18n::tr("seller-from-shift").into())),
         None => {

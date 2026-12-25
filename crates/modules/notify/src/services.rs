@@ -55,7 +55,10 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
             operations::document(conn, payload).await?;
             refresh_low(conn).await
         }
-        STOCK_DOCUMENT_UNPOSTED => refresh_low(conn).await,
+        STOCK_DOCUMENT_UNPOSTED => {
+            operations::document_undone(conn, payload).await?;
+            refresh_low(conn).await
+        }
         SHIFT_OPENED => operations::shift_opened(conn, payload).await,
         CASH_MOVED => operations::cash_moved(conn, payload).await,
         ORDER_CANCELLED => operations::order_cancelled(conn, payload).await,
@@ -655,10 +658,12 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     let offset = module_core::settings::tenant_offset(&mut *conn).await?;
     let today = chrono::Utc::now().with_timezone(&offset).date_naive();
     for k in left {
-        let size = k.size_label.clone().unwrap_or_else(|| "—".into());
+        // Без размера — только название, без «, —» (замечание 707).
+        let size = k.size_label.as_deref();
+        let what = size.map_or_else(|| k.name.clone(), |s| format!("{}, {s}", k.name));
         if k.qty < 0 {
             if let Some(def) = reg::event("stock.negative") {
-                let title = i18n::t!("notify-negative", name = k.name, size = size);
+                let title = i18n::t!("notify-negative", what = what);
                 let sub = i18n::t!("notify-after-sale", qty = qty_text(k.qty), no = no);
                 create(
                     conn,
@@ -677,7 +682,10 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
             && let Some(def) = reg::event("stock.low")
             && i64::from(k.qty) <= threshold(conn, c.tenant_id, def).await?
         {
-            let title = i18n::t!("notify-low", name = k.name, size = size);
+            let title = match size {
+                Some(_) => i18n::t!("notify-low", what = what),
+                None => i18n::t!("notify-low-product", what = what),
+            };
             let sub = i18n::t!("notify-left", qty = qty_text(k.qty));
             // Не чаще раза в день на размер.
             create(
@@ -967,7 +975,8 @@ async fn went_negative(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     };
     let offset = module_core::settings::tenant_offset(&mut *conn).await?;
     let today = chrono::Utc::now().with_timezone(&offset).date_naive();
-    let title = i18n::t!("notify-negative", name = name, size = size.unwrap_or_default());
+    let what = size.map_or_else(|| name.clone(), |s| format!("{name}, {s}"));
+    let title = i18n::t!("notify-negative", what = what);
     let sub = i18n::t!("notify-after-sync", qty = qty_text(qty));
     let source = format!("{}:{sku}:sync:{today}", def.code);
     create(

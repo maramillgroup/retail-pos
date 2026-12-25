@@ -4,7 +4,7 @@ import { tr } from "../../i18n";
 import type { Units } from "../stock/kinds";
 import { CHANNELS } from "./channels";
 import { reportForms } from "./forms";
-import { bars, change, chartTitle, orDash, salesCards, weekday, weekdayShort } from "./text";
+import { bars, change, chartTitle, grossText, orDash, salesCards, weekday, weekdayShort } from "./text";
 
 function cards(r: OverviewReport, units: Units): KpiItem[] {
   const [revenue, sold, checks, average] = salesCards(r.kpi, units, tr("common.revenue"));
@@ -12,7 +12,7 @@ function cards(r: OverviewReport, units: Units): KpiItem[] {
     revenue,
     ...(r.profit
       ? [
-          { label: tr("money.gross"), value: formatMoney(r.profit.gross.value), change: change(r.profit.gross, "percent") },
+          { label: tr("money.gross"), value: grossText(r.profit), change: change(r.profit.gross, "percent") },
           { label: tr("analytics.margin"), value: orDash(r.profit.margin, formatPercentBp), change: r.profit.margin ? change(r.profit.margin, "points") : undefined },
         ]
       : [checks]),

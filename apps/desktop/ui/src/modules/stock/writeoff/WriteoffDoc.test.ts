@@ -1,4 +1,4 @@
-import { shortages } from "./WriteoffDoc";
+import { shortages, takenFromOrders } from "./WriteoffDoc";
 import { groupKey } from "./WriteoffPanel";
 
 describe("черновик списания (ADR-0019)", () => {
@@ -10,6 +10,14 @@ describe("черновик списания (ADR-0019)", () => {
       { sku: "b", name: "Дутики", size: "37", want: 1, have: 0 },
     ]);
     expect(shortages([l("c", 5, null)])).toEqual([]);
+  });
+
+  it("отложенное для заказов — предупреждение, когда свободных не хватает (замечание 708)", () => {
+    const l = (qty: number, available: number, reserved: number) => ({ sku_id: "a", qty, available, name: "Дутики", size_label: "37", reserved, reserved_for: ["5"] });
+    expect(takenFromOrders([l(1, 2, 1)])).toEqual([]);
+    expect(takenFromOrders([l(1, 2, 1), l(1, 2, 1)])).toEqual([{ name: "Дутики", size: "37", want: 2, have: 2, reserved: 1, orders: ["5"] }]);
+    // Не хватает самого остатка — об этом своя плашка.
+    expect(takenFromOrders([l(3, 2, 1)])).toEqual([]);
   });
 
   it("группа — товар и причина (и текст «Другое»)", () => {

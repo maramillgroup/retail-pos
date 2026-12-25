@@ -136,6 +136,7 @@ import type { HomeView } from "./generated/HomeView";
 import type { IdleRow } from "./generated/IdleRow";
 import type { Metric } from "./generated/Metric";
 import type { OverviewReport } from "./generated/OverviewReport";
+import type { ProfitKpi } from "./generated/ProfitKpi";
 import type { SalesKpi } from "./generated/SalesKpi";
 import type { SellerRow } from "./generated/SellerRow";
 import type { SellersReport } from "./generated/SellersReport";
@@ -404,6 +405,7 @@ export type {
   IdleRow,
   Metric,
   OverviewReport,
+  ProfitKpi,
   SalesKpi,
   SellerRow,
   SellersReport,

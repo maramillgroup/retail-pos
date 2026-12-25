@@ -195,7 +195,11 @@ pub(crate) async fn pin_attempt(
                 action: Action::Login,
                 confirmed_by: Confirmed::None,
                 diff: None,
-                comment: Some(i18n::tr("login-paused")),
+                comment: Some(&i18n::t!(
+                    "login-paused",
+                    minutes = rules.pin_pause_min,
+                    count = rules.pin_attempts
+                )),
             },
         )
         .await?;

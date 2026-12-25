@@ -117,6 +117,7 @@ pub async fn insert_shift(
     Ok(())
 }
 
+#[derive(sqlx::FromRow)]
 pub struct StaffRow {
     pub user_id: Uuid,
     pub first_name: String,
@@ -125,15 +126,17 @@ pub struct StaffRow {
     pub started_at: DateTime<Utc>,
 }
 
+/// Продавцы на смене. Доступ закрыли или право продавать убрали на другом компьютере — в составе его уже нет, хотя
+/// отметка об окончании работы ещё не пришла (замечание 705).
 pub async fn staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<StaffRow>> {
-    Ok(sqlx::query_as!(
-        StaffRow,
-        r#"SELECT st.user_id, u.first_name, u.last_name, r.name AS role_name, st.started_at
+    Ok(sqlx::query_as(
+        "SELECT st.user_id, u.first_name, u.last_name, r.name AS role_name, st.started_at
            FROM shift_staff st JOIN users u ON u.id = st.user_id JOIN roles r ON r.id = u.role_id
-           WHERE st.shift_id = $1 AND st.ended_at IS NULL
-           ORDER BY st.started_at"#,
-        shift_id
+           WHERE st.shift_id = $1 AND st.ended_at IS NULL AND u.access_closed_at IS NULL
+             AND EXISTS (SELECT FROM role_permissions p WHERE p.role_id = u.role_id AND p.permission = 'pos.sell')
+           ORDER BY st.started_at",
     )
+    .bind(shift_id)
     .fetch_all(conn)
     .await?)
 }
@@ -485,6 +488,18 @@ pub async fn set_line_cost(conn: &mut PgConnection, id: Uuid, cost: i64) -> AppR
     sqlx::query!("UPDATE pos_check_lines SET cost_amount = $2 WHERE id = $1", id, cost)
         .execute(conn)
         .await?;
+    Ok(())
+}
+
+/// Себестоимость чека, в котором эта строка: сумма строк.
+pub async fn set_cost_total_of_line(conn: &mut PgConnection, line: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE pos_checks c SET cost_total = (SELECT coalesce(sum(l.cost_amount), 0) FROM pos_check_lines l WHERE l.check_id = c.id)
+         WHERE c.id = (SELECT check_id FROM pos_check_lines WHERE id = $1)",
+    )
+    .bind(line)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

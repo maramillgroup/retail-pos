@@ -270,6 +270,9 @@ pub struct ProfitReport {
     pub revenue_change_bp: Option<i64>,
     /// Месяц, который сейчас можно закрыть, и последний закрытый — его можно открыть снова.
     pub can_close: Option<String>,
+    /// Что с зарплатой закрываемого месяца (замечание 710): `open` — не закрыта, `unpaid` — закрыта, но выплачена не вся;
+    /// пусто — напоминать не о чем.
+    pub close_payroll: Option<String>,
     pub can_reopen: Option<String>,
 }
 

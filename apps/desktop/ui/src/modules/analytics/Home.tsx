@@ -7,7 +7,7 @@ import { HomeNotify } from "../notify/HomeNotify";
 import { hhmm } from "../pos/time";
 import { useUnits } from "../stock/inventory/text";
 import { qtyText, stockHref, type Units } from "../stock/kinds";
-import { bars, change, chartTitle, eventRow, homeEmpty, homeTitle, salesCards, type HomePeriod } from "./text";
+import { bars, change, chartTitle, eventRow, grossText, homeEmpty, homeTitle, salesCards, type HomePeriod } from "./text";
 import { useReport } from "./useReport";
 
 type Top = NonNullable<HomeView["top"]>[number];
@@ -27,7 +27,7 @@ export function Home({ session, permissions, tick, unread, onLock, onChanged }: 
   const cards: KpiItem[] = h?.kpi ? salesCards(h.kpi, units, tr("common.revenue")) : [];
   if (h?.profit) {
     const { gross, margin } = h.profit;
-    cards.push({ label: tr("money.gross"), value: formatMoney(gross.value), sub: margin ? tr("analytics.margin_is", { percent: formatPercentBp(margin.value) }) : undefined, change: margin ? change(margin, "points") : change(gross, "money") });
+    cards.push({ label: tr("money.gross"), value: grossText(h.profit), sub: margin ? tr("analytics.margin_is", { percent: formatPercentBp(margin.value) }) : undefined, change: margin ? change(margin, "points") : change(gross, "money") });
   }
   const main = Boolean(h?.chart || h?.top || h?.events);
   return (

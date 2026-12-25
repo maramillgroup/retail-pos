@@ -1106,6 +1106,16 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
     };
     // Черновик списания: расчёт по партиям, остаток и поставщики по строкам (ADR-0018 п. 5, ADR-0019).
     let draft_writeoff = d.doc_type == DocType::Writeoff.code() && d.status == "draft";
+    // Отложенное для заказов онлайн (замечание 708).
+    let holds: HashMap<Uuid, r::Hold> = if draft_writeoff {
+        r::holds(&mut *conn, id)
+            .await?
+            .into_iter()
+            .map(|h| (h.sku_id, h))
+            .collect()
+    } else {
+        HashMap::new()
+    };
     let estimates: HashMap<Uuid, r::WriteoffDraftLine> = if draft_writeoff {
         r::writeoff_draft_lines(conn, id)
             .await?
@@ -1157,6 +1167,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
             .map(|l| {
                 let info = infos.get(&l.sku_id);
                 let est = estimates.get(&l.id);
+                let held = holds.get(&l.sku_id);
                 LineView {
                     id: l.id,
                     line_no: l.line_no,
@@ -1204,6 +1215,10 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
                         None => suppliers.get(&l.id).cloned(),
                     },
                     available: est.map(|e| e.available),
+                    reserved: held.map_or(0, |h| h.qty),
+                    reserved_for: held
+                        .map(|h| h.orders.iter().map(|n| contracts::numbering::text(*n)).collect())
+                        .unwrap_or_default(),
                     photo_file_ids: l.photo_file_ids,
                     product_photo_id: info.and_then(|i| photos.get(&i.product_id).copied()),
                     change_bp: l.new_price.and_then(|n| change_bp(l.sale_price, n)),

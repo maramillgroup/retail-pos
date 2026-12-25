@@ -543,6 +543,36 @@ async fn cancelled_order_frees_goods_and_held_check() {
     shop.t.drop().await;
 }
 
+/// Замечание 708: в черновике списания видно, сколько отложено и для каких заказов. Списать при этом можно.
+#[tokio::test]
+async fn writeoff_shows_goods_kept_for_orders() {
+    let shop = Shop::new().await;
+    shop.order(json!([item(&shop.boots, 2)])).await;
+    shop.order(json!([item(&shop.boots, 1)])).await;
+    let line = |g: &Goods| json!({ "sku_id": g.sku, "qty": 1, "reason_id": shop.any_reason("writeoff") });
+    let d = shop
+        .ok(
+            "/api/v1/stock/writeoffs",
+            json!({ "doc_date": "2026-12-03", "lines": [line(&shop.boots), line(&shop.bag)] }),
+        )
+        .await;
+    let of = |g: &Goods| {
+        let l = d["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["sku_id"] == json!(g.sku))
+            .unwrap();
+        (l["reserved"].clone(), l["reserved_for"].clone())
+    };
+    assert_eq!(of(&shop.boots), (json!(3), json!(["1", "2"])));
+    assert_eq!(of(&shop.bag), (json!(0), json!([])));
+    let post = format!("/api/v1/stock/writeoffs/{}/post", d["id"].as_str().unwrap());
+    let done = shop.ok(&post, json!({ "confirmation": pin(PIN) })).await;
+    assert_eq!(done["lines"][0]["reserved"], 0, "у проведённого — без резерва");
+    shop.t.drop().await;
+}
+
 #[tokio::test]
 async fn shortage_goes_to_the_later_order() {
     let shop = Shop::new().await;
