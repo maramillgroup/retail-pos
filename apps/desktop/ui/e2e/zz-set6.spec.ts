@@ -36,16 +36,18 @@ test("331, 332: таблицы во всю ширину, столбцы кана
   expect(await xs(stock)).toEqual(await xs(cash));
   const field = cash.getByRole("textbox", { name: "Возврат дороже: порог" });
   const unit = field.locator("xpath=following-sibling::span[contains(@class,'uk-nset-th__unit')][1]");
+  await field.scrollIntoViewIfNeeded();
   const f = await field.boundingBox();
   const u = await unit.boundingBox();
   expect(Math.abs((u?.y ?? 0) + (u?.height ?? 0) / 2 - ((f?.y ?? 0) + (f?.height ?? 0) / 2))).toBeLessThan(4);
   expect(u?.x ?? 0).toBeGreaterThan((f?.x ?? 0) + (f?.width ?? 0));
-  // Ошибка не сдвигает единицу.
+  // Ошибка не сдвигает единицу; место — от поля: ввод может прокрутить страницу.
   await field.fill("-5");
   await expect(cash.getByText("Не меньше 0")).toBeVisible();
+  const f2 = await field.boundingBox();
   const u2 = await unit.boundingBox();
   expect(Math.abs((u2?.x ?? 0) - (u?.x ?? 0))).toBeLessThan(1);
-  expect(Math.abs((u2?.y ?? 0) - (u?.y ?? 0))).toBeLessThan(1);
+  expect(Math.abs((u2?.y ?? 0) - (f2?.y ?? 0) - ((u?.y ?? 0) - (f?.y ?? 0)))).toBeLessThan(1);
   await page.getByRole("button", { name: "Отменить" }).click();
 });
 

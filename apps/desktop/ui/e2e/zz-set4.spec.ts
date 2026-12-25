@@ -166,8 +166,8 @@ test("98: таблица шире окна — видна кнопка «›», 
   await stockTab(page, "Приёмка");
   const table = page.getByRole("table", { name: "Приёмки" });
   await expect(table.locator("tbody tr").first()).toBeVisible();
-  // Окно уже наименьшей ширины таблицы — она прокручивается вбок.
-  await page.setViewportSize({ width: 480, height: 800 });
+  // Окно уже наименьшей ширины таблицы — она прокручивается вбок, даже когда в списке одни черновики без номера.
+  await page.setViewportSize({ width: 360, height: 800 });
   const more = page.getByRole("button", { name: "Прокрутить таблицу вправо" });
   await expect(more).toBeVisible();
   const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
