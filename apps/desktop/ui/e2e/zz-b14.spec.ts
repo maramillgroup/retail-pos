@@ -97,8 +97,8 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
-  await pickSetting(page, "Знаков после запятой в ценах", "0");
-  await pickSetting(page, "Округление цены, посчитанной по проценту", "До 10 ₸");
+  await pickSetting(page, "Цены", "12 500 ₸");
+  await pickSetting(page, "Округление цены", "До 10 ₸");
 
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
@@ -114,8 +114,8 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   // Вернуть как было: другие сценарии считают с тиынами.
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  await pickSetting(page, "Знаков после запятой в ценах", "2");
-  await pickSetting(page, "Округление цены, посчитанной по проценту", "До 1 ₸");
+  await pickSetting(page, "Цены", "12 500,50 ₸");
+  await pickSetting(page, "Округление цены", "До 1 ₸");
 });
 
 test("16: поставщик в шапке приёмки — список ui-kit с поиском", async ({ page }) => {

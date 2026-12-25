@@ -56,16 +56,11 @@ const LANGS: SettingOption[] = [
   ["kk", tr("settings.lang_kk"), tr("kit.soon")],
   ["en", tr("settings.lang_en"), tr("kit.soon")],
 ];
-const DECIMALS: SettingOption[] = [
-  ["0", "0"],
-  ["1", "1"],
-  ["2", "2"],
-];
 /** Шаг округления в тиынах — подписью в валюте магазина. */
 const STEPS = (): SettingOption[] => ["100", "1000", "10000"].map((v): SettingOption => [v, tr("settings.round_to", { step: `${Number(v) / 100} ${currencySign()}` })]);
-/** Примеры чисел с 0, 1 и 2 знаками (замечание 310). */
-const PRICE_EXAMPLE = ["12 500", "12 500,5", "12 500,50"];
-const PERCENT_EXAMPLE = ["12", "12,5", "12,55"];
+/** Знаки после запятой, 0–2, — сразу примером числа (замечание 310, ADR-0086 п. 8). */
+const PRICES = (): SettingOption[] => ["12 500", "12 500,5", "12 500,50"].map((v, i): SettingOption => [String(i), `${v} ${currencySign()}`]);
+const PERCENTS: SettingOption[] = ["12", "12,5", "12,55"].map((v, i): SettingOption => [String(i), `${v} %`]);
 const VAT: NumberRules = { decimals: 2, min: 0, max: 100, unit: "%" };
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
@@ -229,21 +224,18 @@ export function CompanyPage({ session, canRoles, onNumbers }: { session: string;
           <SettingPick
             name={tr("settings.price_decimals")}
             value={String(priceDecimals(n))}
-            options={DECIMALS}
-            summary={tr("settings.decimals_example", { n: priceDecimals(n), example: `${PRICE_EXAMPLE[priceDecimals(n)]} ${currencySign()}` })}
+            options={PRICES()}
             hint={tr("settings.price_decimals_hint")}
             onSave={(v) => numbers.put({ tiyn: v !== "0", price_decimals: Number(v) })}
           />
           <SettingPick
             name={tr("settings.percent_decimals")}
             value={String(n.percent_decimals)}
-            options={DECIMALS}
-            summary={tr("settings.decimals_example", { n: n.percent_decimals, example: `${PERCENT_EXAMPLE[n.percent_decimals] ?? ""} %` })}
+            options={PERCENTS}
             hint={tr("settings.percent_decimals_hint")}
             onSave={(v) => numbers.put({ percent_decimals: Number(v) })}
           />
           <SettingPick name={tr("settings.price_rounding")} value={String(n.revalue_step)} options={STEPS()} hint={tr("settings.price_rounding_hint")} onSave={(v) => numbers.put({ revalue_step: Number(v) })} />
-          <SettingLine name={tr("settings.qty_decimals")} summary={tr("settings.qty_decimals_hint")} />
         </>
       )}
     </SettingsGroup>

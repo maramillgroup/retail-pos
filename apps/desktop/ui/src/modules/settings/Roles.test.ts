@@ -34,14 +34,14 @@ describe("Роли и права: разделы «N из M» (п. 12)", () => {
     expect(beyondYours([], perm("settings.roles", "Настройки", "роли"))).toBe(false);
   });
 
-  it("подзаголовки раздела по макету; неизвестное право — в «Прочее» (замечание 46 к b1.2)", () => {
+  it("подзаголовки раздела по макету; неизвестное право — в карточке раздела (замечание 46 к b1.2)", () => {
     const stock = [perm("stock.products.view", "Склад", "товары"), perm("stock.receipt.post", "Склад", "провести приёмку"), perm("stock.new", "Склад", "новое право")];
     expect(partsOf(stock).map((p) => [p.title, p.items.map((i) => i.code)])).toEqual([
       ["Товары", ["stock.products.view"]],
       ["Операции", ["stock.receipt.post"]],
-      ["Прочее", ["stock.new"]],
+      ["Склад", ["stock.new"]],
     ]);
-    expect(partsOf([perm("money.cash.view", "Деньги", "касса")]).map((p) => p.title)).toEqual(["Доступ"]);
+    expect(partsOf([perm("money.cash.view", "Деньги", "касса")]).map((p) => p.title)).toEqual(["Деньги"]);
     expect(capital("провести приёмку")).toBe("Провести приёмку");
   });
 });

@@ -1169,8 +1169,6 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nt-home__empty { margin: 0; padding: 16px; min-height: 52px; border-top: 1px solid var(--line-soft); color: var(--muted); }
 
 /* «Настройки › Уведомления» (макет SetNotify). */
-.uk-nset-tabs { max-width: 100%; overflow-x: auto; }
-.uk-nset-tabs .uk-seg2 { width: max-content; background: var(--surface); }
 .uk-nset-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .uk-nset-cols > div { display: grid; gap: 16px; min-width: 0; }
 .uk-nset-type { margin: 0; padding: 20px 24px 8px; }
@@ -1219,9 +1217,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-set-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .uk-nset-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .uk-nset-bar .uk-pick__btn { min-width: 280px; }
-.uk-nset-tabs--wrap .uk-seg2 { width: fit-content; max-width: 100%; flex-wrap: wrap; border-radius: var(--radius-lg); }
-.uk-nset-tabs--wrap .uk-seg2 > * { flex: 0 0 auto; }
-.uk-nset-tabs--wrap small { margin-left: 8px; font-size: var(--text-13); font-weight: 400; }
+.uk-nset-rename { display: grid; grid-template-columns: minmax(0, 320px) auto auto; align-items: end; gap: 12px; }
 /* Уведомление и колокольчик в полосе кассы (ADR-0084). */
 .uk-rmk__fill { min-width: 0; display: flex; justify-content: center; }
 .uk-rmk__notice { min-width: 0; max-width: 720px; height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 12px; padding: 0 4px 0 20px; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); font-size: var(--text-14); }

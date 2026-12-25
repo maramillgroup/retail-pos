@@ -197,8 +197,8 @@ test("«Настройки › Уведомления»: роль, карточ�
   await expect(event).toContainText("раз в день");
 
   // Вкладка раздела; время сводок — с ошибкой у поля.
-  await page.getByRole("radio", { name: "Заказы" }).click();
-  await expect(page.getByRole("button", { name: /^Новый заказ/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name: "Склад" }).click();
+  await expect(event).toHaveCount(0);
   const digest = (await openSetting(page, "Раз в день", "Время сводок")).getByRole("textbox");
   await expect(digest).toHaveValue("09:00");
   await digest.fill("25:00");
@@ -215,7 +215,7 @@ test("«Настройки › Уведомления»: роль, карточ�
   await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
 
   // Вернуть настройки — другие сценарии рассчитывают на значения по умолчанию.
-  await page.getByRole("radio", { name: "Касса" }).click();
+  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name: "Касса и продажи" }).click();
   if (!(await limit.isVisible())) await event.click();
   await limit.fill("20 000");
   await saving(page, () => limit.press("Enter"));
