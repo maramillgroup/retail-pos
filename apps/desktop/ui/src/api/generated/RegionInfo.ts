@@ -3,4 +3,8 @@
 /**
  * Страна и валюта магазина — из пакета страны (ТЗ §3.9): «Казахстан, тенге (KZT)», знак «₸», мелкая единица «тиын».
  */
-export type RegionInfo = { country: string, currency_code: string, currency_name: string, currency_sign: string, minor_unit: string, timezones: Array<string>, };
+export type RegionInfo = { country: string, currency_code: string, currency_name: string, currency_sign: string, minor_unit: string, timezones: Array<string>, 
+/**
+ * Основная ставка НДС в сотых процента — выше неё ставки нет.
+ */
+vat_rate_bp: number, };

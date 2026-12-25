@@ -89,13 +89,13 @@ export function SettingsNote({ children }: { children: ReactNode }) {
  * Шаблон экрана входа (§8.3): знак магазина, заголовок, строка под ним и карточка — регистрация компьютера, вход
  * по бейджу или PIN-коду, смена временного PIN-кода.
  */
-export function EntryScreen({ title, lead, brand = true, children }: { title: string; lead?: ReactNode; brand?: boolean; children: ReactNode }) {
+export function EntryScreen({ title, lead, brand = true, logo, children }: { title: string; lead?: ReactNode; brand?: boolean; /** Логотип магазина вместо знака программы. */ logo?: string | null; children: ReactNode }) {
   return (
     <div className="uk-center-screen">
       <main className="uk-scr-narrow">
         {brand && (
-          <div className="uk-brand-mark" aria-hidden="true">
-            {tr("kit.app_letter")}
+          <div className="uk-brand-mark" data-logo={logo ? "true" : undefined} aria-hidden="true">
+            {logo ? <img src={logo} alt="" draggable={false} /> : tr("kit.app_letter")}
           </div>
         )}
         <h1 className="uk-screen-title">{title}</h1>

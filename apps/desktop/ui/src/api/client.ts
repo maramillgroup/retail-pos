@@ -51,6 +51,8 @@ import type { BackupBlocker } from "./generated/BackupBlocker";
 import type { BackupList } from "./generated/BackupList";
 import type { BackupView } from "./generated/BackupView";
 import type { CompanyDetails } from "./generated/CompanyDetails";
+import type { CompanyLogo } from "./generated/CompanyLogo";
+import type { StoreLook } from "./generated/StoreLook";
 import type { RemoveLineInput } from "./generated/RemoveLineInput";
 import type { RestoreInput } from "./generated/RestoreInput";
 import type { SalesSettings } from "./generated/SalesSettings";
@@ -261,7 +263,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { BackupBlocker, BackupList, BackupView, CompanyDetails, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -760,6 +762,12 @@ export const api = {
   security: (session: string) => request<SecuritySettings>("GET", "/auth/security", { session }),
   saveSecurity: (session: string, s: SecuritySettings) => request<SecuritySettings>("POST", "/auth/security", { session }, s),
   companyDetails: (session: string) => request<CompanyDetails>("GET", "/core/company/details", { session }),
+  /** Логотип магазина (ADR-0089). */
+  companyLogo: (session: string) => request<CompanyLogo>("GET", "/core/company/logo", { session }),
+  saveCompanyLogo: (session: string, l: CompanyLogo) => request<CompanyLogo>("POST", "/core/company/logo", { session }, l),
+  /** Анимация и шрифт запуска программы (ADR-0089). */
+  storeLook: (session: string) => request<StoreLook>("GET", "/core/company/look", { session }),
+  saveStoreLook: (session: string, v: StoreLook) => request<StoreLook>("POST", "/core/company/look", { session }, v),
   saveCompanyDetails: (session: string, d: CompanyDetails) => request<CompanyDetails>("POST", "/core/company/details", { session }, d),
   company: (session: string) => request<CompanyView>("GET", "/core/company", { session }),
   saveCompany: (session: string, c: CompanyInput) => request<CompanyView>("POST", "/core/company", { session }, c),

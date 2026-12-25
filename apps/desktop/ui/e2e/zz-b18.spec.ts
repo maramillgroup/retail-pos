@@ -831,8 +831,9 @@ test("159, 160: цифры в окне PIN-кода открывает «Пок�
     window.location.hash = "#/settings/company";
   });
   const list = await openSetting(page, "Язык программы и чека");
-  await expect(list.getByRole("radio", { name: /^Русский/ })).toBeChecked();
-  await expect(list.getByRole("radio", { name: /^Казахский · скоро/ })).toBeDisabled();
+  // Пока язык один, выбора нет (замечание 594).
+  await expect(list).toContainText("Русский");
+  await expect(list.getByRole("radio")).toHaveCount(0);
 });
 
 test("212: место у размера — в карточке товара у каждого размера своё, сохраняется", async ({ page }) => {

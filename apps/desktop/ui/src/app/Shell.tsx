@@ -71,7 +71,7 @@ import { tr } from "../i18n";
  */
 const KIT_HASH = "#/kit";
 
-export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void>; onSecurity: (s: Me["security"]) => void }) {
+export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, storeLogo }: { me: Me; storeLogo: string | null; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void; session: string; onLock: (reason: string | null) => void; onUnlink: (revoked?: boolean) => Promise<void>; onSecurity: (s: Me["security"]) => void }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
@@ -640,6 +640,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
             // Общий поиск — на всех экранах, кроме кассы (ТЗ §9.10, замечание 423).
             search={section === "pos" ? undefined : <GlobalSearch session={session} me={me} onOpen={closeCenter} onLock={onLock} />}
             storeName={me.store_name}
+            storeLogo={storeLogo}
             userName={me.display_name}
             userLine={`${me.role_name} · ${me.store_name}`}
             menu={menu}
@@ -774,7 +775,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
           ) : section === null ? (
             <EmptyState text={tr("app.no_sections")} />
           ) : section === "settings" ? (
-            <SettingsSection session={session} permissions={me.permissions} owner={me.is_owner} onLock={onLock} onNumbers={setNumbers} onSecurity={onSecurity} onUnlink={onUnlink} storeName={me.store_name} />
+            <SettingsSection session={session} permissions={me.permissions} owner={me.is_owner} onLock={onLock} onNumbers={setNumbers} onSecurity={onSecurity} onStore={onStore} onUnlink={onUnlink} storeName={me.store_name} />
           ) : section === "stock" ? (
             <StockSection session={session} me={me} onLock={onLock} />
           ) : section === "pos" ? (

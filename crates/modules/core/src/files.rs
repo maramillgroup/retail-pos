@@ -77,6 +77,15 @@ pub async fn download(db: &Db, store: &FileStore, ctx: &Ctx, id: Uuid) -> AppRes
     Ok((row.mime, store.get(&row.storage_key).await?))
 }
 
+/// Картинка ли это и есть ли она у магазина — логотип.
+pub async fn is_image(conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
+    let mime = sqlx::query_scalar::<_, String>("SELECT mime FROM files WHERE id = $1")
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(mime.is_some_and(|m| IMAGE_TYPES.contains(&m.as_str())))
+}
+
 /// Есть ли файл у магазина — проверка ссылки на фото в документах и товарах.
 pub async fn exists(conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
     Ok(

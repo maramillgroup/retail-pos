@@ -147,6 +147,7 @@ fn main() {
             journal::open_support_chat,
             journal::open_whatsapp,
             app_window::support_menu,
+            app_window::window_title,
             secret::device_token_get,
             secret::device_token_set,
             printing::printers,
@@ -171,6 +172,7 @@ fn main() {
                     builder = builder.initialization_script(&script);
                 }
                 let window = builder.build()?;
+                app_window::restore_title(&window);
                 app_window::restore(&window);
                 keep_on_screen(&window);
                 app_window::fit_to_screen(&window);

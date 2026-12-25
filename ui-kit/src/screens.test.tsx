@@ -625,12 +625,14 @@ describe("фото крупно (ADR-0020)", () => {
 
 describe("коды у поля (замечание 8 к b1.4) — как на сервере", () => {
   it("штрихкод и БИН", async () => {
-    const { barcodeError, taxIdError } = await import("./codes");
+    const { barcodeError, taxIdError, taxIdForm } = await import("./codes");
     expect(barcodeError("4600000000015")).toBeNull();
     expect(barcodeError("2000000000017")).toContain("контрольная цифра");
     expect(barcodeError("abc-1234")).toBeNull();
     expect(barcodeError("абв-1234")).toContain("латинские");
     expect(barcodeError("2001")).toContain("EAN-13");
+    // 5-я цифра: у БИН юридического лица — 4 или 5, у ИИН — десяток дня рождения (замечание 590).
+    expect([taxIdForm("060240000017"), taxIdForm("060240000018"), taxIdForm("")]).toEqual(["too", null, null]);
     expect(taxIdError("123456789013")).toBeNull();
     expect(taxIdError("123456789012")).toContain("контрольная цифра");
     expect(taxIdError("12345abc")).toBe("БИН или ИИН — 12 цифр");
