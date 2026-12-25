@@ -31,12 +31,13 @@ pub async fn products(
         "WITH hit AS (
              SELECT p.id, count(*) OVER () AS found,
                     row_number() OVER (ORDER BY app_code(p.article) = app_code($2) DESC,
+                        (app_code($2) <> '' AND app_code(p.factory_article) = app_code($2)) DESC,
                         EXISTS (SELECT 1 FROM skus k JOIN stock_balances b ON b.sku_id = k.id
                                 WHERE k.product_id = p.id AND b.store_id = $1 AND b.qty > 0) DESC,
                         p.name, p.article) AS place
              FROM products p LEFT JOIN product_types t ON t.id = p.type_id
              WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
-               AND CASE WHEN $3::uuid IS NULL THEN app_match(concat_ws(' ', p.name, t.name), p.article, $2)
+               AND CASE WHEN $3::uuid IS NULL THEN app_match(concat_ws(' ', p.name, t.name), p.article, p.factory_article, $2)
                         ELSE p.id = $3 END
              ORDER BY place LIMIT $4)
          SELECT p.id, p.name, p.article, t.name AS product_type, p.sale_price, s.sizes, s.qty,

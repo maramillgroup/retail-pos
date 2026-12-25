@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO products (id, tenant_id, name, article, category_id, type_id, gender, season, color, material, brand,\n                                 country, attributes, description, unit_code, sale_price, location_id, supplier_id,\n                                 marking_required, draft_doc_id, created_by, updated_by, factory_article)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $21, $20, $20, $22)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Int8",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2575311723a038798503a2f3e863ab7ec50194845761d9f1c4b2bdd07a3380f1"
+}

@@ -6,7 +6,7 @@ import { tr } from "../../../i18n";
  * «Бирка для одежды 40×60») добавляется строкой здесь, без переделки разметки.
  */
 
-export type LabelField = "shop" | "name" | "sku" | "color" | "mat" | "maker" | "season" | "size" | "price" | "range" | "place" | "code";
+export type LabelField = "shop" | "name" | "sku" | "factory" | "color" | "mat" | "maker" | "season" | "size" | "price" | "range" | "place" | "code";
 export type PriceMode = "normal" | "sale" | "none";
 export type LabelKindKey = "classic" | "bigPrice" | "box" | "promo" | "showcase" | "shop" | "compact" | "mini";
 
@@ -71,6 +71,7 @@ export const LABEL_FIELDS: [LabelField, string][] = [
   ["shop", tr("common.store_name")],
   ["name", tr("labels.sample_name")],
   ["sku", tr("common.article")],
+  ["factory", tr("common.factory_article")],
   ["color", tr("common.color")],
   ["mat", tr("common.material")],
   ["maker", tr("common.brand")],

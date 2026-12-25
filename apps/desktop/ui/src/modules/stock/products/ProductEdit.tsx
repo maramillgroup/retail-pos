@@ -67,6 +67,7 @@ export function ProductEdit({
   const [card, setCard] = useState({
     name: c.name,
     article: c.article,
+    factory_article: c.factory_article ?? "",
     category_id: c.category_id,
     type_name: c.product_type,
     unit_code: c.unit_code,
@@ -210,6 +211,7 @@ export function ProductEdit({
         version: c.version,
         name: card.name.trim(),
         article: card.article.trim(),
+        factory_article: card.factory_article.trim(),
         category_id: card.category_id,
         type_name: card.type_name.trim(),
         unit_code: card.unit_code !== c.unit_code ? card.unit_code : null,
@@ -257,14 +259,14 @@ export function ProductEdit({
   };
   // Правка поля убирает его ошибку до следующего «Сохранить».
   const clearErr = (k: string) => setErrs((e) => (e[k] ? { ...e, [k]: "" } : e));
-  const text = (label: string, value: string, change: (v: string) => void, opts: { required?: boolean; list?: string; key?: string } = {}) => {
+  const text = (label: string, value: string, change: (v: string) => void, opts: { required?: boolean; list?: string; key?: string; max?: number } = {}) => {
     const onChange = (v: string) => {
       change(v);
       if (opts.key) clearErr(opts.key);
     };
     return (
     <PanelRow label={label} required={opts.required} error={opts.key ? errs[opts.key] : null} check={opts.required ? () => (value.trim() ? null : tr("common.enter_field", { label: label.toLowerCase() })) : undefined}>
-      {(id) => (opts.list ? <SuggestInput id={id} value={value} options={lists[opts.list] ?? []} onChange={onChange} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />)}
+      {(id) => (opts.list ? <SuggestInput id={id} value={value} options={lists[opts.list] ?? []} onChange={onChange} /> : <input id={id} type="text" value={value} maxLength={opts.max} onChange={(e) => onChange(e.target.value)} />)}
     </PanelRow>
     );
   };
@@ -312,6 +314,7 @@ export function ProductEdit({
       <PanelSection title={tr("kit.product")}>
         {text(tr("common.name"), card.name, (v) => set({ name: v }), { required: true, key: "name" })}
         {text(tr("common.article"), card.article, (v) => set({ article: v }), { required: true, key: "article" })}
+        {text(tr("common.factory_article"), card.factory_article, (v) => set({ factory_article: v }), { key: "factory", max: 100 })}
         <PanelRow label={tr("common.category")} required>
           {(id) => (
             <PickList

@@ -246,6 +246,7 @@ struct ProductArgs {
 fn product_json(r: &ProductRow) -> Value {
     json!({
         "article": r.article,
+        "factory_article": r.factory_article,
         "name": r.name,
         "category": r.category,
         "type": r.product_type,
@@ -559,6 +560,9 @@ async fn shifts(db: &Db, ctx: &Ctx, a: ShiftArgs, found: &mut Found) -> AppResul
 #[serde(default)]
 struct ReceiptLine {
     article: String,
+    factory_article: String,
+    /// Артикул карточки, к которой сотрудник решил добавить, или «new» — новая карточка (ADR-0083).
+    choice: String,
     name: String,
     category: String,
     product_type: String,
@@ -587,18 +591,9 @@ struct ReceiptArgs {
     lines: Vec<ReceiptLine>,
 }
 
-/// Цена продажи строки: указанная, у товара из базы — его текущая, у нового — закупочная с наценкой.
-async fn sale_price(db: &Db, ctx: &Ctx, l: &ReceiptLine, markup: Option<i64>) -> AppResult<String> {
-    if !l.price.trim().is_empty() {
-        return Ok(l.price.clone());
-    }
-    if !l.article.trim().is_empty()
-        && let Ok(p) = one_product(db, ctx, &l.article).await
-        && same(&p.article, &l.article)
-    {
-        return Ok(money(p.price));
-    }
-    let (Some(percent), Some(cost)) = (markup, price(Some(&l.cost))?) else {
+/// Цена продажи нового товара без цены в накладной — закупочная с наценкой.
+async fn sale_price(db: &Db, ctx: &Ctx, cost: &str, markup: Option<i64>) -> AppResult<String> {
+    let (Some(percent), Some(cost)) = (markup, price(Some(cost))?) else {
         return Ok(String::new());
     };
     let change_bp = percent
@@ -628,6 +623,8 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
         rows.push(ImportRowInput {
             line: n,
             article: l.article.clone(),
+            factory_article: l.factory_article.clone(),
+            choice: l.choice.clone(),
             name: l.name.clone(),
             category: l.category.clone(),
             product_type: l.product_type.clone(),
@@ -640,22 +637,73 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
             attributes: vec![],
             sizes: l.sizes.clone(),
             cost: l.cost.clone(),
-            price: sale_price(db, ctx, l, a.markup_percent).await?,
+            price: l.price.clone(),
             barcode: l.barcode.clone(),
         });
     }
     if rows.is_empty() {
         return Err(AppError::Validation(i18n::tr("ai-no-lines").into()));
     }
-    let check = import::check(db, ctx, &rows).await?;
+    // Сначала — к какой карточке относится строка: у товара из базы цена текущая, у нового — закупочная с наценкой.
+    // Сотрудник отвечает артикулом карточки, программе нужен её id.
+    let first = import::check(db, ctx, a.document_id, &rows).await?;
+    for row in &mut rows {
+        let similar = first
+            .rows
+            .iter()
+            .find(|r| r.line == row.line)
+            .map(|r| r.similar.as_slice())
+            .unwrap_or_default();
+        let card = match row.choice.trim() {
+            "" => similar.iter().find(|p| p.differs.is_empty()),
+            chosen => similar.iter().find(|p| same(&p.article, chosen)),
+        };
+        if let Some(p) = card
+            && !row.choice.trim().is_empty()
+        {
+            row.choice = p.product_id.to_string();
+        }
+        if !row.price.trim().is_empty() {
+            continue;
+        }
+        row.price = match card {
+            Some(p) => money(p.sale_price),
+            None => match one_product(db, ctx, &row.article).await {
+                Ok(p) if !row.article.trim().is_empty() && same(&p.article, &row.article) => money(p.price),
+                _ => sale_price(db, ctx, &row.cost, a.markup_percent).await?,
+            },
+        };
+    }
+    let check = import::check(db, ctx, a.document_id, &rows).await?;
     if check.errors > 0 {
         let bad: Vec<Value> = check
             .rows
             .iter()
             .filter(|r| r.status == "error")
-            .map(|r| json!({ "line": r.line, "article": r.article, "errors": r.errors }))
+            .map(|r| json!({ "line": r.line, "article": r.article, "factory_article": r.factory_article, "errors": r.errors }))
             .collect();
         return Ok(json!({ "created": false, "errors": bad }));
+    }
+    if check.choices > 0 {
+        let mut ask = Vec::new();
+        for r in check.rows.iter().filter(|r| r.status == "choice") {
+            for p in &r.similar {
+                found.source(
+                    "product",
+                    Some(p.product_id.to_string()),
+                    &format!("{} · {}", p.article, p.name),
+                );
+            }
+            ask.push(json!({
+                "line": r.line, "factory_article": r.factory_article, "name": r.name,
+                "similar": r.similar.iter().map(|p| json!({
+                    "article": p.article, "name": p.name, "color": p.color, "qty": p.qty, "price": money(p.sale_price),
+                    "differs": p.differs.iter()
+                        .map(|d| json!({ "trait": d.name, "in_card": d.card, "in_invoice": d.incoming })).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            }));
+        }
+        return Ok(json!({ "created": false, "ask_employee": ask }));
     }
     let (id, version, created) = match a.document_id {
         // Дополнять можно только черновик этого диалога: чужие и набранные вручную Помощник не трогает.

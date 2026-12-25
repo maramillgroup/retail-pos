@@ -18,7 +18,6 @@ import {
   SizeTable,
   Skeleton,
   SuggestInput,
-  fold,
   formatCount,
   formatMoney,
   moneyRules,
@@ -34,12 +33,14 @@ import {
   Icon,
   Button,
 } from "@retail/ui-kit";
-import { api, type NewProductInput, type ProductCard, type References, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
+import { api, type NewProductInput, type ProductCard, type References, type SimilarProduct, type StockProduct, type Suggestions, type ZoneView } from "../../../api/client";
 import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import { useServerValue } from "../totals";
 import { compress, usePhotos } from "./photos";
+import { SimilarGoods } from "./Similar";
+import { exactGoods, goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";
 import { BARCODE_WORD } from "../../../i18n/data";
 
@@ -64,6 +65,7 @@ export type PanelMode =
 interface Card {
   name: string;
   article: string;
+  factory_article: string;
   category_id: string;
   type_name: string;
   gender: string;
@@ -91,6 +93,7 @@ interface Size {
 const EMPTY_CARD = (category: string): Card => ({
   name: "",
   article: "",
+  factory_article: "",
   category_id: category,
   type_name: "",
   // Сезон нового товара — пустой; пол — по настройке магазина «Пол новых товаров» (ADR-0036 п. 3).
@@ -111,6 +114,7 @@ function money(v: number | null | undefined): string {
 
 export function ProductPanel({
   session,
+  receiptId,
   refs,
   zones,
   suggestions,
@@ -126,6 +130,7 @@ export function ProductPanel({
   seeCost = true,
 }: {
   session: string;
+  receiptId: string;
   refs: References;
   zones: ZoneView[];
   suggestions: Suggestions;
@@ -134,7 +139,7 @@ export function ProductPanel({
   defaultPlace: string | null;
   onSubmitNew: (p: Omit<NewProductInput, "version">) => Promise<void>;
   onSubmitReplace: (productId: string, p: Omit<NewProductInput, "version">) => Promise<void>;
-  onSetLines: (productId: string, name: string, article: string, lines: ExistingLine[], unitCode?: string) => void;
+  onSetLines: (productId: string, name: string, article: string, lines: ExistingLine[], unitCode?: string, replaces?: string) => void;
   onRemove: (productId: string) => void;
   onClose: () => void;
   /** Строки этого товара, уже внесённые в документ: повторное добавление показывает их и складывается с ними. */
@@ -170,6 +175,10 @@ export function ProductPanel({
   const [unitChoice, setUnitChoice] = useState<string | null>(null);
   /** Артикул нового товара уже есть в базе — ошибка у поля и «Взять найденный товар». */
   const [articleHit, setArticleHit] = useState<StockProduct | null>(null);
+  /** Товары с тем же заводским артикулом; `null` — ещё не искали (ADR-0083). */
+  const [near, setNear] = useState<SimilarProduct[] | null>(null);
+  /** Заводской артикул, с которым решено завести новую карточку: у товара черновика это уже решено. */
+  const [newFor, setNewFor] = useState<string | null>(null);
   const articleRef = useRef<HTMLInputElement>(null);
   /** Размеры, где количество набрано неверно. */
   const [badQty, setBadQty] = useState<Set<string>>(new Set());
@@ -206,6 +215,7 @@ export function ProductPanel({
           setCard({
             name: c.name,
             article: c.article,
+            factory_article: c.factory_article ?? "",
             category_id: c.category_id,
             type_name: c.product_type,
             gender: c.gender,
@@ -217,6 +227,7 @@ export function ProductPanel({
             attributes: c.attributes,
             description: c.description ?? "",
           });
+          setNewFor(c.factory_article ?? "");
           setPhotoIds(c.photo_ids);
           if (canChooseUnit) setUnitChoice(c.unit_code);
           const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
@@ -329,7 +340,7 @@ export function ProductPanel({
    * Закупочная — из строки документа, иначе последняя закупка товара.
    */
   const showFound = async (c: ProductCard, stock: StockProduct | null, scanSku?: string, live: () => boolean = () => true) => {
-    const lines = mode.kind === "edit" ? mode.lines : linesOf(c.id);
+    const lines = mode.kind === "edit" && mode.productId === c.id ? mode.lines : linesOf(c.id);
     const first = lines[0];
     let lastCost: number | null = null;
     if (!first?.unit_cost) {
@@ -422,16 +433,57 @@ export function ProductPanel({
     }
   };
 
+  const newCard = card.factory_article.trim() !== "" && newFor === card.factory_article.trim();
+
+  // Выход из поля «Заводской артикул»: такой уже есть — показать карточки и спросить, добавить или завести новую.
+  const checkFactory = async (): Promise<SimilarProduct[]> => {
+    const factory = card.factory_article.trim();
+    if (!editable || !factory || newCard) {
+      setNear(null);
+      return [];
+    }
+    try {
+      const list = await api.similarProducts(session, receiptId, { ...card, factory_article: factory, except: mode.kind === "edit" ? mode.productId : null });
+      setNear(list);
+      return list;
+    } catch {
+      // Нет связи с сервером: спросит он сам при добавлении.
+      return [];
+    }
+  };
+
+  // «Добавить к этой»: набранные количества и закупочная переходят к выбранной карточке.
+  const takeSimilar = async (p: SimilarProduct) => {
+    setLoading(true);
+    try {
+      const c = await api.product(session, p.product_id);
+      const stock = (await api.searchProducts(session, c.article)).find((x) => x.product_id === c.id) ?? null;
+      const typed = new Map(sizes.filter((s) => s.qty > 0).map((s) => [s.size_value_id, s]));
+      const typedCost = cost;
+      await showFound(c, stock);
+      setSizes((all) => all.map((s) => ({ ...s, qty: s.qty + (typed.get(s.size_value_id)?.qty ?? 0) })));
+      if (typedCost.trim()) setCost(typedCost);
+      setNear(null);
+      const lost = [...typed.values()].filter((s) => !c.skus.some((x) => x.size_value_id === s.size_value_id));
+      if (lost.length > 0) setError(tr("receipt.sizes_not_in_card", { sizes: lost.map((s) => s.label).join(", ") }));
+    } catch {
+      setError(tr("common.load_one_failed"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const submit = async () => {
     setError(null);
     if (!cost.trim()) setCostTouched(true);
     // Дубль артикула — у поля «Артикул» и вместе с остальными ошибками, а не после них (замечание 206).
     const hit = found ? null : (articleHit ?? (await checkArticle()));
+    const similar = found ? [] : await checkFactory();
     const loc = place.trim() ? placeId(place) : null;
     const e: Record<string, string> = {};
     if (!found) {
       // Своя характеристика не повторяет поле карточки и другую свою — без учёта регистра (замечание 51 к b1.2).
-      const own = [tr("receipt.f_name"), tr("receipt.f_article"), tr("receipt.f_category"), tr("receipt.f_type"), tr("receipt.f_gender"), tr("receipt.f_season"), tr("receipt.f_color"), tr("receipt.f_material"), tr("receipt.f_brand"), tr("receipt.f_country"), tr("receipt.f_description")];
+      const own = [tr("receipt.f_name"), tr("receipt.f_article"), tr("receipt.f_factory"), tr("receipt.f_category"), tr("receipt.f_type"), tr("receipt.f_gender"), tr("receipt.f_season"), tr("receipt.f_color"), tr("receipt.f_material"), tr("receipt.f_brand"), tr("receipt.f_country"), tr("receipt.f_description")];
       card.attributes.forEach((a, i) => {
         const n = a.name.trim().toLowerCase();
         if (!n) return;
@@ -439,7 +491,6 @@ export function ProductPanel({
         else if (card.attributes.some((b, k) => k < i && b.name.trim().toLowerCase() === n)) e[`attr:${i}`] = tr("receipt.attr_twice", { a: a.name.trim() });
       });
       if (!card.name.trim()) e.name = tr("common.enter_name");
-      if (!card.article.trim()) e.article = tr("common.enter_article");
       // «Тип» необязателен — одно правило с карточкой товара и загрузкой из Excel (ADR-0028 п. 2; замечание 18 к b1.5).
     }
     if (badQty.size > 0) e.sizes = tr("receipt.fix_size_qty");
@@ -456,7 +507,7 @@ export function ProductPanel({
       if (bad && !e[`code:${z.key}`]) e[`code:${z.key}`] = tr("receipt.size_error", { z: z.label, bad });
     }
     setErrs(e);
-    if (Object.keys(e).length > 0 || numErr || hit) return scrollToFirstError();
+    if (Object.keys(e).length > 0 || numErr || hit || similar.length > 0) return scrollToFirstError();
     if (priceT === null) return;
     // «Точно?» (замечания 2, 3 к b1.3): наценка выше 500 %, цена ниже закупки, больше 100 по размеру, новая цена
     // у товара из базы — меняется на весь остаток.
@@ -478,12 +529,16 @@ export function ProductPanel({
         found?.card.article ?? "",
         sizes.filter((s) => s.qty > 0 && s.sku_id).map((s) => ({ sku_id: s.sku_id as string, qty: s.qty, unit_cost: costT, sale_price: priceT, location_id: loc })),
         unit?.code,
+        // Товар черновика оказался карточкой из базы — его строки уходят из приёмки.
+        mode.kind === "edit" && mode.productId !== productId ? mode.productId : undefined,
       );
       return;
     }
     const body: Omit<NewProductInput, "version"> = {
       name: card.name.trim(),
       article: card.article.trim(),
+      factory_article: card.factory_article.trim() || null,
+      new_card: newCard,
       category_id: card.category_id,
       type_name: card.type_name.trim(),
       gender: card.gender,
@@ -684,7 +739,7 @@ export function ProductPanel({
             label={tr("receipt.find_in_base")}
             placeholder={tr("receipt.find_in_base_hint")}
             search={(q) => api.searchProducts(session, q)}
-            exact={(p, q) => fold(p.article) === fold(q) || p.skus.some((x) => x.barcode === q)}
+            exact={exactGoods}
             keyOf={(p) => p.product_id}
             onPick={(p) => void pick(p)}
             onCode={(code) => void openByCode(code)}
@@ -693,7 +748,7 @@ export function ProductPanel({
               <ProductResult
                 name={p.name}
                 // С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6).
-                meta={[tr("common.article_short", { article: p.article }), p.product_type, tr("receipt.on_stock_unit", { unitCode: stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code) })].filter(Boolean).join(" · ")}
+                meta={[goodsArticles(p), p.product_type, tr("receipt.on_stock_unit", { unitCode: stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code) })].filter(Boolean).join(" · ")}
               />
             )}
           />
@@ -705,13 +760,47 @@ export function ProductPanel({
       </PanelSection>
       <PanelSection title={tr("kit.product")}>
         {text(tr("common.name"), ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: tr("receipt.name_example"), err: "name", max: 160 })}
+        {!editable ? (
+          <PanelValue label={tr("common.factory_article")} value={ro?.factory_article ?? ""} />
+        ) : (
+          <>
+            <PanelRow label={tr("common.factory_article")} error={near?.length ? tr("receipt.choose_card", { article: card.factory_article.trim() }) : null}>
+              {(id) => (
+                <input
+                  id={id}
+                  type="text"
+                  value={card.factory_article}
+                  placeholder={tr("receipt.as_supplier")}
+                  aria-invalid={near?.length ? true : undefined}
+                  maxLength={100}
+                  onChange={(e) => {
+                    set({ factory_article: e.target.value });
+                    setNear(null);
+                  }}
+                  onBlur={() => void checkFactory()}
+                />
+              )}
+            </PanelRow>
+            {near !== null && near.length > 0 && (
+              <SimilarGoods
+                session={session}
+                list={near}
+                disabled={busy || loading}
+                onPick={(p) => void takeSimilar(p)}
+                onNew={() => {
+                  setNewFor(card.factory_article.trim());
+                  setNear(null);
+                }}
+              />
+            )}
+          </>
+        )}
         {/* Товар из базы: артикул — значением, без звёздочки, как остальные поля (замечание 408). */}
         {!editable ? (
           <PanelValue label={tr("common.article")} value={ro?.article ?? card.article} />
         ) : (
           <PanelRow
             label={tr("common.article")}
-            required
             error={
               articleHit ? (
                 <span className="uk-sp__taken">
@@ -738,7 +827,7 @@ export function ProductPanel({
                 ref={articleRef}
                 type="text"
                 value={card.article}
-                placeholder={tr("receipt.as_supplier")}
+                placeholder={tr("receipt.auto_article")}
                 aria-invalid={articleHit ? true : undefined}
                 aria-describedby={articleHit ? `${id}-err` : undefined}
                 maxLength={40}

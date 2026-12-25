@@ -62,7 +62,15 @@ pub struct NewProductSize {
 pub struct NewProductInput {
     pub version: i32,
     pub name: String,
+    /// Артикул магазина; пусто — следующий номер назначит программа (ADR-0083).
+    #[serde(default)]
     pub article: String,
+    /// Заводской артикул; может повторяться.
+    #[serde(default)]
+    pub factory_article: Option<String>,
+    /// Товары с тем же заводским артикулом сотрудник видел и выбрал новую карточку.
+    #[serde(default)]
+    pub new_card: bool,
     pub category_id: Uuid,
     pub type_name: String,
     pub gender: String,
@@ -298,6 +306,8 @@ pub struct StockProduct {
     pub product_id: Uuid,
     pub name: String,
     pub article: String,
+    /// Заводской артикул (ADR-0083); пусто — не указан.
+    pub factory_article: Option<String>,
     pub category: String,
     pub product_type: String,
     pub material: Option<String>,
@@ -370,6 +380,8 @@ pub struct LabelItem {
     pub sizes: Vec<LabelSize>,
     pub name: String,
     pub article: String,
+    /// Заводской артикул (ADR-0083); пусто — не указан.
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub location_code: Option<String>,
@@ -390,7 +402,7 @@ pub struct LabelSize {
 }
 
 /// Поля этикетки вида, запомненные для магазина (ADR-0025 п. 5): `kind` — `classic`, `bigPrice`, `box`, `promo`,
-/// `showcase`, `shop`, `compact`, `mini`; `fields` — `shop`, `name`, `sku`, `color`, `mat`, `maker`, `season`,
+/// `showcase`, `shop`, `compact`, `mini`; `fields` — `shop`, `name`, `sku`, `factory`, `color`, `mat`, `maker`, `season`,
 /// `size`, `price`, `range`, `place`, `code`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -621,6 +633,8 @@ pub struct ProductRow {
     pub product_id: Uuid,
     pub name: String,
     pub article: String,
+    /// Заводской артикул (ADR-0083); пусто — не указан.
+    pub factory_article: Option<String>,
     pub category: String,
     pub product_type: String,
     pub season: String,
@@ -762,6 +776,8 @@ pub struct ProductEditInput {
     pub version: i32,
     pub name: String,
     pub article: String,
+    /// Заводской артикул (ADR-0083); пустая строка — не указан, `null` — не менять.
+    pub factory_article: Option<String>,
     pub category_id: Uuid,
     pub type_name: String,
     /// Единица — меняет только владелец; пусто — как есть.
@@ -792,7 +808,7 @@ pub struct ProductEditInput {
 pub struct ImportFile {
     pub file_name: String,
     pub headers: Vec<String>,
-    /// Поле программы: `article`, `name`, `category`, `type`, `gender`, `season`, `color`, `brand`, `material`,
+    /// Поле программы: `article`, `factory`, `name`, `category`, `type`, `gender`, `season`, `color`, `brand`, `material`,
     /// `country`, `sizes`, `cost`, `price`, `barcode`; `attr` — своя характеристика (заголовок — название),
     /// `skip` — пропустить; `None` — не узнан. Сопоставление, запомненное магазином, учтено (ADR-0028 п. 11).
     pub columns: Vec<Option<String>>,
@@ -805,7 +821,14 @@ pub struct ImportFile {
 #[ts(export)]
 pub struct ImportRowInput {
     pub line: i32,
+    /// Артикул магазина; пусто — назначит программа.
     pub article: String,
+    /// Заводской артикул: по нему ищется уже заведённый товар (ADR-0083).
+    #[serde(default)]
+    pub factory_article: String,
+    /// Ответ на «Похожий товар уже есть»: `new` — новая карточка, id товара — добавить к нему; пусто — не отвечено.
+    #[serde(default)]
+    pub choice: String,
     pub name: String,
     pub category: String,
     pub product_type: String,
@@ -824,6 +847,55 @@ pub struct ImportRowInput {
     pub cost: String,
     pub price: String,
     pub barcode: String,
+}
+
+/// Чем отличается товар из базы от того, что принимают: характеристика и оба значения (пусто — не указано).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TraitDiff {
+    pub name: String,
+    pub card: String,
+    pub incoming: String,
+}
+
+/// Товар с тем же заводским артикулом (ADR-0083): по фото и характеристикам решают, тот ли это товар.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SimilarProduct {
+    pub product_id: Uuid,
+    pub name: String,
+    pub article: String,
+    pub factory_article: Option<String>,
+    pub photo_file_id: Option<Uuid>,
+    pub color: Option<String>,
+    pub material: Option<String>,
+    pub qty: i32,
+    pub unit_code: String,
+    #[ts(type = "number")]
+    pub sale_price: i64,
+    /// Заведён в этой же приёмке и ещё не проведён.
+    pub in_this_receipt: bool,
+    /// Пусто — совпали все характеристики.
+    pub differs: Vec<TraitDiff>,
+}
+
+/// Товар, который принимают, — для поиска похожих.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SimilarInput {
+    pub factory_article: String,
+    pub name: String,
+    pub category_id: Option<Uuid>,
+    pub type_name: String,
+    pub gender: String,
+    pub season: String,
+    pub color: String,
+    pub brand: String,
+    pub material: String,
+    pub country: String,
+    pub attributes: Vec<AttributeInput>,
+    /// Сам этот товар, если он уже заведён в черновике.
+    pub except: Option<Uuid>,
 }
 
 /// Выбор в окне сопоставления: заголовок файла → поле программы, `attr` или `skip` (ADR-0028 п. 11).
@@ -846,6 +918,7 @@ pub struct ImportCheckInput {
 pub struct ImportRowView {
     pub line: i32,
     pub article: String,
+    pub factory_article: String,
     pub name: String,
     /// «36 · 36,5 · 37 ×2»; не разобралось — как в файле.
     pub sizes_text: String,
@@ -854,8 +927,11 @@ pub struct ImportRowView {
     pub cost: Option<i64>,
     #[ts(type = "number | null")]
     pub price: Option<i64>,
-    /// `new` — новый товар, `found` — найден по артикулу, `error` — не загрузится.
+    /// `new` — новый товар, `found` — количество добавится к товару из базы, `choice` — нужен выбор из `similar`,
+    /// `error` — не загрузится.
     pub status: String,
+    /// Товары с тем же заводским артикулом (ADR-0083).
+    pub similar: Vec<SimilarProduct>,
     pub error: Option<String>,
     /// Поле, которое исправить: `article`, `name`, `category`, `sizes`, `cost`, `price`, `barcode`.
     pub error_field: Option<String>,
@@ -874,6 +950,8 @@ pub struct ImportCheck {
     pub rows: Vec<ImportRowView>,
     pub ready: i32,
     pub errors: i32,
+    /// Строки, где нужно выбрать: добавить к товару из базы или создать новый.
+    pub choices: i32,
     pub new_count: i32,
     pub found_count: i32,
     /// Пар (штук) в готовых строках.

@@ -2,7 +2,7 @@
 
 /**
  * Поля этикетки вида, запомненные для магазина (ADR-0025 п. 5): `kind` — `classic`, `bigPrice`, `box`, `promo`,
- * `showcase`, `shop`, `compact`, `mini`; `fields` — `shop`, `name`, `sku`, `color`, `mat`, `maker`, `season`,
+ * `showcase`, `shop`, `compact`, `mini`; `fields` — `shop`, `name`, `sku`, `factory`, `color`, `mat`, `maker`, `season`,
  * `size`, `price`, `range`, `place`, `code`.
  */
 export type LabelFields = { kind: string, fields: Array<string>, };

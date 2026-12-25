@@ -58,6 +58,7 @@ pub async fn search(db: &Db, ctx: &Ctx, query: &str) -> AppResult<Vec<StockProdu
             product_id: p.product_id,
             name: p.name,
             article: p.article,
+            factory_article: p.factory_article,
             category: p.category,
             product_type: p.product_type,
             material: p.material,
@@ -287,6 +288,7 @@ async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) ->
                     sizes: sizes.get(&r.product_id).cloned().unwrap_or_default(),
                     name: r.name,
                     article: r.article,
+                    factory_article: r.factory_article,
                     size_label: r.size_label,
                     barcode: r.barcode,
                     location_code: r.location_code,
@@ -302,8 +304,8 @@ async fn label_rows(conn: &mut sqlx::PgConnection, store: Uuid, ids: &[Uuid]) ->
 }
 
 /// Поля этикеток (ADR-0025); ключ настроек магазина — по магазину.
-const LABEL_FIELDS: [&str; 12] = [
-    "shop", "name", "sku", "color", "mat", "maker", "season", "size", "price", "range", "place", "code",
+const LABEL_FIELDS: [&str; 13] = [
+    "shop", "name", "sku", "factory", "color", "mat", "maker", "season", "size", "price", "range", "place", "code",
 ];
 
 /// Поля вместе с «Ценой» (ADR-0049); до b1.14 цена полем не была — прежний набор лежит под [`old_settings_key`].

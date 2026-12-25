@@ -44,7 +44,7 @@ struct Book {
 macro_rules! doc_lines {
     ($kind:literal) => {
         concat!(
-            "SELECT ARRAY[d.number::text, d.doc_date::text, d.status, sp.name, d.supplier_doc_no, p.article, p.name,
+            "SELECT ARRAY[d.number::text, d.doc_date::text, d.status, sp.name, d.supplier_doc_no, p.article, p.factory_article, p.name,
                     sv.label, l.qty::text, l.unit_cost::text, l.cost_amount::text, l.sale_price::text, l.new_price::text,
                     coalesce(nullif(l.reason_text, ''), r.name), d.comment, trim(concat(u.last_name, ' ', u.first_name)),
                     to_char(d.posted_at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS')]
@@ -67,6 +67,7 @@ const DOC_COLS: &[(&str, Kind)] = &[
     ("supplier", Text),
     ("supplier-doc", Text),
     ("article", Text),
+    ("factory-article", Text),
     ("product", Text),
     ("size", Text),
     ("qty", Int),
@@ -85,6 +86,7 @@ const BOOKS: &[Book] = &[
         name: "products",
         cols: &[
             ("article", Text),
+            ("factory-article", Text),
             ("product", Text),
             ("category", Text),
             ("type", Text),
@@ -103,7 +105,7 @@ const BOOKS: &[Book] = &[
             ("supplier", Text),
             ("archived-at", Time),
         ],
-        sql: "SELECT ARRAY[p.article, p.name, c.name, t.name, p.gender, p.season, p.brand, p.color, p.material, p.country,
+        sql: "SELECT ARRAY[p.article, p.factory_article, p.name, c.name, t.name, p.gender, p.season, p.brand, p.color, p.material, p.country,
                      sv.label, (SELECT b.code FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC, b.code LIMIT 1),
                      p.sale_price::text, coalesce(sb.qty, 0)::text, coalesce(sb.cost, 0)::text, l.code, sp.name,
                      to_char(coalesce(p.archived_at, s.archived_at) AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS')]

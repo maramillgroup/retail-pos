@@ -18,6 +18,7 @@
 | `POST /receipts/{id}/products` | `stock.receipt.draft` | «Форма товара»: новый товар с размерами и строки прихода |
 | `POST /receipts/{id}/import/file?name=` | `stock.receipt.draft` | Загрузка из Excel: файл .xlsx/.csv → заголовки, поля столбцов (с запомненным сопоставлением магазина, `settings` `stock.import.columns`) и строки (ADR-0028) |
 | `POST /receipts/{id}/import/check` | `stock.receipt.draft` | Проверка строк файла: разбор размеров, ошибки, предупреждения |
+| `POST /receipts/{id}/similar` | `stock.receipt.draft` | Товары с тем же заводским артикулом и их отличия — форма приёмки спрашивает, добавить или завести новую (ADR-0083) |
 | `POST /receipts/{id}/import` | `stock.receipt.draft` | Готовые строки — в черновик прихода (новые товары с характеристиками из файла); сопоставление столбцов запоминается |
 | `POST /<вид>/{id}/delete` | `stock.*.draft` | удалить черновик, который ещё не проводился |
 | `POST /<вид>/{id}/post` | `stock.*.post`, PIN | провести |

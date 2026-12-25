@@ -12,6 +12,7 @@ pub struct ProductListRow {
     pub id: Uuid,
     pub name: String,
     pub article: String,
+    pub factory_article: Option<String>,
     pub category_id: Uuid,
     pub category: String,
     pub type_id: Option<Uuid>,
@@ -58,7 +59,7 @@ pub async fn list(
 ) -> AppResult<Vec<ProductListRow>> {
     Ok(sqlx::query_as!(
         ProductListRow,
-        r#"SELECT p.id, p.name, p.article, c.id AS category_id, c.name AS category, t.id AS "type_id?",
+        r#"SELECT p.id, p.name, p.article, p.factory_article, c.id AS category_id, c.name AS category, t.id AS "type_id?",
                   COALESCE(t.name, '') AS "product_type!", COALESCE(p.season, '') AS "season!", COALESCE(p.gender, '') AS "gender!", p.unit_code, p.sale_price, p.supplier_id,
                   l.code AS "location_code?",
                   (SELECT ph.file_id FROM product_photos ph WHERE ph.product_id = p.id
@@ -88,13 +89,13 @@ pub async fn list(
            LEFT JOIN suppliers su ON su.id = p.supplier_id
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND ($2::text IS NULL
-                  OR app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $2)
+                  OR app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, p.factory_article, $2)
                   OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                              WHERE k.product_id = p.id AND bc.code = $3))
            ORDER BY (lower(p.article) = lower($3)
                      OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                                 WHERE k.product_id = p.id AND bc.code = $3)) DESC,
-                    p.name, p.article"#,
+                    (app_code($3) <> '' AND app_code(p.factory_article) = app_code($3)) DESC, p.name, p.article"#,
         store_id,
         pattern,
         code
