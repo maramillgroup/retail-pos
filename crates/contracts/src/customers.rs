@@ -248,6 +248,8 @@ pub struct SignupInvite {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SignupForm {
     pub shop: String,
+    /// Есть логотип: `GET …/signup/{code}/logo`.
+    pub logo: bool,
     /// Оператор данных: наименование и адрес из «Настройки › Компания».
     pub operator: String,
     pub open: bool,

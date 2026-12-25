@@ -127,9 +127,8 @@ function Top({ crumbs }: { crumbs: { label: string; href?: string }[] }) {
       onBack={noop}
       onForward={noop}
       search={<TopBarSearch value={q} onChange={setQ} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} sections={[]} ready />}
-      storeName={STORE}
       userName="Михаил"
-      userLine={`Владелец · ${STORE}, Степногорск`}
+      userLine="Владелец"
       menu={[
         { label: "Сменить пользователя", icon: "lock" },
         { label: "Сменить свой PIN-код", icon: "key" },

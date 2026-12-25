@@ -86,16 +86,17 @@ export function SettingsNote({ children }: { children: ReactNode }) {
 }
 
 /**
- * Шаблон экрана входа (§8.3): знак магазина, заголовок, строка под ним и карточка — регистрация компьютера, вход
- * по бейджу или PIN-коду, смена временного PIN-кода.
+ * Шаблон экрана входа (§8.3): заголовок, строка под ним и карточка — регистрация компьютера, вход по бейджу или
+ * PIN-коду, смена временного PIN-кода. Знак — только когда магазин известен (`store`): логотип, а без него первая буква
+ * названия (ADR-0089).
  */
-export function EntryScreen({ title, lead, brand = true, logo, children }: { title: string; lead?: ReactNode; brand?: boolean; /** Логотип магазина вместо знака программы. */ logo?: string | null; children: ReactNode }) {
+export function EntryScreen({ title, lead, store, children }: { title: string; lead?: ReactNode; /** Чей знак показать над заголовком. */ store?: { name: string; logo?: string | null }; children: ReactNode }) {
   return (
     <div className="uk-center-screen">
       <main className="uk-scr-narrow">
-        {brand && (
-          <div className="uk-brand-mark" data-logo={logo ? "true" : undefined} aria-hidden="true">
-            {logo ? <img src={logo} alt="" draggable={false} /> : tr("kit.app_letter")}
+        {store && (
+          <div className="uk-brand-mark" data-logo={store.logo ? "true" : undefined} aria-hidden="true">
+            {store.logo ? <img src={store.logo} alt="" draggable={false} /> : (store.name.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
           </div>
         )}
         <h1 className="uk-screen-title">{title}</h1>

@@ -17,7 +17,7 @@ async function signIn(page: Page, who: string, pin: string) {
 }
 
 async function switchUser(page: Page, who: string, pin: string) {
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
   await signIn(page, who, pin);
 }

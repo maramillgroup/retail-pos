@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Banner, Button, Dialog, PHONE_PLACEHOLDER, QrCode, QrPoster, Segmented, Skeleton, TextField, copyText, openWhatsApp, phoneError, phoneText } from "@retail/ui-kit";
 import { api, type SignupInvite as Invite } from "../../api/client";
+import { prefs } from "../../app/prefs";
 import { tr } from "../../i18n";
 import { PrintExport } from "../print/PrintExport";
 import { signupLink } from "./customerModel";
@@ -14,7 +15,7 @@ export function SignupPoster({ session, storeName, invite, onError, onClose }: {
     fileName: `${tr("customers.poster")} ${size}`,
     size,
     poster: (
-      <QrPoster size={size} store={storeName} title={tr("customers.poster_title")} qr={<QrCode text={link} label={tr("customers.qr_label")} />} text={tr("customers.poster_text")} link={link.split("?")[0]} />
+      <QrPoster size={size} store={storeName} logo={prefs.storeLogo()?.data} title={tr("customers.poster_title")} qr={<QrCode text={link} label={tr("customers.qr_label")} />} text={tr("customers.poster_text")} link={link.split("?")[0]} />
     ),
   });
   return <PrintExport session={session} storeName={storeName} title={tr("customers.poster")} subtitle={storeName} forms={[poster("A4"), poster("A5")]} onError={onError} onClose={onClose} />;

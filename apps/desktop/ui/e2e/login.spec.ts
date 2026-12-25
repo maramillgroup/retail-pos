@@ -20,7 +20,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.getByRole("alert")).toContainText("Неверный e-mail или пароль");
     await page.getByLabel("Пароль").fill(seed.password);
     await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
-    await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   });
 
   test("экран блокировки: сотрудник из списка (имя и роль) и вход по временному PIN", async () => {
@@ -120,7 +120,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "full");
     // Замечания 62, 139 к b1.6: свой PIN-код и внешний вид — в «Мой профиль», у всех сотрудников.
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await expect(page.getByRole("menuitem", { name: "Сменить свой PIN-код" })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Мой профиль" }).click();
     const profile = page.getByRole("dialog", { name: "Мой профиль" });
@@ -136,9 +136,9 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
   });
 
   test("смена пользователя: продавец входит по бейджу (сканер) и видит только свои разделы", async () => {
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-    await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
     await page.getByLabel("Временный PIN-код").fill(seed.users["Татьяна"].pin);

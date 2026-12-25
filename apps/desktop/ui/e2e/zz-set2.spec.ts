@@ -41,7 +41,7 @@ test("303, 304: управляющий — «Связь и копии» по п�
   await expect(tabs()).toContainText("Модули");
   await expect(tabs().getByRole("link", { name: "Связь и копии" })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
   await pick(page, "Сотрудник", "Марина — Управляющий");
   await typePin(page, "7395");

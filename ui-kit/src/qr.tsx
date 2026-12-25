@@ -26,10 +26,11 @@ export function QrCode({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** Табличка с QR-кодом для кассы, лист A4 или A5: магазин, приглашение, код, что делать покупателю, адрес страницы. */
-export function QrPoster({ size, store, title, qr, text, link }: { size: "A4" | "A5"; store: string; title: string; qr: ReactNode; text: string; link: string }) {
+/** Табличка с QR-кодом для кассы, лист A4 или A5: логотип и название магазина, приглашение, код, что делать покупателю, адрес страницы. */
+export function QrPoster({ size, store, logo, title, qr, text, link }: { size: "A4" | "A5"; store: string; logo?: string | null; title: string; qr: ReactNode; text: string; link: string }) {
   return (
     <div className={size === "A5" ? "uk-a4 uk-poster uk-poster--a5" : "uk-a4 uk-poster"}>
+      {logo && <img className="uk-poster__logo" src={logo} alt="" />}
       <b className="uk-poster__store">{store}</b>
       <span className="uk-poster__title">{title}</span>
       <span className="uk-poster__qr">{qr}</span>

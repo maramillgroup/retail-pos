@@ -24,7 +24,7 @@ async function suppliers(page: Page) {
 
 test("74: «Отправить журнал в поддержку» — журнал уходит на сервер", async ({ page }) => {
   await enter(page);
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Отправить журнал в поддержку" }).click();
   // Сначала — окно «что уходит» (замечание 35 к b1.3).
   const ask = page.getByRole("dialog", { name: "Отправить журнал в поддержку?" });

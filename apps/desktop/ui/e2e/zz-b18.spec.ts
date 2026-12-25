@@ -212,7 +212,7 @@ test("186: «Смена пользователя» — прежний сотру
   await enter(page);
   await page.locator(".uk-store__btn").first().click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Дарья С. — Владелец");
   await typePin(page, "0000");
   await page.getByRole("button", { name: "Войти" }).click();
@@ -232,7 +232,7 @@ test("189: до первого экрана программы — экран з
   await expect(page.getByRole("status", { name: "Загрузка программы" })).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe("rgb(255, 255, 255)");
   await page.unroute("**/assets/*.js");
-  await expect(page.getByRole("heading", { name: /Регистрация компьютера|Вход в систему/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Регистрация компьютера" }).or(page.locator(".uk-lock-card"))).toBeVisible();
 });
 
 test("174: шапка проведённого документа — главная кнопка с подписью, «Поделиться», остальное в «⋯»", async ({ page }) => {

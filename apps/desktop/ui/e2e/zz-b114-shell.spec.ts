@@ -117,7 +117,7 @@ test("380, 400, 446: плашка ничего не сдвигает и не з�
       .toBe(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   const who = page.locator(".uk-store__user");
   expect(await who.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -306,9 +306,9 @@ test("440: после смены пользователя «Назад» акт�
   await expect(crumbs(page)).toHaveText("Склад›Приёмка");
   await go(page, "#/sales");
   await expect(crumbs(page)).toHaveText(/^Продажи/);
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await signIn(page);
   await expect(crumbs(page)).toHaveText("Главная");
   await expect(back).toBeEnabled();
