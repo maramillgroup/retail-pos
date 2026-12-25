@@ -36,7 +36,7 @@ const ALL_CHANNELS: [string, string][] = [["", tr("analytics.all_channels")], ..
 
 interface Tab<K extends keyof AnalyticsReports> {
   title: string;
-  view: (r: AnalyticsReports[K], units: Units) => ReactNode;
+  view: (r: AnalyticsReports[K], units: Units, permissions: string[]) => ReactNode;
   forms: (r: AnalyticsReports[K], units: Units) => ReportForms;
 }
 const TABS: { [K in keyof AnalyticsReports]: Tab<K> } = {
@@ -44,7 +44,7 @@ const TABS: { [K in keyof AnalyticsReports]: Tab<K> } = {
   goods: { title: tr("analytics.tab_goods"), view: (r, units) => <Goods r={r} units={units} />, forms: goodsForms },
   stock: { title: tr("analytics.tab_stock"), view: (r, units) => <Stock r={r} units={units} />, forms: stockForms },
   sizes: { title: tr("analytics.tab_sizes"), view: (r, units) => <Sizes r={r} units={units} />, forms: sizesForms },
-  sellers: { title: tr("analytics.tab_sellers"), view: (r) => <Sellers r={r} />, forms: sellersForms },
+  sellers: { title: tr("analytics.tab_sellers"), view: (r, _, permissions) => <Sellers r={r} staff={permissions.includes("staff.view")} />, forms: sellersForms },
 };
 const KEYS = Object.keys(TABS) as (keyof AnalyticsReports)[];
 
@@ -61,12 +61,12 @@ export function AnalyticsSection({ session, storeName, hash, permissions, onLock
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("analytics.sections")} tabs={KEYS.map((key) => ({ key, label: TABS[key].title, href: `#/analytics/${key}` }))} current={tab} />
-      <Report key={tab} tab={tab} session={session} storeName={storeName} filters={filters} setFilters={setFilters} onLock={onLock} />
+      <Report key={tab} tab={tab} session={session} storeName={storeName} filters={filters} setFilters={setFilters} permissions={permissions} onLock={onLock} />
     </section>
   );
 }
 
-function Report<K extends keyof AnalyticsReports>({ tab, session, storeName, filters, setFilters, onLock }: { tab: K; session: string; storeName: string; filters: Filters; setFilters: (f: Filters) => void; onLock: (reason: string | null) => void }) {
+function Report<K extends keyof AnalyticsReports>({ tab, session, storeName, filters, setFilters, permissions, onLock }: { tab: K; session: string; storeName: string; filters: Filters; setFilters: (f: Filters) => void; permissions: string[]; onLock: (reason: string | null) => void }) {
   const units = useUnits(session);
   const [draft, setDraft] = useState(filters);
   const [open, setOpen] = useState(false);
@@ -125,7 +125,7 @@ function Report<K extends keyof AnalyticsReports>({ tab, session, storeName, fil
       {data ? (
         <>
           <p className="uk-lead">{subtitle}</p>
-          {TABS[tab].view(data, units)}
+          {TABS[tab].view(data, units, permissions)}
         </>
       ) : (
         !error && (

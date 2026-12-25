@@ -23,7 +23,7 @@ export function MoneySection({ session, storeName, hash, permissions, onLock }: 
   const tab = tabs.find((t) => t.key === asked) ?? tabs[0];
   useCrumbs([{ label: tr("common.money") }, { label: tab?.label ?? "" }], !id);
   if (!tab || (id && !can("money.cash.view"))) return <EmptyState text={tr("money.no_right_money")} />;
-  if (id) return <ShiftScreen key={id} session={session} storeName={storeName} id={id} onLock={onLock} />;
+  if (id) return <ShiftScreen key={id} session={session} storeName={storeName} id={id} checks={can("sales.receipts.view")} onLock={onLock} />;
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("money.money_sections")} tabs={tabs} current={tab.key} />

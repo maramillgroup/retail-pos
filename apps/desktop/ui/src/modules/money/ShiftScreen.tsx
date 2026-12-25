@@ -39,7 +39,7 @@ const CHECKS: [string, string, string] = trForms("common.check_forms");
  * Смена (макет ShiftView): шапка, «Открыла / Закрыла», итоги плашками, «Наличные за смену», «Чеки смены». Сюда ведёт
  * уведомление «Смена закрыта с расхождением» (ADR-0046) и строка списка «Деньги › Касса» (замечания 274 / 324).
  */
-export function ShiftScreen({ session, storeName, id, onLock }: { session: string; storeName: string; id: string; onLock: (reason: string | null) => void }) {
+export function ShiftScreen({ session, storeName, id, checks, onLock }: { session: string; storeName: string; id: string; /** Есть право на чеки: строка чека открывает его. */ checks: boolean; onLock: (reason: string | null) => void }) {
   const [d, setD] = useState<ShiftDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [share, setShare] = useState(false);
@@ -161,7 +161,7 @@ export function ShiftScreen({ session, storeName, id, onLock }: { session: strin
         <DataTable caption={tr("money.cash_for_shift")} columns={cashCols} rows={d.cash} rowKey={(m) => `${m.at}${m.what}${m.amount}`} />
       </DocSection>
       <DocSection title={tr("money.shift_checks_count", { checks: d.checks.length })} label={tr("common.shift_checks")}>
-        <DataTable caption={tr("common.shift_checks")} columns={checkCols} rows={d.checks} rowKey={(c) => c.id} />
+        <DataTable caption={tr("common.shift_checks")} columns={checkCols} rows={d.checks} rowKey={(c) => c.id} rowHref={checks ? (c) => `#/sales/checks/${c.id}` : undefined} rowLabel={(c) => `${c.kind === "return" ? tr("common.return") : tr("kit.check")} № ${noText(c.number)}`} />
       </DocSection>
       {share && (
         <PrintExport

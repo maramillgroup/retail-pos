@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, FormPanel, plural, type Column, type NumberRules } from "@retail/ui-kit";
+import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, FormPanel, plural, useLeaveGuard, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
 import { tr, trForms } from "../../../i18n";
+import { productRows } from "../env";
 
 /**
  * Панели экрана «Места хранения» (макет Places, ADR-0016): место (новое и правка) с кодом, который собирается
@@ -91,6 +92,7 @@ async function zoneId(session: string, value: string, newZone: { letter: string;
 
 export function PlacePanel({
   session,
+  permissions,
   zones,
   row,
   onSaved,
@@ -98,6 +100,7 @@ export function PlacePanel({
   onClose,
 }: {
   session: string;
+  permissions: string[];
   zones: ZoneView[];
   /** `null` — новое место; убранное место открывается, чтобы вернуть его в работу (замечание 412). */
   row: PlaceRow | null;
@@ -118,6 +121,8 @@ export function PlacePanel({
   const [rack, setRack] = useState(row ? String(row.place.rack) : "");
   const [shelf, setShelf] = useState(row?.place.shelf ? String(row.place.shelf) : "");
   const [description, setDescription] = useState(row?.place.description ?? "");
+  // Строка товара уводит на его карточку — несохранённая правка места не теряется молча.
+  useLeaveGuard(row !== null && (zone !== row.zone_id || rack !== String(row.place.rack) || shelf !== (row.place.shelf ? String(row.place.shelf) : "") || description !== (row.place.description ?? "")));
   const [goods, setGoods] = useState<PlaceGoods[] | null>(row && row.qty > 0 ? null : []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -254,7 +259,7 @@ export function PlacePanel({
               onReset={() => setGoodsView({ order: ["name", "sizes", "qty"], hidden: [] })}
             />
           </div>
-          <DataTable caption={tr("places.goods_here")} columns={goodsCols} rows={goods} rowKey={(g) => g.product_id} order={goodsView.order} hidden={goodsView.hidden} />
+          <DataTable caption={tr("places.goods_here")} columns={goodsCols} rows={goods} rowKey={(g) => g.product_id} rowHref={productRows(permissions)} rowLabel={(g) => g.name} order={goodsView.order} hidden={goodsView.hidden} />
         </div>
       )}
     </FormPanel>

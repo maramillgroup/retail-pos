@@ -12,7 +12,7 @@ beforeEach(() => prefs.saveListView("analytics.sellers", null));
 
 it("538: отчёт печатает столбцы, их порядок и сортировку, как на экране", () => {
   prefs.saveListView("analytics.sellers", { order: ["name", "revenue", "shifts", "checks", "change", "average", "per", "discount", "returns"], hidden: ["shifts", "checks", "change", "per", "discount", "returns"], perPage: 50 });
-  render(<Sellers r={report} />);
+  render(<Sellers r={report} staff />);
   expect(table()?.head).toEqual(["Продавец", "Выручка", "Средний чек"]);
   expect(table()?.rows.map((r) => r[0])).toEqual(["Айгерим", "Дарья", "Марина"]);
   // ▲, затем ▼ — по выручке.
@@ -20,4 +20,11 @@ it("538: отчёт печатает столбцы, их порядок и со
   sort();
   sort();
   expect(table()?.rows.map((r) => r[0])).toEqual(["Дарья", "Марина", "Айгерим"]);
+});
+
+it("строка продавца открывает карточку сотрудника — кому она доступна", () => {
+  const { rerender } = render(<Sellers r={report} staff />);
+  expect(screen.getByRole("link", { name: "Дарья" }).getAttribute("href")).toBe("#/staff/employees/Дарья");
+  rerender(<Sellers r={report} staff={false} />);
+  expect(screen.queryAllByRole("link")).toHaveLength(0);
 });

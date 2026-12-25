@@ -2,12 +2,12 @@ import { ColumnsMenu, DataTable, DocSection, DoneBanner, KpiCards, dmy, localDay
 import type { InventoryView } from "../../../api/client";
 import { noText } from "../../../app/docNumber";
 import { tr, trForms } from "../../../i18n";
-import { can, type StockEnv } from "../env";
+import { can, productRows, type StockEnv } from "../env";
 import { stockHref, unitsText, type Units } from "../kinds";
 import { shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { OpenReviews } from "./OpenReviews";
 import { diffColumns } from "./ReviewStep";
-import { ROW_FORMS, countTime, diffKey, placesCount, signedMoney, sizePair } from "./text";
+import { ROW_FORMS, countTime, diffKey, goodsName, placesCount, signedMoney, sizePair } from "./text";
 
 const GOODS: [string, string, string] = trForms("common.product_forms");
 
@@ -82,7 +82,7 @@ export function ReportStep({ env, doc, units, onDecided }: { env: StockEnv; doc:
           {review.rows.length === 0 ? (
             <div className="uk-ds__empty">{tr("inventory.all_matches")}</div>
           ) : (
-            <DataTable caption={tr("inventory.diffs")} columns={columns} rows={review.rows} rowKey={diffKey} order={view.order} hidden={view.hidden} minWidth={520} />
+            <DataTable caption={tr("inventory.diffs")} columns={columns} rows={review.rows} rowKey={diffKey} rowHref={productRows(env.me.permissions)} rowLabel={goodsName} order={view.order} hidden={view.hidden} minWidth={520} />
           )}
         </DocSection>
       )}

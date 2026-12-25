@@ -1204,6 +1204,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
             .map(|l| CheckLineView {
                 id: l.id,
                 sku_id: l.sku_id,
+                product_id: l.product_id,
                 name: l.name,
                 size_label: l.size_label,
                 barcode: l.barcode,

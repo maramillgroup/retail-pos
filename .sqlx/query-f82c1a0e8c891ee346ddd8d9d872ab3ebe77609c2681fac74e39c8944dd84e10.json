@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.id, l.sku_id, p.name, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,\n                  l.qty, l.price, l.discount_amount, l.discount_kind, pr.name AS \"promo_name?\", l.amount,\n                  l.returned_qty\n           FROM pos_check_lines l\n           JOIN skus k ON k.id = l.sku_id\n           JOIN products p ON p.id = k.product_id\n           LEFT JOIN size_values v ON v.id = k.size_value_id\n           LEFT JOIN promotions pr ON pr.id = l.promotion_id\n           WHERE l.check_id = $1\n           ORDER BY l.line_no",
+  "query": "SELECT l.id, l.sku_id, k.product_id, p.name, v.label AS \"size_label?\",\n                  (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,\n                  l.qty, l.price, l.discount_amount, l.discount_kind, pr.name AS \"promo_name?\", l.amount,\n                  l.returned_qty\n           FROM pos_check_lines l\n           JOIN skus k ON k.id = l.sku_id\n           JOIN products p ON p.id = k.product_id\n           LEFT JOIN size_values v ON v.id = k.size_value_id\n           LEFT JOIN promotions pr ON pr.id = l.promotion_id\n           WHERE l.check_id = $1\n           ORDER BY l.line_no",
   "describe": {
     "columns": [
       {
@@ -15,51 +15,56 @@
       },
       {
         "ordinal": 2,
+        "name": "product_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
         "name": "name",
         "type_info": "Text"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "size_label?",
         "type_info": "Text"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "barcode",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "qty",
         "type_info": "Int4"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "price",
         "type_info": "Int8"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "discount_amount",
         "type_info": "Int8"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "discount_kind",
         "type_info": "Text"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "promo_name?",
         "type_info": "Text"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "amount",
         "type_info": "Int8"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "returned_qty",
         "type_info": "Int4"
       }
@@ -74,6 +79,7 @@
       false,
       false,
       false,
+      false,
       null,
       false,
       false,
@@ -84,5 +90,5 @@
       false
     ]
   },
-  "hash": "cfe78ed057c301271859416cc5d3c19788fd34defebae33cd122162e21bb4d48"
+  "hash": "f82c1a0e8c891ee346ddd8d9d872ab3ebe77609c2681fac74e39c8944dd84e10"
 }
