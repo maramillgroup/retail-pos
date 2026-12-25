@@ -188,7 +188,17 @@ test("частичная: счёт вслепую, пересортица, «Н�
   await expect(forms).toHaveCount(0);
 
   // «На проверке»: строка пересортицы, отметка в карточке, подтверждение.
-  await page.getByRole("status").getByRole("link", { name: "На проверке" }).click();
+  // Переключателя над списком нет: у инвентаризации статус «На проверке · N», решение — в ней самой (ADR-0087).
+  const docHash = new URL(page.url()).hash;
+  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("На проверке · 1");
+  await page.evaluate(() => {
+    window.location.hash = "#/stock/inventory";
+  });
+  const list = page.getByRole("table", { name: "Инвентаризации" });
+  const waiting = list.locator("tbody tr", { has: page.locator(`a[href="${docHash}"]`) });
+  await expect(waiting).toContainText("На проверке · 1");
+  await expect(page.getByRole("radio", { name: /На проверке/ })).toHaveCount(0);
+  await waiting.locator("a.uk-rowlink").click();
   const reviews = page.getByRole("table", { name: "На проверке" });
   const row = reviews.locator("tbody tr", { hasText: g.name });
   await expect(row).toHaveCount(1);
@@ -198,7 +208,8 @@ test("частичная: счёт вслепую, пересортица, «Н�
   await page.getByRole("button", { name: "Подтвердить выбранные" }).click();
   await pinOk(page, "Подтвердить выбранные?");
   await expect(page.getByText("Остатки исправлены")).toBeVisible();
-  await expect(page.locator("tbody tr", { hasText: g.name })).toHaveCount(0);
+  await expect(reviews).toHaveCount(0);
+  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведена");
 
   const call = await apiAs(page, seed.users["Дарья"].badge);
   const found = await call<{ size_label: string; sku_id: string }[]>("GET", `/stock/inventories/goods?q=${g.article}`);

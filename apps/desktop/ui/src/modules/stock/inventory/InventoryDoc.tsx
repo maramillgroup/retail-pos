@@ -40,7 +40,7 @@ import { StartBlocked, useStartBlock } from "./StartBlocked";
 import { StartConfirm } from "./StartConfirm";
 import { inventoryForms, type InventorySheets } from "./forms";
 import { Elsewhere } from "../Elsewhere";
-import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, useUnits } from "./text";
+import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, rowStatus, useUnits } from "./text";
 import { ActionConfirm } from "../../../app/security";
 
 /**
@@ -236,7 +236,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
       header={
         <DocHeader
           title={title}
-          status={<StatusPill kind={STATUS_PILL[status] ?? "info"}>{STATUS_TEXT[status] ?? status}</StatusPill>}
+          status={<StatusPill kind={doc.reviews_open ? "warn" : (STATUS_PILL[status] ?? "info")}>{doc.reviews_open ? rowStatus(doc) : (STATUS_TEXT[status] ?? status)}</StatusPill>}
           meta={metaText(doc)}
           actions={
             <DocActions
@@ -284,7 +284,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             {status === "counting" && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
             {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
           </fieldset>
-          {status === "posted" && <ReportStep env={env} doc={doc} units={units} />}
+          {status === "posted" && <ReportStep env={env} doc={doc} units={units} onDecided={load} />}
           <Handovers doc={doc} units={units} />
         </>
       }

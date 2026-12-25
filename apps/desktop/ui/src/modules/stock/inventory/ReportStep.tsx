@@ -5,14 +5,14 @@ import { tr, trForms } from "../../../i18n";
 import { can, type StockEnv } from "../env";
 import { stockHref, unitsText, type Units } from "../kinds";
 import { shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
-import { REVIEWS_HREF } from "./Inventory";
+import { OpenReviews } from "./OpenReviews";
 import { diffColumns } from "./ReviewStep";
 import { ROW_FORMS, countTime, diffKey, placesCount, signedMoney, sizePair } from "./text";
 
 const GOODS: [string, string, string] = trForms("common.product_forms");
 
 /** «Отчёт» проведённой инвентаризации (макет InventoryReport): итог, плитки и расхождения — только просмотр. */
-export function ReportStep({ env, doc, units }: { env: StockEnv; doc: InventoryView; units: Units }) {
+export function ReportStep({ env, doc, units, onDecided }: { env: StockEnv; doc: InventoryView; units: Units; onDecided: () => Promise<void> }) {
   const { review } = doc;
   const full = doc.kind === "full";
   const columns = diffColumns(env, true);
@@ -57,13 +57,14 @@ export function ReportStep({ env, doc, units }: { env: StockEnv; doc: InventoryV
             {doc.reviews_open > 0 && (
               <>
                 {" "}
-                {tr("inventory.done_waiting")} <a href={REVIEWS_HREF}>{tr("inventory.reviews")}</a>
+                {tr("inventory.done_waiting")}
               </>
             )}
           </>
         )}
       </DoneBanner>
       <KpiCards label={tr("kit.totals")} items={tiles} />
+      {doc.reviews_open > 0 && can(env, "stock.inventory.post") && <OpenReviews env={env} docId={doc.id} onDecided={onDecided} />}
       {review && (
         <DocSection
           title={tr("inventory.diffs")}

@@ -145,13 +145,12 @@ test("539–543, 547: «На проверке» — отказ до PIN-кода
   await go(page, "#/stock");
   await go(page, `#/stock/inventory/${a.id}`);
   await expect(page.getByText("Остатки и места не менялись.")).toBeVisible();
-  await expect(page.locator(".uk-dh .uk-pill")).toHaveText(/Проведена|На проверке/);
+  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("На проверке · 1");
 
   // Счёт идёт: причина и ссылка вместо окна PIN-кода.
   const b = await start();
   await count(b.id, [2, 3]);
-  await go(page, "#/stock/inventory");
-  await page.getByRole("radio", { name: /^На проверке/ }).click();
+  await go(page, `#/stock/inventory/${a.id}`);
   const row = page.getByRole("table", { name: "На проверке" }).locator("tbody tr", { hasText: g.name });
   await expect(row).toHaveCount(1);
   const ok = page.getByRole("button", { name: "Подтвердить выбранные" });
