@@ -1679,7 +1679,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await expect(crumbs).toHaveText("Склад›Товары›Сапоги тестовые 4");
     const data = page.getByRole("region", { name: "Фото и данные" });
     await expect(data).toContainText("Закупочная цена, последняяне указана");
-    await expect(data).toContainText("Наценка—");
+    await expect(data).toContainText(/Не указано: наценка/);
     // «Каблук» пустой — характеристика не создаётся.
     await expect(data).toContainText("Подошварезина");
     await expect(data).not.toContainText("Каблук");

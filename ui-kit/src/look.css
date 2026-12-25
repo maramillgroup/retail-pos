@@ -178,7 +178,9 @@ input.uk-check:disabled { opacity: .45; }
 .uk-rmk__modal > .uk-rmk__actions { margin: 0 -28px -28px; padding: 0 28px 28px; border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
 
 /* Вход. */
-.uk-lock-card, .uk-form-card { border-radius: var(--radius-xl); padding: 28px 32px; }
+.uk-lock-card, .uk-form-card { border-radius: var(--radius-xl); }
+/* Невысокий экран (1366×768) — отступы прежние: вход и смена PIN-кода помещаются без прокрутки. */
+@media (min-height: 801px) { .uk-lock-card, .uk-form-card { padding: 28px 32px; } }
 .uk-brand-mark { border-radius: 50%; }
 
 /* Показатели и главная. */
