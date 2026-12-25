@@ -5,7 +5,7 @@
  */
 
 /* Каркас: полоса и меню на общем фоне, содержимое — карточками без рамок. */
-.uk-topbar { height: 56px; background: var(--ground); border-bottom: 0; padding: 0 20px 0 16px; }
+.uk-topbar { height: 56px; background: var(--ground); border-bottom: 0; padding: 0 16px; }
 .uk-sb__dim { inset: 56px 0 0 0; }
 .uk-topbar__ic, .uk-store__btn { border-radius: var(--radius-pill); }
 .uk-topbar__ic { width: 40px; height: 40px; }
@@ -46,6 +46,8 @@
 .uk-btn { border-radius: var(--radius-pill); padding: 0 20px; min-height: 44px; }
 .uk-btn--lg { min-height: 52px; }
 .uk-btn--text { padding: 0 16px; }
+/* «Выбрано: …» не выше строки «Найдено» — таблица не сдвигается (замечание 262). */
+.uk-found__sel .uk-btn { min-height: var(--control-h); }
 .uk-icon-btn, .uk-tb, .uk-pager__btn, .uk-pv__close, .uk-cal__day, .uk-cal__head button, .uk-period__cal { border-radius: var(--radius-pill); }
 @media (min-width: 901px) { .uk-tb--text { padding: 0 20px; } }
 /* Значок и серая кнопка — всегда на заливке: на фоне программы — цвета карточки, на карточке и в окне — темнее (замечание

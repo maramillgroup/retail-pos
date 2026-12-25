@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closePanel, pick, resetViews, typePin } from "./helpers";
+import { closePanel, openMore, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Сотрудники и бейджи (ADR-0050; задача 3 пакета b1.14). Созданному сотруднику в конце закрывается доступ. */
@@ -75,6 +75,7 @@ test("новый сотрудник: временный PIN один раз, б�
   await panel.getByLabel(/^Имя/).fill(name);
   await panel.getByLabel(/^Должность/).fill("Старший продавец");
   await pick(panel, /^Роль/, "Продавец");
+  await openMore(panel);
   await panel.getByLabel(/^ИИН/).fill("123456789012");
   await panel.getByRole("button", { name: "Сохранить" }).click();
   await expect(panel.getByText(/ИИН с ошибкой/)).toBeVisible();
