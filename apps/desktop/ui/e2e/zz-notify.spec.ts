@@ -55,8 +55,9 @@ test("уведомление «Смена закрыта с расхождени
   await receiveShoe(api, "Туфли для уведомления", "38", "UV-84");
   const goods = await api<{ skus: { sku_id: string; qty: number; reserved: number }[] }[]>("GET", "/stock/products?q=UV-84");
   const sku = goods.flatMap((p) => p.skus).find((x) => x.qty - x.reserved > 0);
-  const order = await seller<{ id: string }>("POST", "/sales/orders", {
-    id: crypto.randomUUID(), channel: "phone", contact_name: "Тест", contact_phone: "+77010000000", delivery: "pickup", address: null, comment: null, paid: false,
+  const orderId = crypto.randomUUID();
+  await seller("POST", "/sales/orders", {
+    id: orderId, channel: "phone", contact_name: "Тест", contact_phone: "+77010000000", delivery: "pickup", address: null, comment: null, paid: false,
     lines: [{ sku_id: sku?.sku_id, qty: 1 }], version: null,
   });
   const alert = bar.getByRole("status").filter({ hasText: /^Новый заказ №/ });
@@ -73,7 +74,7 @@ test("уведомление «Смена закрыта с расхождени
   await page.keyboard.press("Escape");
   await expect(notes).toHaveCount(0);
   const refs = await api<{ reasons: { id: string; operation: string; name: string }[] }>("GET", "/catalog/references");
-  await api("POST", `/sales/orders/${order.id}/cancel`, { reason_id: refs.reasons.find((r) => r.operation === "order_cancel" && r.name !== "Другое")?.id, text: null });
+  await api("POST", `/sales/orders/${orderId}/cancel`, { reason_id: refs.reasons.find((r) => r.operation === "order_cancel")?.id, text: "Проверка" });
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
