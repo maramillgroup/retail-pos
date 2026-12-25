@@ -63,10 +63,27 @@ test("«Компания»: контакты, часы работы, НДС и �
   }
   const sunday = shop.getByRole("button", { name: "Вс" });
   if ((await sunday.getAttribute("aria-pressed")) !== "true") await saving(page, () => sunday.click());
-  // НДС: пока ставки нет, сохранять нечего.
+  // НДС: включили — сразу сохраняется основная ставка (589), выше неё не принимается (591).
   const vat = page.getByRole("checkbox", { name: "Плательщик НДС" });
-  if (!(await vat.isChecked())) await vat.click();
-  await typeSetting(page, "Плательщик НДС", "16");
+  if (await vat.isChecked()) await saving(page, () => vat.click());
+  await saving(page, () => vat.click());
+  const rate = await openSetting(page, "Плательщик НДС");
+  await expect(rate.getByRole("textbox")).toHaveValue("16");
+  await rate.getByRole("textbox").fill("100");
+  await expect(rate.getByRole("alert")).toHaveText("Ставка НДС — от 0 до 16 %");
+  await rate.getByRole("textbox").press("Escape");
+  // Форма не та, что в наименовании и номере, — подсказка у строк; пустое наименование не сохраняется (590).
+  const name = await openSetting(page, "Наименование");
+  await typeSetting(page, "Наименование", "ИП «Демо»");
+  await pickSetting(page, "Форма", "ТОО");
+  await expect(name).toContainText("выбрана форма ТОО, проверьте наименование");
+  await pickSetting(page, "Форма", "ИП");
+  await expect(name).not.toContainText("проверьте наименование");
+  await name.getByRole("textbox").fill("");
+  await expect(name.getByRole("alert")).toHaveText("Укажите наименование организации");
+  await name.getByRole("textbox").press("Escape");
+  // Один часовой пояс — выбирать нечего (592).
+  await expect(await openSetting(page, "Часовой пояс")).toContainText("UTC+5");
   const iban = await openSetting(page, "Номер счёта (IBAN)");
   await iban.getByRole("textbox").fill("KZ86125KZT5004100101");
   await iban.getByRole("textbox").press("Enter");
@@ -77,7 +94,7 @@ test("«Компания»: контакты, часы работы, НДС и �
   await go(page, "#/settings/company");
   await expect(await openSetting(page, "Часы работы")).toContainText("09:30–");
   await expect(await openSetting(page, "Плательщик НДС")).toContainText("16");
-  await expect((await openSetting(page, "Телефон")).getByRole("textbox")).toHaveValue("+77010000000");
+  await expect((await openSetting(page, "Телефон")).getByRole("textbox")).toHaveValue("+7 701 000 00 00");
 });
 
 test("«Связь и копии»: копия создаётся, скачивается с PIN-кодом и загружается обратно; выгрузка — архив Excel", async ({ page }) => {

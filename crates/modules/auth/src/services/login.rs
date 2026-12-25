@@ -311,6 +311,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
         .await?
         .ok_or(AppError::Unauthorized)?;
     let store_name = tenants::store_name(&mut tx, device.store_id).await?;
+    let (store_logo, store_look) = module_core::logo::of_store(&mut tx, device.store_id).await?;
     let is_owner = super::authz::is_owner(&mut tx, user_id).await?;
     let security = super::security::load(&mut tx).await?;
     tx.commit().await?;
@@ -320,6 +321,8 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
         display_name: display_name(&profile.first_name, profile.last_name.as_deref()),
         role_name: profile.role_name,
         store_name,
+        store_logo,
+        store_look,
         permissions: granted.iter().map(|p| p.code().to_owned()).collect(),
         menu: visible_sections(granted)
             .into_iter()

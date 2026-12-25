@@ -268,7 +268,8 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-morefields:hover { background: var(--row-hover); }
 .uk-morefields b { color: var(--accent-ink); }
 .uk-morefields span { color: var(--muted); font-size: var(--text-13); }
-.uk-pillrow .uk-pillbtn:not([aria-checked="true"]) { background: var(--key); color: var(--ink); }
+.uk-pillrow .uk-pillbtn:not([aria-checked="true"]),
+.uk-nset-chips .uk-pillbtn:not([aria-checked="true"], [aria-pressed="true"]) { background: var(--key); color: var(--ink); }
 /* Центр уведомлений — окном справа, а не полосой во всю ширину. */
 .uk-nt { left: auto; right: 16px; top: calc(var(--topbar-h) + 4px); width: min(520px, calc(100vw - 32px)); border-radius: var(--radius-lg); }
 .uk-nt__head { padding: 16px 16px 8px 24px; }

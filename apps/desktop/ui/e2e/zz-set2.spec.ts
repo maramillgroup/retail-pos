@@ -19,7 +19,7 @@ async function enter(page: Page) {
 test("305: «Компания» — подсказка и ошибка начинаются с края поля; Esc возвращает прежнее", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Профиль компании" }).click();
   const row = await openSetting(page, "БИН / ИИН");
   const tax = row.getByRole("textbox");
   const was = await tax.inputValue();
@@ -47,7 +47,7 @@ test("303, 304: управляющий — «Связь и копии» по п�
   await typePin(page, "7395");
   await page.getByRole("button", { name: "Войти" }).click();
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await expect(tabs().getByRole("link", { name: "Компания" })).toBeVisible();
+  await expect(tabs().getByRole("link", { name: "Профиль компании" })).toBeVisible();
   await expect(tabs()).not.toContainText("Помощник");
   await expect(tabs()).not.toContainText("Модули");
   await tabs().getByRole("link", { name: "Связь и копии" }).click();

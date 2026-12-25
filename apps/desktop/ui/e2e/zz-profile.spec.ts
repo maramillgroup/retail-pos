@@ -1,0 +1,185 @@
+import { expect, test, type Page } from "@playwright/test";
+import { apiAs, pick, saving, typePin, typeSetting } from "./helpers";
+import { readSeed } from "./seed";
+
+/** «Профиль компании»: логотип в круге, запуск программы и название магазина в заголовке (ADR-0089). */
+const seed = readSeed();
+const LOGO = "/api/v1/core/company/logo";
+
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
+}
+
+const go = (page: Page, hash: string) =>
+  page.evaluate((h) => {
+    window.location.hash = h;
+  }, hash);
+
+/** Картинка 600×200: красная слева, синяя справа. */
+async function picture(page: Page) {
+  const data = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 600;
+    c.height = 200;
+    const g = c.getContext("2d");
+    if (g) {
+      g.fillStyle = "red";
+      g.fillRect(0, 0, 300, 200);
+      g.fillStyle = "blue";
+      g.fillRect(300, 0, 300, 200);
+    }
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  return { name: "logo.png", mimeType: "image/png", buffer: Buffer.from(data, "base64") };
+}
+
+test("логотип: загрузка, сдвиг и масштаб, запуск программы с ним, правка кадра, удаление", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/settings/company");
+  const head = page.getByRole("region", { name: "Логотип" });
+  const file = head.locator('input[type="file"]');
+  await file.setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("текст") });
+  await expect(head.getByRole("alert")).toContainText("Подходит картинка PNG, JPG или WebP");
+
+  await file.setInputFiles(await picture(page));
+  const dialog = page.getByRole("dialog", { name: "Логотип" });
+  const zoom = dialog.getByRole("slider", { name: "Масштаб" });
+  const frame = dialog.getByRole("group", { name: /Кадр логотипа/ });
+  // Вытянутая картинка сначала видна целиком, вокруг — цвет её угла.
+  await expect(dialog.getByRole("radio", { name: "Цвет картинки" })).toBeChecked();
+  // Цвет точки кадра словом: сжатие картинки меняет оттенок на единицы.
+  const pixel = (x: number, y: number) =>
+    frame.locator("canvas").evaluate(
+      (c: HTMLCanvasElement, [px, py]) => {
+        const [r, , b] = c.getContext("2d")?.getImageData(c.width * px, c.height * py, 1, 1).data ?? [0, 0, 0];
+        return r > 200 && b < 60 ? "red" : b > 200 && r < 60 ? "blue" : `${r},${b}`;
+      },
+      [x, y] as const,
+    );
+  expect(await pixel(0.25, 0.5)).toBe("red");
+  expect(await pixel(0.75, 0.5)).toBe("blue");
+  // Окно целиком помещается на ноутбуке 1366×768, а в узком окне прокручивается только вниз.
+  for (const [width, height] of [[1366, 768], [640, 560]]) {
+    await page.setViewportSize({ width, height });
+    const fit = await dialog.evaluate((d) => ({ side: d.scrollWidth - d.clientWidth, down: d.scrollHeight - d.clientHeight, wide: document.documentElement.scrollWidth - innerWidth }));
+    expect(fit.side).toBeLessThanOrEqual(0);
+    expect(fit.wide).toBeLessThanOrEqual(0);
+    if (width > 760) expect(fit.down).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const start = Number(await zoom.inputValue());
+  await dialog.getByRole("button", { name: "Заполнить круг" }).click();
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(start);
+  // Перетащили влево — середина круга стала синей.
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("нет кадра");
+  await page.mouse.move(box.x + 200, box.y + 150);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 100, box.y + 150, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => pixel(0.5, 0.5)).toBe("blue");
+  const saved = page.waitForResponse((r) => r.url().endsWith(LOGO) && r.request().method() === "POST");
+  await dialog.getByRole("button", { name: "Сохранить" }).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(dialog).toHaveCount(0);
+
+  // Логотип — в профиле и в меню магазина, без повторного входа.
+  await expect(head.locator(".uk-mark img")).toBeVisible();
+  await expect(page.locator(".uk-store__mark img")).toBeVisible();
+
+  // Программу открыли снова: логотип и название есть до загрузки интерфейса и ответа сервера.
+  let release = () => {};
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route("**/assets/*.js", async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  const boot = page.getByRole("status", { name: "Загрузка программы" });
+  await expect(boot.locator(".boot__mark img")).toBeVisible();
+  const store = await page.evaluate(() => localStorage.getItem("retail.store_name"));
+  await expect(boot.locator(".boot__name")).toHaveText(store ?? "");
+  await expect(page).toHaveTitle(store ?? "");
+  release();
+  await expect(page.locator("#boot")).toHaveCount(0);
+  await expect(page.locator(".uk-brand-mark img")).toHaveCount(1);
+  await page.unroute("**/assets/*.js");
+
+  // Кадр поправляется без повторной загрузки файла: он открывается таким, каким сохранён.
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await go(page, "#/settings/company");
+  await head.getByRole("button", { name: "Изменить кадр" }).click();
+  await expect.poll(() => pixel(0.5, 0.5)).toBe("blue");
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await head.getByRole("button", { name: "Убрать" }).click();
+  await expect(page.locator(".uk-store__mark img")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("retail.store_logo"))).toBeNull();
+});
+
+test("название магазина — в заголовке окна и меню сразу после сохранения", async ({ page }) => {
+  await enter(page);
+  const api = await apiAs(page, seed.users["Дарья"].badge);
+  const before = await api<{ name: string; tax_id: string; address: string | null; timezone: string }>("GET", "/core/company");
+  await go(page, "#/settings/company");
+  try {
+    await typeSetting(page, "Название магазина", "Магазин профиля");
+    await expect(page).toHaveTitle("Магазин профиля");
+    await expect(page.locator(".uk-store__name")).toHaveText("Магазин профиля");
+  } finally {
+    await api("POST", "/core/company", { name: before.name, tax_id: before.tax_id, address: before.address, timezone: before.timezone, new_product_gender: null });
+  }
+});
+
+test("заставка запуска не мешает работать: нажатие проходит к программе и убирает её", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("E-mail владельца").click();
+  await expect(page.getByLabel("E-mail владельца")).toBeFocused();
+  await expect(page.locator("#boot")).toHaveCount(0);
+});
+
+test("анимация и шрифт запуска: образец меняется сразу, следующий запуск — уже с ними", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/settings/company");
+  const card = page.getByRole("region", { name: "Запуск программы" });
+  const animations = card.getByRole("radiogroup", { name: "Анимация" });
+  await expect(animations.getByRole("radio")).toHaveCount(9);
+  await expect(card.getByRole("radiogroup", { name: "Шрифт названия" }).getByRole("radio")).toHaveCount(9);
+  // У каждой анимации и каждого шрифта из списка есть свой вид: сервер, программа и заставка знают одни и те же коды.
+  const sample = card.getByRole("img", { name: "Образец запуска" }).locator(".boot");
+  for (const [title, code] of [["Вспышка", "flash"], ["Кольцо", "ring"], ["Затухание", "fade"], ["Блик", "glare"], ["Прыжок", "drop"], ["Монета", "coin"], ["Орбита", "orbit"], ["Искры", "sparks"], ["Пульсация", "pulse"]]) {
+    const radio = animations.getByRole("radio", { name: title, exact: true });
+    if ((await radio.getAttribute("aria-checked")) !== "true") await saving(page, () => radio.click());
+    await expect(sample).toHaveClass(new RegExp(`boot--${code}( |$)`));
+  }
+  for (const [title, code] of [["Montserrat", "montserrat"], ["Oswald", "oswald"], ["Comfortaa", "comfortaa"], ["Cormorant", "cormorant"], ["Yeseva One", "yeseva"], ["Caveat", "caveat"], ["Pacifico", "pacifico"], ["Lobster", "lobster"]]) {
+    await saving(page, () => card.getByRole("radio", { name: title, exact: true }).click());
+    await expect(sample).toHaveClass(new RegExp(`boot--font-${code}( |$)`));
+  }
+  // Казахские буквы — тем же шрифтом: нужный файл есть в программе и загружается.
+  const kazakh = await page.evaluate(async () => {
+    const names = ["Montserrat", "Oswald", "Comfortaa", "Cormorant Garamond", "Yeseva One", "Lobster", "Caveat", "Pacifico"];
+    const loaded = await Promise.all(names.map((n) => document.fonts.load(`${n === "Yeseva One" || n === "Lobster" || n === "Pacifico" ? 400 : 700} 20px "${n}"`, "Әғқңөұүһі")));
+    return loaded.map((f) => f.length > 0 && f.every((x) => x.status === "loaded"));
+  });
+  expect(kazakh).toEqual(Array(8).fill(true));
+
+  await card.getByRole("button", { name: "Показать во всё окно" }).click();
+  const full = page.getByRole("dialog", { name: "Образец запуска" });
+  await expect(full.locator(".boot--pulse")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(full).toHaveCount(0);
+
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.locator("#boot")).toHaveClass(/boot--pulse boot--font-lobster/);
+  const api = await apiAs(page, seed.users["Дарья"].badge);
+  await api("POST", "/core/company/look", { animation: "flash", font: "inter" });
+});

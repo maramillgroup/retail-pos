@@ -94,7 +94,7 @@ test("1–3, 9: цены в панели товара — ошибка у пол
 test("шаг 2: «Настройки › Компания › Числа и округление» — без тиынов цена с копейками — ошибка у поля", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Профиль компании" }).click();
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
   await pickSetting(page, "Цены", "12 500 ₸");
   await pickSetting(page, "Округление цены", "До 10 ₸");
@@ -110,7 +110,7 @@ test("шаг 2: «Настройки › Компания › Числа и ок
 
   // Вернуть как было: другие сценарии считают с тиынами.
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Профиль компании" }).click();
   await pickSetting(page, "Цены", "12 500,50 ₸");
   await pickSetting(page, "Округление цены", "До 1 ₸");
 });
