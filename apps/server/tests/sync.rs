@@ -3473,7 +3473,6 @@ async fn a_relinked_computer_does_not_take_its_shift_back() {
     again.db.drop().await;
     b.db.drop().await;
 }
-<<<<<<< HEAD
 
 /// Заводской артикул и свои номера на двух компьютерах (ADR-0083): без связи номера не совпадают, поле доходит до
 /// соседа, а характеристика «Заводской артикул» прежней версии становится полем.
@@ -3551,5 +3550,3 @@ async fn factory_article_and_own_numbers_on_two_computers() {
         db.drop().await;
     }
 }
-=======
->>>>>>> origin/main
