@@ -228,13 +228,6 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-theme-sample__pos { background: var(--accent); }
 .uk-seg2 { flex-wrap: nowrap; }
 .uk-seg2__opt { white-space: nowrap; padding: 0 16px; }
-/* «Уведомления»: название события не сжимается, числа и уровни — компактнее. */
-.uk-nset-table thead th:nth-child(2) { width: 128px; }
-.uk-nset-table thead th:nth-child(3) { width: 178px; }
-.uk-nset-table thead th:nth-child(n + 4) { width: 88px; white-space: normal; line-height: 1.2; }
-.uk-nset-table th, .uk-nset-table td { padding: 8px 8px; }
-.uk-nset-th { grid-template-columns: 78px auto; }
-.uk-nset-th__input { width: 78px; }
 .uk-frame__main .uk-pick__btn { background-size: auto; }
 .uk-set-dock { border-radius: var(--radius-pill); border: 0; box-shadow: var(--shadow-pop); padding: 12px 12px 12px 24px; bottom: 12px; }
 .uk-rmk__icon { border-radius: 50%; }

@@ -579,7 +579,16 @@ async fn shortage_goes_to_the_later_order() {
     .fetch_all(&shop.t.owner)
     .await
     .unwrap();
-    assert_eq!(told, ["orders.new", "orders.new", "orders.short"]);
+    assert_eq!(
+        told,
+        [
+            "orders.new",
+            "orders.new",
+            "orders.short",
+            "orders.waiting",
+            "orders.waiting"
+        ]
+    );
     let seller_role: Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE code = 'seller'")
         .fetch_one(&shop.t.owner)
         .await
@@ -589,13 +598,10 @@ async fn shortage_goes_to_the_later_order() {
         .await;
     let gets = |code: &str| {
         let list = set["events"].as_array().unwrap();
-        list.iter().find(|e| e["code"] == code).unwrap()["receive"].clone()
+        list.iter().find(|e| e["code"] == code).unwrap()["freq"].clone()
     };
-    assert_eq!((gets("orders.new"), gets("orders.short")), (json!(true), json!(true)));
-    assert_eq!(
-        (gets("orders.waiting"), gets("promos.new")),
-        (json!(false), json!(false))
-    );
+    assert_eq!((gets("orders.new"), gets("orders.short")), (json!("now"), json!("now")));
+    assert_eq!(gets("promos.new"), json!("off"));
     shop.t.drop().await;
 }
 

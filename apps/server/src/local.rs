@@ -360,7 +360,7 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     spawn_system_watch(db.clone(), owner.clone());
     let (daily_db, daily_owner) = (db.clone(), owner.clone());
     module_core::outbox::spawn_worker(db.clone(), crate::outbox_handlers());
-    module_notify::spawn_cleanup(db.clone());
+    module_notify::spawn_cleanup(db.clone(), true);
     let net = module_sync::net::Net::open(&data.join("net.json"));
     module_assistant::spawn_cleanup(db.clone());
     spawn_support(db.clone(), owner.clone(), net.clone());

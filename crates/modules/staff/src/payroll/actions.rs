@@ -365,6 +365,10 @@ pub async fn pay(db: &Db, ctx: &Ctx, b: &PayInput) -> AppResult<()> {
     let changes = [change("amount", None, Some(entry.amount.to_string()))];
     let diff = json!({ "event": kind, "changes": changes, "reason": comment });
     log(&mut tx, ctx, b.user_id, Action::Create, who.by, diff).await?;
+    if b.kind == "pay" {
+        let about = json!({ "entry_id": b.id });
+        module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::SALARY_PAID, about).await?;
+    }
     tx.commit().await?;
     Ok(())
 }

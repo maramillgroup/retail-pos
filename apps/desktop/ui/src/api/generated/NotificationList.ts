@@ -3,6 +3,10 @@ import type { NotificationView } from "./NotificationView";
 
 export type NotificationList = { items: Array<NotificationView>, unread: number, 
 /**
+ * Непрочитанные уведомления кассы.
+ */
+unread_till: number, 
+/**
  * Магазинов у компании больше одного — в строке показывается магазин.
  */
 many_stores: boolean, };

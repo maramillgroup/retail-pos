@@ -218,6 +218,9 @@ pub async fn edit(db: &Db, ctx: &Ctx, id: Uuid, input: &ProductEditInput) -> App
             },
         )
         .await?;
+        let about =
+            serde_json::json!({ "product_id": id, "old": changed.old_price, "new": changed.new_price, "user_id": by });
+        module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::PRICE_CHANGED, about).await?;
     }
     tx.commit().await?;
     screen(db, ctx, id).await

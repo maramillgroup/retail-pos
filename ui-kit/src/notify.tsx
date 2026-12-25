@@ -10,25 +10,28 @@ import { tr } from "./i18n";
  * окна под верхней полосой, закрывается щелчком вне неё и Esc.
  */
 
-export type NotifySection = "pos" | "stock" | "staff" | "system";
+export type NotifySection = "pos" | "orders" | "stock" | "staff" | "system";
 
 export const NOTIFY_SECTIONS: [NotifySection, string][] = [
   ["pos", tr("kit.till")],
+  ["orders", tr("kit.orders")],
   ["stock", tr("kit.stock")],
-  ["staff", tr("kit.staff")],
+  ["staff", tr("kit.staff_and_money")],
   ["system", tr("kit.system")],
 ];
 
-/** Уровни событий — одни названия в журнале, центре уведомлений и настройках (замечание 401). */
+/** Типы событий (ADR-0084) — одни названия в журнале и центре уведомлений (замечание 401). */
 export const NOTIFY_LEVELS: [string, string][] = [
   ["error", tr("kit.error")],
   ["warning", tr("kit.warning")],
+  ["control", tr("kit.control")],
   ["info", tr("kit.info")],
+  ["confirm", tr("kit.confirmation")],
 ];
 
-const LEVEL_KIND: Record<string, "danger" | "warn" | "mute"> = { error: "danger", warning: "warn", info: "mute" };
+const LEVEL_KIND: Record<string, "danger" | "warn" | "info" | "ok" | "mute"> = { error: "danger", warning: "warn", control: "info", info: "mute", confirm: "ok" };
 
-/** Метка уровня: «Ошибка» — красная, «Предупреждение» — жёлтая, «Информация» — серая (макет NotifyLog). */
+/** Метка типа: «Ошибка» — красная, «Предупреждение» — жёлтая, «Информация» — серая (макет NotifyLog). */
 export function NotifyLevel({ level }: { level: string }) {
   return <StatusPill kind={LEVEL_KIND[level] ?? "mute"}>{NOTIFY_LEVELS.find(([k]) => k === level)?.[1] ?? level}</StatusPill>;
 }
@@ -43,7 +46,7 @@ export function NotifyText({ title, sub, unread }: { title: string; sub?: string
   );
 }
 
-const GLYPH: Record<string, string> = { pos: "₸", stock: "▦", staff: "◉", system: "⚙" };
+const GLYPH: Record<string, string> = { pos: "₸", orders: "☰", stock: "▦", staff: "◉", system: "⚙" };
 
 export interface NotifyItem {
   id: string;
@@ -97,7 +100,7 @@ export function NotifyRow({ item, onOpen }: { item: NotifyItem; onOpen: (item: N
         {item.sub && <span className="uk-nt-row__sub">{item.sub}</span>}
         <span className="uk-nt-row__meta">
           <span>{item.store ? `${section} · ${item.store}` : section}</span>
-          {item.level !== "info" && <NotifyLevel level={item.level} />}
+          {item.level !== "info" && item.level !== "confirm" && <NotifyLevel level={item.level} />}
         </span>
       </span>
       {item.unread && <span className="uk-nt-row__dot" aria-label={tr("kit.unread")} />}
@@ -234,6 +237,98 @@ export function NotifyCenter({
       </a>
     </section>
     </>
+  );
+}
+
+/**
+ * Новое уведомление кассы (ADR-0084): в верхней полосе между «Касса» и точкой связи, ничего не сдвигает и не закрывает.
+ * `seconds` — само гаснет; без него остаётся, пока не откроют или не закроют (заказ).
+ */
+export function PosAlert({ item, seconds, onOpen, onClose }: { item: NotifyItem; seconds?: number; onOpen?: () => void; onClose: () => void }) {
+  const [hover, setHover] = useState(false);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (hover || seconds === undefined) return;
+    const t = window.setTimeout(() => close.current(), seconds * 1000);
+    return () => window.clearTimeout(t);
+  }, [hover, seconds, item.id]);
+  return (
+    <span className="uk-rmk__notice" data-level={item.level} role="status" aria-live="polite" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <span className="uk-rmk__notice-text" title={item.sub ? `${item.title} · ${item.sub}` : item.title}>
+        <b>{item.title}</b>
+        {item.sub && ` · ${item.sub}`}
+      </span>
+      {onOpen && (
+        <button type="button" className="uk-rmk__notice-open" onClick={onOpen}>
+          {tr("kit.open")}
+        </button>
+      )}
+      <button type="button" className="uk-rmk__notice-x" aria-label={tr("kit.close_notification")} onClick={onClose}>
+        ×
+      </button>
+    </span>
+  );
+}
+
+/** Колокольчик кассы: непрочитанные уведомления о текущей работе и их список. */
+export function PosBell({
+  count,
+  open,
+  items,
+  onToggle,
+  onOpen,
+  onReadAll,
+}: {
+  count: number;
+  open: boolean;
+  /** `null` — список загружается. */
+  items: NotifyItem[] | null;
+  onToggle: () => void;
+  onOpen: (item: NotifyItem) => void;
+  onReadAll: () => void;
+}) {
+  const box = useRef<HTMLSpanElement>(null);
+  const toggle = useRef(onToggle);
+  toggle.current = onToggle;
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) toggle.current();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      toggle.current();
+    };
+    document.addEventListener("mousedown", down);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  return (
+    <span className="uk-rmk__bell" ref={box}>
+      <button type="button" className="uk-rmk__icon" aria-haspopup="dialog" aria-expanded={open} aria-label={tr("kit.unread_named", { count })} data-tip={tr("kit.till_notifications")} onClick={onToggle}>
+        <Icon name="bell" size={22} strokeWidth={2} />
+        {count > 0 && <span className="uk-bell__count">{count > 99 ? "99+" : count}</span>}
+      </button>
+      {open && (
+        <section className="uk-rmk__notes" role="dialog" aria-label={tr("kit.till_notifications")} aria-busy={items === null || undefined}>
+          <header className="uk-rmk__notes-head">
+            <h2>{tr("kit.till_notifications")}</h2>
+            <button type="button" className="uk-topbar__ic" aria-label={tr("kit.mark_all_read")} data-tip={tr("kit.mark_all_read")} onClick={onReadAll}>
+              <Icon name="readAll" size={20} strokeWidth={2} />
+            </button>
+          </header>
+          <div className="uk-rmk__notes-list">
+            {items?.map((it) => <NotifyRow key={it.id} item={it} onOpen={onOpen} />)}
+            {items?.length === 0 && <p className="uk-nt__empty">{tr("kit.no_notifications")}</p>}
+          </div>
+        </section>
+      )}
+    </span>
   );
 }
 

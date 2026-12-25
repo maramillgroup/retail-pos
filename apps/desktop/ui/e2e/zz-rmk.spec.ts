@@ -150,7 +150,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   }
   await expect(sale).toBeVisible();
 
-  // 326 (ТЗ ревизии 255): слева «←» и «Касса», справа точка связи и четыре значка с подсказками; колокольчика нет.
+  // 326 (ТЗ ревизии 255): слева «←» и «Касса», справа точка связи и значки с подсказками; первый — колокольчик кассы (ADR-0084).
   const bar = page.locator(".uk-rmk__bar");
   expect((await box(page.getByRole("button", { name: "На главную" }))).height).toBe(40);
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
@@ -158,7 +158,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   for (const name of ["Состав смены", "Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]) {
     await expect(bar.getByRole("button", { name })).toHaveAttribute("data-tip", name);
   }
-  await expect(page.getByRole("button", { name: /^Уведомления/ })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /^Уведомления: непрочитанных/ })).toBeVisible();
   // «Отчёт о смене» — продажи, возвраты, выручка, наличными, картой, в кассе; «Печать»; не фискальный X-отчёт.
   await bar.getByRole("button", { name: "Отчёт о смене" }).click();
   const report = page.getByRole("dialog", { name: "Отчёт о смене" });

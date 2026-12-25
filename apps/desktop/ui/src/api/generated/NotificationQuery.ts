@@ -9,6 +9,14 @@ export type NotificationQuery = {
  */
 unread: boolean, 
 /**
+ * Для показа новых: непрочитанные всех мест и подтверждения за последние минуты.
+ */
+news: boolean, 
+/**
+ * Только уведомления кассы.
+ */
+till: boolean, 
+/**
  * Статус в журнале: `unread` / `read`.
  */
 status: string | null, section: string | null, level: string | null, q: string | null, 

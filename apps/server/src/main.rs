@@ -47,7 +47,7 @@ async fn serve() -> AppResult<()> {
     let sessions = SessionKeys::new(cfg.session_secret.clone(), cfg.session_hours);
     // Исполнитель outbox: события модулей (ТЗ §3.6); подписчики — уведомления (ADR-0046).
     module_core::outbox::spawn_worker(db.clone(), retail_server::outbox_handlers());
-    module_notify::spawn_cleanup(db.clone());
+    module_notify::spawn_cleanup(db.clone(), false);
     module_assistant::spawn_cleanup(db.clone());
     module_sales::customers::spawn_retention(db.clone());
     // Telegram-бот — только на сервере учёта и только с токеном из файла переменных окружения (ADR-0046 п. 10).

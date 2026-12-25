@@ -314,3 +314,31 @@ export async function apiAs(page: Page, badge: string) {
     return (await r.text()) ? ((await r.json()) as T) : (undefined as T);
   };
 }
+
+/** Свой товар на складе: сценарий не зависит от остатков, которые оставили другие. */
+export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string, article: string) {
+  const refs = await call<{ categories: { id: string; name: string }[]; size_scales: { name: string; values: { id: string; label: string }[] }[] }>("GET", "/catalog/references");
+  const size = refs.size_scales.find((s) => s.name === "Обувь RU")?.values.find((v) => v.label === sizeLabel)?.id;
+  const { id, version } = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toLocaleDateString("sv-SE"), supplier_id: null, lines: [] });
+  await call("POST", `/stock/receipts/${id}/products`, {
+    version,
+    name,
+    article,
+    category_id: refs.categories.find((c) => c.name === "Обувь")?.id,
+    type_name: "Лоферы",
+    gender: "female",
+    season: "demi",
+    color: "чёрный",
+    material: null,
+    brand: null,
+    country: null,
+    description: null,
+    attributes: [],
+    photo_file_ids: [],
+    unit_cost: 1_000_000,
+    sale_price: 2_000_000,
+    location_id: null,
+    sizes: [{ size_value_id: size, qty: 3, factory_barcode: null, ntin: null, gtin: null }],
+  });
+  await call("POST", `/stock/receipts/${id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
+}

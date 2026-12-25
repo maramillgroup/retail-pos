@@ -519,6 +519,9 @@ export class RequestError extends Error {
   }
 }
 
+/** Программа что-то изменила на сервере. */
+export const CHANGED_EVENT = "retail:changed";
+
 type Auth = { device?: string; session?: string };
 
 async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
@@ -558,6 +561,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     journal("api", `${method} ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
     throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
   }
+  // Операция проведена — уведомления о ней появятся через пару секунд, не дожидаясь очередной проверки (ADR-0084).
+  if (method === "POST" && !/^\/(notify|sync)\/|quote|search/.test(path)) window.dispatchEvent(new Event(CHANGED_EVENT));
   if (method === "GET") {
     const k = cacheKey(path, auth);
     lastGet.delete(k);
@@ -645,9 +650,11 @@ export const api = {
   setPinFree: (session: string, on: boolean) => request<OfflineTest>("POST", `/sync/local/pin-free/${on ? "start" : "stop"}`, { session }, {}),
   stopOfflineTest: () => request<OfflineTest>("POST", "/sync/local/offline-test/stop", {}, {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
-  notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
+  notifications: (session: string, q: { unread?: boolean; news?: boolean; till?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.unread) p.set("unread", "true");
+    if (q.news) p.set("news", "true");
+    if (q.till) p.set("till", "true");
     if (q.status) p.set("status", q.status);
     if (q.section) p.set("section", q.section);
     if (q.level) p.set("level", q.level);
@@ -660,7 +667,7 @@ export const api = {
     return request<NotificationList>("GET", `/notify/notifications${qs ? `?${qs}` : ""}`, { session });
   },
   readNotification: (session: string, id: string) => request<undefined>("POST", `/notify/notifications/${id}/read`, { session }, {}),
-  readAllNotifications: (session: string, section: string | null = null) => request<undefined>("POST", "/notify/read-all", { session }, { section }),
+  readAllNotifications: (session: string, section: string | null = null, till = false) => request<undefined>("POST", "/notify/read-all", { session }, { section, till }),
   /** «Настройки › Уведомления»: своя роль или выбранная (с правом «Настройки уведомлений»). */
   notifySettings: (session: string, roleId: string | null = null) =>
     request<NotifySettings>("GET", `/notify/settings${roleId ? `?role_id=${encodeURIComponent(roleId)}` : ""}`, { session }),
