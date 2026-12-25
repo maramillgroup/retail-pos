@@ -284,12 +284,13 @@ test("ADR-0082: смена сломанного компьютера продо�
   await ask.getByLabel("Посчитайте наличные в кассе").fill("12000");
   await expect(ask.getByText(/недостача 345/)).toBeVisible();
   await ask.getByRole("button", { name: "Продолжить смену" }).click();
-  const pin = page.getByLabel("PIN-код");
+  // Под окном — поле PIN-кода экрана открытия смены: нужно поле окна.
+  const pin = ask.getByLabel("PIN-код");
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(pin.or(sale).first()).toBeVisible({ timeout: 20_000 });
   if (!(await sale.isVisible())) {
     await pin.fill("4821");
-    await page.getByRole("button", { name: "Продолжить смену" }).click();
+    await ask.getByRole("button", { name: "Продолжить смену" }).click();
   }
   await expect(sale).toBeVisible({ timeout: 20_000 });
 
