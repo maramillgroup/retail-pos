@@ -1,4 +1,5 @@
-import { LABEL_KINDS, fieldsOf, fitsKind, fitsPaper, kindOf, priceMode, sheetFor } from "./kinds";
+import { prefs } from "../../../app/prefs";
+import { LABEL_KINDS, fieldsOf, fitsKind, fitsPaper, kindOf, priceMode, sheetFor, shiftTitle, type LabelShift } from "./kinds";
 
 describe("виды этикеток (ADR-0025, ADR-0049)", () => {
   it("лист A4: 58×40 и мельче — 21 наклейка 70 × 42,3, 58×60 — 12 наклеек 70 × 67,7", () => {
@@ -36,5 +37,18 @@ describe("виды этикеток (ADR-0025, ADR-0049)", () => {
     expect(fitsPaper(kindOf("showcase"), "a4-21")).toBe(false);
     expect(fitsPaper(kindOf("showcase"), "a4-12")).toBe(true);
     expect(fitsPaper({ w: 100, h: 70 }, "a4-12")).toBe(false);
+  });
+});
+
+describe("сдвиг этикетки (замечание 604)", () => {
+  it("название — в сторону и с запятой; по умолчанию без сдвига", () => {
+    expect([1.5, -1, 0].map((v) => shiftTitle(v as LabelShift))).toEqual(["Вправо на 1,5 мм", "Влево на 1 мм", "Без сдвига"]);
+    localStorage.removeItem("retail.label_shift");
+    expect(prefs.labelShift()).toBe(0);
+    prefs.saveLabelShift(1.5);
+    expect(prefs.labelShift()).toBe(1.5);
+    localStorage.setItem("retail.label_shift", "9");
+    expect(prefs.labelShift()).toBe(0);
+    localStorage.removeItem("retail.label_shift");
   });
 });

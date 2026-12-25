@@ -62,7 +62,7 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-lbls__zoom { zoom: 1.3229; }
 
 /* Этикетка — как превью в макете Labels, в мм (превью макета — 5 px на мм). Чёрное на белом в любой теме. */
-.uk-lbl { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.8mm; padding: 2mm 2.4mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); font-family: var(--font); font-variant-numeric: var(--print-digits); line-height: 1.2; flex: 0 0 auto; text-align: left; }
+.uk-lbl { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.8mm; padding: 2mm calc(2.4mm - var(--label-shift)) 2mm calc(2.4mm + var(--label-shift)); overflow: hidden; background: var(--paper); color: var(--paper-ink); font-family: var(--font); font-variant-numeric: var(--print-digits); line-height: 1.2; flex: 0 0 auto; text-align: left; }
 .uk-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
 .uk-lbl__shop { font-size: var(--label-text-s); font-weight: 800; letter-spacing: 0.14em; text-align: center; border-bottom: 0.2mm solid var(--paper-ink); padding-bottom: 0.6mm; }
 .uk-lbl__name { font-size: var(--label-text-m); font-weight: 700; }
@@ -74,7 +74,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-lbl__size--big { font-size: var(--label-text-xl); }
 .uk-lbl__place { font-size: var(--label-text-l); font-weight: 800; line-height: 1.1; border: 0.4mm solid var(--paper-ink); border-radius: 1.2mm; padding: 0 1.6mm; }
 .uk-lbl__prices { display: flex; flex-direction: column; align-items: flex-end; }
-.uk-lbl__old { font-size: var(--label-text-m); color: var(--paper-ink); }
+/* Старая цена читается под чертой: черта — две точки термопринтера (203 точки на дюйм), замечание 690. */
+.uk-lbl__old { font-size: var(--label-text-old); font-weight: 600; line-height: 1.15; white-space: nowrap; color: var(--paper-ink); text-decoration-line: line-through; text-decoration-thickness: 0.25mm; }
 .uk-lbl__price { font-size: var(--label-text-price); font-weight: 800; line-height: 1.05; white-space: nowrap; }
 .uk-lbl__price--big { font-size: var(--label-text-price-big); }
 .uk-lbl__range { display: flex; flex-direction: column; gap: 0.6mm; }
@@ -130,8 +131,8 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 }
 
 /* Метка места (ADR-0016, ADR-0049): крупный код места, описание и Code128; в мм, как этикетка. */
-.uk-place-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6mm; padding: 2mm 3mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
-.uk-badge-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8mm; padding: 2mm 3mm; overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
+.uk-place-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6mm; padding: 2mm calc(3mm - var(--label-shift)) 2mm calc(3mm + var(--label-shift)); overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
+.uk-badge-lbl { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8mm; padding: 2mm calc(3mm - var(--label-shift)) 2mm calc(3mm + var(--label-shift)); overflow: hidden; background: var(--paper); color: var(--paper-ink); flex: 0 0 auto; text-align: center; break-inside: avoid; }
 .uk-badge-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
 .uk-badge-lbl__line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--label-text-m); line-height: 1.2; }
 /* Имя с фамилией — до двух строк: обрезанное имя на бейдже бесполезно. */

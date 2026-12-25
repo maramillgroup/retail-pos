@@ -460,7 +460,7 @@ export function PrintExport({
     }
     return (
       <PrintArea className={sheet ? "uk-print-area--a4" : "uk-print-area--thermal"}>
-        <style>{sheet ? "@page { size: A4; margin: 0; }" : `@page { size: ${size.w}mm ${size.h}mm; margin: 0; }`}</style>
+        <style>{sheet ? "@page { size: A4; margin: 0; }" : `@page { size: ${size.w}mm ${size.h}mm; margin: 0; }${job.output === "print" ? ` .uk-print-area--thermal { --label-shift: ${prefs.labelShift()}mm; }` : ""}`}</style>
         {sheet ? (
           <PaperGrid className="uk-lbls-sheet" cols={sheet.cols} w={sheet.w} h={sheet.h} top={sheet.top}>
             {labelNodes(false).map((n, i) => (

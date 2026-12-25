@@ -5,7 +5,7 @@
 // чтобы список открывался сразу в своём виде.
 import { osSecretGet, osSecretSet, themeOf, type ThemeId } from "@retail/ui-kit";
 import { api } from "../api/client";
-import { LABEL_PAPERS, type LabelPaperKey } from "../modules/stock/labels/kinds";
+import { LABEL_PAPERS, LABEL_SHIFTS, type LabelPaperKey, type LabelShift } from "../modules/stock/labels/kinds";
 
 const DEVICE_KEY = "retail.device_token";
 const STORE_KEY = "retail.store_name";
@@ -23,6 +23,7 @@ const RECEIPT_TAPE_KEY = "retail.receipt_tape";
 /** Принтер этикеток и бумага в нём — этого компьютера (ADR-0049). */
 const LABEL_PRINTER_KEY = "retail.label_printer";
 const LABEL_PAPER_KEY = "retail.label_paper";
+const LABEL_SHIFT_KEY = "retail.label_shift";
 /** Набранный в кассе чек: программу закрыли — после открытия он уходит в «Отложенные» (ADR-0061). */
 const POS_DRAFT_KEY = "retail.pos_draft";
 export type AfterPay = "print" | "none" | "ask";
@@ -203,6 +204,9 @@ export const prefs = {
     return v && LABEL_PAPERS.includes(v) ? v : "58x40";
   },
   saveLabelPaper: (p: LabelPaperKey) => set(LABEL_PAPER_KEY, p),
+  /** Сдвиг печати на термоленте, мм: плюс — вправо, минус — влево (замечание 604). */
+  labelShift: (): LabelShift => LABEL_SHIFTS.find((v) => v === Number(get(LABEL_SHIFT_KEY) ?? 0)) ?? 0,
+  saveLabelShift: (mm: LabelShift) => set(LABEL_SHIFT_KEY, String(mm)),
   /** Вид списка (⚙): порядок, скрытые столбцы, строк на странице — у каждого списка свой, для каждого сотрудника. */
   listView: (list: string): ListView | null => {
     // Только вид этого сотрудника: общий для компьютера вид (старые версии) не берётся (замечание 72 к b1.2).

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, openSetting, pick, resetViews, typePin, typeSetting } from "./helpers";
+import { apiAs, closeShift, openLabels, openSetting, pick, printHtml, printShot, resetViews, typePin, typeSetting } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.18 (проверка на Mac 25.12.2026): 551–559. Проверки действиями (ADR-0030); товар — свой. */
@@ -203,4 +203,49 @@ test("557, 558: «Смена не открыта» — у источника о�
   await go(page, "#/settings/company");
   const row = await openSetting(page, "Адрес", "Магазин");
   await expect(row.getByRole("textbox")).toBeFocused();
+});
+
+test("604, 690: сдвиг этикетки двигает содержимое, не меняя ширины; старая цена читается под чертой", async ({ page }, info) => {
+  const call = await enter(page);
+  await receive(call, "Слипоны проверочные", "ZM-122");
+  const [p] = await call<{ product_id: string }[]>("GET", `/stock/products?q=${encodeURIComponent("Слипоны проверочные")}`);
+  /** Поля содержимого этикетки на печати, мм: слева и справа от строки «размер — цена». */
+  const margins = async () => {
+    await go(page, `#/stock/products/${p.product_id}`);
+    const dialog = await openLabels(page);
+    await dialog.getByRole("radio", { name: /^Акция/ }).click();
+    const html = (await printHtml(page)).replace('<span class="uk-lbl__prices">', '<span class="uk-lbl__prices"><s class="uk-lbl__old">25 000 ₸</s>');
+    expect(html).toContain("uk-lbl__old");
+    await page.emulateMedia({ media: "print" });
+    const m = await page.evaluate((h) => {
+      const host = document.createElement("div");
+      host.innerHTML = h;
+      document.body.append(host);
+      const mm = 96 / 25.4;
+      const box = (sel: string) => (host.querySelector(sel) as HTMLElement).getBoundingClientRect();
+      const [l, mid, old] = [box(".uk-lbl"), box(".uk-lbl__mid"), getComputedStyle(host.querySelector(".uk-lbl__old") as HTMLElement)];
+      const res = { left: (mid.left - l.left) / mm, right: (l.right - mid.right) / mm, page: l.width / mm, size: parseFloat(old.fontSize) / mm, line: parseFloat(old.textDecorationThickness) / mm, color: old.textDecorationColor };
+      host.remove();
+      return res;
+    }, html);
+    await page.emulateMedia({ media: "screen" });
+    return { ...m, html };
+  };
+  const plain = await margins();
+  expect(plain.left).toBeCloseTo(2.4, 1);
+  expect(plain.right).toBeCloseTo(2.4, 1);
+  expect(plain.size).toBeGreaterThanOrEqual(3.5);
+  expect(plain.line).toBeLessThanOrEqual(0.3);
+  expect(plain.color).toBe("rgb(0, 0, 0)");
+  await printShot(page, plain.html, ".uk-lbl", info.outputPath("label.png"), 8);
+
+  await go(page, "#/settings/print");
+  const row = await openSetting(page, "Сдвиг этикетки", "Принтер этикеток");
+  await expect(row).toContainText("Без сдвига");
+  await pick(row, "Сдвиг этикетки", "Вправо на 1,5 мм");
+  await expect(row).toContainText("Вправо на 1,5 мм");
+  const moved = await margins();
+  expect(moved.left).toBeCloseTo(3.9, 1);
+  expect(moved.right).toBeCloseTo(0.9, 1);
+  expect(moved.page).toBeCloseTo(58, 1);
 });

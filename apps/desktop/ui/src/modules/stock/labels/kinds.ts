@@ -99,6 +99,17 @@ export function priceMode(kind: LabelKind, fields: LabelField[], setting: string
 export type LabelPaperKey = "58x40" | "58x60" | "40x30" | "40x25" | "100x70" | "a4-21" | "a4-12";
 export const LABEL_PAPERS: LabelPaperKey[] = ["58x40", "58x60", "40x30", "40x25", "100x70", "a4-21", "a4-12"];
 
+/** Сдвиг печати на термоленте, мм: не больше поля этикетки, иначе текст станет уже (замечание 604). */
+export const LABEL_SHIFTS = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2] as const;
+export type LabelShift = (typeof LABEL_SHIFTS)[number];
+
+/** «Вправо на 1,5 мм», «Влево на 1 мм», «Без сдвига». */
+export function shiftTitle(mm: LabelShift): string {
+  if (mm === 0) return tr("settings.label_shift_none");
+  const v = String(Math.abs(mm)).replace(".", ",");
+  return mm > 0 ? tr("settings.label_shift_right", { mm: v }) : tr("settings.label_shift_left", { mm: v });
+}
+
 /** Название бумаги: «термолента 58 × 40 мм», «лист A4 на 21 наклейку 70 × 42,3 мм (3 × 7)». */
 export function paperTitle(p: LabelPaperKey): string {
   if (p === "a4-21") return tr("labels.sheet_21");
