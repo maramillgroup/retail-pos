@@ -20,21 +20,18 @@ async function notifySettings(page: Page) {
   await page.evaluate(() => {
     window.location.hash = "#/settings/notify";
   });
-  await expect(page.getByRole("table", { name: "Касса" })).toBeVisible();
+  await page.getByRole("button", { name: /^Крупный возврат/ }).click();
+  await expect(limit(page)).toBeVisible();
 }
 
-test("331, 332: таблицы во всю ширину, столбцы каналов без прокрутки, сетки разделов совпадают; единица справа от поля", async ({ page }) => {
+/** Порог события «Крупный возврат» — в раскрытой настройке (ADR-0084). */
+const limit = (page: Page) => page.getByRole("textbox", { name: "Крупный возврат: сумма" });
+
+test("332: единица порога справа от поля, ошибка её не сдвигает", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await enter(page);
   await notifySettings(page);
-  await page.getByRole("button", { name: /^Склад/ }).click();
-  const cash = page.getByRole("table", { name: "Касса" });
-  const stock = page.getByRole("table", { name: "Склад" });
-  const wrap = cash.locator("xpath=..");
-  expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  const xs = (t: typeof cash) => t.getByRole("columnheader").evaluateAll((ths) => ths.map((th) => Math.round(th.getBoundingClientRect().left)));
-  expect(await xs(stock)).toEqual(await xs(cash));
-  const field = cash.getByRole("textbox", { name: "Возврат дороже: порог" });
+  const field = limit(page);
   const unit = field.locator("xpath=following-sibling::span[contains(@class,'uk-nset-th__unit')][1]");
   await field.scrollIntoViewIfNeeded();
   const f = await field.boundingBox();
@@ -43,7 +40,7 @@ test("331, 332: таблицы во всю ширину, столбцы кана
   expect(u?.x ?? 0).toBeGreaterThan((f?.x ?? 0) + (f?.width ?? 0));
   // Ошибка не сдвигает единицу; место — от поля: ввод может прокрутить страницу.
   await field.fill("-5");
-  await expect(cash.getByText("Не меньше 0")).toBeVisible();
+  await expect(page.getByText("Не меньше 0")).toBeVisible();
   const f2 = await field.boundingBox();
   const u2 = await unit.boundingBox();
   expect(Math.abs((u2?.x ?? 0) - (u?.x ?? 0))).toBeLessThan(1);
@@ -55,7 +52,7 @@ test("333, 334: «−5» — «Не меньше 0» у поля сразу, «�
   await page.setViewportSize({ width: 1280, height: 600 });
   await enter(page);
   await notifySettings(page);
-  const field = page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" });
+  const field = limit(page);
   await field.fill("20000");
   await expect(field).toHaveValue("20 000");
   await field.fill("-5");
@@ -78,7 +75,7 @@ test("335, 336, 338: роли по порядку; смена роли с пра
   const options = await page.getByRole("listbox", { name: "Роль" }).getByRole("option").allInnerTexts();
   expect(options.slice(0, 3)).toEqual(["Владелец", "Управляющий", "Продавец"]);
   await page.keyboard.press("Escape");
-  const field = page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" });
+  const field = limit(page);
   await field.fill("25 000");
   const dock = page.locator(".uk-set-dock");
   await expect(dock).toBeInViewport();
@@ -91,7 +88,7 @@ test("335, 336, 338: роли по порядку; смена роли с пра
   await pick(page, "Роль", "Продавец");
   await page.getByRole("dialog", { name: "Сохранить изменения?" }).getByRole("button", { name: "Не сохранять" }).click();
   await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Продавец");
-  await expect(page.getByRole("table", { name: "Касса" }).getByRole("textbox", { name: "Возврат дороже: порог" })).toHaveValue("20 000");
+  await expect(limit(page)).toHaveValue("20 000");
 });
 
 test("337: тихие часы «25:99» — поле красное, ошибка у полей сразу", async ({ page }) => {
@@ -172,7 +169,7 @@ test("346, 347, 353, 358: панель колокольчика — ✓✓ «О�
   const shift = center.getByRole("button", { name: /Смена № \d+ закрыта с/ }).first();
   if (await shift.count()) await expect(shift).toContainText("Закрыта: Дарья С.");
   // Раздел без уведомлений — так и сказано.
-  for (const s of ["Персонал", "Склад", "Система"]) {
+  for (const s of ["Персонал и деньги", "Склад", "Система"]) {
     await center.getByRole("button", { name: s, exact: true }).click();
     const empty = center.locator(".uk-nt__empty b");
     if (await empty.count()) await expect(empty).toHaveText(new RegExp(`^В разделе «${s}» уведомлений нет$`));

@@ -72,14 +72,15 @@ export function LinkCards({ session }: { session: string }) {
   const minutes = event?.threshold ?? 60;
   const choose = async (v: string) => {
     if (!notify || !event) return;
-    const { code, level, receive, in_app, desktop, telegram } = event;
-    const { mine } = notify;
+    const { code, freq, in_app, till, desktop, telegram } = event;
+    const { digest, mine } = notify;
     setError(null);
     try {
       setNotify(
         await api.saveNotifySettings(session, {
           role_id: notify.role_id,
-          events: [{ code, level, receive, in_app, desktop, telegram, threshold: Number(v) }],
+          events: [{ code, freq, in_app, till, desktop, telegram, threshold: Number(v) }],
+          digest,
           mine: { desktop: mine.desktop, quiet_from: mine.quiet_from, quiet_to: mine.quiet_to },
         }),
       );

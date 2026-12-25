@@ -117,7 +117,7 @@ export {
   type ReceiptLine,
 } from "./pos";
 export { DEFAULT_THEME, THEMES, ThemePicker, themeOf, type ThemeId } from "./theme";
-export { NOTIFY_LEVELS, NOTIFY_SECTIONS, NotifyBanner, NotifyBell, NotifyCenter, NotifyHomeBlock, NotifyLevel, NotifyRow, NotifyText, type NotifyItem, type NotifySection } from "./notify";
-export { NOTIFY_SETTING_COLUMNS, NotifyEventGroup, NotifyEventRow, NotifyThreshold } from "./notify-settings";
+export { NOTIFY_LEVELS, NOTIFY_SECTIONS, NotifyBanner, NotifyBell, NotifyCenter, NotifyHomeBlock, NotifyLevel, NotifyRow, NotifyText, PosAlert, PosBell, type NotifyItem, type NotifySection } from "./notify";
+export { NOTIFY_TYPES, NotifyChips, NotifyColumns, NotifyEventLine, NotifyField, NotifySectionTabs, NotifyThreshold, NotifyTypeCard } from "./notify-settings";
 export { ChatAnswer, ChatDay, ChatDoc, ChatFeed, ChatFoot, ChatFrame, ChatHello, ChatRate, ChatSources, ChatUser, Composer, FileTiles, KbArticle, KbList, RemovableNote, RichText, TicketMessage, type ChatFile, type ChatRow } from "./assistant";
 export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";

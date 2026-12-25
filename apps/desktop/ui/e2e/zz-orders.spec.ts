@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, docMenu, pick, typePin } from "./helpers";
+import { apiAs, closeShift, docMenu, pick, receiveShoe, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -27,42 +27,13 @@ const go = (page: Page, hash: string) =>
 const money = (text: string) => Number(text.replace(/[^\d,]/g, "").replace(",", "."));
 
 type Found = { skus: { qty: number; reserved: number }[] };
-type Refs = { categories: { id: string; name: string }[]; size_scales: { name: string; values: { id: string; label: string }[] }[] };
 const NAME = "Лоферы для заказа";
 const SIZE = "37";
-
-/** Свой товар на складе: сценарий не зависит от остатков, которые оставили другие. */
-async function receive(call: Awaited<ReturnType<typeof apiAs>>) {
-  const refs = await call<Refs>("GET", "/catalog/references");
-  const size = refs.size_scales.find((s) => s.name === "Обувь RU")?.values.find((v) => v.label === SIZE)?.id;
-  const { id, version } = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toLocaleDateString("sv-SE"), supplier_id: null, lines: [] });
-  await call("POST", `/stock/receipts/${id}/products`, {
-    version,
-    name: NAME,
-    article: "ZK-72",
-    category_id: refs.categories.find((c) => c.name === "Обувь")?.id,
-    type_name: "Лоферы",
-    gender: "female",
-    season: "demi",
-    color: "чёрный",
-    material: null,
-    brand: null,
-    country: null,
-    description: null,
-    attributes: [],
-    photo_file_ids: [],
-    unit_cost: 1_000_000,
-    sale_price: 2_000_000,
-    location_id: null,
-    sizes: [{ size_value_id: size, qty: 3, factory_barcode: null, ntin: null, gtin: null }],
-  });
-  await call("POST", `/stock/receipts/${id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
-}
 
 test("заказ онлайн: оформить, собрать, выдать чеком; второй — изменить и отменить", async ({ page }) => {
   await enter(page);
   const call = await apiAs(page, seed.users["Дарья"].badge);
-  await receive(call);
+  await receiveShoe(call, NAME, SIZE, "ZK-72");
   const free = async () => {
     const [p] = await call<Found[]>("GET", `/stock/products?q=${encodeURIComponent(NAME)}`);
     return p.skus[0].qty - p.skus[0].reserved;
