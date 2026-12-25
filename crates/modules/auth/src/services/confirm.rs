@@ -10,7 +10,7 @@
 
 use chrono::{DateTime, Utc};
 use contracts::Permission;
-use contracts::api::Confirmation;
+use contracts::api::{ConfirmPerson, Confirmation};
 use module_core::audit::Confirmed;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -60,6 +60,35 @@ pub async fn confirm(
         return Err(AppError::Validation(i18n::tr("confirm-badge-foreign").into()));
     }
     Ok(who.by)
+}
+
+/// Права действий, которые за вошедшего подтверждает другой сотрудник.
+const BY_ANY: [Permission; 7] = [
+    Permission::PosSell,
+    Permission::PosShiftOpenClose,
+    Permission::PosReturn,
+    Permission::PosCashInOut,
+    Permission::PosSellNoStock,
+    Permission::StockInventoryCount,
+    Permission::StaffPayrollPay,
+];
+
+/// Действующие сотрудники и что из [`BY_ANY`] им разрешено.
+pub async fn people(db: &Db, ctx: &Ctx) -> AppResult<Vec<ConfirmPerson>> {
+    let codes: Vec<&str> = BY_ANY.iter().map(|p| p.code()).collect();
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows = repo::confirm_people(&mut tx, &codes).await?;
+    tx.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|u| ConfirmPerson {
+            user_id: u.id,
+            display_name: super::display_name(&u.first_name, u.last_name.as_deref()),
+            role_name: u.role_name,
+            is_owner: u.owner,
+            rights: u.rights,
+        })
+        .collect())
 }
 
 /// Окно без PIN-кода присылает пустой PIN — это «без подтверждения».

@@ -13,6 +13,8 @@ import { code128Modules } from "./barcode";
 import { PhotoViewer } from "./sizes";
 import { AppFrame } from "./frame";
 import { FormPanel } from "./panel";
+import { osNotifyAllowed } from "./native";
+import { SettingSwitch } from "./setting-lines";
 
 type Row = { id: string; no: string };
 const rows: Row[] = [
@@ -284,6 +286,36 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     // В магазине один сотрудник — выбирать не из кого.
     rerender(dialog([me], false));
     expect(screen.queryByLabelText("Сотрудник")).toBeNull();
+  });
+
+  it("подтверждают только те, у кого есть право: вошедший без него — сразу выбран тот, кому можно (замечание 617)", async () => {
+    const people = [
+      { id: "u1", label: "Татьяна — Продавец", rights: ["pos.sell"] },
+      { id: "u2", label: "Марина — Управляющий", rights: ["pos.sell", "pos.cash_in_out"] },
+    ];
+    const ok = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ConfirmPeopleContext.Provider value={{ people, me: "u1", refresh: () => {} }}>
+        <ConfirmDialog anyone right="pos.cash_in_out" title="Внесение" okLabel="Провести" onConfirm={ok} onClose={() => {}} />
+      </ConfirmPeopleContext.Provider>,
+    );
+    const who = screen.getByRole("button", { name: "Сотрудник" });
+    expect(who.textContent).toContain("Марина");
+    fireEvent.click(who);
+    expect(screen.queryByRole("option", { name: /Татьяна/ })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: /Марина/ }));
+    fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Провести" }));
+    await Promise.resolve();
+    expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: "u2" }, "");
+  });
+
+  it("подпись «Выберите» — не пункт списка причин (замечание 616)", () => {
+    render(<ConfirmDialog title="Отменить?" okLabel="Да" reasonLabel="Причина" reasons={["ошибка в цене"]} onConfirm={vi.fn()} onClose={() => {}} />);
+    const box = screen.getByRole("button", { name: "Причина" });
+    expect(box.textContent).toContain("Выберите");
+    fireEvent.click(box);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Ошибка в цене", "Другое"]);
   });
 
   it("ошибка сервера остаётся в окне", async () => {
@@ -800,5 +832,22 @@ describe("список выбора", () => {
     expect(show("")).toBeNull();
     expect(show("c")).toBe("Не понравился");
     expect(show("", "b")).toBe("Брак");
+  });
+});
+
+describe("уведомления, которые запретила система (замечание 640)", () => {
+  it("программа узнаёт о запрете, предупреждение — под включённым переключателем", async () => {
+    const w = window as unknown as Record<string, unknown>;
+    const invoke = vi.fn().mockResolvedValue(false);
+    w.__TAURI_INTERNALS__ = { invoke };
+    try {
+      expect(await osNotifyAllowed()).toBe(false);
+      expect(invoke.mock.calls[0][0]).toBe("os_notify_allowed");
+    } finally {
+      delete w.__TAURI_INTERNALS__;
+    }
+    expect(await osNotifyAllowed()).toBeNull();
+    render(<SettingSwitch name="Системные уведомления" on warning="macOS запретила" onSave={async () => null} />);
+    expect(screen.getByRole("status").textContent).toBe("macOS запретила");
   });
 });

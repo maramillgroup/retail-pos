@@ -102,6 +102,8 @@ async fn backup(settings: &Settings, superuser: &str, dir: &Path, why: &str) -> 
         "retail-{}-{why}.dump",
         chrono::Utc::now().format("%Y%m%d-%H%M%S")
     ));
+    // Пишется под другим именем: недописанный файл — не копия (замечание 626).
+    let part = file.with_extension("part");
     let exe = settings
         .binary_dir()
         .join(if cfg!(windows) { "pg_dump.exe" } else { "pg_dump" });
@@ -118,23 +120,26 @@ async fn backup(settings: &Settings, superuser: &str, dir: &Path, why: &str) -> 
             "retail",
             "-f",
         ])
-        .arg(&file)
+        .arg(&part)
         .env("PGPASSWORD", superuser)
         .output()
         .await
-        .map_err(io)?;
-    if !out.status.success() {
-        return Err(AppError::Internal(format!(
-            "копия базы не сделана: {}",
-            String::from_utf8_lossy(&out.stderr)
-        )));
+        .map_err(io)
+        .and_then(|out| {
+            if out.status.success() {
+                std::fs::rename(&part, &file).map_err(io)
+            } else {
+                Err(AppError::Internal(format!(
+                    "копия базы не сделана: {}",
+                    String::from_utf8_lossy(&out.stderr)
+                )))
+            }
+        });
+    if out.is_err() {
+        std::fs::remove_file(&part).ok();
     }
-    let mut all: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map_err(io)?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "dump"))
-        .collect();
+    out?;
+    let mut all = dumps(dir);
     all.sort();
     while all.len() > KEEP_BACKUPS {
         let old = all.remove(0);
@@ -142,6 +147,18 @@ async fn backup(settings: &Settings, superuser: &str, dir: &Path, why: &str) -> 
     }
     tracing::info!(file = %file.display(), "local: копия базы");
     Ok(file)
+}
+
+/// Готовые копии базы в папке.
+fn dumps(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "dump"))
+        .collect()
 }
 
 /// Перед заменой данных после восстановления магазина (ADR-0068): копия базы ПК и отдельный файл с изменениями,
@@ -154,12 +171,17 @@ fn keep_before_reload(settings: Settings, superuser: String, owner: PgPool, dir:
             let rows: Vec<serde_json::Value> = sqlx::query_scalar("SELECT to_jsonb(l) FROM sync_log l ORDER BY seq")
                 .fetch_all(&owner)
                 .await?;
-            if !rows.is_empty() {
-                let file = dir.join(format!("unsent-{}.json", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
-                std::fs::write(&file, serde_json::to_vec_pretty(&rows).map_err(io)?).map_err(io)?;
-                tracing::warn!(file = %file.display(), rows = rows.len(), "local: неотправленные изменения сохранены");
+            if rows.is_empty() {
+                return Ok(None);
             }
-            Ok(())
+            let name = format!("unsent-{}.json", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
+            let file = dir.join(&name);
+            std::fs::write(&file, serde_json::to_vec_pretty(&rows).map_err(io)?).map_err(io)?;
+            tracing::warn!(file = %file.display(), rows = rows.len(), "local: неотправленные изменения сохранены");
+            Ok(Some(module_sync::local::Unsent {
+                rows: rows.len(),
+                file: name,
+            }))
         })
     })
 }
@@ -183,12 +205,9 @@ async fn pending(owner: &PgPool) -> AppResult<bool> {
 
 /// Последняя копия сделана раньше, чем сутки назад (или копий нет).
 fn backup_due(dir: &Path) -> bool {
-    let newest = std::fs::read_dir(dir)
-        .ok()
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|e| e.metadata().ok()?.modified().ok())
+    let newest = dumps(dir)
+        .iter()
+        .filter_map(|f| f.metadata().ok()?.modified().ok())
         .max();
     newest.is_none_or(|t| t.elapsed().map(|d| d > Duration::from_secs(24 * 3600)).unwrap_or(true))
 }
@@ -345,9 +364,12 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
         backup(pg.settings(), &s.superuser, &backups, "before-update").await?;
     }
     migrate::run_all(&owner, &migrations()).await?;
-    if backup_due(&backups) {
-        backup(pg.settings(), &s.superuser, &backups, "daily").await?;
-    }
+    // Копия не удалась (кончилось место) — магазин всё равно работает: сообщить и повторить через час (замечание 625).
+    let failed = backup_due(&backups)
+        && backup(pg.settings(), &s.superuser, &backups, "daily")
+            .await
+            .inspect_err(|e| tracing::warn!(error = %e, "local: копия базы не сделана"))
+            .is_err();
 
     // Подключения сервера ПК пишут журнал изменений (retail.node = 'local').
     let app_pool = PgPoolOptions::new()
@@ -359,6 +381,9 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
     let db = Db::from_pool(app_pool);
     spawn_system_watch(db.clone(), owner.clone());
     let (daily_db, daily_owner) = (db.clone(), owner.clone());
+    if failed && let Some((tenant, _)) = linked(&owner).await {
+        let _ = module_notify::backup_failed(&db, tenant, true).await;
+    }
     module_core::outbox::spawn_worker(db.clone(), crate::outbox_handlers());
     module_notify::spawn_cleanup(db.clone(), true);
     let net = module_sync::net::Net::open(&data.join("net.json"));
@@ -409,4 +434,28 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
         })
         .await
         .map_err(io)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// Замечание 626: недописанная копия не считается копией и не остаётся в папке.
+    #[tokio::test]
+    async fn an_unfinished_copy_is_not_a_copy() {
+        let dir = std::env::temp_dir().join(format!("retail-backup-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("unsent-20261225-100000.json"), "[]").unwrap();
+        std::fs::write(dir.join("retail-20261225-100000-daily.part"), "").unwrap();
+        assert!(backup_due(&dir) && dumps(&dir).is_empty());
+        std::fs::write(dir.join("retail-20261225-110000-daily.dump"), "").unwrap();
+        assert!(!backup_due(&dir));
+
+        let mut settings = Settings::new();
+        settings.installation_dir = dir.join("no-postgres");
+        assert!(backup(&settings, "", &dir, "daily").await.is_err());
+        assert_eq!(dumps(&dir).len(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

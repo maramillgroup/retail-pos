@@ -121,6 +121,33 @@ pub async fn active_users(conn: &mut PgConnection) -> AppResult<Vec<LockUser>> {
     Ok(rows)
 }
 
+#[derive(sqlx::FromRow)]
+pub struct ConfirmUser {
+    pub id: Uuid,
+    pub first_name: String,
+    pub last_name: Option<String>,
+    pub role_name: String,
+    pub owner: bool,
+    pub rights: Vec<String>,
+}
+
+/// Действующие сотрудники и какие из прав `codes` есть у их ролей.
+pub async fn confirm_people(conn: &mut PgConnection, codes: &[&str]) -> AppResult<Vec<ConfirmUser>> {
+    Ok(sqlx::query_as(
+        "SELECT u.id, u.first_name, u.last_name, r.name AS role_name, r.code = 'owner' AS owner,
+                ARRAY(SELECT p.permission FROM role_permissions p
+                      WHERE p.role_id = r.id AND p.permission = ANY($1) ORDER BY p.permission)
+                || CASE WHEN u.discount_max_bp IS NULL THEN '{}' ELSE ARRAY[$2] END AS rights
+         FROM users u JOIN roles r ON r.id = u.role_id
+         WHERE u.access_closed_at IS NULL ORDER BY u.first_name, u.last_name, u.id",
+    )
+    .bind(codes)
+    // Ручная скидка — у сотрудника, а не у роли (ADR-0055).
+    .bind(Permission::PosDiscountManual.code())
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct UserProfile {
     pub first_name: String,
     pub last_name: Option<String>,
@@ -199,12 +226,15 @@ pub async fn role_name_taken(conn: &mut PgConnection, name: &str, except: Option
 }
 
 /// Сколько сотрудников с этой ролью (в том числе уволенных: запись сотрудника ссылается на роль).
-pub async fn role_users(conn: &mut PgConnection, id: Uuid) -> AppResult<i64> {
-    Ok(
-        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM users WHERE role_id = $1"#, id)
-            .fetch_one(conn)
-            .await?,
+/// Сотрудники с этой ролью, в том числе уволенные: имя, первая буква фамилии и закрыт ли доступ.
+pub async fn role_users(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<(String, Option<String>, bool)>> {
+    Ok(sqlx::query_as(
+        "SELECT first_name, last_name, access_closed_at IS NOT NULL FROM users WHERE role_id = $1
+         ORDER BY access_closed_at IS NOT NULL, first_name, last_name, id",
     )
+    .bind(id)
+    .fetch_all(conn)
+    .await?)
 }
 
 pub async fn delete_role(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {

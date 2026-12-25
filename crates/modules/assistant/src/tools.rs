@@ -539,7 +539,15 @@ async fn sales(db: &Db, ctx: &Ctx, a: SalesArgs, found: &mut Found) -> AppResult
     )
     .await?;
     found.source("checks", None, i18n::tr("ai-source-checks"));
+    // Продавец видит только свои чеки: без пометки «0 чеков» у другого сотрудника выглядело бы ответом (замечание 636).
+    let access = if ctx.granted.all(Permission::SalesReceiptsView) {
+        "all receipts of the store"
+    } else {
+        "ONLY this employee's own receipts. Say so in the answer. Totals are not the store's. For other employees or \
+         the whole store do not name any number, not even 0: say that this employee's role does not show them"
+    };
     Ok(json!({
+        "access": access,
         "sales_total": money(l.sales_total),
         "returns_total": money(l.returns_total),
         "sales_count": l.rows.iter().filter(|r| r.kind == "sale").count(),

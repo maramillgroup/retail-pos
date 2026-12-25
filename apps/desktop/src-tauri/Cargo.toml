@@ -25,7 +25,10 @@ tokio = { version = "1", features = ["sync", "time"] }
 # Печать через NSPrintOperation (src/main.rs, mod mac) — те же библиотеки, что у wry.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSDictionary", "NSGeometry", "NSArray"] }
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSDictionary", "NSGeometry", "NSArray", "NSBundle"] }
+# Разрешены ли уведомления программы (src/os_notify.rs).
+objc2-user-notifications = { version = "0.3", features = ["block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
 objc2-app-kit = { version = "0.3", features = ["NSPrintInfo", "NSPrintOperation", "NSPrinter", "NSView", "NSResponder", "NSWindow", "NSSharingService"] }
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "objc2-app-kit"] }
 # Токен компьютера — в Связке ключей (src/secret.rs).

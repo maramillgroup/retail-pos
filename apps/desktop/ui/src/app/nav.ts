@@ -14,6 +14,21 @@ let shown = "";
 /** Последняя запись истории: `history.length` не годится — он ограничен 50 и не растёт после «Назад». */
 let last = 0;
 
+/** Первая запись вошедшего сотрудника: дальше «Назад» не идёт — там экраны прежнего (замечание 620). */
+let first = 0;
+
+/** Вошёл другой сотрудник: его история начинается с открытого сейчас экрана. */
+export function startHistory() {
+  first = posOf() ?? 0;
+}
+
+/** «Назад» — кнопкой, клавишами, мышью и жестом. */
+export function goBack() {
+  const pos = posOf();
+  // Экран только что сменился и ещё без номера — эта запись новая, вернуться с неё можно.
+  if (pos === undefined || pos > first) window.history.back();
+}
+
 /** Заменить текущий экран, не добавляя запись в историю: номер записи прежний. */
 export function replaceHash(hash: string) {
   const old = window.location.href;
@@ -29,7 +44,7 @@ export function setHashQuietly(hash: string) {
 
 /**
  * Замок и смена пользователя: адрес очищается — новый сотрудник начинает со своего первого экрана, а прежний экран
- * остаётся в истории, «Назад» ведёт на него (замечание 440).
+ * остаётся в истории: вернулся тот же сотрудник — «Назад» ведёт на него (замечание 440), другой — нет (замечание 620).
  */
 export function leaveScreen() {
   const pos = posOf();
@@ -45,7 +60,10 @@ export function useNavButtons(): { canBack: boolean; canForward: boolean } {
   const [nav, setNav] = useState({ pos: 0, last: 0 });
   useEffect(() => {
     // Записи без номера — программу только что открыли.
-    if (posOf() === undefined) last = 0;
+    if (posOf() === undefined) {
+      last = 0;
+      first = 0;
+    }
     let pos = posOf() ?? 0;
     const mark = () => window.history.replaceState({ ...((window.history.state as object | null) ?? {}), retailNav: pos }, "");
     mark();
@@ -59,7 +77,7 @@ export function useNavButtons(): { canBack: boolean; canForward: boolean } {
       const step = to < pos ? -1 : 1;
       pos = to;
       setNav({ pos, last });
-      if (step < 0 ? pos > 0 : pos < last) window.history.go(step);
+      if (step < 0 ? pos > first : pos < last) window.history.go(step);
     };
     const on = () => {
       shown = window.location.hash;
@@ -81,5 +99,5 @@ export function useNavButtons(): { canBack: boolean; canForward: boolean } {
       window.removeEventListener("hashchange", on);
     };
   }, []);
-  return { canBack: nav.pos > 0, canForward: nav.pos < nav.last };
+  return { canBack: nav.pos > first, canForward: nav.pos < nav.last };
 }

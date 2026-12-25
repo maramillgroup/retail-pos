@@ -232,6 +232,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
         caption={tr("pay.timesheet")}
         nameTitle={tr("common.employee")}
         days={days}
+        today={data?.today}
         totals={[tr("pay.shifts_col"), tr("staff.hours")]}
         rows={rows.map((r) => gridRow(r, days))}
         onCell={(user, day) => setCell({ user, day })}

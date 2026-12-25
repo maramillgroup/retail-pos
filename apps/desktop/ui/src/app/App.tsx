@@ -8,7 +8,7 @@ import { dropHeld } from "../modules/pos/autoHold";
 import { ForcedPinChange } from "./ChangePin";
 import { ConfirmStaff } from "./ConfirmStaff";
 import { LockScreen } from "./LockScreen";
-import { leaveScreen } from "./nav";
+import { leaveScreen, startHistory } from "./nav";
 import { prefs } from "./prefs";
 import { RegisterDevice } from "./RegisterDevice";
 import { Shell } from "./Shell";
@@ -87,23 +87,12 @@ export function App() {
     setPhase({ kind: "register" });
   }, []);
 
-  // «Отвязать этот компьютер» / «Подключить другой магазин» (замечание 38 к b1.3): токен отзывается на сервере
-  // и удаляется с компьютера. Нет связи — удаляется только здесь; на сервере владелец отключит компьютер сам.
-  // `revoked` — токен уже отозван на сервере (из меню магазина с PIN владельца).
-  const unlink = useCallback(
-    async (revoked = false) => {
-      const token = prefs.deviceToken();
-      if (token && !revoked) await api.unlinkDevice(token).catch(() => undefined);
-      deviceRevoked();
-    },
-    [deviceRevoked],
-  );
-
   const loadMe = useCallback(
     async (session: string, pin: string | null) => {
       setPhase({ kind: "loading", session, pin });
       try {
         const me = await api.me(session);
+        if (prefs.lastUser() !== me.user_id) startHistory();
         prefs.saveLastUser(me.user_id);
         setPhase(me.must_change_pin ? { kind: "change_pin", session, pin } : { kind: "shell", session, me });
       } catch (e) {
@@ -232,8 +221,8 @@ export function App() {
       );
     case "shell":
       return (
-        <ConfirmStaff me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
-          <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} onSecurity={onSecurity} onStore={onStore} storeLogo={logo} />
+        <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
+          <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={deviceRevoked} onSecurity={onSecurity} onStore={onStore} storeLogo={logo} />
         </ConfirmStaff>
       );
   }

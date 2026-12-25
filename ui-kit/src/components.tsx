@@ -114,7 +114,7 @@ export function Select({
         options={options}
         disabled={disabled}
         invalid={Boolean(error)}
-        placeholder={options.find(([v]) => v === "")?.[1] ?? "—"}
+        placeholder={placeholderOf(children)}
         onChange={(v) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as ChangeEvent<HTMLSelectElement>)}
       />
       {error ? (
@@ -156,10 +156,16 @@ export function SelectBox({
       value={value === undefined || value === null ? "" : String(value)}
       options={options}
       disabled={disabled}
-      placeholder={options.find(([v]) => v === "")?.[1] ?? "—"}
+      placeholder={placeholderOf(children)}
       onChange={(v) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as ChangeEvent<HTMLSelectElement>)}
     />
   );
+}
+
+/** Подпись пустого значения. `<option value="" disabled>` — только подпись: в списке такого пункта нет (замечание 616). */
+function placeholderOf(children: ReactNode): string {
+  const empty = Children.toArray(children).find((ch) => isValidElement(ch) && ch.type === "option" && (ch.props as { value?: unknown }).value === "");
+  return empty === undefined ? "—" : textOf(empty);
 }
 
 /** `<option>` и `<optgroup>` из `children` — в пункты списка ui-kit (группа — заголовком). */

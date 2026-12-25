@@ -619,6 +619,9 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* В строке шапки: не закрывает «›» строк и суммы (замечание 394). */
 .uk-table-more { position: absolute; right: 6px; top: 4px; z-index: 3; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-16); line-height: 1; box-shadow: var(--shadow-menu); cursor: pointer; }
 .uk-table-more:hover { background: var(--hover); }
+/* Табель: справа — закреплённые итоги, слева — имя; стрелки между ними (замечание 639). */
+.uk-table-more.uk-ts-more { right: 108px; }
+.uk-table-more.uk-ts-less { right: auto; left: 92px; }
 .uk-table-shell[data-more-right]::after { content: ""; position: absolute; top: 1px; right: 1px; bottom: 11px; width: 28px; pointer-events: none; border-top-right-radius: var(--radius-lg); background: linear-gradient(to right, transparent, var(--fade-edge)); }
 .uk-table-wrap::-webkit-scrollbar { height: 10px; }
 .uk-table-wrap::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
@@ -686,7 +689,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-pick { position: relative; display: inline-flex; }
 .uk-pick__btn { min-width: 84px; min-height: 40px; padding: 0 var(--space-8) 0 var(--space-3); border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px 16px; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
 .uk-pick__btn[aria-expanded="true"] { border-color: var(--accent-ink); box-shadow: 0 0 0 1px var(--accent-ink); }
-.uk-pick__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; display: flex; flex-direction: column; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop); overflow: hidden; }
+.uk-pick__pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 100%; display: flex; flex-direction: column; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-pop); overflow: hidden; text-align: left; }
 .uk-pick__pop--up { top: auto; bottom: calc(100% + 4px); }
 .uk-pick__opt--off { color: var(--faint); cursor: not-allowed; }
 .uk-pick__why { font-size: var(--text-12); }
@@ -1424,7 +1427,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-ts__cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .uk-ts__cell:disabled { cursor: default; }
 .uk-payl { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
-.uk-payl__main { flex: 2 1 520px; min-width: 0; }
+/* 600 px — чтобы «К выплате» было видно без прокрутки; уже — расчёт сотрудника ниже (замечание 639). */
+.uk-payl__main { flex: 2 1 600px; min-width: 0; }
 .uk-slip { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .uk-slip__title { margin: 0; font-size: var(--text-13); color: var(--muted); }
 .uk-slip__name { font-size: var(--text-16); font-weight: 600; overflow-wrap: anywhere; }

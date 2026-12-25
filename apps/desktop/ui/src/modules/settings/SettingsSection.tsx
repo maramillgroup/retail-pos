@@ -29,7 +29,7 @@ export function SettingsSection({
   onNumbers: (n: NumberSettings) => void;
   onSecurity: (s: SecuritySettings) => void;
   onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void;
-  onUnlink: (revoked?: boolean) => Promise<void>;
+  onUnlink: () => void;
   storeName: string;
 }) {
   const [hash, setHash] = useState(window.location.hash);

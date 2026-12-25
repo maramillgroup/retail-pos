@@ -763,3 +763,74 @@ async fn appointed_manager_gives_no_more_than_own_rights() {
     assert_eq!(hired.status, StatusCode::OK, "{:?}", hired.body);
     t.drop().await;
 }
+
+/// Кто может подтвердить (замечание 617): действующие сотрудники и их права; роль, которую держит сотрудник с закрытым
+/// доступом, не удаляется — и окно называет его (замечание 637).
+#[tokio::test]
+async fn confirmers_have_rights_and_a_held_role_names_who_holds_it() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let (olga, tatiana) = (user(&s, RoleCode::Owner), user(&s, RoleCode::Seller));
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, olga.user_id, &olga.temporary_pin, "4826").await;
+    let (_, seller) = sign_in(&app, EMAIL, PASSWORD, tatiana.user_id, &tatiana.temporary_pin, "6048").await;
+    let list = async || {
+        call(
+            &app,
+            "GET",
+            "/api/v1/auth/confirmers",
+            &[("authorization", &seller)],
+            None,
+        )
+        .await
+        .body
+    };
+    let people = list().await;
+    let of = |id: uuid::Uuid| {
+        people
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["user_id"] == json!(id))
+            .unwrap()
+            .clone()
+    };
+    let can = |p: &serde_json::Value, r: &str| p["rights"].as_array().unwrap().contains(&json!(r));
+    let (o, sel) = (of(olga.user_id), of(tatiana.user_id));
+    assert_eq!((&o["is_owner"], &sel["is_owner"]), (&json!(true), &json!(false)));
+    assert!(can(&o, "pos.discount.manual") && !can(&sel, "pos.discount.manual") && can(&sel, "pos.sell"));
+    assert!(!can(&o, "settings.roles"), "лишние права не показываются: {o}");
+
+    let made = call(
+        &app,
+        "POST",
+        "/api/v1/auth/roles",
+        &[("authorization", &owner)],
+        Some(json!({ "name": "Стажёр", "copy_from": null })),
+    )
+    .await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    let role = made.body["role_id"].as_str().unwrap().to_owned();
+    sqlx::query("UPDATE users SET role_id = $1::uuid, access_closed_at = now(), first_name = 'Динара', last_name = 'Каримова' WHERE id = $2")
+        .bind(&role)
+        .bind(user(&s, RoleCode::Manager).user_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(list().await.as_array().unwrap().len(), 2);
+    let gone = call(
+        &app,
+        "POST",
+        &format!("/api/v1/auth/roles/{role}/delete"),
+        &[("authorization", &owner)],
+        Some(json!({ "confirmation": { "by": "pin", "pin": "4826", "user_id": null } })),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        gone.body.to_string().contains("Динара К. (доступ закрыт)"),
+        "{:?}",
+        gone.body
+    );
+    t.drop().await;
+}

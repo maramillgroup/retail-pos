@@ -158,6 +158,7 @@ fn main() {
             local_server::local_api,
             local_server::local_retry,
             os_notify::os_notify,
+            os_notify::os_notify_allowed,
             share::share_pdf,
             share::share_file,
             selftest_log

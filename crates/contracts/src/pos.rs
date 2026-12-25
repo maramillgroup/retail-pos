@@ -117,6 +117,14 @@ pub struct RemoveLineInput {
     pub confirmation: Confirmation,
 }
 
+/// Удалить отложенный чек: с подтверждением, если магазин подтверждает удаление товара из чека (замечание 618).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DeleteHeldInput {
+    #[serde(default)]
+    pub confirmation: Option<Confirmation>,
+}
+
 /// Кто это: бейдж или PIN сотрудника → имя (окно открытия смены, бейдж в поле скана — продавец; ADR-0041).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -522,6 +530,9 @@ pub struct ReturnQuote {
     pub cash: i64,
     #[ts(type = "number")]
     pub card: i64,
+    /// Наличные в кассе сейчас; смена не открыта — пусто (замечание 619).
+    #[ts(type = "number | null")]
+    pub in_till: Option<i64>,
 }
 
 /// «Получатель» у изъятия «аванс или зарплата»: причины, где это обязательно, и сотрудники.

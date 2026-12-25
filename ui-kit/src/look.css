@@ -257,8 +257,17 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-rmk__promorow > span:first-child { flex: 1 1 auto; }
 .uk-rmk__side { gap: 12px; }
 .uk-rmk__side .uk-rmk__field > .uk-rmk__err:empty, .uk-rmk__side .uk-rmk__err[aria-hidden="true"] { display: none; }
+/* Ошибка «Смешанной» — под обоими полями: в одну узкую колонку она занимала четыре строки (замечание 633). */
+.uk-rmk__mixed .uk-rmk__err { width: calc(200% + 8px); }
+/* Колонка 300 px: «Смешанная» не касается краёв кнопки (замечание 641). */
+:where([data-room~="w1250"]:not([data-room~="w1050"])) .uk-rmk__side .uk-rmk__paym button { flex-basis: auto; font-size: var(--text-14); }
 .uk-rmk__side .uk-rmk__card { padding: 12px 20px 16px; }
 :where([data-room~="h800"]:not([data-room~="w1250"])) .uk-rmk__side .uk-rmk__pay { min-height: 70px; }
+/* «Смешанная» добавляет ряд полей: на 1368 × 870 итог закрывал покупателя (замечание 633). */
+:where([data-room~="h900"]) .uk-rmk__side:has(.uk-rmk__mixed) { gap: 8px; }
+:where([data-room~="h900"]) .uk-rmk__side:has(.uk-rmk__mixed) .uk-rmk__card { padding: 8px 20px 12px; }
+:where([data-room~="h900"]) .uk-rmk__side:has(.uk-rmk__mixed) .uk-rmk__foot > .uk-rmk__btn { min-height: 44px; }
+:where([data-room~="h900"]) .uk-rmk__side:has(.uk-rmk__mixed) .uk-rmk__total b { font-size: var(--text-32); }
 /* Невысокое окно кассы: 1366 × 768, а при масштабе 125 % или крупном тексте — ещё ниже (замечания 533, 605). */
 :where([data-room~="h800"]) .uk-rmk__side .uk-rmk__card { padding: 8px 20px 12px; }
 :where([data-room~="h800"]) .uk-rmk__foot > .uk-rmk__btn { min-height: 44px; }
@@ -271,6 +280,14 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 :where([data-room~="h680"]) .uk-rmk__side .uk-rmk__paym button { min-height: 44px; }
 :where([data-room~="h680"]) .uk-rmk__side .uk-rmk__total b { font-size: var(--text-22); }
 :where([data-room~="h680"]) .uk-rmk__find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* «Смешанная» в невысоком окне, да ещё с ошибкой у суммы: подпись продавца — в строку, телефон — без заголовка, итог мельче; кнопки оплаты на месте (замечания 533, 633). */
+:where([data-room~="h800"]) .uk-rmk__side:has(.uk-rmk__mixed) .uk-rmk__card { padding: 4px 16px 8px; }
+:where([data-room~="h800"]) .uk-rmk__side:has(.uk-rmk__mixed) .uk-rmk__total b { font-size: var(--text-22); }
+:where([data-room~="h800"]) .uk-rmk__side:has(.uk-rmk__mixed) :is(.uk-pick__btn, .uk-rmk__field input) { min-height: 44px; }
+:where([data-room~="h800"]) .uk-rmk__side:has(.uk-rmk__mixed) > .uk-rmk__card { padding-top: 8px; }
+:where([data-room~="h800"]) .uk-rmk__side:has(.uk-rmk__mixed) > .uk-rmk__card:has(> .uk-pick) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
+:where([data-room~="h800"]) .uk-rmk__side:has(.uk-rmk__mixed) > .uk-rmk__card > .uk-rmk__err { grid-column: 1 / -1; }
+:where([data-room~="h800"]) .uk-rmk__side:has(.uk-rmk__mixed) > .uk-rmk__card:has(> .uk-rmk__find) > .uk-rmk__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .uk-morefields { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 20px; border: 0; border-radius: var(--radius-lg); background: var(--soft); color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
 .uk-morefields:hover { background: var(--row-hover); }
 .uk-morefields b { color: var(--accent-ink); }

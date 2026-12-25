@@ -98,6 +98,11 @@ pub async fn save(db: &Db, ctx: &Ctx, p: &SaveSecuritySettings) -> AppResult<Sec
     Ok(s)
 }
 
+/// Включено ли подтверждение действия `code` в «PIN и защите» (у «Удаления товара из чека» своего права нет).
+pub async fn confirm_on(conn: &mut PgConnection, code: &str) -> AppResult<bool> {
+    Ok(load(conn).await?.confirm.iter().any(|c| c == code))
+}
+
 /// Подтверждать ли действие по праву; `None` — это право не из списка, решает роль.
 pub(crate) async fn confirms(conn: &mut PgConnection, permission: Permission) -> AppResult<Option<bool>> {
     let Some((code, _)) = SWITCHABLE.iter().find(|(_, p)| *p == Some(permission)) else {

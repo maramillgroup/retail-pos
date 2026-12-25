@@ -295,3 +295,9 @@ export async function osNotify(title: string, body: string): Promise<boolean> {
   const t = app();
   return t ? ((await t.invoke("os_notify", { title, body })) as boolean) : false;
 }
+
+/** Разрешает ли система уведомления программы: `false` — запрещены, `null` — неизвестно (Windows, браузер). */
+export async function osNotifyAllowed(): Promise<boolean | null> {
+  const t = app();
+  return t ? ((await t.invoke("os_notify_allowed")) as boolean | null) : null;
+}

@@ -15,6 +15,7 @@
 | `POST /login/pin` | Device | вход по PIN; 5 неверных — пауза 5 минут |
 | `POST /login/badge` | Device | вход по бейджу |
 | `GET /me` | Session | сотрудник, роль, права, меню по правам |
+| `GET /confirmers` | Session | кто может подтвердить действие за другого: сотрудники и их права из `BY_ANY` |
 | `POST /pin/change` | Session | смена своего PIN; временный PIN обязательно меняется при первом входе |
 | `GET /roles` | `settings.roles` | роли магазина |
 | `POST /roles/{id}/name` | `settings.roles` | переименовать роль, в том числе встроенную; права не меняются |

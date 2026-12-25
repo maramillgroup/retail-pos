@@ -41,7 +41,7 @@ function TestTools({ session }: { session: string }) {
 }
 
 /** «Этот компьютер»: «Отвязать» — только владелец, с PIN-кодом (замечание 62 к b1.6). */
-function ThisComputer({ session, storeName, onUnlink }: { session: string; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
+function ThisComputer({ session, storeName, onUnlink }: { session: string; storeName: string; onUnlink: () => void }) {
   const [ask, setAsk] = useState(false);
   return (
     <SettingsGroup title={tr("settings.this_computer")} hint={tr("settings.computer_linked")}>
@@ -57,13 +57,14 @@ function ThisComputer({ session, storeName, onUnlink }: { session: string; store
       {ask && (
         <ConfirmDialog
           anyone
+          right="owner"
           variant="pin"
           title={tr("settings.unlink_computer_question")}
           text={tr("settings.unlink_computer_text", { storeName })}
           okLabel={tr("common.unlink")}
           onConfirm={async (by) => {
             await api.unlinkDeviceByOwner(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
-            await onUnlink(true);
+            onUnlink();
           }}
           onClose={() => setAsk(false)}
         />
@@ -73,7 +74,7 @@ function ThisComputer({ session, storeName, onUnlink }: { session: string; store
 }
 
 /** «Настройки › Связь и копии» (ТЗ 9.9; ADR-0068, 0086). */
-export function SyncPage({ session, owner, roles, canRestore, storeName, onUnlink }: { session: string; owner: boolean; roles: boolean; canRestore: boolean; storeName: string; onUnlink: (revoked?: boolean) => Promise<void> }) {
+export function SyncPage({ session, owner, roles, canRestore, storeName, onUnlink }: { session: string; owner: boolean; roles: boolean; canRestore: boolean; storeName: string; onUnlink: () => void }) {
   const { localFailed } = useLink();
   return (
     <SettingsScreen tabs={<SettingsTabs current="sync" company roles={roles} />}>

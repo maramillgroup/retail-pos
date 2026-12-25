@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { leaveScreen, replaceHash, setHashQuietly, useNavButtons } from "./nav";
+import { goBack, leaveScreen, replaceHash, setHashQuietly, startHistory, useNavButtons } from "./nav";
 
 function Probe() {
   const { canBack, canForward } = useNavButtons();
@@ -67,5 +67,23 @@ describe("«Назад» и «Вперёд» верхней полосы", () =>
     await act(async () => window.history.back());
     await waitFor(() => expect(window.location.hash).toBe("#/home"));
     await waitFor(() => expect(state()).toBe("— вперёд"));
+  });
+
+  it("вошёл другой сотрудник — «Назад» не ведёт на экраны прежнего (замечание 620)", async () => {
+    const { rerender } = render(<Probe />);
+    await go(() => (window.location.hash = "#/settings"));
+    expect(state()).toBe("назад —");
+    startHistory();
+    rerender(<Probe />);
+    expect(state()).toBe("— —");
+    goBack();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(window.location.hash).toBe("#/settings");
+    // Свои экраны нового сотрудника листаются как обычно.
+    await go(() => (window.location.hash = "#/pos"));
+    expect(state()).toBe("назад —");
+    await go(goBack);
+    expect(window.location.hash).toBe("#/settings");
+    expect(state()).toBe("— вперёд");
   });
 });

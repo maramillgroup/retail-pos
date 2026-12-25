@@ -190,6 +190,7 @@ export function SettingSwitch({
   hint,
   on,
   disabled,
+  warning,
   onSave,
   children,
 }: {
@@ -197,12 +198,13 @@ export function SettingSwitch({
   hint?: ReactNode;
   on: boolean;
   disabled?: boolean;
+  warning?: string | null;
   onSave: SaveSetting<boolean>;
   children?: ReactNode;
 }) {
   const { error, run } = useSaving(onSave);
   return (
-    <SettingLine name={name} summary={hint ?? (on ? tr("kit.switched_on") : tr("kit.switched_off"))} on={on} disabled={disabled} error={error} onSwitch={() => void run(!on)}>
+    <SettingLine name={name} summary={hint ?? (on ? tr("kit.switched_on") : tr("kit.switched_off"))} on={on} disabled={disabled} error={error} warning={warning} onSwitch={() => void run(!on)}>
       {children}
     </SettingLine>
   );

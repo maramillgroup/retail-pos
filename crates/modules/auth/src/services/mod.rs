@@ -1,5 +1,6 @@
 pub mod authz;
 pub mod confirm;
+pub mod devices;
 pub mod login;
 pub mod roles;
 pub mod security;

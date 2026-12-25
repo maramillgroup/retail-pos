@@ -322,6 +322,7 @@ export const ru = {
   "kit.next_photo": "Следующее фото",
   "kit.select_page": "Выбрать все строки на странице",
   "kit.select_row": "Выбрать строку",
+  "kit.scroll_left": "Прокрутить таблицу влево",
   "kit.scroll_right": "Прокрутить таблицу вправо",
   "kit.pages": "Страницы",
   "kit.prev": "Предыдущие",

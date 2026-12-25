@@ -15,6 +15,7 @@ pub use repo::discount_max_bp;
 pub use services::authz::{granted, home_blocks, is_owner, role_name};
 pub use services::confirm::{Confirmer, confirm, confirm_by_any};
 pub use services::roles::{create_builtin_roles, within_own};
+pub use services::security::confirm_on;
 pub use services::staff::{
     Account, NewUser, close_access, create_employee, create_user, default_discount, issue_badge, open_access,
     reset_pin, update_employee,

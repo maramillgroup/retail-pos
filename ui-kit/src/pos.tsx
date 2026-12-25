@@ -16,7 +16,7 @@ import { tr } from "./i18n";
  */
 
 const ROOM_W = [1250, 1050, 700];
-const ROOM_H = [800, 680, 640];
+const ROOM_H = [900, 800, 680, 640];
 
 /**
  * Сколько места в окне кассы: `data-room="w1250 h800"` у `<html>` — ширина не больше 1250, высота не больше 800 px. Размер
@@ -949,6 +949,7 @@ export function PosConfirm({
   okLabel,
   tone = "go",
   pin,
+  right,
   onConfirm,
   onClose,
 }: {
@@ -956,13 +957,15 @@ export function PosConfirm({
   text?: ReactNode;
   okLabel: string;
   tone?: "go" | "return" | "close";
+  /** Право, без которого подтвердить нельзя: в списке только сотрудники с ним (замечание 617). */
+  right?: string;
   /** Магазин выключил подтверждение этого действия — вопрос без PIN-кода. */
   pin?: boolean;
   onConfirm: (by: ConfirmBy) => Promise<void>;
   onClose: () => void;
 }) {
   // PIN-код — одно окно ui-kit везде: касса, документы, цена, настройки (ADR-0036 п. 2, замечание 352).
-  return <ConfirmDialog anyone variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
+  return <ConfirmDialog anyone right={right} variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
 }
 
 /** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */

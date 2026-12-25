@@ -105,6 +105,7 @@ pub const EVENTS: &[EventDef] = &[
     own("my.order", Orders, [APP, APP, APP]),
     ev("stock.negative", Stock, Warning, [APP, APP, OFF]),
     ev("stock.price_conflict", Stock, Warning, [APP, APP, OFF]),
+    ev("stock.draft_waiting", Stock, Warning, [APP, APP, OFF]),
     limit(ev("stock.writeoff", Stock, Control, [APP, OFF, OFF]), 2_000_000, "tiyn"),
     ev("stock.shortage", Stock, Control, [APP, APP, OFF]),
     ev("stock.price", Stock, Control, [DAILY, OFF, OFF]),

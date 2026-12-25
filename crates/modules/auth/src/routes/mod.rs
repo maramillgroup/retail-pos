@@ -6,9 +6,9 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, CreateRoleRequest, DeleteRoleRequest, LockScreenUser, LoginResponse, Me,
-    PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary,
-    SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
+    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, CreateRoleRequest, DeleteRoleRequest, LockScreenUser,
+    LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail,
+    RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -25,6 +25,7 @@ pub fn routes() -> Routes {
             unlink_device,
         )
         .get("/lock-screen/users", Access::Device, lock_screen_users)
+        .get("/confirmers", Access::Session, confirmers)
         .post("/login/pin", Access::Device, login_pin)
         .post("/login/badge", Access::Device, login_badge)
         .get("/me", Access::Session, me)
@@ -77,22 +78,7 @@ async fn unlink_device(
     ctx: Ctx,
     Json(req): Json<DeleteRoleRequest>,
 ) -> AppResult<StatusCode> {
-    let who = crate::services::confirm::confirm_by_any(
-        &s.db,
-        &ctx,
-        Permission::SettingsCompany,
-        req.confirmation.as_ref(),
-        Utc::now(),
-    )
-    .await?;
-    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
-    let owner = crate::services::authz::is_owner(&mut tx, who.user_id).await?;
-    tx.commit().await?;
-    if !owner {
-        return Err(platform::AppError::Validation(
-            i18n::tr("device-unlink-owner-only").into(),
-        ));
-    }
+    crate::services::devices::confirm_unlink(&s.db, &ctx, &req).await?;
     module_core::devices::unlink(&s.db, ctx.device()?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -102,6 +88,10 @@ async fn register_device(
     Json(req): Json<RegisterDeviceRequest>,
 ) -> AppResult<Json<RegisterDeviceResponse>> {
     Ok(Json(login::register_device(&s.db, &req).await?))
+}
+
+async fn confirmers(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<ConfirmPerson>>> {
+    Ok(Json(crate::services::confirm::people(&s.db, &ctx).await?))
 }
 
 async fn lock_screen_users(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<LockScreenUser>>> {

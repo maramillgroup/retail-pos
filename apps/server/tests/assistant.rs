@@ -573,6 +573,20 @@ async fn assistant_profit_is_the_same_as_on_home() {
     let home = home().await;
     assert_eq!(home["profit"]["gross"]["value"], 1_000_000, "{home}");
 
+    // Продавец видит только свои чеки — модели об этом сказано, иначе она отвечала бы «0 чеков» о других (замечание 636).
+    assert_eq!(said["access"], "all receipts of the store");
+    let seller = w.login(RoleCode::Seller).await;
+    let own = w.dialog(&seller, "chat").await;
+    w.ai.calls("sales", json!({ "days": 1 }));
+    w.ask(&seller, &own, "Сколько продал владелец?").await;
+    let (text, _) = w.ai.outcome();
+    let said: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(said["sales_count"], 0, "{said}");
+    assert!(
+        said["access"].as_str().unwrap().starts_with("ONLY this employee"),
+        "{said}"
+    );
+
     w.ai.calls("shifts", json!({}));
     w.ask(&w.owner, &d, "Какая смена?").await;
     let (text, _) = w.ai.outcome();
@@ -858,6 +872,18 @@ async fn store_computer_reaches_the_ai_only_through_the_server() {
     assert_eq!(v["messages"][1]["body"], "Проверьте кабель");
     let note = "SELECT count(*) FROM notifications WHERE event = 'assistant.ticket_reply'";
     assert_eq!(count(&local_db, note).await, 1);
+    // Ответ раньше принёс обмен между компьютерами: забирать нечего, а уведомить надо — и один раз (замечание 627).
+    sqlx::query(
+        "INSERT INTO ticket_messages (id, tenant_id, ticket_id, author, body)
+         SELECT $1, tenant_id, id, 'support', 'Замените кабель' FROM tickets",
+    )
+    .bind(Uuid::now_v7())
+    .execute(&local_db.owner)
+    .await
+    .unwrap();
+    assert_eq!(pull().await.unwrap(), 0);
+    assert_eq!(pull().await.unwrap(), 0);
+    assert_eq!(count(&local_db, note).await, 2);
 
     // Связи нет: состояние «без связи», вопрос получает понятный отказ, инструкции открываются.
     server.abort();
@@ -996,14 +1022,14 @@ async fn support_answers_a_ticket_from_telegram() {
         &w.app,
         &seller,
         "tickets",
-        json!({ "kind": "bug", "body": "Не печатает этикетки. Покупатель 8 701 234 56 78 ждёт", "files": [],
+        json!({ "kind": "bug", "body": "Не печатает этикетки покупателю 8 701 234 56 78. Покупатель 8 701 234 56 78 ждёт", "files": [],
                 "app_version": "1.15", "screen": "Склад › Товары", "platform": "macOS" }),
     )
     .await
     .body;
     assert_eq!(
         (&t["row"]["number"], &t["row"]["subject"]),
-        (&json!(1), &json!("Не печатает этикетки")),
+        (&json!(1), &json!("Не печатает этикетки покупателю 8 701 234 56 78")),
         "{t}"
     );
     assert_eq!(deliver().await.unwrap(), 0, "чат поддержки ещё не привязан");

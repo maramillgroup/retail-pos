@@ -81,6 +81,7 @@ function TakeDialog({ env, other, onTaken, onClose }: { env: PosEnv; other: Othe
   if (sign)
     return (
       <PosConfirm
+        right="pos.shift.open_close"
         title={title}
         text={tr("pos.counted_sum", { sum: formatMoney(counted ?? 0) })}
         okLabel={tr("pos.takes_go")}

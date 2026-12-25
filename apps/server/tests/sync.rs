@@ -852,7 +852,7 @@ async fn offline_test_sends_nothing_until_switched_off() {
     local::spawn_pusher(
         local_db.owner.clone(),
         net.clone(),
-        Arc::new(|| Box::pin(async { Ok(()) })),
+        Arc::new(|| Box::pin(async { Ok(None) })),
     );
     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     assert_eq!(hits.load(Ordering::SeqCst), before, "запрос ушёл на сервер");

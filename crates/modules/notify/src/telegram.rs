@@ -289,6 +289,17 @@ pub async fn deliver_once(db: &Db, tg: &Telegram) -> AppResult<usize> {
         let lines: Vec<(&str, &str)> = items.iter().map(|p| (p.title.as_str(), p.sub.as_str())).collect();
         let done = match tg.send(chat, &message(&lines)).await {
             Ok(()) => true,
+            // Сотрудник заблокировал бота или удалил чат: программа снова предлагает «Подключить» (замечание 628).
+            Err(CallError::Rejected(403)) => {
+                tracing::warn!("telegram: бот заблокирован — чат отключён");
+                let mut tx = db.system_tx().await?;
+                sqlx::query("SELECT notify_telegram_drop($1)")
+                    .bind(chat)
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
+                continue;
+            }
             Err(CallError::Rejected(code)) => {
                 tracing::warn!(code, "telegram: чат не принял сообщение");
                 true

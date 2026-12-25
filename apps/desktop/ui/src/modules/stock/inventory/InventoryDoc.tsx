@@ -316,7 +316,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
       after={
         <>
           {dialog === "counter" && (
-            <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} text={tr("inventory.who_counts_hint")} okLabel={tr("kit.confirm")} danger={false} anyone person={doc.counter?.id ?? env.me.user_id} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
+            <ConfirmDialog variant="pin" title={tr("inventory.who_counts")} text={tr("inventory.who_counts_hint")} okLabel={tr("kit.confirm")} danger={false} anyone right="stock.inventory.count" person={doc.counter?.id ?? env.me.user_id} onConfirm={confirmed("counter")} onClose={() => setDialog(null)} />
           )}
           {release && (
             <ActionConfirm group="inventory"

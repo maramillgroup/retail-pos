@@ -585,6 +585,22 @@ pub async fn insert_payment(
     Ok(())
 }
 
+/// Все товары отложенного чека уже убраны из него с подтверждением (`removed-lines`) после того, как его отложили.
+pub async fn held_emptied(conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+             SELECT FROM pos_check_lines l JOIN pos_checks c ON c.id = l.check_id
+             WHERE l.check_id = $1
+             GROUP BY l.sku_id, c.at
+             HAVING sum(l.qty) > (SELECT coalesce(sum((a.diff ->> 'qty')::int), 0) FROM audit_log a
+                                  WHERE a.entity = 'pos_checks' AND a.entity_id = $1 AND a.action = 'delete'
+                                    AND a.at >= c.at AND a.diff ->> 'removed_sku' = l.sku_id::text))",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
 pub async fn delete_held(conn: &mut PgConnection, id: Uuid) -> AppResult<u64> {
     Ok(
         sqlx::query!("DELETE FROM pos_checks WHERE id = $1 AND status = 'held'", id)

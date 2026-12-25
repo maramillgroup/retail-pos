@@ -6,9 +6,9 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
     ApproveInput, CashOpInput, CashPayees, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput,
-    FiscalInput, OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery, RemoveLineInput,
-    ReturnInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery, ShiftReport, StaffInput,
-    StaffPerson, ZInput,
+    DeleteHeldInput, FiscalInput, OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery,
+    RemoveLineInput, ReturnInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery, ShiftReport,
+    StaffInput, StaffPerson, ZInput,
 };
 use contracts::promos::{PromoSales, PromoSalesView};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
@@ -167,8 +167,13 @@ async fn set_z(
     Ok(Json(s::set_z(&st.db, &ctx, id, &b).await?))
 }
 
-async fn delete_held(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
-    s::delete_held(&st.db, &ctx, id).await?;
+async fn delete_held(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<DeleteHeldInput>,
+) -> AppResult<StatusCode> {
+    s::delete_held(&st.db, &ctx, id, &b).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

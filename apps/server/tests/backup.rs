@@ -631,7 +631,10 @@ impl Pc {
                     .fetch_one(&owner)
                     .await?;
                 kept.lock().unwrap().push(n);
-                Ok(())
+                Ok((n > 0).then(|| local::Unsent {
+                    rows: usize::try_from(n).unwrap(),
+                    file: "unsent-test.json".into(),
+                }))
             })
         });
         local::spawn_pusher(self.db.owner.clone(), self.net.clone(), keep);
@@ -765,6 +768,17 @@ async fn computer_blocks_restore_until_ready_then_reloads_data() {
     ] {
         assert_eq!(mine[t], server[t], "{t}");
     }
+    // О том, что осталось в файле, сказано владельцу (замечание 631).
+    module_core::outbox::run_once(&p.db.db, &retail_server::outbox_handlers(), 100)
+        .await
+        .unwrap();
+    let told: Vec<(String, String)> =
+        sqlx::query_as("SELECT title, sub FROM notifications WHERE event = 'system.sync_held'")
+            .fetch_all(&p.db.owner)
+            .await
+            .unwrap();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].0.starts_with("Магазин восстановлен из копии") && told[0].1.contains("unsent-test.json"));
     assert!(mine["shifts"].is_empty() && !mine["suppliers"].iter().any(|x| x.contains("Без связи")));
 
     // Дальше обмен идёт как обычно.
@@ -789,6 +803,28 @@ async fn computer_blocks_restore_until_ready_then_reloads_data() {
     })
     .await;
     assert_eq!(p.kept.lock().unwrap().len(), 1);
+
+    // Отвязать: сначала закрыть смену (замечание 624), нужна связь, и отключается он и на сервере учёта (замечание 623).
+    let unlink = async || post(&p.app, &auth, "sync/local/unlink", s.confirm()).await;
+    let revoked = "SELECT count(*) FROM devices WHERE tenant_id = $1 AND revoked_at IS NOT NULL";
+    let r = unlink().await;
+    assert!(r.body.to_string().contains("открыта смена"), "{:?}", r.body);
+    let close = json!({ "cash_counted": 500_000, "cash_next": 0, "diff_reason_id": null, "diff_comment": null,
+                        "z_sum": null, "z_number": null });
+    let closed = post(&p.app, &auth, "pos/shifts/current/close", close).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    online.store(false, Ordering::SeqCst);
+    let r = unlink().await;
+    assert!(r.body.to_string().contains("при связи с сервером"), "{:?}", r.body);
+    assert_eq!(number(&p.db.owner, revoked, s.tenant).await, 0);
+    online.store(true, Ordering::SeqCst);
+    let r = unlink().await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    assert_eq!(number(&s.t.owner, revoked, s.tenant).await, 1);
+    assert_eq!(number(&p.db.owner, revoked, s.tenant).await, 1);
+    // Последняя смена закрытой ушла на сервер до отключения.
+    let open = "SELECT count(*) FROM shifts WHERE tenant_id = $1 AND status = 'open'";
+    assert_eq!(number(&s.t.owner, open, s.tenant).await, 0);
     p.db.drop().await;
     s.finish().await;
 }

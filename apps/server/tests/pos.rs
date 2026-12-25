@@ -1143,3 +1143,124 @@ async fn discount_limit_of_the_employee_who_confirms() {
     assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
     t.drop().await;
 }
+
+/// Код «Удаления товара из чека» не обойти через отложенный чек и закрытие смены (замечание 618); наличных на возврат
+/// не хватает — видно до подтверждения и с суммами (замечание 619).
+#[tokio::test]
+async fn removal_code_covers_held_checks_and_return_knows_the_till() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (_, sku38, refs) = receipt(&app, &owner).await;
+    let open = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let hold = async |id: Uuid, qty: i32| {
+        let body = json!({ "id": id, "lines": [{ "sku_id": sku38, "qty": qty }], "payments": [], "hold": true });
+        let r = post(&app, &owner, "/api/v1/pos/checks", body).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    let delete = async |id: Uuid, c: Value| {
+        let path = format!("/api/v1/pos/checks/{id}/delete-held");
+        post(&app, &owner, &path, json!({ "confirmation": c })).await.status
+    };
+    let remove = async |id: Uuid, qty: i32| {
+        let body = json!({ "check_id": id, "sku_id": sku38, "qty": qty, "confirmation": pin(PIN) });
+        let r = post(&app, &owner, "/api/v1/pos/removed-lines", body).await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    };
+
+    // Подтверждение выключено — удаляется как раньше.
+    let a = Uuid::now_v7();
+    hold(a, 1).await;
+    assert_eq!(delete(a, Value::Null).await, StatusCode::NO_CONTENT);
+
+    let on = json!({ "switch": { "remove_line": true } });
+    let set = post(&app, &owner, "/api/v1/auth/security", on).await;
+    assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);
+    hold(a, 2).await;
+    assert_eq!(delete(a, Value::Null).await, StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(delete(a, pin("0000")).await, StatusCode::UNPROCESSABLE_ENTITY);
+    // Убрали с кодом одну пару из двух — чек всё ещё не пуст; отложили снова — прежнее подтверждение не в счёт.
+    remove(a, 1).await;
+    assert_eq!(delete(a, Value::Null).await, StatusCode::PRECONDITION_REQUIRED);
+    hold(a, 1).await;
+    assert_eq!(delete(a, Value::Null).await, StatusCode::PRECONDITION_REQUIRED);
+    // Убрали с кодом всё — пустой отложенный чек удаляется сам.
+    remove(a, 1).await;
+    assert_eq!(delete(a, Value::Null).await, StatusCode::NO_CONTENT);
+    hold(a, 1).await;
+    assert_eq!(delete(a, pin(PIN)).await, StatusCode::NO_CONTENT);
+    let by: Option<String> = sqlx::query_scalar(
+        "SELECT diff ->> 'approved_by' FROM audit_log WHERE entity_id = $1 AND diff ? 'held_deleted' ORDER BY at DESC LIMIT 1",
+    )
+    .bind(a)
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(by, Some(o.user_id.to_string()));
+
+    // Возврат наличными, когда деньги из кассы изъяли.
+    let sold = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1 }],
+                "payments": [{ "method": "cash", "amount": 2_400_000, "cash_given": 2_400_000 }] }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    let reason = |op: &str| {
+        refs["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["operation"] == op && x["name"] != "другое" && x["name"] != "аванс или зарплата")
+            .unwrap()["id"]
+            .clone()
+    };
+    let lines = json!([{ "line_id": sold.body["lines"][0]["id"], "qty": 1 }]);
+    let quote = async || {
+        let body = json!({ "original_check_id": sold.body["id"], "lines": lines });
+        post(&app, &owner, "/api/v1/pos/returns/quote", body).await.body
+    };
+    assert_eq!(quote().await["in_till"], 2_400_000);
+    let out = post(
+        &app,
+        &owner,
+        "/api/v1/pos/cash-ops",
+        json!({ "id": Uuid::now_v7(), "kind": "out", "amount": 2_000_000, "reason_id": reason("cash_out"),
+                "comment": null, "confirmation": pin(PIN) }),
+    )
+    .await;
+    assert_eq!(out.status, StatusCode::OK, "{:?}", out.body);
+    let q = quote().await;
+    assert_eq!((&q["in_till"], &q["cash"]), (&json!(400_000), &json!(2_400_000)), "{q}");
+    let refused = post(
+        &app,
+        &owner,
+        "/api/v1/pos/returns",
+        json!({ "id": Uuid::now_v7(), "original_check_id": sold.body["id"], "lines": lines, "reason_id": reason("return"),
+                "reason_text": null, "confirmation": pin(PIN) }),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let text = refused.body.to_string();
+    assert!(text.contains("4\u{a0}000") && text.contains("24\u{a0}000"), "{text}");
+
+    // Смена удаляет отложенные чеки — тоже с кодом.
+    hold(Uuid::now_v7(), 1).await;
+    let close = |c: Value| {
+        json!({ "cash_counted": 400_000, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null,
+                "z_number": null, "drop_held": true, "confirmation": c })
+    };
+    let path = "/api/v1/pos/shifts/current/close";
+    assert_eq!(
+        post(&app, &owner, path, close(Value::Null)).await.status,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    let closed = post(&app, &owner, path, close(pin(PIN))).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    t.drop().await;
+}
