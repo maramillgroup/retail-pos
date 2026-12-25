@@ -37,10 +37,11 @@ import { DetailsCard } from "./DetailsCard";
 import { SecurityPage } from "./SecurityPage";
 import { RolesPage } from "./Roles";
 import { CustomersPage } from "./CustomersPage";
-import { SettingsAccess, SettingsTabs } from "./tabs";
+import { SettingsAccess, SettingsTabs, settingsTabs } from "./tabs";
+import { replaceHash } from "../../app/nav";
 import { tr } from "../../i18n";
 
-/** «Настройки»: «#/settings/company» — компания (числа и округление), иначе — роли и права. */
+/** «Настройки»: вкладка — по адресу, без адреса или без права — первая доступная сотруднику. */
 export function SettingsSection({
   session,
   permissions,
@@ -69,24 +70,28 @@ export function SettingsSection({
   const company = permissions.includes("settings.company");
   const roles = permissions.includes("settings.roles");
   // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — по праву «Компания», отвязка — PIN-кодом
-  // владельца (замечание 303).
+  // владельца (замечание 303). Вкладки без права нет — открывается первая доступная (замечание 345, ADR-0081).
+  const tabs = settingsTabs(permissions).filter((t) => t.href);
+  const open = tabs.find((t) => t.href && hash.startsWith(t.href)) ?? tabs[0];
+  // «Уведомления», «Помощник» и «Внешний вид» показывает каркас по своему адресу.
+  const elsewhere = ["notify", "assist", "look"].includes(open.key) ? open.href : null;
+  useEffect(() => {
+    if (elsewhere) replaceHash(elsewhere);
+  }, [elsewhere]);
   const page =
-    hash.startsWith("#/settings/sync") && company ? (
+    open.key === "sync" ? (
       <SyncPage session={session} owner={owner} roles={roles} canRestore={permissions.includes("settings.backup.restore")} storeName={storeName} onUnlink={onUnlink} />
-    ) : hash.startsWith("#/settings/security") && permissions.includes("settings.security") ? (
+    ) : open.key === "security" ? (
       <SecurityPage session={session} company={company} roles={roles} onSecurity={onSecurity} />
-    ) : hash.startsWith("#/settings/print") ? (
+    ) : open.key === "print" ? (
       <PrintPage session={session} roles={roles} company={company} />
-    ) : hash.startsWith("#/settings/customers") && company ? (
+    ) : open.key === "customers" ? (
       <CustomersPage session={session} storeName={storeName} roles={roles} />
-    ) : hash.startsWith("#/settings/roles") && roles ? (
+    ) : open.key === "roles" ? (
       <RolesPage session={session} onLock={onLock} canCompany={company} />
-    ) : company || !roles ? (
-      // «Настройки» открываются на первой вкладке — «Компания» (замечание 345).
+    ) : open.key === "company" ? (
       <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />
-    ) : (
-      <RolesPage session={session} onLock={onLock} canCompany={company} />
-    );
+    ) : null;
   return <SettingsAccess.Provider value={permissions}>{page}</SettingsAccess.Provider>;
 }
 

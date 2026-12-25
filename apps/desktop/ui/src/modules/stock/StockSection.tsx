@@ -26,9 +26,10 @@ export function stockTabs(env: Pick<StockEnv, "me">): (SectionTab & { href: stri
     ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
     ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
     ...(can(env, "stock.inventory.count") || can(env, "stock.inventory.post") ? [{ key: "inventory", label: tr("common.inventory"), href: stockHref("inventory") }] : []),
-    ...(doc("receipts") ? [{ key: "places", label: tr("common.storage_places"), href: stockHref("places") }] : []),
+    // Справочники — и тем, кто принимает товар, и тем, кто их ведёт (ADR-0081).
+    ...(doc("receipts") || can(env, "stock.places.manage") ? [{ key: "places", label: tr("common.storage_places"), href: stockHref("places") }] : []),
     ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
-    ...(doc("receipts") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
+    ...(doc("receipts") || can(env, "stock.suppliers.manage") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
   ];
 }
 

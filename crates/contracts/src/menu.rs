@@ -48,23 +48,36 @@ impl Section {
         }
     }
 
-    /// Префикс кода права, который открывает раздел.
-    fn prefix(self) -> &'static str {
+    /// Права, с которыми в разделе есть что открыть (ADR-0081). Одного права с тем же префиксом мало: «оформить возврат»
+    /// без «продавать» — это право подтвердить чужой возврат, экрана кассы у такого сотрудника нет.
+    fn opened_by(self) -> &'static [Permission] {
+        use Permission::*;
         match self {
-            Section::Pos => "pos.",
-            Section::Home => "home.",
-            Section::Sales => "sales.",
-            Section::Stock => "stock.",
-            Section::Money => "money.",
-            Section::Analytics => "analytics.",
-            Section::Staff => "staff.",
-            Section::Assistant => "ai.",
-            Section::Settings => "settings.",
+            Section::Pos => &[PosSell],
+            Section::Home => &[HomeView],
+            Section::Sales => &[
+                SalesReceiptsView,
+                SalesPromosManage,
+                SalesCustomersView,
+                SalesOrdersManage,
+            ],
+            Section::Stock => &[StockProductsView, StockInventoryCount],
+            Section::Money => &[MoneyCashView, MoneyExpensesManage, MoneyProfitView],
+            Section::Analytics => &[AnalyticsView],
+            Section::Staff => &[StaffView, StaffTimesheetView],
+            Section::Assistant => &[AiChat, AiKbEdit, AiTicketsAll],
+            Section::Settings => &[
+                SettingsCompany,
+                SettingsRoles,
+                SettingsSecurity,
+                SettingsNotify,
+                SettingsAssistant,
+            ],
         }
     }
 
     pub fn visible_with(self, granted: &[Permission]) -> bool {
-        granted.iter().any(|p| p.code().starts_with(self.prefix()))
+        self.opened_by().iter().any(|p| granted.contains(p))
     }
 }
 
@@ -106,6 +119,18 @@ mod tests {
             ]
         );
         assert_eq!(Section::Money.title(), "Деньги");
+    }
+
+    #[test]
+    fn section_without_a_screen_is_hidden() {
+        // Подтверждает чужой возврат, но сам не продаёт: «Кассы» в меню нет.
+        assert!(visible_sections(&[Permission::PosReturn, Permission::PosCashInOut]).is_empty());
+        assert!(visible_sections(&[Permission::MoneyMonthClose, Permission::SettingsModules]).is_empty());
+        assert_eq!(visible_sections(&[Permission::SettingsNotify]), vec![Section::Settings]);
+        assert_eq!(
+            visible_sections(&[Permission::StockInventoryCount]),
+            vec![Section::Stock]
+        );
     }
 
     #[test]

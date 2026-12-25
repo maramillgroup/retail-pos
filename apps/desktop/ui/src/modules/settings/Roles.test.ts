@@ -1,8 +1,8 @@
-import { capital, menuOf, partsOf, sectionsOf } from "./Roles";
+import { capital, partsOf, sectionsOf, toggleRight } from "./Roles";
 
 const perm = (code: string, section: string, title: string) => ({ code, section, title, granted: false, require_pin: false, scoped: false, scope: "all" });
 
-describe("Роли и права: разделы «N из M» и предпросмотр меню (п. 12)", () => {
+describe("Роли и права: разделы «N из M» (п. 12)", () => {
   const perms = [perm("home.view", "Главная", "открыть Главную"), perm("stock.products.view", "Склад", "товары"), perm("stock.labels.print", "Склад", "печать этикеток")];
 
   it("разделы в порядке матрицы, включено по разделу", () => {
@@ -13,9 +13,12 @@ describe("Роли и права: разделы «N из M» и предпро�
     ]);
   });
 
-  it("меню роли — разделы, где есть хоть одно право", () => {
-    expect(menuOf(new Set(["home.view", "stock.labels.print"]))).toEqual(["Главная", "Склад"]);
-    expect(menuOf(new Set())).toEqual([]);
+  it("связанные права отмечаются и снимаются вместе (ADR-0081)", () => {
+    const linked = [perm("staff.timesheet.view", "Персонал", "табель"), { ...perm("staff.payroll.pay", "Персонал", "выплата"), requires: "staff.timesheet.view" }];
+    const both = toggleRight(linked, new Set(), "staff.payroll.pay");
+    expect([...both].sort()).toEqual(["staff.payroll.pay", "staff.timesheet.view"]);
+    expect([...toggleRight(linked, both, "staff.payroll.pay")]).toEqual(["staff.timesheet.view"]);
+    expect([...toggleRight(linked, both, "staff.timesheet.view")]).toEqual([]);
   });
 
   it("подзаголовки раздела по макету; неизвестное право — в «Прочее» (замечание 46 к b1.2)", () => {

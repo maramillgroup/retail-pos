@@ -36,17 +36,17 @@ export const HOME_BLOCKS: [string, string][] = [
   ["recent_events", tr("settings.block_events")],
 ];
 
-/** Пункт меню виден, если у роли есть хоть одно право его раздела (предпросмотр меню роли, ТЗ 9.9). */
-const MENU: [string, string][] = [
-  [tr("kit.till"), "pos."],
-  [tr("kit.home"), "home."],
-  [tr("common.sales"), "sales."],
-  [tr("kit.stock"), "stock."],
-  [tr("common.money"), "money."],
-  [tr("settings.analytics"), "analytics."],
-  [tr("kit.staff"), "staff."],
-  [tr("settings.assistant"), "ai."],
-  [tr("settings.settings"), "settings."],
+/** Разделы прав в порядке меню (ТЗ 8.1). */
+const MENU: string[] = [
+  tr("kit.till"),
+  tr("kit.home"),
+  tr("common.sales"),
+  tr("kit.stock"),
+  tr("common.money"),
+  tr("settings.analytics"),
+  tr("kit.staff"),
+  tr("settings.assistant"),
+  tr("settings.settings"),
 ];
 
 /**
@@ -56,7 +56,7 @@ const MENU: [string, string][] = [
 const PARTS: Record<string, [string, string[]][]> = {
   home: [[tr("settings.access"), ["home.view", "home.profit"]]],
   pos: [
-    [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.return"]],
+    [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.sell.no_stock", "pos.return"]],
     [tr("settings.discounts"), ["pos.discount.birthday"]],
     [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.cash_in_out"]],
   ],
@@ -116,9 +116,21 @@ export function sectionsOf(perms: RoleDetail["permissions"], on: Set<string>) {
   return out;
 }
 
-/** Меню роли по её правам. */
-export function menuOf(on: Set<string>): string[] {
-  return MENU.filter(([, prefix]) => [...on].some((c) => c.startsWith(prefix))).map(([t]) => t);
+/**
+ * Отметить или снять право вместе со связанными (ADR-0081): право, без которого это не действует, отмечается само, а
+ * вместе с нужным снимаются и те, что без него не действуют.
+ */
+export function toggleRight(perms: RoleDetail["permissions"], on: Set<string>, code: string): Set<string> {
+  const n = new Set(on);
+  if (n.has(code)) {
+    n.delete(code);
+    perms.filter((p) => p.requires === code).forEach((p) => n.delete(p.code));
+  } else {
+    n.add(code);
+    const need = perms.find((p) => p.code === code)?.requires;
+    if (need) n.add(need);
+  }
+  return n;
 }
 
 /**
@@ -199,8 +211,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
 
   // Разделы — в порядке меню (§9.9; замечание 32 к b1.6): Касса, Главная, Продажи…
   const sections = useMemo(() => {
-    const order = MENU.map(([t]) => t);
-    const rank = (t: string) => (order.indexOf(t) < 0 ? 99 : order.indexOf(t));
+    const rank = (t: string) => (MENU.indexOf(t) < 0 ? 99 : MENU.indexOf(t));
     return detail ? sectionsOf(detail.permissions, on).sort((a, b) => rank(a.title) - rank(b.title)) : [];
   }, [detail, on]);
   const total = detail?.permissions.length ?? 0;
@@ -214,13 +225,26 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
   // Уход на другую вкладку настроек или в другой раздел — вопрос о несохранённом (замечание 6 к b1.4).
   useLeaveGuard(dirty);
 
-  const toggle = (code: string) =>
-    setOn((s) => {
-      const n = new Set(s);
-      if (n.has(code)) n.delete(code);
-      else n.add(code);
+  const toggle = (code: string) => {
+    if (!detail) return;
+    const n = toggleRight(detail.permissions, on, code);
+    setOn(n);
+    // Нужному праву нужна область «все»: выплата зарплаты — по чужому табелю.
+    const need = detail.permissions.find((p) => p.code === code)?.requires;
+    if (need && n.has(code)) setScope(need, "all");
+    // «Прибыль и маржа» на Главной и право её видеть — одно и то же.
+    if (code === "home.profit" || !n.has("home.profit")) showProfit(n.has("home.profit"));
+  };
+  const showProfit = (yes: boolean) =>
+    setBlocks((b) => {
+      if (b.has("profit") === yes) return b;
+      const n = new Set(b);
+      if (yes) n.add("profit");
+      else n.delete("profit");
       return n;
     });
+  /** «Свои» нельзя, пока отмечено право, которому нужны «все». */
+  const needsAll = (code: string) => detail?.permissions.some((p) => p.requires === code && on.has(p.code)) ?? false;
   const setScope = (code: string, scope: "own" | "all") =>
     setOwn((s) => {
       const n = new Set(s);
@@ -322,14 +346,17 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
         entries: HOME_BLOCKS.map(([k, t]) =>
           ownerRole && k === "my_sales"
             ? { key: `block:${k}`, label: tr("settings.seller_block", { t }), checked: false, toggle: () => undefined, disabled: true, scope: null }
-            : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing, scope: null },
+            : { key: `block:${k}`, label: t, checked: blocks.has(k), toggle: () => toggleBlock(k), disabled: !editing || (k === "profit" && !on.has("home.profit")), scope: null },
         ),
       });
     }
     const full = s.count === s.items.length && (!home || blocksOn === blockKeys.length);
     const none = s.count === 0 && (!home || blocksOn === 0);
     const setAll = () => {
-      if (rightsEditable) toggleSection(s.items, s.count === s.items.length);
+      if (rightsEditable) {
+        toggleSection(s.items, s.count === s.items.length);
+        if (s.count !== s.items.length) s.items.forEach((p) => p.requires && setScope(p.requires, "all"));
+      }
       if (home && editing) setBlocks(full ? new Set() : new Set(blockKeys));
     };
     const countText = home ? tr("settings.rights_and_blocks", { count: s.count, items: s.items.length, blocksOn, blockKeys: blockKeys.length }) : tr("settings.count_of", { count: s.count, items: s.items.length });
@@ -459,7 +486,7 @@ export function RolesPage({ session, onLock, canCompany = false }: { session: st
                                     ["own", tr("settings.own")],
                                     ["all", tr("settings.all_word")],
                                   ] as const}
-                                  disabled={!rightsEditable}
+                                  disabled={!rightsEditable || needsAll(e.key)}
                                   onChange={(sc) => setScope(e.key, sc)}
                                 />
                               )}
