@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, unit_code FROM product_types WHERE category_id = $1 AND lower(name) = lower($2)",
+  "query": "SELECT id, unit_code FROM product_types WHERE category_id = $1 AND app_lower(name) = app_lower($2)",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       true
     ]
   },
-  "hash": "fbc22e76c04ad791779b85bd63ffdbe5987328584e0b7987d6e37389fd246baf"
+  "hash": "8e91be41fc6f4ecf74d1091ac9a96285dfdd7f54d905125d8072e05e75070a80"
 }

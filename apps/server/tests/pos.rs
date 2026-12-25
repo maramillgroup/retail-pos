@@ -377,6 +377,9 @@ async fn shift_sale_return_cash_and_close() {
     assert_eq!(by_no.body["rows"].as_array().unwrap().len(), 1, "{:?}", by_no.body);
     let by_name = get(&app, &owner, "/api/v1/pos/receipts?q=%D0%B7%D0%B0%D0%BC%D1%88%D0%B0").await;
     assert_eq!(by_name.body["rows"].as_array().unwrap().len(), 4, "{:?}", by_name.body);
+    // «ЗАМША» — те же чеки (замечание 522 к b1.17).
+    let upper = get(&app, &owner, "/api/v1/pos/receipts?q=%D0%97%D0%90%D0%9C%D0%A8%D0%90").await;
+    assert_eq!(upper.body["rows"].as_array().unwrap().len(), 4, "{:?}", upper.body);
     let one = get(
         &app,
         &owner,

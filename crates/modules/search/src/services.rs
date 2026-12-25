@@ -3,7 +3,7 @@
 
 use contracts::Permission;
 use contracts::search::{SearchGroup, SearchHit, SearchMore, SearchResult};
-use platform::text::{matches_label, matches_words};
+use platform::text::{fold, matches_label, matches_words};
 use platform::{AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -316,7 +316,8 @@ async fn places(conn: &mut PgConnection, store: Uuid, p: &Parsed) -> AppResult<S
         }
     }
     // «A1» — сначала само место, потом A10 и A11.
-    hits.sort_by_key(|h| !h.name.eq_ignore_ascii_case(&p.text));
+    let code = fold(&p.text);
+    hits.sort_by_key(|h| fold(&h.name) != code);
     let found = hits.len();
     hits.truncate(SHOWN);
     Ok(group("places", hits, found, &p.text))
