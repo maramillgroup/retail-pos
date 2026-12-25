@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, FormPanel, MoneyInput, PanelRow, PickList, Segmented, formatMoney, moneyRules, numberError, numberField, parseMoneyField, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { ConfirmDialog, CountedInput, FormPanel, MoneyInput, PanelRow, PickList, PillRow, Segmented, formatMoney, moneyRules, numberError, numberField, parseMoneyField, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type TimesheetRow } from "../../api/client";
 import { tr } from "../../i18n";
 import { METHODS } from "../money/methods";
@@ -106,7 +106,9 @@ export function PayPanel({ session, rows, user, month, current, me, onSaved, onC
       <PanelRow label={tr("money.for_month")}>{(fid) => <PickList id={fid} label={tr("money.for_month")} value={f.month} options={months} onChange={(v) => set({ month: v })} />}</PanelRow>
       {pay && (
         <PanelRow label={tr("money.paid_from")} required error={errs.method} hint={tr("pay.expense_hint")}>
-          {(fid) => <PickList id={fid} label={tr("money.paid_from")} value={f.method} options={METHODS} invalid={Boolean(errs.method)} onChange={(v) => set({ method: v })} />}
+          {() => (
+          <PillRow label={tr("money.paid_from")} value={f.method} options={METHODS} onChange={(v) => set({ method: v })} />
+        )}
         </PanelRow>
       )}
       <PanelRow label={pay ? tr("common.comment") : tr("kit.reason")} wide required={!pay} error={errs.comment}>

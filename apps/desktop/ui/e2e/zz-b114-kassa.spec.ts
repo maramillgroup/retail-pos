@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, finishShift, leaveShift, menuCloseShift, pick, scanCode, typePin } from "./helpers";
+import { closeStep, closeShift, finishShift, leaveShift, menuCloseShift, pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -467,12 +467,12 @@ test("425, 426, 427: скидку можно изменить и убрать; �
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   await close.getByLabel("Посчитайте наличные в кассе").fill("5000");
+  await pick(close, "Причина расхождения", "Ошибка сдачи");
+  await closeStep(close, "Размен на завтра");
   await close.getByLabel("Оставить на размен на завтра").fill("6000");
   await expect(close.getByLabel("Оставить на размен на завтра")).toHaveAttribute("aria-invalid", "true");
   await close.getByLabel("Оставить на размен на завтра").fill("2000");
   await expect(close.getByLabel("Оставить на размен на завтра")).not.toHaveAttribute("aria-invalid", "true");
-  await pick(close, "Причина расхождения", "Ошибка сдачи");
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
   const done = await finishShift(page);
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   await leaveShift(page);
@@ -537,12 +537,12 @@ test("406: «Сдача» и ошибки не сдвигают кнопки о�
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeVisible();
-  const y3 = await top("Закрытие смены", "Закрыть смену");
+  const y3 = await top("Закрытие смены", "Далее");
   await close.getByLabel("Посчитайте наличные в кассе").fill("100");
   await expect(close.getByText(/излишек/)).toBeVisible();
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await close.getByRole("button", { name: "Далее" }).click();
   await expect(close.getByRole("alert")).toContainText("выберите причину");
-  expect(await top("Закрытие смены", "Закрыть смену")).toBe(y3);
+  expect(await top("Закрытие смены", "Далее")).toBe(y3);
   await page.keyboard.press("Escape");
   await closeShift(page);
 });

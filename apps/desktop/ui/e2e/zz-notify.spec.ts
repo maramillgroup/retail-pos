@@ -54,7 +54,6 @@ test("уведомление «Смена закрыта с расхождени
   await close.getByLabel("Посчитайте наличные в кассе").fill(String(tenge));
   await expect(close.getByText(/излишек/)).toBeVisible();
   await pick(close, "Причина расхождения", "Ошибка сдачи");
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
   const done = await finishShift(page);
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   await done.getByRole("button", { name: "Готово" }).click();

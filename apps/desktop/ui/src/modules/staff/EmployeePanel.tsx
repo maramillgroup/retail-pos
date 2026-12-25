@@ -4,6 +4,7 @@ import {
   CountedInput,
   DateField,
   FormPanel,
+  MoreFields,
   NumberField,
   PHONE_PLACEHOLDER,
   PanelRow,
@@ -204,6 +205,7 @@ export function EmployeePanel({
         )}
       </PanelRow>
       {text(tr("suppliers.phone"), "phone", 20, { placeholder: PHONE_PLACEHOLDER, mode: "tel", check: phoneError })}
+      <MoreFields names={["WhatsApp", ...(personal ? [tr("staff.birth_date"), tr("staff.iin")] : []), tr("staff.works_since"), tr("common.comment")].join(", ")} filled={Boolean(f.whatsapp || f.birth || f.iin || f.hired || f.note)}>
       {text("WhatsApp", "whatsapp", 20, { placeholder: PHONE_PLACEHOLDER, mode: "tel", check: phoneError, hint: tr("staff.whatsapp_hint") })}
       {personal && (
         <>
@@ -216,6 +218,10 @@ export function EmployeePanel({
       <PanelRow label={tr("staff.works_since")} wide error={errs.hired} check={() => dateError(f.hired)}>
         {(id) => <DateField id={id} value={f.hired} onChange={(v) => set({ hired: v })} />}
       </PanelRow>
+      <PanelRow label={tr("common.comment")} wide>
+        {(id) => <textarea id={id} rows={3} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} />}
+      </PanelRow>
+      </MoreFields>
       <label className="uk-set-chk">
         <Checkbox label={tr("staff.allow_discount")} checked={f.discount} disabled={discountLocked} onChange={() => setDiscount({ discount: !f.discount })} />
         {tr("staff.allow_discount")}
@@ -225,9 +231,6 @@ export function EmployeePanel({
           {(id) => <NumberField id={id} value={f.max} rules={rules} showError={false} disabled={discountLocked} onChange={(v) => setDiscount({ max: v })} />}
         </PanelRow>
       )}
-      <PanelRow label={tr("common.comment")} wide>
-        {(id) => <textarea id={id} rows={3} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} />}
-      </PanelRow>
       {!view && canPrint && (
         <label className="uk-set-chk">
           <Checkbox label={tr("staff.print_badge_after")} checked={badge} onChange={() => setBadge(!badge)} />
