@@ -367,6 +367,8 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
     await expect(page.getByRole("table", { name: "Чек" }).getByRole("columnheader", { name: "Сумма" })).toBeVisible();
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  // Раскладку меняет обработчик `resize` (`useRoom`): до него видна «Скидка» узкого окна, она тут же скроется.
+  await expect(page.getByRole("table", { name: "Чек" }).getByRole("columnheader", { name: "Скидка" })).toBeVisible();
   // 277: скидка больше суммы строки — ошибка у поля до PIN.
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
