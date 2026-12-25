@@ -330,8 +330,8 @@ export function RevaluePanel({
   }));
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
-  const title = view ? tr("kit.product") : edit ? tr("common.edit_product") : tr("common.add_product");
-  const subtitle = edit ? tr("revalue.edit_in_doc", { edit: edit.name }) : product ? product.name : tr("common.panel_hint");
+  const title = view || edit ? tr("revalue.line_title") : tr("common.add_product");
+  const subtitle = edit ? edit.name : product ? product.name : tr("common.panel_hint");
 
   return (
     <FormPanel

@@ -227,9 +227,21 @@ export async function resetViews(page: Page, badge: string) {
  * (замечание 9 к b1.3); тест закрывает без сохранения.
  */
 export async function closePanel(panel: Locator) {
+  // Документ страницей (ADR-0088): «Отмена» вместо «×».
+  if ((await panel.getAttribute("role")) === "region") {
+    await panel.getByRole("button", { name: "Отмена", exact: true }).click();
+    const drop = panel.page().getByRole("dialog", { name: "Изменения не сохранены" }).getByRole("button", { name: "Не сохранять" });
+    if (await drop.isVisible()) await drop.click();
+    return;
+  }
   await panel.getByRole("button", { name: "Закрыть", exact: true }).first().click();
   const ask = panel.page().getByRole("dialog", { name: "Изменения не сохранены" });
   if (await ask.isVisible()) await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+}
+
+/** «Изменить» с карандашом: поля страницы открываются на том же месте (ADR-0088). */
+export async function editPage(panel: Locator) {
+  await panel.getByRole("button", { name: "Изменить", exact: true }).click();
 }
 
 /** Действие из «⋯» шапки документа (шаблон §8.3; замечание 174): «Отменить проведение», «Удалить черновик». */

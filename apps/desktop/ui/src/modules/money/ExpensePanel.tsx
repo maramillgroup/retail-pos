@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PhotoPicker, PhotoViewer, PickList, PillRow, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PanelValue, PhotoPicker, PhotoViewer, PickList, PillRow, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseCategory, type ExpenseDue, type ExpenseEvent, type ExpenseInput, type ExpenseReceipt, type ExpenseView } from "../../api/client";
 import { tr } from "../../i18n";
 import { noText } from "../../app/docNumber";
@@ -51,7 +51,25 @@ function changeText(e: ExpenseEvent): string {
  * Расход (макет Money, боковая панель): новый, «Ежемесячный расход» или записанный. Что нельзя исправить — сервер говорит
  * почему, и панель открывается для просмотра. PIN-код спрашивается, когда меняются деньги в кассе (ADR-0067).
  */
-export function ExpensePanel({
+export function ExpensePanel(props: ExpensePanelProps) {
+  // «Отмена» и «Сохранить» возвращают к просмотру с сохранёнными значениями (ADR-0088).
+  const [n, setN] = useState(0);
+  return <ExpenseForm key={n} {...props} onView={() => setN((x) => x + 1)} />;
+}
+
+interface ExpensePanelProps {
+  session: string;
+  id: string | null;
+  due: ExpenseDue | null;
+  categories: ExpenseCategory[];
+  onCategories: (c: ExpenseCategory[]) => void;
+  /** `stay` — изменили этот расход: остаёмся на его странице. */
+  onSaved: (stay: boolean) => void;
+  onClose: () => void;
+  onLock: (reason: string | null) => void;
+}
+
+function ExpenseForm({
   session,
   id,
   due,
@@ -60,16 +78,9 @@ export function ExpensePanel({
   onSaved,
   onClose,
   onLock,
-}: {
-  session: string;
-  id: string | null;
-  due: ExpenseDue | null;
-  categories: ExpenseCategory[];
-  onCategories: (c: ExpenseCategory[]) => void;
-  onSaved: () => void;
-  onClose: () => void;
-  onLock: (reason: string | null) => void;
-}) {
+  onView,
+}: ExpensePanelProps & { onView: () => void }) {
+  const [editing, setEditing] = useState(!id);
   const rules = moneyRules(useNumbers());
   const today = todayIso();
   const [newId] = useState(() => crypto.randomUUID());
@@ -123,7 +134,8 @@ export function ExpensePanel({
   }, [session, delivery]);
 
   const loading = Boolean(id) && !saved;
-  const view = loading || Boolean(saved?.locked);
+  const locked = loading || Boolean(saved?.locked);
+  const view = locked || !editing;
   const set = (part: Partial<Form>) => {
     setForm((f) => ({ ...f, ...part }));
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !(k in part))));
@@ -164,7 +176,8 @@ export function ExpensePanel({
       confirmation,
     };
     await api.saveExpense(session, body);
-    onSaved();
+    onSaved(Boolean(id));
+    if (id) onView();
   };
   const submit = () => {
     setBusy(true);
@@ -186,6 +199,9 @@ export function ExpensePanel({
 
   return (
     <FormPanel
+      place="page"
+      onEdit={locked ? undefined : () => setEditing(true)}
+      onCancel={id && editing ? onView : undefined}
       title={id ? tr("money.expense") : tr("money.new_expense")}
       subtitle={saved ? [saved.row.author, dmy(saved.row.date)].filter(Boolean).join(" · ") : undefined}
       onClose={onClose}
@@ -196,73 +212,87 @@ export function ExpensePanel({
     >
       {saved?.locked && <Banner kind="info">{saved.locked}</Banner>}
       {saved?.after_shift && <Banner kind="info">{tr("money.after_shift")}</Banner>}
-      <PanelRow label={tr("money.category")} required error={errors.category}>
-        {(fid) => (
-          <>
-            <PickList
-              id={fid}
-              label={tr("money.category")}
-              value={form.category}
-              invalid={Boolean(errors.category)}
-              disabled={view}
-              options={categories.filter((c) => !c.is_system && (!c.hidden || c.id === form.category)).map((c) => [c.id, c.name])}
-              onChange={(v) => set({ category: v })}
-            />
-            {!view && (
-              <IconButton label={tr("money.setup_categories")} aria-expanded={setup} data-no-dirty="" onClick={() => setSetup(!setup)}>
-                <Icon name="gear" size={18} />
-              </IconButton>
+      {view ? (
+        <>
+          <PanelValue label={tr("money.category")} value={saved?.row.category} />
+          <PanelValue label={tr("kit.sum")} value={saved && formatMoney(saved.row.amount)} />
+          <PanelValue label={tr("common.date")} value={form.date} />
+          <PanelValue label={tr("money.for_month")} value={monthTitle(month)} />
+          <PanelValue label={tr("money.paid_from")} value={METHODS.find(([m]) => m === form.method)?.[1]} />
+          {bound && <PanelValue label={tr("money.to_receipt")} value={receiptText(bound)} />}
+          <PanelValue label={tr("common.comment")} value={form.comment} />
+        </>
+      ) : (
+        <>
+          <PanelRow label={tr("money.category")} required error={errors.category}>
+            {(fid) => (
+              <>
+                <PickList
+                  id={fid}
+                  label={tr("money.category")}
+                  value={form.category}
+                  invalid={Boolean(errors.category)}
+                  disabled={view}
+                  options={categories.filter((c) => !c.is_system && (!c.hidden || c.id === form.category)).map((c) => [c.id, c.name])}
+                  onChange={(v) => set({ category: v })}
+                />
+                {!view && (
+                  <IconButton label={tr("money.setup_categories")} aria-expanded={setup} data-no-dirty="" onClick={() => setSetup(!setup)}>
+                    <Icon name="gear" size={18} />
+                  </IconButton>
+                )}
+              </>
             )}
-          </>
-        )}
-      </PanelRow>
-      {setup && (
-        <Categories
-          session={session}
-          list={categories}
-          onList={onCategories}
-          onAdded={(c) => {
-            set({ category: c });
-            setSetup(false);
-          }}
-        />
-      )}
-      <PanelRow label={tr("kit.sum")} required error={errors.amount}>
-        {(fid) => <MoneyInput id={fid} value={form.amount} readOnly={view} showError={false} aria-invalid={Boolean(errors.amount) || undefined} onChange={(v) => set({ amount: v })} />}
-      </PanelRow>
-      <PanelRow label={tr("common.date")} required error={errors.date}>
-        {(fid) => (view ? <input id={fid} value={form.date} readOnly /> : <DateField id={fid} label={tr("common.date")} value={form.date} max={today} invalid={Boolean(errors.date)} onChange={(v) => set({ date: v })} />)}
-      </PanelRow>
-      <PanelRow label={tr("money.for_month")} hint={tr("money.for_month_hint")}>
-        {(fid) => <PickList id={fid} label={tr("money.for_month")} value={month} options={months} disabled={view} onChange={(v) => set({ month: v })} />}
-      </PanelRow>
-      <PanelRow label={tr("money.paid_from")} required error={errors.method} hint={form.method === "cash" && !saved?.after_shift ? tr("money.cash_hint") : null}>
-        {() => (
-          <PillRow label={tr("money.paid_from")} value={form.method} options={METHODS} disabled={view} onChange={(v) => set({ method: v })} />
-        )}
-      </PanelRow>
-      {delivery && (
-        <PanelRow label={tr("money.to_receipt")} hint={tr("money.to_receipt_hint")}>
-          {(fid) => (
-            <PickList
-              id={fid}
-              label={tr("money.to_receipt")}
-              value={form.receipt}
-              disabled={view}
-              options={[["", tr("money.no_receipt")], ...receiptOptions.map((r): [string, string] => [r.id, receiptText(r)])]}
-              onChange={(v) => set({ receipt: v, ...(v ? { repeat: false } : {}) })}
+          </PanelRow>
+          {setup && (
+            <Categories
+              session={session}
+              list={categories}
+              onList={onCategories}
+              onAdded={(c) => {
+                set({ category: c });
+                setSetup(false);
+              }}
             />
           )}
-        </PanelRow>
+          <PanelRow label={tr("kit.sum")} required error={errors.amount}>
+            {(fid) => <MoneyInput id={fid} value={form.amount} readOnly={view} showError={false} aria-invalid={Boolean(errors.amount) || undefined} onChange={(v) => set({ amount: v })} />}
+          </PanelRow>
+          <PanelRow label={tr("common.date")} required error={errors.date}>
+            {(fid) => (view ? <input id={fid} value={form.date} readOnly /> : <DateField id={fid} label={tr("common.date")} value={form.date} max={today} invalid={Boolean(errors.date)} onChange={(v) => set({ date: v })} />)}
+          </PanelRow>
+          <PanelRow label={tr("money.for_month")} hint={tr("money.for_month_hint")}>
+            {(fid) => <PickList id={fid} label={tr("money.for_month")} value={month} options={months} disabled={view} onChange={(v) => set({ month: v })} />}
+          </PanelRow>
+          <PanelRow label={tr("money.paid_from")} required error={errors.method} hint={form.method === "cash" && !saved?.after_shift ? tr("money.cash_hint") : null}>
+            {() => (
+              <PillRow label={tr("money.paid_from")} value={form.method} options={METHODS} disabled={view} onChange={(v) => set({ method: v })} />
+            )}
+          </PanelRow>
+          {delivery && (
+            <PanelRow label={tr("money.to_receipt")} hint={tr("money.to_receipt_hint")}>
+              {(fid) => (
+                <PickList
+                  id={fid}
+                  label={tr("money.to_receipt")}
+                  value={form.receipt}
+                  disabled={view}
+                  options={[["", tr("money.no_receipt")], ...receiptOptions.map((r): [string, string] => [r.id, receiptText(r)])]}
+                  onChange={(v) => set({ receipt: v, ...(v ? { repeat: false } : {}) })}
+                />
+              )}
+            </PanelRow>
+          )}
+          {!id && !due && !(delivery && form.receipt) && (
+            <PanelRow label={tr("money.repeat")} hint={tr("money.repeat_hint")}>
+              {(fid) => <Checkbox id={fid} label={tr("money.repeat")} checked={form.repeat} onChange={() => set({ repeat: !form.repeat })} />}
+            </PanelRow>
+          )}
+          <PanelRow label={tr("common.comment")} wide>
+            {(fid) => <CountedInput id={fid} maxLength={500} value={form.comment} readOnly={view} placeholder={tr("common.optional")} onChange={(v) => set({ comment: v })} />}
+          </PanelRow>
+        </>
       )}
-      {!id && !due && !(delivery && form.receipt) && (
-        <PanelRow label={tr("money.repeat")} hint={tr("money.repeat_hint")}>
-          {(fid) => <Checkbox id={fid} label={tr("money.repeat")} checked={form.repeat} onChange={() => set({ repeat: !form.repeat })} />}
-        </PanelRow>
-      )}
-      <PanelRow label={tr("common.comment")} wide>
-        {(fid) => <CountedInput id={fid} maxLength={500} value={form.comment} readOnly={view} placeholder={tr("common.optional")} onChange={(v) => set({ comment: v })} />}
-      </PanelRow>
       {(!view || form.photo) && (
         <PhotoPicker
           urls={photos}
@@ -304,7 +334,7 @@ export function ExpensePanel({
           pin={saved.row.method === "cash"}
           onConfirm={async (by) => {
             await api.deleteExpense(session, saved.row.id, saved.row.method === "cash" ? by : null);
-            onSaved();
+            onSaved(false);
           }}
           onClose={() => setAsk(null)}
         />

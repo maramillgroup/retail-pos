@@ -84,6 +84,7 @@ export function DayPanel({ session, user, name, day, canFix, check, onSaved, onC
   );
   return (
     <FormPanel
+      place="window"
       title={dmy(day)}
       subtitle={name}
       onClose={onClose}

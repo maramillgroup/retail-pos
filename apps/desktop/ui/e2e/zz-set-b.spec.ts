@@ -50,7 +50,6 @@ test("11: подсказка типа в панели товара — свой 
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   const type = panel.getByRole("combobox", { name: /^Тип/ });

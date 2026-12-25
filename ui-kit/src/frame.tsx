@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IconButton } from "./components";
 import { Icon, type IconName } from "./icons";
+import { setPageHost, usePageForm } from "./page-form";
 import { tr } from "./i18n";
 
 // Каркас окна по макетам холста: TopBar, Sidebar, SectionTabs (ТЗ 8.1, 14.1).
@@ -8,6 +9,8 @@ import { tr } from "./i18n";
 export interface Crumb {
   label: string;
   href?: string;
+  /** Вместо перехода: вернуться к списку под открытой страницей документа (ADR-0088). */
+  onClick?: () => void;
 }
 
 export interface StoreMenuItem {
@@ -107,7 +110,11 @@ export function TopBar({
                   ›
                 </span>
               )}
-              {!last && c.href ? (
+              {!last && c.onClick ? (
+                <button type="button" className="uk-crumbs__link uk-crumbs__btn" onClick={c.onClick}>
+                  {c.label}
+                </button>
+              ) : !last && c.href ? (
                 <a className="uk-crumbs__link" href={c.href}>
                   {c.label}
                 </a>
@@ -372,13 +379,16 @@ export function SectionTabs({
  * уведомления: внизу справа, поверх страницы — меню и кнопки не закрывает (380, 509), ничего не сдвигает (446, ADR-0058).
  */
 export function AppFrame({ topbar, notice, sidebar, children }: { topbar: ReactNode; notice?: ReactNode; sidebar: ReactNode; children: ReactNode }) {
+  const covered = usePageForm() !== null;
   return (
     <div className="uk-frame">
       {topbar}
       {notice}
       <div className="uk-frame__body">
         {sidebar}
-        <main className="uk-frame__main">{children}</main>
+        <main ref={setPageHost} className="uk-frame__main" data-covered={covered || undefined}>
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ConfirmDialog,
   CountedInput,
+  DataTable,
+  DocSection,
+  DocStatus,
+  KpiCards,
+  formatMoney,
   MoreFields,
   PanelRow,
   PanelValue,
@@ -14,8 +19,9 @@ import {
   Button,
   PHONE_PLACEHOLDER,
 } from "@retail/ui-kit";
-import { api, RequestError, type SupplierInput, type SupplierView } from "../../../api/client";
-import { stockHref } from "../kinds";
+import { api, RequestError, type DocumentSummary, type SupplierInput, type SupplierRow, type SupplierView } from "../../../api/client";
+import { docNo, stockHref } from "../kinds";
+import { dmy } from "../pages/ReceiptList";
 import { tr } from "../../../i18n";
 import { COMPANY_FORMS } from "../../../i18n/data";
 
@@ -31,17 +37,66 @@ export function supplierKey(name: string): string {
 /**
  * Карточка поставщика (макет Suppliers, 05-row-panel): название, БИН / ИИН, контакт, телефон, WhatsApp,
  * город, адрес, условия; у существующего — «Приходы этого поставщика ›». Открывается и из шапки прихода
- * («+ Новый поставщик», ADR-0016).
+ * («+ Новый поставщик», ADR-0016). Из списка — страницей: просмотр, «Изменить» открывает поля на месте (ADR-0088).
  */
-export function SupplierPanel({
-  session,
-  supplier,
-  canEdit,
-  onSaved,
-  onDeleted,
-  onClose,
-  receipts,
-}: {
+export function SupplierPanel(props: SupplierPanelProps) {
+  // «Отмена» и «Сохранить» возвращают к просмотру: форма начинается заново, с сохранёнными значениями.
+  const [n, setN] = useState(0);
+  return <SupplierForm key={n} {...props} onView={() => setN((x) => x + 1)} />;
+}
+
+/** Показатели и приёмки поставщика под его данными. */
+function SupplierReceipts({ session, row }: { session: string; row: SupplierRow }) {
+  const id = row.supplier.id;
+  const [docs, setDocs] = useState<DocumentSummary[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void api
+      .documents(session, "receipts", { supplier_id: id })
+      .then((d) => live && setDocs(d.rows))
+      .catch(() => live && setDocs([]));
+    return () => {
+      live = false;
+    };
+  }, [session, id]);
+  const seeCost = row.year_cost !== null;
+  return (
+    <>
+      <KpiCards
+        label={tr("kit.totals")}
+        items={[
+          { label: tr("suppliers.receipts_qty"), value: String(row.receipts) },
+          ...(seeCost ? [{ label: tr("suppliers.purchases_year"), value: formatMoney(row.year_cost ?? 0) }] : []),
+          { label: tr("suppliers.last_receipt"), value: row.last_receipt ? dmy(row.last_receipt) : "—" },
+          { label: tr("suppliers.sold_percent"), value: row.sold_percent === null ? "—" : `${row.sold_percent} %` },
+        ]}
+      />
+      <DocSection title={tr("common.receipts")} label={tr("common.receipts")}>
+        {docs?.length === 0 ? (
+          <div className="uk-ds__empty">{tr("common.no_records")}</div>
+        ) : (
+          <DataTable
+            caption={tr("common.receipts")}
+            columns={[
+              { key: "number", title: "№", render: (d: DocumentSummary) => <b>{docNo(d.number)}</b> },
+              { key: "date", title: tr("common.date"), render: (d: DocumentSummary) => dmy(d.doc_date) },
+              { key: "goods", title: tr("common.goods"), wrap: true, render: (d: DocumentSummary) => d.products },
+              { key: "qty", title: tr("kit.quantity"), align: "right" as const, render: (d: DocumentSummary) => d.total_qty },
+              ...(seeCost ? [{ key: "cost", title: tr("common.purchase_sum"), align: "right" as const, render: (d: DocumentSummary) => <b>{d.total_cost === null ? "—" : formatMoney(d.total_cost)}</b> }] : []),
+              { key: "status", title: tr("kit.status"), render: (d: DocumentSummary) => <DocStatus status={d.status} /> },
+            ]}
+            rows={docs ?? []}
+            rowKey={(d) => d.id}
+            rowHref={(d) => stockHref("receipts", d.id)}
+            rowLabel={(d) => docNo(d.number)}
+          />
+        )}
+      </DocSection>
+    </>
+  );
+}
+
+interface SupplierPanelProps {
   session: string;
   /** `null` — новый поставщик. */
   supplier: SupplierView | null;
@@ -50,9 +105,26 @@ export function SupplierPanel({
   /** «Удалить поставщика» — только в списке поставщиков (дубль без приходов, замечание 71 к b1.2). */
   onDeleted?: () => void;
   onClose: () => void;
-  /** Приходов у поставщика: есть — окно сразу говорит «нельзя удалить» (замечание 25 к b1.5). */
-  receipts?: number;
-}) {
+  /** Строка списка: показатели и приёмки под данными; без неё — новый поставщик или окно в приёмке. */
+  row?: SupplierRow;
+  /** Из приёмки «+ Новый поставщик» — окном: приёмка остаётся на экране. */
+  inWindow?: boolean;
+}
+
+function SupplierForm({
+  session,
+  supplier,
+  canEdit: mayEdit,
+  onSaved,
+  onDeleted,
+  onClose,
+  row,
+  inWindow,
+  onView,
+}: SupplierPanelProps & { onView: () => void }) {
+  const receipts = row?.receipts ?? 0;
+  const [editing, setEditing] = useState(supplier === null);
+  const canEdit = mayEdit && editing;
   const [initial] = useState<SupplierInput>(() =>
     supplier ? { ...supplier, phone: formatPhone(supplier.phone) || null, whatsapp: formatPhone(supplier.whatsapp) || null } : { name: "", tax_id: null, contact_name: null, phone: null, whatsapp: null, city: null, address: null, payment_delay_days: null, delivery_terms: null },
   );
@@ -106,6 +178,7 @@ export function SupplierPanel({
         ...(anyway ? { confirm_similar: true } : {}),
       };
       onSaved(supplier ? await api.updateSupplier(session, supplier.id, body) : await api.createSupplier(session, body));
+      if (supplier) onView();
     } catch (err) {
       if (err instanceof RequestError && err.status === 409 && !supplier) {
         const all = await api.suppliers(session).catch(() => [] as SupplierView[]);
@@ -148,7 +221,12 @@ export function SupplierPanel({
 
   return (
     <FormPanel
+      place={inWindow ? "window" : "page"}
       readOnly={!canEdit}
+      onEdit={mayEdit && !editing ? () => setEditing(true) : undefined}
+      onCancel={supplier && editing ? onView : undefined}
+      subtitle={supplier ? [supplier.city, supplier.tax_id ? `${tr("common.bin_iin")} ${supplier.tax_id}` : ""].filter(Boolean).join(" · ") || undefined : undefined}
+      below={row && <SupplierReceipts session={session} row={row} />}
       title={supplier ? supplier.name : tr("suppliers.new")}
       onClose={onClose}
       dirty={canEdit && dirty}
@@ -210,11 +288,6 @@ export function SupplierPanel({
           onConfirm={remove}
           onClose={() => setAsking(false)}
         />
-      )}
-      {supplier && (
-        <a className="uk-sp__link" href={`${stockHref("receipts")}?supplier=${supplier.id}`}>
-          {tr("suppliers.receipts_link")}
-        </a>
       )}
     </FormPanel>
   );

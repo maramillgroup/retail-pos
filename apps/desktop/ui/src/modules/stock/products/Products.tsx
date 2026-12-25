@@ -589,6 +589,7 @@ function PlacePanel({ session, count, onSave, onClose }: { session: string; coun
   const options = (zones ?? []).flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code]));
   return (
     <FormPanel
+      place="window"
       title={tr("products.set_place")}
       subtitle={tr("products.set_place_for", { count, count2: plural(count, trForms("common.product_forms")) })}
       onClose={onClose}

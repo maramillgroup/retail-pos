@@ -53,7 +53,7 @@ interface Filters {
 }
 const NONE: Filters = { zone: "", goods: "", counted: "" };
 
-type Panel = { kind: "place"; row: PlaceRow | null } | { kind: "rack" } | null;
+type Panel = { kind: "place"; row: PlaceRow | null; saved?: number } | { kind: "rack" } | null;
 
 export function Places({ env }: { env: StockEnv }) {
   const session = env.session;
@@ -261,17 +261,25 @@ export function Places({ env }: { env: StockEnv }) {
         <>
 {panel?.kind === "place" && (
         <PlacePanel
+          key={panel.row ? `${panel.row.place.id} ${panel.saved ?? 0}` : "new"}
           session={session}
           permissions={env.me.permissions}
           zones={zones}
           row={panel.row}
           onSaved={(n) => {
-            setPanel(null);
+            const id = panel.row?.place.id;
+            const saved = (panel.saved ?? 0) + 1;
             setNote(n);
             void load();
+            if (!id) return setPanel(null);
+            // Изменили — остаёмся на странице места, уже с новыми данными; убрали — снова список.
+            void api
+              .placeList(session, {})
+              .then((d) => d.rows.find((r) => r.place.id === id && !r.place.disabled))
+              .catch(() => undefined)
+              .then((row) => setPanel(row ? { kind: "place", row, saved } : null));
           }}
           onPrint={(r) => {
-            setPanel(null);
             setPrint({ rows: [r] });
           }}
           onClose={() => setPanel(null)}

@@ -177,7 +177,7 @@ test("покупатель регистрируется по ссылке, на�
 
   // Заметка — без PIN-кода, телефон — с PIN-кодом.
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Изменить покупателя" });
+  const panel = page.getByRole("region", { name: "Изменить покупателя" });
   await panel.getByLabel("Заметка").fill("Любит лаковую обувь");
   await panel.getByRole("button", { name: "Сохранить" }).click();
   await expect(panel).toHaveCount(0);

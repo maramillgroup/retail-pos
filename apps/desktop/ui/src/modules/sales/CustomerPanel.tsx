@@ -71,7 +71,7 @@ export function CustomerPanel({ session, view, canPrivate, onSaved, onClose }: {
   const locked = canPrivate ? undefined : tr("customers.owner_only");
   return (
     <>
-      <FormPanel title={tr("customers.edit_title")} onClose={onClose} dirty={JSON.stringify(f) !== JSON.stringify(initial)} primary={{ label: tr("kit.save"), disabled: busy, onClick: () => void save() }} error={error}>
+      <FormPanel place="page" title={tr("customers.edit_title")} subtitle={[c.last_name, c.first_name].filter(Boolean).join(" ")} onClose={onClose} dirty={JSON.stringify(f) !== JSON.stringify(initial)} primary={{ label: tr("kit.save"), disabled: busy, onClick: () => void save() }} error={error}>
         <PanelRow label={tr("staff.last_name")} wide>
           {(id) => <CountedInput id={id} value={f.last} maxLength={60} onChange={(v) => set({ last: v })} />}
         </PanelRow>

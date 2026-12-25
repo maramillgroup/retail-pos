@@ -87,13 +87,13 @@ test("8: «Приёмки этого поставщика» не меняет с
   await expect(periodChip).toBeVisible();
 });
 
-test("12, 17, 19: шапка приёмки — дата с календарём, ошибка у поля сразу при выходе, «Отмена» внизу", async ({ page }) => {
+test("12, 17, 19: шапка приёмки — дата с календарём, ошибка у поля сразу при выходе, без «Сохранить»", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
-  await expect(head.getByRole("button", { name: "Отмена" })).toBeVisible();
+  const head = page.getByRole("region", { name: "Поставщик, накладная и дата приёмки" });
+  await expect(head.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
   await expect(head.getByRole("button", { name: "Календарь" }).first()).toBeVisible();
   // Проверка — при уходе из строки поля (Tab — на календарь той же строки, второй Tab — дальше).
   await head.getByLabel("Дата приёмки").fill("32.13.2026");
@@ -104,7 +104,6 @@ test("12, 17, 19: шапка приёмки — дата с календарём
   await head.getByLabel("Дата приёмки").press("Tab");
   await page.keyboard.press("Tab");
   await expect(head.getByRole("alert").filter({ hasText: "не может быть позже сегодняшней" })).toBeVisible();
-  await closePanel(head);
 });
 
 test("12, 13, 17: новое место — «уже есть» у поля сразу, другая полка убирает ошибку; «Отмена» внизу", async ({ page }) => {
@@ -112,7 +111,7 @@ test("12, 13, 17: новое место — «уже есть» у поля ср
   await stockTab(page, "Места хранения");
   await page.getByRole("button", { name: "Новое место" }).click();
   await page.getByRole("menuitem", { name: "Новое место" }).click();
-  const place = page.getByRole("dialog", { name: "Новое место" });
+  const place = page.getByRole("region", { name: "Новое место" });
   await expect(place.getByRole("button", { name: "Отмена" })).toBeVisible();
   await place.getByLabel(/^Стеллаж/).fill("1");
   await expect(place.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
@@ -127,7 +126,6 @@ test("15, 16: при «2,5» в количестве кнопка без ито�
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog", { name: "Новая приёмка", exact: true }).getByRole("button", { name: "Сохранить" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await pick(panel, "Размеры от", "37");

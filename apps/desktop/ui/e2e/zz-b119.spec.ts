@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closePanel, editPage, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Строка таблицы нажимается целиком (замечание 548): нажатие — не по названию, а по другой ячейке. Товары и места — свои. */
@@ -113,14 +113,15 @@ test("548: место хранения, чек, смена, сотрудник: 
   // Место: правка не сохранена — сначала вопрос, потом переход.
   await go(page, "#/stock/places");
   await page.getByRole("table", { name: "Места хранения" }).getByRole("button", { name: `Место ${g.place.code}`, exact: true }).click();
-  const panel = page.getByRole("dialog", { name: `Место ${g.place.code}` });
+  const panel = page.getByRole("region", { name: `Место ${g.place.code}` });
   const here = panel.getByRole("table", { name: "Товары на месте" }).locator("tbody tr");
+  await editPage(panel);
   await panel.getByLabel("Описание").fill("у окна");
   await here.locator("td.uk-table__chev").click();
   const ask = page.getByRole("dialog", { name: /не сохранены/ });
   await expect(ask).toBeVisible();
   await ask.getByRole("button", { name: "Отмена" }).click();
-  await panel.getByLabel("Описание").fill("");
+  await closePanel(panel);
   await openRow(page, here, card);
 
   await call("POST", "/pos/shifts/open", { cash_start: 0 });

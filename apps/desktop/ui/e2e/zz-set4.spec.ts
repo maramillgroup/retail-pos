@@ -181,8 +181,6 @@ test("77: «Не больше 100 000 000 ₸» — одной строкой", 
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel("Цена продажи").fill("150000000");
@@ -249,7 +247,7 @@ test("45: телефон поставщика — подсказка маско�
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Новый поставщик" });
+  const card = page.getByRole("region", { name: "Новый поставщик" });
   const phone = card.getByLabel("Телефон");
   await expect(phone).toHaveAttribute("placeholder", "+7 7__ ___ __ __");
   const [ph, val] = await phone.evaluate((el) => [getComputedStyle(el, "::placeholder").color, getComputedStyle(el).color]);

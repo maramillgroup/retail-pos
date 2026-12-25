@@ -113,7 +113,7 @@ test("536: скидка 150 % — причина у поля", async ({ page }) 
   await enter(page);
   await go(page, "#/sales/promos");
   await page.getByRole("button", { name: /Новая акция/ }).first().click();
-  const panel = page.getByRole("dialog", { name: "Новая акция" });
+  const panel = page.getByRole("region", { name: "Новая акция" });
   await panel.getByLabel("Название").fill("Проверка предела");
   await panel.getByLabel("Скидка, %").fill("150");
   await panel.getByRole("button", { name: "Запустить акцию" }).click();

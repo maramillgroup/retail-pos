@@ -157,7 +157,7 @@ test("485, 490: в «Новом расходе» один переключате
   await go(page, "#/money");
   await page.getByRole("link", { name: "Расходы", exact: true }).click();
   await page.getByRole("button", { name: "Новый расход" }).click();
-  const expense = page.getByRole("dialog", { name: "Новый расход" });
+  const expense = page.getByRole("region", { name: "Новый расход" });
   const repeat = await box(expense.getByRole("checkbox", { name: "Повторять каждый месяц" }));
   // Галочки форм — переключатели одного размера (ADR-0078).
   expect([Math.round(repeat.width), Math.round(repeat.height)]).toEqual([46, 28]);
@@ -168,7 +168,7 @@ test("485, 490: в «Новом расходе» один переключате
 
   await go(page, "#/sales/orders");
   await page.getByRole("button", { name: /Новый заказ/ }).first().click();
-  const order = page.getByRole("dialog", { name: "Новый заказ" });
+  const order = page.getByRole("region", { name: "Новый заказ" });
   const left = (await box(order.getByLabel(/^Имя/))).x;
   expect(Math.round((await box(order.getByRole("button", { name: "Канал", exact: true }))).x), "Канал").toBe(Math.round(left));
   expect(Math.round((await box(order.getByRole("radiogroup", { name: "Доставка" }))).x), "Доставка").toBe(Math.round(left));
@@ -178,7 +178,7 @@ test("492: первый выбранный товар акции не сдвиг
   await enter(page);
   await go(page, "#/sales/promos");
   await page.getByRole("button", { name: /Новая акция/ }).first().click();
-  const panel = page.getByRole("dialog", { name: "Новая акция" });
+  const panel = page.getByRole("region", { name: "Новая акция" });
   const first = panel.getByRole("list", { name: "Товары в акции" }).getByRole("checkbox").first();
   await first.scrollIntoViewIfNeeded();
   const before = await box(first);

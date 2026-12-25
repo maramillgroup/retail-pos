@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { call, type Json } from "./demo-writeoffs";
-import { clickPost, openSetting, pick, typePin } from "./helpers";
+import { clickPost, editPage, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.7 (п. 154–222): тесты действий; ошибки вида — на 1440 / 960 / 640. */
@@ -145,8 +145,6 @@ async function newReceipt(page: Page) {
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 test("171: пустые цены в «Добавить товар» — пустое поле, а не «0 ₸»; подсказка места — по кодам магазина", async ({ page }) => {
@@ -381,10 +379,9 @@ test("184, 185: продавец в чужом черновике — сразу
   }, doc.id as string);
   await expect(page.getByText(/^Черновик сотрудника Дарья С\. — только просмотр\. Менять можно только свои черновики/)).toBeVisible();
   await page.getByRole("table", { name: "Позиции документа" }).locator("tbody tr").first().click();
-  const view = page.getByRole("dialog", { name: "Товар" });
+  const view = page.getByRole("dialog", { name: "Товар в приёмке" });
   await expect(view).toBeVisible();
   await expect(view.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "Изменить товар" })).toHaveCount(0);
 });
 
 test("187: продавец в «Персонале» видит только про себя", async ({ page }) => {
@@ -557,7 +554,8 @@ test("207: место — занятая полка: ошибка у «Полк�
   if (!pair) return;
   const [a, b] = pair;
   await table.getByRole("row").filter({ hasText: a[0] }).first().click();
-  const panel = page.getByRole("dialog", { name: `Место ${a[0]}` });
+  const panel = page.getByRole("region", { name: `Место ${a[0]}` });
+  await editPage(panel);
   await panel.getByLabel("Полка").fill(b[3]);
   await expect(panel.getByRole("alert").filter({ hasText: `Место ${b[0]} уже есть` })).toBeVisible();
   const shelfRow = panel.locator(".uk-sp__row").filter({ has: panel.getByLabel("Полка") });

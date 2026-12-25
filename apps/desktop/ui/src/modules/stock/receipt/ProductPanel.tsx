@@ -14,6 +14,7 @@ import {
   PhotoPicker,
   ProductResult,
   ProductSearch,
+  ProductSummary,
   FormPanel,
   SizeTable,
   Skeleton,
@@ -699,11 +700,10 @@ export function ProductPanel({
   }));
 
   const codeErrs = Object.entries(errs).flatMap(([k, m]) => (k.startsWith("code:") ? [m] : []));
-  const title = mode.kind === "edit" ? tr("common.edit_product") : tr("common.add_product");
+  const title = mode.kind === "edit" ? tr("receipt.line_title") : tr("common.add_product");
   const subtitle =
     mode.kind === "edit"
-      ? // Стёрли название — без «· в этом приходе» с точкой в начале (замечание 45 к b1.6).
-        [ro?.name ?? card.name.trim(), tr("receipt.in_this_receipt")].filter(Boolean).join(" · ")
+      ? (ro?.name ?? card.name.trim())
       : found
         ? tr("receipt.known_product")
         : tr("receipt.new_product_hint");
@@ -731,6 +731,10 @@ export function ProductPanel({
           <Skeleton />
           <Skeleton />
         </div>
+      )}
+      {/* Здесь — строка этой приёмки; сам товар целиком — на своей странице (ADR-0088). */}
+      {mode.kind === "edit" && ro && (
+        <ProductSummary name={ro.name} meta={[goodsArticles(ro), ro.product_type].filter(Boolean).join(" · ")} photo={photos[0]} href={ro.is_draft ? undefined : `#/stock/products/${mode.productId}`} hint={ro.is_draft ? tr("common.card_after_post") : undefined} />
       )}
       {mode.kind === "add" && !mode.scan && (
         <div className="uk-sp__find">
