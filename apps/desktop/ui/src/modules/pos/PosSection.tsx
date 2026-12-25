@@ -45,6 +45,7 @@ import {
   PosStat,
   PosToast,
   PosTotal,
+  PIN_FREE,
   PIN_LENGTH,
   PinBox,
   PinEntry,
@@ -68,6 +69,7 @@ import {
   type ConfirmBy,
   type Column,
   type PosLine,
+  usePinFree,
 } from "@retail/ui-kit";
 import { noHas, noText, parseNo } from "../../app/docNumber";
 import { hhmm } from "./time";
@@ -236,7 +238,9 @@ export function PosSection(env: PosEnv) {
  * `skip` — уже на смене, в списке их нет.
  */
 function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; only?: string }) {
-  const [pin, setPin] = useState("");
+  const free = usePinFree();
+  const [typed, setPin] = useState("");
+  const pin = free ? PIN_FREE : typed;
   const [users, setUsers] = useState<LockScreenUser[]>([]);
   const [who, setWho] = useState(only ?? "");
   const [err, setErr] = useState<string | null>(null);
@@ -281,7 +285,7 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
     if (pin.length !== PIN_LENGTH) return setErr(tr("kit.pin_or_badge"));
     void run({ by: "pin", pin, user_id: who });
   };
-  const free = users.filter((u) => !skip.includes(u.user_id));
+  const rest = users.filter((u) => !skip.includes(u.user_id));
   return (
     <>
       <PinBox>
@@ -295,26 +299,28 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
               setErr(null);
             }}
           >
-            <option value="">{users.length > 0 && free.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
-            {free.map((u) => (
+            <option value="">{users.length > 0 && rest.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
+            {rest.map((u) => (
               <option key={u.user_id} value={u.user_id}>
                 {u.display_name} — {u.role_name}
               </option>
             ))}
           </SelectBox>
         )}
-        <PinEntry
-          place="dialog"
-          inputRef={pinRef}
-          value={pin}
-          invalid={err !== null}
-          onChange={(v) => {
-            setPin(v);
-            setErr(null);
-          }}
-          onSubmit={submit}
-          onReject={() => setErr(tr("kit.pin_digits_only"))}
-        />
+        {!free && (
+          <PinEntry
+            place="dialog"
+            inputRef={pinRef}
+            value={pin}
+            invalid={err !== null}
+            onChange={(v) => {
+              setPin(v);
+              setErr(null);
+            }}
+            onSubmit={submit}
+            onReject={() => setErr(tr("kit.pin_digits_only"))}
+          />
+        )}
         <PosError>{err}</PosError>
       </PinBox>
       <PosButton kind={only ? "go" : "plain"} disabled={busy} onClick={submit}>

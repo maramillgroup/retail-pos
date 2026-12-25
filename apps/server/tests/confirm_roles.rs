@@ -29,6 +29,7 @@ fn ctx_of(s: &Seeded, role: RoleCode) -> Ctx {
         device_id: None,
         user_id: Some(user(s, role).user_id),
         granted: Granted::default(),
+        pin_free: false,
     }
 }
 

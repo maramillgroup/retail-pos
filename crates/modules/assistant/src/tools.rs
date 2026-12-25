@@ -831,6 +831,7 @@ mod tests {
                 permissions,
                 own: vec![],
             },
+            pin_free: false,
         }
     }
 

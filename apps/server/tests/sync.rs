@@ -781,7 +781,10 @@ async fn offline_test_sends_nothing_until_switched_off() {
 
     // Рабочий сервер: переключателя нет, закрыть выход нельзя.
     send(&net).await.unwrap();
-    assert_eq!(test_of(&lapp).await, json!({ "available": false, "on": false }));
+    assert_eq!(
+        test_of(&lapp).await,
+        json!({ "available": false, "on": false, "pin_free": false })
+    );
     assert_eq!(
         post(&lapp, &owner, start, json!({})).await.status,
         StatusCode::FORBIDDEN
@@ -790,14 +793,22 @@ async fn offline_test_sends_nothing_until_switched_off() {
     // Сервер разработки: включает владелец, а управляющий и продавец — нет.
     dev.store(true, Ordering::SeqCst);
     send(&net).await.unwrap();
-    assert_eq!(test_of(&lapp).await, json!({ "available": true, "on": false }));
+    assert_eq!(
+        test_of(&lapp).await,
+        json!({ "available": true, "on": false, "pin_free": false })
+    );
     for role in [RoleCode::Manager, RoleCode::Seller] {
         let u = user(role);
         let auth = login(&lapp, u, &u.temporary_pin).await;
         assert_eq!(post(&lapp, &auth, start, json!({})).await.status, StatusCode::FORBIDDEN);
     }
     let on = post(&lapp, &owner, start, json!({})).await;
-    assert_eq!(on.body, json!({ "available": true, "on": true }), "{:?}", on.status);
+    assert_eq!(
+        on.body,
+        json!({ "available": true, "on": true, "pin_free": false }),
+        "{:?}",
+        on.status
+    );
 
     // Работа идёт, наружу — ни одного запроса; то же после перезапуска программы.
     let before = hits.load(Ordering::SeqCst);
@@ -811,7 +822,10 @@ async fn offline_test_sends_nothing_until_switched_off() {
     assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
     assert!(send(&net).await.is_err());
     let (lapp, net) = open();
-    assert_eq!(test_of(&lapp).await, json!({ "available": true, "on": true }));
+    assert_eq!(
+        test_of(&lapp).await,
+        json!({ "available": true, "on": true, "pin_free": false })
+    );
     assert!(send(&net).await.is_err());
     let again = call(
         &lapp,
@@ -834,7 +848,7 @@ async fn offline_test_sends_nothing_until_switched_off() {
 
     // Выключили — отправка в фоне сразу досылает всё сама.
     let off = post(&lapp, "", "/api/v1/sync/local/offline-test/stop", json!({})).await;
-    assert_eq!(off.body, json!({ "available": true, "on": false }));
+    assert_eq!(off.body, json!({ "available": true, "on": false, "pin_free": false }));
     let mut left = 50;
     loop {
         let st = local::status(&local_db.owner).await.unwrap();
@@ -846,6 +860,203 @@ async fn offline_test_sends_nothing_until_switched_off() {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
     assert_same(&local_db.owner, &central.owner, s.tenant_id).await;
+
+    std::fs::remove_file(&file).ok();
+    central.drop().await;
+    local_db.drop().await;
+}
+
+/// ADR-0079: «Проверка без PIN-кодов». С рабочим сервером её не включить ни из программы, ни прямым запросом, ни файлом,
+/// который остался от сервера разработки; сервер учёта сверяет PIN-код всегда. С сервером разработки её включает
+/// владелец: вход и подтверждения проходят с любым кодом, в том числе без связи, а права — прежние.
+#[tokio::test]
+async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
+    let central = TestDb::new().await;
+    let local_db = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let user = |r: RoleCode| s.users.iter().find(|u| u.role == r).unwrap();
+    let (o, m, seller) = (user(RoleCode::Owner), user(RoleCode::Manager), user(RoleCode::Seller));
+    let (device, owner_central) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+
+    assert!(
+        receipt(&capp, &owner_central, "Сапоги", "S-1", 1)
+            .await
+            .status
+            .is_success()
+    );
+
+    let dev = Arc::new(AtomicBool::new(false));
+    let is_dev = dev.clone();
+    let served = capp
+        .clone()
+        .layer(axum::middleware::from_fn(move |req: Request, next: Next| {
+            let health = req.uri().path() == "/api/v1/core/health";
+            let dev = is_dev.load(Ordering::SeqCst);
+            async move {
+                if health {
+                    let known = platform::migrate::known();
+                    return Json(json!({ "status": "ok", "version": "0", "dev": dev, "migrations": known }))
+                        .into_response();
+                }
+                next.run(req).await
+            }
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+
+    let file = std::env::temp_dir().join(format!("net-{}.json", Uuid::now_v7()));
+    let keys = SessionKeys::new(b"local-secret-local-secret-local-secret".to_vec(), 12);
+    let state = retail_server::state(local_db.db.clone(), keys);
+    let open = || {
+        let net = Net::open(&file);
+        let app = retail_server::local_app(state.clone(), &[], local_db.owner.clone(), net.clone());
+        (app, net)
+    };
+    // Файл от сервера разработки остался, а компьютер связали с другим сервером — средства проверки выключаются сразу.
+    let left = json!({ "dev_server": "https://dev.test", "closed": false, "pin_free": true });
+    std::fs::write(&file, left.to_string()).unwrap();
+    let (lapp, net) = open();
+    let link = json!({ "upstream": upstream, "device_token": device });
+    let linked = post(&lapp, "", "/api/v1/sync/local/bootstrap", link).await;
+    assert_eq!(linked.status, StatusCode::OK, "{:?}", linked.body);
+    assert_eq!(linked.body["pin_free"], json!(false));
+    let ping = async |net: &Net| {
+        let up = local::upstream_of(&local_db.owner, net).await.unwrap().unwrap();
+        local::push_all(&local_db.owner, &up).await
+    };
+    let login = async |app: &Router, u: &seed::SeededUser, pin: &str| {
+        let body = json!({ "user_id": u.user_id, "pin": pin });
+        call(
+            app,
+            "POST",
+            "/api/v1/auth/login/pin",
+            &[("x-device-token", &device)],
+            Some(body),
+        )
+        .await
+    };
+    let auth_of = |r: &common::Resp| format!("Bearer {}", r.body["session_token"].as_str().unwrap());
+    let (start, stop) = ("/api/v1/sync/local/pin-free/start", "/api/v1/sync/local/pin-free/stop");
+    // Продажа без остатка: у продавца права нет, подтверждает управляющий.
+    let sku: Uuid = sqlx::query_scalar("SELECT id FROM skus WHERE tenant_id = $1 LIMIT 1")
+        .bind(s.tenant_id)
+        .fetch_one(&local_db.owner)
+        .await
+        .unwrap();
+    let approve = async |app: &Router, auth: &str, who: Option<Uuid>, pin: &str| {
+        let body = json!({ "check_id": Uuid::now_v7(), "kind": "no_stock",
+                           "lines": [{ "sku_id": sku, "qty": 1, "discount": 0 }],
+                           "confirmation": { "by": "pin", "pin": pin, "user_id": who } });
+        post(app, auth, "/api/v1/pos/approvals", body).await
+    };
+
+    // Рабочий сервер: включить нельзя, чужой код не проходит.
+    ping(&net).await.unwrap();
+    let owner = auth_of(&login(&lapp, o, PIN).await);
+    assert_eq!(
+        post(&lapp, &owner, start, json!({})).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_ne!(login(&lapp, o, "0000").await.status, StatusCode::OK);
+    // У сервера учёта такого маршрута нет вовсе.
+    assert_eq!(
+        post(&capp, &owner_central, start, json!({})).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Сервер разработки: включает только владелец.
+    dev.store(true, Ordering::SeqCst);
+    ping(&net).await.unwrap();
+    let manager = auth_of(&login(&lapp, m, &m.temporary_pin).await);
+    assert_eq!(
+        post(&lapp, &manager, start, json!({})).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(post(&lapp, "", start, json!({})).await.status, StatusCode::UNAUTHORIZED);
+    let on = post(&lapp, &owner, start, json!({})).await;
+    assert_eq!(
+        on.body,
+        json!({ "available": true, "on": false, "pin_free": true }),
+        "{:?}",
+        on.status
+    );
+
+    // Без связи и после перезапуска: входят все, временный PIN-код менять не просят.
+    net.set_closed(true).unwrap();
+    let (lapp, net) = open();
+    let r = login(&lapp, seller, "0000").await;
+    assert_eq!(
+        (r.status, &r.body["must_change_pin"]),
+        (StatusCode::OK, &json!(false)),
+        "{:?}",
+        r.body
+    );
+    let seller_auth = auth_of(&r);
+    let me = call(
+        &lapp,
+        "GET",
+        "/api/v1/auth/me",
+        &[("authorization", &seller_auth)],
+        None,
+    )
+    .await;
+    assert_eq!(me.body["must_change_pin"], json!(false));
+    // Права прежние: чего продавцу нельзя, того нельзя, и подтвердить действие без своего права он не может.
+    let roles = call(
+        &lapp,
+        "GET",
+        "/api/v1/auth/roles",
+        &[("authorization", &seller_auth)],
+        None,
+    )
+    .await;
+    assert_eq!(roles.status, StatusCode::FORBIDDEN);
+    let shift = post(&lapp, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
+    let own = approve(&lapp, &seller_auth, None, "0000").await;
+    assert_eq!(own.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", own.body);
+    let by_manager = approve(&lapp, &seller_auth, Some(m.user_id), "0000").await;
+    assert!(by_manager.status.is_success(), "{:?}", by_manager.body);
+    // Подтверждения нет вовсе — окно по-прежнему нужно.
+    let none = approve(&lapp, &seller_auth, Some(m.user_id), "").await;
+    assert_eq!(none.body["code"], json!("confirm_required"), "{:?}", none.body);
+    // Закрытый доступ остаётся закрытым.
+    sqlx::query("UPDATE users SET access_closed_at = now() WHERE id = $1")
+        .bind(m.user_id)
+        .execute(&local_db.owner)
+        .await
+        .unwrap();
+    assert_ne!(login(&lapp, m, "0000").await.status, StatusCode::OK);
+    assert!(
+        !approve(&lapp, &seller_auth, Some(m.user_id), "0000")
+            .await
+            .status
+            .is_success()
+    );
+
+    // Выключили — PIN-код снова нужен; оба действия — в журнале. Свой PIN-код за это время не изменился.
+    let off = post(&lapp, &seller_auth, stop, json!({})).await;
+    assert_eq!(off.body["pin_free"], json!(false));
+    assert_ne!(login(&lapp, o, "0000").await.status, StatusCode::OK);
+    assert_eq!(login(&lapp, o, PIN).await.status, StatusCode::OK);
+    let marks: Vec<bool> =
+        sqlx::query_scalar("SELECT (diff->>'pin_free')::bool FROM audit_log WHERE diff ? 'pin_free' ORDER BY at, id")
+            .fetch_all(&local_db.owner)
+            .await
+            .unwrap();
+    assert_eq!(marks, [true, false]);
+
+    // Сервер перестал быть сервером разработки — выключается при первой же проверке связи.
+    post(&lapp, &owner, start, json!({})).await;
+    assert!(net.is_pin_free());
+    net.set_closed(false).unwrap();
+    dev.store(false, Ordering::SeqCst);
+    let up = local::upstream_of(&local_db.owner, &net).await.unwrap().unwrap();
+    local::Upstream::ping(&up).await.unwrap();
+    assert!(!net.is_pin_free() && !net.is_dev());
+    assert_ne!(login(&lapp, o, "0000").await.status, StatusCode::OK);
 
     std::fs::remove_file(&file).ok();
     central.drop().await;

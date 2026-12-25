@@ -126,19 +126,23 @@ pub async fn lock_screen_users(db: &Db, device: DeviceCtx) -> AppResult<Vec<Lock
         .collect())
 }
 
-/// Вход по PIN. После 5 неверных PIN — пауза 5 минут (ТЗ 4.3).
+/// Вход по PIN. При «Проверке без PIN-кодов» (ADR-0079) PIN не сверяется и временный менять не просят. После 5 неверных PIN — пауза 5 минут (ТЗ 4.3).
 pub async fn login_pin(
     db: &Db,
     keys: &SessionKeys,
-    device: DeviceCtx,
+    ctx: &Ctx,
     user_id: Uuid,
     entered: &str,
     now: DateTime<Utc>,
 ) -> AppResult<LoginResponse> {
+    let device = ctx.device()?;
     let mut tx = db.tenant_tx(device.tenant_id).await?;
     let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::WrongPin)?;
     if user.access_closed_at.is_some() {
         return Err(AppError::WrongPin);
+    }
+    if ctx.pin_free {
+        return finish_login(tx, keys, device, user.id, false, Confirmed::None, now).await;
     }
     if let Err(e) = pin_attempt(&mut tx, device.tenant_id, Some(device.device_id), &user, entered, now).await? {
         tx.commit().await?;
@@ -210,10 +214,11 @@ fn minutes_left(until: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
 pub async fn login_badge(
     db: &Db,
     keys: &SessionKeys,
-    device: DeviceCtx,
+    ctx: &Ctx,
     code: &str,
     now: DateTime<Utc>,
 ) -> AppResult<LoginResponse> {
+    let device = ctx.device()?;
     let mut tx = db.tenant_tx(device.tenant_id).await?;
     let user_id = repo::user_by_active_badge(&mut tx, code.trim())
         .await?
@@ -222,7 +227,8 @@ pub async fn login_badge(
     if user.access_closed_at.is_some() {
         return Err(AppError::Unauthorized);
     }
-    finish_login(tx, keys, device, user.id, user.pin_temporary, Confirmed::Badge, now).await
+    let change = user.pin_temporary && !ctx.pin_free;
+    finish_login(tx, keys, device, user.id, change, Confirmed::Badge, now).await
 }
 
 async fn finish_login(
@@ -316,7 +322,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
                 title: s.title().to_owned(),
             })
             .collect(),
-        must_change_pin: profile.pin_temporary,
+        must_change_pin: profile.pin_temporary && !ctx.pin_free,
         is_owner,
         security,
     })

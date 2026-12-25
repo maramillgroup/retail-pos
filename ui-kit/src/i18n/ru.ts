@@ -127,6 +127,7 @@ export const ru = {
   "kit.pin_digits_only": "В PIN-коде только цифры",
   "kit.choose": "Выберите…",
   "kit.own_words": "Своими словами",
+  "kit.pin_free": "Проверка без PIN-кодов: вводить код не нужно",
   "kit.scan_badge_or_pin": "Отсканируйте свой бейдж или введите PIN-код",
   "kit.totals": "Итоги",
   "kit.less": "Меньше",

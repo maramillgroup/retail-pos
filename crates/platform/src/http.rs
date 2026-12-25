@@ -71,6 +71,8 @@ pub struct Ctx {
     pub device_id: Option<Uuid>,
     pub user_id: Option<Uuid>,
     pub granted: Granted,
+    /// «Проверка без PIN-кодов» (ADR-0079): PIN-код не сверяется, права проверяются как всегда.
+    pub pin_free: bool,
 }
 
 impl Ctx {
@@ -108,6 +110,10 @@ pub trait Authenticator: Send + Sync {
         tenant_id: Uuid,
         device_id: Uuid,
     ) -> BoxFuture<'a, Result<Uuid, AppError>>;
+    /// Включена ли «Проверка без PIN-кодов» (ADR-0079): только сервер ПК, связанный с сервером разработки.
+    fn pin_free(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Clone)]
@@ -238,6 +244,7 @@ async fn authorize(
                 device_id: Some(d.device_id),
                 user_id: None,
                 granted: Granted::default(),
+                pin_free: state.auth.pin_free(),
             }))
         }
         Access::Session | Access::Permission(_) => {
@@ -259,6 +266,7 @@ async fn authorize(
                 device_id: Some(claims.device_id),
                 user_id: Some(claims.user_id),
                 granted,
+                pin_free: state.auth.pin_free(),
             }))
         }
     }

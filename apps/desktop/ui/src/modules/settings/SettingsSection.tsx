@@ -23,6 +23,7 @@ import {
   localRetry,
   type SystemPrinter,
   priceDecimals,
+  setPinFree,
 } from "@retail/ui-kit";
 import { api, isLocalServer, type CompanyView, type OfflineTest, type ReceiptSettings, type SecuritySettings, type UnitView } from "../../api/client";
 import { recheckLink, RESTORED_EVENT, useLink } from "../../api/link";
@@ -214,29 +215,40 @@ function CompanyPage({ session, canRoles, onNumbers }: { session: string; canRol
   );
 }
 
-/** «Имитация отсутствия связи» (задача 442): только владельцу и только с сервером разработки; работает и без связи. */
-function OfflineTestRow({ session }: { session: string }) {
+/**
+ * Средства проверки — «Имитация отсутствия связи» (задача 442) и «Проверка без PIN-кодов» (ADR-0079): только владельцу и
+ * только с сервером разработки; работают и без связи.
+ */
+function TestRows({ session }: { session: string }) {
   const [test, setTest] = useState<OfflineTest | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ at: "offline" | "pin"; text: string } | null>(null);
   const { offline } = useLink();
   useEffect(() => {
     api.offlineTest().then(setTest, () => undefined);
   }, [offline]);
   if (!test?.available) return null;
-  const toggle = async () => {
+  const run = async (at: "offline" | "pin", change: () => Promise<OfflineTest>, then: (t: OfflineTest) => void) => {
     setError(null);
     try {
-      const next = await (test.on ? api.stopOfflineTest() : api.startOfflineTest(session));
+      const next = await change();
       setTest(next);
-      void recheckLink(next.on);
+      then(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : tr("common.save_failed"));
+      setError({ at, text: e instanceof Error ? e.message : tr("common.save_failed") });
     }
   };
+  const toggleOffline = () =>
+    run("offline", () => (test.on ? api.stopOfflineTest() : api.startOfflineTest(session)), (t) => void recheckLink(t.on));
+  const togglePin = () => run("pin", () => api.setPinFree(session, !test.pin_free), (t) => setPinFree(t.pin_free));
   return (
-    <SettingsRow label={tr("settings.offline_test")} htmlFor="offline-test" hint={tr("settings.offline_test_hint")} error={error}>
-      <Checkbox id="offline-test" label={tr("settings.offline_test")} checked={test.on} onChange={() => void toggle()} />
-    </SettingsRow>
+    <>
+      <SettingsRow label={tr("settings.offline_test")} htmlFor="offline-test" hint={tr("settings.offline_test_hint")} error={error?.at === "offline" ? error.text : null}>
+        <Checkbox id="offline-test" label={tr("settings.offline_test")} checked={test.on} onChange={() => void toggleOffline()} />
+      </SettingsRow>
+      <SettingsRow label={tr("settings.pin_free")} htmlFor="pin-free" hint={tr("settings.pin_free_hint")} error={error?.at === "pin" ? error.text : null}>
+        <Checkbox id="pin-free" label={tr("settings.pin_free")} checked={test.pin_free} onChange={() => void togglePin()} />
+      </SettingsRow>
+    </>
   );
 }
 
@@ -255,7 +267,7 @@ function SyncPage({ session, owner, roles, canRestore, storeName, onUnlink }: { 
             {tr("settings.local_failed")}
           </Banner>
         )}
-        {owner && isLocalServer() && <OfflineTestRow session={session} />}
+        {owner && isLocalServer() && <TestRows session={session} />}
         <SettingsFoot>
           <Button variant="danger" onClick={() => setAsk(true)}>
             {tr("settings.unlink_computer")}

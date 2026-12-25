@@ -12,7 +12,7 @@ use contracts::sync::{
     BootstrapInput, FilesInput, LocalStatus, OfflineTest, Presence, PresenceInput, Pull, PushFailed, PushInput,
     PushResult, Snapshot, SyncRow, TakeInput,
 };
-use module_core::links;
+use module_core::{audit, links};
 use platform::http::{BoxFuture, DEVICE_HEADER};
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde_json::Value;
@@ -685,6 +685,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
             last_ok_at: None,
             last_error: None,
             server_old: false,
+            pin_free: false,
             epoch: None,
         },
         Some(r) => LocalStatus {
@@ -699,6 +700,7 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
                 .map(|t| t.to_rfc3339()),
             last_error: r.get("last_error"),
             server_old: r.get("server_old"),
+            pin_free: false,
             epoch: r.get::<Option<Uuid>, _>("epoch").map(|e| e.to_string()),
         },
     })
@@ -829,6 +831,8 @@ pub fn routes() -> Routes {
         .post("/offline-test/start", Access::Session, offline_test_start)
         // Выключить можно и без входа: компьютер отвязали — войти некому, а регистрации нужна связь.
         .post("/offline-test/stop", Access::Public, offline_test_stop)
+        .post("/pin-free/start", Access::Session, pin_free_start)
+        .post("/pin-free/stop", Access::Session, pin_free_stop)
 }
 
 /// Маршруты сервера ПК поверх маршрутов сервера учёта.
@@ -843,7 +847,10 @@ async fn bootstrap_route(
     Json(b): Json<BootstrapInput>,
 ) -> AppResult<Json<LocalStatus>> {
     let up = HttpUpstream::new(&b.upstream, &b.device_token, &st.net)?;
-    Ok(Json(bootstrap(&st.owner, &up, &b).await?))
+    let mut linked = bootstrap(&st.owner, &up, &b).await?;
+    st.net.linked(&up.base)?;
+    linked.pin_free = st.net.is_pin_free();
+    Ok(Json(linked))
 }
 
 /// «Продолжить здесь»: сервер передаёт документ, и он сразу приходит сюда.
@@ -867,18 +874,29 @@ pub async fn take(owner: &PgPool, up: &dyn Upstream, document: Uuid) -> AppResul
 }
 
 async fn status_route(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<LocalStatus>> {
-    Ok(Json(status(&st.owner).await?))
+    Ok(Json(LocalStatus {
+        pin_free: st.net.is_pin_free(),
+        ..status(&st.owner).await?
+    }))
 }
 
 fn offline_test_of(net: &Net) -> Json<OfflineTest> {
     Json(OfflineTest {
         available: net.is_dev(),
         on: net.is_closed(),
+        pin_free: net.is_pin_free(),
     })
 }
 
 async fn offline_test(Extension(st): Extension<Arc<LocalState>>) -> Json<OfflineTest> {
     offline_test_of(&st.net)
+}
+
+async fn owner_only(s: &AppState, ctx: &Ctx) -> AppResult<()> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let owner = module_auth::is_owner(&mut tx, ctx.user()?).await?;
+    tx.commit().await?;
+    if owner { Ok(()) } else { Err(AppError::Forbidden) }
 }
 
 /// Включает только владелец (задача 442).
@@ -887,16 +905,60 @@ async fn offline_test_start(
     Extension(st): Extension<Arc<LocalState>>,
     ctx: Ctx,
 ) -> AppResult<Json<OfflineTest>> {
-    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
-    if !module_auth::is_owner(&mut tx, ctx.user()?).await? {
-        return Err(AppError::Forbidden);
-    }
-    tx.commit().await?;
+    owner_only(&s, &ctx).await?;
     st.net.set_closed(true)?;
     Ok(offline_test_of(&st.net))
 }
 
 async fn offline_test_stop(Extension(st): Extension<Arc<LocalState>>) -> AppResult<Json<OfflineTest>> {
     st.net.set_closed(false)?;
+    Ok(offline_test_of(&st.net))
+}
+
+/// «Проверка без PIN-кодов» (ADR-0079): включает только владелец; включение и выключение — в журнале действий.
+async fn pin_free_start(
+    State(s): State<AppState>,
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+) -> AppResult<Json<OfflineTest>> {
+    owner_only(&s, &ctx).await?;
+    pin_free_set(&s, &st, &ctx, true).await
+}
+
+async fn pin_free_stop(
+    State(s): State<AppState>,
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+) -> AppResult<Json<OfflineTest>> {
+    pin_free_set(&s, &st, &ctx, false).await
+}
+
+async fn pin_free_set(s: &AppState, st: &LocalState, ctx: &Ctx, on: bool) -> AppResult<Json<OfflineTest>> {
+    if st.net.is_pin_free() != on {
+        let device = ctx.device()?.device_id;
+        let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+        audit::record(
+            &mut tx,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: Some(ctx.user()?),
+                device_id: Some(device),
+                entity: "devices",
+                entity_id: device,
+                action: audit::Action::Update,
+                confirmed_by: audit::Confirmed::None,
+                diff: Some(serde_json::json!({ "pin_free": on })),
+                comment: Some(if on {
+                    i18n::tr("pin-free-on")
+                } else {
+                    i18n::tr("pin-free-off")
+                }),
+            },
+        )
+        .await?;
+        // Отказ (рабочий сервер) — раньше записи в журнал: транзакция не фиксируется.
+        st.net.set_pin_free(on)?;
+        tx.commit().await?;
+    }
     Ok(offline_test_of(&st.net))
 }

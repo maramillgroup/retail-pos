@@ -29,6 +29,7 @@ fn ctx(s: &Seeded) -> Ctx {
         device_id: None,
         user_id: Some(owner(s).user_id),
         granted: Granted::default(),
+        pin_free: false,
     }
 }
 

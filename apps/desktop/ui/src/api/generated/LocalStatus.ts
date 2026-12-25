@@ -27,4 +27,8 @@ epoch: string | null, last_error: string | null,
 /**
  * Сервер старше программы: данные хранятся на компьютере и уйдут после обновления сервера (483а).
  */
-server_old: boolean, };
+server_old: boolean, 
+/**
+ * Включена «Проверка без PIN-кодов» (ADR-0079): окна не просят PIN-код.
+ */
+pin_free: boolean, };

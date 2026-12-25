@@ -3,12 +3,14 @@ import {
   Banner,
   Button,
   ErrorBanner,
+  PIN_FREE,
   PIN_LENGTH,
   PinEntry,
   Select,
   Skeleton,
   useScanner,
   EntryScreen,
+  usePinFree,
 } from "@retail/ui-kit";
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "../api/client";
 import { tr } from "../i18n";
@@ -40,7 +42,9 @@ export function LockScreen({
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<LockScreenUser | null>(null);
+  const free = usePinFree();
   const [pin, setPin] = useState("");
+  const ready = selected !== null && (free || pin.length === PIN_LENGTH);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pinRef = useRef<HTMLInputElement>(null);
@@ -80,11 +84,11 @@ export function LockScreen({
   };
 
   const submitPin = async () => {
-    if (!selected || pin.length !== PIN_LENGTH || busy) return;
+    if (!selected || !ready || busy) return;
     setBusy(true);
     setError(null);
     try {
-      onLogin(await api.loginPin(deviceToken, selected.user_id, pin), pin);
+      onLogin(await api.loginPin(deviceToken, selected.user_id, free ? PIN_FREE : pin), free ? null : pin);
     } catch (e) {
       fail(e);
     } finally {
@@ -140,8 +144,12 @@ export function LockScreen({
           )}
           {error && <Banner kind="error">{error}</Banner>}
           {/* PIN — один вид на всё приложение; на входе цифры открыты сразу (ADR-0059). */}
-          <PinEntry place="entry" inputRef={pinRef} value={pin} invalid={error !== null} onChange={setPin} onSubmit={() => void submitPin()} disabled={!selected} />
-          <Button variant="primary" size="lg" block disabled={busy || !selected || pin.length !== PIN_LENGTH} onClick={() => void submitPin()}>
+          {free ? (
+            <span className="uk-cf__hint">{tr("kit.pin_free")}</span>
+          ) : (
+            <PinEntry place="entry" inputRef={pinRef} value={pin} invalid={error !== null} onChange={setPin} onSubmit={() => void submitPin()} disabled={!selected} />
+          )}
+          <Button variant="primary" size="lg" block disabled={busy || !ready} onClick={() => void submitPin()}>
             {tr("kit.enter")}
           </Button>
           {onCancel && (

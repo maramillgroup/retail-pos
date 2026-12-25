@@ -123,6 +123,13 @@ async fn check(
             let Some(user) = user else {
                 return Err(AppError::Validation(i18n::tr("confirm-employee-not-found").into()));
             };
+            // «Проверка без PIN-кодов» (ADR-0079): подходит любой код; кто подтверждает и его право — как всегда.
+            if ctx.pin_free {
+                return Ok(Confirmer {
+                    by: Confirmed::Pin,
+                    user_id: id,
+                });
+            }
             if let Err(e) = pin_attempt(conn, ctx.tenant_id, ctx.device_id, &user, pin, now).await? {
                 return Err(match e {
                     AppError::WrongPin => AppError::ConfirmWrongPin,

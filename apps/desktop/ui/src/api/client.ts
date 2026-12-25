@@ -634,6 +634,7 @@ export const api = {
   /** «Имитация отсутствия связи» (задача 442): хранит и исполняет сервер ПК; включает только владелец. */
   offlineTest: () => request<OfflineTest>("GET", "/sync/local/offline-test", {}),
   startOfflineTest: (session: string) => request<OfflineTest>("POST", "/sync/local/offline-test/start", { session }, {}),
+  setPinFree: (session: string, on: boolean) => request<OfflineTest>("POST", `/sync/local/pin-free/${on ? "start" : "stop"}`, { session }, {}),
   stopOfflineTest: () => request<OfflineTest>("POST", "/sync/local/offline-test/stop", {}, {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
   notifications: (session: string, q: { unread?: boolean; status?: string | null; section?: string | null; level?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {

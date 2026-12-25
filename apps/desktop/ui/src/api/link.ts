@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { setPinFree } from "@retail/ui-kit";
 
 /**
  * Связь с сервером (§8.6 «нет связи»; замечания 141–143 к b1.6). Любой запрос без ответа сервера — «нет связи»;
@@ -76,12 +77,13 @@ if (typeof window !== "undefined") {
  * Сервер на ПК: связь с сервером учёта — из его состояния обмена (раз в 5 с). Связь вернулась — событие
  * `retail:online` (экраны перечитывают данные, как раньше).
  */
-export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null; epoch: string | null; server_old: boolean }>) {
+export function watchLocalSync(read: () => Promise<{ linked: boolean; online: boolean; offline_since: string | null; last_ok_at: string | null; epoch: string | null; server_old: boolean; pin_free: boolean }>) {
   state = { ...state, local: true };
   let epoch: string | null = null;
   const tick = async () => {
     try {
       const s = await read();
+      setPinFree(s.pin_free);
       // Номер данных сменился — магазин восстановили из копии: войти нужно заново (ADR-0068).
       if (epoch !== null && s.epoch !== null && s.epoch !== epoch) window.dispatchEvent(new Event(RESTORED_EVENT));
       epoch = s.epoch ?? epoch;

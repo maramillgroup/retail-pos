@@ -55,5 +55,8 @@ pub struct RestoreInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OnBehalf<T> {
     pub user_id: Uuid,
+    /// На компьютере включена «Проверка без PIN-кодов» (ADR-0079); рабочий сервер этого не учитывает.
+    #[serde(default)]
+    pub pin_free: bool,
     pub input: T,
 }

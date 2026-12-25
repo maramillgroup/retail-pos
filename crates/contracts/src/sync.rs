@@ -169,13 +169,17 @@ pub struct LocalStatus {
     pub last_error: Option<String>,
     /// Сервер старше программы: данные хранятся на компьютере и уйдут после обновления сервера (483а).
     pub server_old: bool,
+    /// Включена «Проверка без PIN-кодов» (ADR-0079): окна не просят PIN-код.
+    pub pin_free: bool,
 }
 
-/// «Имитация отсутствия связи» на этом компьютере (задача 442).
+/// Средства проверки: «Имитация отсутствия связи» на этом компьютере (задача 442).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct OfflineTest {
     /// Программа связана с сервером разработки; с рабочим сервером имитации нет.
     pub available: bool,
     pub on: bool,
+    /// «Проверка без PIN-кодов» (ADR-0079).
+    pub pin_free: bool,
 }

@@ -91,7 +91,7 @@ impl Authenticator for ModuleAuthenticator {
         Box::pin(module_core::devices::verify(db, token))
     }
     fn granted<'a>(&'a self, db: &'a Db, tenant_id: Uuid, user_id: Uuid) -> BoxFuture<'a, Result<Granted, AppError>> {
-        Box::pin(module_auth::granted(db, tenant_id, user_id))
+        Box::pin(module_auth::granted(db, tenant_id, user_id, false))
     }
     fn device_store<'a>(
         &'a self,
@@ -100,6 +100,29 @@ impl Authenticator for ModuleAuthenticator {
         device_id: Uuid,
     ) -> BoxFuture<'a, Result<Uuid, AppError>> {
         Box::pin(module_core::devices::store_of(db, tenant_id, device_id))
+    }
+}
+
+/// То же на сервере ПК — с «Проверкой без PIN-кодов» (ADR-0079). У сервера учёта её нет: он сверяет PIN-код всегда.
+struct PcAuthenticator(module_sync::net::Net);
+
+impl Authenticator for PcAuthenticator {
+    fn device<'a>(&'a self, db: &'a Db, token: &'a str) -> BoxFuture<'a, Result<DeviceCtx, AppError>> {
+        ModuleAuthenticator.device(db, token)
+    }
+    fn granted<'a>(&'a self, db: &'a Db, tenant_id: Uuid, user_id: Uuid) -> BoxFuture<'a, Result<Granted, AppError>> {
+        Box::pin(module_auth::granted(db, tenant_id, user_id, self.0.is_pin_free()))
+    }
+    fn device_store<'a>(
+        &'a self,
+        db: &'a Db,
+        tenant_id: Uuid,
+        device_id: Uuid,
+    ) -> BoxFuture<'a, Result<Uuid, AppError>> {
+        ModuleAuthenticator.device_store(db, tenant_id, device_id)
+    }
+    fn pin_free(&self) -> bool {
+        self.0.is_pin_free()
     }
 }
 
@@ -155,6 +178,10 @@ fn with_cors(router: Router, origins: &[String]) -> Router {
 
 /// HTTP-приложение сервера ПК: маршруты сервера учёта и обмен с ним (`/api/v1/sync/local`) — с теми же CORS и языком.
 pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: module_sync::net::Net) -> Router {
+    let state = AppState {
+        auth: Arc::new(PcAuthenticator(net.clone())),
+        ..state
+    };
     let assistant = relay::Relay::assistant(owner.clone(), net.clone());
     let place = module_backup::Place::Pc {
         owner: owner.clone(),

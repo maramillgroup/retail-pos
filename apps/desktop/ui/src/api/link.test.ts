@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const status = (online: boolean) => ({ linked: true, online, offline_since: online ? null : "2026-12-24T11:00:00Z", last_ok_at: null, epoch: null, server_old: false });
+const status = (online: boolean) => ({ linked: true, online, offline_since: online ? null : "2026-12-24T11:00:00Z", last_ok_at: null, epoch: null, server_old: false, pin_free: false });
 
 /** Значок связи после «Имитации отсутствия связи» (задача 442): не ждёт очередной проверки раз в 5 с. */
 describe("recheckLink", () => {

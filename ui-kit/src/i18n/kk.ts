@@ -126,6 +126,7 @@ export const kk: Record<KitKey, string> = {
   "kit.pin_digits_only": "PIN-кодта тек цифрлар",
   "kit.choose": "Таңдаңыз…",
   "kit.own_words": "Өз сөзіңізбен",
+  "kit.pin_free": "PIN-кодсыз тексеру: код енгізу қажет емес",
   "kit.scan_badge_or_pin": "Бейджіңізді сканерлеңіз немесе PIN-кодты енгізіңіз",
   "kit.totals": "Қорытынды",
   "kit.less": "Азайту",
