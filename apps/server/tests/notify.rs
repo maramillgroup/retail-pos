@@ -1484,6 +1484,11 @@ async fn what_is_done_no_longer_waits_and_digests_follow_the_new_time() {
     .unwrap();
     assert_eq!(minutes, [1111]);
 
+    // Открыта вчера: о сегодняшней до назначенного времени не напоминают (замечание 550).
+    sqlx::query("UPDATE shifts SET opened_at = opened_at - interval '1 day'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
     assert!(module_notify::check_open_shifts(&t.db).await.unwrap() > 0);
     assert_eq!(of(&unread(&app, &owner).await.1, "pos.shift_open").len(), 1);
     let close = json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null, "z_number": null });
