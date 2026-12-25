@@ -469,6 +469,39 @@ async fn paid_order_is_not_charged_again() {
     shop.t.drop().await;
 }
 
+/// Замечание 552: в оплаченном заказе ручную скидку не подтверждают; на товар сверх заказа она действует.
+#[tokio::test]
+async fn paid_order_takes_no_manual_discount() {
+    let shop = Shop::new().await;
+    let o = shop.order(json!([item(&shop.boots, 1)])).await;
+    let lines = json!([item(&shop.boots, 1), item(&shop.bag, 1)]);
+    let prepaid = async || {
+        let q = shop
+            .ok(
+                "/api/v1/pos/quote",
+                json!({ "lines": lines, "order_id": o["order"]["id"] }),
+            )
+            .await;
+        (q["lines"][0]["prepaid"].clone(), q["lines"][1]["prepaid"].clone())
+    };
+    let approve = async |g: &Goods| {
+        let line = json!({ "sku_id": g.sku, "qty": 1, "discount": 100_000 });
+        let body = json!({ "check_id": Uuid::now_v7(), "kind": "discount", "lines": [line],
+            "confirmation": pin(PIN), "order_id": o["order"]["id"] });
+        let r = shop.post("/api/v1/pos/approvals", body).await;
+        (r.status, r.body["message"].clone())
+    };
+    assert_eq!(prepaid().await, (json!(false), json!(false)));
+    assert!(approve(&shop.boots).await.0.is_success());
+
+    shop.act(&o, "paid", json!({ "paid": true })).await;
+    assert_eq!(prepaid().await, (json!(true), json!(false)));
+    let refused = json!("Заказ уже оплачен: скидка на его товары не действует");
+    assert_eq!(approve(&shop.boots).await, (StatusCode::UNPROCESSABLE_ENTITY, refused));
+    assert!(approve(&shop.bag).await.0.is_success());
+    shop.t.drop().await;
+}
+
 /// Замечание 484: выданный чеком заказ — оплачен; вернули товар — возврат, частичный или полный.
 #[tokio::test]
 async fn payment_follows_the_check_and_returns() {

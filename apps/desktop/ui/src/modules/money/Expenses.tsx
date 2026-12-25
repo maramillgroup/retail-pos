@@ -3,7 +3,7 @@ import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, Icon, I
 import { api, RequestError, type ExpenseDue, type ExpenseList, type ExpenseRow } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useAnswered, useListState } from "../../app/listState";
+import { useAnswered, useKeptCard, useListState } from "../../app/listState";
 import { noText } from "../../app/docNumber";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { hashParam, stockHref } from "../stock/kinds";
@@ -70,6 +70,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
   const [tick, setTick] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [panel, setPanel] = useState<{ id: string } | { due: ExpenseDue } | "new" | null>(null);
+  useKeptCard(LIST, panel && panel !== "new" && "id" in panel ? panel.id : null, list?.rows, (r) => r.id, (r) => setPanel({ id: r.id }));
   const reload = () => setTick((x) => x + 1);
   const failed = (e: unknown) => {
     if (e instanceof RequestError && e.status === 401) return onLock(null);

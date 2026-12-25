@@ -25,6 +25,7 @@ import {
 } from "@retail/ui-kit";
 import { api, type CompanyDetails, type CompanyView } from "../../api/client";
 import { tr } from "../../i18n";
+import { DAYS } from "./days";
 import { SalesCard } from "./SalesCard";
 import { SettingsTabs } from "./tabs";
 import { useSetting } from "./useSetting";
@@ -38,15 +39,6 @@ const TZ_NAMES: Record<string, string> = {
   "Asia/Qostanay": tr("settings.tz_kostanay"),
   "Asia/Qyzylorda": tr("settings.tz_kyzylorda"),
 };
-const DAYS: [string, string][] = [
-  ["mon", tr("settings.day_mon")],
-  ["tue", tr("settings.day_tue")],
-  ["wed", tr("settings.day_wed")],
-  ["thu", tr("settings.day_thu")],
-  ["fri", tr("settings.day_fri")],
-  ["sat", tr("settings.day_sat")],
-  ["sun", tr("settings.day_sun")],
-];
 const FORMS: SettingOption[] = [
   ["kz_ip", tr("settings.form_ip")],
   ["kz_too", tr("settings.form_too")],

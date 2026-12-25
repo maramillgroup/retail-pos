@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepRead, objectHref, tillQueue, toItem } from "./notify";
+import { NEWS_LIMIT, keepRead, newNews, objectHref, tillQueue, toItem } from "./notify";
 
 const base = {
   id: "1",
@@ -67,5 +67,26 @@ describe("очередь уведомлений кассы (ADR-0084)", () => {
     const queue = [n("a"), n("o", { section: "orders" })];
     expect(ids(tillQueue(queue, [], [queue[1]], false))).toEqual(["o"]);
     expect(ids(tillQueue(queue, [], [], true))).toEqual(["a", "o"]);
+  });
+});
+
+describe("новые уведомления (замечание 560)", () => {
+  const at = (minute: number) => ({ ...base, id: String(minute), at: new Date(2026, 11, 23, 10, minute).toISOString() });
+  /** Свежие сверху: минуты от `from` вниз, полный список. */
+  const full = (from: number) => Array.from({ length: NEWS_LIMIT }, (_, i) => at(from - i));
+  const ids = (list: { id: string }[]) => list.map((n) => n.id);
+
+  it("прочитали одно — старое, вставшее на его место, новым не становится", () => {
+    const last = full(50);
+    const now = [...last.slice(1), at(30)];
+    expect(newNews(now, last, new Set(ids(last)))).toEqual([]);
+  });
+  it("пришедшее после прошлой проверки — новое; при входе нового нет", () => {
+    const last = full(50);
+    expect(ids(newNews([at(51), ...last.slice(0, -1)], last, new Set(ids(last))))).toEqual(["51"]);
+    expect(newNews(last, null, new Set())).toEqual([]);
+  });
+  it("список был неполным — всё незнакомое новое, даже с прежним временем (пришло обменом)", () => {
+    expect(ids(newNews([at(50), at(10)], [at(50)], new Set(["50"])))).toEqual(["10"]);
   });
 });

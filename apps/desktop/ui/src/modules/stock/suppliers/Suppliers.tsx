@@ -19,7 +19,7 @@ import {
 import { useLink } from "../../../api/link";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
-import { useLinkedRow, useListState } from "../../../app/listState";
+import { useKeptCard, useLinkedRow, useListState } from "../../../app/listState";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { SupplierPanel } from "./SupplierPanel";
@@ -69,6 +69,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const [share, setShare] = useState(false);
   const today = todayIso();
   useLinkedRow(data?.rows, (r) => r.supplier.id, (r) => setCard(r.supplier));
+  useKeptCard(LIST, card && card !== "new" ? card.id : null, data?.rows, (r) => r.supplier.id, (r) => setCard(r.supplier));
 
   useEffect(() => {
     const t = window.setTimeout(() => setQ(search), 300);

@@ -2469,6 +2469,8 @@ export const kk: Record<StringKey, string> = {
   "orders.reserved": "Сақталған",
   "orders.reserved_hint": "Онлайн тапсырыстарға сақталған: {count}",
   "pos.order_unpaid": "Беру кезінде төленеді",
+  "pos.order_no_discount": "Тапсырыс тауарларына жеңілдік қолданылмайды",
+  "pos.phone_short": "Тел.",
   "pos.order_paid": "Қолма-қолсыз төленген: чек карта төлемімен, тапсырыс толығымен",
   "pos.order_failed": "Тапсырысты кассада ашу мүмкін болмады",
   "notify.days_unit": "күн",

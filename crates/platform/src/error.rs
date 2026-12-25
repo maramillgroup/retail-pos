@@ -22,6 +22,9 @@ pub enum AppError {
     NotFound,
     #[error("{0}")]
     Validation(String),
+    /// На этом компьютере нет открытой смены: операция с наличными кассы невозможна.
+    #[error("{0}")]
+    NoShift(String),
     #[error("{}", i18n::tr("error-wrong-pin"))]
     WrongPin,
     #[error("{}", i18n::t!("error-locked", minutes = .0))]
@@ -76,6 +79,7 @@ impl AppError {
             AppError::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             AppError::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             AppError::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation"),
+            AppError::NoShift(_) => (StatusCode::UNPROCESSABLE_ENTITY, "no_shift"),
             AppError::WrongPin => (StatusCode::UNAUTHORIZED, "wrong_pin"),
             AppError::Locked(_) => (StatusCode::LOCKED, "locked"),
             AppError::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many"),

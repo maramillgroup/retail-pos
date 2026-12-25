@@ -71,6 +71,37 @@ export function useLinkedRow<T>(rows: T[] | undefined, idOf: (row: T) => string,
   }, [id, rows]);
 }
 
+type CardState = { retailCard?: { list: string; id: string } } | null;
+
+/**
+ * Карточка поверх списка (поставщик, место, расход) своего адреса не имеет: открытая запоминается в записи истории, и
+ * «Назад» из другого раздела возвращает к ней, а не к списку (замечание 556). `id` — открытая сейчас.
+ */
+export function useKeptCard<T>(list: string, id: string | null, rows: T[] | undefined, idOf: (row: T) => string, open: (row: T) => void) {
+  const kept = useRef<string | null | undefined>(undefined);
+  if (kept.current === undefined) {
+    const card = (window.history.state as CardState)?.retailCard;
+    kept.current = card?.list === list && !linkParam("id") ? card.id : null;
+  }
+  useEffect(() => {
+    if (!rows || kept.current === null) return;
+    const row = rows.find((r) => idOf(r) === kept.current);
+    kept.current = null;
+    if (row && id === null) open(row);
+    // Открыть — один раз, когда список загрузился.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (last.current === id) return;
+    last.current = id;
+    const state = { ...((window.history.state as object | null) ?? {}) } as NonNullable<CardState>;
+    if (id) state.retailCard = { list, id };
+    else delete state.retailCard;
+    window.history.replaceState(state, "");
+  }, [list, id]);
+}
+
 /**
  * Ответ сервера пришёл на нынешние фильтры и поиск или ещё на прежние (замечание 493): `answered()` — с каждым ответом,
  * `stale` — в `ListScreen`.

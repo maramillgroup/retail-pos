@@ -83,7 +83,7 @@ import { hhmm } from "./time";
 import { CustomerPlate } from "./CustomerPlate";
 import { OrderPlate } from "./OrderPlate";
 import { CheckTape, checkNo, lineTitle, promoText } from "./CheckTape";
-import { useReceiptLook } from "./receiptLook";
+import { useReceiptLook, type ReceiptLook } from "./receiptLook";
 import { flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
 import {
   api,
@@ -561,6 +561,8 @@ function Sale({
     birthday,
     order_id: order?.id ?? null,
   });
+  // Вид чека загружен до оплаты: печать не ждёт сервер.
+  const [look] = useReceiptLook(env.session);
   // Замок, автоблокировка, смена пользователя, «←» — непустой чек уходит в «Отложенные» (замечания 431, 432).
   const draft = useRef<CheckInput | null>(null);
   draft.current = lines.length > 0 ? checkInput([], true) : null;
@@ -593,6 +595,10 @@ function Sale({
     if (order?.paid && (pay === "cash" || (pay === "mixed" && quote?.due === 0))) setPay("card");
   }, [order, pay, quote]);
 
+  // Оплату нажали, пока чек считается: окно откроется с новым расчётом — только для того же чека. Чек изменили или в
+  // расчёте отказано — ожидание снято, оплату нажимают заново (замечание 551).
+  const [payFor, setPayFor] = useState<CartLineInput[] | null>(null);
+  const [quoteFailed, setQuoteFailed] = useState(false);
   // Чек — расчёт сервера при каждом изменении; смешанная — остаток картой тоже сервер.
   useEffect(() => {
     if (lines.length === 0) {
@@ -600,6 +606,7 @@ function Sale({
       return;
     }
     let live = true;
+    setQuoteFailed(false);
     const t = window.setTimeout(() => {
       api
         .quote(env.session, lines, { cash_part: partSent, customer_id: customer?.id, birthday, order_id: order?.id })
@@ -613,7 +620,12 @@ function Sale({
           setQuote(r);
           setNotice((n) => (n?.until === "quote" ? null : n));
         })
-        .catch((e: unknown) => live && setNotice({ kind: "error", text: errText(env, e, tr("pos.check_calc_failed")) ?? "", until: "quote" }));
+        .catch((e: unknown) => {
+          if (!live) return;
+          setQuoteFailed(true);
+          setPayFor(null);
+          setNotice({ kind: "error", text: errText(env, e, tr("pos.check_calc_failed")) ?? "", until: "quote" });
+        });
     }, 100);
     return () => {
       live = false;
@@ -774,18 +786,22 @@ function Sale({
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
   const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].manual === l.discount) && (quote.birthday?.applied ?? false) === (birthday && (quote.birthday?.available ?? false));
-  const [payWaits, setPayWaits] = useState(false);
-  useEffect(() => setPayWaits(false), [lines]);
   useEffect(() => {
-    if (payWaits && fresh) {
-      setPayWaits(false);
-      payNow();
-    }
+    if (payFor === null) return;
+    if (payFor !== lines) return setPayFor(null);
+    if (!fresh) return;
+    setPayFor(null);
+    payNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payWaits, fresh]);
+  }, [payFor, lines, fresh]);
   const payNow = () => {
     if (lines.length === 0 || stopped !== null) return;
-    if (!quote || !fresh) return setPayWaits(true);
+    if (!quote || !fresh) {
+      // Расчёт не удался (нет ответа, лишнее количество) — посчитать ещё раз.
+      const next = quoteFailed ? [...lines] : lines;
+      if (quoteFailed) setLines(next);
+      return setPayFor(next);
+    }
     if (!onShift) return setModal({ kind: "start" });
     // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
     if (!seller && !pos.shared_sales) {
@@ -909,6 +925,7 @@ function Sale({
       disc: v && v.discount > 0 ? `−${formatMoney(v.discount)}` : "",
       promo: v ? promoText(v) : undefined,
       sum: formatMoney(v?.amount ?? 0),
+      noDisc: v?.prepaid ? tr("pos.order_no_discount") : undefined,
     };
   });
   const total = quote?.total ?? 0;
@@ -1060,7 +1077,7 @@ function Sale({
                 ))}
                 <PosTotal label={tr("kit.total")} value={formatMoney(total)} />
               </PosCard>
-              <PosButton kind="soft" disabled={!quote || lines.length === 0} onClick={() => setModal({ kind: "promo" })}>
+              <PosButton kind="soft" disabled={!quote || lines.length === 0 || quote.lines.every((l) => l.prepaid)} onClick={() => setModal({ kind: "promo" })}>
                 {tr("pos.apply_promo")}
               </PosButton>
               <PosPay label={issue ? tr("pos.issue_paid") : tr("pos.pay_total", { total: formatMoney(quote?.due ?? 0) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow}>
@@ -1134,7 +1151,7 @@ function Sale({
           }}
         />
       )}
-      {modal?.kind === "done" && <DoneDialog env={env} check={modal.check} onClose={() => setModal(null)} />}
+      {modal?.kind === "done" && <DoneDialog env={env} look={look} check={modal.check} onClose={() => setModal(null)} />}
       {modal?.kind === "nostock" && quote && (
         <PosConfirm
           title={tr("pos.not_in_stock")}
@@ -1469,8 +1486,7 @@ function PayDialog({
  * «Чек проведён» (в макете окна нет — кассовый вид): итог, получено, сдача крупно; № фискального чека внешней кассы —
  * только цифры (замечание 289); «Печать», «Отправить в WhatsApp», «Готово» (Enter).
  */
-function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; onClose: () => void }) {
-  const [look] = useReceiptLook(env.session);
+function DoneDialog({ env, look, check, onClose }: { env: PosEnv; look: ReceiptLook | null; check: CheckView; onClose: () => void }) {
   const after = prefs.afterPay();
   const [fiscal, setFiscal] = useState(check.fiscal_number ?? "");
   const [fiscalErr, setFiscalErr] = useState<string | null>(null);
@@ -1494,10 +1510,14 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
     setPrinting(false);
     if (err) setError(err);
   };
+  // Печатать — когда загрузились адрес, логотип и текст чека (замечание 559), один раз.
+  const ready = look !== null;
+  const auto = useRef(after === "print");
   useEffect(() => {
-    if (after === "print") void print();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!ready || !auto.current) return;
+    auto.current = false;
+    void print();
+  }, [ready]);
   useEnter(() => void finish(), phone === null);
   const text = [
     env.me.store_name,
@@ -1540,7 +1560,7 @@ function DoneDialog({ env, check, onClose }: { env: PosEnv; check: CheckView; on
       )}
       <PosError>{error}</PosError>
       <div className="uk-rmk__actions">
-        <PosButton kind={after === "print" ? "go" : "plain"} disabled={printing} onClick={() => void print()}>
+        <PosButton kind={after === "print" ? "go" : "plain"} disabled={printing || !ready} onClick={() => void print()}>
           {/* После ошибки печати — та же «Печать», не «Повторить» (замечание 367). */}
           {tr("kit.print")}
         </PosButton>
@@ -1763,7 +1783,7 @@ function PromoDialog({ quote, canBirthday, canManual, onBirthday, onManual, onCl
       {canManual && (
         <>
           <PosNote small>{tr("pos.manual_discount_hint")}</PosNote>
-          {quote.lines.map((l) => (
+          {quote.lines.filter((l) => !l.prepaid).map((l) => (
             <PosItem key={l.sku_id} title={lineTitle(l)} sub={`${l.qty} × ${formatMoney(l.price)}`} onOpen={() => onManual(l.sku_id)} />
           ))}
         </>
