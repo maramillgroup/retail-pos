@@ -39,10 +39,13 @@ impl TestDb {
         let name = format!("retail_test_{}", Uuid::now_v7().simple());
         let admin_url = with_db(&owner_url, "postgres");
         let mut admin = PgConnection::connect(&admin_url).await.expect("подключение владельца");
-        sqlx::query(&format!("CREATE DATABASE {name}"))
-            .execute(&mut admin)
-            .await
-            .expect("create database");
+        // Локаль «C» — как у базы сервера ПК на Mac: lower() и ILIKE там не знают русских букв (замечание 522 к b1.17).
+        sqlx::query(&format!(
+            "CREATE DATABASE {name} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'"
+        ))
+        .execute(&mut admin)
+        .await
+        .expect("create database");
         admin.close().await.ok();
         // Баз в одном тесте до четырёх, тесты идут параллельно, а соединений у сервера базы сто на всех.
         let owner = PgPoolOptions::new()

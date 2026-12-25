@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, article, name, draft_doc_id, category_id\n           FROM products WHERE lower(article) = ANY($1) AND archived_at IS NULL",
+  "query": "SELECT id, article, name, draft_doc_id, category_id\n           FROM products WHERE app_lower(article) = ANY($1) AND archived_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -42,5 +42,5 @@
       false
     ]
   },
-  "hash": "b664371d30a7fd31be215183acd34f16cc1ce208c63733d120e4fbdcc338fca0"
+  "hash": "de4e2db7896ecb2569c020c98c6bac0fcc78c19bdb1364ebd6c17cae6397b10c"
 }

@@ -692,6 +692,12 @@ async fn categories_checks_and_search() {
         (found["rows"].as_array().map(Vec::len), sum(&found, "total")),
         (Some(1), 1_500_000)
     );
+    // «ДЕКАБРЬ интернет» — комментарий и статья, регистр не важен (замечание 522 к b1.17).
+    let words = x
+        .get("/api/v1/money/expenses?q=%D0%94%D0%95%D0%9A%D0%90%D0%91%D0%A0%D0%AC%20%D0%B8%D0%BD%D1%82%D0%B5%D1%80%D0%BD%D0%B5%D1%82")
+        .await
+        .body;
+    assert_eq!(words["rows"].as_array().map(Vec::len), Some(1), "{words}");
     let none = x.get("/api/v1/money/expenses?method=bank").await.body;
     assert_eq!(none["rows"].as_array().map(Vec::len), Some(0));
 

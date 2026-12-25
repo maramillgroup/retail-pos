@@ -33,7 +33,7 @@ pub async fn list(conn: &mut PgConnection) -> AppResult<Vec<ExpenseCategory>> {
 pub async fn create(conn: &mut PgConnection, ctx: &Ctx, name: &str) -> AppResult<Uuid> {
     let name = required(name, 60, i18n::tr("expense-category-name"))?;
     let same: Option<(Uuid, bool)> =
-        sqlx::query_as("SELECT id, is_system FROM expense_categories WHERE lower(name) = lower($1)")
+        sqlx::query_as("SELECT id, is_system FROM expense_categories WHERE app_lower(name) = app_lower($1)")
             .bind(&name)
             .fetch_optional(&mut *conn)
             .await?;

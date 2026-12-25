@@ -52,7 +52,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     let see_profit = ctx.granted.has(Permission::MoneyProfitView);
     let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let number = text.and_then(check_number_from_code);
-    let like = text.filter(|_| number.is_none()).map(|t| format!("%{t}%"));
+    let words = text.filter(|_| number.is_none());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows: Vec<ReceiptDb> = sqlx::query_as(
         "SELECT c.id, c.kind, c.number, c.at, c.total, c.share_by IS NOT NULL AS shared, su.first_name AS seller_first, su.last_name AS seller_last,
@@ -74,7 +74,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
            AND ($6::int IS NULL OR number_is(c.number, $6))
            AND ($7::text IS NULL OR EXISTS (
                  SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
-                 WHERE l.check_id = c.id AND (pr.name ILIKE $7 OR pr.article ILIKE $7)))
+                 WHERE l.check_id = c.id AND app_match(pr.name, pr.article, $7)))
          ORDER BY c.at DESC LIMIT 500",
     )
     .bind(ctx.store_id)
@@ -83,7 +83,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     .bind(q.seller)
     .bind(own_only(ctx, Permission::SalesReceiptsView))
     .bind(number)
-    .bind(like)
+    .bind(words)
     .fetch_all(&mut *tx)
     .await?;
     let rows: Vec<ReceiptDb> = match q.pay.as_deref().filter(|p| matches!(*p, "cash" | "card" | "mixed")) {

@@ -52,7 +52,7 @@ pub async fn products_by_articles(conn: &mut PgConnection, articles: &[String]) 
     Ok(sqlx::query_as!(
         ArticleRow,
         r#"SELECT id, article, name, draft_doc_id, category_id
-           FROM products WHERE lower(article) = ANY($1) AND archived_at IS NULL"#,
+           FROM products WHERE app_lower(article) = ANY($1) AND archived_at IS NULL"#,
         articles
     )
     .fetch_all(conn)

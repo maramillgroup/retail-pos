@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.name, p.article, c.name AS category, COALESCE(t.name, '') AS \"product_type!\", p.material, p.brand,\n                  p.sale_price, p.unit_code, l.code AS \"location_code?\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           LEFT JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL\n             AND (app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $1)\n                  OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id\n                             WHERE s.product_id = p.id AND b.code = $2))\n           ORDER BY (lower(p.article) = lower($2)\n                     OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id\n                                WHERE s.product_id = p.id AND b.code = $2)) DESC,\n                    p.name, p.article\n           LIMIT $3",
+  "query": "SELECT p.id, p.name, p.article, c.name AS category, COALESCE(t.name, '') AS \"product_type!\", p.material, p.brand,\n                  p.sale_price, p.unit_code, l.code AS \"location_code?\"\n           FROM products p\n           JOIN categories c ON c.id = p.category_id\n           LEFT JOIN product_types t ON t.id = p.type_id\n           LEFT JOIN locations l ON l.id = p.location_id\n           WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL\n             AND (app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $1)\n                  OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id\n                             WHERE s.product_id = p.id AND b.code = $2))\n           ORDER BY (app_lower(p.article) = app_lower($2)\n                     OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id\n                                WHERE s.product_id = p.id AND b.code = $2)) DESC,\n                    p.name, p.article\n           LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -74,5 +74,5 @@
       false
     ]
   },
-  "hash": "d2b5528b97f44bc3183a32847eb5889d797dc8a794e03b7f3f5412232aca10fb"
+  "hash": "eafebeac9f5bceb6724db7a80ae212e56aeb45c47aacacd515467fd90517f415"
 }

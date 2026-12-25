@@ -26,7 +26,7 @@ pub struct TypeInfo {
 pub async fn find_type(conn: &mut PgConnection, category_id: Uuid, name: &str) -> AppResult<Option<TypeInfo>> {
     Ok(sqlx::query_as!(
         TypeInfo,
-        "SELECT id, unit_code FROM product_types WHERE category_id = $1 AND lower(name) = lower($2)",
+        "SELECT id, unit_code FROM product_types WHERE category_id = $1 AND app_lower(name) = app_lower($2)",
         category_id,
         name
     )
@@ -586,7 +586,7 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
              AND (app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, $1)
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                              WHERE s.product_id = p.id AND b.code = $2))
-           ORDER BY (lower(p.article) = lower($2)
+           ORDER BY (app_lower(p.article) = app_lower($2)
                      OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                                 WHERE s.product_id = p.id AND b.code = $2)) DESC,
                     p.name, p.article

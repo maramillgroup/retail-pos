@@ -210,6 +210,37 @@ async fn finds_goods_documents_suppliers_places_and_staff() {
     }
 }
 
+/// Замечание 522 к b1.17: «туфли» не находило «Туфли» в базе Mac (локаль «C»). Тестовые базы — с той же локалью.
+#[tokio::test]
+async fn letter_case_does_not_matter_in_any_database_locale() {
+    let t = TestDb::new().await;
+    let locale: String =
+        sqlx::query_scalar("SELECT datctype::text FROM pg_database WHERE datname = current_database()")
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(locale, "C");
+    let s = Shop::new(&t).await;
+    let enc = |q: &str| -> String { q.bytes().map(|b| format!("%{b:02X}")).collect() };
+    for q in ["сапоги", "САПОГИ", "сапо", "поиск"] {
+        // Касса и списки товаров, общий поиск, список приёмок.
+        for path in ["stock/products", "stock/catalog", "stock/receipts"] {
+            let r = get(&s.app, &s.owner, &format!("/api/v1/{path}?q={}", enc(q))).await;
+            assert!(r.to_string().contains("Сапоги «Поиск»"), "{path} {q}: {r}");
+        }
+        let r = find(&s.app, &s.owner, q).await;
+        assert_eq!(group(&r, "products")["hits"][0]["name"], "Сапоги «Поиск»", "{q}: {r}");
+    }
+    // Русские, казахские и латинские буквы.
+    let (upper, lower) = ("ЁЖИК ЩЪЫЬЭЮЯ ӘҒҚҢӨҰҮҺІ BT-01", "ёжик щъыьэюя әғқңөұүһі bt-01");
+    let got: String = sqlx::query_scalar("SELECT app_lower($1)")
+        .bind(upper)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(got, lower);
+}
+
 #[tokio::test]
 async fn more_than_five_offers_the_list() {
     let t = TestDb::new().await;
