@@ -6,15 +6,16 @@ import { tr } from "../../i18n";
 import { useSetting } from "./useSetting";
 
 const ANIMATIONS: [string, string][] = [
-  ["flash", tr("settings.start_flash")],
-  ["ring", tr("settings.start_ring")],
-  ["fade", tr("settings.start_fade")],
-  ["glare", tr("settings.start_glare")],
-  ["drop", tr("settings.start_drop")],
-  ["coin", tr("settings.start_coin")],
+  ["particles", tr("settings.start_particles")],
+  ["liquid", tr("settings.start_liquid")],
+  ["ribbon", tr("settings.start_ribbon")],
+  ["flight", tr("settings.start_flight")],
+  ["flower", tr("settings.start_flower")],
+  ["neon", tr("settings.start_neon")],
+  ["curtain", tr("settings.start_curtain")],
+  ["box", tr("settings.start_box")],
   ["pulse", tr("settings.start_pulse")],
-  ["orbit", tr("settings.start_orbit")],
-  ["sparks", tr("settings.start_sparks")],
+  ["medal", tr("settings.start_medal")],
 ];
 /** Названия шрифтов — их имена, не переводятся. */
 const FONTS: [string, string][] = [
@@ -29,7 +30,7 @@ const FONTS: [string, string][] = [
   ["pacifico", "Pacifico"],
 ];
 /** Показ на весь экран закрывается сам. */
-const SHOW_MS = 4000;
+const SHOW_MS = 4500;
 
 /** «Запуск программы» (ADR-0089): анимация логотипа и шрифт названия магазина с образцом. Общие для компьютеров магазина. */
 export function StartCard({ session, name, logo, onStore }: { session: string; name: string; logo: string | null; onStore: (p: Partial<Pick<Me, "store_look">>) => void }) {

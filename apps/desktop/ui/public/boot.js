@@ -1,72 +1,88 @@
 // Запуск программы (ADR-0089): логотип, название, анимация и шрифт магазина — из копии на этом компьютере (app/brand.ts),
-// до загрузки интерфейса и ответа сервера. Компьютер не подключён — знак и название программы. Тем же `retailBoot`
-// показывает образец «Профиль компании».
+// до загрузки интерфейса и ответа сервера. Компьютер не подключён — буква и название программы. Тем же `retailBoot`
+// показывает образец «Профиль компании». Сами анимации — boot-scenes.js.
 (() => {
-  const PARTS = {
-    flash: ["wave", "wave", "ring", "mark", "flash"],
-    ring: ["ring", "mark"],
-    fade: ["mark"],
-    glare: ["mark"],
-    drop: ["shade", "mark"],
-    coin: ["mark"],
-    pulse: ["wave", "wave", "mark"],
-    orbit: ["moon", "moon", "moon", "mark"],
-    sparks: [...Array(12).fill("spark"), "ring", "mark"],
+  /** Длина появления, секунды (решение владельца 26.12.2026). */
+  const LENGTH = 3;
+  /** Кадр задержался из-за загрузки программы — анимация ждёт вместе с ним, а не перескакивает вперёд. */
+  const MAX_GAP = 0.05;
+  const FONTS = {
+    inter: ["Inter", 800],
+    montserrat: ["Montserrat", 700],
+    oswald: ["Oswald", 700],
+    comfortaa: ["Comfortaa", 700],
+    cormorant: ["Cormorant Garamond", 700, 1.2],
+    yeseva: ["Yeseva One", 400],
+    lobster: ["Lobster", 400, 1.1],
+    caveat: ["Caveat", 700, 1.35],
+    pacifico: ["Pacifico", 400],
   };
-  const FONTS = ["inter", "montserrat", "oswald", "comfortaa", "cormorant", "yeseva", "lobster", "caveat", "pacifico"];
   const add = (parent, tag, name) => {
     const e = document.createElement(tag);
     e.className = `boot__${name}`;
     parent.append(e);
     return e;
   };
+  /** Шрифт и картинка лежат на компьютере; не прочитались за это время — запуск идёт без них. */
+  const soon = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 400))]).catch(() => undefined);
+  const picture = async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return img;
+  };
 
-  function play(box, { name, logo, animation, font, wait }) {
-    const kind = Object.hasOwn(PARTS, animation) ? animation : "flash";
+  /** Проигрывает запуск в `box`; появление закончилось — `data-played` и событие `boot:played`. */
+  async function play(box, { name, logo, animation, font, wait }) {
+    const kind = retailScenes.has(animation) ? animation : "particles";
+    const face = Object.hasOwn(FONTS, font) ? font : "inter";
+    const [family, weight, scale] = FONTS[face];
     box.replaceChildren();
-    box.className = `boot boot--${kind} boot--font-${FONTS.includes(font) ? font : "inter"}`;
-    const top = add(box, "div", "logo");
-    top.setAttribute("aria-hidden", "true");
-    PARTS[kind].forEach((part, i) => {
-      if (part !== "mark") {
-        add(top, "i", part).style.setProperty("--n", String(i));
-        return;
-      }
-      const mark = add(top, "div", "mark");
-      if (logo) {
-        mark.classList.add("boot__mark--logo");
-        const img = document.createElement("img");
-        img.alt = "";
-        img.src = logo;
-        mark.append(img);
-      } else mark.append(Object.assign(document.createElement("b"), { textContent: [...name][0].toUpperCase() }));
-    });
-    // Слово при переносе не рвётся; длинное название идёт быстрее, чтобы уложиться в то же время.
-    const title = add(box, "div", "name");
-    const words = name.split(/\s+/);
-    title.style.setProperty("--step", `${Math.min(45, 620 / name.length)}ms`);
-    let at = 0;
-    words.forEach((word, i) => {
-      if (i) title.append(" ");
-      const w = add(title, "span", "word");
-      for (const letter of word) {
-        const s = document.createElement("i");
-        s.textContent = letter;
-        s.style.setProperty("--at", String(at++));
-        w.append(s);
-      }
-      at++;
-    });
-    const dots = add(box, "div", "dots");
-    for (let n = 0; n < 3; n++) dots.append(document.createElement("i"));
-    [...dots.children].forEach((d, n) => d.style.setProperty("--n", String(n)));
+    box.className = `boot boot--${kind} boot--font-${face}`;
+    delete box.dataset.played;
+    const cv = add(box, "canvas", "scene");
+    cv.setAttribute("aria-hidden", "true");
+    add(box, "span", "name").textContent = name;
     if (wait) add(box, "div", "wait").textContent = wait;
+    const [img] = await Promise.all([logo ? soon(picture(logo)) : null, soon(document.fonts.load(`${weight} 40px "${family}"`, name))]);
+    const o = { name, logo: img, font: { family: `"${family}", Inter, system-ui, sans-serif`, weight, scale } };
+    // Когда образец останавливается: движение закончилось, у пульсации — между двумя ударами.
+    const end = kind === "pulse" ? LENGTH : LENGTH * 1.2;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const over = () => {
+      if (box.dataset.played) return;
+      box.dataset.played = "true";
+      box.dispatchEvent(new Event("boot:played"));
+    };
+    let scene = null, time = 0, last = 0;
+    /** Последний кадр стоит на месте и перерисовывается, только когда меняется размер. */
+    const rest = () => {
+      new ResizeObserver(() => {
+        if (!cv.clientWidth) return;
+        if (!scene?.fits()) scene = retailScenes.make(cv, kind, o, LENGTH);
+        scene.draw(end);
+      }).observe(cv);
+      over();
+    };
+    const step = (now) => {
+      // Заставку убрали или запустили другую — эта останавливается.
+      if (!cv.isConnected) return;
+      if (cv.clientWidth && !scene?.fits()) scene = retailScenes.make(cv, kind, o, LENGTH);
+      if (still) return rest();
+      const gap = last ? now - last : 0;
+      last = now;
+      time += Math.min(gap / 1000, MAX_GAP);
+      scene?.draw(time, gap || 1);
+      if (time >= LENGTH) over();
+      if (!wait && time >= end) return rest();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   window.retailBoot = { play };
 
   const boot = document.getElementById("boot");
   if (!boot) return;
-  boot.dataset.at = String(performance.now());
   const read = (key) => {
     try {
       return JSON.parse(localStorage.getItem(key) || "null") || {};
@@ -83,6 +99,8 @@
   if (name) document.title = name;
   const { data } = name ? read("retail.store_logo") : {};
   const logo = typeof data === "string" && data.startsWith("data:image/") ? data : null;
-  play(boot, { ...(name ? read("retail.store_look") : {}), name: name || boot.dataset.app, logo, wait: boot.dataset.wait });
-  setTimeout(() => boot.classList.add("boot--long"), 3500);
+  // Нажали, пока программа ещё загружалась, — первый экран откроется сразу, как будет готов.
+  for (const e of ["keydown", "pointerdown"]) addEventListener(e, () => (boot.dataset.skip = "true"), { capture: true, once: true });
+  void play(boot, { ...(name ? read("retail.store_look") : {}), name: name || boot.dataset.app, logo, wait: boot.dataset.wait });
+  setTimeout(() => boot.classList.add("boot--long"), 5000);
 })();
