@@ -13,14 +13,14 @@ use contracts::stock::{
     ImportApplyInput, ImportCheck, ImportCheckInput, ImportFile, LabelFields, LabelItem, LabelsPrinted, MarkupInput,
     MarkupView, NewProductInput, PlaceFilter, PlaceGoods, PlaceList, PostRequest, ProductEditInput, ProductEvent,
     ProductFilter, ProductList, ProductScreen, ProductTotals, ProductsLocationInput, RevaluePrice, RevaluePriceInput,
-    SelectionInput, SizeLocationInput, SizeRange, StockProduct, SupplierFilter, SupplierList, UnpostCheck,
-    UnpostRequest,
+    SelectionInput, SimilarInput, SimilarProduct, SizeLocationInput, SizeRange, StockProduct, SupplierFilter,
+    SupplierList, UnpostCheck, UnpostRequest,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, import, lookup, places, posting, product_card, products, suppliers};
+use crate::services::{DocType, drafts, import, lookup, places, posting, product_card, products, similar, suppliers};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
@@ -116,6 +116,12 @@ pub fn routes() -> Routes {
             "/receipts/{id}/checked",
             Access::Permission(Permission::StockReceiptDraft),
             lines_checked,
+        )
+        // Товары с тем же заводским артикулом: добавить к найденному или создать новый (ADR-0083).
+        .post(
+            "/receipts/{id}/similar",
+            Access::Permission(Permission::StockReceiptDraft),
+            similar_products,
         )
         .post(
             "/receipts/{id}/products",
@@ -269,9 +275,19 @@ async fn import_file(
 async fn import_check(
     State(s): State<AppState>,
     ctx: Ctx,
+    Path(id): Path<Uuid>,
     Json(b): Json<ImportCheckInput>,
 ) -> AppResult<Json<ImportCheck>> {
-    Ok(Json(import::check(&s.db, &ctx, &b.rows).await?))
+    Ok(Json(import::check(&s.db, &ctx, Some(id), &b.rows).await?))
+}
+
+async fn similar_products(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<SimilarInput>,
+) -> AppResult<Json<Vec<SimilarProduct>>> {
+    Ok(Json(similar::find(&s.db, &ctx, id, &b).await?))
 }
 
 async fn import_apply(

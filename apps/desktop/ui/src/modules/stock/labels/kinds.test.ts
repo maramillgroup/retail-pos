@@ -16,7 +16,7 @@ describe("виды этикеток (ADR-0025, ADR-0049)", () => {
 
   it("поле, которое не помещается, на этикетку не попадает", () => {
     for (const k of LABEL_KINDS) {
-      const all = fieldsOf(k, { [k.key]: ["shop", "name", "sku", "color", "mat", "maker", "season", "size", "price", "range", "place", "code"] }, true);
+      const all = fieldsOf(k, { [k.key]: ["shop", "name", "sku", "factory", "color", "mat", "maker", "season", "size", "price", "range", "place", "code"] }, true);
       expect(all.every((f) => fitsKind(k, f))).toBe(true);
       expect(all).toContain("code");
     }

@@ -12,4 +12,8 @@ season: string,
 /**
  * Размеры товара по сетке; `in_stock` — есть ли на складе («Размеры в наличии»).
  */
-sizes: Array<LabelSize>, name: string, article: string, size_label: string | null, barcode: string | null, location_code: string | null, material: string | null, brand: string | null, price: number, old_price: number | null, qty: number, };
+sizes: Array<LabelSize>, name: string, article: string, 
+/**
+ * Заводской артикул (ADR-0083); пусто — не указан.
+ */
+factory_article: string | null, size_label: string | null, barcode: string | null, location_code: string | null, material: string | null, brand: string | null, price: number, old_price: number | null, qty: number, };

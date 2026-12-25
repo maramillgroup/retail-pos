@@ -36,6 +36,7 @@ import { dmy } from "../pages/ReceiptList";
 import { ProductEdit } from "./ProductEdit";
 import { PrintExport } from "../../print/PrintExport";
 import { labelsOfSkus } from "../../print/model";
+import { goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";
 
 /**
@@ -242,7 +243,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : trForms("common.piece_forms")) as [string, string, string];
   const gender = GENDERS.find(([k]) => k === card.gender)?.[1] ?? card.gender;
   const season = SEASONS.find(([k]) => k === card.season)?.[1] ?? card.season;
-  const meta = [tr("common.article_short", { article: card.article }), card.product_type ? `${card.category} › ${card.product_type}` : card.category, gender, season].filter(Boolean).join(" · ");
+  const meta = [goodsArticles(card), card.product_type ? `${card.category} › ${card.product_type}` : card.category, gender, season].filter(Boolean).join(" · ");
   const fields: [string, string][] = [
     [tr("common.sale_price"), formatMoney(card.sale_price)],
     ...(promo ? [[tr("promos.promo"), `${promo.promo_name} · ${formatMoney(promo.price)}`] as [string, string]] : []),
@@ -253,6 +254,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           [tr("common.markup"), data.markup === null || data.markup_bp === null ? "—" : `${formatMoney(data.markup)} · ${Math.round(data.markup_bp / 100)} %`],
         ] as [string, string][])
       : []),
+    [tr("common.factory_article"), card.factory_article ?? "—"],
     [tr("common.category"), card.category],
     [tr("common.type"), card.product_type || "—"],
     [tr("common.gender"), gender || "—"],

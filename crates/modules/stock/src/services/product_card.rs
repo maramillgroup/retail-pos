@@ -178,6 +178,7 @@ pub async fn edit(db: &Db, ctx: &Ctx, id: Uuid, input: &ProductEditInput) -> App
             version: input.version,
             name: input.name.clone(),
             article: input.article.clone(),
+            factory_article: input.factory_article.clone(),
             category_id: input.category_id,
             type_name: input.type_name.clone(),
             unit_code,

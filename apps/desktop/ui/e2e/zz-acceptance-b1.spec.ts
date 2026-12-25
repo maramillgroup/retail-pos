@@ -158,6 +158,8 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await expect(crumbs()).toHaveText("Склад›Приёмка›Новая приёмка›Из Excel");
     const csv = ["Артикул;Название;Категория;Размеры;Закупочная цена;Цена продажи", `${article};${name};Обувь;37;14000;24000`, "A-125;Туфли эталон;Обувь;36, 36,5;10000;20000"].join("\n");
     await page.getByLabel("Файл приёмки").setInputFiles({ name: "приёмка_эталон.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+    // Столбец «Артикул» один — это заводской (ADR-0083): такой товар уже есть, но характеристики в файле не все.
+    await page.getByRole("button", { name: "Добавить к этой" }).click();
     await expect(page.getByText(/^\d+ готов/)).toHaveText(/^2 готовы.* · 0 с ошибками$/);
     await shots(page, "b1-03-excel-check");
     await page.getByRole("button", { name: "Добавить 2 строки в приёмку" }).click();

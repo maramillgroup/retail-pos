@@ -179,6 +179,8 @@ import type { ImportCheck } from "./generated/ImportCheck";
 import type { ImportFile } from "./generated/ImportFile";
 import type { ImportRowInput } from "./generated/ImportRowInput";
 import type { ImportRowView } from "./generated/ImportRowView";
+import type { SimilarInput } from "./generated/SimilarInput";
+import type { SimilarProduct } from "./generated/SimilarProduct";
 import type { LabelFields } from "./generated/LabelFields";
 import type { LabelItem } from "./generated/LabelItem";
 import type { LineInput } from "./generated/LineInput";
@@ -431,6 +433,8 @@ export type {
   ImportFile,
   ImportRowInput,
   ImportRowView,
+  SimilarInput,
+  SimilarProduct,
   LabelFields,
   LabelItem,
   LineInput,
@@ -1019,6 +1023,9 @@ export const api = {
   /** Загрузка прихода из Excel (ADR-0028): файл телом запроса — заголовки, поля по ним и строки как в файле. */
   importFile: (session: string, receiptId: string, file: File) =>
     sendBytes<ImportFile>(session, `/stock/receipts/${receiptId}/import/file?name=${encodeURIComponent(file.name)}`, file, "application/octet-stream"),
+  /** Товары с тем же заводским артикулом (ADR-0083). */
+  similarProducts: (session: string, receiptId: string, body: SimilarInput) =>
+    request<SimilarProduct[]>("POST", `/stock/receipts/${receiptId}/similar`, { session }, body),
   importCheck: (session: string, receiptId: string, rows: ImportRowInput[]) =>
     request<ImportCheck>("POST", `/stock/receipts/${receiptId}/import/check`, { session }, { rows }),
   importApply: (session: string, receiptId: string, body: ImportApplyInput) =>

@@ -4,7 +4,19 @@ import type { AttributeInput } from "./AttributeInput";
 /**
  * Строка файла по полям программы; пусто — `""`. `line` — номер строки в файле.
  */
-export type ImportRowInput = { line: number, article: string, name: string, category: string, product_type: string, gender: string, season: string, color: string, brand: string, material: string, country: string, 
+export type ImportRowInput = { line: number, 
+/**
+ * Артикул магазина; пусто — назначит программа.
+ */
+article: string, 
+/**
+ * Заводской артикул: по нему ищется уже заведённый товар (ADR-0083).
+ */
+factory_article: string, 
+/**
+ * Ответ на «Похожий товар уже есть»: `new` — новая карточка, id товара — добавить к нему; пусто — не отвечено.
+ */
+choice: string, name: string, category: string, product_type: string, gender: string, season: string, color: string, brand: string, material: string, country: string, 
 /**
  * Свои характеристики: заголовок столбца → значение ячейки (ADR-0028 п. 10).
  */

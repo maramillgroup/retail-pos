@@ -37,6 +37,7 @@ fn product(category_id: Uuid, article: &str, sizes: Vec<NewSku>) -> NewProduct {
     NewProduct {
         name: "Ботильоны замша".into(),
         article: article.into(),
+        factory_article: None,
         category_id,
         type_name: "Ботильоны".into(),
         gender: "female".into(),

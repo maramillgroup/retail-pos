@@ -162,10 +162,15 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-wo-result { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-3); border-bottom: 1px solid var(--line-soft); }
 .uk-wo-result:last-child { border-bottom: 0; }
 .uk-wo-result__thumb { flex: 0 0 52px; width: 52px; height: 52px; border-radius: var(--radius); background: var(--key); }
+.uk-wo-result__thumb { overflow: hidden; }
+.uk-wo-result__thumb--big { flex-basis: 88px; width: 88px; height: 88px; }
+.uk-wo-result__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.uk-wo-result__actions { align-self: center; }
 .uk-wo-result__text { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .uk-wo-result__go { align-self: center; color: var(--muted); font-size: var(--text-16); }
 .uk-wo-result__text b { font-size: var(--text-16); font-weight: 700; }
 .uk-wo-result__text small { font-size: var(--text-13); color: var(--muted); }
+.uk-wo-result__text .uk-wo-result__note { color: var(--warn); }
 .uk-wo-result__sizes { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .uk-wo-reasons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* «Кол-во» при нехватке: число и «на складе N» в одну строку, по базовой линии других чисел строки (замечание 11). */

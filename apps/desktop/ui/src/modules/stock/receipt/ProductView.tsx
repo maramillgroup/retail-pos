@@ -4,6 +4,7 @@ import { api, type ProductCard, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
 import type { ExistingLine } from "./ProductPanel";
+import { goodsArticles } from "../goods";
 import { usePhotos } from "./photos";
 import { tr, trForms } from "../../../i18n";
 
@@ -74,6 +75,7 @@ export function ProductView({
   const label = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const traits: [string, string | null][] = card
     ? [
+        [tr("common.factory_article"), card.factory_article],
         [tr("common.category"), card.category],
         [tr("common.type"), card.product_type],
         [tr("common.gender"), label(GENDERS, card.gender)],
@@ -98,7 +100,7 @@ export function ProductView({
         <>
           <ProductSummary
             name={card.name}
-            meta={[tr("common.article_short", { article: card.article }), card.product_type, card.supplier].filter(Boolean).join(" · ")}
+            meta={[goodsArticles(card), card.product_type, card.supplier].filter(Boolean).join(" · ")}
             photo={photo}
             href={card.is_draft ? undefined : `#/stock/products/${card.id}`}
                 hint={card.is_draft ? tr("common.card_after_post") : undefined}

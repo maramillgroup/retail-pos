@@ -113,6 +113,7 @@ import { setHashQuietly } from "../../app/nav";
 import { freeOf, hashParam } from "../stock/kinds";
 import { prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
+import { goodsArticles } from "../stock/goods";
 import { tr, trForms } from "../../i18n";
 import { PosActionConfirm, useNeedsPin } from "../../app/security";
 
@@ -932,7 +933,7 @@ function Sale({
                       <PosResult
                         key={p.product_id}
                         name={p.name}
-                        meta={[tr("common.price_article", { salePrice: formatMoney(p.sale_price), article: p.article }), reservedText(p)].filter(Boolean).join(" · ")}
+                        meta={[formatMoney(p.sale_price), goodsArticles(p), reservedText(p)].filter(Boolean).join(" · ")}
                         sizes={p.skus.map((s, col) => (
                           <PosSize
                             key={s.sku_id}

@@ -4,7 +4,11 @@ import type { ProductSizeQty } from "./ProductSizeQty";
 /**
  * Строка списка товаров: «Ботильоны замша, чёрные · Ботильоны · 3712 · О/В · 36 37 38 39 · 1 · 22 000 ₸».
  */
-export type ProductRow = { product_id: string, name: string, article: string, category: string, product_type: string, season: string, 
+export type ProductRow = { product_id: string, name: string, article: string, 
+/**
+ * Заводской артикул (ADR-0083); пусто — не указан.
+ */
+factory_article: string | null, category: string, product_type: string, season: string, 
 /**
  * Пол товара; пусто — не указан (замечание 309).
  */

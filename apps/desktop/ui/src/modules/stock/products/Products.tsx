@@ -274,6 +274,7 @@ export function Products({ env }: { env: StockEnv }) {
     () => [
       { key: "name", title: tr("kit.product"), wrap: true, minWidth: 160, sortValue: (r) => r.name, text: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
       { key: "article", hideBelow: 1050, title: tr("common.article"), sortValue: (r) => r.article, text: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
+      { key: "factory", off: true, title: tr("common.factory_article"), sortValue: (r) => r.factory_article ?? "", text: (r) => r.factory_article ?? "—" },
       { key: "category", hideBelow: 1050, title: tr("common.category"), sortValue: (r) => r.category, text: (r) => r.category || "—" },
       {
         key: "sizes",

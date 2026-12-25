@@ -8,7 +8,7 @@ use contracts::Permission;
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentList, DocumentSummary, DocumentTotals, DocumentView, LineInput, LineView,
     MarkupInput, MarkupView, NewProductInput, PersonRef, QtyByUnit, RevaluePrice, RevaluePriceInput, SelectionInput,
-    SizeRange,
+    SimilarInput, SizeRange,
 };
 use domain::pricing;
 use domain::{Currency, Money};
@@ -226,6 +226,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
     check_new_product_tiyn(&mut tx, p).await?;
     let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
     check_unit_owner(&mut tx, by, p).await?;
+    check_similar(&mut tx, h.store_id, id, p, None).await?;
     let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
     r::recalc_totals(&mut tx, id).await?;
     r::touch(&mut tx, id, by).await?;
@@ -271,7 +272,14 @@ pub async fn replace_new_product(
             .find(|l| infos.iter().any(|i| i.sku_id == l.sku_id && i.product_id == product_id))
             .and_then(|l| l.unit_cost);
     }
+    // Артикул стёрли — товар остаётся со своим номером, новый не назначается.
+    if p.article.trim().is_empty()
+        && let Some(own) = module_catalog::article_of(&mut tx, product_id).await?
+    {
+        p.article = own;
+    }
     let p = &p;
+    check_similar(&mut tx, h.store_id, id, p, Some(product_id)).await?;
     r::delete_product_lines(&mut tx, id, product_id).await?;
     if !module_catalog::delete_draft_product(&mut tx, ctx, id, product_id).await? {
         return Err(AppError::Validation(i18n::tr("receipt-catalog-product-locked").into()));
@@ -292,6 +300,33 @@ pub async fn replace_new_product(
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
+}
+
+/// Товар с таким заводским артикулом уже есть, а сотрудник его не видел — новая карточка не заводится молча
+/// (ADR-0083).
+async fn check_similar(
+    tx: &mut PgConnection,
+    store: Uuid,
+    doc: Uuid,
+    p: &NewProductInput,
+    except: Option<Uuid>,
+) -> AppResult<()> {
+    if p.new_card {
+        return Ok(());
+    }
+    let input = SimilarInput {
+        factory_article: p.factory_article.clone().unwrap_or_default(),
+        except,
+        ..SimilarInput::default()
+    };
+    match super::similar::find_in(tx, store, doc, &input).await?.first() {
+        Some(s) => Err(AppError::Validation(i18n::t!(
+            "factory-article-exists",
+            article = s.article,
+            name = s.name
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// Единицу нового товара выбирает только владелец (как в «Изменить товар»); без выбора — по типу или категории.
@@ -351,6 +386,7 @@ async fn insert_new_product(
         NewProduct {
             name: p.name.clone(),
             article: p.article.clone(),
+            factory_article: p.factory_article.clone(),
             category_id: p.category_id,
             type_name: p.type_name.clone(),
             gender: p.gender.clone(),
