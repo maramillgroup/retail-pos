@@ -243,8 +243,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const known: ListColumn<DocumentSummary>[] = useMemo(
     () => [
       { key: "no", title: "№", wrap: true, minWidth: 56, sortValue: (d) => d.number ?? 0, text: (d) => docNo(d.number), render: (d) => <b>{docNo(d.number)}</b> },
-      { key: "date", hideBelow: 580, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, text: (d) => formatDate(d.doc_date) },
-      { key: "supplier", hideBelow: 760, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", text: (d) => d.supplier_name ?? "—" },
+      { key: "date", hideBelow: 400, title: tr("common.date"), sortValue: (d) => `${d.doc_date} ${d.created_at}`, text: (d) => formatDate(d.doc_date) },
+      { key: "supplier", hideBelow: 500, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", text: (d) => d.supplier_name ?? "—" },
       {
         key: "items",
         hideBelow: 900,

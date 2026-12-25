@@ -76,7 +76,7 @@ test("6: «Компания» — уход на «Роли» с неверным
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
   const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
   await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "Отмена" }).click();
+  await ask.getByRole("button", { name: "Продолжить правку" }).click();
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
   // В другой раздел меню — тоже вопрос; «Уйти без сохранения» уходит, настройка не сохранилась.
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();

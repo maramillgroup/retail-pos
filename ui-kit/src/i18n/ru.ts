@@ -22,6 +22,7 @@ export const ru = {
   "kit.edit": "Изменить",
   "kit.changes_lost": "Несохранённые изменения пропадут.",
   "kit.do_not_save": "Не сохранять",
+  "kit.keep_editing": "Продолжить правку",
   "kit.status": "Статус",
   "kit.all": "Все",
   "kit.notifications_loading": "Загрузка уведомлений",

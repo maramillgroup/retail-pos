@@ -408,6 +408,8 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
         {crew.map((c) => (
           <PosStaff key={c.person.user_id} name={c.person.name} note={c.by.by === "badge" ? tr("pos.badge_word") : tr("kit.pin")} />
         ))}
+        {/* Закреплены внизу окна: видны при любом числе сотрудников и высоте экрана (замечания 602, 803). */}
+        <div className="uk-rmk__actions" data-stack="true">
         <PosField
           label={tr("pos.start_cash")}
           strong
@@ -422,8 +424,6 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
         />
         {pos.cash_suggested !== null && <PosNote small>{tr("pos.last_shift_float")} {formatMoney(pos.cash_suggested)} {tr("pos.auto_filled")}</PosNote>}
         {ask && <PosAsk text={tr("pos.no_float_question")} okLabel={tr("pos.open_with_zero")} onYes={() => void open(true)} onNo={() => setAsk(false)} />}
-        {/* Закреплена внизу окна: видна при любом числе сотрудников и высоте экрана (замечание 602). */}
-        <div className="uk-rmk__actions">
           <PosButton kind="open" disabled={busy} onClick={() => void open(false)}>
             {tr("pos.open_shift")}
           </PosButton>
@@ -459,6 +459,13 @@ function Sale({
   const [birthday, setBirthday] = useState(false);
   const [checkId, setCheckId] = useState<string>(() => crypto.randomUUID());
   const [seller, setSeller] = useState<string>("");
+  /** Продавца поставила программа (на смене он был один), а не человек (замечание 807). */
+  const autoSeller = useRef(false);
+  const pickSeller = (id: string, auto = false) => {
+    autoSeller.current = auto;
+    setSeller(id);
+    setSellerErr(null);
+  };
   const [customer, setCustomer] = useState<CustomerFound | null>(null);
   /** Заказ онлайн, который выдают этим чеком (ADR-0072). */
   const [order, setOrder] = useState<CheckOrder | null>(null);
@@ -467,8 +474,9 @@ function Sale({
   const [part, setPart] = useState("");
   const [modal, setModal] = useState<Modal | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  /** `until` — когда ошибка уходит сама: `action` — со следующим действием, `quote` — когда чек снова посчитан. */
-  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string; until?: "action" | "quote" } | null>(refused ? { kind: "error", text: `${tr("pos.hold_failed")}: ${refused}` } : null);
+  /** `until` — когда ошибка уходит сама: `action` — со следующим действием, `quote` — когда чек снова посчитан.
+   *  `lines` — чек, при котором ошибка остаётся: строки вернула сама программа. */
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string; until?: "action" | "quote"; lines?: CartLineInput[] } | null>(refused ? { kind: "error", text: `${tr("pos.hold_failed")}: ${refused}` } : null);
   /** Нехватка, которую сервер уже подтвердил для этого чека (`shortKey`). */
   const [noStock, setNoStock] = useState("");
   const [q, setQ] = useState("");
@@ -500,16 +508,19 @@ function Sale({
   useEffect(() => {
     if (lines.length > 0) return;
     setNotice((n) => (n?.kind === "ok" ? null : n));
+    // «Выберите продавца» — об этом же чеке (замечание 806).
+    setSellerErr(null);
     setOrder(null);
   }, [lines.length]);
 
   // Вошедший на смене один — он и продавец; чужое имя само не подставляется (замечание 429); ушёл со смены — продавец
-  // снимается.
+  // снимается. На смену вышел второй — выбранного программой снимает она же, выбранный человеком остаётся (замечание 807).
   const onShift = pos.staff.some((s) => s.user_id === env.me.user_id);
   const ownSeller = onShift && pos.staff.length === 1 ? env.me.user_id : "";
   useEffect(() => {
-    if (ownSeller) setSeller(ownSeller);
-    else if (seller && !pos.staff.some((s) => s.user_id === seller)) setSeller("");
+    if (ownSeller) {
+      if (seller !== ownSeller) pickSeller(ownSeller, true);
+    } else if (seller && (autoSeller.current || !pos.staff.some((s) => s.user_id === seller))) pickSeller("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos.staff]);
   // «Оформить возврат» из карточки чека (замечание 420) — сразу окно возврата.
@@ -599,6 +610,8 @@ function Sale({
   // расчёте отказано — ожидание снято, оплату нажимают заново (замечание 551).
   const [payFor, setPayFor] = useState<CartLineInput[] | null>(null);
   const [quoteFailed, setQuoteFailed] = useState(false);
+  // Последний посчитанный чек заказа: к нему возвращаемся, когда сервер отказал в лишней паре (замечание 812).
+  const counted = useRef<{ order: string; lines: CartLineInput[] } | null>(null);
   // Чек — расчёт сервера при каждом изменении; смешанная — остаток картой тоже сервер.
   useEffect(() => {
     if (lines.length === 0) {
@@ -618,12 +631,19 @@ function Sale({
         .then((r) => {
           if (!live) return;
           setQuote(r);
+          counted.current = order ? { order: order.id, lines } : null;
           setNotice((n) => (n?.until === "quote" ? null : n));
         })
         .catch((e: unknown) => {
           if (!live) return;
-          setQuoteFailed(true);
           setPayFor(null);
+          const back = counted.current;
+          if (order && back?.order === order.id && back.lines !== lines && e instanceof RequestError && e.status === 422) {
+            setNotice({ kind: "error", text: e.message, until: "action", lines: back.lines });
+            setLines(back.lines);
+            return;
+          }
+          setQuoteFailed(true);
           setNotice({ kind: "error", text: errText(env, e, tr("pos.check_calc_failed")) ?? "", until: "quote" });
         });
     }, 100);
@@ -705,8 +725,7 @@ function Sale({
     try {
       const p = await api.identifyStaff(env.session, by);
       if (!pos.staff.some((s) => s.user_id === p.user_id && !s.stale)) setPos(await api.addStaff(env.session, by));
-      setSeller(p.user_id);
-      setSellerErr(null);
+      pickSeller(p.user_id);
       // Общие продажи (ADR-0080): бейдж только отмечает на смене.
       setNotice({ kind: "ok", text: tr(pos.shared_sales ? "pos.on_shift_named" : "pos.seller_named", { p: p.name }) });
     } catch (e) {
@@ -738,15 +757,14 @@ function Sale({
     }
   };
   // «Штрихкод не найден» — до следующего действия (замечание 387).
-  useEffect(() => setNotice((n) => (n?.until === "action" ? null : n)), [lines, modal, pay, seller, part]);
+  useEffect(() => setNotice((n) => (n?.until === "action" && n.lines !== lines ? null : n)), [lines, modal, pay, seller, part]);
   useScanner((code) => void scan(code), modal === null);
 
   const reset = () => {
     // Новый чек — без строки «Добавлено: …» от прежнего (замечание 363).
     setNotice(null);
     // На смене двое и больше — продавца выбирают в каждом чеке (вопрос 134, замечание 488).
-    setSeller(ownSeller);
-    setSellerErr(null);
+    pickSeller(ownSeller, true);
     setLines([]);
     setBirthday(false);
     setCustomer(null);
@@ -806,7 +824,10 @@ function Sale({
     // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
     if (!seller && !pos.shared_sales) {
       setSellerErr(pos.staff.length >= 2 ? tr("pos.choose_seller") : tr("pos.choose_seller_one"));
-      document.getElementById("pos-seller")?.focus();
+      const field = document.getElementById("pos-seller");
+      field?.focus({ preventScroll: true });
+      // Вместе с ошибкой под полем и выше закреплённой оплаты (замечание 802).
+      requestAnimationFrame(() => field?.closest(".uk-rmk__card")?.scrollIntoView({ block: "start" }));
       return;
     }
     if (pay === "mixed" && (partT === null || partBad)) return setPartAsked(true);
@@ -848,11 +869,11 @@ function Sale({
       // Акции считаются заново, ручная скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
       setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount_kind === "manual" ? l.discount : 0, discount_bp: null })));
       setBirthday(c.lines.some((l) => l.discount_kind === "birthday"));
-      setSeller(c.seller_id === null ? ownSeller : pos.staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
+      if (c.seller_id === null) pickSeller(ownSeller, true);
+      else pickSeller(pos.staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
       setCustomer(kept);
       setOrder(c.order);
       if (c.order?.paid) setPay("card");
-      setSellerErr(null);
       setNoStock("");
       setCheckId(c.id);
       setModal(null);
@@ -1040,10 +1061,7 @@ function Sale({
                   placeholder={tr("common.not_selected")}
                   options={[["", tr("common.not_selected")], ...pos.staff.map((s): [string, string] => [s.user_id, s.name])]}
                   invalid={Boolean(sellerErr)}
-                  onChange={(v) => {
-                    setSeller(v);
-                    setSellerErr(null);
-                  }}
+                  onChange={(v) => pickSeller(v)}
                 />
                 {sellerErr && <PosError>{sellerErr}</PosError>}
               </PosCard>
