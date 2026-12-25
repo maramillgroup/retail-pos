@@ -92,7 +92,7 @@ pub async fn list(
                   OR app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, p.factory_article, $2)
                   OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                              WHERE k.product_id = p.id AND bc.code = $3))
-           ORDER BY (lower(p.article) = lower($3)
+           ORDER BY (app_lower(p.article) = app_lower($3)
                      OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                                 WHERE k.product_id = p.id AND bc.code = $3)) DESC,
                     (app_code($3) <> '' AND app_code(p.factory_article) = app_code($3)) DESC, p.name, p.article"#,

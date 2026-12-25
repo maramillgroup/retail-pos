@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM roles WHERE lower(name) = lower($1) AND id IS DISTINCT FROM $2) AS \"taken!\"",
+  "query": "SELECT EXISTS (SELECT 1 FROM roles WHERE app_lower(name) = app_lower($1) AND id IS DISTINCT FROM $2) AS \"taken!\"",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "34cfbffc5ad487ead1b32d15d996ba05056036bdbbf6c0974d7b7329f807293b"
+  "hash": "4c79b761d1d5861e8c2caa7751512d9d6589c60d7d230d8e9f879750e994e74e"
 }

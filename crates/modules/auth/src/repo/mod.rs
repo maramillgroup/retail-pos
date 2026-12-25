@@ -190,7 +190,7 @@ pub async fn rename_role(conn: &mut PgConnection, id: Uuid, name: &str, by: Opti
 /// Название уже занято другой ролью магазина — без учёта регистра (замечание 47 к b1.2).
 pub async fn role_name_taken(conn: &mut PgConnection, name: &str, except: Option<Uuid>) -> AppResult<bool> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM roles WHERE lower(name) = lower($1) AND id IS DISTINCT FROM $2) AS "taken!""#,
+        r#"SELECT EXISTS (SELECT 1 FROM roles WHERE app_lower(name) = app_lower($1) AND id IS DISTINCT FROM $2) AS "taken!""#,
         name,
         except
     )
