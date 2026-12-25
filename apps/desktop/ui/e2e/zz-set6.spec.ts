@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { openSetting, pick, saving, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 1–359, набор 6 «Уведомления» (ADR-0047; макеты NotifyLog и TopBar, ТЗ ревизии 254): тесты действий. */
@@ -45,10 +45,10 @@ test("332: единица порога справа от поля, ошибка 
   const u2 = await unit.boundingBox();
   expect(Math.abs((u2?.x ?? 0) - (u?.x ?? 0))).toBeLessThan(1);
   expect(Math.abs((u2?.y ?? 0) - (f2?.y ?? 0) - ((u?.y ?? 0) - (f?.y ?? 0)))).toBeLessThan(1);
-  await page.getByRole("button", { name: "Отменить" }).click();
+  await field.press("Escape");
 });
 
-test("333, 334: «−5» — «Не меньше 0» у поля сразу, «Сохранить» ведёт к полю; «20000» → «20 000» до сохранения", async ({ page }) => {
+test("333, 334: «−5» — «Не меньше 0» у поля сразу и не сохраняется; «20000» → «20 000» при наборе", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await enter(page);
   await notifySettings(page);
@@ -58,16 +58,13 @@ test("333, 334: «−5» — «Не меньше 0» у поля сразу, «�
   await field.fill("-5");
   await expect(page.getByText("Не меньше 0")).toBeVisible();
   await expect(field).toHaveAttribute("aria-invalid", "true");
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await page.locator(".uk-frame__main").evaluate((el) => (el.scrollTop = el.scrollHeight));
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(field).toBeInViewport();
-  await expect(field).toBeFocused();
-  await page.getByRole("button", { name: "Отменить" }).click();
+  await field.press("Enter");
+  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("От 20 000 ₸");
+  await field.press("Escape");
   await expect(field).toHaveValue("20 000");
 });
 
-test("335, 336, 338: роли по порядку; смена роли с правками — «Сохранить изменения?»; «Отменить · Сохранить» закреплены внизу", async ({ page }) => {
+test("335, 336: роли по порядку; порог сохраняется сразу и един для всех ролей, выключатель — у роли", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await enter(page);
   await notifySettings(page);
@@ -77,26 +74,22 @@ test("335, 336, 338: роли по порядку; смена роли с пра
   await page.keyboard.press("Escape");
   const field = limit(page);
   await field.fill("25 000");
-  const dock = page.locator(".uk-set-dock");
-  await expect(dock).toBeInViewport();
-  await expect(dock.getByRole("button", { name: "Сохранить" })).toBeVisible();
+  await saving(page, () => field.press("Enter"));
   await pick(page, "Роль", "Продавец");
-  const ask = page.getByRole("dialog", { name: "Сохранить изменения?" });
-  await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "Отмена" }).click();
-  await expect(field).toHaveValue("25 000");
-  await pick(page, "Роль", "Продавец");
-  await page.getByRole("dialog", { name: "Сохранить изменения?" }).getByRole("button", { name: "Не сохранять" }).click();
   await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Продавец");
-  // Правка не сохранена; у продавца это событие выключено, у владельца — прежний порог.
+  // У продавца это событие выключено, у владельца — новый порог.
   await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("Выключено");
   await pick(page, "Роль", "Владелец");
-  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("От 20 000 ₸");
+  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("От 25 000 ₸");
+  if (!(await field.isVisible())) await page.getByRole("button", { name: /^Крупный возврат/ }).click();
+  await field.fill("20 000");
+  await saving(page, () => field.press("Enter"));
 });
 
 test("337: тихие часы «25:99» — поле красное, ошибка у полей сразу", async ({ page }) => {
   await enter(page);
   await notifySettings(page);
+  await openSetting(page, "Тихие часы Telegram");
   const from = page.getByRole("textbox", { name: "Тихие часы: с" });
   await from.fill("25:99");
   await expect(from).toHaveAttribute("aria-invalid", "true");
@@ -111,7 +104,8 @@ test("337: тихие часы «25:99» — поле красное, ошибк
     return [getComputedStyle(el).color, danger];
   });
   expect(c).toBe(d);
-  await page.getByRole("button", { name: "Отменить" }).click();
+  await from.press("Escape");
+  await expect(from).toHaveValue("22:00");
 });
 
 async function journal(page: Page) {
@@ -185,14 +179,13 @@ test("346, 347, 353, 358: панель колокольчика — ✓✓ «О�
   expect(await page.evaluate(() => window.location.hash)).toBe(before);
 });
 
-test("344: «Роли и права» на 1280 px — раскрытая группа в два столбца", async ({ page }) => {
+test("344: «Роли и права» на 1280 px — права в два столбца", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await enter(page);
   await page.evaluate(() => {
     window.location.hash = "#/settings/roles";
   });
-  await page.getByRole("button", { name: "Развернуть все" }).click();
-  const parts = page.locator(".uk-roles__parts").first();
+  const parts = page.locator(".uk-nset-cols").first();
   await expect(parts).toBeVisible();
   const cols = await parts.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
   expect(cols).toBe(2);

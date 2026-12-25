@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -154,6 +154,7 @@ test("442: имитация — продажа и возврат без связ
   await login(page, "Марина — Управляющий", "7395");
   await expect(link(page, "На связи")).toBeVisible();
   await openSync(page);
+  await openSetting(page, "Отключение компьютера");
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByLabel(TEST)).toHaveCount(0);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
@@ -236,6 +237,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   };
   await enter("Марина — Управляющий");
   await openSync(page);
+  await openSetting(page, "Отключение компьютера");
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Проверка без PIN-кодов" })).toHaveCount(0);
   await page.getByRole("button", { name: /Демо-магазин/ }).click();

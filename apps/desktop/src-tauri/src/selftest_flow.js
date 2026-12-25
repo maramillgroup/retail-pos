@@ -76,12 +76,14 @@
     log("вход: владелец, главное меню");
   }
 
-  // «Настройки › Печать»: размер этикеток в принтере — список ui-kit, открыть и выбрать, как человек (ADR-0049).
+  // «Настройки › Печать»: размер этикеток в принтере — строка настройки, открыть и выбрать, как человек (ADR-0049, 0086).
   async function labelPaper(paper) {
+    const name = "Размер этикеток в принтере";
     window.location.hash = "#/settings/print";
-    (await until(() => document.querySelector('button[aria-label="Размер этикеток в принтере"]'), "список «Размер этикеток в принтере»")).click();
+    const line = await until(() => [...document.querySelectorAll("button.uk-nset-ev__name")].find((b) => text(b).startsWith(name)), `строка «${name}»`);
+    if (line.getAttribute("aria-expanded") !== "true") line.click();
     const option = await until(
-      () => [...document.querySelectorAll('[role=listbox][aria-label="Размер этикеток в принтере"] [role=option]')].find((o) => text(o).startsWith(paper)),
+      () => [...document.querySelectorAll(`[role=radiogroup][aria-label="${name}"] [role=radio]`)].find((o) => text(o).startsWith(paper)),
       `вариант «${paper}»`,
     );
     option.click();

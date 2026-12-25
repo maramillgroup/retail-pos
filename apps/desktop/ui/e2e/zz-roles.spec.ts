@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -27,11 +27,9 @@ async function setLabelsRight(page: Page, on: boolean) {
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
   await page.getByRole("button", { name: "Роль", exact: true }).click();
   await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: /^Продавец/ }).click();
-  await expect(page.getByLabel("Название роли")).toHaveValue("Продавец");
-  // Роль открывается для просмотра — «Изменить» включает правку (замечание 29 к b1.6).
-  await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  await page.getByRole("button", { name: "Развернуть все" }).click();
-  const box = page.getByRole("checkbox", { name: "печать этикеток" });
+  await expect(await openSetting(page, "Название роли")).toContainText("Продавец");
+  await page.getByRole("radio", { name: /^Склад/ }).click();
+  const box = page.getByRole("checkbox", { name: "Печать этикеток" });
   if (on) await box.check();
   else await box.uncheck();
   await page.getByRole("button", { name: "Сохранить роль" }).click();
@@ -83,17 +81,19 @@ test("связанные права отмечаются и снимаются �
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Роли и права" }).click();
   await page.getByRole("button", { name: "Роль", exact: true }).click();
   await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: /^Продавец/ }).click();
-  await expect(page.getByLabel("Название роли")).toHaveValue("Продавец");
-  await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  await page.getByRole("button", { name: "Развернуть все" }).click();
+  await expect(await openSetting(page, "Название роли")).toContainText("Продавец");
+  await page.getByRole("radio", { name: /^Деньги/ }).click();
   const close = page.getByRole("checkbox", { name: "Закрыть и открыть месяц" });
   const profit = page.getByRole("checkbox", { name: "Прибыль и убытки" });
   await close.check();
   await expect(profit).toBeChecked();
   await profit.uncheck();
   await expect(close).not.toBeChecked();
+  await close.check();
+  await page.getByRole("radio", { name: /^Персонал/ }).click();
   await expect(page.getByRole("checkbox", { name: "Закрывать доступ сотруднику" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Отмена", exact: true }).click();
+  await page.getByRole("button", { name: "Отменить", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Сохранить роль" })).toHaveCount(0);
 
   await switchUser(page, "Татьяна — Продавец", "5937");
   await page.evaluate(() => {

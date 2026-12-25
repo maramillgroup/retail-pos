@@ -1,18 +1,14 @@
 import { useState } from "react";
-import { Button, ConfirmDialog, Segmented, SettingsCard, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen, ThemePicker } from "@retail/ui-kit";
+import { Button, ConfirmDialog, SettingLine, SettingPick, SettingsColumns, SettingsGroup, SettingsScreen, ThemePicker, type SettingOption } from "@retail/ui-kit";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "../../app/prefs";
 import { SettingsTabs } from "./tabs";
 import { tr } from "../../i18n";
 
 export const LOOK_HASH = "#/settings/look";
 
-const SCALES: [Scale, string][] = [
-  [90, "90 %"],
-  [100, "100 %"],
-  [115, "115 %"],
-];
+const SCALES: SettingOption[] = ["90", "100", "115"].map((n): SettingOption => [n, `${n} %`]);
 
-const MODES: [MenuMode, string][] = [
+const MODES: SettingOption[] = [
   ["full", tr("settings.menu_full")],
   ["icons", tr("settings.menu_icons")],
   ["hidden", tr("settings.menu_hidden")],
@@ -48,32 +44,44 @@ export function LookPage({
     applyLook(t, n);
   };
   return (
-    <SettingsScreen tabs={<SettingsTabs current="look" company={company} roles={roles} />} lead={tr("settings.look_lead")}>
-      {/* Карточки — на всю ширину (замечание 371). */}
-      <SettingsCard title={tr("settings.look")} wide>
-        <SettingsNote>{tr("settings.look_hint")}</SettingsNote>
-        {/* Плитки — на всю ширину блока, подпись над ними (замечание 414). */}
-        <SettingsRow label={tr("kit.theme")} stack>
-          <ThemePicker value={theme} onChange={(v) => look(v, scale)} />
-        </SettingsRow>
-        <SettingsRow label={tr("settings.text_size")}>
-          <Segmented label={tr("settings.scale")} value={scale} options={SCALES} onChange={(v) => look(theme, v)} noDirty />
-        </SettingsRow>
-      </SettingsCard>
-      <SettingsCard title={tr("settings.my_tables")} wide>
-        <SettingsNote>{tr("settings.my_tables_hint")}</SettingsNote>
-        <SettingsFoot>
-          {resetDone && <span aria-live="polite">{tr("settings.tables_reset")}</span>}
-          <Button variant="secondary" data-no-dirty onClick={() => setAskReset(true)}>
-            {tr("settings.reset_tables")}
-          </Button>
-        </SettingsFoot>
-      </SettingsCard>
-      <SettingsCard title={tr("settings.menu")} wide>
-        <SettingsRow label={tr("settings.menu_left")} hint={tr("settings.menu_hint")}>
-          <Segmented label={tr("settings.menu_left")} value={menuMode} options={MODES} onChange={onMenuMode} noDirty />
-        </SettingsRow>
-      </SettingsCard>
+    <SettingsScreen tabs={<SettingsTabs current="look" company={company} roles={roles} />}>
+      <SettingsColumns
+        left={<SettingsGroup title={tr("kit.theme")} hint={tr("settings.look_hint")} foot={<ThemePicker value={theme} onChange={(v) => look(v, scale)} />} />}
+        right={
+          <>
+            <SettingsGroup title={tr("settings.text_and_menu")} hint={tr("settings.only_for_you")}>
+              <SettingPick
+                name={tr("settings.text_size")}
+                value={String(scale)}
+                options={SCALES}
+                onSave={(v) => {
+                  look(theme, Number(v) as Scale);
+                  return Promise.resolve(null);
+                }}
+              />
+              <SettingPick
+                name={tr("settings.menu_left")}
+                value={menuMode}
+                options={MODES}
+                hint={tr("settings.menu_hint")}
+                onSave={(v) => {
+                  onMenuMode(v as MenuMode);
+                  return Promise.resolve(null);
+                }}
+              />
+            </SettingsGroup>
+            <SettingsGroup title={tr("settings.my_tables")} hint={tr("settings.my_tables_hint")}>
+              <SettingLine name={tr("settings.tables_view")} summary={resetDone ? tr("settings.tables_reset") : tr("settings.tables_own")}>
+                <span className="uk-set-acts">
+                  <Button variant="secondary" data-no-dirty onClick={() => setAskReset(true)}>
+                    {tr("settings.reset_tables")}
+                  </Button>
+                </span>
+              </SettingLine>
+            </SettingsGroup>
+          </>
+        }
+      />
       {askReset && (
         <ConfirmDialog
           title={tr("settings.reset_tables_question")}

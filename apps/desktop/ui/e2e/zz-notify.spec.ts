@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, finishShift, menuCloseShift, pick, receiveShoe, typePin } from "./helpers";
+import { apiAs, finishShift, menuCloseShift, openSetting, pick, receiveShoe, saving, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -168,13 +168,12 @@ test("«Настройки › Уведомления»: роль, карточ�
   await event.click();
   const limit = control.getByRole("textbox", { name: "Крупный возврат: сумма" });
   await limit.fill("тридцать");
-  await page.getByRole("button", { name: "Сохранить" }).click();
+  await limit.press("Enter");
   await expect(control.getByText("Введите целое число")).toBeVisible();
   await limit.fill("30 000");
-  await control.getByRole("radio", { name: "Раз в день" }).click();
-  await control.getByRole("button", { name: "Компьютер", exact: true }).click();
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Настройки уведомлений сохранены")).toBeVisible();
+  await saving(page, () => limit.press("Enter"));
+  await saving(page, () => control.getByRole("radio", { name: "Раз в день" }).click());
+  await saving(page, () => control.getByRole("button", { name: "Компьютер", exact: true }).click());
   const reopen = async () => {
     await page.evaluate(() => {
       window.location.hash = "#/home";
@@ -191,36 +190,35 @@ test("«Настройки › Уведомления»: роль, карточ�
 
   // Выключено — серым и без настройки; сняли последнее место — тоже выключено.
   const total = page.getByRole("checkbox", { name: "Крупный возврат" });
-  await total.click();
+  await saving(page, () => total.click());
   await expect(event).toContainText("Выключено");
   await expect(event).toBeDisabled();
-  await total.click();
+  await saving(page, () => total.click());
   await expect(event).toContainText("раз в день");
 
   // Вкладка раздела; время сводок — с ошибкой у поля.
   await page.getByRole("radio", { name: "Заказы" }).click();
   await expect(page.getByRole("button", { name: /^Новый заказ/ })).toBeVisible();
-  const digest = page.getByRole("textbox", { name: "Время сводок" });
+  const digest = (await openSetting(page, "Раз в день", "Время сводок")).getByRole("textbox");
   await expect(digest).toHaveValue("09:00");
   await digest.fill("25:00");
   await expect(page.getByText("Время — от 00:00 до 23:59")).toBeVisible();
-  await digest.fill("09:00");
+  await digest.press("Escape");
 
   // «Мои каналы»: тихие часы 22:00–08:00 по умолчанию; неверное время — ошибка у поля.
+  await openSetting(page, "Тихие часы Telegram");
   await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
   await expect(page.getByRole("textbox", { name: "Тихие часы: до" })).toHaveValue("08:00");
   await page.getByRole("textbox", { name: "Тихие часы: с" }).fill("25:00");
-  await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Время — от 00:00 до 23:59")).toBeVisible();
-  await page.getByRole("button", { name: "Отменить" }).click();
+  await page.getByRole("textbox", { name: "Тихие часы: с" }).press("Escape");
   await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
 
   // Вернуть настройки — другие сценарии рассчитывают на значения по умолчанию.
   await page.getByRole("radio", { name: "Касса" }).click();
   if (!(await limit.isVisible())) await event.click();
   await limit.fill("20 000");
-  await control.getByRole("radio", { name: "Сразу" }).click();
-  await control.getByRole("button", { name: "Компьютер", exact: true }).click();
-  await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Настройки уведомлений сохранены")).toBeVisible();
+  await saving(page, () => limit.press("Enter"));
+  await saving(page, () => control.getByRole("radio", { name: "Сразу" }).click());
+  await saving(page, () => control.getByRole("button", { name: "Компьютер", exact: true }).click());
 });

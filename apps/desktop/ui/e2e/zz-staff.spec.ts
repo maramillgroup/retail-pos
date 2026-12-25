@@ -200,7 +200,6 @@ test("ручная скидка — у каждого сотрудника: на
   await page.evaluate(() => {
     window.location.hash = "#/settings/roles";
   });
-  await page.getByRole("button", { name: "Развернуть все" }).click();
   await expect(page.getByText("Скидка ко дню рождения").first()).toBeVisible();
   await expect(page.getByText("Ручная скидка")).toHaveCount(0);
 });

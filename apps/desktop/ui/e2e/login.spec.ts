@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { scanCode, shots, typePin } from "./helpers";
+import { openSetting, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -74,17 +74,20 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByRole("button", { name: "Роль", exact: true }).click();
     await expect(page.getByRole("listbox", { name: "Роль" }).getByRole("option")).toHaveText([/^Владелец · \d+ прав/, /^Управляющий/, /^Продавец/]);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "+ Создать роль" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Создать роль" })).toBeVisible();
     // Счёт прав одинаковый в списке ролей и в заголовке роли (замечание 25 к b1.3).
-    const head = page.getByText(/Включено прав: \d+ из \d+/);
-    await expect(head).toBeVisible();
+    const head = await openSetting(page, "Разрешено прав");
     const inList = (await page.getByRole("button", { name: "Роль", exact: true }).innerText()).match(/(\d+) прав/)?.[1];
-    expect((await head.innerText()).match(/прав: (\d+)/)?.[1]).toBe(inList);
+    expect((await head.innerText()).match(/(\d+) из \d+/)?.[1]).toBe(inList);
     await shots(page, "05-roles");
     // Встроенную роль можно переименовать (с PIN); права не меняются; одинаковое имя — нельзя.
     await pickRole(/^Управляющий/);
-    await expect(page.getByLabel("Название роли")).toHaveValue("Управляющий");
-    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const rename = async (name: string) => {
+      const field = (await openSetting(page, "Название роли")).getByRole("textbox", { name: "Название роли" });
+      await field.fill(name);
+      await field.press("Enter");
+    };
+    await expect((await openSetting(page, "Название роли")).getByRole("textbox")).toHaveValue("Управляющий");
     const save = async (pin: string) => {
       await page.getByRole("button", { name: "Сохранить роль" }).click();
       const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
@@ -93,15 +96,14 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
       return dialog;
     };
     // Занятое имя — ошибка под полем сразу, без окна PIN.
-    await page.getByLabel("Название роли").fill("Продавец");
-    await page.getByRole("button", { name: "Сохранить роль" }).click();
+    await rename("Продавец");
     await expect(page.getByRole("alert").filter({ hasText: "Роль «Продавец» уже есть" })).toBeVisible();
-    await page.getByLabel("Название роли").fill("Управляющая");
+    await expect(page.getByRole("button", { name: "Сохранить роль" })).toHaveCount(0);
+    await rename("Управляющая");
     await save("4821");
     await expect(page.getByRole("status").filter({ hasText: "Роль «Управляющая» сохранена" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющая");
-    await page.getByRole("button", { name: "Изменить", exact: true }).click();
-    await page.getByLabel("Название роли").fill("Управляющий");
+    await rename("Управляющий");
     await save("4821");
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");
   });
@@ -121,6 +123,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     // Внешний вид — в «Настройки › Внешний вид» (замечание 349): ссылка из профиля, меню применяется сразу.
     await profile.getByRole("link", { name: /Настройки › Внешний вид/ }).click();
     await expect(profile).toHaveCount(0);
+    await openSetting(page, "Меню слева");
     await page.getByRole("radiogroup", { name: "Меню слева" }).getByRole("radio", { name: "Значки" }).click();
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("radiogroup", { name: "Меню слева" }).getByRole("radio", { name: "Полное" }).click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -51,7 +51,7 @@ test("330 / 349: «Настройки › Внешний вид» — девят
   await page.getByRole("dialog", { name: "Мой профиль" }).getByRole("link", { name: /Настройки › Внешний вид/ }).click();
   await expect(page).toHaveURL(/#\/settings\/look$/);
   const theme = page.getByRole("radiogroup", { name: "Тема" });
-  const scale = page.getByRole("radiogroup", { name: "Масштаб" });
+  const scale = (await openSetting(page, "Размер текста")).getByRole("radiogroup");
   await expect(theme.getByRole("radio")).toHaveCount(9);
 
   for (const [name, id, ground] of THEME_GROUND) {

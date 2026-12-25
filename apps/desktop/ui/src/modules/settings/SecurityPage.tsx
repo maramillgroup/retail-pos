@@ -1,39 +1,41 @@
 import { useCallback } from "react";
-import { Button, Checkbox, ErrorBanner, PickList, SettingsCard, SettingsDock, SettingsNote, SettingsRow, SettingsScreen, Skeleton } from "@retail/ui-kit";
+import { ErrorBanner, SettingHint, SettingLine, SettingPick, SettingsColumns, SettingsGroup, SettingsScreen, SettingSwitch, Skeleton, type SettingOption } from "@retail/ui-kit";
 import { api, type SecuritySettings } from "../../api/client";
-import { CONFIRM_GROUPS, type ConfirmGroup } from "../../app/security";
-import { NOTIFY_SETTINGS_HASH } from "../notify/notify";
+import type { ConfirmGroup } from "../../app/security";
+import { NotifyLink } from "./NotifyLink";
 import { SettingsTabs } from "./tabs";
-import { useSaved } from "./useSaved";
+import { useSetting } from "./useSetting";
 import { tr } from "../../i18n";
 
-const ACTIONS: Record<ConfirmGroup, string> = {
-  unpost: tr("settings.confirm_unpost"),
-  return: tr("settings.confirm_return"),
-  cash: tr("settings.confirm_cash"),
-  discount: tr("settings.confirm_discount"),
-  remove_line: tr("settings.confirm_remove_line"),
-  shift: tr("settings.confirm_shift"),
-  receipt: tr("settings.confirm_receipt"),
-  writeoff: tr("settings.confirm_writeoff"),
-  inventory: tr("settings.confirm_inventory"),
-  price: tr("settings.confirm_price"),
-};
+const TILL: [ConfirmGroup, string][] = [
+  ["return", tr("settings.confirm_return")],
+  ["cash", tr("settings.confirm_cash")],
+  ["discount", tr("settings.confirm_discount")],
+  ["remove_line", tr("settings.confirm_remove_line")],
+  ["shift", tr("settings.confirm_shift")],
+];
+const STOCK: [ConfirmGroup, string][] = [
+  ["receipt", tr("settings.confirm_receipt")],
+  ["writeoff", tr("settings.confirm_writeoff")],
+  ["inventory", tr("settings.confirm_inventory")],
+  ["price", tr("settings.confirm_price")],
+  ["unpost", tr("settings.confirm_unpost")],
+];
 
-const AUTOLOCK: [string, string][] = [
-  ...[5, 15, 30].map((m): [string, string] => [String(m), tr("settings.minutes", { m })]),
-  ["60", tr("settings.one_hour")],
+const AUTOLOCK: SettingOption[] = [
+  ...[5, 15, 30].map((m): SettingOption => [String(m), tr("settings.after_minutes", { m })]),
+  ["60", tr("settings.after_hour")],
   ["0", tr("settings.autolock_off")],
 ];
 
 /** «попыток / минут паузы» — сервер принимает только эти пары. */
-const PAUSES: [string, string][] = [
-  [3, 5],
-  [5, 5],
-  [10, 15],
-].map(([n, m]) => [`${n}/${m}`, tr("settings.pin_pause", { n, m })]);
+const PAUSES: SettingOption[] = [
+  ["3/5", tr("settings.pin_pause_few", { n: 3, m: 5 })],
+  ["5/5", tr("settings.pin_pause", { n: 5, m: 5 })],
+  ["10/15", tr("settings.pin_pause", { n: 10, m: 15 })],
+];
 
-/** «Настройки › PIN и защита» (макет SetSecurity; ТЗ 4.3, 9.9; ADR-0068): право «PIN и защита», есть у владельца. */
+/** «Настройки › PIN и защита» (ТЗ 4.3, 9.9; ADR-0068, 0086): право «PIN и защита», есть у владельца. */
 export function SecurityPage({ session, company, roles, onSecurity }: { session: string; company: boolean; roles: boolean; onSecurity: (s: SecuritySettings) => void }) {
   const load = useCallback(() => api.security(session), [session]);
   const save = useCallback(
@@ -44,69 +46,81 @@ export function SecurityPage({ session, company, roles, onSecurity }: { session:
     },
     [session, onSecurity],
   );
-  const { value: s, set, error, busy, changed, done, reload, revert, submit } = useSaved(load, save);
-  const toggle = (g: ConfirmGroup) => s && set({ confirm: s.confirm.includes(g) ? s.confirm.filter((x) => x !== g) : [...s.confirm, g] });
+  const { value: s, error, reload, put } = useSetting(load, save);
+  const confirms = (list: [ConfirmGroup, string][]) =>
+    s ? (
+      list.map(([g, name]) => (
+        <SettingSwitch
+          key={g}
+          name={name}
+          on={s.confirm.includes(g)}
+          hint={s.confirm.includes(g) ? tr("settings.confirm_on") : tr("settings.confirm_off")}
+          onSave={(on) => put({ confirm: on ? [...s.confirm, g] : s.confirm.filter((x) => x !== g) })}
+        />
+      ))
+    ) : (
+      <Skeleton />
+    );
   return (
-    <SettingsScreen tabs={<SettingsTabs current="security" company={company} roles={roles} />} lead={tr("settings.security_lead")}>
-      {error && <ErrorBanner message={error} onRetry={s ? undefined : reload} />}
-      <SettingsCard title={tr("settings.sign_in_how")}>
-        <SettingsNote>{tr("settings.sign_in_how_text")}</SettingsNote>
-        <SettingsNote>{tr("settings.lost_badge_text")}</SettingsNote>
-      </SettingsCard>
-      {!s ? (
-        !error && <Skeleton />
-      ) : (
-        <>
-          <SettingsCard title={tr("settings.autolock")}>
-            <SettingsNote>{tr("settings.autolock_text")}</SettingsNote>
-            <SettingsRow label={tr("settings.autolock_after")}>
-              <PickList label={tr("settings.autolock_after")} value={String(s.autolock_min)} options={AUTOLOCK} onChange={(v) => set({ autolock_min: Number(v) })} />
-            </SettingsRow>
-            <SettingsRow label={tr("settings.lock_after_shift")} htmlFor="sec-shift">
-              <Checkbox id="sec-shift" label={tr("settings.lock_after_shift")} checked={s.lock_after_shift} onChange={() => set({ lock_after_shift: !s.lock_after_shift })} />
-            </SettingsRow>
-          </SettingsCard>
-          <SettingsCard title={tr("settings.wrong_pin")}>
-            <SettingsRow label={tr("settings.wrong_pin_after")} hint={tr("settings.wrong_pin_hint")}>
-              <PickList
-                label={tr("settings.wrong_pin_after")}
-                value={`${s.pin_attempts}/${s.pin_pause_min}`}
-                options={PAUSES}
-                onChange={(v) => {
-                  const [n, m] = v.split("/").map(Number);
-                  set({ pin_attempts: n, pin_pause_min: m });
-                }}
-              />
-            </SettingsRow>
-            <SettingsRow label={tr("settings.tell_owner")}>
-              <a className="uk-btn uk-btn--text" href={NOTIFY_SETTINGS_HASH}>
-                {tr("settings.set_in_notify")}
-              </a>
-            </SettingsRow>
-          </SettingsCard>
-          <SettingsCard title={tr("settings.confirm_actions")}>
-            <SettingsNote>{tr("settings.confirm_actions_text")}</SettingsNote>
-            {CONFIRM_GROUPS.map((g) => (
-              <SettingsRow key={g} label={ACTIONS[g]} htmlFor={`sec-${g}`}>
-                <Checkbox id={`sec-${g}`} label={ACTIONS[g]} checked={s.confirm.includes(g)} onChange={() => toggle(g)} />
-              </SettingsRow>
-            ))}
-            <SettingsNote>{tr("settings.confirm_no_right")}</SettingsNote>
-            <SettingsNote>{tr("settings.confirm_always")}</SettingsNote>
-          </SettingsCard>
-          {(changed || done) && (
-            <SettingsDock>
-              {done && <span aria-live="polite">{tr("settings.saved")}</span>}
-              <Button variant="secondary" disabled={!changed || busy} onClick={revert}>
-                {tr("common.revert")}
-              </Button>
-              <Button variant="primary" disabled={!changed || busy} onClick={() => void submit()}>
-                {tr("kit.save")}
-              </Button>
-            </SettingsDock>
-          )}
-        </>
-      )}
+    <SettingsScreen tabs={<SettingsTabs current="security" company={company} roles={roles} />}>
+      {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
+      <SettingsColumns
+        left={
+          <>
+            <SettingsGroup title={tr("settings.confirm_till")} hint={tr("settings.confirm_till_text")}>
+              {confirms(TILL)}
+            </SettingsGroup>
+            <SettingsGroup title={tr("settings.confirm_stock")} hint={tr("settings.confirm_stock_text")}>
+              {confirms(STOCK)}
+            </SettingsGroup>
+          </>
+        }
+        right={
+          <>
+            <SettingsGroup title={tr("settings.sign_in")} hint={tr("settings.sign_in_text")}>
+              <SettingLine name={tr("settings.sign_in_how")} summary={tr("settings.sign_in_how_is")}>
+                <SettingHint>{tr("settings.sign_in_how_text")}</SettingHint>
+                <SettingHint>{tr("settings.lost_badge_text")}</SettingHint>
+              </SettingLine>
+            </SettingsGroup>
+            <SettingsGroup title={tr("settings.autolock")} hint={tr("settings.autolock_text")}>
+              {!s ? (
+                <Skeleton />
+              ) : (
+                <>
+                  <SettingPick name={tr("settings.autolock_after")} value={String(s.autolock_min)} options={AUTOLOCK} onSave={(v) => put({ autolock_min: Number(v) })} />
+                  <SettingSwitch name={tr("settings.lock_after_shift")} on={s.lock_after_shift} onSave={(lock_after_shift) => put({ lock_after_shift })} />
+                </>
+              )}
+            </SettingsGroup>
+            <SettingsGroup title={tr("settings.wrong_pin")} hint={tr("settings.wrong_pin_text")}>
+              {!s ? (
+                <Skeleton />
+              ) : (
+                <SettingPick
+                  name={tr("settings.wrong_pin_after")}
+                  value={`${s.pin_attempts}/${s.pin_pause_min}`}
+                  options={PAUSES}
+                  hint={tr("settings.wrong_pin_hint")}
+                  onSave={(v) => {
+                    const [n, m] = v.split("/").map(Number);
+                    return put({ pin_attempts: n, pin_pause_min: m });
+                  }}
+                />
+              )}
+              <NotifyLink name={tr("settings.wrong_pin_notice")} />
+            </SettingsGroup>
+            <SettingsGroup title={tr("settings.confirm_always")} hint={tr("settings.confirm_always_hint")}>
+              <SettingLine name={tr("settings.confirm_always_list")} summary={tr("settings.confirm_always_short")}>
+                <SettingHint>{tr("settings.confirm_always_text")}</SettingHint>
+              </SettingLine>
+              <SettingLine name={tr("settings.confirm_no_right")} summary={tr("settings.confirm_no_right_short")}>
+                <SettingHint>{tr("settings.confirm_no_right_text")}</SettingHint>
+              </SettingLine>
+            </SettingsGroup>
+          </>
+        }
+      />
     </SettingsScreen>
   );
 }

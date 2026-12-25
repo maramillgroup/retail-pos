@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closePanel, pick, typePin } from "./helpers";
+import { closePanel, pick, pickSetting, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.3: правила ввода — одна деталь ui-kit на каждом экране, тесты действий. */
@@ -97,11 +97,8 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
-  await pick(page, "Цены: знаков после запятой", "0");
-  await pick(page, "Цена по проценту округляется до", "10 ₸");
-  const numbers = page.locator(".uk-set-card").filter({ hasText: "Числа и округление" });
-  await numbers.getByRole("button", { name: "Сохранить" }).click();
-  await expect(numbers.getByText("Сохранено", { exact: true })).toBeVisible();
+  await pickSetting(page, "Знаков после запятой в ценах", "0");
+  await pickSetting(page, "Округление цены, посчитанной по проценту", "До 10 ₸");
 
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
@@ -117,11 +114,8 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   // Вернуть как было: другие сценарии считают с тиынами.
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
-  await pick(page, "Цены: знаков после запятой", "2");
-  await pick(page, "Цена по проценту округляется до", "1 ₸");
-  const again = page.locator(".uk-set-card").filter({ hasText: "Числа и округление" });
-  await again.getByRole("button", { name: "Сохранить" }).click();
-  await expect(again.getByText("Сохранено", { exact: true })).toBeVisible();
+  await pickSetting(page, "Знаков после запятой в ценах", "2");
+  await pickSetting(page, "Округление цены, посчитанной по проценту", "До 1 ₸");
 });
 
 test("16: поставщик в шапке приёмки — список ui-kit с поиском", async ({ page }) => {
