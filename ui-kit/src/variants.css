@@ -310,7 +310,7 @@ div.imp-step { cursor: default; }
 }
 .uk-scr-narrow { width: 420px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); text-align: center; }
 .uk-brand-mark {
-  width: 48px; height: 48px; border-radius: var(--radius-lg); background: var(--accent); color: var(--on-accent);
+  width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--on-accent);
   display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-22); flex: 0 0 auto;
 }
 .uk-brand-mark--sm { width: 28px; height: 28px; border-radius: var(--radius); font-size: var(--text-13); }
@@ -323,11 +323,11 @@ div.imp-step { cursor: default; }
 .uk-lock-card__title { font-size: var(--text-section); font-weight: 600; }
 .uk-lock-card__sub { font-size: var(--text-table); color: var(--muted); margin-top: -8px; }
 .uk-lock-card__user { width: 100%; }
-/* Вход целиком на невысоком экране, 1366×768 (замечание 464): знак магазина убирается, отступы и цифры ниже. */
+/* Вход целиком на невысоком экране, 1366×768 (замечание 464): знак магазина меньше, отступы и цифры ниже. */
 @media (max-height: 800px) {
   .uk-center-screen { padding: var(--space-3) var(--space-4); }
   .uk-center-screen .uk-scr-narrow { gap: var(--space-2); }
-  .uk-center-screen .uk-brand-mark { display: none; }
+  .uk-center-screen .uk-brand-mark { width: 40px; height: 40px; }
   .uk-form-card { padding: var(--space-4); }
   .uk-form-card .uk-pin-form { gap: var(--space-2); }
   .uk-lock-card { padding: var(--space-4); gap: var(--space-2); }

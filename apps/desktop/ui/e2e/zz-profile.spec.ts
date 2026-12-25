@@ -94,6 +94,28 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   await expect(head.locator(".uk-mark img")).toBeVisible();
   await expect(page.locator(".uk-store__mark img")).toBeVisible();
 
+  // На листах A4, на табличке с QR-кодом и на странице покупателя логотип тоже стоит, без настройки.
+  await go(page, "#/stock/receipts");
+  await page.getByRole("button", { name: "Поделиться: печать, PDF, Excel" }).click();
+  await expect(page.locator(".uk-a4__hd img").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".uk-a4__hd img")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Продажи" }).click();
+  await page.getByRole("link", { name: "Покупатели", exact: true }).click();
+  await page.getByRole("button", { name: "Пригласить покупателя" }).click();
+  await page.getByRole("menuitem", { name: "Пригласить по QR-коду" }).click();
+  const invite = page.getByRole("dialog", { name: "Пригласить покупателя" });
+  await invite.getByRole("radio", { name: "По ссылке" }).click();
+  const link = await invite.getByLabel("Ссылка на анкету").inputValue();
+  await invite.getByRole("radio", { name: "По QR-коду" }).click();
+  await invite.getByRole("button", { name: "Напечатать табличку" }).click();
+  await expect(page.locator(".uk-poster__logo").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  const phone = await page.context().newPage();
+  await phone.goto(link);
+  await expect.poll(() => phone.locator("header img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await phone.close();
+
   // Программу открыли снова: логотип и название есть до загрузки интерфейса и ответа сервера.
   let release = () => {};
   const held = new Promise<void>((ok) => (release = ok));
@@ -110,6 +132,8 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   release();
   await expect(page.locator("#boot")).toHaveCount(0);
   await expect(page.locator(".uk-brand-mark img")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: store ?? "", exact: true })).toBeVisible();
+  await expect(page.getByText("Вход в систему", { exact: true })).toBeVisible();
   await page.unroute("**/assets/*.js");
 
   // Кадр поправляется без повторной загрузки файла: он открывается таким, каким сохранён.
@@ -125,7 +149,7 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   await expect.poll(() => page.evaluate(() => localStorage.getItem("retail.store_logo"))).toBeNull();
 });
 
-test("название магазина — в заголовке окна и меню сразу после сохранения", async ({ page }) => {
+test("название магазина — в заголовке окна сразу после сохранения, вверху справа — имя вошедшего и роль", async ({ page }) => {
   await enter(page);
   const api = await apiAs(page, seed.users["Дарья"].badge);
   const before = await api<{ name: string; tax_id: string; address: string | null; timezone: string }>("GET", "/core/company");
@@ -133,7 +157,12 @@ test("название магазина — в заголовке окна и м
   try {
     await typeSetting(page, "Название магазина", "Магазин профиля");
     await expect(page).toHaveTitle("Магазин профиля");
-    await expect(page.locator(".uk-store__name")).toHaveText("Магазин профиля");
+    // Название уже есть в заголовке окна: в полосе и в меню под ней оно не повторяется.
+    const top = page.getByRole("banner", { name: "Верхняя полоса" });
+    await expect(top.locator(".uk-store__name")).toHaveText("Дарья С.");
+    await top.getByRole("button", { name: "Дарья С." }).click();
+    await expect(top.locator(".uk-store__line")).toHaveText("Владелец");
+    await expect(top).not.toContainText("Магазин профиля");
   } finally {
     await api("POST", "/core/company", { name: before.name, tax_id: before.tax_id, address: before.address, timezone: before.timezone, new_product_gender: null });
   }

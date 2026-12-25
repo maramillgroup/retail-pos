@@ -127,7 +127,7 @@ export function ChangePinForm({
 /** Экран после входа по временному PIN: без нового PIN-кода дальше нельзя (ТЗ 6.2 `pin_temporary`). */
 export function ForcedPinChange(props: { session: string; knownCurrent: string | null; onDone: () => void; onSwitchUser: () => void }) {
   return (
-    <EntryScreen brand={false} title={tr("app.set_own_pin")} lead={tr("app.temporary_pin_hint")}>
+    <EntryScreen title={tr("app.set_own_pin")} lead={tr("app.temporary_pin_hint")}>
         <div className="uk-card uk-form-card">
           <ChangePinForm
             session={props.session}

@@ -214,14 +214,14 @@ test("431, 432, 433: замок, «←» и автоблокировка — ч�
   // Замок.
   await addFound(page);
   await page.locator(".uk-rmk__bar").getByRole("button", { name: "Заблокировать кассу" }).click();
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await login(page);
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await expect(heldKey(page)).toHaveText(/Отложенные · 2/);
   // Автоблокировка — 30 минут без действий.
   await addFound(page);
   await page.clock.runFor(31 * 60_000);
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await login(page);
   await expect(heldKey(page)).toHaveText(/Отложенные · 3/);
   // «Закрыть смену» с набранным чеком — он тоже отложен, окно спросит об отложенных.
@@ -235,7 +235,7 @@ test("118: программу закрыли с набранным чеком �
   await addFound(page);
   // Окно закрыли и открыли заново: память программы пуста, вход — с начала.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await login(page);
   await go(page, "#/pos");
   await expect(heldKey(page)).toHaveText(/Отложенные · 1/);

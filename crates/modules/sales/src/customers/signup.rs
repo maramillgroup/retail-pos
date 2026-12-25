@@ -6,6 +6,7 @@ use chrono::{Datelike, NaiveDate, Utc};
 use contracts::customers::{SignupForm, SignupInput, SignupScale};
 use module_core::audit::{self, Action, Confirmed};
 use module_core::settings::tenant_offset;
+use platform::files::FileStore;
 use platform::{AppError, AppResult, Db};
 use serde_json::json;
 use sqlx::PgConnection;
@@ -41,11 +42,13 @@ pub async fn form(db: &Db, code: &str) -> AppResult<SignupForm> {
     let mut tx = db.tenant_tx(tenant(db, code).await?).await?;
     let s = settings::read(&mut tx).await?;
     let (shop, operator) = repo::shop(&mut tx).await?;
+    let logo = repo::shop_logo(&mut tx).await?.is_some();
     let scales = settings::scales(&mut tx).await?;
     tx.commit().await?;
     let open = s.rules_version.is_some();
     Ok(SignupForm {
         shop,
+        logo,
         operator,
         open,
         test: std::env::var("RETAIL_DEV_SERVER").is_ok_and(|v| v == "1"),
@@ -75,6 +78,15 @@ pub async fn form(db: &Db, code: &str) -> AppResult<SignupForm> {
             .map(|k| (k.to_owned(), i18n::tr(k).to_owned()))
             .collect(),
     })
+}
+
+/// Логотип магазина для страницы регистрации: только он, другие файлы магазина без входа не отдаются.
+pub async fn logo(db: &Db, files: &FileStore, code: &str) -> AppResult<(String, Vec<u8>)> {
+    let mut tx = db.tenant_tx(tenant(db, code).await?).await?;
+    let id = repo::shop_logo(&mut tx).await?.ok_or(AppError::NotFound)?;
+    let file = module_core::files::read(&mut tx, files, id).await?;
+    tx.commit().await?;
+    Ok(file)
 }
 
 /// Полных лет на день `today`.

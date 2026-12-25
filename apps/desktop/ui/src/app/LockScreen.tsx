@@ -114,7 +114,7 @@ export function LockScreen({
   });
 
   return (
-    <EntryScreen logo={logo} title={tr("app.login_title")} lead={reason ?? storeName}>
+    <EntryScreen store={{ name: storeName, logo }} title={storeName} lead={reason ?? tr("app.login_title")}>
         <section className="uk-card uk-lock-card" aria-label={tr("app.login")}>
           <span className="uk-lock-card__title">{tr("app.scan_your_badge")}</span>
           <span className="uk-lock-card__sub">{tr("app.or_pick_yourself")}</span>
