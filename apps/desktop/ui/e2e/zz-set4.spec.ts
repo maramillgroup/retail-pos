@@ -145,6 +145,12 @@ test("249: масштаб 115 %, 640 px — товары помещаются в
   await expect(table.locator("tbody tr").first()).toBeVisible();
   const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
   await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  // Сортировка столбцы не раздвигает: ширина считалась с масштабом и росла на 15 % с каждым нажатием.
+  for (let n = 0; n < 4; n++) {
+    await table.getByRole("columnheader", { name: "Товар" }).getByRole("button").first().click();
+    await page.waitForTimeout(300);
+  }
+  expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.evaluate(() => delete document.documentElement.dataset.scale);
 });
 
