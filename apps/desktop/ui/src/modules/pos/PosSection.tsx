@@ -692,7 +692,7 @@ function Sale({
     const by: Confirmation = { by: "badge", code };
     try {
       const p = await api.identifyStaff(env.session, by);
-      if (!pos.staff.some((s) => s.user_id === p.user_id)) setPos(await api.addStaff(env.session, by));
+      if (!pos.staff.some((s) => s.user_id === p.user_id && !s.stale)) setPos(await api.addStaff(env.session, by));
       setSeller(p.user_id);
       setSellerErr(null);
       // Общие продажи (ADR-0080): бейдж только отмечает на смене.
@@ -752,18 +752,21 @@ function Sale({
   // не ждёт перезахода в кассу.
   const stopped = pos.inventory;
   const shiftId = pos.shift?.id;
+  // Общие продажи за день: отмеченные с прошлого дня в сегодняшних не участвуют (замечание 601); продавать это не мешает.
+  const stale = pos.staff.filter((s) => s.stale);
+  const staleNames = stale.map((s) => s.name).join(", ");
   useEffect(() => {
     const t = window.setInterval(() => {
       api
         .posState(env.session)
         .then((p) => {
           // Смену продолжили на другом компьютере — касса здесь закрывается (ADR-0082).
-          if (p.inventory !== stopped || p.shift?.id !== shiftId) setPos(p);
+          if (p.inventory !== stopped || p.shift?.id !== shiftId || p.staff.filter((s) => s.stale).map((s) => s.name).join(", ") !== staleNames) setPos(p);
         })
         .catch(() => undefined);
     }, 15_000);
     return () => window.clearInterval(t);
-  }, [env.session, stopped, shiftId, setPos]);
+  }, [env.session, stopped, shiftId, staleNames, setPos]);
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
   const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].manual === l.discount) && (quote.birthday?.applied ?? false) === (birthday && (quote.birthday?.available ?? false));
@@ -977,6 +980,18 @@ function Sale({
               }
             />
             {stopped !== null && <PosNotice kind="error">{tr("pos.inventory_running", { n: noText(stopped) })}</PosNotice>}
+            {stale.length > 0 && (
+              <PosNotice
+                kind="warn"
+                action={
+                  <PosButton kind="plain" small onClick={() => setModal({ kind: "crew" })}>
+                    {tr("pos.mark_again")}
+                  </PosButton>
+                }
+              >
+                {tr("pos.stale_marks", { names: staleNames })}
+              </PosNotice>
+            )}
             {notice && <PosNotice kind={notice.kind}>{notice.text}</PosNotice>}
             <PosLines
               lines={cart}
@@ -2560,7 +2575,7 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
         <PosStaff
           key={s.user_id}
           name={s.name}
-          note={tr("common.since", { startedAt: hhmm(s.started_at) })}
+          note={s.stale ? tr("pos.stale_since", { at: formatDateTime(s.started_at) }) : tr("common.since", { startedAt: hhmm(s.started_at) })}
           action={
             <PosButton kind="plain" small onClick={() => setLeave({ id: s.user_id, name: s.name })}>
               {tr("pos.end_work")}
@@ -2585,7 +2600,7 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
       )}
       <PosError>{err}</PosError>
       <PosNote>{tr("pos.start_work_hint")}</PosNote>
-      <BadgeField skip={pos.staff.map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
+      <BadgeField skip={pos.staff.filter((s) => !s.stale).map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
       <PosNote small>{tr("pos.timesheet_hint")}</PosNote>
     </PosModal>
   );
