@@ -67,7 +67,7 @@ async function goods(page: Page) {
 async function openList(page: Page) {
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await page.getByRole("link", { name: "Инвентаризация", exact: true }).click();
-  await expect(page.getByRole("radio", { name: /^Инвентаризации/ })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Инвентаризации" }).or(page.getByText("Инвентаризаций пока нет")).first()).toBeVisible();
 }
 
 async function start(page: Page, kind: "Частичная" | "Полная") {
