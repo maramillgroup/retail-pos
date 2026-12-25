@@ -88,7 +88,10 @@ test("335, 336, 338: роли по порядку; смена роли с пра
   await pick(page, "Роль", "Продавец");
   await page.getByRole("dialog", { name: "Сохранить изменения?" }).getByRole("button", { name: "Не сохранять" }).click();
   await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Продавец");
-  await expect(limit(page)).toHaveValue("20 000");
+  // Правка не сохранена; у продавца это событие выключено, у владельца — прежний порог.
+  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("Выключено");
+  await pick(page, "Роль", "Владелец");
+  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("От 20 000 ₸");
 });
 
 test("337: тихие часы «25:99» — поле красное, ошибка у полей сразу", async ({ page }) => {
