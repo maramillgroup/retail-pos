@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Banner, Button } from "@retail/ui-kit";
-import { api, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
-import { RESTORED_EVENT } from "../api/link";
+import { api, CHANGED_EVENT, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
+import { RESTORED_EVENT, useReconnect } from "../api/link";
 import { bootDone } from "./boot";
 import { useBrand } from "./brand";
 import { dropHeld } from "../modules/pos/autoHold";
@@ -20,6 +20,8 @@ export const CHANGE_USER = tr("app.switch_user");
 
 /** Автоблокировка, пока настройки магазина не загружены (ТЗ 4.3, 9.9 `security.autolock_min`). */
 const AUTOLOCK_MINUTES = 30;
+/** Как часто проверять, не изменились ли права вошедшего, мс. */
+const ME_EVERY = 20_000;
 
 type Phase =
   | { kind: "register" }
@@ -127,6 +129,32 @@ export function App() {
     window.addEventListener(RESTORED_EVENT, on);
     return () => window.removeEventListener(RESTORED_EVENT, on);
   }, [phase.kind, lock]);
+  // Роль и «PIN и защиту» меняют, пока сотрудник работает, в том числе на другом компьютере: права, меню и
+  // подтверждения обновляются без повторного входа (замечание 564).
+  const session = phase.kind === "shell" ? phase.session : null;
+  const refreshMe = useCallback(() => {
+    if (!session) return;
+    api.me(session).then(
+      (me) => setPhase((p) => (p.kind === "shell" && p.session === session && JSON.stringify(p.me) !== JSON.stringify(me) ? { ...p, me } : p)),
+      (e: unknown) => e instanceof RequestError && e.status === 401 && lock(tr("app.session_ended")),
+    );
+  }, [session, lock]);
+  useReconnect(refreshMe);
+  useEffect(() => {
+    if (!session) return;
+    let soon: number | undefined;
+    const changed = () => {
+      window.clearTimeout(soon);
+      soon = window.setTimeout(refreshMe, 500);
+    };
+    const t = window.setInterval(refreshMe, ME_EVERY);
+    window.addEventListener(CHANGED_EVENT, changed);
+    return () => {
+      window.clearInterval(t);
+      window.clearTimeout(soon);
+      window.removeEventListener(CHANGED_EVENT, changed);
+    };
+  }, [session, refreshMe]);
   // Название и логотип поменяли в «Профиле компании» — заголовок окна и меню магазина обновляются сразу.
   const onStore = useCallback((p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => setPhase((x) => (x.kind === "shell" ? { ...x, me: { ...x.me, ...p } } : x)), []);
   const shell = phase.kind === "shell" ? phase : null;

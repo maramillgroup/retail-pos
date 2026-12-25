@@ -1,4 +1,4 @@
-import { beyondYours, capital, mayAll, partsOf, sectionsOf, toggleRight } from "./Roles";
+import { beyondYours, capital, mayAll, partsOf, sectionsOf, toggleRight, opensNothing, rightChanges } from "./Roles";
 
 const perm = (code: string, section: string, title: string) => ({ code, section, title, granted: false, require_pin: false, scoped: false, scope: "all" });
 
@@ -32,6 +32,22 @@ describe("Роли и права: разделы «N из M» (п. 12)", () => {
     expect(mayAll({ ...view, granted: true })).toBe(true);
     // Владелец и сервер прежней версии — без предела.
     expect(beyondYours([], perm("settings.roles", "Настройки", "роли"))).toBe(false);
+  });
+
+  it("571, 573: перед сохранением видно, что изменится и что раздела не будет", () => {
+    const sell = { ...perm("pos.sell", "Касса", "продавать"), granted: true, opens: true };
+    const back = { ...perm("pos.return", "Касса", "оформить возврат"), opens: false };
+    const checks = { ...perm("sales.receipts.view", "Продажи", "чеки"), granted: true, scoped: true, scope: "all", opens: true };
+    const all = [sell, back, checks];
+    expect(rightChanges(all, new Set(["pos.return", "sales.receipts.view"]), new Set(["sales.receipts.view"]))).toEqual([
+      ["Добавлено", ["оформить возврат"]],
+      ["Снято", ["продавать"]],
+      ["Только свои", ["чеки"]],
+    ]);
+    expect(opensNothing(all, new Set(["pos.return"]))).toBe(true);
+    expect(opensNothing(all, new Set(["pos.sell"]))).toBe(false);
+    // Сервер прежней версии о разделах не сообщает — предупреждения нет.
+    expect(opensNothing([perm("pos.return", "Касса", "возврат")], new Set())).toBe(false);
   });
 
   it("подзаголовки раздела по макету; неизвестное право — в карточке раздела (замечание 46 к b1.2)", () => {

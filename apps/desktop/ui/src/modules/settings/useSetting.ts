@@ -3,14 +3,24 @@ import { useReconnect } from "../../api/link";
 import { tr } from "../../i18n";
 import { note } from "./saveNote";
 
+type Plain = Record<string, unknown>;
+const plain = (v: unknown): v is Plain => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Только изменённые поля: уходит правка, а не вся страница, и чужая правка с другого компьютера цела (замечание 563). */
+export function changed<T extends object>(was: T, now: T): Partial<T> {
+  const a = was as Plain;
+  const diff = Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(a[k]));
+  return Object.fromEntries(diff.map(([k, v]) => [k, plain(v) && plain(a[k]) ? changed(a[k], v) : v])) as Partial<T>;
+}
+
 const text = (e: unknown) => (e instanceof Error ? e.message : tr("common.save_failed"));
 
 /**
  * Настройка, которая сохраняется сразу (ADR-0086): правка видна в строке тут же, сервер отказал — возвращается прежнее,
- * а текст ошибки получает строка. Правки идут по очереди, каждая — поверх сохранённого. `load` и `save` — постоянные
- * ссылки; сменился `load` (другая роль) — загружается заново.
+ * а текст ошибки получает строка. Правки идут по очереди, каждая — поверх сохранённого. `save` получает и сохранённое
+ * до правки: на сервер уходит только `changed`. `load` и `save` — постоянные ссылки; сменился `load` (другая роль) — загружается заново.
  */
-export function useSetting<T extends object>(load: () => Promise<T>, save: (v: T) => Promise<T>) {
+export function useSetting<T extends object>(load: () => Promise<T>, save: (v: T, was: T) => Promise<T>) {
   const [value, setValue] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const saved = useRef<T | null>(null);
@@ -76,9 +86,11 @@ export function useSetting<T extends object>(load: () => Promise<T>, save: (v: T
     queue.current = step;
     return step;
   };
-  const put = (p: Partial<T>): Promise<string | null> => {
-    setValue((v) => (v === null ? v : { ...v, ...p }));
-    return run((cur) => save({ ...cur, ...p }));
+  /** Правка: поля или функция от сохранённого — у списков, которые меняют по одному пункту. */
+  const put = (p: Partial<T> | ((cur: T) => Partial<T>)): Promise<string | null> => {
+    const next = (v: T): T => ({ ...v, ...(typeof p === "function" ? p(v) : p) });
+    setValue((v) => (v === null ? v : next(v)));
+    return run((cur) => save(next(cur), cur));
   };
   return { value, error, reload, put, run };
 }

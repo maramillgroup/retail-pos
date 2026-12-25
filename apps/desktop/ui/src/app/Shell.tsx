@@ -108,7 +108,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
       window.clearTimeout(t);
     };
   }, [me.user_id, session]);
-  const allowed = useMemo(() => me.menu.map((m) => m.section), [me]);
+  const allowed = useMemo(() => me.menu.map((m) => m.section), [me.menu]);
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
   const [chosenMenu, setMenuMode] = useState<MenuMode>(() => prefs.menuMode() ?? defaultMenuMode(window.innerWidth));
@@ -149,6 +149,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [allowed]);
+  // Права роли изменили, пока сотрудник работает: раздел закрыли — открывается первый доступный (замечание 564).
+  useEffect(() => setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed)), [allowed]);
 
   useEffect(() => {
     if ([NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, LOOK_HASH].some((h) => window.location.hash.startsWith(h))) return;
@@ -651,7 +653,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
                 <NotifyBell count={unread} open={ntOpen} onClick={() => setNtOpen((o) => !o)} />
                 {ntOpen && (
                   <NotifyCenter
-                    items={(ntList?.items ?? []).map((n) => toItem(n, ntList?.many_stores ?? false, undefined, allowed))}
+                    items={(ntList?.items ?? []).map((n) => toItem(n, ntList?.many_stores ?? false, undefined, me))}
                     unread={unread}
                     tab={ntTab}
                     onTab={setNtTab}
@@ -660,7 +662,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
                     loading={ntList === null}
                     onOpen={(item) => {
                       const n = ntList?.items.find((x) => x.id === item.id);
-                      const href = n ? objectHref(n, allowed) : null;
+                      const href = n ? objectHref(n, me) : null;
                       if (href) setNtOpen(false);
                       else ntKept.current.add(item.id);
                       void api.readNotification(session, item.id).finally(refreshNotify);
@@ -680,14 +682,14 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
         notice={
           section !== "pos" && fresh && !ntOpen && fresh.list.items[0] && (
             <NotifyBanner
-              item={toItem(fresh.list.items[0], fresh.list.many_stores, undefined, allowed)}
+              item={toItem(fresh.list.items[0], fresh.list.many_stores, undefined, me)}
               more={fresh.more}
               onOpen={() => {
                 const n = fresh.list.items[0];
                 setFresh(null);
                 if (!n) return;
                 void api.readNotification(session, n.id).finally(refreshNotify);
-                const href = objectHref(n, allowed);
+                const href = objectHref(n, me);
                 if (href) window.location.hash = href;
                 else {
                   // Открывать нечего — центр уведомлений, где эта строка уже прочитана (замечание 398).

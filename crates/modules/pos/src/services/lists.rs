@@ -253,6 +253,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
     .bind(ctx.store_id)
     .fetch_all(&mut *tx)
     .await?;
+    let numbers = module_core::settings::numbers(&mut tx).await?;
     tx.commit().await?;
     let view = |s: &ShiftDb| ShiftRowView {
         id: s.id,
@@ -266,7 +267,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         cash_diff: s.cash_diff,
         status: s.status.clone(),
         checks: i32::try_from(s.checks).unwrap_or(i32::MAX),
-        avg_check: (s.checks > 0).then(|| (s.sales * 2 + s.checks) / (s.checks * 2)),
+        avg_check: (s.checks > 0).then(|| numbers.rounded((s.sales * 2 + s.checks) / (s.checks * 2))),
         card: s.revenue - s.cash,
         returns: s.returns,
         discounts: s.discounts,

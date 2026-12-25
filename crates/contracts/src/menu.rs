@@ -76,6 +76,11 @@ impl Section {
         }
     }
 
+    /// С этим правом в меню появляется раздел (замечание 573).
+    pub fn any_opened_by(p: Permission) -> bool {
+        Section::ORDER.iter().any(|s| s.opened_by().contains(&p))
+    }
+
     pub fn visible_with(self, granted: &[Permission]) -> bool {
         self.opened_by().iter().any(|p| granted.contains(p))
     }

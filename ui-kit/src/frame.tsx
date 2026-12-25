@@ -263,11 +263,14 @@ export function SectionTabs({
   label,
   tabs,
   current,
+  sub,
   onSelect,
 }: {
   label: string;
   tabs: SectionTab[];
   current: string;
+  /** Второй ряд под вкладками раздела: мельче и светлее, чтобы ряды не путались (замечание 598). */
+  sub?: boolean;
   /** Вкладки без адреса, переключаемые на месте (разделы прав и уведомлений): щелчок — `onSelect(key)`. */
   onSelect?: (key: string) => void;
 }) {
@@ -338,7 +341,7 @@ export function SectionTabs({
     el.scrollTo({ left: to < rest ? 0 : to > end - rest ? end : to, behavior: "smooth" });
   };
   return (
-    <nav className="uk-stabs" aria-label={label} data-left={edges.left || undefined} data-right={edges.right || undefined}>
+    <nav className="uk-stabs" data-sub={sub || undefined} aria-label={label} data-left={edges.left || undefined} data-right={edges.right || undefined}>
       {edges.left && (
         <span className="uk-stabs__arrow uk-stabs__arrow--left">
           <IconButton label={tr("kit.tabs_left")} tabIndex={-1} onClick={() => page(-1)}>

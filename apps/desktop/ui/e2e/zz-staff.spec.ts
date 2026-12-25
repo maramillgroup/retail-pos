@@ -201,5 +201,7 @@ test("ручная скидка — у каждого сотрудника: на
     window.location.hash = "#/settings/roles";
   });
   await expect(page.getByText("Скидка ко дню рождения").first()).toBeVisible();
-  await expect(page.getByText("Ручная скидка")).toHaveCount(0);
+  // Переключателя нет, где она задаётся — сказано (замечание 577).
+  await expect(page.getByRole("checkbox", { name: /Ручная скидка/ })).toHaveCount(0);
+  await expect(page.getByText(/Ручная скидка/)).toBeVisible();
 });

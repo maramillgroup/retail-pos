@@ -229,6 +229,9 @@ pub struct CustomerSettingsInput {
 #[ts(export)]
 pub struct CustomerSettingsView {
     pub settings: CustomerSettings,
+    /// В правилах назван другой срок хранения, чем в настройке: тот же текст с верным сроком (замечание 595).
+    #[serde(default)]
+    pub rules_fix: Option<String>,
     pub scales: Vec<CustomerScale>,
     pub invite: SignupInvite,
 }

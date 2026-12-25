@@ -1,6 +1,6 @@
 //! «Настройки › Уведомления» (ADR-0046 п. 7, ADR-0084): периодичность и место показа — по ролям, пороги и время
-//! сводок — одни на магазин, «Мои каналы» — личные. Без права «Настройки уведомлений» — только своя роль, пороги и
-//! время сводок не меняются.
+//! сводок — одни на магазин, «Мои каналы» — личные. Без права «Настройки уведомлений» своя роль видна, но не меняется
+//! (замечание 565).
 
 use contracts::Permission;
 use contracts::notify::{
@@ -67,6 +67,15 @@ async fn role_for(conn: &mut PgConnection, ctx: &Ctx, user: Uuid, asked: Option<
     }
 }
 
+async fn role_rights(conn: &mut PgConnection, role: Uuid) -> AppResult<Vec<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT permission FROM role_permissions WHERE role_id = $1")
+            .bind(role)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
 /// Настройки уведомлений для роли (своей — без права «Настройки уведомлений»).
 pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySettings> {
     let user = ctx.user()?;
@@ -92,6 +101,7 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
             .bind(role_id)
             .fetch_all(&mut *tx)
             .await?;
+    let rights = role_rights(&mut tx, role_id).await?;
     let limits: Vec<(String, Option<i64>)> = sqlx::query_as("SELECT event, threshold FROM notify_events")
         .fetch_all(&mut *tx)
         .await?;
@@ -128,6 +138,7 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
                 in_app: rule.places.app,
                 till: rule.places.till && def.till,
                 till_allowed: def.till,
+                closed: !def.for_rights(&rights),
                 desktop: rule.places.desktop,
                 telegram: rule.places.telegram,
             }
@@ -173,29 +184,40 @@ fn rule_of(def: &EventDef, e: &NotifyEventInput) -> AppResult<Rule> {
 
 /// Об ошибке должен узнать хотя бы кто-то: у последней роли её не выключить.
 async fn someone_else(conn: &mut PgConnection, def: &EventDef, role: Uuid) -> AppResult<bool> {
-    let others: Vec<(String, Option<String>)> = sqlx::query_as(
-        "SELECT r.code, e.freq FROM roles r LEFT JOIN notify_rules e ON e.role_id = r.id AND e.event = $1
+    let others: Vec<(String, Option<String>, Vec<String>)> = sqlx::query_as(
+        "SELECT r.code, e.freq, ARRAY(SELECT p.permission FROM role_permissions p WHERE p.role_id = r.id) FROM roles r LEFT JOIN notify_rules e ON e.role_id = r.id AND e.event = $1
          WHERE r.id <> $2 AND EXISTS (SELECT 1 FROM users u WHERE u.role_id = r.id AND u.access_closed_at IS NULL)",
     )
     .bind(def.code)
     .bind(role)
     .fetch_all(conn)
     .await?;
-    Ok(others.iter().any(|(code, freq)| match freq {
-        Some(f) => f != Freq::Off.code(),
-        None => def.rule(code).freq != Freq::Off,
+    Ok(others.iter().any(|(code, freq, rights)| {
+        let on = match freq {
+            Some(f) => f != Freq::Off.code(),
+            None => def.rule(code).freq != Freq::Off,
+        };
+        on && def.for_rights(rights)
     }))
 }
 
-/// «Сохранить»: настройки роли, пороги и время сводок (с правом), «Мои каналы».
+/// Сохранить изменённое: настройки роли, пороги и время сводок (с правом), «Мои каналы».
 pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<NotifySettings> {
     let user = ctx.user()?;
     let can_manage = ctx.granted.has(Permission::SettingsNotify);
+    // Уведомления роли — общие для всех её сотрудников: без права меняются только «Мои каналы» (замечание 565).
+    if !can_manage && (!req.events.is_empty() || req.digest.is_some()) {
+        return Err(AppError::Forbidden);
+    }
     let day = 0..24 * 60;
-    if !day.contains(&req.mine.quiet_from) || !day.contains(&req.mine.quiet_to) {
+    if let Some(m) = &req.mine
+        && (!day.contains(&m.quiet_from) || !day.contains(&m.quiet_to))
+    {
         return Err(AppError::Validation(i18n::tr("quiet-hours-format").into()));
     }
-    if can_manage && (!day.contains(&req.digest.minute) || !(1..=7).contains(&req.digest.weekday)) {
+    if let Some(d) = &req.digest
+        && (!day.contains(&d.minute) || !(1..=7).contains(&d.weekday))
+    {
         return Err(AppError::Validation(i18n::tr("digest-bad-time").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -206,7 +228,7 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
         if rule.freq == Freq::Off && def.level == Level::Error && !someone_else(&mut tx, def, role_id).await? {
             return Err(AppError::Validation(i18n::t!("event-error-off", event = def.name())));
         }
-        if can_manage && let Some(t) = e.threshold {
+        if let Some(t) = e.threshold {
             if def.threshold.is_none() || t < 0 || (def.threshold_unit == "minute_of_day" && t >= 24 * 60) {
                 return Err(AppError::Validation(i18n::t!(
                     "event-bad-threshold",
@@ -241,29 +263,32 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
         .execute(&mut *tx)
         .await?;
     }
-    if can_manage {
+    if let Some(d) = &req.digest {
         sqlx::query(
             "INSERT INTO notify_digest (tenant_id, minute, weekday) VALUES ($1, $2, $3)
              ON CONFLICT (tenant_id) DO UPDATE SET minute = EXCLUDED.minute, weekday = EXCLUDED.weekday",
         )
         .bind(ctx.tenant_id)
-        .bind(req.digest.minute)
-        .bind(req.digest.weekday)
+        .bind(d.minute)
+        .bind(d.weekday)
+        .execute(&mut *tx)
+        .await?;
+        digest::reschedule(&mut tx).await?;
+    }
+    if let Some(m) = &req.mine {
+        sqlx::query(
+            "INSERT INTO notify_user_prefs (user_id, tenant_id, desktop, quiet_from, quiet_to) VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (user_id) DO UPDATE SET desktop = EXCLUDED.desktop, quiet_from = EXCLUDED.quiet_from,
+                 quiet_to = EXCLUDED.quiet_to, updated_at = now()",
+        )
+        .bind(user)
+        .bind(ctx.tenant_id)
+        .bind(m.desktop)
+        .bind(m.quiet_from)
+        .bind(m.quiet_to)
         .execute(&mut *tx)
         .await?;
     }
-    sqlx::query(
-        "INSERT INTO notify_user_prefs (user_id, tenant_id, desktop, quiet_from, quiet_to) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (user_id) DO UPDATE SET desktop = EXCLUDED.desktop, quiet_from = EXCLUDED.quiet_from,
-             quiet_to = EXCLUDED.quiet_to, updated_at = now()",
-    )
-    .bind(user)
-    .bind(ctx.tenant_id)
-    .bind(req.mine.desktop)
-    .bind(req.mine.quiet_from)
-    .bind(req.mine.quiet_to)
-    .execute(&mut *tx)
-    .await?;
     audit::record(
         &mut tx,
         audit::Entry {

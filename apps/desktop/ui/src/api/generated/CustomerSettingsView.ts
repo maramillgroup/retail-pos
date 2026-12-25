@@ -3,4 +3,8 @@ import type { CustomerScale } from "./CustomerScale";
 import type { CustomerSettings } from "./CustomerSettings";
 import type { SignupInvite } from "./SignupInvite";
 
-export type CustomerSettingsView = { settings: CustomerSettings, scales: Array<CustomerScale>, invite: SignupInvite, };
+export type CustomerSettingsView = { settings: CustomerSettings, 
+/**
+ * В правилах назван другой срок хранения, чем в настройке: тот же текст с верным сроком (замечание 595).
+ */
+rules_fix: string | null, scales: Array<CustomerScale>, invite: SignupInvite, };

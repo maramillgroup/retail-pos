@@ -1,6 +1,5 @@
 import type { NotifyItem } from "@retail/ui-kit";
-import type { Section } from "../../api/generated/Section";
-import type { NotificationView } from "../../api/client";
+import type { Me, NotificationView } from "../../api/client";
 import { sectionFromHash } from "../../app/sections";
 import { tr } from "../../i18n";
 
@@ -8,14 +7,43 @@ import { tr } from "../../i18n";
 export const NOTIFY_LOG_HASH = "#/notifications";
 /** «Настройки › Уведомления» — у каждого сотрудника (своя роль, «Мои каналы»), даже без других настроек. */
 export const NOTIFY_SETTINGS_HASH = "#/settings/notify";
+/** «Настройки › Уведомления» с раскрытым событием. */
+export const notifySettingsHref = (event: string) => `${NOTIFY_SETTINGS_HASH}?event=${event}`;
 
-function hrefOf(n: Pick<NotificationView, "object_kind" | "object_id">): string | null {
+type Target = Pick<NotificationView, "object_kind" | "object_id"> & Partial<Pick<NotificationView, "event" | "title">>;
+/** Кому показываются уведомления: разделы меню и права. */
+export type Viewer = Pick<Me, "menu" | "permissions">;
+
+/** С каким правом открывается объект (хватит любого): без него нажатие ведёт в закрытое место (замечание 570). */
+const NEEDS: Record<string, string[]> = {
+  assistant: ["settings.assistant"],
+  expense: ["money.expenses.manage"],
+  expenses: ["money.expenses.manage"],
+  role: ["settings.roles"],
+  device: ["settings.company"],
+  printer: ["settings.company"],
+  shift: ["money.cash.view"],
+  check: ["sales.receipts.view"],
+  product: ["stock.products.view"],
+  receipt: ["stock.receipt.draft", "stock.receipt.post"],
+  writeoff: ["stock.writeoff.draft", "stock.writeoff.post"],
+  revalue: ["stock.revalue.draft", "stock.revalue.post"],
+  inventory: ["stock.inventory.count", "stock.inventory.post"],
+  order: ["sales.orders.manage"],
+  promo: ["sales.promos.manage"],
+  user: ["staff.view"],
+};
+
+function hrefOf(n: Target): string | null {
   switch (n.object_kind) {
     // Своей записи у события нет — открывается раздел.
     case "assistant":
       return "#/settings/assist";
+    // Сводка — журнал с её событиями.
     case "digest":
-      return NOTIFY_LOG_HASH;
+      return n.event ? `${NOTIFY_LOG_HASH}?${new URLSearchParams({ event: n.event, name: (n.title ?? "").split(": ")[0] }).toString()}` : NOTIFY_LOG_HASH;
+    case "printer":
+      return "#/settings/print";
     case "expense":
     case "expenses":
       return "#/money/expenses";
@@ -28,6 +56,8 @@ function hrefOf(n: Pick<NotificationView, "object_kind" | "object_id">): string 
   switch (n.object_kind) {
     case "shift":
       return `#/money/shifts/${n.object_id}`;
+    case "check":
+      return `#/sales/checks/${n.object_id}`;
     case "product":
       return `#/stock/products/${n.object_id}`;
     case "receipt":
@@ -51,11 +81,13 @@ function hrefOf(n: Pick<NotificationView, "object_kind" | "object_id">): string 
   }
 }
 
-/** Куда ведёт нажатие на уведомление: объект события. Раздел закрыт для роли — никуда (`allowed` — разделы меню). */
-export function objectHref(n: Pick<NotificationView, "object_kind" | "object_id">, allowed?: readonly Section[]): string | null {
+/** Куда ведёт нажатие на уведомление: объект события. Раздел или объект закрыт для вошедшего — никуда. */
+export function objectHref(n: Target, me?: Viewer | null): string | null {
   const href = hrefOf(n);
-  if (!href || href === NOTIFY_LOG_HASH || !allowed) return href;
-  return sectionFromHash(href, allowed) ? href : null;
+  if (!href || n.object_kind === "digest" || !me) return href;
+  const right = NEEDS[n.object_kind];
+  if (right && !right.some((p) => me.permissions.includes(p))) return null;
+  return sectionFromHash(href, me.menu.map((m) => m.section)) ? href : null;
 }
 
 /** Уведомления о заказах в кассе остаются, пока их не откроют или не закроют; остальные гаснут сами. */
@@ -103,7 +135,7 @@ function dayStart(d: Date): number {
 }
 
 /** Строка центра уведомлений: группа «Сегодня · Вчера · Ранее», время «18:42» или «18.12, 16:00». */
-export function toItem(n: NotificationView, manyStores: boolean, now = new Date(), allowed?: readonly Section[]): NotifyItem {
+export function toItem(n: NotificationView, manyStores: boolean, now = new Date(), me?: Viewer | null): NotifyItem {
   const at = new Date(n.at);
   const days = Math.round((dayStart(now) - dayStart(at)) / 86_400_000);
   const hm = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
@@ -116,7 +148,7 @@ export function toItem(n: NotificationView, manyStores: boolean, now = new Date(
     time: days <= 0 ? hm : `${pad(at.getDate())}.${pad(at.getMonth() + 1)}, ${hm}`,
     group: days <= 0 ? tr("kit.today") : days === 1 ? tr("kit.yesterday") : tr("notify.earlier"),
     unread: !n.read,
-    opens: objectHref(n, allowed) !== null,
+    opens: objectHref(n, me) !== null,
     store: manyStores ? n.store : undefined,
   };
 }

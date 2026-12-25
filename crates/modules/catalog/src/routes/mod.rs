@@ -17,7 +17,9 @@ const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
 pub fn routes() -> Routes {
     Routes::new()
-        .get("/references", VIEW, get_references)
+        // Справочники магазина (единицы, категории, причины) нужны и без склада: аналитике, кассе, заказам, зарплате
+        // (замечание 574).
+        .get("/references", Access::Session, get_references)
         .get("/products/{id}", VIEW, get_product)
         .get("/barcodes/{code}", VIEW, get_barcode)
         .get("/suggestions", VIEW, get_suggestions)

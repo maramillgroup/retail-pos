@@ -49,13 +49,14 @@ export function parseThreshold(unit: string, text: string): number | string {
   return n;
 }
 
-/** Единица у поля: «₸», «пары», «раз», «ч». */
+/** Единица у поля: «₸», «шт», «раз», «ч». */
 export function thresholdUnit(unit: string, v: number | null, currency: string): string {
   switch (unit) {
     case "tiyn":
       return currency;
     case "qty":
-      return plural(v ?? 0, trForms("common.pair_forms"));
+      // Порог один на все товары, единицы у них разные (замечание 582).
+      return plural(v ?? 0, trForms("common.piece_forms"));
     case "times":
       return tr("notify.times_unit");
     case "minutes":

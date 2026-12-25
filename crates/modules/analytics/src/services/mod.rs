@@ -43,6 +43,7 @@ struct Sales {
 }
 
 async fn sales(conn: &mut PgConnection, x: Scope<'_>, w: &Window, seller: Option<Uuid>) -> AppResult<Sales> {
+    let numbers = module_core::settings::numbers(&mut *conn).await?;
     let now = r::totals(&mut *conn, x, w.now, seller).await?;
     let units = r::units(&mut *conn, x, w.now, seller).await?;
     let before = match w.before {
@@ -60,7 +61,7 @@ async fn sales(conn: &mut PgConnection, x: Scope<'_>, w: &Window, seller: Option
             u.iter().map(|u| u.sold).sum(),
         )
     };
-    let average = |t: &r::Totals| ratio(t.full, 1, t.checks);
+    let average = |t: &r::Totals| ratio(t.full, 1, t.checks).map(|v| numbers.rounded(v));
     Ok(Sales {
         kpi: SalesKpi {
             revenue: metric(now.revenue, before.as_ref().map(|b| b.0.revenue)),

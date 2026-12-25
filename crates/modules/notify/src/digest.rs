@@ -38,6 +38,22 @@ pub(crate) async fn clock(conn: &mut PgConnection) -> AppResult<Clock> {
     })
 }
 
+/// Время сводок сменили — накопленное придёт уже в новое время (замечание 578).
+pub(crate) async fn reschedule(conn: &mut PgConnection) -> AppResult<()> {
+    let clock = clock(&mut *conn).await?;
+    sqlx::query(
+        "UPDATE notifications n SET due = CASE WHEN EXISTS (
+                SELECT 1 FROM users u JOIN notify_rules r ON r.role_id = u.role_id
+                WHERE u.id = n.user_id AND r.event = n.event AND r.freq = 'week') THEN $2 ELSE $1 END
+         WHERE n.due > now()",
+    )
+    .bind(clock.next(false))
+    .bind(clock.next(true))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 impl Clock {
     /// Ближайшая сводка после текущего момента.
     pub(crate) fn next(&self, weekly: bool) -> DateTime<Utc> {
@@ -214,6 +230,7 @@ pub async fn check_dates(db: &Db) -> AppResult<usize> {
                 requester: None,
                 skip: Some(b.user_id),
                 ahead: b.days > 0,
+                near: None,
             };
             n += add(&mut tx, &new).await?;
         }
@@ -237,6 +254,7 @@ pub async fn check_dates(db: &Db) -> AppResult<usize> {
                 requester: None,
                 skip: None,
                 ahead: false,
+                near: None,
             };
             n += add(&mut tx, &new).await?;
         }

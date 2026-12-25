@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { useSetting } from "./useSetting";
+import { changed, useSetting } from "./useSetting";
 
 interface S {
   a: number;
@@ -39,5 +39,12 @@ describe("настройка сохраняется сразу (ADR-0086)", () =
       expect(await result.current.put({ b: 2 })).toBeNull();
     });
     expect(result.current.value).toEqual({ a: 1, b: 2 });
+  });
+
+  it("563: на сервер уходят только изменённые поля, список — целиком", () => {
+    const was = { a: 1, list: ["x"], deep: { on: true, size: 2 }, note: "нет" as string | null };
+    expect(changed(was, { a: 1, list: ["x"], deep: { on: false, size: 2 }, note: null })).toEqual({ deep: { on: false }, note: null });
+    expect(changed(was, { ...was, list: ["x", "y"] })).toEqual({ list: ["x", "y"] });
+    expect(changed(was, { ...was })).toEqual({});
   });
 });

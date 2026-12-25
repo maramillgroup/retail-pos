@@ -6,6 +6,7 @@ import {
   listPrinters,
   SettingChips,
   SettingField,
+  SettingHint,
   SettingLine,
   SettingPick,
   SettingsColumns,
@@ -16,21 +17,23 @@ import {
   type SettingOption,
   type SystemPrinter,
 } from "@retail/ui-kit";
-import { api, type PrintSettings, type ReceiptSettings } from "../../api/client";
+import { api, type LabelItem, type PrintSettings, type ReceiptSettings } from "../../api/client";
 import { prefs, type AfterPay } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { tr } from "../../i18n";
 import { sizeOf, useReceiptLook } from "../pos/receiptLook";
 import { printReceipt } from "../pos/receiptPrint";
-import { fieldsOf, fitsKind, kindOf, LABEL_FIELDS, LABEL_KINDS, LABEL_PAPERS, PLACE_KINDS, LABEL_SHIFTS, REQUIRED_FIELD, paperTitle, shiftTitle, type LabelKindKey, type LabelPaperKey, type LabelShift } from "../stock/labels/kinds";
+import { LabelView } from "../stock/labels/LabelView";
+import { fieldsOf, fitsKind, fitsPaper, kindOf, LABEL_FIELDS, LABEL_KINDS, LABEL_PAPERS, LABEL_SHIFTS, PLACE_KINDS, onlyBarcode, paperTitle, priceMode, printedOn, REQUIRED_FIELD, shiftTitle, type LabelKindKey, type LabelPaperKey, type LabelShift } from "../stock/labels/kinds";
+import { capital } from "./Roles";
 import { note } from "./saveNote";
 import { SettingsTabs } from "./tabs";
-import { useSetting } from "./useSetting";
+import { changed, useSetting } from "./useSetting";
 
 const kindTitle = (k: { title: string; w: number; h: number }) => `${k.title}, ${tr("labels.w_h_mm", { w: k.w, h: k.h })}`;
 const KINDS = LABEL_KINDS.map((k): SettingOption => [k.key, kindTitle(k)]);
 const MARKS = PLACE_KINDS.map((k): SettingOption => [k.key, kindTitle(k)]);
-const PAPERS = LABEL_PAPERS.map((p): SettingOption => [p, paperTitle(p)]);
+const PAPERS = LABEL_PAPERS.map((p): SettingOption => [p, capital(paperTitle(p))]);
 
 const SHIFTS = LABEL_SHIFTS.map((v): SettingOption => [String(v), shiftTitle(v)]);
 const isSheet = (p: LabelPaperKey) => p.startsWith("a4");
@@ -93,6 +96,27 @@ const DOC_FORMS: { doc: string; title: string; forms: SettingOption[] }[] = [
     ],
   },
 ];
+
+/** Товар на образце этикетки. */
+const SAMPLE_LABEL: LabelItem & { promo_price: number } = {
+  sku_id: "",
+  product_id: "",
+  name: tr("settings.sample_label_name"),
+  article: "D-101",
+  factory_article: "TM-4471",
+  color: tr("settings.sample_label_color"),
+  season: "demi",
+  material: tr("settings.sample_label_material"),
+  brand: "Vera Moda",
+  size_label: "38",
+  sizes: ["36", "37", "38", "39"].map((label) => ({ label, in_stock: true })),
+  barcode: "4870001234567",
+  location_code: "A-01-02",
+  price: 2_400_000,
+  old_price: null,
+  promo_price: 1_990_000,
+  qty: 1,
+};
 
 type Printers = SystemPrinter[] | null | undefined;
 
@@ -180,7 +204,7 @@ function CheckPrinter({ printers, tape, onTape }: { printers: Printers; tape: 80
 }
 
 /** «Чек» (ТЗ §10.3; замечание 376): текст внизу, размер текста, логотип, копия при возврате; образец — тут же. */
-function CheckLook({ session, tape }: { session: string; tape: 80 | 58 }) {
+function CheckLook({ session, tape, storeName }: { session: string; tape: 80 | 58; storeName: string }) {
   const [look, setLook] = useReceiptLook(session);
   const [footer, setFooter] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
@@ -204,7 +228,7 @@ function CheckLook({ session, tape }: { session: string; tape: 80 | 58 }) {
   const s = look.settings;
   const put = async (p: Partial<ReceiptSettings>): Promise<string | null> => {
     try {
-      setLook(await api.saveReceiptSettings(session, { ...s, ...p }));
+      setLook(await api.saveReceiptSettings(session, p));
       note(tr("settings.saved"));
       return null;
     } catch (e) {
@@ -229,7 +253,7 @@ function CheckLook({ session, tape }: { session: string; tape: 80 | 58 }) {
         <div className="uk-set-rcpt__sample" aria-label={tr("settings.check_sample")}>
           <CheckReceipt
             tape={tape}
-            store={tr("settings.demo_store")}
+            store={storeName}
             head={look.head}
             title={tr("settings.sample_check_no")}
             meta={["21.12.2026, 14:05", tr("settings.sample_cashier")]}
@@ -287,9 +311,8 @@ function CheckLook({ session, tape }: { session: string; tape: 80 | 58 }) {
 }
 
 /** Принтер этикеток этого компьютера и бумага в нём: размер этикетки задаёт бумага (ADR-0049). */
-function LabelPrinter({ printers }: { printers: Printers }) {
+function LabelPrinter({ printers, paper, onPaper }: { printers: Printers; paper: LabelPaperKey; onPaper: (p: LabelPaperKey) => void }) {
   const [printer, setPrinter] = useState(() => prefs.labelPrinter() ?? "");
-  const [paper, setPaper] = useState<LabelPaperKey>(() => prefs.labelPaper());
   const [shift, setShift] = useState<LabelShift>(() => prefs.labelShift());
   return (
     <SettingsGroup title={tr("settings.label_printer")} hint={tr("settings.only_this_computer")}>
@@ -309,7 +332,7 @@ function LabelPrinter({ printers }: { printers: Printers }) {
         options={PAPERS}
         onSave={(v) =>
           local(() => {
-            setPaper(v as LabelPaperKey);
+            onPaper(v as LabelPaperKey);
             prefs.saveLabelPaper(v as LabelPaperKey);
           })
         }
@@ -342,9 +365,10 @@ interface Labels {
  * «Настройки › Печать» (ТЗ 9.9; ADR-0038, 0049, 0086): принтеры, лента, бумага и печать после оплаты — этого
  * компьютера; чек, этикетки, метки и документы A4 — общие для магазина.
  */
-export function PrintPage({ session, roles, company }: { session: string; roles: boolean; company: boolean }) {
+export function PrintPage({ session, roles, company, storeName }: { session: string; roles: boolean; company: boolean; storeName: string }) {
   const [printers, setPrinters] = useState<Printers>(undefined);
   const [tape, setTape] = useState<80 | 58>(() => prefs.receiptTape());
+  const [paper, setPaper] = useState<LabelPaperKey>(() => prefs.labelPaper());
   const [kindKey, setKind] = useState<LabelKindKey | null>(null);
   useEffect(() => {
     void listPrinters()
@@ -355,11 +379,11 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
     const [print, l] = await Promise.all([api.printSettings(session), api.labelFields(session)]);
     return { print, fields: Object.fromEntries(l.map((x) => [x.kind, x.fields])) };
   }, [session]);
-  const save = useCallback(async (v: Labels): Promise<Labels> => ({ ...v, print: await api.savePrintSettings(session, v.print) }), [session]);
+  const save = useCallback(async (v: Labels, was: Labels): Promise<Labels> => ({ ...v, print: await api.savePrintSettings(session, changed(was.print, v.print)) }), [session]);
   const { value, error, reload, run } = useSetting(load, save);
   const s = value?.print;
   // Меняется только своё поле: остальное — как на сервере после прошлой правки.
-  const put = (p: Partial<PrintSettings>) => run((cur) => save({ ...cur, print: { ...cur.print, ...p } }));
+  const put = (p: Partial<PrintSettings>) => run((cur) => save({ ...cur, print: { ...cur.print, ...p } }, cur));
   const kind = kindOf(kindKey ?? ((s?.label_kind ?? LABEL_KINDS[0].key) as LabelKindKey));
   // «Название магазина» для всех видов — отдельным переключателем; здесь только поля самого вида.
   const fields = fieldsOf(kind, value?.fields ?? {}, false);
@@ -368,6 +392,14 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
       const all = await api.saveLabelFields(session, { kind: kind.key, fields: list });
       return { ...cur, fields: Object.fromEntries(all.map((x) => [x.kind, x.fields])) };
     });
+  // Вид — общий для магазина, бумага — своя у компьютера: не подошли — видно здесь, а не по напечатанному (замечание 584).
+  const mismatch = <K extends { title: string; w: number; h: number }>(wanted: K, kinds: K[]): string | null => {
+    const printed = printedOn(wanted, kinds, paper);
+    return printed === wanted ? (fitsPaper(wanted, paper) ? null : tr("settings.kind_no_fit", { paper: paperTitle(paper) })) : tr("print.kind_swapped", { wanted: wanted.title, kind: printed.title, paper: paperTitle(paper) });
+  };
+  const labelKind = kindOf((s?.label_kind ?? LABEL_KINDS[0].key) as LabelKindKey);
+  const markKind = PLACE_KINDS.find((k) => k.key === s?.place_kind) ?? PLACE_KINDS[0];
+  const shown = fieldsOf(kind, value?.fields ?? {}, s?.label_shop ?? false);
   const place = s ? ["code", ...(s.place_desc ? ["desc"] : []), ...(s.place_barcode ? ["barcode"] : [])] : [];
   return (
     <SettingsScreen tabs={<SettingsTabs current="print" company={company} roles={roles} />}>
@@ -376,7 +408,7 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
         left={
           <>
             <CheckPrinter printers={printers} tape={tape} onTape={setTape} />
-            <CheckLook session={session} tape={tape} />
+            <CheckLook session={session} tape={tape} storeName={storeName} />
             <SettingsGroup title={tr("settings.a4_docs")} hint={tr("settings.for_all_computers")}>
               {!s ? (
                 <Skeleton />
@@ -384,6 +416,7 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
                 <>
                   <SettingSwitch name={tr("settings.doc_logo")} on={s.logo} onSave={(logo) => put({ logo })} />
                   <SettingSwitch name={tr("settings.doc_signature_lines")} hint={tr("settings.doc_signatures_hint")} on={s.signatures} onSave={(signatures) => put({ signatures })} />
+                  <SettingHint>{tr("settings.official_forms_note")}</SettingHint>
                   <SettingPick name={tr("settings.margins")} value={s.margins} options={MARGINS} onSave={(margins) => put({ margins })} />
                 </>
               )}
@@ -393,7 +426,7 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
                 <Skeleton />
               ) : (
                 DOC_FORMS.map(({ doc, title, forms }) => (
-                  <SettingPick key={doc} name={title} value={s.a4_forms[doc] ?? forms[0][0]} options={forms} onSave={(v) => run((cur) => save({ ...cur, print: { ...cur.print, a4_forms: { ...cur.print.a4_forms, [doc]: v } } }))} />
+                  <SettingPick key={doc} name={title} value={s.a4_forms[doc] ?? forms[0][0]} options={forms} onSave={(v) => run((cur) => save({ ...cur, print: { ...cur.print, a4_forms: { ...cur.print.a4_forms, [doc]: v } } }, cur))} />
                 ))
               )}
             </SettingsGroup>
@@ -401,13 +434,23 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
         }
         right={
           <>
-            <LabelPrinter printers={printers} />
-            <SettingsGroup title={tr("settings.product_labels")} hint={tr("settings.for_all_computers")}>
+            <LabelPrinter printers={printers} paper={paper} onPaper={setPaper} />
+            <SettingsGroup
+              title={tr("settings.product_labels")}
+              hint={tr("settings.for_all_computers")}
+              foot={
+                s && (
+                  <div className="uk-set-rcpt__sample" role="img" aria-label={tr("settings.label_sample", { kind: kind.title })}>
+                    <LabelView item={SAMPLE_LABEL} kind={kind} fields={shown} mode={priceMode(kind, shown, s.label_price)} storeName={storeName} frame />
+                  </div>
+                )
+              }
+            >
               {!s ? (
                 <Skeleton />
               ) : (
                 <>
-                  <SettingPick name={tr("settings.default_kind")} value={s.label_kind} options={KINDS} onSave={(label_kind) => put({ label_kind })} />
+                  <SettingPick name={tr("settings.default_kind")} value={s.label_kind} options={KINDS} warning={mismatch(labelKind, LABEL_KINDS)} onSave={(label_kind) => put({ label_kind })} />
                   <SettingPick name={tr("settings.after_receipt")} value={s.after_receipt} options={AFTER_RECEIPT} onSave={(after_receipt) => put({ after_receipt })} />
                   <SettingPick name={tr("settings.label_price")} value={s.label_price} options={LABEL_PRICE} hint={tr("settings.label_price_hint")} onSave={(label_price) => put({ label_price })} />
                   <SettingSwitch name={tr("settings.label_shop")} hint={tr("settings.label_shop_hint")} on={s.label_shop} onSave={(label_shop) => put({ label_shop })} />
@@ -418,6 +461,7 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
                     summary={`${kind.title}: ${LABEL_FIELDS.filter(([f]) => fields.includes(f))
                       .map(([, t]) => t.toLowerCase())
                       .join(", ")}`}
+                    warning={onlyBarcode(shown) ? tr("settings.label_only_barcode") : null}
                     onSave={(v) => {
                       setKind(v as LabelKindKey);
                       return Promise.resolve(null);
@@ -439,7 +483,7 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
                 <Skeleton />
               ) : (
                 <>
-                  <SettingPick name={tr("settings.default_mark")} value={s.place_kind} options={MARKS} onSave={(place_kind) => put({ place_kind })} />
+                  <SettingPick name={tr("settings.default_mark")} value={s.place_kind} options={MARKS} warning={mismatch(markKind, PLACE_KINDS)} onSave={(place_kind) => put({ place_kind })} />
                   <SettingLine
                     name={tr("settings.mark_fields")}
                     summary={[tr("settings.place_code"), ...(s.place_desc ? [tr("settings.place_desc").toLowerCase()] : []), ...(s.place_barcode ? [tr("kit.barcode").toLowerCase()] : [])].join(", ")}

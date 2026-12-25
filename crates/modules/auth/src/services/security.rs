@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use contracts::Permission;
-use contracts::api::SecuritySettings;
+use contracts::api::{SaveSecuritySettings, SecuritySettings};
 use module_core::settings;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -45,16 +45,39 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<SecuritySettings> {
     Ok(s)
 }
 
-pub async fn save(db: &Db, ctx: &Ctx, s: &SecuritySettings) -> AppResult<SecuritySettings> {
+/// Действующие настройки с правкой.
+fn changed(was: &SecuritySettings, p: &SaveSecuritySettings) -> SecuritySettings {
+    let mut confirm = p.confirm.clone().unwrap_or_else(|| was.confirm.clone());
+    for (code, on) in &p.switch {
+        confirm.retain(|c| c != code);
+        if *on {
+            confirm.push(code.clone());
+        }
+    }
+    SecuritySettings {
+        autolock_min: p.autolock_min.unwrap_or(was.autolock_min),
+        lock_after_shift: p.lock_after_shift.unwrap_or(was.lock_after_shift),
+        pin_attempts: p.pin_attempts.unwrap_or(was.pin_attempts),
+        pin_pause_min: p.pin_pause_min.unwrap_or(was.pin_pause_min),
+        confirm,
+    }
+}
+
+pub async fn save(db: &Db, ctx: &Ctx, p: &SaveSecuritySettings) -> AppResult<SecuritySettings> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    settings::lock(&mut tx, ctx.tenant_id, KEY).await?;
+    let was = load(&mut tx).await?;
+    let s = changed(&was, p);
     let known = AUTOLOCK.contains(&s.autolock_min)
         && PAUSES.contains(&(s.pin_attempts, s.pin_pause_min))
-        && s.confirm.iter().all(|c| SWITCHABLE.iter().any(|(k, _)| k == c));
+        && s.confirm
+            .iter()
+            .chain(p.switch.keys())
+            .all(|c| SWITCHABLE.iter().any(|(k, _)| k == c));
     if !known {
         return Err(AppError::Validation(i18n::tr("security-unknown").into()));
     }
-    let v = serde_json::to_value(s).map_err(|e| AppError::Internal(e.to_string()))?;
-    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let was = load(&mut tx).await?;
+    let v = serde_json::to_value(&s).map_err(|e| AppError::Internal(e.to_string()))?;
     settings::put(&mut tx, ctx.tenant_id, KEY, &v, ctx.user()?).await?;
     module_core::audit::record(
         &mut tx,
@@ -72,7 +95,7 @@ pub async fn save(db: &Db, ctx: &Ctx, s: &SecuritySettings) -> AppResult<Securit
     )
     .await?;
     tx.commit().await?;
-    Ok(s.clone())
+    Ok(s)
 }
 
 /// Подтверждать ли действие по праву; `None` — это право не из списка, решает роль.

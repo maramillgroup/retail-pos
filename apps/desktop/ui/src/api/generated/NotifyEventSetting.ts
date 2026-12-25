@@ -19,4 +19,8 @@ freqs: Array<string>, in_app: boolean, till: boolean,
 /**
  * Можно показывать в кассе.
  */
-till_allowed: boolean, desktop: boolean, telegram: boolean, };
+till_allowed: boolean, 
+/**
+ * У роли нет права на раздел события: оно ей не приходит (замечание 706).
+ */
+closed: boolean, desktop: boolean, telegram: boolean, };
