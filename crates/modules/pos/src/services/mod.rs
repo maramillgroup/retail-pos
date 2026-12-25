@@ -455,6 +455,7 @@ async fn price(
                 discount_kind: a.kind.map(|k| k.code().to_owned()),
                 promo_name: a.promo_name.clone(),
                 amount: p.amount.amount(),
+                unit_code: info.map(|i| i.unit_code.clone()).unwrap_or_default(),
                 stock: free.map_or(0, |f| f.qty),
                 reserved: free.map_or(0, |f| f.reserved),
                 manual: asked.manual,

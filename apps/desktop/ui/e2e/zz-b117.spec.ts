@@ -211,6 +211,30 @@ test("493: сняли фильтр — до ответа сервера «Зак
   await resetViews(page, seed.users["Дарья"].badge);
 });
 
+test("512: связь вернулась — страница остаётся на месте, несохранённое не теряется", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await enter(page);
+  await go(page, "#/settings/customers");
+  const marketing = page.getByRole("checkbox", { name: "Согласие на сообщения об акциях" });
+  await expect(marketing).toBeVisible();
+  const main = page.locator(".uk-frame__main");
+  await main.evaluate((m) => (m.scrollTop = 500));
+  const top = () => main.evaluate((m) => Math.round(m.scrollTop));
+  const back = page.waitForResponse((r) => r.url().endsWith("/sales/customers/settings") && r.request().method() === "GET");
+  await page.evaluate(() => window.dispatchEvent(new Event("retail:online")));
+  await back;
+  await expect(marketing).toBeVisible();
+  await expect.poll(top).toBe(500);
+  // Есть несохранённое — экран не перезагружается.
+  const text = page.locator("#cust-message");
+  const typed = `${await text.inputValue()} — проверка`;
+  await text.fill(typed);
+  await page.evaluate(() => window.dispatchEvent(new Event("retail:online")));
+  await page.waitForTimeout(500);
+  await expect(text).toHaveValue(typed);
+  await page.getByRole("button", { name: "Отменить изменения" }).click();
+});
+
 test("496–498: табель помещается в окно 1368, забытая смена просит проверить часы", async ({ page }) => {
   await page.setViewportSize({ width: 1368, height: 860 });
   await page.route(/\/staff\/timesheet\?|\/staff\/timesheet$/, async (route) => {

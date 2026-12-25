@@ -92,6 +92,40 @@ function isoDate(v) {
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : v.trim();
 }
 
+/// Ставит в поле вид `format`, пока вводят: на цифровой клавиатуре телефона точек и пробелов может не быть (замечание 507).
+/// Курсор остаётся после той же цифры.
+function mask(input, format) {
+  input.oninput = () => {
+    const at = input.selectionStart ?? input.value.length;
+    const atEnd = at === input.value.length;
+    const digits = input.value.slice(0, at).replace(/\D/g, '').length;
+    input.value = format(input.value);
+    if (atEnd) return;
+    let pos = 0;
+    for (let n = 0; pos < input.value.length && n < digits; pos++) if (/\d/.test(input.value[pos])) n++;
+    input.setSelectionRange(pos, pos);
+  };
+}
+
+/// «24051994» → «24.05.1994»; с точками и без нулей («4.5.1994») и «1994-05-24» — тоже.
+function dateText(v) {
+  const iso = v.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return `${iso[3]}.${iso[2]}.${iso[1]}`;
+  const d = v.replace(/^\s*(\d)[.\/-]/, '0$1').replace(/^(\d{2})[.\/-]?(\d)[.\/-]/, '$10$2').replace(/\D/g, '').slice(0, 8);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('.');
+}
+
+/// «87011234567» → «+7 701 123 45 67» — как `phoneText` в программе; другие страны — «+» и цифры.
+function phoneText(raw) {
+  const plus = raw.trim().startsWith('+');
+  const d = raw.replace(/\D/g, '');
+  if (!d) return plus ? '+' : '';
+  if (plus && !d.startsWith('7')) return `+${d}`;
+  if (!plus && d === '7') return '7';
+  const rest = plus || d.startsWith('8') || d.startsWith('77') ? d.slice(1) : d;
+  return ['+7', rest.slice(0, 3), rest.slice(3, 6), rest.slice(6, 8), rest.slice(8)].filter(Boolean).join(' ');
+}
+
 function show(f) {
   const t = (k) => f.texts['reg-' + k] || '';
   const head = el('header', {}, el('b', {}, f.shop),
@@ -111,6 +145,8 @@ function show(f) {
   const last = text({ autocomplete: 'family-name' });
   const first = text({ autocomplete: 'given-name' });
   const birth = text({ inputMode: 'numeric', placeholder: lang === 'ru' ? 'дд.мм.гггг' : 'кк.аа.жжжж', maxLength: 10 });
+  mask(phone, phoneText);
+  mask(birth, dateText);
   const city = text({ autocomplete: 'address-level2' });
   const email = text({ inputMode: 'email', autocomplete: 'email', maxLength: 254 });
   const wishes = el('textarea', { maxLength: 500 });

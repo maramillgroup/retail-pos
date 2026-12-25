@@ -238,16 +238,15 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-frame__main .uk-pick__btn { background-size: auto; }
 .uk-set-dock { border-radius: var(--radius-pill); border: 0; box-shadow: var(--shadow-pop); padding: 12px 12px 12px 24px; bottom: 12px; }
 .uk-rmk__icon { border-radius: 50%; }
-.uk-rmk__paybar { background: transparent; }
-/* В одной колонке «Оплатить» закреплена поверх чека — фон непрозрачный (замечание 463). */
-@media (max-width: 1050px) { .uk-rmk__paybar { background: var(--ground); } }
+/* «Оплатить» и способы оплаты закреплены поверх содержимого — фон непрозрачный (замечания 463 и 506). */
+.uk-rmk__paybar { padding-top: 8px; background: var(--ground); }
 .uk-rmk__choice button { text-align: center; }
 .uk-rmk__promorow > span:first-child { flex: 1 1 auto; }
 .uk-rmk__side { gap: 12px; }
 .uk-rmk__side .uk-rmk__field > .uk-rmk__err:empty, .uk-rmk__side .uk-rmk__err[aria-hidden="true"] { display: none; }
 .uk-rmk__side .uk-rmk__card { padding: 12px 20px 16px; }
 @media (min-width: 1251px) and (max-height: 800px) { .uk-rmk__side .uk-rmk__pay { min-height: 70px; } }
-@media (max-height: 800px) { .uk-rmk__side > .uk-rmk__btn { min-height: 44px; } .uk-rmk__paym button { min-height: 46px; } .uk-rmk__side { gap: 8px; } .uk-rmk__total b { font-size: var(--text-32); } }
+@media (max-height: 800px) { .uk-rmk__side .uk-rmk__card { padding: 8px 20px 12px; } .uk-rmk__side > .uk-rmk__btn { min-height: 44px; } .uk-rmk__paym button { min-height: 46px; } .uk-rmk__side { gap: 8px; } .uk-rmk__paybar { margin-top: -4px; padding-top: 4px; } .uk-rmk__total b { font-size: var(--text-32); } }
 .uk-morefields { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 20px; border: 0; border-radius: var(--radius-lg); background: var(--soft); color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
 .uk-morefields:hover { background: var(--row-hover); }
 .uk-morefields b { color: var(--accent-ink); }

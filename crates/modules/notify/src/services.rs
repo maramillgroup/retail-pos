@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use contracts::events::{STOCK_DOCUMENT_POSTED, STOCK_DOCUMENT_UNPOSTED};
 use contracts::notify::{self as reg, EventDef, NotificationList, NotificationQuery, NotificationView, Recipients};
 use module_core::outbox::Handler;
 use platform::{AppError, AppResult, Ctx, Db};
@@ -32,7 +33,11 @@ pub fn handlers() -> Vec<Handler> {
 async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppResult<()> {
     match event {
         SHIFT_CLOSED => shift_closed(conn, payload).await,
-        CHECK_CREATED => check_created(conn, payload).await,
+        CHECK_CREATED => {
+            check_created(conn, payload).await?;
+            refresh_low(conn).await
+        }
+        STOCK_DOCUMENT_POSTED | STOCK_DOCUMENT_UNPOSTED => refresh_low(conn).await,
         PIN_FAILED => pin_failed(conn, payload).await,
         ORDER_CREATED => order_created(conn, payload).await,
         RETURN_TWICE => return_twice(conn, payload).await,
@@ -623,6 +628,44 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
                 )
                 .await?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// Остаток изменился — непрочитанные «Размер заканчивается» говорят об остатке на сейчас; стало больше порога —
+/// уведомление прочитано: сообщать не о чем (замечание 510). Размер — в `source`: `stock.low:<sku>:<день>`.
+async fn refresh_low(conn: &mut PgConnection) -> AppResult<()> {
+    let Some(def) = reg::event("stock.low") else {
+        return Ok(());
+    };
+    let rows: Vec<(Uuid, Uuid, String, i32)> = sqlx::query_as(
+        "SELECT n.id, n.tenant_id, n.sub, coalesce(b.qty, 0) FROM notifications n
+         LEFT JOIN stock_balances b ON b.sku_id::text = split_part(n.source, ':', 2) AND b.store_id = n.store_id
+         WHERE n.event = $1 AND n.read_at IS NULL AND n.source LIKE $1 || ':%'",
+    )
+    .bind(def.code)
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(&(_, tenant, _, _)) = rows.first() else {
+        return Ok(());
+    };
+    let (threshold, _) = config(conn, tenant, def).await?;
+    for (id, _, old, qty) in rows {
+        if i64::from(qty) > threshold.unwrap_or(2) {
+            sqlx::query("UPDATE notifications SET read_at = now() WHERE id = $1")
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            continue;
+        }
+        let sub = i18n::t!("notify-left", qty = qty_text(qty.max(0)));
+        if sub != old {
+            sqlx::query("UPDATE notifications SET sub = $2 WHERE id = $1")
+                .bind(id)
+                .bind(&sub)
+                .execute(&mut *conn)
+                .await?;
         }
     }
     Ok(())

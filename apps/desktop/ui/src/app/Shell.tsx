@@ -16,6 +16,7 @@ import {
   type NotifySection,
   Toast,
   TopBar,
+  hasUnsaved,
   isValidGtin,
   openSupportChat,
   setCurrencySign,
@@ -56,7 +57,8 @@ import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenu
 import { AssistantSection } from "../modules/assistant/AssistantSection";
 import { AssistantSettingsPage, ASSISTANT_SETTINGS_HASH } from "../modules/assistant/AssistantSettingsPage";
 import { rememberScreen } from "../modules/assistant/Tickets";
-import { isPlaceLabel, noBarcodeText, scanOpensCard } from "./scan";
+import { keepScroll } from "./keepScroll";
+import { isPlaceLabel, noBarcodeText, placeOfLabel, scanOpensCard } from "./scan";
 import { listHref } from "./searchModel";
 import { SECTION_PLAN, defaultSection, sectionFromHash } from "./sections";
 import { tr } from "../i18n";
@@ -302,9 +304,13 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
       .catch(() => undefined);
   }, [link.localFailed, session]);
   const [epoch, setEpoch] = useState(0);
+  // Связь вернулась — экран загружается заново, но остаётся на том же месте прокрутки; несохранённое не теряется
+  // (замечание 512).
   useReconnect(
     useCallback(() => {
-      if (!document.querySelector('[aria-modal="true"]')) setEpoch((n) => n + 1);
+      if (document.querySelector('[aria-modal="true"]') || hasUnsaved()) return;
+      keepScroll();
+      setEpoch((n) => n + 1);
     }, []),
   );
   const unknownOpen = useRef(false);
@@ -330,7 +336,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
         if (e instanceof RequestError && e.status === 401) onLock(null);
         // Товара с таким кодом нет, а это метка места — открыть место, а не заводить товар (замечания 473, 474).
         else if (e instanceof RequestError && e.status === 404 && isPlaceLabel(code)) {
-          if (["stock.receipt.draft", "stock.receipt.post"].some((p) => me.permissions.includes(p))) window.location.hash = listHref("places", code.toUpperCase());
+          if (["stock.receipt.draft", "stock.receipt.post"].some((p) => me.permissions.includes(p))) window.location.hash = listHref("places", placeOfLabel(code));
           else setToast(noBarcodeText(code, ""));
         }
         // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).

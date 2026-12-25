@@ -494,11 +494,13 @@ export function PosPayMethods<T extends string>({
   );
 }
 
-/** «Оплатить 54 800 ₸» — 76 px, 22 px, на красном (возврат — на коричневом); клавиша F2. */
-export function PosPay({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
+/** «Оплатить 54 800 ₸» — 76 px, 22 px (возврат — на коричневом); клавиша F2. `children` — способы оплаты над кнопкой. */
+export function PosPay({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children?: ReactNode }) {
   return (
-    // Кнопка с итогом закреплена внизу: видна при любой ширине окна и размере текста (замечание 379).
+    // Способы оплаты и кнопка с итогом закреплены внизу: видны при любом содержимом колонки, ширине окна и размере текста
+    // (замечания 379 и 506).
     <div className="uk-rmk__paybar">
+      {children}
       <button type="button" className="uk-rmk__pay" disabled={disabled} onClick={onClick}>
         <span>{label}</span>
         <small>F2</small>
