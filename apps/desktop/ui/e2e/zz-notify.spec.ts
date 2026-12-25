@@ -101,7 +101,7 @@ test("уведомление «Смена закрыта с расхождени
   await banner.getByRole("button", { name: "Закрыть уведомление" }).click();
   await expect(banner).toHaveCount(0);
   // Счётчик обновляется при переходе и раз в 20 с.
-  // Счётчик вырос (могут прийти и другие уведомления — например, «Смена не закрыта к 23:00» вечером).
+  // Счётчик вырос (могут прийти и другие уведомления — например, «Смена не закрыта к 21:30» вечером).
   const unread = async () => Number(((await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).getAttribute("aria-label")) ?? "").replace(/\D/g, ""));
   await expect.poll(unread, { timeout: 30_000 }).toBeGreaterThan(before);
   const grown = await unread();
@@ -136,8 +136,10 @@ test("уведомление «Смена закрыта с расхождени
   await page.getByPlaceholder("Поиск по тексту уведомления").fill("нет такого уведомления");
   await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
   await page.getByPlaceholder("Поиск по тексту уведомления").fill(`Смена № ${no}`);
-  await expect(table.getByRole("row", { name: new RegExp(`Смена № ${no}`) })).toBeVisible();
-  await table.getByRole("row", { name: new RegExp(`Смена № ${no}`) }).click();
+  // Вечером о той же смене есть и «не закрыта к 21:30».
+  const closed = table.getByRole("row", { name: new RegExp(`Смена № ${no} закрыта с излишком`) });
+  await expect(closed).toBeVisible();
+  await closed.click();
   await expect(page).toHaveURL(/#\/money\/shifts\/[0-9a-f-]{36}$/);
 
   // Задача 5: Главная — блок «Уведомления» вместо «Требует внимания»; «Все уведомления ›» открывает журнал.
