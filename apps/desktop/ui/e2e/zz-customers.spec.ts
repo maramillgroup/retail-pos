@@ -129,10 +129,17 @@ test("покупатель регистрируется по ссылке, на�
 
   // Анкета на телефоне: без согласия кнопка не работает.
   const phone = await phonePage(page, link);
-  await phone.getByLabel(/^Номер телефона/).fill(`8 700 111 ${tail.slice(0, 2)} ${tail.slice(2)}`);
+  await phone.getByLabel(/^Номер телефона/).pressSequentially(`8700111${tail}`);
+  await expect(phone.getByLabel(/^Номер телефона/)).toHaveValue(`+7 700 111 ${tail.slice(0, 2)} ${tail.slice(2)}`);
   await phone.getByLabel(/^Фамилия/).fill(last);
   await phone.getByLabel(/^Имя/).fill("Вера");
-  await phone.getByLabel(/^Дата рождения/).fill("14.05.1990");
+  // 507: на цифровой клавиатуре телефона точки может не быть — они ставятся сами; с точками и без нулей — тоже.
+  const birth = phone.getByLabel(/^Дата рождения/);
+  await birth.pressSequentially("4.5.1990");
+  await expect(birth).toHaveValue("04.05.1990");
+  await birth.clear();
+  await birth.pressSequentially("14051990");
+  await expect(birth).toHaveValue("14.05.1990");
   await phone.getByLabel(/^Город.*необязательно/).fill("Алматы");
   await phone.getByLabel(/^E-mail.*необязательно/).fill("vera@test.kz");
   const send = phone.getByRole("button", { name: "Зарегистрироваться" });

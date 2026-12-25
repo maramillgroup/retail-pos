@@ -616,6 +616,8 @@ export const kk: Record<StringKey, string> = {
   "pos.held_opened": "Кейінге қалдырылған чек ашылды",
   "pos.held_open_failed": "Кейінге қалдырылған чекті ашу мүмкін болмады",
   "pos.last_piece": "соңғы дана",
+  "pos.last_pair": "соңғы жұп",
+  "pos.last_set": "соңғы жиынтық",
   "pos.in_store": "дүкенде {stock}",
   "pos.to_home": "Басты бетке",
   "pos.shift_report": "Ауысым туралы есеп",

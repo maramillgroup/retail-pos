@@ -62,7 +62,7 @@ export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, nu
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
 export { CurrentPlace, GuideCards, NextStep, PlaceTiles, ProgressBar, SectionBar, StepFoot, StepNav, type GuideStep, type PlaceTile, type StepItem } from "./inventory";
-export { LeaveGuardHost, confirmLeave, useLeaveGuard } from "./leave";
+export { LeaveGuardHost, confirmLeave, hasUnsaved, useLeaveGuard } from "./leave";
 export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
 export { PayLayout, PaySlip, TimesheetGrid, type TimesheetCell } from "./timesheet";

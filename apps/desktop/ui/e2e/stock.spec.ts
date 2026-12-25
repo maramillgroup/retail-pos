@@ -1169,6 +1169,16 @@ test.describe.serial("склад: приёмка, этикетки, списан
         await expect(label.locator(".uk-lbl__chip", { hasText: /^39$/ })).toHaveCount(0);
         await expect(label).toContainText("Бренд: Обувь Опт");
       }
+      // 516: цифры под штрихкодом — 4 мм и помещаются на этикетку целиком.
+      const digits = await label.evaluate((l) => {
+        const d = l.querySelector(".uk-lbl__digits") as HTMLElement;
+        const text = document.createRange();
+        text.selectNodeContents(d);
+        const [t, r] = [text.getBoundingClientRect(), l.getBoundingClientRect()];
+        return { mm: (parseFloat(getComputedStyle(d).fontSize) * 25.4) / 96, inside: t.left >= r.left && t.right <= r.right && t.bottom <= r.bottom };
+      });
+      expect(digits.mm, title).toBeCloseTo(4, 1);
+      expect(digits.inside, title).toBe(true);
       if (key === "shop") await expect(label.locator(".uk-lbl__shop")).toHaveText("Демо-магазин обуви");
       await printShot(page, await printHtml(page), ".uk-lbl", `e2e/screenshots/labels-print/${key}.png`, 8);
       expected[`${key}.png`] = code;

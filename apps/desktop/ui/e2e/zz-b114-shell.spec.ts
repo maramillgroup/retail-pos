@@ -98,6 +98,25 @@ test("380, 400, 446: плашка ничего не сдвигает и не з�
   const at = await banner.boundingBox();
   expect(at?.x ?? 0).toBeGreaterThanOrEqual((nav?.x ?? 0) + (nav?.width ?? 0));
   expect(b.y).toBeGreaterThanOrEqual((await box(page.locator(".uk-topbar"))).bottom);
+  // 509: на экране ноутбука строка не лежит на вкладках и кнопках — ни на списке, ни в «Настройках» с «Сохранить» внизу.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  for (const hash of ["#/settings/customers", "#/sales/orders"]) {
+    await go(page, hash);
+    await expect(page.locator(".uk-stabs a").first()).toBeVisible();
+    await banner.hover();
+    await expect
+      .poll(() =>
+        banner.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          return [...document.querySelectorAll(".uk-frame :is(button, a[href]):not(td *, li *)")].filter((x) => {
+            const r = x.getBoundingClientRect();
+            return !el.contains(x) && r.width > 0 && r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom;
+          }).length;
+        }),
+      )
+      .toBe(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: /Демо-магазин/ }).click();
   const who = page.locator(".uk-store__user");
   expect(await who.evaluate((el) => {

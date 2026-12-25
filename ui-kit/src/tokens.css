@@ -80,11 +80,11 @@
   --print-place-s: 22pt;
   --print-place-l: 36pt;
   /* Этикетка — в мм, как в превью макета (ADR-0025). */
-  --label-text-xs: 2mm;
   --label-text-s: 2.2mm;
   --label-text-sm: 2.4mm;
   --label-text-m: 2.6mm;
   --label-text-chip: 2.8mm;
+  --label-text-digits: 4mm;
   --label-text-price: 4mm;
   --label-text-l: 4.8mm;
   --label-text-price-big: 6mm;

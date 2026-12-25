@@ -617,6 +617,8 @@ export const ru = {
   "pos.held_opened": "Отложенный чек открыт",
   "pos.held_open_failed": "Не удалось открыть отложенный чек",
   "pos.last_piece": "последняя штука",
+  "pos.last_pair": "последняя пара",
+  "pos.last_set": "последний комплект",
   "pos.in_store": "в магазине {stock}",
   "pos.to_home": "На главную",
   "pos.shift_report": "Отчёт о смене",

@@ -116,6 +116,8 @@ import { tr, trForms } from "../../i18n";
 import { PosActionConfirm, useNeedsPin } from "../../app/security";
 
 const CHECK_FORMS: [string, string, string] = trForms("common.check_forms");
+/** Остался последний — словом единицы товара (замечание 513). */
+const LAST: Record<string, string> = { pair: tr("pos.last_pair"), pcs: tr("pos.last_piece"), set: tr("pos.last_set") };
 const PAIR_FORMS: [string, string, string] = trForms("pos.position_forms");
 /** Бейдж сотрудника: «B» + 11 символов (ТЗ 7.7). */
 const BADGE = /^B[0-9A-Z]{11}$/;
@@ -863,7 +865,7 @@ function Sale({
   const view = (sku: string) => quote?.lines.find((x) => x.sku_id === sku);
   const cart: PosLine[] = lines.map((l, i) => {
     const v = view(l.sku_id);
-    const last = v && v.stock === l.qty ? tr("pos.last_piece") : null;
+    const last = v && v.stock === l.qty ? LAST[v.unit_code] ?? LAST.pcs : null;
     return {
       key: l.sku_id,
       n: i + 1,
@@ -1007,32 +1009,33 @@ function Sale({
             <PosButton kind="soft" disabled={!quote || lines.length === 0} onClick={() => setModal({ kind: "promo" })}>
               {tr("pos.apply_promo")}
             </PosButton>
-            <PosPayMethods
-              value={pay}
-              onChange={setPay}
-              options={[
-                ["cash", tr("common.cash"), "F9"],
-                ["card", tr("common.card"), "F10"],
-                ["mixed", tr("common.mixed"), "F11"],
-              ] as const}
-            />
-            {pay === "mixed" && (
-              <div className="uk-rmk__mixed">
-                <PosField
-                  label={tr("common.in_cash")}
-                  size={44}
-                  money
-                  value={part}
-                  error={partBad ? tr("pos.mixed_enter_cash") : null}
-                  onChange={(e) => {
-                    setPart(e.target.value);
-                    setPartAsked(false);
-                  }}
-                />
-                <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : tr("pos.the_rest")} />
-              </div>
-            )}
-            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow} />
+            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow}>
+              <PosPayMethods
+                value={pay}
+                onChange={setPay}
+                options={[
+                  ["cash", tr("common.cash"), "F9"],
+                  ["card", tr("common.card"), "F10"],
+                  ["mixed", tr("common.mixed"), "F11"],
+                ] as const}
+              />
+              {pay === "mixed" && (
+                <div className="uk-rmk__mixed">
+                  <PosField
+                    label={tr("common.in_cash")}
+                    size={44}
+                    money
+                    value={part}
+                    error={partBad ? tr("pos.mixed_enter_cash") : null}
+                    onChange={(e) => {
+                      setPart(e.target.value);
+                      setPartAsked(false);
+                    }}
+                  />
+                  <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : tr("pos.the_rest")} />
+                </div>
+              )}
+            </PosPay>
           </>
         }
         keys={

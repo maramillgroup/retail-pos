@@ -19,6 +19,7 @@ import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useLinkedNew, useLinkedRow, useListState } from "../../../app/listState";
+import { placeOfLabel } from "../../../app/scan";
 import { can, errorText, type StockEnv } from "../env";
 import { dmy } from "../pages/ReceiptList";
 import { PlacePanel, RackPanel } from "./PlacePanels";
@@ -156,6 +157,7 @@ export function Places({ env }: { env: StockEnv }) {
       toolbar={{
         search: search,
         onSearch: setSearch,
+        onScan: (code) => setSearch(placeOfLabel(code)),
         placeholder: tr("places.search"),
         filterCount: chips.length,
         filtersOpen: filtersOpen,

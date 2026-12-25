@@ -117,6 +117,22 @@ test("423: товары, документ, поставщик, место и «�
     await expect(places.getByRole("row").nth(1)).toContainText(d.place.code);
     await expect(places.getByRole("row").nth(1)).toContainText(`ниша ${d.mark}`);
   }
+  // 515: скан в поле поиска при русской раскладке — в поле код места, а не «ДФ1-1»; второй скан заменяет первый.
+  const find = page.getByRole("main").getByPlaceholder(/^Поиск/);
+  for (let i = 0; i < 2; i++) {
+    await find.evaluate((el, code) => {
+      const input = el as HTMLInputElement;
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      for (const key of [...code, "Enter"]) {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        if (key === "Enter") continue;
+        set?.call(input, input.value + key);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }, ru);
+    await expect(find).toHaveValue(d.place.code);
+    await expect(places.getByRole("row").nth(1)).toContainText(d.place.code);
+  }
   await page.evaluate(() => (window.location.hash = "#/home"));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await scanCode(page, label);
