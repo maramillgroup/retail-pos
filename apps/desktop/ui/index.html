@@ -13,8 +13,9 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Запуск: вид — public/boot.css, логотип и название магазина — public/boot.js (замечание 189, ADR-0089). -->
+    <!-- Запуск: анимации — public/boot-scenes.js, логотип и название магазина — public/boot.js (замечание 189, ADR-0089). -->
     <div id="boot" class="boot" role="status" aria-label="Загрузка программы" data-app="Учёт магазина" data-wait="Подготовка данных"></div>
+    <script src="/boot-scenes.js"></script>
     <script src="/boot.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
