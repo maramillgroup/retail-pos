@@ -402,7 +402,7 @@ test("382, 417, 422: ошибка «Смешанной» — у поля и ух
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   // 391: курсор — сразу в поле номера.
   await done.getByRole("button", { name: "Отправить в WhatsApp" }).click();
-  await expect(done.getByLabel("Номер покупателя")).toBeFocused();
+  await expect(done.getByLabel("Телефон покупателя")).toBeFocused();
   await done.getByRole("button", { name: "Готово" }).click();
   await expect(methods.getByRole("radio", { name: "Наличные" })).toHaveAttribute("aria-checked", "true");
 

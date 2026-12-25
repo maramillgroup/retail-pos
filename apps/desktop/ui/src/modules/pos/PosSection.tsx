@@ -15,6 +15,7 @@ import {
   PosError,
   PosDateField,
   PosField,
+  PosFoot,
   PosFill,
   PosItem,
   PosKey,
@@ -110,7 +111,7 @@ import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
 import { setHashQuietly } from "../../app/nav";
 import { freeOf, hashParam } from "../stock/kinds";
-import { prefs } from "../../app/prefs";
+import { detectPlatform, prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { goodsArticles } from "../stock/goods";
 import { tr, trForms } from "../../i18n";
@@ -127,6 +128,9 @@ const CHECK_CODE = /^99\d{10}$/;
 const PAY_TEXT: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") };
 
 type Pay = "cash" | "card" | "mixed";
+
+/** «Смешанная»: на Mac клавишу F11 забирает система — показывает рабочий стол (замечание 531). */
+const MIXED_KEY = detectPlatform(navigator.userAgent) === "macos" ? "F12" : "F11";
 
 type Modal =
   | { kind: "pay" }
@@ -145,6 +149,9 @@ type Modal =
   | { kind: "return"; check: CheckView }
   | { kind: "find" }
   | { kind: "report" };
+
+/** Чек целиком оплачен заранее вместе с заказом. */
+const isPrepaid = (q: QuoteView) => q.order?.paid === true && q.due === 0;
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -414,9 +421,12 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
         />
         {pos.cash_suggested !== null && <PosNote small>{tr("pos.last_shift_float")} {formatMoney(pos.cash_suggested)} {tr("pos.auto_filled")}</PosNote>}
         {ask && <PosAsk text={tr("pos.no_float_question")} okLabel={tr("pos.open_with_zero")} onYes={() => void open(true)} onNo={() => setAsk(false)} />}
-        <PosButton kind="open" disabled={busy} onClick={() => void open(false)}>
-          {tr("pos.open_shift")}
-        </PosButton>
+        {/* Закреплена внизу окна: видна при любом числе сотрудников и высоте экрана (замечание 602). */}
+        <div className="uk-rmk__actions">
+          <PosButton kind="open" disabled={busy} onClick={() => void open(false)}>
+            {tr("pos.open_shift")}
+          </PosButton>
+        </div>
       </PosModal>
     </div>
   );
@@ -568,9 +578,19 @@ function Sale({
 
   // Наличная часть «Смешанной» — больше нуля и меньше суммы чека; ошибка у поля и уходит, как только сумма верна
   // (замечание 382).
-  const partOver = pay === "mixed" && partT !== null && quote !== null && partT >= quote.total;
+  const partOver = pay === "mixed" && partT !== null && quote !== null && (partT >= quote.total || partT > quote.due);
   const partBad = pay === "mixed" && (part.trim() ? partT === null || partT <= 0 || partOver : partAsked);
   const partSent = pay === "mixed" && !partBad ? partT : null;
+
+  // Заказ уже оплачен безналично: наличными его не оплатить, смешанной — только когда в чеке есть товар сверх заказа
+  // (замечание 526).
+  const payOff: Pay[] = !order?.paid ? [] : quote && quote.due > 0 ? ["cash"] : ["cash", "mixed"];
+  const pickPay = (p: Pay) => {
+    if (!payOff.includes(p)) setPay(p);
+  };
+  useEffect(() => {
+    if (order?.paid && (pay === "cash" || (pay === "mixed" && quote?.due === 0))) setPay("card");
+  }, [order, pay, quote]);
 
   // Чек — расчёт сервера при каждом изменении; смешанная — остаток картой тоже сервер.
   useEffect(() => {
@@ -828,9 +848,9 @@ function Sale({
       F4: () => setModal({ kind: "held" }),
       F7: () => setModal({ kind: "history" }),
       F8: can("pos.cash_in_out") ? () => setModal({ kind: "cash" }) : undefined,
-      F9: () => setPay("cash"),
-      F10: () => setPay("card"),
-      F11: () => setPay("mixed"),
+      F9: () => pickPay("cash"),
+      F10: () => pickPay("card"),
+      [MIXED_KEY]: () => pickPay("mixed"),
     };
     const f = act[e.key];
     if (!f) return;
@@ -884,10 +904,13 @@ function Sale({
     };
   });
   const total = quote?.total ?? 0;
+  /** Весь чек — уже оплаченный заказ: платить нечего, только выдать. */
+  const issue = quote !== null && isPrepaid(quote);
   return (
     <>
       <PosScreen
         mode="sale"
+        covered={modal !== null}
         bar={
           <>
             {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи и четыре значка с
@@ -1000,50 +1023,54 @@ function Sale({
                 onError={(e, fallback) => errText(env, e, fallback)}
               />
             )}
-            <PosCard>
-              {/* «Позиций» — строки чека (замечание 280). */}
-              <PosRow label={tr("pos.positions")} value={String(lines.length)} />
-              <PosRow label={tr("kit.discount")} value={quote && quote.discount_total > 0 ? `−${formatMoney(quote.discount_total)}` : formatMoney(0)} />
-              {quote?.promos.map((p) => (
-                <PosPromo
-                  key={p.id}
-                  name={p.name}
-                  note={`${p.id === quote.birthday?.promo_id ? `${tr("pos.promo_by_hand")} · ` : ""}−${formatMoney(p.discount)}`}
-                  onRemove={p.id === quote.birthday?.promo_id ? () => setBirthday(false) : undefined}
-                />
-              ))}
-              <PosTotal label={tr("kit.total")} value={formatMoney(total)} />
-            </PosCard>
-            <PosButton kind="soft" disabled={!quote || lines.length === 0} onClick={() => setModal({ kind: "promo" })}>
-              {tr("pos.apply_promo")}
-            </PosButton>
-            <PosPay label={tr("pos.pay_total", { total: formatMoney(total) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow}>
-              <PosPayMethods
-                value={pay}
-                onChange={setPay}
-                options={[
-                  ["cash", tr("common.cash"), "F9"],
-                  ["card", tr("common.card"), "F10"],
-                  ["mixed", tr("common.mixed"), "F11"],
-                ] as const}
-              />
-              {pay === "mixed" && (
-                <div className="uk-rmk__mixed">
-                  <PosField
-                    label={tr("common.in_cash")}
-                    size={44}
-                    money
-                    value={part}
-                    error={partBad ? tr("pos.mixed_enter_cash") : null}
-                    onChange={(e) => {
-                      setPart(e.target.value);
-                      setPartAsked(false);
-                    }}
+            <PosFoot>
+              <PosCard>
+                {/* «Позиций» — строки чека (замечание 280). */}
+                <PosRow label={tr("pos.positions")} value={String(lines.length)} />
+                <PosRow label={tr("kit.discount")} value={quote && quote.discount_total > 0 ? `−${formatMoney(quote.discount_total)}` : formatMoney(0)} />
+                {quote?.promos.map((p) => (
+                  <PosPromo
+                    key={p.id}
+                    name={p.name}
+                    note={`${p.id === quote.birthday?.promo_id ? `${tr("pos.promo_by_hand")} · ` : ""}−${formatMoney(p.discount)}`}
+                    onRemove={p.id === quote.birthday?.promo_id ? () => setBirthday(false) : undefined}
                   />
-                  <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.card_rest) : tr("pos.the_rest")} />
-                </div>
-              )}
-            </PosPay>
+                ))}
+                <PosTotal label={tr("kit.total")} value={formatMoney(total)} />
+              </PosCard>
+              <PosButton kind="soft" disabled={!quote || lines.length === 0} onClick={() => setModal({ kind: "promo" })}>
+                {tr("pos.apply_promo")}
+              </PosButton>
+              <PosPay label={issue ? tr("pos.issue_paid") : tr("pos.pay_total", { total: formatMoney(quote?.due ?? 0) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow}>
+                {/* Поля — над способами: кнопки остаются на месте (замечание 533). */}
+                {pay === "mixed" && (
+                  <div className="uk-rmk__mixed">
+                    <PosField
+                      label={tr("common.in_cash")}
+                      size={44}
+                      money
+                      value={part}
+                      error={partBad ? tr("pos.mixed_enter_cash") : null}
+                      onChange={(e) => {
+                        setPart(e.target.value);
+                        setPartAsked(false);
+                      }}
+                    />
+                    <PosField label={tr("common.by_card")} size={44} readOnly value={quote?.card_rest != null ? formatMoney(quote.terminal) : tr("pos.the_rest")} />
+                  </div>
+                )}
+                <PosPayMethods
+                  value={pay}
+                  onChange={pickPay}
+                  off={payOff}
+                  options={[
+                    ["cash", tr("common.cash"), "F9"],
+                    ["card", tr("common.card"), "F10"],
+                    ["mixed", tr("common.mixed"), MIXED_KEY],
+                  ] as const}
+                />
+              </PosPay>
+            </PosFoot>
           </>
         }
         keys={
@@ -1360,13 +1387,18 @@ function PayDialog({
   };
   useEnter(() => void submit());
   const title = method === "card" ? tr("pos.card_payment") : method === "cash" ? tr("pos.cash_payment") : tr("pos.mixed_payment");
+  const paid = quote.order?.paid ? quote.order : null;
+  const issue = isPrepaid(quote);
   return (
-    <PosModal title={`${title} · ${formatMoney(quote.total)}`} width={480} onClose={onClose}>
-      {method === "card" && <PosNote>{tr("pos.pay_on_terminal")} {formatMoney(quote.total)}.</PosNote>}
+    <PosModal title={issue && paid ? tr("pos.issue_order", { no: noText(paid.number) }) : `${title} · ${formatMoney(quote.due)}`} width={480} noScan onClose={onClose}>
+      {/* Деньги за заказ уже получены: на терминале — только то, что сверх него (замечание 526). */}
+      {paid && <PosNote>{tr("pos.order_prepaid", { no: noText(paid.number), sum: formatMoney(paid.total) })}</PosNote>}
+      {issue && <PosNote>{tr("pos.no_terminal")}</PosNote>}
+      {method === "card" && !issue && <PosNote>{tr("pos.pay_on_terminal")} {formatMoney(quote.terminal)}.</PosNote>}
       {method === "mixed" && (
         <>
           <PosRow label={tr("common.in_cash")} value={formatMoney(part ?? 0)} strong />
-          <PosRow label={tr("pos.card_on_terminal")} value={calc?.card_rest != null ? formatMoney(calc.card_rest) : "…"} strong />
+          <PosRow label={tr("pos.card_on_terminal")} value={calc?.card_rest != null ? formatMoney(calc.terminal) : "…"} strong />
         </>
       )}
       {method !== "card" && (
@@ -1404,7 +1436,7 @@ function PayDialog({
           {tr("kit.cancel")}
         </PosButton>
         <PosButton kind="go" disabled={wait} onClick={() => void submit()}>
-          {tr("pos.make_payment")}
+          {issue ? tr("pos.issue") : tr("pos.make_payment")}
         </PosButton>
       </div>
     </PosModal>
@@ -2253,11 +2285,20 @@ function CloseDialog({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const [drop, setDrop] = useState(false);
-  // Двойное нажатие на «Далее» не должно попасть в «Закрыть смену», которая встаёт на то же место (замечание 500).
+  // Двойное нажатие на «Далее» не проскакивает следующий шаг и не попадает в «Закрыть смену» (замечания 500, 520).
   const [armed, setArmed] = useState(false);
+  const stepBox = useRef<HTMLDivElement>(null);
+  const goStep = (n: number) => {
+    // Сразу, а не после отрисовки: второе нажатие двойного щелчка приходит раньше.
+    if (n !== step) setArmed(false);
+    setStep(n);
+  };
   useEffect(() => {
-    setArmed(false);
-    const t = window.setTimeout(() => setArmed(true), 600);
+    const t = window.setTimeout(() => {
+      setArmed(true);
+      // Второе нажатие двойного щелчка снимает курсор с поля — вернуть (замечание 532).
+      if (document.activeElement === document.body) stepBox.current?.querySelector<HTMLElement>("input[inputmode]")?.focus();
+    }, 500);
     return () => window.clearTimeout(t);
   }, [step]);
   const [done, setDone] = useState<ShiftReport | null>(null);
@@ -2323,9 +2364,8 @@ function CloseDialog({
     }
   };
   const next_ = () => {
-    if (!check()) return;
-    if (step < 3) return setStep(step + 1);
-    if (!armed) return;
+    if (!armed || !check()) return;
+    if (step < 3) return goStep(step + 1);
     if (rep && rep.held > 0 && !drop) return setErrs({ form: tr("pos.held_left") });
     void close();
   };
@@ -2348,7 +2388,7 @@ function CloseDialog({
       <PosModal view title={tr("pos.shift_closed_no", { shift: noText(done.shift.number) })} width={560} onClose={onClosed}>
         <PosRow label={tr("pos.program_revenue")} value={formatMoney(done.revenue)} strong />
         <PosRow label={tr("common.cash")} value={diffText(done.cash_diff, tr("pos.surplus"), tr("pos.shortage"))} />
-        {done.z_sum === null && <PosNotice kind="error">{tr("pos.z_missing_note")}</PosNotice>}
+        {done.z_sum === null && <PosNote>{tr("pos.z_missing_note")}</PosNote>}
         <PosButton kind="go" onClick={onClosed}>
           {tr("common.done")}
         </PosButton>
@@ -2360,12 +2400,12 @@ function CloseDialog({
         errs.form ? <PosError>{errs.form}</PosError> : <Skeleton />
       ) : (
         <>
-          <PosSteps steps={[tr("common.cash"), tr("pos.step_float"), tr("pos.step_z"), tr("pos.step_check")]} at={step} onStep={setStep} />
-          <div className="uk-rmk__step" data-pad={step < 3 || undefined}>
+          <PosSteps steps={[tr("common.cash"), tr("pos.step_float"), tr("pos.step_z"), tr("pos.step_check")]} at={step} onStep={goStep} />
+          <div ref={stepBox} className="uk-rmk__step" data-pad={step < 3 || undefined}>
             <div className="uk-rmk__step-main">
               {step === 0 && (
                 <>
-                  <PosField label={tr("pos.count_till")} strong money placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
+                  <PosField label={tr("pos.count_till")} strong money autoFocus placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
                   <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
                   {rep.waiting && <PosNote>{rep.waiting.seen_at ? tr("pos.takes_wait", { name: rep.waiting.computer, time: hhmm(rep.waiting.seen_at) }) : tr("pos.takes_unknown", { name: rep.waiting.computer })}</PosNote>}
                   <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
@@ -2379,13 +2419,13 @@ function CloseDialog({
               )}
               {step === 1 && (
                 <>
-                  <PosField label={tr("pos.leave_float")} strong money placeholder={tr("pos.all_counted_sum", { countedT: formatMoney(countedT ?? 0) })} value={next} error={nextOver ?? errs.next} onChange={(e) => field("next", setNext)(e.target.value)} />
+                  <PosField label={tr("pos.leave_float")} strong money autoFocus placeholder={tr("pos.all_counted_sum", { countedT: formatMoney(countedT ?? 0) })} value={next} error={nextOver ?? errs.next} onChange={(e) => field("next", setNext)(e.target.value)} />
                   <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
                 </>
               )}
               {step === 2 && (
                 <>
-                  <PosField label={tr("pos.ext_z_sum")} strong money placeholder={tr("common.optional")} value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
+                  <PosField label={tr("pos.ext_z_sum")} strong money autoFocus placeholder={tr("common.optional")} value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
                   <PosField label={tr("pos.z_no")} strong size={48} maxLength={40} placeholder={tr("common.optional")} value={zNo} onChange={(e) => setZNo(e.target.value)} />
                   <PosRow label={tr("pos.z_vs_program")} value={zT !== null && rep.z_diff !== null ? diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z")) : "—"} />
                 </>
@@ -2395,7 +2435,7 @@ function CloseDialog({
                   <PosRow label={tr("common.sales")} value={`${rep.shift.sales_count} ${plural(rep.shift.sales_count, CHECK_FORMS)} · ${formatMoney(rep.shift.sales_total)}`} strong />
                   <PosRow label={tr("pos.with_card")} value={formatMoney(rep.sales_card)} />
                   <PosRow label={tr("pos.with_cash")} value={formatMoney(rep.sales_cash)} />
-                  <PosRow label={tr("pos.returns_word")} value={formatMoney(rep.shift.returns_total)} />
+                  <PosRow label={tr("pos.returns_word")} value={rep.shift.returns_total > 0 ? `−${formatMoney(rep.shift.returns_total)}` : formatMoney(0)} />
                   {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label={tr("pos.in_out_word")} value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
                   <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
                   <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
@@ -2404,8 +2444,18 @@ function CloseDialog({
                   {zT === null && <PosNote>{tr("pos.closing_without_z")}</PosNote>}
                   {rep.held > 0 && (
                     <label className="uk-rmk__item-box">
-                      <span>{tr("pos.held_will_delete", { held: rep.held })}</span>
-                      <Checkbox label={tr("pos.held_delete")} checked={drop} onChange={() => setDrop(!drop)} />
+                      <span className="uk-rmk__item">
+                        <b>{tr("pos.held_delete")}</b>
+                        <small>{tr("pos.held_will_delete", { held: rep.held })}</small>
+                      </span>
+                      <Checkbox
+                        label={tr("pos.held_delete")}
+                        checked={drop}
+                        onChange={() => {
+                          setDrop(!drop);
+                          setErrs({});
+                        }}
+                      />
                     </label>
                   )}
                 </>
@@ -2420,10 +2470,10 @@ function CloseDialog({
             )}
           </div>
           <div className="uk-rmk__actions">
-            <PosButton kind="plain" onClick={() => (step ? setStep(step - 1) : onClose())}>
+            <PosButton kind="plain" onClick={() => (step ? goStep(step - 1) : onClose())}>
               {step ? tr("kit.back") : tr("kit.cancel")}
             </PosButton>
-            <PosButton kind="go" disabled={step === 3 && !armed} onClick={next_}>
+            <PosButton kind="go" disabled={!armed} onClick={next_}>
               {step < 3 ? tr("pos.step_next") : tr("pos.close_shift")}
             </PosButton>
           </div>

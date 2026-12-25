@@ -21,7 +21,7 @@
 .uk-sb__item:hover { background: var(--hover); color: var(--ink); }
 .uk-sb__item[aria-current="page"] { background: var(--surface); color: var(--accent-ink); font-weight: 700; }
 .uk-sb__rmk { border-radius: var(--radius-pill); min-height: 56px; padding: 0 16px; box-shadow: none; }
-.uk-frame__main { padding: 8px 28px 28px 16px; gap: 16px; }
+.uk-frame__main { --main-end: 28px; padding: 8px 28px var(--main-end) 16px; gap: 16px; }
 .uk-frame__main > .uk-stabs:first-child { margin-top: 0; }
 
 /* Вкладки разделов — таблетками. */
@@ -202,6 +202,7 @@ input.uk-check:disabled { opacity: .45; }
 .uk-kpis--six .uk-kpi { padding: 20px 16px; }
 .uk-kpis--six .uk-kpi b { font-size: var(--text-22); white-space: nowrap; }
 .uk-home2 { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.uk-home2[data-even] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
 .uk-home2__col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .uk-home2 .uk-nt-home { margin: 0; }
 @container (max-width: 800px) { .uk-home2 { grid-template-columns: minmax(0, 1fr); } }
@@ -211,7 +212,7 @@ input.uk-check:disabled { opacity: .45; }
 /* Круглые цифры в окнах кассы и шаги закрытия смены. */
 .uk-rmk__pad { --pin-key: 58px; gap: 8px 16px; }
 /* Низкое окно: заголовок, поле и кнопки видны сразу, сумму набирают с клавиатуры. */
-@media (max-height: 640px) { .uk-rmk__pad { display: none; } }
+:where([data-room~="h640"]) .uk-rmk__pad { display: none; }
 .uk-rmk__steps { display: flex; justify-content: space-between; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
 .uk-rmk__steps button { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-14); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .uk-rmk__steps button:disabled { cursor: default; }
@@ -236,17 +237,34 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-nset-th { grid-template-columns: 78px auto; }
 .uk-nset-th__input { width: 78px; }
 .uk-frame__main .uk-pick__btn { background-size: auto; }
-.uk-set-dock { border-radius: var(--radius-pill); border: 0; box-shadow: var(--shadow-pop); padding: 12px 12px 12px 24px; bottom: 12px; }
+/* Закреплённые кнопки «Настроек» — у самого края окна: под ними не видно строк (замечание 525). */
+.uk-set-dock, .uk-roles__dock { bottom: calc(-1 * var(--main-end)); }
+.uk-set-dock { border-radius: var(--radius-lg) var(--radius-lg) 0 0; border: 0; box-shadow: var(--shadow-dock); padding: 12px 12px 12px 24px; }
 .uk-rmk__icon { border-radius: 50%; }
 /* «Оплатить» и способы оплаты закреплены поверх содержимого — фон непрозрачный (замечания 463 и 506). */
-.uk-rmk__paybar { padding-top: 8px; background: var(--ground); }
+/* Внизу колонки: чек, скидка или ошибка над ними кнопки не сдвигают (замечание 533). */
+.uk-rmk__paybar { padding-top: 8px; margin-top: auto; background: var(--ground); }
+.uk-rmk__paym button:disabled { opacity: .45; cursor: not-allowed; }
+/* Поля смешанной оплаты лежат на фоне кассы, а не в карточке (замечание 530). */
+.uk-rmk__mixed .uk-rmk__field input { background-color: var(--surface); }
 .uk-rmk__choice button { text-align: center; }
 .uk-rmk__promorow > span:first-child { flex: 1 1 auto; }
 .uk-rmk__side { gap: 12px; }
 .uk-rmk__side .uk-rmk__field > .uk-rmk__err:empty, .uk-rmk__side .uk-rmk__err[aria-hidden="true"] { display: none; }
 .uk-rmk__side .uk-rmk__card { padding: 12px 20px 16px; }
-@media (min-width: 1251px) and (max-height: 800px) { .uk-rmk__side .uk-rmk__pay { min-height: 70px; } }
-@media (max-height: 800px) { .uk-rmk__side .uk-rmk__card { padding: 8px 20px 12px; } .uk-rmk__side > .uk-rmk__btn { min-height: 44px; } .uk-rmk__paym button { min-height: 46px; } .uk-rmk__side { gap: 8px; } .uk-rmk__paybar { margin-top: -4px; padding-top: 4px; } .uk-rmk__total b { font-size: var(--text-32); } }
+:where([data-room~="h800"]:not([data-room~="w1250"])) .uk-rmk__side .uk-rmk__pay { min-height: 70px; }
+/* Невысокое окно кассы: 1366 × 768, а при масштабе 125 % или крупном тексте — ещё ниже (замечания 533, 605). */
+:where([data-room~="h800"]) .uk-rmk__side .uk-rmk__card { padding: 8px 20px 12px; }
+:where([data-room~="h800"]) .uk-rmk__foot > .uk-rmk__btn { min-height: 44px; }
+:where([data-room~="h800"]) .uk-rmk__paym button { min-height: 46px; }
+:where([data-room~="h800"]) .uk-rmk__side { gap: 8px; }
+:where([data-room~="h800"]) .uk-rmk__paybar { padding-top: 4px; }
+:where([data-room~="h800"]) .uk-rmk__total b { font-size: var(--text-32); }
+:where([data-room~="h680"]) .uk-rmk__side .uk-rmk__card { padding: 4px 16px 8px; }
+:where([data-room~="h680"]) .uk-rmk__side .uk-rmk__pay { min-height: 52px; }
+:where([data-room~="h680"]) .uk-rmk__side .uk-rmk__paym button { min-height: 44px; }
+:where([data-room~="h680"]) .uk-rmk__side .uk-rmk__total b { font-size: var(--text-22); }
+:where([data-room~="h680"]) .uk-rmk__find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .uk-morefields { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 20px; border: 0; border-radius: var(--radius-lg); background: var(--soft); color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
 .uk-morefields:hover { background: var(--row-hover); }
 .uk-morefields b { color: var(--accent-ink); }
@@ -290,7 +308,7 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
   .uk-topbar .uk-crumbs { max-width: calc(100vw - 274px); }
   .uk-topbar__right { gap: 4px; margin-left: auto; }
   .uk-store__btn { padding-right: 4px; }
-  .uk-frame__main { padding: 8px 12px 24px; }
+  .uk-frame__main { --main-end: 24px; padding: 8px 12px var(--main-end); }
   .uk-dh .uk-tb--text:has(> svg) { padding: 0 12px; }
   .uk-dh .uk-tb svg { flex: 0 0 auto; }
 }

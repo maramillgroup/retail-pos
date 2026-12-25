@@ -875,6 +875,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--key); color: var(--ink); }
 .uk-rmk[data-embedded] { position: relative; inset: auto; z-index: auto; min-height: 720px; border-radius: var(--radius-lg); overflow: hidden; }
 .uk-rmk__bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 8px 12px; background: var(--rmk); color: var(--on-rmk); }
+.uk-rmk[data-mode="return"] :is(.uk-rmk__bar, .uk-rmk__pay) { color: var(--on-rmk-return); }
 .uk-rmk[data-mode="return"] .uk-rmk__bar { background: var(--rmk-return); }
 .uk-rmk__bar h1 { margin: 0; font-size: var(--rmk-text-20); font-weight: 800; }
 .uk-rmk__shift, .uk-rmk__crew { font-size: var(--text-14); }
@@ -896,6 +897,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__check { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .uk-rmk__side { min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 4px; margin: -4px; }
 .uk-rmk__side > * { flex: 0 0 auto; }
+/* Итог, акции и оплата — одним блоком у нижнего края: в невысоком окне прокручивается только то, что над ним, а «Итого»
+   и «Применить акцию» видны всегда (замечание 605). */
+.uk-rmk__side > .uk-rmk__foot { flex: 1 0 auto; position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: inherit; background: var(--ground); }
 .uk-rmk__paybar { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; background: var(--key); }
 /* Прокрутка правой колонки не обрезает рамку фокуса полей «Смешанной» (замечание 325). */
 .uk-rmk__mixed input:focus-visible { outline-offset: 0; }
@@ -970,6 +974,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__scrim { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 0 24px; background: var(--scrim); overflow-y: auto; }
 /* `margin: auto` — по центру, а окно выше экрана прокручивается с начала. */
 .uk-rmk__modal { margin: auto; width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
+.uk-rmk__modal:focus { outline: 0; }
 .uk-rmk__modal[data-w="480"] { max-width: 480px; }
 .uk-rmk__modal[data-w="520"] { max-width: 520px; }
 .uk-rmk__modal[data-w="640"] { max-width: 640px; }
@@ -997,7 +1002,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__btn--danger, .uk-rmk__btn--danger:disabled { min-height: 52px; background: var(--danger-strong); color: var(--on-danger); font-size: var(--text-16); opacity: 1; }
 .uk-rmk__btn--soft { min-height: 44px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-soft-ink); }
 .uk-rmk__btn--plain { background: var(--key); color: var(--ink); font-weight: 600; }
-.uk-rmk__btn--return { background: var(--rmk-return); color: var(--on-rmk); }
+.uk-rmk__btn--return { background: var(--rmk-return); color: var(--on-rmk-return); }
 .uk-rmk__btn--close { min-height: 56px; border-radius: var(--radius-lg); background: var(--ink); color: var(--surface); font-size: var(--rmk-text-18); font-weight: 800; }
 .uk-rmk__btn--open { min-height: 60px; border-radius: var(--radius-lg); background: var(--rmk); color: var(--on-rmk); font-size: var(--rmk-text-20); font-weight: 800; }
 .uk-rmk__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
@@ -1044,41 +1049,36 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__notice[data-kind="error"] { background: var(--danger-soft); color: var(--danger); }
 .uk-rmk__meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--text-14); color: var(--ink-2); }
 .uk-rmk__toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 45; max-width: 640px; padding: 12px 16px; border-radius: var(--radius-lg); background: var(--accent-soft-ink); color: var(--on-accent); font-size: var(--text-14); font-weight: 600; box-shadow: var(--shadow-menu); }
-/* Узкое окно — по @media макета RMK. */
-@media (max-width: 1250px) {
-  .uk-rmk__grid { grid-template-columns: minmax(0, 1fr) 300px; gap: 8px; padding: 8px; }
-  .uk-rmk__table [data-c="n"], .uk-rmk__table [data-c="st"] { display: none; }
-  .uk-rmk__narrow { display: block; }
-  .uk-rmk__bar { flex-wrap: nowrap; gap: 8px 12px; padding: 8px; }
-  .uk-rmk__shift, .uk-rmk__barbtn--outline .uk-rmk__barbtn-text { display: none; }
-  .uk-rmk__crew strong { max-width: 180px; }
-  .uk-rmk__pay { min-height: 60px; font-size: var(--rmk-text-20); }
-  .uk-rmk__total b { font-size: var(--text-32); }
-  .uk-rmk__key { min-height: 48px; }
-}
-@media (max-width: 1050px) {
-  .uk-rmk__table [data-c="ds"] { display: none; }
-  .uk-rmk__disc-n { display: block; }
-  .uk-rmk__disc-n .uk-rmk__disc { min-height: 34px; margin-top: 4px; }
-  .uk-rmk__net-text, .uk-rmk__crew-label, .uk-rmk__barbtn--soft .uk-rmk__barbtn-text { display: none; }
-  .uk-rmk__table td { padding: 8px; font-size: var(--text-14); }
-  .uk-rmk__keys { padding: 0 8px 8px; gap: 4px; }
-  .uk-rmk__key span { font-size: var(--text-14); }
-  /* Одна колонка: части правой колонки — прямо в прокрутке, поэтому «Оплатить» закрепляется внизу всего экрана. */
-  /* Снизу у прокрутки отступа нет: под «Оплатить» просвечивал чек (замечание 463). */
-  .uk-rmk__grid { display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 0; }
-  .uk-rmk__grid > *, .uk-rmk__side > * { flex: 0 0 auto; }
-  .uk-rmk__lines { overflow-x: auto; }
-  .uk-rmk__side { display: contents; }
-  .uk-rmk__paybar { margin: 0 -8px; padding: 8px; }
-}
-@media (max-width: 700px) {
-  .uk-rmk__crew strong { max-width: 90px; }
-  .uk-rmk__key { min-height: 44px; padding: 0 4px; }
-  .uk-rmk__key span { font-size: var(--text-13); }
-  .uk-rmk__bar h1 { font-size: var(--text-16); }
-  .uk-rmk__choice { flex-direction: column; }
-}
+/* Узкое окно — по @media макета RMK. Ширину и высоту с учётом размера текста пишет `useRoom` (замечания 605, 606):
+   @media не знает, что при 115 % в окно помещается меньше. */
+:where([data-room~="w1250"]) .uk-rmk__grid { grid-template-columns: minmax(0, 1fr) 300px; gap: 8px; padding: 8px; }
+:where([data-room~="w1250"]) .uk-rmk__table [data-c="n"], :where([data-room~="w1250"]) .uk-rmk__table [data-c="st"] { display: none; }
+:where([data-room~="w1250"]) .uk-rmk__narrow { display: block; }
+:where([data-room~="w1250"]) .uk-rmk__bar { flex-wrap: nowrap; gap: 8px 12px; padding: 8px; }
+:where([data-room~="w1250"]) .uk-rmk__shift, :where([data-room~="w1250"]) .uk-rmk__barbtn--outline .uk-rmk__barbtn-text { display: none; }
+:where([data-room~="w1250"]) .uk-rmk__crew strong { max-width: 180px; }
+:where([data-room~="w1250"]) .uk-rmk__pay { min-height: 60px; font-size: var(--rmk-text-20); }
+:where([data-room~="w1250"]) .uk-rmk__total b { font-size: var(--text-32); }
+:where([data-room~="w1250"]) .uk-rmk__key { min-height: 48px; }
+:where([data-room~="w1050"]) .uk-rmk__table [data-c="ds"] { display: none; }
+:where([data-room~="w1050"]) .uk-rmk__disc-n { display: block; }
+:where([data-room~="w1050"]) .uk-rmk__disc-n .uk-rmk__disc { min-height: 34px; margin-top: 4px; }
+:where([data-room~="w1050"]) .uk-rmk__net-text, :where([data-room~="w1050"]) .uk-rmk__crew-label, :where([data-room~="w1050"]) .uk-rmk__barbtn--soft .uk-rmk__barbtn-text { display: none; }
+:where([data-room~="w1050"]) .uk-rmk__table td { padding: 8px; font-size: var(--text-14); }
+:where([data-room~="w1050"]) .uk-rmk__keys { padding: 0 8px 8px; gap: 4px; }
+:where([data-room~="w1050"]) .uk-rmk__key span { font-size: var(--text-14); }
+/* Одна колонка: части правой колонки — прямо в прокрутке, поэтому «Оплатить» закрепляется внизу всего экрана. */
+/* Снизу у прокрутки отступа нет: под «Оплатить» просвечивал чек (замечание 463). */
+:where([data-room~="w1050"]) .uk-rmk__grid { display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 0; }
+:where([data-room~="w1050"]) .uk-rmk__grid > *, :where([data-room~="w1050"]) .uk-rmk__side > *, :where([data-room~="w1050"]) .uk-rmk__foot > * { flex: 0 0 auto; }
+:where([data-room~="w1050"]) .uk-rmk__lines { overflow-x: auto; }
+:where([data-room~="w1050"]) .uk-rmk__side, :where([data-room~="w1050"]) .uk-rmk__side > .uk-rmk__foot { display: contents; }
+:where([data-room~="w1050"]) .uk-rmk__paybar { margin: 0 -8px; padding: 8px; }
+:where([data-room~="w700"]) .uk-rmk__crew strong { max-width: 90px; }
+:where([data-room~="w700"]) .uk-rmk__key { min-height: 44px; padding: 0 4px; }
+:where([data-room~="w700"]) .uk-rmk__key span { font-size: var(--text-13); }
+:where([data-room~="w700"]) .uk-rmk__bar h1 { font-size: var(--text-16); }
+:where([data-room~="w700"]) .uk-rmk__choice { flex-direction: column; }
 
 /* Выбор цветовой темы (ADR-0045): плитки с образцом в цветах своей темы. */
 /* Девять тем — три полных ряда по три (решение владельца 23.12.2026). */
@@ -1230,7 +1230,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 
 /* Значки полосы кассы (ТЗ ревизии 255); на узком окне вместо них — меню ☰. */
 .uk-rmk__icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius); background: var(--on-rmk-soft); color: var(--on-rmk); cursor: pointer; }
-.uk-rmk__icon:hover { background: var(--on-rmk-line); }
+/* Под мышью цвета шапки меняются местами: значок виден во всех темах (замечание 518). */
+.uk-rmk__icon:hover { background: var(--on-rmk); color: var(--rmk); }
 .uk-rmk__icons { display: contents; }
 .uk-rmk__narrow-only { display: none; }
 .uk-rmk__menu-pop button[data-separated] { margin-top: 4px; border-top: 1px solid var(--line-soft); border-radius: 0 0 var(--radius) var(--radius); }
@@ -1349,7 +1350,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-ts .uk-ts__day { min-width: 25px; padding: var(--space-1) 1px; text-align: center; }
 .uk-ts th.uk-ts__day { padding: var(--space-2) 1px; }
 .uk-ts th[data-weekend] { color: var(--danger); }
-.uk-ts .uk-ts__sum { padding-inline: var(--space-1); text-align: right; }
+/* Итоги закреплены справа, как имя слева: видны без прокрутки (замечание 607). */
+.uk-ts .uk-ts__sum { position: sticky; z-index: 1; width: 52px; min-width: 52px; max-width: 52px; box-sizing: border-box; padding-inline: var(--space-1); background: var(--surface); text-align: right; }
+.uk-ts thead .uk-ts__sum { z-index: 3; background: var(--surface-2); }
 .uk-ts .uk-ts__sum:last-child { padding-right: var(--space-2); }
 .uk-ts__cell { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 25px; box-sizing: border-box; height: 40px; padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-12); cursor: pointer; }
 .uk-ts__cell[data-tone="work"] { background: var(--accent-soft); color: var(--accent-soft-ink); font-weight: 700; }
@@ -1369,3 +1372,5 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-slip__label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .uk-slip__sum { white-space: nowrap; }
 .uk-slip__total { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-16); }
+/* Курсор на самом окне подтверждения — без обводки вокруг всего окна. */
+.uk-cf:focus { outline: none; }

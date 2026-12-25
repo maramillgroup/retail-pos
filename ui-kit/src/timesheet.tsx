@@ -11,6 +11,9 @@ export interface TimesheetCell {
   label: string;
 }
 
+/** Ширина столбца итогов, px — как у `.uk-ts__sum`. */
+const SUM_W = 52;
+
 /**
  * Табель месяца (макет Timesheet): сотрудники × дни, выходные — цветом, справа итоги. Клетка — кнопка, она открывает
  * день; день, который ещё не наступил, не нажимается. Месяц не помещается — справа тень: табель прокручивается
@@ -46,6 +49,8 @@ export function TimesheetGrid({
     seen.observe(w);
     return () => seen.disconnect();
   }, [look, days, rows]);
+  /** Итоги закреплены справа друг за другом (замечание 607). */
+  const fromEnd = (i: number) => ({ right: (totals.length - 1 - i) * SUM_W });
   return (
     <div className="uk-table-shell" data-more-right={more ? "true" : undefined}>
       <div ref={wrap} className="uk-table-wrap" onScroll={look}>
@@ -58,8 +63,8 @@ export function TimesheetGrid({
                   {d.title}
                 </th>
               ))}
-              {totals.map((t) => (
-                <th key={t} scope="col" className="uk-ts__sum">
+              {totals.map((t, i) => (
+                <th key={t} scope="col" className="uk-ts__sum" style={fromEnd(i)}>
                   {t}
                 </th>
               ))}
@@ -82,7 +87,7 @@ export function TimesheetGrid({
                   );
                 })}
                 {r.totals.map((t, i) => (
-                  <td key={totals[i]} className="uk-ts__sum">
+                  <td key={totals[i]} className="uk-ts__sum" style={fromEnd(i)}>
                     {i === 0 ? <b>{t}</b> : t}
                   </td>
                 ))}

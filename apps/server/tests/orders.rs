@@ -446,6 +446,29 @@ async fn paid_order_is_issued_whole_and_by_card() {
     shop.t.drop().await;
 }
 
+/// Замечание 526: деньги за оплаченный заказ второй раз не берут — на терминал идёт только товар сверх него.
+#[tokio::test]
+async fn paid_order_is_not_charged_again() {
+    let shop = Shop::new().await;
+    let o = shop.order(json!([item(&shop.boots, 2)])).await;
+    let ask = async |lines: Value, part: Value| {
+        let body = json!({ "lines": lines, "order_id": o["order"]["id"], "cash_part": part });
+        let q = shop.ok("/api/v1/pos/quote", body).await;
+        (q["total"].clone(), q["due"].clone(), q["terminal"].clone())
+    };
+    let sums = |total: i64, due: i64, terminal: i64| (json!(total), json!(due), json!(terminal));
+    let whole = || json!([item(&shop.boots, 2)]);
+    let more = || json!([item(&shop.boots, 2), item(&shop.bag, 1)]);
+    assert_eq!(ask(whole(), Value::Null).await, sums(4_800_000, 4_800_000, 4_800_000));
+
+    shop.act(&o, "paid", json!({ "paid": true })).await;
+    assert_eq!(ask(whole(), Value::Null).await, sums(4_800_000, 0, 0));
+    assert_eq!(ask(more(), Value::Null).await, sums(5_800_000, 1_000_000, 1_000_000));
+    // Сверх заказа — частью наличными.
+    assert_eq!(ask(more(), json!(400_000)).await, sums(5_800_000, 1_000_000, 600_000));
+    shop.t.drop().await;
+}
+
 /// Замечание 484: выданный чеком заказ — оплачен; вернули товар — возврат, частичный или полный.
 #[tokio::test]
 async fn payment_follows_the_check_and_returns() {

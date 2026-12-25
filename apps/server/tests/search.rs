@@ -149,8 +149,8 @@ async fn finds_goods_documents_suppliers_places_and_staff() {
     let t = TestDb::new().await;
     let s = Shop::new(&t).await;
 
-    // Название — в любом порядке слов; артикул — без дефиса и в русской раскладке.
-    for q in ["поиск сапоги", "srch77", "SRCH-77", "ыкср-77"] {
+    // Название — в любом порядке слов; артикул — без дефиса; и то и другое — в чужой раскладке (замечание 608).
+    for q in ["поиск сапоги", "srch77", "SRCH-77", "ыкср-77", "cfgjub", "Gjbcr cfg"] {
         let r = find(&s.app, &s.owner, q).await;
         assert_eq!(r["open"], false);
         let hit = &group(&r, "products")["hits"][0];
@@ -162,6 +162,10 @@ async fn finds_goods_documents_suppliers_places_and_staff() {
             (Some(5), Some(2_400_000))
         );
     }
+
+    // Касса и окна документов ищут товар так же.
+    let r = get(&s.app, &s.owner, "/api/v1/stock/products?q=cfgjub").await;
+    assert_eq!(r[0]["name"], "Сапоги «Поиск»", "{r}");
 
     // Штрихкод — одна находка, сразу размер.
     let goods = get(&s.app, &s.owner, "/api/v1/stock/products?q=SRCH-77").await;

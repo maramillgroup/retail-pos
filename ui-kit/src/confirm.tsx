@@ -36,6 +36,7 @@ export function ConfirmDialog({
   title,
   text,
   okLabel,
+  noLabel = tr("kit.cancel"),
   reasonLabel,
   reasons,
   blocked,
@@ -51,6 +52,8 @@ export function ConfirmDialog({
   title: string;
   text?: ReactNode;
   okLabel: string;
+  /** Вместо «Отмены» — когда отменяют само действие: «Продолжить» / «Отменить загрузку» (замечание 613). */
+  noLabel?: string;
   /** Подпись поля причины; без неё поля нет. */
   reasonLabel?: string;
   /** Причины из справочника для выпадающего списка; к ним добавляется «Другое». */
@@ -80,6 +83,7 @@ export function ConfirmDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pinRef = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const staff = useContext(ConfirmPeopleContext);
   const people = anyone ? (staff?.people ?? []) : [];
   const [who, setWho] = useState(person ?? staff?.me ?? "");
@@ -93,7 +97,8 @@ export function ConfirmDialog({
   close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    pinRef.current?.focus();
+    // Поля PIN-кода нет — курсор на самом окне: набранное не уходит в поле под ним (замечание 523).
+    (pinRef.current ?? form.current)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close.current();
     };
@@ -162,6 +167,14 @@ export function ConfirmDialog({
   return (
     <div className="uk-cf-bg" {...backdrop}>
       <form
+        ref={form}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          // Курсор на окне: Enter подтверждает, как в поле PIN-кода; опасное без PIN-кода — только кнопкой.
+          if (e.key !== "Enter" || e.repeat || e.target !== e.currentTarget || (danger && !pin)) return;
+          e.preventDefault();
+          submit();
+        }}
         className={`uk-cf uk-cf--pin uk-cf--${variant}`}
         role="dialog"
         aria-modal="true"
@@ -283,7 +296,7 @@ export function ConfirmDialog({
           ) : (
             <>
               <Button variant="secondary" size="lg" block onClick={onClose}>
-                {tr("kit.cancel")}
+                {noLabel}
               </Button>
               {other && (
                 <Button variant="secondary" size="lg" block onClick={other.onClick}>

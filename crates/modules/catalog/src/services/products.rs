@@ -722,7 +722,13 @@ pub async fn search_products(conn: &mut PgConnection, query: &str, limit: i64) -
     if q.chars().count() < 2 {
         return Ok(Vec::new());
     }
-    let rows = r::search(conn, q, q, limit).await?;
+    let mut rows = r::search(conn, q, q, limit).await?;
+    // Набрано не в той раскладке (замечание 608).
+    if rows.is_empty()
+        && let Some(other) = platform::text::other_layout(q)
+    {
+        rows = r::search(conn, &other, &other, limit).await?;
+    }
     let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
     let skus = r::skus_of(conn, &ids).await?;
     Ok(rows

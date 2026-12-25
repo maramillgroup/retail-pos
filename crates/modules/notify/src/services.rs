@@ -529,7 +529,8 @@ async fn check_created(conn: &mut PgConnection, payload: &Value) -> AppResult<()
         return Ok(());
     };
     let Some(c): Option<CheckInfo> = sqlx::query_as(
-        "SELECT c.tenant_id, c.store_id, c.shift_id, c.kind, c.number, c.total, c.discount_total, rs.name AS reason
+        "SELECT c.tenant_id, c.store_id, c.shift_id, c.kind, c.number, c.total, c.discount_total,
+                coalesce(nullif(trim(c.return_reason_text), ''), rs.name) AS reason
          FROM pos_checks c LEFT JOIN reasons rs ON rs.id = c.return_reason_id WHERE c.id = $1 AND c.status <> 'held'",
     )
     .bind(id)

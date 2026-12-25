@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 
 /** Линейные значки 20 px, толщина 1,75 (ТЗ 8.2). Контуры разделов — из макета Sidebar. */
 const PATHS = {
+  barcode: "M4 5v14M7.5 5v14M10 5v14M13.5 5v14M17 5v14M20 5v14",
   pos: "M3 10h18v10H3zM7 10V5h10v5M7 14h2M11 14h2M15 14h2M7 17h10",
   home: "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10",
   sales: "M6 7h12l-1 13H7L6 7zM9 7a3 3 0 0 1 6 0",
