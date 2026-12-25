@@ -46,6 +46,8 @@
 .uk-btn { border-radius: var(--radius-pill); padding: 0 20px; min-height: 44px; }
 .uk-btn--lg { min-height: 52px; }
 .uk-btn--text { padding: 0 16px; }
+/* «Выбрано: …» не выше строки «Найдено» — таблица не сдвигается (замечание 262). */
+.uk-found__sel .uk-btn { min-height: var(--control-h); }
 .uk-icon-btn, .uk-tb, .uk-pager__btn, .uk-pv__close, .uk-cal__day, .uk-cal__head button, .uk-period__cal { border-radius: var(--radius-pill); }
 @media (min-width: 901px) { .uk-tb--text { padding: 0 20px; } }
 /* Значок и серая кнопка — всегда на заливке: на фоне программы — цвета карточки, на карточке и в окне — темнее (замечание
