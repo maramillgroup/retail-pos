@@ -39,5 +39,5 @@ export function SettingsTabs({ current, company, roles }: { current: SettingsTab
   const tabs = settingsTabs([...can, ...(company ? ["settings.company"] : []), ...(roles ? ["settings.roles"] : [])]);
   const root = company || roles ? { href: "#/settings" } : {};
   useCrumbs([{ label: tr("settings.settings"), ...root }, { label: tabs.find((t) => t.key === current)?.label ?? "" }]);
-  return <SectionTabs side label={tr("settings.settings_sections")} current={current} tabs={tabs} />;
+  return <SectionTabs label={tr("settings.settings_sections")} current={current} tabs={tabs} />;
 }

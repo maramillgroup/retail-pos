@@ -191,15 +191,6 @@ input.uk-check:disabled { opacity: .45; }
 .uk-card-scr__facts { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .uk-card-scr__empty { margin: 0; color: var(--muted); font-size: var(--text-13); }
 
-/* «Настройки»: разделы списком слева, все видны сразу. */
-@container (min-width: 860px) {
-  .uk-scr-page:has(> .uk-stabs[data-side]) { padding-left: 232px; min-height: 480px; }
-  .uk-stabs[data-side] { position: sticky; top: 0; z-index: 3; height: 0; margin: 0 0 -14px -232px; width: 216px; overflow: visible; }
-  .uk-stabs[data-side] .uk-stabs__strip { flex-direction: column; height: max-content; overflow: visible; -webkit-mask-image: none !important; mask-image: none !important; padding: 8px; background: var(--surface); border-radius: 26px; }
-  .uk-stabs[data-side] .uk-stabs__arrow { display: none; }
-  .uk-stabs[data-side] .uk-stabs__tab { min-height: 42px; padding: 0 16px; white-space: normal; }
-}
-
 /* Круглые цифры в окнах кассы и шаги закрытия смены. */
 .uk-rmk__pad { --pin-key: 58px; gap: 8px 16px; }
 .uk-rmk__steps { display: flex; justify-content: space-between; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
