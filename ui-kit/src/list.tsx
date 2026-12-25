@@ -4,6 +4,7 @@ import { Button } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useReorder } from "./reorder";
 import { ScanBuffer, scanChar } from "./scanner";
+import { boxInWindow } from "./place";
 import { tr } from "./i18n";
 
 // Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
@@ -129,14 +130,15 @@ export function Popover({
       return;
     }
     const place = () => {
-      const a = box.current?.getBoundingClientRect();
+      // Размер текста 90 и 115 % — `zoom` у `body`: место считается в тех же px, что и стили меню (замечания 408, 530).
+      const a = box.current && boxInWindow(box.current);
       const p = pop.current;
       if (!a || !p) return;
       const w = p.offsetWidth;
       const h = p.offsetHeight;
-      const vw = document.documentElement.clientWidth;
-      const vh = document.documentElement.clientHeight;
-      let x = left === undefined ? a.right - w : a.left + left;
+      const vh = a.height;
+      const vw = (document.documentElement.clientWidth * vh) / window.innerHeight;
+      let x = left === undefined ? a.left + a.width - w : a.left + left;
       x = Math.max(8, Math.min(x, vw - w - 8));
       let y = a.bottom + gap;
       if (y + h > vh - 8 && a.top - gap - h >= 8) y = a.top - gap - h;

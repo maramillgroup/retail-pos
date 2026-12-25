@@ -242,7 +242,7 @@ test("день рождения: кнопкой, найденному покуп
   const sum = async () => money(((await total.getAttribute("aria-label")) ?? "").replace("Итого:", ""));
   const dlg = page.getByRole("dialog", { name: "Акции к чеку" });
   const pickCustomer = async () => {
-    await page.getByLabel("Номер покупателя").fill(tail);
+    await page.getByLabel("Телефон покупателя").fill(tail);
     await page.getByRole("button", { name: "Найти", exact: true }).click();
     await expect(page.locator(".uk-rmk__cust")).toContainText("Именинникова Анна");
   };

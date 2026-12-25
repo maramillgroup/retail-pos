@@ -202,7 +202,7 @@ test("покупатель регистрируется по ссылке, на�
     await open.click();
   }
   await expect(sale).toBeVisible();
-  const number = page.getByLabel("Номер покупателя");
+  const number = page.getByLabel("Телефон покупателя");
   await number.fill("+7 799 999 99 99");
   await number.press("Enter");
   await expect(page.getByText(/не найден\. Предложите покупателю/)).toBeVisible();
@@ -257,7 +257,7 @@ test("покупатель регистрируется по ссылке, на�
   // Возврат: чек находится по телефону покупателя.
   await page.keyboard.press("F3");
   const find = page.getByRole("dialog", { name: /найти чек/i });
-  await find.getByLabel("Номер покупателя").fill(tail);
+  await find.getByLabel("Телефон покупателя").fill(tail);
   await expect(find.getByRole("listbox", { name: "Подходящие чеки" }).getByRole("option")).toHaveCount(1);
   await find.getByRole("button", { name: "Закрыть" }).click();
   await closeShift(page);

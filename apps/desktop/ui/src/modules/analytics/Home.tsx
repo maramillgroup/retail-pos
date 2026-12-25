@@ -29,6 +29,7 @@ export function Home({ session, permissions, tick, unread, onLock, onChanged }: 
     const { gross, margin } = h.profit;
     cards.push({ label: tr("money.gross"), value: formatMoney(gross.value), sub: margin ? tr("analytics.margin_is", { percent: formatPercentBp(margin.value) }) : undefined, change: margin ? change(margin, "points") : change(gross, "money") });
   }
+  const main = Boolean(h?.chart || h?.top || h?.events);
   return (
     <section className="uk-scr-page">
       <ReportBar lead={h ? homeTitle(h.span, period) : ""}>
@@ -53,7 +54,14 @@ export function Home({ session, permissions, tick, unread, onLock, onChanged }: 
       )}
       {cards.length > 0 && <KpiCards dense label={tr("home.indicators")} items={cards} />}
       {h?.mine && <KpiCards dense label={tr("home.my_sales")} items={salesCards(h.mine, units, tr("home.my_revenue"))} />}
-      {h && (
+      {h && !main && (
+        // По роли нет ни графика, ни списков — оставшиеся карточки рядом, без пустой половины (замечание 527).
+        <div className="uk-home2" data-even="">
+          {h.now && <NowCard now={h.now} cash={can("money.cash.view")} />}
+          {h.notifications && <HomeNotify session={session} tick={tick} unread={unread} onLock={onLock} onChanged={onChanged} />}
+        </div>
+      )}
+      {h && main && (
         <div className="uk-home2">
           <div className="uk-home2__col">
             {h.chart && (

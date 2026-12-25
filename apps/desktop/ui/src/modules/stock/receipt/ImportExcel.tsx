@@ -275,12 +275,13 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const raw = (line: number) => rows.find((x) => x.line === line);
   const columns: Column<ImportRowView>[] = useMemo(
     () => [
-      { key: "line", title: tr("receipt.row"), width: 80, render: (r) => r.line },
+      // Ширины — чтобы на 1366 × 768 «Цена продажи» была видна без прокрутки (замечание 614).
+      { key: "line", title: tr("receipt.row"), width: 72, render: (r) => r.line },
       {
         key: "name",
         title: tr("kit.product"),
         wrap: true,
-        minWidth: 200,
+        minWidth: 170,
         render: (r) =>
           r.error_field === "name" ? (
             fix(r, "name", tr("common.name"), raw(r.line)?.name ?? "")
@@ -299,7 +300,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
         title: tr("receipt.what_happens"),
         wrap: true,
         clamp: false,
-        minWidth: 220,
+        minWidth: 190,
         render: (r) =>
           r.duplicate_of ? (
             <span className="uk-imp-cell">
@@ -336,7 +337,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
             </span>
           ),
       },
-      { key: "sizes", title: tr("kit.size"), wrap: true, minWidth: 140, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", tr("kit.size"), raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
+      { key: "sizes", title: tr("kit.size"), wrap: true, minWidth: 120, render: (r) => (r.error_field === "sizes" ? fix(r, "sizes", tr("kit.size"), raw(r.line)?.sizes ?? "") : r.sizes_text || "—") },
       { key: "qty", title: tr("kit.quantity"), render: (r) => (r.qty || "—") },
       { key: "cost", title: tr("receipt.cost_price"), render: (r) => (r.error_field === "cost" ? fix(r, "cost", tr("receipt.cost_price"), raw(r.line)?.cost ?? "") : r.cost === null ? <span className="uk-imp-muted">{tr("common.not_specified_f")}</span> : formatMoney(r.cost).replace(/\s₸$/, "")) },
       { key: "price", title: tr("common.sale_price"), render: (r) => (r.error_field === "price" ? fix(r, "price", tr("kit.price"), raw(r.line)?.price ?? "") : r.price === null ? "—" : formatMoney(r.price).replace(/\s₸$/, "")) },
@@ -482,7 +483,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
               rowTone={(r) => (r.status === "error" ? "error" : undefined)}
               order={view.order}
               hidden={view.hidden}
-              minWidth={980}
+              minWidth={920}
               footer={<Pager page={page} pageSize={perPage} total={shown.length} unit={plural(shown.length, LINES)} onPage={setPage} />}
             />
           )}
@@ -499,6 +500,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           title={tr("receipt.cancel_import_question")}
           text={tr("receipt.cancel_import_text", { fileName: file.file_name, rows: file.rows.length, LINES: plural(file.rows.length, LINES) })}
           okLabel={tr("receipt.cancel_import")}
+          noLabel={tr("pos.continue")}
           pin={false}
           onConfirm={async () => replaceHash(stockHref("receipts"))}
           onClose={() => setAskCancel(false)}

@@ -120,6 +120,7 @@ export const ru = {
   "kit.example_label": "например:",
   "kit.field_for_column": "Поле для столбца «{i}»",
   "kit.skip": "— пропустить —",
+  "kit.required": "обязательно",
   "kit.required_missing": "Нет столбца для обязательных полей:",
   "kit.check_rows": "Проверить строки",
   "kit.give_reason": "Укажите причину",

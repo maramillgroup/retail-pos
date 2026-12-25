@@ -657,7 +657,7 @@ test("213, 218–221: загрузка из Excel — кнопки шагов, �
   await page.getByRole("button", { name: "Отмена" }).click();
   const ask = page.getByRole("dialog", { name: "Отменить загрузку?" });
   await expect(ask).toContainText("проверка.csv");
-  await ask.getByRole("button", { name: "Отмена" }).click();
+  await ask.getByRole("button", { name: "Продолжить" }).click();
   await expect(ask).toHaveCount(0);
   // 221: испорченный файл — прошлого файла и его строк больше нет, причина сказана.
   await page.getByLabel("Файл приёмки").setInputFiles({ name: "сломан.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("это не xlsx") });

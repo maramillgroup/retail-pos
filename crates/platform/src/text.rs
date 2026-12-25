@@ -50,9 +50,44 @@ pub fn matches_label(label: &str, q: &str) -> bool {
     q.chars().any(|c| c.is_ascii_digit()) && label.to_lowercase().starts_with(&q)
 }
 
+/// Запрос в другой раскладке: «neakb» → «туфли», «в-103» → «d-103» (замечание 608). Есть русские буквы — по клавишам в
+/// английскую, иначе — в русскую; букв нет — `None`. Поиск пробует его, только когда набранное ничего не нашло.
+pub fn other_layout(q: &str) -> Option<String> {
+    const RU: &str = "йцукенгшщзхъфывапролджэячсмитьбюё";
+    const EN: &str = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+    let q = q.to_lowercase();
+    let (from, to) = if q.chars().any(|c| RU.contains(c)) {
+        (RU, EN)
+    } else if q.chars().any(|c| c.is_ascii_alphabetic()) {
+        (EN, RU)
+    } else {
+        return None;
+    };
+    let key = |c: char| {
+        from.chars()
+            .zip(to.chars())
+            .find(|(f, _)| *f == c)
+            .map_or(c, |(_, t)| t)
+    };
+    Some(q.chars().map(key).collect())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{fold, matches_label, matches_words};
+    use super::{fold, matches_label, matches_words, other_layout};
+
+    #[test]
+    fn layout_both_ways() {
+        for (typed, meant) in [
+            ("neakb", "туфли"),
+            ("Neakb", "туфли"),
+            (",jnbyrb 37", "ботинки 37"),
+            ("в-103", "d-103"),
+        ] {
+            assert_eq!(other_layout(typed).as_deref(), Some(meant), "{typed}");
+        }
+        assert_eq!(other_layout("37 - 2"), None);
+    }
 
     #[test]
     fn place_label_in_any_layout() {

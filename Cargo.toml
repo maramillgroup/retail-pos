@@ -88,6 +88,7 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 # Чтение .xlsx при загрузке прихода из Excel (ADR-0028).
+encoding_rs = "0.8"
 calamine = { version = "=0.39.0", default-features = false }
 # Отправка журнала ПК на сервер учёта (ADR-0044 п. 1).
 # Claude — первый поставщик ИИ Помощника (ADR-0069).
