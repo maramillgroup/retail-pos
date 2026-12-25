@@ -63,11 +63,6 @@ async function go(page: Page, hash: string) {
 async function draft(page: Page, call: Api, kind: "receipts" | "writeoffs" | "revaluations") {
   const d = await call<{ id: string }>("POST", `/stock/${kind}`, { doc_date: today(), lines: [] });
   await go(page, `#/stock/${kind}/${d.id}`);
-  if (kind === "receipts") {
-    // Новая приёмка сам открывает панель шапки.
-    await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  }
   await page.getByRole("button", { name: "Добавить товар" }).click();
   return page.getByRole("dialog", { name: "Добавить товар" });
 }
@@ -248,19 +243,20 @@ for (const [kind, title] of [
   ["writeoffs", "списание"],
   ["revaluations", "переоценка"],
 ] as const) {
-  test(`411: ${title} — «Изменить шапку»: дата и комментарий сохраняются`, async ({ page }) => {
+  test(`411: ${title} — дата и комментарий: у нового открыты сразу, потом — «Изменить»`, async ({ page }) => {
     const call = await enter(page);
     const d = await call<{ id: string }>("POST", `/stock/${kind}`, { doc_date: today(), lines: [] });
     await go(page, `#/stock/${kind}/${d.id}`);
-    await page.getByRole("button", { name: "Изменить шапку" }).click();
-    const head = page.getByRole("dialog");
-    await head.getByLabel("Дата документа").fill("01.12.2099");
-    await head.getByRole("button", { name: "Сохранить" }).click();
-    await expect(head.getByRole("alert")).toHaveText("Дата документа не может быть позже сегодняшней");
-    await head.getByLabel("Дата документа").fill("01.12.2026");
-    await head.getByLabel("Комментарий").fill("пересчёт полки");
-    await head.getByRole("button", { name: "Сохранить" }).click();
-    await expect(head).toHaveCount(0);
+    // Новый документ (ADR-0088): поля открыты и сохраняются сами, «Изменить» и «Сохранить» нет.
+    const fields = page.getByRole("region", { name: "Дата и комментарий" });
+    await expect(page.getByRole("button", { name: "Добавить товар" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Изменить", exact: true })).toHaveCount(0);
+    await expect(fields.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
+    await fields.getByLabel("Дата документа").fill("01.12.2099");
+    await fields.getByLabel("Дата документа").blur();
+    await expect(fields.getByRole("alert")).toHaveText("Дата документа не может быть позже сегодняшней");
+    await fields.getByLabel("Дата документа").fill("01.12.2026");
+    await fields.getByLabel("Комментарий").fill("пересчёт полки");
     await expect(page.locator(".uk-dh")).toContainText("01.12.2026");
     await expect
       .poll(async () => {

@@ -265,8 +265,8 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
               onCategories={(categories) => setList({ ...list, categories })}
               onLock={onLock}
               onClose={() => setPanel(null)}
-              onSaved={() => {
-                setPanel(null);
+              onSaved={(stay) => {
+                if (!stay) setPanel(null);
                 reload();
               }}
             />

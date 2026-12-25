@@ -25,7 +25,8 @@ export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
-export { DisclosureRow, FormPanel, MoreFields, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
+export { DisclosureRow, FormPanel, MoreFields, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, PanelFields, SidePanel, type PanelAction, type PanelPlace } from "./panel";
+export { usePageForm } from "./page-form";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,

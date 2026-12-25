@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ConfirmDialog,
   CountedInput,
@@ -11,6 +11,7 @@ import {
   PickList,
   scrollToFirstError,
   FormPanel,
+  PanelFields,
   todayIso,
   Button,
 } from "@retail/ui-kit";
@@ -27,8 +28,8 @@ export interface Head {
 }
 
 /**
- * Шапка прихода (ADR-0015 п. 1): поставщик, дата прихода, № и дата накладной, комментарий. Боковая панель
- * как у товара; в новом приходе открывается сама — поставщика выбирают первым.
+ * Шапка прихода (ADR-0015 п. 1): поставщик, дата прихода, № и дата накладной, комментарий. «Изменить»
+ * открывает поля на месте шапки документа; в новой приёмке они открыты сразу — поставщика выбирают первым (ADR-0088).
  */
 export function HeadPanel({
   session,
@@ -38,6 +39,7 @@ export function HeadPanel({
   canCreateSupplier,
   onSupplierCreated,
   onSave,
+  live = false,
   onClose,
 }: {
   session: string;
@@ -47,7 +49,9 @@ export function HeadPanel({
   canCreateSupplier: boolean;
   onSupplierCreated: (s: SupplierView) => void;
   onSave: (h: Head) => void;
-  onClose: () => void;
+  /** Новая приёмка: поля открыты сразу и сохраняются сами (ADR-0088). */
+  live?: boolean;
+  onClose?: () => void;
 }) {
   const [newSupplier, setNewSupplier] = useState(false);
   const [supplier, setSupplier] = useState(head.supplier_id ?? "");
@@ -96,14 +100,17 @@ export function HeadPanel({
     onSave({ doc_date: d, supplier_id: supplier || null, supplier_doc_no: docNo.trim(), supplier_doc_date: nd ?? "", comment: comment.trim() });
   };
 
-  return (
-    <FormPanel
-      title={title}
-      subtitle={tr("receipt.head_title")}
-      onClose={onClose}
-      dirty={dirty}
-      primary={{ label: tr("kit.save"), onClick: save }}
-    >
+  // Новая приёмка: верные значения уходят в документ сразу; с ошибкой — ждут исправления.
+  const now = JSON.stringify([supplier, date, docNo, docDate, comment]);
+  const sent = useRef(now);
+  useEffect(() => {
+    if (!live || sent.current === now || dateErr() || docDateErr()) return;
+    sent.current = now;
+    save();
+  });
+
+  const fields = (
+    <>
       <PanelSection title={tr("common.supplier")}>
         {/* Список ui-kit с поиском, а не системный (замечание 16 к b1.3). */}
         <PanelRow label={tr("common.supplier")}>
@@ -160,11 +167,16 @@ export function HeadPanel({
             oldChecked.current = true;
             save();
           }}
-          onClose={() => setAskOld(false)}
+          onClose={() => {
+            setAskOld(false);
+            // Нажали «Отмена» — прежняя дата, а не неподтверждённая.
+            if (live) setDate(dmy(head.doc_date));
+          }}
         />
       )}
       {newSupplier && (
         <SupplierPanel
+          inWindow
           session={session}
           supplier={null}
           canEdit
@@ -176,6 +188,19 @@ export function HeadPanel({
           onClose={() => setNewSupplier(false)}
         />
       )}
+    </>
+  );
+  if (live) return <PanelFields label={tr("receipt.head_title")}>{fields}</PanelFields>;
+  return (
+    <FormPanel
+      place="inline"
+      title={title}
+      subtitle={tr("receipt.head_title")}
+      onClose={onClose ?? (() => undefined)}
+      dirty={dirty}
+      primary={{ label: tr("kit.save"), onClick: save }}
+    >
+      {fields}
     </FormPanel>
   );
 }

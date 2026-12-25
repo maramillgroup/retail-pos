@@ -150,11 +150,14 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
   const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Поля шапки открыты «Изменить»; у нового документа без товаров они открыты сразу (ADR-0088).
   const [headPanel, setHeadPanel] = useState(false);
+  const [fresh, setFresh] = useState(false);
 
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
   const envRef = useRef(env);
   envRef.current = env;
+  const first = useRef(true);
   const version = useRef(0);
   const edits = useRef(0);
   const docRef = useRef<DocumentView | null>(null);
@@ -187,6 +190,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       adopt(d);
       setSaveState("saved");
+      if (first.current) setFresh(d.status === "draft" && d.lines.length === 0);
+      first.current = false;
       void loadHistory();
       const refs = await api.references(session);
       setReasons(refs.reasons.filter((r) => r.operation === "revalue"));
@@ -500,25 +505,33 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   return (
     <DocumentScreen
       header={
+        headPanel ? (
+            <DocHeadPanel
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={(h) => {
+                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+                touch();
+                setHeadPanel(false);
+              }}
+              onClose={() => setHeadPanel(false)}
+            />
+        ) : (
 <DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         meta={metaText}
-        // Дата и комментарий — там же, где у прихода (замечания 244, 411).
-        metaAction={
-          editable && (
-            <Button variant="text" onClick={() => setHeadPanel(true)} title={tr("stock.head_short")}>
-              <Icon name="pencil" size={14} strokeWidth={2} />
-              {tr("receipt.edit_head")}
-            </Button>
-          )
-        }
         saved={editable ? savedText : undefined}
         actions={
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
             <DocActions
-              primary={can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
+              primary={
+                <>
+                  {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
+                  {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
+                </>
+              }
               items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])]}
             />
           ) : (
@@ -526,9 +539,21 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           )
         }
       />
+        )
       }
       banners={
         <>
+          {fresh && editable && !headPanel && (
+            <DocHeadPanel
+          live
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={(h) => {
+                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+                touch();
+              }}
+            />
+          )}
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
           {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
           {doc.elsewhere && (draft || unpostElsewhere) && (
@@ -643,18 +668,6 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       after={
         <>
-          {headPanel && (
-            <DocHeadPanel
-              title={title}
-              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
-              onSave={(h) => {
-                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
-                touch();
-                setHeadPanel(false);
-              }}
-              onClose={() => setHeadPanel(false)}
-            />
-          )}
 {panel && (
         <RevaluePanel
           session={session}

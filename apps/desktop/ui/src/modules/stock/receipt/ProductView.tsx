@@ -90,7 +90,7 @@ export function ProductView({
     : [];
 
   return (
-    <FormPanel readOnly title={tr("kit.product")} subtitle={card ? tr("receipt.card_in_receipt", { card: card.name }) : undefined} onClose={onClose}>
+    <FormPanel readOnly title={tr("receipt.line_title")} subtitle={card?.name} onClose={onClose}>
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, resetViews, typePin } from "./helpers";
+import { editPage, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** «Деньги»: расходы и «Прибыль» (ADR-0067). Проверки действиями, без снимков (ADR-0030). */
@@ -34,7 +34,7 @@ test("расход: ошибки у полей, запись, исправлен
   await openExpenses(page);
   const note = `проверка ${Date.now() % 1_000_000}`;
   await page.getByRole("button", { name: "Новый расход" }).click();
-  const panel = page.getByRole("dialog", { name: "Новый расход" });
+  const panel = page.getByRole("region", { name: "Новый расход" });
   await panel.getByRole("button", { name: "Сохранить" }).click();
   for (const text of ["Выберите статью", "Введите сумму", "Выберите источник оплаты"]) await expect(panel.getByText(text)).toBeVisible();
   await pick(panel, "Статья", "Реклама");
@@ -51,15 +51,18 @@ test("расход: ошибки у полей, запись, исправлен
   await expect(table.getByRole("row")).toHaveCount(2);
 
   await row.getByText(note).click();
-  const edit = page.getByRole("dialog", { name: "Расход", exact: true });
+  const edit = page.getByRole("region", { name: /^Расход( |$)/ });
+  await expect(edit).toContainText("15 000 ₸");
+  await editPage(edit);
   await expect(edit.getByLabel(/^Сумма/)).toHaveValue("15 000");
   await edit.getByLabel(/^Сумма/).fill("18000");
   await edit.getByRole("button", { name: "Сохранить" }).click();
-  await expect(edit).toHaveCount(0);
-  await expect(row).toContainText("−18 000 ₸");
-  await row.getByText(note).click();
+  // Остаёмся на странице расхода, в просмотре.
+  await expect(edit).toContainText("18 000 ₸");
   await expect(edit.getByRole("table", { name: "История изменений" })).toContainText("Сумма: 15 000 ₸ → 18 000 ₸");
   await page.keyboard.press("Escape");
+  await expect(edit).toHaveCount(0);
+  await expect(row).toContainText("−18 000 ₸");
 
   // «Прибыль»: строка статьи открывает её расходы за этот месяц.
   await page.getByPlaceholder("Поиск расхода: статья, комментарий").fill("");
@@ -70,6 +73,7 @@ test("расход: ошибки у полей, запись, исправлен
   await expect(row).toBeVisible();
 
   await row.getByText(note).click();
+  await editPage(edit);
   await edit.getByRole("button", { name: "Удалить" }).click();
   await page.getByRole("dialog", { name: "Удалить расход?" }).getByRole("button", { name: "Удалить" }).click();
   await expect(edit).toHaveCount(0);
@@ -81,7 +85,7 @@ test("своя статья, доставка с выбором приёмки, 
   await openExpenses(page);
   const name = `Статья ${Date.now() % 1_000_000}`;
   await page.getByRole("button", { name: "Новый расход" }).click();
-  const panel = page.getByRole("dialog", { name: "Новый расход" });
+  const panel = page.getByRole("region", { name: "Новый расход" });
   await pick(panel, "Статья", "Доставка");
   await expect(panel.getByText(/относится на себестоимость этой партии/)).toBeVisible();
   await expect(panel.getByRole("button", { name: "К приёмке" })).toContainText("Не привязывать");

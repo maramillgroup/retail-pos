@@ -151,13 +151,13 @@ test("486, 488, 500: отложенное для заказов видно в к
   await call("POST", `/sales/orders/${order.order.id}/cancel`, { reason_id: reason, text: null });
 });
 
-test("485, 490: в «Новом расходе» один переключатель своего размера, настройка статей — у списка; в «Новом заказе» подписи слева", async ({ page }) => {
+test("485, 490: в «Новом расходе» один переключатель своего размера, настройка статей — у списка; в «Новом заказе» поля вровень", async ({ page }) => {
   await page.setViewportSize({ width: 1368, height: 860 });
   await enter(page);
   await go(page, "#/money");
   await page.getByRole("link", { name: "Расходы", exact: true }).click();
   await page.getByRole("button", { name: "Новый расход" }).click();
-  const expense = page.getByRole("dialog", { name: "Новый расход" });
+  const expense = page.getByRole("region", { name: "Новый расход" });
   const repeat = await box(expense.getByRole("checkbox", { name: "Повторять каждый месяц" }));
   // Галочки форм — переключатели одного размера (ADR-0078).
   expect([Math.round(repeat.width), Math.round(repeat.height)]).toEqual([46, 28]);
@@ -168,17 +168,19 @@ test("485, 490: в «Новом расходе» один переключате
 
   await go(page, "#/sales/orders");
   await page.getByRole("button", { name: /Новый заказ/ }).first().click();
-  const order = page.getByRole("dialog", { name: "Новый заказ" });
-  const left = (await box(order.getByLabel(/^Имя/))).x;
-  expect(Math.round((await box(order.getByRole("button", { name: "Канал", exact: true }))).x), "Канал").toBe(Math.round(left));
-  expect(Math.round((await box(order.getByRole("radiogroup", { name: "Доставка" }))).x), "Доставка").toBe(Math.round(left));
+  const order = page.getByRole("region", { name: "Новый заказ" });
+  // Страницей (ADR-0088) поля стоят в ряд, подпись над полем: «Канал» вровень с «Имя», «Доставка» — от того же края.
+  const first = await box(order.getByLabel(/^Имя/));
+  const channel = await box(order.getByRole("button", { name: "Канал", exact: true }));
+  expect(Math.abs(channel.y + channel.height / 2 - first.y - first.height / 2), "Канал").toBeLessThan(3);
+  expect(Math.round((await box(order.getByRole("radiogroup", { name: "Доставка" }))).x), "Доставка").toBe(Math.round(first.x));
 });
 
 test("492: первый выбранный товар акции не сдвигает список", async ({ page }) => {
   await enter(page);
   await go(page, "#/sales/promos");
   await page.getByRole("button", { name: /Новая акция/ }).first().click();
-  const panel = page.getByRole("dialog", { name: "Новая акция" });
+  const panel = page.getByRole("region", { name: "Новая акция" });
   const first = panel.getByRole("list", { name: "Товары в акции" }).getByRole("checkbox").first();
   await first.scrollIntoViewIfNeeded();
   const before = await box(first);

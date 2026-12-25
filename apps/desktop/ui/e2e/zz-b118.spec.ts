@@ -58,8 +58,6 @@ test("форма приёмки: такой заводской артикул у
   expect(g.article).toMatch(/^\d+$/);
   const d = await call<{ id: string }>("POST", "/stock/receipts", { doc_date: today(), lines: [] });
   await go(page, `#/stock/receipts/${d.id}`);
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   const open = async () => {
     await page.getByRole("button", { name: "Добавить товар" }).click();
     return page.getByRole("dialog", { name: "Добавить товар" });

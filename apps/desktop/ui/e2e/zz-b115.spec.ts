@@ -301,7 +301,7 @@ test("465: нет мест хранения — сказано до PIN-кода
   await expect(none).toBeVisible();
   await expect(page.getByLabel("PIN-код")).toHaveCount(0);
   await none.getByRole("button", { name: "Создать место" }).click();
-  await expect(page.getByRole("dialog", { name: "Новое место" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Новое место" })).toBeVisible();
   await expect(page).toHaveURL(/#\/stock\/places$/);
 });
 

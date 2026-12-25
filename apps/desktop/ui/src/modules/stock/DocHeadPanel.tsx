@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ConfirmDialog, CountedInput, DateField, dateError, dmy, FormPanel, PanelRow, PanelSection, parseDmy, scrollToFirstError, todayIso } from "@retail/ui-kit";
+import { useEffect, useRef, useState } from "react";
+import { ConfirmDialog, CountedInput, DateField, dateError, dmy, FormPanel, PanelFields, PanelRow, PanelSection, parseDmy, scrollToFirstError, todayIso } from "@retail/ui-kit";
 import { tr } from "../../i18n";
 
 export interface DocHead {
@@ -8,10 +8,10 @@ export interface DocHead {
 }
 
 /**
- * «✎ Изменить шапку» списания и переоценки (замечания 244, 411): дата и комментарий — боковой панелью, как у прихода;
- * поставщика и накладной у этих документов нет, причина — у строки (ADR-0037 п. 3).
+ * Дата и комментарий списания и переоценки (замечания 244, 411). «Изменить» открывает поля на месте шапки документа;
+ * в новом документе (`live`) они открыты сразу и сохраняются сами (ADR-0088). Поставщика и накладной у этих документов нет, причина — у строки (ADR-0037 п. 3).
  */
-export function DocHeadPanel({ title, head, onSave, onClose }: { title: string; head: DocHead; onSave: (h: DocHead) => void; onClose: () => void }) {
+export function DocHeadPanel({ title, head, live = false, onSave, onClose }: { title: string; head: DocHead; live?: boolean; onSave: (h: DocHead) => void; onClose?: () => void }) {
   const [date, setDate] = useState(dmy(head.doc_date));
   const [comment, setComment] = useState(head.comment);
   const [err, setErr] = useState<string | null>(null);
@@ -37,8 +37,16 @@ export function DocHeadPanel({ title, head, onSave, onClose }: { title: string; 
     onSave({ doc_date: d, comment: comment.trim() });
   };
 
-  return (
-    <FormPanel title={title} subtitle={tr("stock.head_short")} onClose={onClose} dirty={date !== dmy(head.doc_date) || comment !== head.comment} primary={{ label: tr("kit.save"), onClick: save }}>
+  // Новый документ: верные значения уходят в документ сразу; с ошибкой — ждут исправления.
+  const sent = useRef({ date, comment });
+  useEffect(() => {
+    if (!live || (sent.current.date === date && sent.current.comment === comment) || dateErr()) return;
+    sent.current = { date, comment };
+    save();
+  });
+
+  const fields = (
+    <>
       <PanelSection title={tr("stock.head_short")}>
         <PanelRow label={tr("stock.doc_date")} required error={err} check={dateErr}>
           {(id) => (
@@ -67,9 +75,19 @@ export function DocHeadPanel({ title, head, onSave, onClose }: { title: string; 
             oldChecked.current = true;
             save();
           }}
-          onClose={() => setAskOld(false)}
+          onClose={() => {
+            setAskOld(false);
+            // Нажали «Отмена» — прежняя дата, а не неподтверждённая.
+            if (live) setDate(dmy(head.doc_date));
+          }}
         />
       )}
+    </>
+  );
+  if (live) return <PanelFields label={tr("stock.head_short")}>{fields}</PanelFields>;
+  return (
+    <FormPanel place="inline" title={title} subtitle={tr("stock.head_short")} onClose={onClose ?? (() => undefined)} dirty={date !== dmy(head.doc_date) || comment !== head.comment} primary={{ label: tr("kit.save"), onClick: save }}>
+      {fields}
     </FormPanel>
   );
 }

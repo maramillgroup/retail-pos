@@ -11,6 +11,7 @@ import { buildXlsx, buildXlsxBook, cellText, tableSheet } from "./xlsx";
 import { formatPhone, phoneError, phoneText } from "./format";
 import { code128Modules } from "./barcode";
 import { PhotoViewer } from "./sizes";
+import { AppFrame } from "./frame";
 import { FormPanel } from "./panel";
 
 type Row = { id: string; no: string };
@@ -673,6 +674,55 @@ describe("FormPanel", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(close).not.toHaveBeenCalled();
     expect(screen.getByText(/Изменения не сохранены/)).toBeTruthy();
+  });
+
+  // Документ на весь экран (ADR-0088).
+  it("страница: просмотр с «Изменить», правка с «Отмена» и «Сохранить», список под ней скрыт", () => {
+    const edit = vi.fn();
+    const close = vi.fn();
+    const cancel = vi.fn();
+    const page = (editing: boolean) => (
+      <AppFrame topbar={null} sidebar={null}>
+        <p>Список мест</p>
+        <FormPanel place="page" readOnly={!editing} onEdit={edit} onCancel={editing ? cancel : undefined} title="Место А1" onClose={close} primary={{ label: "Сохранить", onClick: () => undefined }}>
+          <input aria-label="Описание" />
+        </FormPanel>
+      </AppFrame>
+    );
+    const { rerender } = render(<AppFrame topbar={null} sidebar={null}>{null}</AppFrame>);
+    rerender(page(false));
+    const form = screen.getByRole("region", { name: "Место А1" });
+    expect(form.closest("main")?.hasAttribute("data-covered")).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Сохранить" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    expect(edit).toHaveBeenCalled();
+    rerender(page(true));
+    expect(screen.queryByRole("button", { name: "Изменить" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Сохранить" })).toBeTruthy();
+    // Изменили — Esc спрашивает; «Не сохранять» возвращает к просмотру, а не к списку.
+    fireEvent.input(screen.getByRole("textbox", { name: "Описание" }), { target: { value: "у окна" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(cancel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Не сохранять" }));
+    expect(close).not.toHaveBeenCalled();
+  });
+  it("Esc закрывает верхнюю из двух панелей, нижняя остаётся", () => {
+    const below = vi.fn();
+    const above = vi.fn();
+    render(
+      <>
+        <FormPanel title="Поставщик и дата" place="inline" onClose={below} primary={{ label: "Сохранить", onClick: () => undefined }}>
+          <span />
+        </FormPanel>
+        <FormPanel title="Новый поставщик" place="window" onClose={above} primary={{ label: "Сохранить", onClick: () => undefined }}>
+          <span />
+        </FormPanel>
+      </>,
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(above).toHaveBeenCalled();
+    expect(below).not.toHaveBeenCalled();
   });
 });
 

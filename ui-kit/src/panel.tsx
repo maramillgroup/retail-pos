@@ -2,21 +2,32 @@ import { Button } from "./components";
 import { useBackdropClose } from "./backdrop";
 import { ConfirmDialog } from "./confirm";
 import { scrollToFirstError } from "./fields";
-import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "./icons";
+import { useLeaveGuard } from "./leave";
+import { openPageForm, pageHost } from "./page-form";
 import { tr } from "./i18n";
 
 /** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
 const PanelCloseContext = createContext<() => void>(() => undefined);
 
 /** Кнопка «Отмена» боковой панели: при изменениях спрашивает «Закрыть?», как × и Esc. */
-export function PanelCancel({ label = tr("kit.cancel") }: { label?: string }) {
+export function PanelCancel({ label = tr("kit.cancel"), icon }: { label?: string; icon?: boolean }) {
   const close = useContext(PanelCloseContext);
   return (
     <Button variant="secondary" size="lg" onClick={close}>
+      {icon && <Icon name="close" size={18} strokeWidth={2} />}
       {label}
     </Button>
   );
 }
+
+/**
+ * Где открывается форма (ADR-0088): `side` — сбоку (карточка строки в документе), `page` — страницей на месте списка,
+ * `inline` — на месте шапки документа, остальной документ под ней виден, `window` — небольшим окном посередине.
+ */
+export type PanelPlace = "side" | "page" | "inline" | "window";
 
 /**
  * Боковая панель справа (макеты Receipt 02-add / 05-row-panel): 680 px, затемнение 35 %,
@@ -32,8 +43,16 @@ export function SidePanel({
   dirty,
   cancel = true,
   error,
+  place = "side",
+  onCancel,
+  below,
   children,
 }: {
+  place?: PanelPlace;
+  /** «Отмена» и Esc: вернуться к просмотру той же страницы. Без него — закрыть, как «Назад». */
+  onCancel?: () => void;
+  /** На странице под полями: показатели и таблица («Приёмки» поставщика). */
+  below?: ReactNode;
   /**
    * Ошибка всей формы (ответ сервера, «Найдите товар»): строкой над кнопками, место под неё есть заранее — поля и
    * кнопки не сдвигаются (замечание 406). `null` — ошибки нет, `undefined` — форма общих ошибок не показывает.
@@ -61,7 +80,31 @@ export function SidePanel({
   const [touched, setTouched] = useState(false);
   // Только просмотр (без «Отмены») — менять нечего: закрывается без вопроса, даже после щелчка по фото.
   const changed = cancel && (Boolean(dirty) || touched);
-  const tryClose = useCallback(() => (changed ? setAsking(true) : onClose()), [changed, onClose]);
+  const self = useRef<HTMLElement>(null);
+  const leave = useRef(onClose);
+  const go = useCallback(
+    (to: () => void) => {
+      leave.current = to;
+      if (changed) setAsking(true);
+      else to();
+    },
+    [changed],
+  );
+  const tryClose = useCallback(() => go(onCancel ?? onClose), [go, onCancel, onClose]);
+  const page = place === "page";
+  const flat = page || place === "inline";
+  useLeaveGuard(flat && changed);
+  // Страница занимает рабочую область: список под ней скрыт и после закрытия — на том же месте прокрутки.
+  useLayoutEffect(() => {
+    const host = page ? pageHost() : null;
+    if (!host) return;
+    const top = host.scrollTop;
+    host.scrollTop = 0;
+    return () => void requestAnimationFrame(() => (host.scrollTop = top));
+  }, [page]);
+  const exit = useRef<() => void>(() => undefined);
+  exit.current = () => go(onClose);
+  useEffect(() => (page ? openPageForm({ title, exit: () => exit.current() }) : undefined), [page, title]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
   // (замечание 20 к b1.2).
   useEffect(() => {
@@ -74,6 +117,9 @@ export function SidePanel({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Поверх этой формы открыта другая панель («Новый поставщик» из приёмки) — Esc относится к ней.
+      const over = document.querySelectorAll(".uk-sp-bg > .uk-sp");
+      if (over.length > 0 && over[over.length - 1] !== self.current) return;
       // Открыто окно поверх панели — Esc закрывает его, а не панель.
       if (document.querySelector('[role="dialog"][aria-modal="true"]:not(.uk-sp)') && !asking) return;
       if (asking) setAsking(false);
@@ -83,13 +129,30 @@ export function SidePanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [tryClose, asking]);
   const backdrop = useBackdropClose(tryClose);
-  return (
-    <div className="uk-sp-bg" {...backdrop}>
-      <aside
+  // Основная кнопка не срабатывает, пока в форме есть поле с ошибкой (количество 2,5, цена с буквами): курсор — к
+  // первому такому полю (замечание 1 к b1.4).
+  const stopOnBad = (e: ReactMouseEvent<HTMLElement>) => {
+    const btn = (e.target as HTMLElement).closest("button");
+    const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
+    if (!btn || !btn.classList.contains("uk-btn--primary") || btn.hasAttribute("data-checks-all") || !body?.querySelector('[aria-invalid="true"]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    scrollToFirstError(body);
+  };
+  const actions = (
+    <span className="uk-sp__foot-end" onClickCapture={stopOnBad}>
+      {cancel && footer && <PanelCancel icon={flat} />}
+      {footer}
+    </span>
+  );
+  const node = (
+    <div className={flat ? "uk-page" : place === "window" ? "uk-sp-bg uk-sp-bg--win" : "uk-sp-bg"} {...(flat ? {} : backdrop)}>
+      <section
+        ref={self}
         className="uk-sp"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={id}
+        role={flat ? "region" : "dialog"}
+        aria-modal={flat ? undefined : true}
+        aria-labelledby={flat && subtitle ? `${id} ${id}-sub` : id}
         onInput={(e) => {
           const t = e.target as HTMLInputElement;
           if (t.type !== "search" && !t.closest("[data-no-dirty]")) setTouched(true);
@@ -106,21 +169,28 @@ export function SidePanel({
             <h2 id={id} className="uk-sp__title">
               {title}
             </h2>
-            {subtitle && <span className="uk-sp__sub">{subtitle}</span>}
+            {subtitle && <span className="uk-sp__sub" id={`${id}-sub`}>{subtitle}</span>}
           </div>
           {tools && <div className="uk-sp__tools">{tools}</div>}
-          <button type="button" className="uk-sp__close" aria-label={tr("kit.close")} onClick={tryClose}>
-            ×
-          </button>
+          {flat ? (
+            actions
+          ) : (
+            <button type="button" className="uk-sp__close" aria-label={tr("kit.close")} onClick={tryClose}>
+              ×
+            </button>
+          )}
         </header>
         {/* Тот же вид, что у окон подтверждения, поверх панели — панель не сдвигается (замечание 173). */}
         {asking && (
           <ConfirmDialog
             title={tr("kit.changes_unsaved")}
-            text={tr("kit.close_panel_question")}
-            okLabel={tr("kit.close_unsaved")}
+            text={tr(flat ? "kit.changes_lost" : "kit.close_panel_question")}
+            okLabel={tr(flat ? "kit.do_not_save" : "kit.close_unsaved")}
             pin={false}
-            onConfirm={async () => onClose()}
+            onConfirm={async () => {
+              setAsking(false);
+              leave.current();
+            }}
             onClose={() => setAsking(false)}
           />
         )}
@@ -130,29 +200,31 @@ export function SidePanel({
             {error ?? ""}
           </div>
         )}
-        {(footer || footerStart) && (
+        {below}
+        {(flat ? footerStart : footer || footerStart) && (
           <footer className="uk-sp__foot">
             <span className="uk-sp__foot-start">{footerStart}</span>
-            {/* Основная кнопка не срабатывает, пока в панели есть поле с ошибкой (количество 2,5, цена с буквами):
-                курсор — к первому такому полю (замечание 1 к b1.4). */}
-            <span
-              className="uk-sp__foot-end"
-              onClickCapture={(e) => {
-                const btn = (e.target as HTMLElement).closest("button");
-                const body = (e.currentTarget.closest(".uk-sp") ?? document).querySelector(".uk-sp__body");
-                if (!btn || !btn.classList.contains("uk-btn--primary") || btn.hasAttribute("data-checks-all") || !body?.querySelector('[aria-invalid="true"]')) return;
-                e.preventDefault();
-                e.stopPropagation();
-                scrollToFirstError(body);
-              }}
-            >
-              {cancel && footer && <PanelCancel />}
-              {footer}
-            </span>
+            {!flat && actions}
           </footer>
         )}
         </PanelCloseContext.Provider>
-      </aside>
+      </section>
+    </div>
+  );
+  const host = page ? pageHost() : null;
+  return host ? createPortal(node, host) : node;
+}
+
+/**
+ * Поля нового документа (ADR-0088): открыты сразу, без «Изменить» и «Сохранить», — под шапкой, над товарами. Документ
+ * сохраняет их сам, как и товары.
+ */
+export function PanelFields({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="uk-page uk-page--fields">
+      <section className="uk-sp" aria-label={label}>
+        <div className="uk-sp__body">{children}</div>
+      </section>
     </div>
   );
 }
@@ -335,6 +407,7 @@ export function FormPanel({
   total,
   note,
   readOnly,
+  onEdit,
   ...rest
 }: Omit<Parameters<typeof SidePanel>[0], "footer" | "footerStart" | "cancel"> & {
   /** Основное действие: «Сохранить», «Добавить в приход · 5». */
@@ -349,10 +422,14 @@ export function FormPanel({
   note?: string;
   /** Только просмотр — одна кнопка «Закрыть». */
   readOnly?: boolean;
+  /** Просмотр страницы: «Изменить» с карандашом открывает поля на том же месте (ADR-0088). */
+  onEdit?: () => void;
 }) {
+  const flat = rest.place === "page" || rest.place === "inline";
   const btn = (a: PanelAction, kind: "primary" | "secondary" | "danger") => {
     const b = (
       <Button variant={kind} size="lg" disabled={a.disabled} aria-label={a.ariaLabel} data-checks-all={a.checksAll || undefined} onClick={a.onClick}>
+        {flat && kind === "primary" && <Icon name="checkCircle" size={18} strokeWidth={2} />}
         {a.label}
       </Button>
     );
@@ -375,7 +452,17 @@ export function FormPanel({
       }
       footer={
         readOnly ? (
-          <PanelCancel label={tr("kit.close")} />
+          onEdit ? (
+            <>
+              {secondary && btn(secondary, "secondary")}
+              <Button variant="secondary" size="lg" onClick={onEdit}>
+                <Icon name="pencil" size={18} strokeWidth={2} />
+                {tr("kit.edit")}
+              </Button>
+            </>
+          ) : (
+            <PanelCancel label={tr("kit.close")} />
+          )
         ) : primary || secondary ? (
           <>
             {secondary && btn(secondary, "secondary")}

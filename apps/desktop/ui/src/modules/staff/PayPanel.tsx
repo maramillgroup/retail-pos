@@ -65,6 +65,7 @@ export function PayPanel({ session, rows, user, month, current, me, onSaved, onC
   };
   return (
     <FormPanel
+      place="window"
       title={KINDS.find(([k]) => k === kind)?.[1] ?? ""}
       subtitle={row && tr("pay.due_is", { sum: formatMoney(row.due) })}
       onClose={onClose}

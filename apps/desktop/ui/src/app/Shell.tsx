@@ -24,6 +24,7 @@ import {
   todayIso,
   useScanner,
   type Crumb,
+  usePageForm,
   type NumberSettings,
   type SidebarItem,
   type StoreMenuItem,
@@ -48,7 +49,7 @@ import { AnalyticsSection } from "../modules/analytics/AnalyticsSection";
 import { Home } from "../modules/analytics/Home";
 import { StockSection } from "../modules/stock/StockSection";
 import type { Section } from "../api/generated/Section";
-import { CrumbsProvider } from "./crumbs";
+import { CrumbsProvider, withPage } from "./crumbs";
 import { ActorContext } from "./security";
 import { GlobalSearch } from "./GlobalSearch";
 import { setHashQuietly, useNavButtons } from "./nav";
@@ -258,6 +259,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [profile, setProfile] = useState(false);
   const nav = useNavButtons();
+  // Документ открыт страницей поверх списка: он — последний в пути, «Назад» возвращает к списку (ADR-0088).
+  const pageForm = usePageForm();
   // Нет связи (§8.6; замечания 141–143 к b1.6): плашка на всех экранах, данные остаются; связь вернулась — экран
   // загружается заново сам, если не открыта панель или окно с введёнными данными.
   const link = useLink();
@@ -624,13 +627,13 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
       <AppFrame
         topbar={
           <TopBar
-            crumbs={kit && me.is_owner ? [{ label: tr("app.kit_showcase") }] : (crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }])}
+            crumbs={kit && me.is_owner ? [{ label: tr("app.kit_showcase") }] : withPage(crumbs ?? [{ label: section ? (titles.get(section) ?? "") : "" }], pageForm)}
             onToggleMenu={toggleMenu}
             // Скрытое меню выезжает при наведении на значок меню (§8.1; замечание 37 к b1.6: у края окна на Mac
             // выезжает Dock). Сразу после нажатия, пока курсор на значке, — не выезжает (замечание 2 к b1.5).
             onPeek={hoverMenu}
-            onBack={() => window.history.back()}
-            canBack={nav.canBack}
+            onBack={() => (pageForm ? pageForm.exit() : window.history.back())}
+            canBack={nav.canBack || pageForm !== null}
             canForward={nav.canForward}
             onForward={() => window.history.forward()}
             // Общий поиск — на всех экранах, кроме кассы (ТЗ §9.10, замечание 423).

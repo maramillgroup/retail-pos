@@ -92,17 +92,19 @@ test("423: товары, документ, поставщик, место и «�
   await group(page, "Документы").getByRole("option", { name: new RegExp(`^Приёмка № ${d.number}\\b`) }).click();
   await expect(crumbs(page).getByText(`Приёмка № ${d.number}`)).toBeVisible();
 
-  // Поставщик и место открываются карточкой; закрыли — «Назад» её не открывает снова.
+  // Поставщик и место открываются страницей; закрыли — «Назад» её не открывает снова.
   await field(page).fill(d.supplier.name);
   await group(page, "Поставщики").getByRole("option").first().click();
-  await expect(page.getByRole("dialog").getByLabel(/^Название/)).toHaveValue(d.supplier.name);
+  const supplier = page.getByRole("region", { name: d.supplier.name });
+  await expect(supplier).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(supplier).toHaveCount(0);
   await field(page).fill(`ниша ${d.mark}`);
   await group(page, "Места хранения").getByRole("option").first().click();
-  await expect(page.getByRole("dialog")).toContainText(d.place.code);
+  const place = page.getByRole("region", { name: new RegExp(d.place.code) });
+  await expect(place).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(place).toHaveCount(0);
 
   // 473: метка места с приставкой L, и при русской раскладке, — в общем поиске, в поиске «Мест хранения» и сканом вне поля.
   const label = `L${d.place.code}`;

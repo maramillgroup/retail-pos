@@ -108,7 +108,7 @@ export function SchemePanel({ session, user, name, schemes, onSaved, onClose, on
     </label>
   );
   return (
-    <FormPanel title={tr("pay.scheme")} subtitle={name} onClose={onClose} error={error} dirty={JSON.stringify(f) !== JSON.stringify(initial)} primary={{ label: tr("kit.save"), onClick: save, disabled: busy, checksAll: true }}>
+    <FormPanel place="window" title={tr("pay.scheme")} subtitle={name} onClose={onClose} error={error} dirty={JSON.stringify(f) !== JSON.stringify(initial)} primary={{ label: tr("kit.save"), onClick: save, disabled: busy, checksAll: true }}>
       <PanelRow label={tr("pay.valid_from")} required error={errs.from} hint={tr("pay.valid_from_hint")}>
         {(fid) => <DateField id={fid} label={tr("pay.valid_from")} value={f.from} invalid={Boolean(errs.from)} onChange={(v) => set({ from: v })} />}
       </PanelRow>

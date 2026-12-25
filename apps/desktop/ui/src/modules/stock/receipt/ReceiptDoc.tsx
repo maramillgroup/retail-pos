@@ -201,7 +201,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // Что будет с ценами при отмене (ADR-0036 п. 5).
   const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelMode | null>(null);
+  // Поля шапки открыты «Изменить»; у нового документа без товаров они открыты сразу (ADR-0088).
   const [headPanel, setHeadPanel] = useState(false);
+  const [fresh, setFresh] = useState(false);
   // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
   const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -209,7 +211,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
   const envRef = useRef(env);
   envRef.current = env;
-  const autoHead = useRef(false);
+  const first = useRef(true);
   const version = useRef(0);
   const edits = useRef(0);
   const headRef = useRef<Head | null>(null);
@@ -243,9 +245,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       adopt(d);
       setSaveState("saved");
-      // Новый приход: поставщика выбирают первым — панель шапки открывается сама, один раз (ADR-0015 п. 1).
-      if (!autoHead.current && d.status === "draft" && d.lines.length === 0 && !d.supplier_id && can(envRef.current, INFO.draft)) setHeadPanel(true);
-      autoHead.current = true;
+      if (first.current) setFresh(d.status === "draft" && d.lines.length === 0);
+      first.current = false;
       void loadHistory();
       const [r, s, z, g] = await Promise.all([
         api.references(session),
@@ -568,27 +569,37 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   return (
     <DocumentScreen
       header={
+        headPanel && refs ? (
+        <HeadPanel
+          session={session}
+          title={title}
+          head={head}
+          suppliers={suppliers}
+          canCreateSupplier={can(env, "stock.suppliers.manage")}
+          onSupplierCreated={(s) => setSuppliers((l) => [...l, s].sort((a, b) => a.name.localeCompare(b.name, "ru")))}
+          onSave={(h) => {
+            setHead(h);
+            touch();
+            setHeadPanel(false);
+          }}
+          onClose={() => setHeadPanel(false)}
+        />
+        ) : (
 <DocHeader
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
-        // Подпись под заголовком серая, как в списании и переоценке; рядом — «✎ Изменить шапку» (ADR-0037 п. 3, замечание 244).
+        // Подпись под заголовком серая, как в списании и переоценке (ADR-0037 п. 3).
         // № и дата накладной видны и после сохранения шапки (замечание 537).
         meta={subtitle}
-        metaAction={
-          editable && (
-            <Button variant="text" onClick={() => setHeadPanel(true)} title={tr("receipt.head_short")}>
-              <Icon name="pencil" size={14} strokeWidth={2} />
-              {tr("receipt.edit_head")}
-            </Button>
-          )
-        }
         saved={editable ? savedText : undefined}
         actions={
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
             <DocActions
               primary={
-                can(env, INFO.post) && (
+                <>
+                  {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
+                  {can(env, INFO.post) && (
                   <ToolButton
                     icon="checkCircle"
                     kind="primary"
@@ -599,7 +610,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                     // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).
                     onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
                   />
-                )
+                )}
+                </>
               }
               items={[
                 // Загрузка из Excel в открытый черновик (ADR-0028 п. 7; замечание 68 к b1.6).
@@ -612,9 +624,25 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           )
         }
       />
+        )
       }
       banners={
         <>
+          {fresh && editable && !headPanel && refs && (
+        <HeadPanel
+          live
+          session={session}
+          title={title}
+          head={head}
+          suppliers={suppliers}
+          canCreateSupplier={can(env, "stock.suppliers.manage")}
+          onSupplierCreated={(s) => setSuppliers((l) => [...l, s].sort((a, b) => a.name.localeCompare(b.name, "ru")))}
+          onSave={(h) => {
+            setHead(h);
+            touch();
+          }}
+        />
+          )}
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
           {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
           {doc.elsewhere && (draft || unpostElsewhere) && (
@@ -727,22 +755,6 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       after={
         <>
-{headPanel && refs && (
-        <HeadPanel
-          session={session}
-          title={title}
-          head={head}
-          suppliers={suppliers}
-          canCreateSupplier={can(env, "stock.suppliers.manage")}
-          onSupplierCreated={(s) => setSuppliers((l) => [...l, s].sort((a, b) => a.name.localeCompare(b.name, "ru")))}
-          onSave={(h) => {
-            setHead(h);
-            touch();
-            setHeadPanel(false);
-          }}
-          onClose={() => setHeadPanel(false)}
-        />
-      )}
       {/* Чужой черновик без права менять — тоже только просмотр (замечание 184). */}
       {panel && panel.kind === "edit" && !editable && (
         <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} seeCost={seeCost} />

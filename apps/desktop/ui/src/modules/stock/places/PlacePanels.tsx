@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, FormPanel, plural, useLeaveGuard, type Column, type NumberRules } from "@retail/ui-kit";
+import { SizePills, SelectBox, Code128, ColumnsMenu, DataTable, NumberField, numberError, PanelRow, parseNumber, FormPanel, plural, PanelValue, type Column, type NumberRules } from "@retail/ui-kit";
 import { api, type PlaceGoods, type PlaceRow, type ZoneView } from "../../../api/client";
 import { tr, trForms } from "../../../i18n";
 import { productRows } from "../env";
@@ -90,15 +90,13 @@ async function zoneId(session: string, value: string, newZone: { letter: string;
   return { id: z.id, letter: z.letter };
 }
 
-export function PlacePanel({
-  session,
-  permissions,
-  zones,
-  row,
-  onSaved,
-  onPrint,
-  onClose,
-}: {
+export function PlacePanel(props: PlacePanelProps) {
+  // «Отмена» возвращает к просмотру с сохранёнными значениями (ADR-0088).
+  const [n, setN] = useState(0);
+  return <PlaceForm key={n} {...props} onView={() => setN((x) => x + 1)} />;
+}
+
+interface PlacePanelProps {
   session: string;
   permissions: string[];
   zones: ZoneView[];
@@ -107,9 +105,14 @@ export function PlacePanel({
   onSaved: (note: string) => void;
   onPrint: (row: PlaceRow) => void;
   onClose: () => void;
-}) {
+}
+
+/** Место хранения страницей: просмотр, «Изменить» открывает поля; новое и убранное — сразу с полями. */
+function PlaceForm({ session, permissions, zones, row, onSaved, onPrint, onClose, onView }: PlacePanelProps & { onView: () => void }) {
   /** Место в работе; `null` — новое или убранное. */
   const used = row && !row.place.disabled ? row : null;
+  const [editing, setEditing] = useState(used === null);
+  const view = !editing;
   // Не выбирали — первая зона: список зон может прийти позже, чем открыли окно.
   const [picked, setZone] = useState<string | null>(row?.zone_id ?? null);
   const zone = picked ?? zones[0]?.id ?? "+";
@@ -121,8 +124,6 @@ export function PlacePanel({
   const [rack, setRack] = useState(row ? String(row.place.rack) : "");
   const [shelf, setShelf] = useState(row?.place.shelf ? String(row.place.shelf) : "");
   const [description, setDescription] = useState(row?.place.description ?? "");
-  // Строка товара уводит на его карточку — несохранённая правка места не теряется молча.
-  useLeaveGuard(row !== null && (zone !== row.zone_id || rack !== String(row.place.rack) || shelf !== (row.place.shelf ? String(row.place.shelf) : "") || description !== (row.place.description ?? "")));
   const [goods, setGoods] = useState<PlaceGoods[] | null>(row && row.qty > 0 ? null : []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -202,33 +203,48 @@ export function PlacePanel({
 
   return (
     <FormPanel
+      place="page"
+      readOnly={view}
+      onEdit={() => setEditing(true)}
+      onCancel={used && editing ? onView : undefined}
       title={row ? tr("places.place_code", { code: row.place.code }) : tr("places.new_place")}
       onClose={onClose}
       note={busyPlace ? tr("places.move_goods_first") : returns ? tr("places.was_removed", { code }) : undefined}
-      remove={used && !busyPlace ? { label: tr("places.remove_place"), disabled: busy, onClick: () => void remove() } : undefined}
-      secondary={used ? { label: tr("places.print_mark"), onClick: () => onPrint(used) } : undefined}
+      remove={used && editing && !busyPlace ? { label: tr("places.remove_place"), disabled: busy, onClick: () => void remove() } : undefined}
+      secondary={used && view ? { label: tr("places.print_mark"), onClick: () => onPrint(used) } : undefined}
       primary={{ label: used ? tr("kit.save") : returns ? tr("places.return_place") : tr("places.add_place"), disabled: busy || Boolean(takenErr), onClick: () => void save() }}
       error={error}
     >
-      <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={addZone} canCreate={!used} />
-      {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
-      {/* Занятое место — ошибка у того поля, которое меняли последним: есть полка — у полки (замечание 207). */}
-      <PanelRow label={tr("places.rack")} required error={numberError(rack, RACK_RULES) ?? (shelf.trim() ? null : takenErr)}>
-        {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
-      </PanelRow>
-      {/* Подсказка — под своим полем (замечание 74 к b1.6). */}
-      <PanelRow label={tr("places.shelf")} error={numberError(shelf, PLACE_SHELF_RULES) ?? (shelf.trim() ? takenErr : null)} hint={tr("places.shelf_hint")}>
-        {(id) => <NumberField id={id} className="uk-sp__short" placeholder={tr("common.no")} rules={PLACE_SHELF_RULES} showError={false} value={shelf} onChange={setShelf} />}
-      </PanelRow>
-      <div className="uk-sp__row">
-        <span className="uk-sp__label">{tr("places.code")}</span>
-        {/* Пока нет зоны и стеллажа — не «——», а пояснение (замечание 74 к b1.6). */}
-        {code === "—" ? <span className="uk-sp__note">{tr("places.code_pending")}</span> : <span className="uk-place-code">{code}</span>}
-        {code !== "—" && <span className="uk-sp__note">{tr("places.code_auto")}</span>}
-      </div>
-      <PanelRow label={tr("kit.description")}>
-        {(id) => <input id={id} type="text" maxLength={60} placeholder={tr("places.description_example")} value={description} onChange={(e) => setDescription(e.target.value)} />}
-      </PanelRow>
+      {view ? (
+        <>
+          <PanelValue label={tr("places.zone")} value={row && `${row.zone_letter} — ${row.zone_name}`} />
+          <PanelValue label={tr("places.rack")} value={rack} />
+          <PanelValue label={tr("places.shelf")} value={shelf} />
+          <PanelValue label={tr("kit.description")} value={description} />
+        </>
+      ) : (
+        <>
+          <ZoneField zones={zones} value={zone} onChange={setZone} newZone={newZone} onNewZone={addZone} canCreate={!used} />
+          {/* Общее числовое поле: буквы и «999» — ошибка у поля, а не молчаливая правка (замечание 1 к b1.4). */}
+          {/* Занятое место — ошибка у того поля, которое меняли последним: есть полка — у полки (замечание 207). */}
+          <PanelRow label={tr("places.rack")} required error={numberError(rack, RACK_RULES) ?? (shelf.trim() ? null : takenErr)}>
+            {(id) => <NumberField id={id} className="uk-sp__short" rules={RACK_RULES} showError={false} value={rack} onChange={setRack} />}
+          </PanelRow>
+          {/* Подсказка — под своим полем (замечание 74 к b1.6). */}
+          <PanelRow label={tr("places.shelf")} error={numberError(shelf, PLACE_SHELF_RULES) ?? (shelf.trim() ? takenErr : null)} hint={tr("places.shelf_hint")}>
+            {(id) => <NumberField id={id} className="uk-sp__short" placeholder={tr("common.no")} rules={PLACE_SHELF_RULES} showError={false} value={shelf} onChange={setShelf} />}
+          </PanelRow>
+          <div className="uk-sp__row">
+            <span className="uk-sp__label">{tr("places.code")}</span>
+            {/* Пока нет зоны и стеллажа — не «——», а пояснение (замечание 74 к b1.6). */}
+            {code === "—" ? <span className="uk-sp__note">{tr("places.code_pending")}</span> : <span className="uk-place-code">{code}</span>}
+            {code !== "—" && <span className="uk-sp__note">{tr("places.code_auto")}</span>}
+          </div>
+          <PanelRow label={tr("kit.description")}>
+            {(id) => <input id={id} type="text" maxLength={60} placeholder={tr("places.description_example")} value={description} onChange={(e) => setDescription(e.target.value)} />}
+          </PanelRow>
+        </>
+      )}
       <h3 className="uk-sp__h3">{tr("places.mark")}</h3>
       {/* Код существующего места меняется — метку на стеллаже нужно заменить (замечание 207). */}
       {used && !taken && code !== "—" && code !== used.place.code && (
@@ -321,6 +337,7 @@ export function RackPanel({
 
   return (
     <FormPanel
+      place="page"
       title={tr("places.new_rack")}
       onClose={onClose}
       primary={{ label: tr("places.create_places", { codes: codes.length }), disabled: busy || codes.length === 0, onClick: () => void save() }}

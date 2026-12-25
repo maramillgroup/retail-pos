@@ -305,3 +305,46 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
   .uk-dh .uk-tb--text:has(> svg) { padding: 0 12px; }
   .uk-dh .uk-tb svg { flex: 0 0 auto; }
 }
+
+/* ── Документ страницей (ADR-0088) ─────────────────────────────────────
+   Форма на месте списка: шапка с «Отмена» и «Сохранить» прилипает, подписи над полями, три столбца. Экран под ней скрыт,
+   но его окна (печать, подтверждение, строка «Сохранено») видны поверх страницы. */
+.uk-frame__main[data-covered] > *:not(.uk-page, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-sp-bg, .uk-pop, .uk-suggest, .uk-undo, .uk-toast, .uk-ds__toast) { visibility: hidden; position: absolute; width: 100%; height: 0; min-height: 0; overflow: hidden; }
+.uk-frame__main[data-covered] > * :is(.uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-sp-bg, .uk-pop, .uk-suggest, .uk-undo, .uk-toast, .uk-ds__toast) { visibility: visible; }
+.uk-crumbs__btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.uk-page { min-width: 0; }
+.uk-page > .uk-sp { width: auto; height: auto; overflow: visible; background: none; box-shadow: none; border-radius: 0; gap: 12px; }
+.uk-page > .uk-sp > .uk-sp__head { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; padding: 20px 24px; border: 0; border-radius: var(--radius-xl); background: var(--surface); }
+.uk-page > .uk-sp > .uk-sp__head .uk-sp__title { font-size: var(--text-24); overflow-wrap: anywhere; }
+.uk-page .uk-sp__titles { flex: 1 1 200px; }
+.uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end { flex-wrap: wrap; }
+.uk-page > .uk-sp > .uk-sp__body { flex: none; overflow: visible; padding: 20px 24px; border-radius: var(--radius-xl); background: var(--surface); }
+.uk-page > .uk-sp > .uk-sp__msg { order: -1; padding-top: 0; }
+.uk-page > .uk-sp > .uk-sp__msg:empty { display: none; }
+.uk-page > .uk-sp > .uk-sp__foot { border: 0; border-radius: var(--radius-xl); background: var(--surface); }
+.uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; align-items: start; }
+.uk-page .uk-sp__body > *, .uk-page .uk-sp__section > * { grid-column: 1 / -1; min-width: 0; }
+.uk-page .uk-sp__body > .uk-sp__field, .uk-page .uk-sp__section > .uk-sp__field { grid-column: auto; }
+.uk-page .uk-sp__body > .uk-sp__field:has(textarea, [role="radiogroup"]), .uk-page .uk-sp__section > .uk-sp__field:has(textarea, [role="radiogroup"]) { grid-column: 1 / -1; }
+.uk-page .uk-sp__row { position: relative; flex-direction: column; align-items: stretch; gap: 4px; }
+.uk-page .uk-sp__label { flex: 0 0 auto; width: auto; font-size: var(--text-13); color: var(--muted); }
+.uk-page .uk-sp__row > *:not(.uk-sp__label):not(button):not([type="checkbox"]) { flex: 0 0 auto; width: 100%; max-width: none; }
+.uk-page .uk-sp__row > [type="checkbox"] { align-self: flex-start; margin: 8px 0; }
+/* Кнопка-значок у списка («Настроить статьи») — справа от него, вровень. */
+.uk-page .uk-sp__row:has(> .uk-icon-btn) { padding-right: 52px; }
+.uk-page .uk-sp__row > .uk-sp__label ~ .uk-icon-btn { position: absolute; right: 0; bottom: 0; }
+.uk-page .uk-sp__value { font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
+.uk-page .uk-sp__err, .uk-page .uk-sp__under, .uk-page .uk-sp__note { margin-left: 0; padding-left: 0; }
+.uk-page .uk-sp__section > .uk-btn--text, .uk-page .uk-sp__body > .uk-btn--text { justify-self: start; }
+/* «+ Новый поставщик» — справа от списка поставщиков. */
+.uk-page .uk-sp__body .uk-sp__field + .uk-btn--text { grid-column: auto; margin-top: 24px; }
+.uk-page > .uk-sp > .uk-ds { margin: 0; }
+@container (max-width: 860px) { .uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 520px) { .uk-page .uk-sp__body, .uk-page .uk-sp__body .uk-sp__section { grid-template-columns: minmax(0, 1fr); } }
+/* Небольшая форма окном посередине: выплата, день табеля. */
+.uk-sp-bg--win { justify-content: center; align-items: center; }
+.uk-sp-bg--win > .uk-sp { width: 560px; height: auto; max-height: 100%; }
+.uk-sp-bg--win > .uk-sp > .uk-sp__body { flex: 0 1 auto; }
+/* Поля нового документа — одним рядом, без подзаголовков. */
+.uk-page--fields .uk-sp__section { display: contents; }
+.uk-page--fields .uk-sp__section-head, .uk-page > .uk-sp > .uk-sp__body > .uk-sp__section:only-child > .uk-sp__section-head { display: none; }

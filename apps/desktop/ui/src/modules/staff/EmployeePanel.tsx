@@ -183,7 +183,9 @@ export function EmployeePanel({
 
   return (
     <FormPanel
+      place="page"
       title={view ? tr("staff.edit_title") : tr("staff.new")}
+      subtitle={view ? [initial.last, initial.first].filter(Boolean).join(" ") : undefined}
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(initial)}
       primary={{ label: tr("kit.save"), disabled: busy, onClick: () => void save() }}

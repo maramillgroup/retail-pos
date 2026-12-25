@@ -25,7 +25,7 @@ test("6, 7: поставщик — маска телефона при набор
   await enter(page);
   await stockTab(page, "Поставщики");
   await page.getByRole("button", { name: "Новый поставщик", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Новый поставщик" });
+  const card = page.getByRole("region", { name: "Новый поставщик" });
   const phone = card.getByLabel("Телефон");
   await phone.pressSequentially("87011112233");
   await expect(phone).toHaveValue("+7 701 111 22 33");
@@ -51,7 +51,7 @@ test("6, 7: поставщик — маска телефона при набор
   await ask.getByRole("button", { name: "Отмена" }).click();
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Отмена" }).click();
-  await ask.getByRole("button", { name: "Закрыть без сохранения" }).click();
+  await ask.getByRole("button", { name: "Не сохранять" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -60,9 +60,8 @@ test("1–3, 9: цены в панели товара — ошибка у пол
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
-  await head.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const head = page.getByRole("region", { name: "Поставщик, накладная и дата приёмки" });
+  await expect(head).toBeVisible();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   const cost = panel.getByLabel("Закупочная цена, за ед.");
@@ -103,8 +102,6 @@ test("шаг 2: «Настройки › Компания › Числа и ок
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog", { name: "Новая приёмка", exact: true }).getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   const panel = page.getByRole("dialog", { name: "Добавить товар" });
   await panel.getByLabel("Цена продажи").pressSequentially("24000,5");
@@ -123,14 +120,13 @@ test("16: поставщик в шапке приёмки — список ui-ki
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  const head = page.getByRole("dialog", { name: "Новая приёмка", exact: true });
+  const head = page.getByRole("region", { name: "Поставщик, накладная и дата приёмки" });
   await head.getByRole("button", { name: "Поставщик", exact: true }).click();
   await head.getByRole("searchbox", { name: "Поставщик: поиск" }).fill("сапоги");
   const list = head.getByRole("listbox", { name: "Поставщик" });
   await expect(list.getByRole("option")).toHaveCount(1);
   await list.getByRole("option").first().click();
   await expect(head.getByRole("button", { name: "Поставщик", exact: true })).toHaveText("Сапоги Плюс");
-  await closePanel(head);
 });
 
 test("38, 69: на экране входа «Подключить другой магазин» нет — только в «Настройки › Связь и копии» с PIN владельца", async ({ page }) => {
@@ -169,7 +165,7 @@ test("24: новый стеллаж с занятым номером — оши�
   // Места уже есть — «Новый стеллаж» в меню «+».
   await page.getByRole("button", { name: "Новое место" }).click();
   await page.getByRole("menuitem", { name: "Новый стеллаж" }).click();
-  const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
+  const rack = page.getByRole("region", { name: "Новый стеллаж" });
   await rack.getByLabel(/^Стеллаж/).fill("1");
   await expect(rack.getByRole("alert").filter({ hasText: "уже есть" })).toBeVisible();
   await expect(rack.getByRole("button", { name: /^Создать места/ })).toBeDisabled();
@@ -192,7 +188,7 @@ test("24: список зон пришёл позже окна «Новый ст
   await stockTab(page, "Места хранения");
   await page.getByRole("button", { name: "Новое место" }).click();
   await page.getByRole("menuitem", { name: "Новый стеллаж" }).click();
-  const rack = page.getByRole("dialog", { name: "Новый стеллаж" });
+  const rack = page.getByRole("region", { name: "Новый стеллаж" });
   await rack.getByLabel(/^Стеллаж/).fill("1");
   await expect(rack.getByRole("button", { name: "Зона" })).toHaveText("+ Новая зона…");
   release();

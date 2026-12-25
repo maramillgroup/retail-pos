@@ -25,8 +25,6 @@ async function newReceiptPanel(page: Page) {
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog", { name: "Новая приёмка", exact: true }).getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Добавить товар" }).click();
   return page.getByRole("dialog", { name: "Добавить товар" });
 }

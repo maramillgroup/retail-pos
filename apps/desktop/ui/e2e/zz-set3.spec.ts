@@ -25,8 +25,6 @@ async function newReceipt(page: Page) {
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Новая приёмка", exact: true }).click();
   await page.getByRole("menuitem", { name: "Новая приёмка", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 test("76, 212, 252: список «Место» открывается вниз и не закрывает «Цену продажи»", async ({ page }) => {
@@ -146,17 +144,10 @@ test("243: причина в списании — наведение и фоку
   await expect(other).toHaveAttribute("aria-checked", "false");
 });
 
-test("244: подпись под заголовком серая в приёмке и списании; рядом «✎ Изменить шапку»", async ({ page }) => {
+test("244: подпись под заголовком серая в приёмке и списании", async ({ page }) => {
   await enter(page);
   await newReceipt(page);
-  const meta = page.locator(".uk-dh__meta");
-  const color = () => meta.evaluate((el) => getComputedStyle(el.firstChild instanceof Element ? el.firstChild : el).color);
-  const metaColor = await meta.evaluate((el) => getComputedStyle(el).color);
-  await expect(meta.getByRole("button", { name: "Изменить шапку" })).toBeVisible();
-  await meta.getByRole("button", { name: "Изменить шапку" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  expect(await color()).toBe(metaColor);
+  const metaColor = await page.locator(".uk-dh__meta").evaluate((el) => getComputedStyle(el).color);
 
   await stockTab(page, "Списание");
   await page.getByRole("button", { name: "Новое списание", exact: true }).click();
@@ -164,8 +155,6 @@ test("244: подпись под заголовком серая в приёмк
   if (await menuItem.count()) await menuItem.click();
   await expect(page.locator(".uk-dh__meta")).toBeVisible();
   expect(await page.locator(".uk-dh__meta").evaluate((el) => getComputedStyle(el).color)).toBe(metaColor);
-  // 411: шапка меняется и у списания.
-  await expect(page.locator(".uk-dh__meta").getByRole("button", { name: "Изменить шапку" })).toBeVisible();
 });
 
 test("251: списание — «Комментарий» вровень со «Своей причиной»", async ({ page }) => {
@@ -188,12 +177,9 @@ test("256: история черновика — длинный коммента
   await enter(page);
   await newReceipt(page);
   // Длинная накладная попадает в историю изменений шапки.
-  await page.locator(".uk-dh__meta").getByRole("button", { name: "Изменить шапку" }).click();
-  const head = page.getByRole("dialog");
+  const head = page.getByRole("region", { name: "Поставщик, накладная и дата приёмки" });
   const invoice = head.getByLabel(/накладн/i).first();
   await invoice.fill("Накладная-поставщика-очень-длинная-без-пробелов-1234567890-ABCDEFGHIJ");
-  await head.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   const history = page.getByRole("table", { name: /История/ }).last();
   await expect(history).toBeVisible();
   const wrap = history.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
