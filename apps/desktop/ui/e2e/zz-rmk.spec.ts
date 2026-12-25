@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeStep, apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
+import { apiAs, closeShift, closeStep, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -336,7 +336,7 @@ test("«Настройки › Печать»: после оплаты — «П�
   await page.evaluate(() => {
     window.location.hash = "#/settings/print";
   });
-  const after = page.getByRole("radiogroup", { name: "После оплаты" });
+  const after = (await openSetting(page, "После оплаты")).getByRole("radiogroup");
   await expect(after.getByRole("radio", { name: "Спрашивать" })).toHaveAttribute("aria-checked", "true");
   await after.getByRole("radio", { name: "Печатать", exact: true }).click();
   expect(await page.evaluate(() => window.localStorage.getItem("retail.after_pay"))).toBe("print");

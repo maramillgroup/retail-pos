@@ -40,6 +40,7 @@ import { StaffSection } from "../modules/staff/StaffSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
 import { NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, objectHref, tillQueue, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
+import { SaveNoteHost } from "../modules/settings/saveNote";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
@@ -812,6 +813,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity }: { me: Me; s
         <ProfilePanel session={session} name={me.display_name} role={me.role_name} onClose={() => setProfile(false)} />
       )}
       <LeaveGuardHost />
+      <SaveNoteHost />
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (
         // Вопрос — тем же окном подтверждения, что и везде (замечания 103, 246).

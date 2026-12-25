@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, closePanel, openLabels, openMore, pair, pick, printHtml, printShot, scanCode, shots, skipLabels, typePin, docMenu } from "./helpers";
+import { clickPost, closePanel, docMenu, openLabels, openMore, openSetting, pair, pick, printHtml, printShot, saving, scanCode, shots, skipLabels, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -1190,13 +1190,11 @@ test.describe.serial("склад: приёмка, этикетки, списан
       await page.evaluate(() => {
         window.location.hash = "#/settings/print";
       });
-      await pick(page, "Вид этикетки для полей", /Классика/);
-      const box = page.getByRole("checkbox", { name: "Место хранения" });
-      if (on) await box.check();
-      else await box.uncheck();
-      const saved = page.waitForResponse((r) => r.url().includes("/stock/label-settings") && r.request().method() !== "GET");
-      await page.locator(".uk-set-card").filter({ has: box }).getByRole("button", { name: "Сохранить", exact: true }).click();
-      expect((await saved).ok()).toBe(true);
+      const row = await openSetting(page, "Поля на этикетке");
+      await row.getByRole("radio", { name: "Классика" }).click();
+      const field = row.getByRole("button", { name: "Место хранения", exact: true });
+      await expect(field).toHaveAttribute("aria-pressed", String(!on));
+      await saving(page, () => field.click());
       await toDoc();
     };
     await placeField(true);

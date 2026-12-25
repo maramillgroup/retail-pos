@@ -20,9 +20,6 @@ const RIGHT: Record<ConfirmGroup, string | null> = {
   price: "stock.revalue.post",
 };
 
-/** Действия списка по порядку макета SetSecurity. */
-export const CONFIRM_GROUPS = Object.keys(RIGHT) as ConfirmGroup[];
-
 type Actor = Pick<Me, "security" | "permissions"> & Partial<Pick<Me, "menu">>;
 
 export const ActorContext = createContext<Actor | null>(null);

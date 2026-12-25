@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, docMenu, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closeShift, docMenu, openSetting, pick, pickSetting, resetViews, saving, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Покупатели (ADR-0066): регистрация со своего телефона, список и карточка, плашка в кассе, новый текст правил, удаление. */
@@ -69,30 +69,33 @@ test("«Настройки › Покупатели»: черновик прав
   await enter(page);
   await go(page, "#/settings/customers");
   // Пока правила не сохранены, регистрация закрыта (на повторном прогоне той же базы она уже открыта).
-  const publish = page.getByRole("button", { name: "Сохранить и открыть регистрацию" });
-  const save = page.getByRole("button", { name: "Сохранить", exact: true });
-  await expect(publish.or(save)).toBeVisible();
+  const rules = await openSetting(page, "Правила программы");
+  const publish = rules.getByRole("button", { name: "Сохранить и открыть регистрацию" });
+  await expect(publish.or(rules.getByRole("button", { name: "Сохранить правила" }))).toBeVisible();
   if (await publish.isVisible()) {
-    await expect(page.getByRole("button", { name: "Напечатать QR-код для кассы" })).toBeDisabled();
-    await publish.click();
+    await expect(await openSetting(page, "Табличка с QR-кодом")).toContainText("Доступно после сохранения правил");
+    await saving(page, () => publish.click());
   }
+  await openSetting(page, "Табличка с QR-кодом");
   await expect(page.getByRole("button", { name: "Напечатать QR-код для кассы" })).toBeEnabled();
-  await expect(page.getByRole("checkbox", { name: "Спрашивать: Телефон" })).toBeDisabled();
-  await expect(save).toBeDisabled();
-  const wishes = page.getByRole("checkbox", { name: "Спрашивать: Пожелания" });
-  const before = await wishes.isChecked();
-  await wishes.setChecked(!before);
+  await expect(rules.getByRole("button", { name: "Сохранить правила" })).toBeDisabled();
+  await expect((await openSetting(page, "Телефон")).getByRole("radio")).toHaveCount(0);
+  const version = await rules.locator("small").first().innerText();
+  const wishes = await openSetting(page, "Пожелания");
+  const before = !(await wishes.getByRole("radio", { name: "Не спрашивать" }).isChecked());
+  await pickSetting(page, "Пожелания", before ? "Не спрашивать" : "Необязательно");
   // Город и e-mail — необязательные поля, магазин включает их сам.
-  for (const name of ["Город", "E-mail"]) await page.getByRole("checkbox", { name: `Спрашивать: ${name}` }).setChecked(true);
-  await pick(page, "Хранить данные покупателя", "Удалять через 5 лет без покупок");
-  const message = page.getByLabel("Сообщение со ссылкой");
-  const text = await message.inputValue();
+  for (const name of ["Город", "E-mail"]) await pickSetting(page, name, "Необязательно");
+  await pickSetting(page, "Хранить данные покупателя", "Удалять через 5 лет без покупок");
+  const row = await openSetting(page, "Сообщение со ссылкой");
+  const message = row.getByRole("textbox");
   await message.fill("Приходите к нам");
-  await save.click();
-  await expect(page.getByRole("alert")).toContainText("[ссылка]");
-  await message.fill(text);
-  await save.click();
-  await expect(page.getByText("Сохранено")).toBeVisible();
+  await message.blur();
+  await expect(row.getByRole("alert")).toContainText("[ссылка]");
+  await message.press("Escape");
+  await expect(message).toHaveValue(/\[ссылка\]/);
+  // Анкета сохранилась, а правила остались той же версии.
+  await expect(rules.locator("small").first()).toHaveText(version);
   // Сохранилось на сервере; вернуть, как было.
   const call = await apiAs(page, badge);
   const { settings } = await call<{ settings: { preferences: { ask: boolean; required: boolean }; retention_months: number | null } }>("GET", "/sales/customers/settings");

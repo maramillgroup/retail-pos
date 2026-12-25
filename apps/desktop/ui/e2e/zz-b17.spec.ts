@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { call, type Json } from "./demo-writeoffs";
-import { clickPost, pick, scanCode, skipLabels, typePin } from "./helpers";
+import { clickPost, openSetting, pick, scanCode, skipLabels, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.6 (части 1–8): тесты действий. */
@@ -97,6 +97,7 @@ test("103, 104: окно PIN — одного вида, буквы дают по
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Связь и копии" }).click();
+  await openSetting(page, "Отключение компьютера");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
   const before = (await ask.boundingBox())?.height ?? 0;

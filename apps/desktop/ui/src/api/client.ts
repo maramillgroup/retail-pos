@@ -12,6 +12,7 @@ import type { CustomerEvent } from "./generated/CustomerEvent";
 import type { CustomerQuery } from "./generated/CustomerQuery";
 import type { CustomerScale } from "./generated/CustomerScale";
 import type { CustomerSettings } from "./generated/CustomerSettings";
+import type { CustomerSettingsInput } from "./generated/CustomerSettingsInput";
 import type { CustomerSettingsView } from "./generated/CustomerSettingsView";
 import type { CustomerSize } from "./generated/CustomerSize";
 import type { CustomerView } from "./generated/CustomerView";
@@ -933,7 +934,7 @@ export const api = {
   foundCustomer: (session: string, id: string) => request<CustomerFound>("GET", `/sales/customers/find/${id}`, { session }),
   signupInvite: (session: string) => request<SignupInvite>("GET", "/sales/customers/invite", { session }),
   customerSettings: (session: string) => request<CustomerSettingsView>("GET", "/sales/customers/settings", { session }),
-  saveCustomerSettings: (session: string, body: CustomerSettings) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
+  saveCustomerSettings: (session: string, body: CustomerSettingsInput) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
   // Заказы онлайн (ADR-0072).
   orders: (session: string, q: Partial<OrderQuery> = {}) => {
     const p = new URLSearchParams();

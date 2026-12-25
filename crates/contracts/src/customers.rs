@@ -213,6 +213,18 @@ pub struct CustomerSettings {
     pub signup_message: String,
 }
 
+/// Сохранение настроек. Анкета, согласия и сообщение сохраняются сразу, а текст правил — отдельной кнопкой (ADR-0086).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CustomerSettingsInput {
+    #[serde(flatten)]
+    pub settings: CustomerSettings,
+    /// Правила не трогать: остаются прежний текст и версия, черновик остаётся черновиком. Программа до b1.18 его не
+    /// присылает — правила сохраняются вместе с остальным.
+    #[serde(default)]
+    pub keep_rules: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CustomerSettingsView {

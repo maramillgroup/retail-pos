@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closePanel, pick, typePin } from "./helpers";
+import { closePanel, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.5: тесты действий. */
@@ -55,6 +55,7 @@ test("5, 6: «Отвязать этот компьютер» — с PIN-кодо
     await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: tab }).click();
   };
   await settings("Связь и копии");
+  await openSetting(page, "Отключение компьютера");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
   await expect(ask.getByLabel("PIN-код")).toBeVisible();

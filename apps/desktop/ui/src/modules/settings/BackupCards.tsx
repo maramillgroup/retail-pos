@@ -4,25 +4,28 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
-  DataTable,
   EmptyState,
   formatDateTime,
   localDay,
   PanelRow,
   PickList,
   saveFile,
-  SettingsCard,
-  SettingsFoot,
+  SettingHint,
+  SettingLine,
+  SettingPick,
+  SettingsGroup,
   SettingsNote,
   SettingsRow,
   SidePanel,
   Skeleton,
   todayIso,
   type ConfirmBy,
+  type SettingOption,
 } from "@retail/ui-kit";
 import { api, isLocalServer, type BackupBlocker, type BackupList, type BackupView, type Confirmation, type LocalStatus, type NotifySettings } from "../../api/client";
 import { useLink } from "../../api/link";
-import { NOTIFY_SETTINGS_HASH } from "../notify/notify";
+import { NotifyLink } from "./NotifyLink";
+import { note } from "./saveNote";
 import { tr } from "../../i18n";
 
 const KINDS: Record<string, string> = {
@@ -53,7 +56,6 @@ export function LinkCards({ session }: { session: string }) {
   const link = useLink();
   const [st, setSt] = useState<LocalStatus | null>(null);
   const [notify, setNotify] = useState<NotifySettings | null>(null);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!isLocalServer()) return;
     let live = true;
@@ -70,11 +72,10 @@ export function LinkCards({ session }: { session: string }) {
   }, [session]);
   const event = notify?.events.find((e) => e.code === "system.offline");
   const minutes = event?.threshold ?? 60;
-  const choose = async (v: string) => {
-    if (!notify || !event) return;
+  const choose = async (v: string): Promise<string | null> => {
+    if (!notify || !event) return null;
     const { code, freq, in_app, till, desktop, telegram } = event;
     const { digest, mine } = notify;
-    setError(null);
     try {
       setNotify(
         await api.saveNotifySettings(session, {
@@ -84,47 +85,50 @@ export function LinkCards({ session }: { session: string }) {
           mine: { desktop: mine.desktop, quiet_from: mine.quiet_from, quiet_to: mine.quiet_to },
         }),
       );
+      note(tr("settings.saved"));
+      return null;
     } catch (e) {
-      setError(e instanceof Error ? e.message : tr("common.save_failed"));
+      return e instanceof Error ? e.message : tr("common.save_failed");
     }
   };
   const period = (m: number) => (m % 60 === 0 ? tr("settings.longer_hours", { n: m / 60 }) : tr("settings.longer_minutes", { n: m }));
   const lastOk = st?.last_ok_at ?? link.lastOk?.toISOString() ?? null;
   return (
     <>
-      <SettingsCard title={tr("settings.link_state")}>
-        <SettingsRow label={tr("settings.program_server")} hint={lastOk ? tr("settings.last_link", { at: formatDateTime(lastOk) }) : undefined}>
-          <strong>{link.offline ? tr("settings.no_link") : tr("settings.link_ok")}</strong>
-        </SettingsRow>
+      <SettingsGroup title={tr("settings.link_state")} hint={tr("settings.only_this_computer")}>
+        <SettingLine
+          name={tr("settings.program_server")}
+          summary={[link.offline ? tr("settings.no_link") : tr("settings.link_ok"), lastOk && tr("settings.last_link", { at: formatDateTime(lastOk) })].filter(Boolean).join(", ")}
+        />
         {st && (
-          <SettingsRow label={tr("settings.unsent")} hint={st.pending > 0 ? tr("settings.unsent_hint") : undefined}>
-            <strong>{st.pending > 0 ? tr("settings.unsent_count", { n: st.pending }) : tr("settings.all_sent")}</strong>
-          </SettingsRow>
+          <SettingLine name={tr("settings.unsent")} summary={st.pending > 0 ? tr("settings.unsent_count", { n: st.pending }) : tr("settings.all_sent")}>
+            <SettingHint>{tr("settings.unsent_hint")}</SettingHint>
+          </SettingLine>
         )}
-      </SettingsCard>
-      <SettingsCard title={tr("settings.offline_work")}>
-        <SettingsNote>{tr("settings.offline_work_text")}</SettingsNote>
-        <SettingsNote>{tr("settings.offline_not_available")}</SettingsNote>
+      </SettingsGroup>
+      <SettingsGroup title={tr("settings.offline_work")} hint={tr("settings.offline_work_short")}>
+        <SettingLine name={tr("settings.offline_ready")} summary={link.localFailed ? tr("settings.offline_not_started") : tr("settings.offline_available")}>
+          <SettingHint>{tr("settings.offline_work_text")}</SettingHint>
+          <SettingHint>{tr("settings.offline_not_available")}</SettingHint>
+        </SettingLine>
         {event && (
-          <SettingsRow label={tr("settings.warn_offline")} error={error} hint={tr("settings.warn_offline_hint")}>
-            <PickList
-              label={tr("settings.warn_offline")}
-              value={String(minutes)}
-              disabled={!notify?.can_manage}
-              options={[...new Set([...OFFLINE_AFTER, minutes])].sort((a, b) => a - b).map((m): [string, string] => [String(m), period(m)])}
-              onChange={(v) => void choose(v)}
-            />
-          </SettingsRow>
+          <SettingPick
+            name={tr("settings.warn_offline")}
+            value={String(minutes)}
+            disabled={!notify?.can_manage}
+            options={[...new Set([...OFFLINE_AFTER, minutes])].sort((a, b) => a - b).map((m): SettingOption => [String(m), period(m)])}
+            hint={tr("settings.warn_offline_hint")}
+            onSave={choose}
+          />
         )}
-        <SettingsRow label={tr("settings.tell_owner")}>
-          <a className="uk-btn uk-btn--text" href={NOTIFY_SETTINGS_HASH}>
-            {tr("settings.set_in_notify")}
-          </a>
-        </SettingsRow>
-      </SettingsCard>
+        <NotifyLink name={tr("settings.warn_offline_who")} />
+      </SettingsGroup>
     </>
   );
 }
+
+/** Сколько копий видно сразу; остальные — по «Показать все». */
+const SHOWN = 5;
 
 /**
  * «Резервные копии» и «Выгрузка данных» (макет SetSync; ТЗ 9.9; ADR-0068). Копии лежат на сервере; скачивание,
@@ -133,10 +137,10 @@ export function LinkCards({ session }: { session: string }) {
 export function BackupCards({ session, canRestore, onRestored }: { session: string; canRestore: boolean; onRestored: () => void }) {
   const [list, setList] = useState<BackupList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<BackupView | "export" | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [all, setAll] = useState(false);
   const load = useCallback(() => {
     setError(null);
     api.backups(session).then(setList, (e: unknown) => setError(message(e)));
@@ -144,11 +148,10 @@ export function BackupCards({ session, canRestore, onRestored }: { session: stri
   useEffect(load, [load]);
   const keep = async (name: string, bytes: Uint8Array, mime: string) => {
     setAsk(null);
-    if (await saveFile(name, bytes, mime)) setNote(tr("settings.file_saved", { name }));
+    if (await saveFile(name, bytes, mime)) note(tr("settings.file_saved", { name }));
   };
   const create = async () => {
     setBusy(true);
-    setNote(null);
     setError(null);
     try {
       const made = await api.createBackup(session);
@@ -162,63 +165,68 @@ export function BackupCards({ session, canRestore, onRestored }: { session: stri
   };
   return (
     <>
-      <SettingsCard title={tr("settings.backups")} wide>
-        <SettingsNote>{tr("settings.backups_text", { days: list?.keep_days ?? 30 })}</SettingsNote>
+      <SettingsGroup title={tr("settings.backups")} hint={tr("settings.backups_text", { days: list?.keep_days ?? 30 })}>
         {error && (
           <Banner kind="error" action={list ? undefined : <Button onClick={load}>{tr("kit.retry")}</Button>}>
             {error}
           </Banner>
+        )}
+        {canRestore && list && (
+          <>
+            <SettingLine name={tr("settings.new_copy")} summary={tr("settings.new_copy_text")}>
+              <span className="uk-set-acts">
+                <Button variant="primary" disabled={busy} onClick={() => void create()}>
+                  {busy ? tr("settings.making_copy") : tr("settings.download_copy_now")}
+                </Button>
+              </span>
+            </SettingLine>
+            <SettingLine name={tr("settings.restoring")} summary={tr("settings.restoring_text")}>
+              <span className="uk-set-acts">
+                <Button variant="secondary" disabled={busy} onClick={() => setRestoring(true)}>
+                  {tr("settings.restore_from_copy")}
+                </Button>
+              </span>
+              <SettingHint>{tr("settings.restoring_hint")}</SettingHint>
+            </SettingLine>
+          </>
         )}
         {!list ? (
           !error && <Skeleton />
         ) : list.items.length === 0 ? (
           <EmptyState text={tr("settings.no_copies")} />
         ) : (
-          <DataTable
-            caption={tr("settings.backups")}
-            rows={list.items}
-            rowKey={(b) => b.id}
-            columns={[
-              { key: "copy", title: tr("settings.copy"), flex: true, plain: true, render: copyName },
-              { key: "size", title: tr("settings.copy_size"), align: "right", width: 120, render: (b) => sizeText(b.size_bytes) },
-              ...(canRestore
-                ? [
-                    {
-                      key: "get",
-                      title: tr("settings.copy_file"),
-                      width: 140,
-                      render: (b: BackupView) => (
-                        <Button variant="text" onClick={() => setAsk(b)}>
-                          {tr("settings.download")}
-                        </Button>
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          (all ? list.items : list.items.slice(0, SHOWN)).map((b) => (
+            <SettingLine key={b.id} name={formatDateTime(b.data_at)} summary={`${KINDS[b.kind] ?? b.kind} · ${sizeText(b.size_bytes)}`}>
+              {canRestore && (
+                <>
+                  <span className="uk-set-acts">
+                    <Button variant="secondary" onClick={() => setAsk(b)}>
+                      {tr("settings.download")}
+                    </Button>
+                  </span>
+                  <SettingHint>{tr("settings.copy_private")}</SettingHint>
+                </>
+              )}
+            </SettingLine>
+          ))
         )}
-        {canRestore && (
-          <SettingsFoot>
-            {note && <span aria-live="polite">{note}</span>}
-            <Button variant="secondary" disabled={!list || busy} onClick={() => setRestoring(true)}>
-              {tr("settings.restore_from_copy")}
-            </Button>
-            <Button variant="primary" disabled={!list || busy} onClick={() => void create()}>
-              {busy ? tr("settings.making_copy") : tr("settings.download_copy_now")}
-            </Button>
-          </SettingsFoot>
+        {list && !all && list.items.length > SHOWN && (
+          <Button variant="text" data-no-dirty onClick={() => setAll(true)}>
+            {tr("settings.all_copies", { n: list.items.length })}
+          </Button>
         )}
-      </SettingsCard>
+      </SettingsGroup>
       {canRestore && (
-        <SettingsCard title={tr("settings.export_data")} wide>
-          <SettingsNote>{tr("settings.export_text")}</SettingsNote>
-          <SettingsFoot>
-            <Button variant="secondary" onClick={() => setAsk("export")}>
-              {tr("settings.export_all")}
-            </Button>
-          </SettingsFoot>
-        </SettingsCard>
+        <SettingsGroup title={tr("settings.export_data")} hint={tr("settings.export_short")}>
+          <SettingLine name={tr("settings.export_line")} summary={tr("settings.export_text")}>
+            <span className="uk-set-acts">
+              <Button variant="secondary" onClick={() => setAsk("export")}>
+                {tr("settings.export_all")}
+              </Button>
+            </span>
+            <SettingHint>{tr("settings.export_private")}</SettingHint>
+          </SettingLine>
+        </SettingsGroup>
       )}
       {ask && (
         <ConfirmDialog

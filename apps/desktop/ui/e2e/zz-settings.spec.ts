@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, pick, typePin } from "./helpers";
+import { apiAs, openSetting, pick, pickSetting, saving, typePin, typeSetting } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Остальные вкладки «Настроек», резервные копии и печать (веха В8, ADR-0068). */
@@ -37,48 +37,53 @@ test("«PIN и защита»: выключили подтверждение —
   const cash = page.getByRole("checkbox", { name: "Внесение и изъятие наличных" });
   await expect(cash).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Удаление товара из чека" })).not.toBeChecked();
-  await cash.click();
-  await pick(page, "Блокировать через", "15 минут");
-  await page.getByRole("button", { name: "Сохранить" }).click();
+  await saving(page, () => cash.click());
+  await pickSetting(page, "Блокировать при бездействии", "Через 15 минут");
   await expect(page.getByText("Сохранено")).toBeVisible();
   await go(page, "#/settings/company");
   await go(page, "#/settings/security");
   await expect(cash).not.toBeChecked();
-  await expect(page.getByLabel("Блокировать через")).toContainText("15 минут");
+  await expect(await openSetting(page, "Блокировать при бездействии")).toContainText("Через 15 минут");
   await api("POST", "/auth/security", before);
 });
 
-test("«Компания»: контакты, часы работы, НДС и счёт сохраняются; ошибка счёта — текстом", async ({ page }) => {
+test("«Компания»: контакты, часы работы, НДС и счёт сохраняются сразу; ошибка счёта — у поля", async ({ page }) => {
   await enter(page);
   await go(page, "#/settings/company");
-  const org = page.locator(".uk-set-card", { has: page.getByRole("heading", { name: "Организация" }) });
-  await page.getByLabel("Город").fill("Степногорск");
-  await page.getByRole("textbox", { name: "Телефон" }).fill("8 701 000 00 00");
-  const hours = page.getByRole("checkbox", { name: "Указать часы работы" });
-  if (!(await hours.isChecked())) await hours.click();
-  await page.getByLabel("Открывается в").fill("09:30");
-  const sunday = page.getByRole("checkbox", { name: "Вс" });
-  if (!(await sunday.isChecked())) await sunday.click();
+  await typeSetting(page, "Город", "Степногорск");
+  await typeSetting(page, "Телефон", "8 701 000 00 00");
+  // Включили — подробности открываются сами.
+  const hours = page.getByRole("checkbox", { name: "Часы работы" });
+  if (!(await hours.isChecked())) await saving(page, () => hours.click());
+  const shop = await openSetting(page, "Часы работы");
+  const opens = shop.getByRole("textbox", { name: "Открывается в" });
+  if ((await opens.inputValue()) !== "09:30") {
+    await opens.fill("09:30");
+    await saving(page, () => opens.press("Enter"));
+  }
+  const sunday = shop.getByRole("button", { name: "Вс" });
+  if ((await sunday.getAttribute("aria-pressed")) !== "true") await saving(page, () => sunday.click());
+  // НДС: пока ставки нет, сохранять нечего.
   const vat = page.getByRole("checkbox", { name: "Плательщик НДС" });
   if (!(await vat.isChecked())) await vat.click();
-  await page.getByLabel("Ставка НДС, %").fill("16");
-  await page.getByLabel("Номер счёта (IBAN)").fill("KZ86125KZT5004100101");
-  const save = org.getByRole("button", { name: "Сохранить" });
-  await save.click();
-  await expect(org.getByRole("alert")).toContainText("Номер счёта с ошибкой");
-  await page.getByLabel("Номер счёта (IBAN)").fill("KZ86125KZT5004100100");
-  await save.click();
-  await expect(org.getByText("Сохранено")).toBeVisible();
+  await typeSetting(page, "Плательщик НДС", "16");
+  const iban = await openSetting(page, "Номер счёта (IBAN)");
+  await iban.getByRole("textbox").fill("KZ86125KZT5004100101");
+  await iban.getByRole("textbox").press("Enter");
+  await expect(iban.getByRole("alert")).toContainText("Номер счёта с ошибкой");
+  await typeSetting(page, "Номер счёта (IBAN)", "KZ86125KZT5004100100");
+  await expect(iban.getByRole("alert")).toHaveCount(0);
   await go(page, "#/home");
   await go(page, "#/settings/company");
-  await expect(page.getByLabel("Открывается в")).toHaveValue("09:30");
-  await expect(page.getByLabel("Ставка НДС, %")).toHaveValue("16");
-  await expect(page.getByRole("textbox", { name: "Телефон" })).toHaveValue("+77010000000");
+  await expect(await openSetting(page, "Часы работы")).toContainText("09:30–");
+  await expect(await openSetting(page, "Плательщик НДС")).toContainText("16");
+  await expect((await openSetting(page, "Телефон")).getByRole("textbox")).toHaveValue("+77010000000");
 });
 
 test("«Связь и копии»: копия создаётся, скачивается с PIN-кодом и загружается обратно; выгрузка — архив Excel", async ({ page }) => {
   await enter(page);
   await go(page, "#/settings/sync");
+  await openSetting(page, "Новая копия");
   await page.getByRole("button", { name: "Скачать копию сейчас" }).click();
   await expect(page.getByRole("dialog", { name: "Скачать копию" })).toBeVisible({ timeout: 30_000 });
   const [copy] = await Promise.all([page.waitForEvent("download"), confirmPin(page).then((d) => d.getByRole("button", { name: "Скачать" }).click())]);
@@ -87,8 +92,9 @@ test("«Связь и копии»: копия создаётся, скачив�
   // Содержимое зашифровано: ни архива, ни названий таблиц в файле не видно.
   expect(file.subarray(0, 2).toString()).not.toBe("PK");
   expect(file.includes("products")).toBe(false);
-  await expect(page.getByRole("table", { name: "Резервные копии" }).locator("tbody tr").first()).toContainText("вручную");
+  await expect(page.getByRole("region", { name: "Резервные копии" }).locator(".uk-nset-ev").nth(2)).toContainText("вручную");
 
+  await openSetting(page, "Восстановление из копии");
   await page.getByRole("button", { name: "Восстановить из копии" }).click();
   const panel = page.getByRole("dialog", { name: "Восстановить из копии" });
   await panel.locator("input[type=file]").setInputFiles({ name: "копия.retailcopy", mimeType: "application/octet-stream", buffer: file });
@@ -97,6 +103,7 @@ test("«Связь и копии»: копия создаётся, скачив�
   await expect(panel.getByRole("alert").first()).toContainText("не резервная копия");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
+  await openSetting(page, "Все данные магазина");
   await page.getByRole("button", { name: "Выгрузить все данные" }).click();
   const [zip] = await Promise.all([page.waitForEvent("download"), confirmPin(page).then((d) => d.getByRole("button", { name: "Выгрузить" }).click())]);
   expect(zip.suggestedFilename()).toMatch(/\.zip$/);
@@ -109,10 +116,7 @@ test("«Печать»: форма приёмки по умолчанию — с
   const before = await api<Record<string, unknown>>("GET", "/core/settings/print");
   await go(page, "#/settings/print");
   await expect(page.getByRole("checkbox", { name: "Копия чека для магазина при возврате" })).toBeChecked();
-  await pick(page, "Форма по умолчанию: Приёмка", "Приходный ордер (З-1)");
-  const docs = page.locator(".uk-set-card", { has: page.getByRole("heading", { name: "Документы на А4" }) });
-  await docs.getByRole("button", { name: "Сохранить" }).click();
-  await expect(docs.getByText("Сохранено")).toBeVisible();
+  await pickSetting(page, "Приёмка", "Приходный ордер (З-1)");
   const list = await api<{ rows: { id: string; status: string }[] }>("GET", "/stock/receipts");
   const posted = list.rows.find((r) => r.status === "posted");
   if (!posted) throw new Error("нет проведённой приёмки: её создаёт stock.spec.ts");

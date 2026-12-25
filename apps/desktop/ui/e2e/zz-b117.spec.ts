@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeStep, apiAs, closeShift, menuCloseShift, pick, resetViews, scanCode, typePin } from "./helpers";
+import { apiAs, closeShift, closeStep, menuCloseShift, openSetting, pick, pickSetting, resetViews, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.16: 485, 486, 488, 490, 492, 493, 496–500, 504 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
@@ -218,21 +218,24 @@ test("512: связь вернулась — страница остаётся �
   const marketing = page.getByRole("checkbox", { name: "Согласие на сообщения об акциях" });
   await expect(marketing).toBeVisible();
   const main = page.locator(".uk-frame__main");
-  await main.evaluate((m) => (m.scrollTop = 500));
+  const message = (await openSetting(page, "Сообщение со ссылкой")).getByRole("textbox");
+  await main.evaluate((m) => (m.scrollTop = 200));
   const top = () => main.evaluate((m) => Math.round(m.scrollTop));
+  const was = await top();
+  expect(was).toBeGreaterThan(50);
   const back = page.waitForResponse((r) => r.url().endsWith("/sales/customers/settings") && r.request().method() === "GET");
   await page.evaluate(() => window.dispatchEvent(new Event("retail:online")));
   await back;
   await expect(marketing).toBeVisible();
-  await expect.poll(top).toBe(500);
+  await expect.poll(top).toBe(was);
   // Есть несохранённое — экран не перезагружается.
-  const text = page.locator("#cust-message");
-  const typed = `${await text.inputValue()} — проверка`;
-  await text.fill(typed);
+  const typed = `${await message.inputValue()} — проверка`;
+  await message.fill(typed);
   await page.evaluate(() => window.dispatchEvent(new Event("retail:online")));
   await page.waitForTimeout(500);
-  await expect(text).toHaveValue(typed);
-  await page.getByRole("button", { name: "Отменить изменения" }).click();
+  await expect(message).toHaveValue(typed);
+  await message.press("Escape");
+  await expect(message).not.toHaveValue(typed);
 });
 
 test("496–498: табель помещается в окно 1368, забытая смена просит проверить часы", async ({ page }) => {
@@ -268,24 +271,15 @@ test("496–498: табель помещается в окно 1368, забыт�
   await expect(page.locator(".uk-table-shell[data-more-right]").filter({ has: grid })).toHaveCount(1);
 });
 
-test("499, 504: слова в таблице Помощника не рвутся; ссылка в настройках — по столбцу значений", async ({ page }) => {
+test("499, 504: слова в таблице Помощника не рвутся; ссылка в настройках — под названием строки", async ({ page }) => {
   await page.setViewportSize({ width: 1368, height: 860 });
   await enter(page);
-  for (const [hash, label] of [["#/settings/sync", "Предупредить, если связи нет"], ["#/settings/security", ""]]) {
+  for (const hash of ["#/settings/sync", "#/settings/security"]) {
     await go(page, hash);
     const link = page.getByRole("link", { name: "Настроить в «Уведомлениях»" });
     await expect(link).toBeVisible();
-    // Списки появляются, когда загружены настройки, — позже ссылки.
-    await expect(page.locator(".uk-set-row").filter({ has: link }).locator("..").locator(".uk-set-row > .uk-pick").first()).toBeVisible();
-    // Значения других строк той же карточки начинаются там же.
-    const lefts = await link.evaluate((a) => {
-      const card = a.closest(".uk-set-row")?.parentElement as HTMLElement;
-      const text = document.createRange();
-      text.selectNodeContents(a);
-      return { link: Math.round(text.getBoundingClientRect().left), other: [...card.querySelectorAll(".uk-set-row > .uk-pick")].map((x) => Math.round(x.getBoundingClientRect().left)) };
-    });
-    expect(lefts.other.length, `${hash} ${label}`).toBeGreaterThan(0);
-    for (const x of lefts.other) expect(Math.abs(x - lefts.link), hash).toBeLessThanOrEqual(1);
+    const lefts = await link.evaluate((a) => [a, a.closest(".uk-nset-ev")?.querySelector("b") as Element].map((x) => Math.round(x.getBoundingClientRect().left)));
+    expect(Math.abs(lefts[0] - lefts[1]), hash).toBeLessThanOrEqual(1);
   }
   const lines = await page.evaluate(() => {
     const box = document.createElement("div");
@@ -308,11 +302,8 @@ test("общие продажи: касса не спрашивает прода
   const call = await apiAs(page, seed.users["Дарья"].badge);
   await receive(call, "Лоферы общие", "ZK-80");
   await go(page, "#/settings/company");
-  const save = page.locator(".uk-set-card").filter({ has: page.getByRole("heading", { name: "Продажи", exact: true }) }).getByRole("button", { name: "Сохранить" });
-  await pick(page, "Продажи сотрудников", "Общие, поровну за день");
+  await pickSetting(page, "Распределение продаж", "Общие, поровну за день");
   await expect(page.getByText("Продажи дня делятся поровну между работавшими в этот день")).toBeVisible();
-  await save.click();
-  await expect(save).toBeDisabled();
   try {
     await go(page, "#/pos");
     const dlg = page.getByRole("dialog", { name: "Открытие смены" });

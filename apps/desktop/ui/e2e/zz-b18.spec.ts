@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { call, type Json } from "./demo-writeoffs";
-import { clickPost, pick, typePin } from "./helpers";
+import { clickPost, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания заказчика к сборке b1.7 (п. 154–222): тесты действий; ошибки вида — на 1440 / 960 / 640. */
@@ -403,10 +403,11 @@ test("179: у владельца раздел «Главная» полный �
     window.location.hash = "#/settings/roles";
   });
   await pick(page, "Роль", /^Владелец/);
-  const all = page.getByRole("checkbox", { name: "Весь раздел «Главная»" });
-  await expect(all).toBeChecked();
-  expect(await all.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(false);
-  await expect(page.locator(".uk-roles__sec").filter({ has: all })).toContainText(/блоков 7 из 7/);
+  await page.getByRole("radio", { name: /^Главная/ }).click();
+  await expect(await openSetting(page, "Все права раздела")).toContainText("Разрешено 2 из 2");
+  const blocks = page.getByRole("region", { name: "Блоки Главной" }).getByRole("checkbox");
+  await expect(blocks).toHaveCount(7);
+  for (const b of await blocks.all()) await expect(b).toBeChecked();
 });
 
 test("168, 170: «Добавить товар» — кнопка не гаснет, нажатие показывает все ошибки и ведёт к первой; неверное количество не входит в «Итого»", async ({ page }) => {
@@ -694,7 +695,7 @@ test("172, 309: «Пол новых товаров» в настройках н�
   await page.evaluate(() => {
     window.location.hash = "#/settings/company";
   });
-  await expect(page.getByRole("heading", { name: "Магазин и регион" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Магазин", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Пол новых товаров", exact: true })).toHaveCount(0);
   await newReceipt(page);
   await page.getByRole("button", { name: "Добавить товар" }).click();
@@ -796,7 +797,7 @@ test("166: между «Всего / Найдено» и таблицей нет
   }
 });
 
-test("159, 160: цифры в окне PIN-кода открывает «Показать цифры», компьютер помнит (447); «Компания» — язык списком с «скоро»", async ({ page }) => {
+test("159, 160: цифры в окне PIN-кода открывает «Показать цифры», компьютер помнит (447); «Компания» — язык с «скоро»", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
     window.location.hash = "#/settings/sync";
@@ -805,7 +806,10 @@ test("159, 160: цифры в окне PIN-кода открывает «Пок�
   await expect(page.getByRole("checkbox", { name: "Показывать цифры в окне PIN-кода" })).toHaveCount(0);
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
   const five = ask.getByRole("button", { name: "5", exact: true });
-  const open = () => page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  const open = async () => {
+    await openSetting(page, "Отключение компьютера");
+    await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
+  };
   await open();
   await expect(five).toHaveCount(0);
   await ask.getByRole("button", { name: "Показать цифры" }).click();
@@ -828,11 +832,9 @@ test("159, 160: цифры в окне PIN-кода открывает «Пок�
   await page.evaluate(() => {
     window.location.hash = "#/settings/company";
   });
-  await page.getByRole("button", { name: "Язык программы и чека", exact: true }).click();
-  const list = page.getByRole("listbox", { name: "Язык программы и чека" });
-  await expect(list.getByRole("option", { name: /^Русский/ })).toBeVisible();
-  await expect(list.getByRole("option", { name: /^Казахский/ })).toHaveAttribute("aria-disabled", "true");
-  await page.keyboard.press("Escape");
+  const list = await openSetting(page, "Язык программы и чека");
+  await expect(list.getByRole("radio", { name: /^Русский/ })).toBeChecked();
+  await expect(list.getByRole("radio", { name: /^Казахский · скоро/ })).toBeDisabled();
 });
 
 test("212: место у размера — в карточке товара у каждого размера своё, сохраняется", async ({ page }) => {

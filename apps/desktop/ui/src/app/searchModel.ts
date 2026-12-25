@@ -129,12 +129,12 @@ interface Page {
 
 /** Карточки настроек, которые ищут по названию, а не по вкладке. */
 const SETTINGS: Record<string, string[]> = {
-  company: [tr("settings.store_region"), tr("settings.contacts"), tr("settings.organization"), tr("settings.numbers_rounding")],
-  security: [tr("settings.autolock"), tr("settings.wrong_pin"), tr("settings.confirm_actions")],
-  customers: [tr("customers.form"), tr("customers.rules_and_consent"), tr("customers.qr_and_link")],
-  print: [tr("settings.check_printer"), tr("settings.label_printer"), tr("settings.labels_and_marks"), tr("settings.a4_docs")],
+  company: [tr("settings.store"), tr("settings.organization"), tr("settings.bank_details"), tr("settings.sales_way"), tr("settings.contacts"), tr("settings.numbers_rounding"), tr("settings.region")],
+  security: [tr("settings.autolock"), tr("settings.wrong_pin"), tr("settings.confirm_till"), tr("settings.confirm_stock")],
+  customers: [tr("customers.form"), tr("customers.rules_and_consent"), tr("customers.invitation")],
+  print: [tr("settings.check_printer"), tr("settings.label_printer"), tr("settings.product_labels"), tr("settings.place_marks"), tr("settings.a4_docs")],
   sync: [tr("settings.link_state"), tr("settings.backups"), tr("settings.export_data"), tr("settings.this_computer")],
-  look: [tr("settings.look"), tr("settings.text_size"), tr("settings.my_tables"), tr("settings.menu_left")],
+  look: [tr("kit.theme"), tr("settings.text_size"), tr("settings.my_tables"), tr("settings.menu_left")],
 };
 
 const ANALYTICS: [string, string][] = [
