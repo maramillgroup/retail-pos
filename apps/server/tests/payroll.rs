@@ -379,6 +379,15 @@ async fn month_from_marks_to_closing() {
     assert_eq!(card["pay"]["due"], 544_000);
     assert_eq!(card["pay"]["entries"].as_array().unwrap().len(), 3);
 
+    // Замечание 710: «Закрыть месяц» предупреждает, что зарплата не закрыта, а потом — что не выплачена.
+    let left = || async {
+        x.get(&format!("/api/v1/money/profit?period={}&compare=none", month(m)))
+            .await
+            .body["close_payroll"]
+            .clone()
+    };
+    assert_eq!(left().await, "open");
+
     // Закрытие: начисления записаны и не меняются; табель, премии и схемы за месяц закрыты, выплата возможна.
     let path = |what: &str, m: NaiveDate| format!("/api/v1/staff/payroll/months/{}/{what}", month(m));
     assert_eq!(
@@ -401,7 +410,9 @@ async fn month_from_marks_to_closing() {
         let got = x.refused(&path, body).await;
         assert!(got.starts_with(&of), "{got}");
     }
+    assert_eq!(left().await, "unpaid");
     x.ok(ENTRIES, x.entry(m, "pay", 600_000)).await;
+    assert_eq!(left().await, Value::Null);
     assert_eq!(x.row(x.today).await["carry"], -56_000); // выплатили больше — вычтется
 
     // Открытие: с причиной; начисления снова считаются — продаж у продавца уже нет.

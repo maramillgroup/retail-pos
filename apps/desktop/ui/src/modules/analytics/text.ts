@@ -1,6 +1,6 @@
 import { noText } from "../../app/docNumber";
 import { dmy, formatMoney, formatPercentBp, plural, type Bar, type KpiItem } from "@retail/ui-kit";
-import type { ChartPoint, HomeEvent, HomeView, Metric, SalesKpi, Span } from "../../api/client";
+import type { ChartPoint, HomeEvent, HomeView, Metric, ProfitKpi, SalesKpi, Span } from "../../api/client";
 import { tr, type StringKey, trForms } from "../../i18n";
 import { stockHref, unitsText, type Units } from "../stock/kinds";
 import { monthTitle } from "../money/months";
@@ -23,6 +23,9 @@ export function change(m: Metric, kind: "percent" | "money" | "count" | "points"
 
 /** Прибыль и маржа без доступа или без продаж — «—». */
 export const orDash = (m: Metric | null, text: (v: number) => string) => (m ? text(m.value) : "—");
+
+/** Валовая прибыль; продан только товар без закупочной цены — она не известна, а не равна нулю (замечание 713). */
+export const grossText = (p: ProfitKpi) => (p.gross.value === 0 && p.without_cost !== 0 && !p.margin ? "—" : formatMoney(p.gross.value));
 
 /** Выручка, продано, чеков, средний чек. */
 export function salesCards(k: SalesKpi, units: Units, revenue: string): KpiItem[] {

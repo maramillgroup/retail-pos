@@ -212,7 +212,8 @@ input.uk-check:disabled { opacity: .45; }
 /* Показатели и главная. */
 .uk-kpi { border: 0; padding: 20px 20px; }
 .uk-kpis--six .uk-kpi { padding: 20px 16px; }
-.uk-kpis--six .uk-kpi b { font-size: var(--text-22); white-space: nowrap; }
+/* Несколько единиц («21 пара · 2 штуки») — в две строки, а не под край плитки; сумма не рвётся: в ней неразрывные пробелы. */
+.uk-kpis--six .uk-kpi b { font-size: var(--text-22); text-wrap: balance; }
 .uk-home2 { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .uk-home2[data-even] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
 .uk-home2__col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }

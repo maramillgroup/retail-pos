@@ -17,4 +17,9 @@ revenue_change_bp: number | null,
 /**
  * Месяц, который сейчас можно закрыть, и последний закрытый — его можно открыть снова.
  */
-can_close: string | null, can_reopen: string | null, };
+can_close: string | null, 
+/**
+ * Что с зарплатой закрываемого месяца (замечание 710): `open` — не закрыта, `unpaid` — закрыта, но выплачена не вся;
+ * пусто — напоминать не о чем.
+ */
+close_payroll: string | null, can_reopen: string | null, };

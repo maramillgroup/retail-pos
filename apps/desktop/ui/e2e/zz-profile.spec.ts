@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { apiAs, pick, saving, typePin, typeSetting } from "./helpers";
 import { readSeed } from "./seed";
 
@@ -21,6 +21,20 @@ const go = (page: Page, hash: string) =>
   page.evaluate((h) => {
     window.location.hash = h;
   }, hash);
+
+/** На холсте запуска что-то нарисовано поверх фона: в верхней половине (логотип) и в нижней (название). */
+const drawn = (canvas: Locator) =>
+  canvas.evaluate((c: HTMLCanvasElement) => {
+    const g = c.getContext("2d");
+    if (!g || !c.width) return false;
+    const marks = (y0: number, y1: number) => {
+      const d = g.getImageData(0, Math.round(c.height * y0), c.width, Math.round(c.height * (y1 - y0))).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 244) + Math.abs(d[i + 1] - 242) + Math.abs(d[i + 2] - 237) > 90) n++;
+      return n > 60;
+    };
+    return marks(0.2, 0.6) && marks(0.6, 0.85);
+  });
 
 /** Картинка 600×200: красная слева, синяя справа. */
 async function picture(page: Page) {
@@ -125,7 +139,7 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   });
   await page.goto("/", { waitUntil: "commit" });
   const boot = page.getByRole("status", { name: "Загрузка программы" });
-  await expect(boot.locator(".boot__mark img")).toBeVisible();
+  await expect.poll(() => drawn(boot.locator("canvas"))).toBe(true);
   const store = await page.evaluate(() => localStorage.getItem("retail.store_name"));
   await expect(boot.locator(".boot__name")).toHaveText(store ?? "");
   await expect(page).toHaveTitle(store ?? "");
@@ -180,14 +194,17 @@ test("анимация и шрифт запуска: образец меняет
   await go(page, "#/settings/company");
   const card = page.getByRole("region", { name: "Запуск программы" });
   const animations = card.getByRole("radiogroup", { name: "Анимация" });
-  await expect(animations.getByRole("radio")).toHaveCount(9);
+  await expect(animations.getByRole("radio")).toHaveCount(10);
   await expect(card.getByRole("radiogroup", { name: "Шрифт названия" }).getByRole("radio")).toHaveCount(9);
   // У каждой анимации и каждого шрифта из списка есть свой вид: сервер, программа и заставка знают одни и те же коды.
   const sample = card.getByRole("img", { name: "Образец запуска" }).locator(".boot");
-  for (const [title, code] of [["Вспышка", "flash"], ["Кольцо", "ring"], ["Затухание", "fade"], ["Блик", "glare"], ["Прыжок", "drop"], ["Монета", "coin"], ["Орбита", "orbit"], ["Искры", "sparks"], ["Пульсация", "pulse"]]) {
+  for (const [title, code] of [["Частицы", "particles"], ["Жидкость", "liquid"], ["Шёлковая лента", "ribbon"], ["Полёт сквозь буквы", "flight"], ["Цветок", "flower"], ["Неоновая вывеска", "neon"], ["Цветные шторы", "curtain"], ["Коробка", "box"], ["Пульсация", "pulse"], ["Медаль", "medal"]]) {
     const radio = animations.getByRole("radio", { name: title, exact: true });
     if ((await radio.getAttribute("aria-checked")) !== "true") await saving(page, () => radio.click());
     await expect(sample).toHaveClass(new RegExp(`boot--${code}( |$)`));
+    // Анимация доходит до конца, и на холсте остаются логотип и название: рисунок есть и по центру, и под ним.
+    await expect(sample).toHaveAttribute("data-played", "true", { timeout: 15_000 });
+    expect(await drawn(sample.locator("canvas"))).toBe(true);
   }
   for (const [title, code] of [["Montserrat", "montserrat"], ["Oswald", "oswald"], ["Comfortaa", "comfortaa"], ["Cormorant", "cormorant"], ["Yeseva One", "yeseva"], ["Caveat", "caveat"], ["Pacifico", "pacifico"], ["Lobster", "lobster"]]) {
     await saving(page, () => card.getByRole("radio", { name: title, exact: true }).click());
@@ -203,12 +220,12 @@ test("анимация и шрифт запуска: образец меняет
 
   await card.getByRole("button", { name: "Показать во всё окно" }).click();
   const full = page.getByRole("dialog", { name: "Образец запуска" });
-  await expect(full.locator(".boot--pulse")).toBeVisible();
+  await expect(full.locator(".boot--medal")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(full).toHaveCount(0);
 
   await page.goto("/", { waitUntil: "commit" });
-  await expect(page.locator("#boot")).toHaveClass(/boot--pulse boot--font-lobster/);
+  await expect(page.locator("#boot")).toHaveClass(/boot--medal boot--font-lobster/);
   const api = await apiAs(page, seed.users["Дарья"].badge);
-  await api("POST", "/core/company/look", { animation: "flash", font: "inter" });
+  await api("POST", "/core/company/look", { animation: "particles", font: "inter" });
 });

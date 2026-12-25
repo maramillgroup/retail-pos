@@ -15,4 +15,8 @@ cost_diff: number | null, pair_sku_id: string | null, pair_size: string | null,
 /**
  * Зачёт с размером `pair_sku_id` снят при сверке; его можно вернуть.
  */
-regrade_off: boolean, };
+regrade_off: boolean, 
+/**
+ * Строку «На проверке» отклонили: сосчитано так, но остаток прежний (ADR-0085).
+ */
+rejected: boolean, };

@@ -31,6 +31,10 @@ photo_file_ids: Array<string>,
  */
 available: number | null, 
 /**
+ * Черновик списания: сколько из этого остатка отложено для заказов онлайн и для каких (замечание 708).
+ */
+reserved: number, reserved_for: Array<string>, 
+/**
  * Главное фото товара — миниатюра в строке.
  */
 product_photo_id: string | null, 

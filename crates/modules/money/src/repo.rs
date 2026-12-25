@@ -402,12 +402,13 @@ pub async fn delivery_to_cogs(conn: &mut PgConnection, store: Uuid, from: NaiveD
 
 /// Доставка на пары, которые другой компьютер продал или списал, ещё не зная о ней (ADR-0067): в расходе при привязке их
 /// доли нет, в продаже — тоже. Относится ко дню последней доставки партии (день — как в `delivery_to_cogs`); доставку уже
-/// убрали — ко дню последней продажи. `to` не входит; дни складываются в месяц.
+/// убрали — ко дню последней продажи. Продажу закрытого месяца отнесли к партии, которая пришла позже (ADR-0091): чек
+/// прежний, разница себестоимости — в день приёмки. `to` не входит; дни складываются в месяц.
 pub async fn late_delivery(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<i64> {
     Ok(sqlx::query_scalar(
         "WITH seen AS (
              SELECT b.id, sum(m.qty::bigint * b.unit_cost_total - m.cost_amount) AS missing,
-                    max(m.at) FILTER (WHERE m.qty < 0) AS at
+                    max(greatest(m.at, b.received_at)) FILTER (WHERE m.qty < 0) AS at
              FROM batches b JOIN stock_moves m ON m.batch_id = b.id
              WHERE b.store_id = $1 AND m.cost_amount <> m.qty::bigint * b.unit_cost_total GROUP BY b.id),
          bound AS (
@@ -451,4 +452,22 @@ pub async fn residuals(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -
     .bind(month)
     .fetch_all(conn)
     .await?)
+}
+
+/// Зарплата месяца перед его закрытием (таблицы модуля staff, только чтение): `open` — схемы оплаты есть, а месяц зарплаты
+/// не закрыт; `unpaid` — закрыт, но кому-то должны. Зарплату в программе не считают — `None`.
+pub async fn payroll_left(conn: &mut PgConnection, month: NaiveDate) -> AppResult<Option<&'static str>> {
+    let (closed, used, unpaid): (bool, bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM payroll_closings WHERE month = $1),
+                EXISTS (SELECT 1 FROM pay_schemes WHERE valid_from < ($1::date + interval '1 month')::date),
+                EXISTS (SELECT 1 FROM payroll_entries WHERE month <= $1 GROUP BY user_id HAVING sum(amount) > 0)",
+    )
+    .bind(month)
+    .fetch_one(conn)
+    .await?;
+    Ok(match (closed, used, unpaid) {
+        (false, true, _) => Some("open"),
+        (true, _, true) => Some("unpaid"),
+        _ => None,
+    })
 }

@@ -3,6 +3,7 @@ pub mod drafts;
 pub mod import;
 pub mod inventory;
 pub mod lookup;
+pub mod oversold;
 pub mod places;
 pub mod posting;
 pub mod product_card;

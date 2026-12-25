@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Span } from "../../api/client";
-import { bars, change, comparedText, eventRow, homeTitle } from "./text";
+import { bars, change, comparedText, eventRow, grossText, homeTitle } from "./text";
 
 const plain = (t: string | undefined) => t?.replace(/\u00a0/g, " ");
 const span = (o: Partial<Span>): Span => ({ from: "2026-11-20", to: "2026-11-20", before_from: "2026-11-13", before_to: "2026-11-13", until: "15:30", ...o });
@@ -41,5 +41,12 @@ describe("«Главная» и «Аналитика» — тексты (мак�
     // Чек второго компьютера (вопрос 127): «2‑48», а не 2000048.
     expect(eventRow({ ...e, kind: "sale", number: 2_000_048 }).title).toContain("2\u201148");
     expect(eventRow({ ...e, kind: "receipt", amount: null, note: "Обувь-Опт" })).toMatchObject({ title: "Проведено: Приёмка № 415", sub: "Дана · Обувь-Опт", href: "#/stock/receipts/x" });
+  });
+
+  it("продан только товар без закупочной цены — прибыль не известна (замечание 713)", () => {
+    const p = { gross: { value: 0, before: null, delta: null, change_bp: null }, margin: null, without_cost: 2_400_000 };
+    expect(grossText(p)).toBe("—");
+    expect(plain(grossText({ ...p, without_cost: 0 }))).toBe("0 ₸");
+    expect(plain(grossText({ ...p, gross: { ...p.gross, value: -1_200_000 } }))).toBe("−12 000 ₸");
   });
 });

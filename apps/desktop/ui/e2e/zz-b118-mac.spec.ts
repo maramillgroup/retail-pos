@@ -171,6 +171,7 @@ test("539–543, 547: «На проверке» — отказ до PIN-кода
   await expect(ask).toHaveCount(0);
   await expect(page.getByText("Строки отклонены, остатки не изменились")).toBeVisible();
   await expect(row).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Расхождения" }).locator("tbody .uk-pill")).toHaveText(["Отклонена", "Отклонена"]);
   const history = await call<{ comment: string | null }[]>("GET", `/stock/documents/${a.id}/history`);
   expect(history[0].comment).toBe("Отклонены строки «На проверке»: 1, остаток не изменён");
 

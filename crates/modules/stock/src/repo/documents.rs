@@ -851,6 +851,26 @@ pub async fn writeoff_draft_lines(conn: &mut PgConnection, document_id: Uuid) ->
     .await?)
 }
 
+/// Сколько штук варианта отложено для заказов онлайн и номера этих заказов.
+#[derive(sqlx::FromRow)]
+pub struct Hold {
+    pub sku_id: Uuid,
+    pub qty: i32,
+    pub orders: Vec<i32>,
+}
+
+pub async fn holds(conn: &mut PgConnection, document_id: Uuid) -> AppResult<Vec<Hold>> {
+    Ok(sqlx::query_as(
+        "SELECT r.sku_id, sum(r.qty)::integer AS qty, array_agg(o.number ORDER BY o.created_at, o.id) AS orders
+         FROM documents d JOIN stock_reserves r ON r.store_id = d.store_id JOIN orders o ON o.id = r.order_id
+         WHERE d.id = $1 AND r.sku_id IN (SELECT l.sku_id FROM document_lines l WHERE l.document_id = d.id)
+         GROUP BY r.sku_id",
+    )
+    .bind(document_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct SupplierStatRow {
     pub supplier_id: Uuid,
     pub receipts: i64,

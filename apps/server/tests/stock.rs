@@ -4538,11 +4538,11 @@ async fn company_logo_is_saved_and_seen_by_everyone() {
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
     }
     assert_eq!(get(&app, &owner, path).await.body, good);
-    // Анимация и шрифт запуска: до выбора — «Вспышка» и обычный; кода не из списка сервер не берёт.
+    // Анимация и шрифт запуска: до выбора — «Частицы» и обычный; кода не из списка сервер не берёт.
     let look = "/api/v1/core/company/look";
-    let first = json!({ "animation": "flash", "font": "inter" });
+    let first = json!({ "animation": "particles", "font": "inter" });
     assert_eq!(get(&app, &seller, me).await.body["store_look"], first);
-    let chosen = json!({ "animation": "pulse", "font": "lobster" });
+    let chosen = json!({ "animation": "flower", "font": "lobster" });
     assert_eq!(
         post(&app, &seller, look, chosen.clone()).await.status,
         StatusCode::FORBIDDEN

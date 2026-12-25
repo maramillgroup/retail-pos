@@ -51,9 +51,10 @@ pub struct Pnl {
     pub net_profit: Money,
 }
 
-/// Маржа в сотых долях процента: `(продажи − себестоимость) / продажи`; `None`, если продаж нет.
+/// Маржа в сотых долях процента: `(продажи − себестоимость) / продажи`; `None`, если продаж нет или возвратов
+/// больше, чем продаж: доля от отрицательной выручки ничего не значит (замечание 711).
 pub fn margin_bp(sales: Money, cost: Money) -> Result<Option<i64>, MoneyError> {
-    if sales.is_zero() {
+    if sales.amount() <= 0 {
         return Ok(None);
     }
     Ok(Some(
@@ -70,7 +71,9 @@ pub fn compute(t: &PeriodTotals) -> Result<Pnl, MoneyError> {
         .checked_add(t.delivery_to_cogs)?;
     let costs = cogs.checked_add(t.without_cost)?;
     let gross_profit = revenue.checked_sub(costs)?;
-    let gross_margin_bp = margin_bp(revenue, costs)?;
+    // Продан только товар без закупочной цены: прибыль не известна, а не равна нулю (замечание 713).
+    let unknown = !t.without_cost.is_zero() && t.without_cost == revenue && cogs.is_zero();
+    let gross_margin_bp = if unknown { None } else { margin_bp(revenue, costs)? };
     let net_profit = gross_profit.checked_sub(t.expenses)?.checked_sub(t.writeoffs)?;
     Ok(Pnl {
         revenue,
@@ -92,6 +95,33 @@ mod tests {
         let p = compute(&PeriodTotals::zero(Currency::KZT)).unwrap();
         assert_eq!(p.gross_margin_bp, None);
         assert!(p.net_profit.is_zero());
+    }
+
+    /// Возвратов на 30 000 ₸ больше, чем продаж; прибыль −12 000 ₸ — процента нет, а не «+40 %».
+    #[test]
+    fn more_returns_than_sales_have_no_margin() {
+        let m = |v| Money::new(v, Currency::KZT);
+        let p = compute(&PeriodTotals {
+            sales: m(1_000_000),
+            returns: m(4_000_000),
+            sales_cost: m(600_000),
+            returns_cost: m(2_400_000),
+            ..PeriodTotals::zero(Currency::KZT)
+        })
+        .unwrap();
+        assert_eq!((p.gross_profit, p.gross_margin_bp), (m(-1_200_000), None));
+    }
+
+    #[test]
+    fn only_goods_without_cost_have_no_margin() {
+        let m = |v| Money::new(v, Currency::KZT);
+        let p = compute(&PeriodTotals {
+            sales: m(1_000_000),
+            without_cost: m(1_000_000),
+            ..PeriodTotals::zero(Currency::KZT)
+        })
+        .unwrap();
+        assert_eq!((p.gross_profit, p.gross_margin_bp), (m(0), None));
     }
 
     /// Продано на 50 000 ₸, из них 20 000 ₸ — без закупочной цены; себестоимость остального 18 000 ₸.
