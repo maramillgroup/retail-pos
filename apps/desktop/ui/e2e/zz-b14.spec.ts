@@ -48,7 +48,7 @@ test("6, 7: поставщик — маска телефона при набор
   await page.keyboard.press("Escape");
   const ask = page.getByRole("dialog", { name: "Изменения не сохранены" });
   await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "Отмена" }).click();
+  await ask.getByRole("button", { name: "Продолжить правку" }).click();
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Отмена" }).click();
   await ask.getByRole("button", { name: "Не сохранять" }).click();

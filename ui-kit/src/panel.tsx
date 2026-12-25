@@ -192,6 +192,7 @@ export function SidePanel({
             title={tr("kit.changes_unsaved")}
             text={tr(flat ? "kit.changes_lost" : "kit.close_panel_question")}
             okLabel={tr(flat ? "kit.do_not_save" : "kit.close_unsaved")}
+            noLabel={tr("kit.keep_editing")}
             pin={false}
             onConfirm={async () => {
               setAsking(false);

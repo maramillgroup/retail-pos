@@ -60,6 +60,9 @@ describe("скан штрихкода открывает карточку тов
     expect(scanOpensCard("#/stock/writeoffs/abc", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/revaluations/abc", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/inventory/abc", "2000000000015")).toBe(false);
+    // Заказ собирают сканом (замечание 811); список заказов — как все.
+    expect(scanOpensCard("#/sales/orders/abc", "2000000000015")).toBe(false);
+    expect(scanOpensCard("#/sales/orders", "2000000000015")).toBe(true);
     expect(scanOpensCard("#/pos", "2000000000015")).toBe(false);
     expect(scanOpensCard("#/stock/products", "B1234567890A")).toBe(false);
     expect(["LA2", "LA1-1", "ДФ1-1", "2000000000015", "LAB-1", "A1-1"].map(isPlaceLabel)).toEqual([true, true, true, false, false, false]);

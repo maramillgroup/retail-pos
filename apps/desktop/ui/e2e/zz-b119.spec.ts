@@ -120,7 +120,7 @@ test("548: место хранения, чек, смена, сотрудник: 
   await here.locator("td.uk-table__chev").click();
   const ask = page.getByRole("dialog", { name: /не сохранены/ });
   await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "Отмена" }).click();
+  await ask.getByRole("button", { name: "Продолжить правку" }).click();
   await closePanel(panel);
   await openRow(page, here, card);
 

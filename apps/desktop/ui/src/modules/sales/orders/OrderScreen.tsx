@@ -64,21 +64,32 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
     };
   }, [session, id, message]);
 
-  const run = async (action: () => Promise<OrderView>, done?: string) => {
-    if (busy) return;
+  // Действия с заказом идут по очереди: коробки сканируют подряд, и ни один скан не теряется, пока сохраняется
+  // предыдущий (замечание 811). Повторное нажатие кнопки во время сохранения не действует.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const waiting = useRef(0);
+  const enqueue = (action: () => Promise<OrderView>, done?: string) => {
+    waiting.current += 1;
     setBusy(true);
-    setNotice(null);
-    try {
-      setD(await action());
-      if (done) setToast(done);
-    } catch (e) {
-      setNotice(message(e, tr("common.save_failed")));
-    } finally {
-      setBusy(false);
-    }
+    queue.current = queue.current.then(async () => {
+      setNotice(null);
+      try {
+        setD(await action());
+        if (done) setToast(done);
+      } catch (e) {
+        setNotice(message(e, tr("common.save_failed")));
+      } finally {
+        waiting.current -= 1;
+        if (waiting.current === 0) setBusy(false);
+      }
+    });
+    return queue.current;
+  };
+  const run = async (action: () => Promise<OrderView>, done?: string) => {
+    if (!busy) await enqueue(action, done);
   };
   const live = d !== null && isActive(d.order.status);
-  useScanner((code) => void run(() => api.pickOrder(session, id, { code, line_id: null, picked: null })), live && open === null);
+  useScanner((code) => void enqueue(() => api.pickOrder(session, id, { code, line_id: null, picked: null })), live && open === null);
 
   const o = d?.order;
   const title = o ? tr("orders.order_no", { no: orderNo(o.number) }) : tr("orders.order");

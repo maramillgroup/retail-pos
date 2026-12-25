@@ -114,14 +114,12 @@ test("551, 552, 559: отказ расчёта не открывает опла�
   await row(MORE).getByRole("button", { name: /^Убрать/ }).click();
   await expect(pay).toHaveText(/^Выдать оплаченный заказ/);
 
-  // 551: лишняя пара — отказ; оплату нажали; количество исправили — окно само не открывается.
+  // 551, 812: лишняя пара — отказ, в чеке снова одна; оплата сама не открывается, но открывается по нажатию.
   await row(NAME).getByRole("button", { name: /^Больше:/ }).click();
   const refused = page.getByText(/в заказе только 1/);
   await expect(refused).toBeVisible();
-  await pay.click();
-  await expect(refused).toBeVisible();
-  await row(NAME).getByRole("button", { name: /^Меньше:/ }).click();
-  await expect(refused).toHaveCount(0);
+  await expect(row(NAME).locator(".uk-rmk__qty")).toHaveText(/^\D*1\D*$/);
+  await expect(pay).toHaveText(/^Выдать оплаченный заказ/);
   await page.waitForTimeout(600);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   if (await page.getByRole("button", { name: "Продавец", exact: true }).filter({ hasText: "не выбран" }).count()) await pick(page, "Продавец", /^Дарья/);

@@ -21,6 +21,7 @@ export const kk: Record<KitKey, string> = {
   "kit.edit": "Өзгерту",
   "kit.changes_lost": "Сақталмаған өзгерістер жоғалады.",
   "kit.do_not_save": "Сақтамау",
+  "kit.keep_editing": "Өңдеуді жалғастыру",
   "kit.status": "Күйі",
   "kit.all": "Барлығы",
   "kit.notifications_loading": "Хабарламалар жүктелуде",

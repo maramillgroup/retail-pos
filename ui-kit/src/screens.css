@@ -17,11 +17,21 @@
 .uk-topbar__ic:hover { background: var(--hover); color: var(--ink); }
 .uk-topbar__ic:focus-visible, .uk-store__btn:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .uk-crumbs { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; overflow: hidden; }
-.uk-crumbs__part { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.uk-crumbs__sep { color: var(--faint); }
-.uk-crumbs__link { color: var(--muted); text-decoration: none; font-size: var(--text-14); }
+/* Тесно — сокращается каждое слово, прежние разделы раньше текущего; стрелки остаются (замечание 804). */
+.uk-crumbs__part { flex: 0 1 auto; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.uk-crumbs__part:not(:last-child) { flex-shrink: 3; }
+.uk-crumbs { container-type: inline-size; }
+/* Места на весь путь нет — остаются текущий экран и тот, откуда он открыт, а совсем тесно — только текущий. */
+@container (max-width: 340px) {
+  .uk-crumbs__part:not(:nth-last-child(-n + 2)), .uk-crumbs__part:nth-last-child(2) .uk-crumbs__sep { display: none; }
+}
+@container (max-width: 200px) {
+  .uk-crumbs__part:not(:last-child), .uk-crumbs__part:last-child .uk-crumbs__sep { display: none; }
+}
+.uk-crumbs__sep { flex: none; color: var(--faint); }
+.uk-crumbs__link { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); text-decoration: none; font-size: var(--text-14); }
 a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; }
-.uk-crumbs__last { font-size: var(--text-14); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.uk-crumbs__last { min-width: 0; font-size: var(--text-14); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
 .uk-tsearch { position: relative; flex: 0 1 380px; min-width: 120px; }
 .uk-tsearch__field { display: flex; align-items: center; gap: var(--space-2); height: 34px; padding: 0 var(--space-2); box-sizing: border-box; border-radius: var(--radius); background: var(--soft); border: 1px solid var(--soft-line); color: var(--muted); font-size: var(--text-14); cursor: text; }
 .uk-tsearch__field input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font: inherit; font-size: var(--text-14); color: var(--ink); outline: none; }
@@ -194,7 +204,7 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
   .uk-crumbs__part:not(:last-child) { display: none; }
   /* Без «›» перед единственной частью пути (замечание 55 к b1.6). */
   .uk-crumbs__part:last-child .uk-crumbs__sep { display: none; }
-  .uk-crumbs { flex: 1 0 auto; max-width: 50%; }
+  .uk-crumbs { flex: 1 0 auto; max-width: 50%; container-type: normal; }
 }
 
 .uk-pill { display: inline-flex; align-items: center; min-height: 26px; padding: 0 var(--space-2); border-radius: var(--radius-lg); font-size: var(--text-13); font-weight: 600; white-space: nowrap; }
@@ -1036,6 +1046,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__modal > .uk-rmk__actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -24px -20px; padding: 0 24px 20px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: var(--surface); }
 /* Подпись кнопки — одной строкой: «Отправить в WhatsApp» шире соседних (замечание 367). */
 .uk-rmk__actions > .uk-rmk__btn { flex: 1 1 auto; white-space: nowrap; }
+/* Сумма размена стоит вместе с «Открыть смену»: в невысоком окне кнопка её закрывала (замечание 803). */
+.uk-rmk__actions[data-stack] { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; padding-top: 4px; }
 .uk-rmk__choice { display: flex; gap: 8px; }
 .uk-rmk__choice button { flex: 1 1 0; min-height: 52px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--rmk-text-15); font-weight: 600; text-align: left; cursor: pointer; }
 .uk-rmk__choice button[aria-checked="true"] { border: 2px solid var(--accent); background: var(--row-hover); }
@@ -1190,7 +1202,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 
 /* Блок «Уведомления» на Главной (макет Main). */
 .uk-nt-home { padding: 0; overflow: hidden; margin-bottom: 16px; }
-.uk-nt-home__head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+/* Узкая карточка: ссылка — второй строкой, а не за краем (замечание 809). */
+.uk-nt-home__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; }
 .uk-nt-home__title { margin: 0; font-size: var(--text-16); font-weight: 700; color: var(--ink); }
 .uk-nt-home__count { min-width: 22px; height: 22px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--danger-strong); color: var(--on-danger); font-size: var(--text-12); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .uk-nt-home__all { margin-left: auto; color: var(--accent-ink); font-weight: 600; text-decoration: none; white-space: nowrap; }

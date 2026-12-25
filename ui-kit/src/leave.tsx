@@ -56,6 +56,7 @@ export function LeaveGuardHost() {
       title={tr("kit.changes_unsaved")}
       text={tr("kit.leave_question")}
       okLabel={tr("kit.leave")}
+      noLabel={tr("kit.keep_editing")}
       pin={false}
       onConfirm={async () => {
         guards.clear();

@@ -455,8 +455,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     { key: "new", width: 110, title: tr("revalue.became"), render: (l) => <b className="uk-rv-money">{formatMoney(l.new_price)}</b> },
     // Причина — у каждой строки (ADR-0021 п. 1, замечание 61 к b1.2).
     { key: "reason", width: 130, hideBelow: 900, title: tr("kit.reason"), wrap: true, render: (l) => reasonOf(l) || "—" },
-    // Плашка «−58,3 %» не обрезается: столбец не уже её (замечание 11).
-    { key: "pct", width: 90, hideBelow: 760, title: tr("common.change_col"), minWidth: 120, render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
+    // Плашка «−58,3 %» не обрезается: столбец не уже её (замечания 11 и 810).
+    { key: "pct", width: 128, hideBelow: 760, title: tr("common.change_col"), render: (l) => (l.change_bp === null && pending ? "…" : <ChangePill bp={l.change_bp} />) },
     { key: "sum", width: 130, title: tr("revalue.change_sum"), align: "right", render: (l) => <b className="uk-rv-money">{money(l.amount, true)}</b> },
     {
       key: "x",
