@@ -4,6 +4,7 @@ import "./themes.css";
 import "./ui-kit.css";
 import "./screens.css";
 import "./variants.css";
+import "./look.css";
 import { installTips } from "./tips";
 
 installTips();
@@ -24,7 +25,7 @@ export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
-export { DisclosureRow, FormPanel, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
+export { DisclosureRow, FormPanel, MoreFields, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, SidePanel, type PanelAction } from "./panel";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
@@ -49,7 +50,7 @@ export {
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, LineDoubt, ProductCell, ScreenLoading, StatTiles } from "./document";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
-export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, Segmented } from "./buttons";
+export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, PillRow, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
 export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
@@ -92,6 +93,8 @@ export {
   PosLink,
   PosModal,
   PosNote,
+  PosPad,
+  PosSteps,
   PosPay,
   PosPromo,
   PosChecks,

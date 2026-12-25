@@ -148,11 +148,15 @@ export function DataTable<T>({
   const wrap = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const [boxWidth, setBoxWidth] = useState(0);
+  // В карточке документа поля ячеек входят в ширину столбца (look.css) — второй раз их не прибавлять, иначе таблица
+  // шире окна без причины (замечания 164, 165).
+  const [padInside, setPadInside] = useState(false);
   const check = () => {
     const w = wrap.current;
     if (!w) return;
     setMore(w.scrollLeft + w.clientWidth < w.scrollWidth - 2);
     setBoxWidth(w.clientWidth);
+    setPadInside(w.closest(".uk-ds") !== null);
   };
   useEffect(() => {
     check();
@@ -190,7 +194,7 @@ export function DataTable<T>({
   // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
   const autoHiddenWidth = ordered.filter((c) => !hidden?.includes(c.key) && narrowHidden(c)).reduce((n, c) => n + (c.width ?? 120), 0);
   const hasFlex = cols.some((c) => c.flex);
-  const tableMin = Math.max(minWidth ? minWidth - autoHiddenWidth : 0, hasFlex ? flexTableMin(cols, selected !== undefined, Boolean(rowHref || onRowClick), boxWidth > 0 && boxWidth <= 820 ? 16 : 24) : 0);
+  const tableMin = Math.max(minWidth ? minWidth - autoHiddenWidth : 0, hasFlex ? flexTableMin(cols, selected !== undefined, Boolean(rowHref || onRowClick), padInside ? 0 : boxWidth > 0 && boxWidth <= 820 ? 16 : 24) : 0);
   // Ширины столбцов не «скачут» от сортировки и поиска: столбец без переноса только растёт до самой широкой
   // показанной строки; сбрасывается при смене столбцов и ширины окна (замечания 108, 119 к b1.6).
   const grown = useRef<{ layout: string; w: Record<string, number> }>({ layout: "", w: {} });

@@ -1,4 +1,5 @@
-/* Создано ui-kit/scripts/themes.py по таблице тем ТЗ §8.2 (ревизия 247; ADR-0045). Не править руками. */
+/* Цвета девяти тем: таблица ТЗ §8.2 (ADR-0045), касса в цвет темы и заливка полей и значков (ADR-0078).
+   Правятся здесь; контраст каждой темы проверяет tokens.test.ts. */
 
 /* Классика */
 :root,
@@ -25,8 +26,8 @@
   --accent-ink: #2f6b5e;
   --accent-soft: #e4eeea;
   --accent-soft-ink: #2f6b5e;
-  --rmk: #b8382f;
-  --rmk-strong: #9c3028;
+  --rmk: #2f6b5e;
+  --rmk-strong: #27584d;
   --on-rmk: #ffffff;
   --ok: #1E6B45;
   --ok-soft: #E2F2E8;
@@ -44,6 +45,8 @@
   --info-soft: #e8eef9;
   --neutral-soft: #edebe5;
   --key: #e8e5de;
+  --field: #eeebe5;
+  --fill: #e8e5de;
   --hover: #ece9e2;
   --tooltip-bg: #1f2421;
   --tooltip-ink: #ffffff;
@@ -86,9 +89,9 @@
   --accent-ink: #76b8a4;
   --accent-soft: #3b4a45;
   --accent-soft-ink: #86c1af;
-  --rmk: #ce493c;
-  --rmk-strong: #af3e33;
-  --on-rmk: #ffffff;
+  --rmk: #3b4a45;
+  --rmk-strong: #3b4a45;
+  --on-rmk: #86c1af;
   --ok: #86D9A8;
   --ok-soft: #21392C;
   --draft: #C9CDD1;
@@ -105,6 +108,8 @@
   --info-soft: #1b2643;
   --neutral-soft: #363b40;
   --key: #3f4449;
+  --field: #23272a;
+  --fill: #484d51;
   --hover: #393e43;
   --tooltip-bg: #eceae4;
   --tooltip-ink: #363b40;
@@ -147,8 +152,8 @@
   --accent-ink: #2d6a9f;
   --accent-soft: #e3edf6;
   --accent-soft-ink: #2d6a9f;
-  --rmk: #c2453a;
-  --rmk-strong: #a53b31;
+  --rmk: #2d6a9f;
+  --rmk-strong: #255782;
   --on-rmk: #ffffff;
   --ok: #1E6B45;
   --ok-soft: #E2F2E8;
@@ -166,6 +171,8 @@
   --info-soft: #e8eef9;
   --neutral-soft: #e9eef3;
   --key: #e2e9ef;
+  --field: #e4ebf0;
+  --fill: #e2e9ef;
   --hover: #e6ecf2;
   --tooltip-bg: #1c2733;
   --tooltip-ink: #ffffff;
@@ -208,8 +215,8 @@
   --accent-ink: #8c5a2e;
   --accent-soft: #f1e6d6;
   --accent-soft-ink: #8c5a2e;
-  --rmk: #b7402f;
-  --rmk-strong: #9c3628;
+  --rmk: #8c5a2e;
+  --rmk-strong: #734a26;
   --on-rmk: #ffffff;
   --ok: #1E6B45;
   --ok-soft: #E2F2E8;
@@ -227,6 +234,8 @@
   --info-soft: #e8eef9;
   --neutral-soft: #f2ebe0;
   --key: #ede5d8;
+  --field: #eee7da;
+  --fill: #ede5d8;
   --hover: #f0e9dd;
   --tooltip-bg: #2a2118;
   --tooltip-ink: #fffdf8;
@@ -269,9 +278,9 @@
   --accent-ink: #7fb2e5;
   --accent-soft: #34465c;
   --accent-soft-ink: #87b7e7;
-  --rmk: #d73d2e;
-  --rmk-strong: #b73427;
-  --on-rmk: #ffffff;
+  --rmk: #34465c;
+  --rmk-strong: #34465c;
+  --on-rmk: #87b7e7;
   --ok: #86D9A8;
   --ok-soft: #21392C;
   --draft: #C9CDD1;
@@ -288,6 +297,8 @@
   --info-soft: #1b2643;
   --neutral-soft: #303846;
   --key: #384150;
+  --field: #1e242e;
+  --fill: #434b58;
   --hover: #323b49;
   --tooltip-bg: #e7ebf0;
   --tooltip-ink: #303947;
@@ -330,8 +341,8 @@
   --accent-ink: #6a4c9c;
   --accent-soft: #ece6f5;
   --accent-soft-ink: #6a4c9c;
-  --rmk: #b83a4a;
-  --rmk-strong: #9c313f;
+  --rmk: #6a4c9c;
+  --rmk-strong: #573e80;
   --on-rmk: #ffffff;
   --ok: #1E6B45;
   --ok-soft: #E2F2E8;
@@ -349,6 +360,8 @@
   --info-soft: #e8eef9;
   --neutral-soft: #edeaf4;
   --key: #e8e4f0;
+  --field: #eae6f1;
+  --fill: #e8e4f0;
   --hover: #ece8f2;
   --tooltip-bg: #231f2b;
   --tooltip-ink: #ffffff;
@@ -391,8 +404,8 @@
   --accent-ink: #1f6b3a;
   --accent-soft: #dcebe0;
   --accent-soft-ink: #1f6b3a;
-  --rmk: #b8382f;
-  --rmk-strong: #9c3028;
+  --rmk: #1f6b3a;
+  --rmk-strong: #195830;
   --on-rmk: #ffffff;
   --ok: #1E6B45;
   --ok-soft: #E2F2E8;
@@ -410,6 +423,8 @@
   --info-soft: #e8eef9;
   --neutral-soft: #e4ede6;
   --key: #dde8e0;
+  --field: #e0eae2;
+  --fill: #dde8e0;
   --hover: #e2ece4;
   --tooltip-bg: #17251c;
   --tooltip-ink: #ffffff;
@@ -452,8 +467,8 @@
   --accent-ink: #a23b5e;
   --accent-soft: #f5e4ea;
   --accent-soft-ink: #a23b5e;
-  --rmk: #b83a4a;
-  --rmk-strong: #9c313f;
+  --rmk: #a23b5e;
+  --rmk-strong: #87304e;
   --on-rmk: #ffffff;
   --ok: #1E6B45;
   --ok-soft: #E2F2E8;
@@ -471,6 +486,8 @@
   --info-soft: #e8eef9;
   --neutral-soft: #f3eaed;
   --key: #efe4e8;
+  --field: #f1e6ea;
+  --fill: #efe4e8;
   --hover: #f4eaed;
   --tooltip-bg: #2b1f23;
   --tooltip-ink: #ffffff;
@@ -513,9 +530,9 @@
   --accent-ink: #b9a2f2;
   --accent-soft: #3c3257;
   --accent-soft-ink: #c2adf4;
-  --rmk: #d73d2e;
-  --rmk-strong: #b73427;
-  --on-rmk: #ffffff;
+  --rmk: #3c3257;
+  --rmk-strong: #3c3257;
+  --on-rmk: #c2adf4;
   --ok: #86D9A8;
   --ok-soft: #21392C;
   --draft: #C9CDD1;
@@ -532,6 +549,8 @@
   --info-soft: #1b2643;
   --neutral-soft: #2f2a3f;
   --key: #373149;
+  --field: #191622;
+  --fill: #3d3a4a;
   --hover: #332e44;
   --tooltip-bg: #ece8f4;
   --tooltip-ink: #2a2638;

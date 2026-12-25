@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
+import { closeStep, apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -95,9 +95,9 @@ test("Касса: смена → продажа → чек → возврат �
   await expect(expected).toBeVisible();
   const sum = (await expected.innerText()).replace(/[^\d,]/g, "");
   await close.getByLabel("Посчитайте наличные в кассе").fill(sum);
+  await closeStep(close, "Размен на завтра");
   await close.getByLabel("Оставить на размен на завтра").fill("5000");
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
-  // Z-отчёт не введён — вопрос в окне (ADR-0040 п. 1).
+  // Z-отчёт не введён — об этом сказано на последнем шаге (ADR-0040 п. 1, ADR-0078).
   await finishShift(page);
   await leaveShift(page);
   // Размен прошлой смены подставлен.
@@ -133,14 +133,14 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   const openDlg = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(openDlg.or(sale)).toBeVisible();
   if (await openDlg.isVisible()) {
-    // 282: дата, «‹ На главную», бейдж или PIN-код кружками, как в окнах подтверждения (447), вошедший — «✓ Имя»; «Открыть смену» 60 px, сумма 52 px / 20 px.
+    // 282: дата, «‹ На главную», бейдж или PIN-код кружками, как в окнах подтверждения (447), вошедший — «✓ Имя»; «Открыть смену» 60 px, сумма не ниже 52 px / 24 px (ADR-0078).
     await expect(openDlg.getByText(/^[А-ЯЁ][а-яё]+, \d{1,2} [а-яё]+$/)).toBeVisible();
     await expect(openDlg.getByRole("button", { name: "‹ На главную" })).toBeVisible();
     await expect(openDlg.getByText("Отсканируйте свой бейдж или введите PIN-код")).toBeVisible();
     await expect(openDlg.getByText("✓ Дарья С.")).toBeVisible();
     const cashStart = openDlg.getByLabel("Наличные в кассе на начало (размен)");
     expect((await box(cashStart)).height).toBeGreaterThanOrEqual(52);
-    expect(await css(cashStart, "font-size")).toBe("20px");
+    expect(await css(cashStart, "font-size")).toBe("24px");
     const openBtn = openDlg.getByRole("button", { name: "Открыть смену" });
     expect((await box(openBtn)).height).toBeGreaterThanOrEqual(60);
     // 282: пустой размен — вопрос.
@@ -451,9 +451,9 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   await close.getByLabel("Посчитайте наличные в кассе").fill("1");
   await expect(close.getByText(/излишек|недостача/)).toBeVisible();
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await close.getByRole("button", { name: "Далее" }).click();
   await expect(close.getByRole("alert")).toContainText("выберите причину");
-  await expect(close.getByRole("alertdialog")).toHaveCount(0);
+  await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeVisible();
   await page.keyboard.press("Escape");
   await closeShift(page);
 });

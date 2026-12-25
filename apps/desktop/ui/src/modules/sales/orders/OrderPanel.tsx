@@ -9,6 +9,7 @@ import {
   PanelRow,
   PanelSection,
   PickList,
+  PillRow,
   ProductResult,
   ProductSearch,
   QtyStepper,
@@ -221,7 +222,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
           {(x) => <PickList id={x} label={tr("sales.channel")} value={f.channel} options={CHANNELS} onChange={(channel) => set({ channel })} />}
         </PanelRow>
         <PanelRow label={tr("orders.delivery")} wide>
-          {(x) => <PickList id={x} label={tr("orders.delivery")} value={f.delivery} options={DELIVERIES} onChange={(delivery) => set({ delivery })} />}
+          {() => <PillRow label={tr("orders.delivery")} value={f.delivery} options={DELIVERIES} onChange={(delivery) => set({ delivery })} />}
         </PanelRow>
         {f.delivery !== "pickup" && (
           <PanelRow label={tr("orders.address")} wide required error={errs.address} hint={tr("orders.delivery_hint")}>
