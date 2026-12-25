@@ -4365,7 +4365,7 @@ async fn company_settings_region_from_country_pack() {
     t.drop().await;
 }
 
-/// Замечание 234 к b1.8: старый БИН, не проходящий проверку, не блокирует «Компанию» — пол и часовой пояс
+/// Замечание 234 к b1.8: старый БИН, не проходящий проверку, не блокирует «Компанию» — пол и адрес
 /// сохраняются, пока БИН не меняют; новый неверный БИН — ошибка. Демо-набор — с верным БИН.
 #[tokio::test]
 async fn old_invalid_tax_id_does_not_block_company() {
@@ -4385,17 +4385,17 @@ async fn old_invalid_tax_id_does_not_block_company() {
         &app,
         &owner,
         "/api/v1/core/company",
-        json!({ "name": "Демо", "tax_id": "000000000000", "address": null, "timezone": "Asia/Aqtobe", "new_product_gender": "female" }),
+        json!({ "name": "Демо", "tax_id": "000000000000", "address": "ул. Абая, 1", "timezone": "Asia/Almaty", "new_product_gender": "female" }),
     )
     .await;
     assert_eq!(kept.status, StatusCode::OK, "{:?}", kept.body);
     assert_eq!(
         (
             kept.body["new_product_gender"].as_str(),
-            kept.body["timezone"].as_str(),
+            kept.body["address"].as_str(),
             kept.body["tax_id"].as_str()
         ),
-        (Some("female"), Some("Asia/Aqtobe"), Some("000000000000"))
+        (Some("female"), Some("ул. Абая, 1"), Some("000000000000"))
     );
     let changed = post(
         &app,
