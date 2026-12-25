@@ -426,7 +426,7 @@ pub async fn sellers(db: &Db, ctx: &Ctx, q: &AnalyticsQuery) -> AppResult<Seller
             name: s.name.unwrap_or_default(),
             checks: s.checks,
             revenue: metric(s.revenue, earlier(s.user_id)),
-            average: rules::ratio(s.revenue, 1, s.checks),
+            average: rules::ratio(s.full, 1, s.checks),
             per_check: rules::ratio(s.units, 100, s.checks),
             discount_bp: rules::share_bp(s.discount, s.subtotal),
             returns: s.returns,

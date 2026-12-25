@@ -19,6 +19,8 @@ pub struct PosState {
     pub cash_suggested: Option<i64>,
     /// Номер идущей полной инвентаризации: продажи остановлены до её проведения (ADR-0052).
     pub inventory: Option<i32>,
+    /// Общие продажи (ADR-0080): продавца не выбирают.
+    pub shared_sales: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -374,6 +376,9 @@ pub struct CheckView {
     pub seller: Option<String>,
     /// Продавец — для продолжения отложенного чека (замечание 435).
     pub seller_id: Option<Uuid>,
+    /// Общая продажа (ADR-0080): `seller` — «Общая продажа», `shared_with` — между кем она делится.
+    pub shared: bool,
+    pub shared_with: Vec<String>,
     pub customer: Option<CheckCustomer>,
     pub order: Option<CheckOrder>,
     pub lines: Vec<CheckLineView>,
