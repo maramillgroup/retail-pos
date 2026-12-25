@@ -260,6 +260,12 @@ export async function setSupportMenu(show: boolean): Promise<void> {
   if (t) await t.invoke("support_menu", { show }).catch(() => undefined);
 }
 
+/** Строка заголовка окна — название магазина (ADR-0089); `null` — компьютер не подключён, название программы. */
+export async function setWindowTitle(title: string | null): Promise<void> {
+  const t = app();
+  if (t) await t.invoke("window_title", { title }).catch(() => undefined);
+}
+
 /**
  * Адрес сервера на ПК (ADR-0044 п. 1): программа запускает его рядом с собой. `null` — в этой сборке его нет (или
  * интерфейс открыт в браузере) — работа напрямую с сервером учёта. Не запустился — тоже, причина — в `failed`.

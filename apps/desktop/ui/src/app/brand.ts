@@ -1,0 +1,52 @@
+import { useEffect, useState } from "react";
+import { logoData, setWindowTitle } from "@retail/ui-kit";
+import { api, type Me } from "../api/client";
+import { tr } from "../i18n";
+import { prefs } from "./prefs";
+
+/**
+ * Название и логотип магазина на этом компьютере (ADR-0089): строка заголовка окна, вход и меню магазина. Копия хранится
+ * на компьютере — по ней же рисуется запуск программы (public/boot.js), в том числе без связи. Возвращает картинку.
+ */
+export function useBrand(device: string | null, session: string | null, me: Me | null): string | null {
+  const [logo, setLogo] = useState(() => prefs.storeLogo()?.data ?? null);
+  const name = me?.store_name;
+  const id = me?.store_logo ?? null;
+  const look = me?.store_look;
+  useEffect(() => {
+    if (device && name) prefs.saveStoreName(name);
+    const title = (device && prefs.storeName()) || null;
+    document.title = title ?? tr("app.name");
+    void setWindowTitle(title);
+    if (!device) setLogo(null);
+  }, [device, name]);
+  useEffect(() => {
+    if (device && look) prefs.saveStoreLook(look);
+  }, [device, look]);
+  useEffect(() => {
+    if (!session || !name) return;
+    if (!id) {
+      prefs.saveStoreLogo(null);
+      setLogo(null);
+      return;
+    }
+    if (prefs.storeLogo()?.id === id) return;
+    let live = true;
+    void (async () => {
+      const url = await api.fileUrl(session, id);
+      try {
+        const data = await logoData(url);
+        if (!live) return;
+        prefs.saveStoreLogo({ id, data });
+        setLogo(data);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      // Снимок ещё не дошёл с другого компьютера — прежний логотип остаётся до следующего входа.
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [session, name, id]);
+  return logo;
+}

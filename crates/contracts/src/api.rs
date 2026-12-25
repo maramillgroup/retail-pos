@@ -372,6 +372,9 @@ pub struct Me {
     pub display_name: String,
     pub role_name: String,
     pub store_name: String,
+    /// Логотип магазина: файл для `/core/files/{id}` (ADR-0089).
+    pub store_logo: Option<Uuid>,
+    pub store_look: StoreLook,
     pub permissions: Vec<String>,
     pub menu: Vec<MenuItem>,
     pub must_change_pin: bool,
@@ -475,6 +478,8 @@ pub struct RegionInfo {
     pub currency_sign: String,
     pub minor_unit: String,
     pub timezones: Vec<String>,
+    /// Основная ставка НДС в сотых процента — выше неё ставки нет.
+    pub vat_rate_bp: i32,
 }
 
 /// «Настройки › Компания › Магазин и регион» (ТЗ §9.9; замечание 36 к b1.6): название, БИН/ИИН, адрес, часовой пояс;
@@ -528,6 +533,51 @@ pub struct CompanyDetails {
     pub bank_name: Option<String>,
     pub iban: Option<String>,
     pub bic: Option<String>,
+}
+
+/// Логотип магазина (ADR-0089): `logo_file_id` — готовая картинка для круга, `source_file_id` и `crop` — исходник и кадр
+/// для повторной правки. Без `logo_file_id` логотипа нет.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CompanyLogo {
+    pub logo_file_id: Option<Uuid>,
+    pub source_file_id: Option<Uuid>,
+    pub crop: Option<LogoCrop>,
+}
+
+/// Запуск программы магазина (ADR-0089): анимация логотипа и шрифт названия, коды — из списков ниже.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StoreLook {
+    pub animation: String,
+    pub font: String,
+}
+
+/// Анимации и шрифты запуска; вид каждого — `public/boot.css` интерфейса.
+pub const START_ANIMATIONS: [&str; 9] = [
+    "flash", "ring", "fade", "glare", "drop", "coin", "pulse", "orbit", "sparks",
+];
+pub const NAME_FONTS: [&str; 9] = [
+    "inter",
+    "montserrat",
+    "oswald",
+    "comfortaa",
+    "cormorant",
+    "yeseva",
+    "lobster",
+    "caveat",
+    "pacifico",
+];
+
+/// Кадр логотипа в десятитысячных долях стороны кадра: ширина исходника и сдвиг его середины от середины круга.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LogoCrop {
+    pub scale: i32,
+    pub x: i32,
+    pub y: i32,
+    /// Фон круга: `#rrggbb`.
+    pub background: String,
 }
 
 /// Сохранить «Магазин и регион»: название, БИН/ИИН, адрес, часовой пояс.

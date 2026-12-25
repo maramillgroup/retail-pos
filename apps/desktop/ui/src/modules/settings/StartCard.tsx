@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState } from "react";
+import { Button, ErrorBanner, Pill, SettingsGroup, Skeleton } from "@retail/ui-kit";
+import { api, type Me, type StoreLook } from "../../api/client";
+import { useBootPlay } from "../../app/boot-player";
+import { tr } from "../../i18n";
+import { useSetting } from "./useSetting";
+
+const ANIMATIONS: [string, string][] = [
+  ["flash", tr("settings.start_flash")],
+  ["ring", tr("settings.start_ring")],
+  ["fade", tr("settings.start_fade")],
+  ["glare", tr("settings.start_glare")],
+  ["drop", tr("settings.start_drop")],
+  ["coin", tr("settings.start_coin")],
+  ["pulse", tr("settings.start_pulse")],
+  ["orbit", tr("settings.start_orbit")],
+  ["sparks", tr("settings.start_sparks")],
+];
+/** Названия шрифтов — их имена, не переводятся. */
+const FONTS: [string, string][] = [
+  ["inter", "Inter"],
+  ["montserrat", "Montserrat"],
+  ["oswald", "Oswald"],
+  ["comfortaa", "Comfortaa"],
+  ["cormorant", "Cormorant"],
+  ["yeseva", "Yeseva One"],
+  ["lobster", "Lobster"],
+  ["caveat", "Caveat"],
+  ["pacifico", "Pacifico"],
+];
+/** Показ на весь экран закрывается сам. */
+const SHOW_MS = 4000;
+
+/** «Запуск программы» (ADR-0089): анимация логотипа и шрифт названия магазина с образцом. Общие для компьютеров магазина. */
+export function StartCard({ session, name, logo, onStore }: { session: string; name: string; logo: string | null; onStore: (p: Partial<Pick<Me, "store_look">>) => void }) {
+  const load = useCallback(() => api.storeLook(session), [session]);
+  const save = useCallback(
+    async (v: StoreLook) => {
+      const saved = await api.saveStoreLook(session, v);
+      onStore({ store_look: saved });
+      return saved;
+    },
+    [session, onStore],
+  );
+  const look = useSetting(load, save);
+  const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  const [full, setFull] = useState(false);
+  const closeFull = useCallback(() => setFull(false), []);
+  const v = look.value;
+  const put = (p: Partial<StoreLook>) => {
+    setAgain((n) => n + 1);
+    void look.put(p).then(setError);
+  };
+  const pills = (label: string, options: [string, string][], key: keyof StoreLook, fonts = false) => (
+    <div className="uk-nset-field" role="radiogroup" aria-label={label}>
+      <span className="uk-nset-field__label">{label}</span>
+      <span className="uk-nset-chips">
+        {options.map(([code, title]) => (
+          <Pill key={code} radio selected={v?.[key] === code} onClick={() => put({ [key]: code })}>
+            {fonts ? <span className={`uk-font uk-font-${code}`}>{title}</span> : title}
+          </Pill>
+        ))}
+      </span>
+    </div>
+  );
+  return (
+    <SettingsGroup title={tr("settings.start")} hint={tr("settings.start_text")}>
+      {look.error && <ErrorBanner message={look.error} onRetry={() => void look.reload()} />}
+      {!v ? (
+        !look.error && <Skeleton />
+      ) : (
+        <div className="uk-start">
+          <Sample name={name} logo={logo} look={v} again={again} />
+          {pills(tr("settings.start_animation"), ANIMATIONS, "animation")}
+          {pills(tr("settings.name_font"), FONTS, "font", true)}
+          {error && (
+            <p className="uk-set-err" role="alert">
+              {error}
+            </p>
+          )}
+          <span className="uk-set-acts">
+            <Button onClick={() => setFull(true)}>{tr("settings.start_show")}</Button>
+          </span>
+          {full && <FullStart name={name} logo={logo} look={v} onClose={closeFull} />}
+        </div>
+      )}
+    </SettingsGroup>
+  );
+}
+
+function Sample({ name, logo, look, again }: { name: string; logo: string | null; look: StoreLook; again: number }) {
+  const box = useBootPlay(name, logo, look.animation, look.font, again);
+  return (
+    <div className="uk-start__sample" role="img" aria-label={tr("settings.start_sample")}>
+      <div ref={box} />
+    </div>
+  );
+}
+
+/** Запуск во всё окно; закрывается сам, нажатием или клавишей. */
+function FullStart({ name, logo, look, onClose }: { name: string; logo: string | null; look: StoreLook; onClose: () => void }) {
+  const box = useBootPlay(name, logo, look.animation, look.font);
+  useEffect(() => {
+    const t = window.setTimeout(onClose, SHOW_MS);
+    const key = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [onClose]);
+  return (
+    <div className="uk-start__full" role="dialog" aria-modal="true" aria-label={tr("settings.start_sample")} onClick={onClose}>
+      <div ref={box} />
+    </div>
+  );
+}

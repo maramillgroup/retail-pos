@@ -1337,9 +1337,17 @@ iban-format = Номер счёта с ошибкой: проверьте, чт�
 bic-format = БИК банка — 8 или 11 латинских букв и цифр
 city-required = Укажите город
 city = Город
+phone-own-country = Телефон магазина — номер Казахстана: +7 701 123 45 67
+iban-own-country = Счёт казахстанского банка начинается с «KZ»
+vat-rate-max = Ставка НДС — не больше { $max } %
+legal-name-required = Укажите наименование организации
 legal-name = Наименование
 bank-name = Банк
 settings-company-details = Контакты и реквизиты
+settings-start-look = Запуск программы
+start-look-invalid = Выберите анимацию и шрифт из списка
+settings-company-logo = Логотип компании
+logo-invalid = Логотип не сохранён: нужна картинка PNG, JPG или WebP
 
 ## notify: операции, сводки, даты (ADR-0084)
 

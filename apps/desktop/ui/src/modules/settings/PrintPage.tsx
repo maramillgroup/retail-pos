@@ -205,6 +205,17 @@ function CheckLook({ session, tape, storeName }: { session: string; tape: 80 | 5
   const [look, setLook] = useReceiptLook(session);
   const [footer, setFooter] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [profileLogo, setProfileLogo] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void api
+      .companyLogo(session)
+      .then((l) => live && setProfileLogo(l.logo_file_id))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [session]);
   if (!look)
     return (
       <SettingsGroup title={tr("kit.check")} hint={tr("settings.for_all_computers")}>
@@ -282,6 +293,7 @@ function CheckLook({ session, tape, storeName }: { session: string; tape: 80 | 5
               }}
             />
           </label>
+          {profileLogo && s.logo_file_id !== profileLogo && <Button onClick={() => void put({ logo_file_id: profileLogo }).then(setLogoError)}>{tr("settings.logo_from_profile")}</Button>}
           {s.logo_file_id && (
             <Button variant="text" onClick={() => void put({ logo_file_id: null }).then(setLogoError)}>
               {tr("kit.remove")}

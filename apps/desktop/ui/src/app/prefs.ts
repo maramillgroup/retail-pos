@@ -4,11 +4,15 @@
 // Виды списков сотрудника хранятся на сервере (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2); здесь — копия,
 // чтобы список открывался сразу в своём виде.
 import { osSecretGet, osSecretSet, themeOf, type ThemeId } from "@retail/ui-kit";
-import { api } from "../api/client";
+import { api, type StoreLook } from "../api/client";
 import { LABEL_PAPERS, type LabelPaperKey } from "../modules/stock/labels/kinds";
 
 const DEVICE_KEY = "retail.device_token";
 const STORE_KEY = "retail.store_name";
+/** Логотип магазина: id файла и уменьшенная картинка — для запуска и входа до ответа сервера (ADR-0089). */
+const LOGO_KEY = "retail.store_logo";
+/** Анимация и шрифт запуска — их читает public/boot.js. */
+const LOOK_KEY = "retail.store_look";
 const MENU_KEY = "retail.menu_mode";
 /** Кто входил последним на этом компьютере — выбран в списке при следующем запуске (замечание 186). */
 const LOCAL_FAILURE_KEY = "retail.local_failure";
@@ -152,6 +156,17 @@ export const prefs = {
   },
   deviceToken: () => device,
   storeName: () => get(STORE_KEY) ?? "",
+  saveStoreName: (name: string) => set(STORE_KEY, name),
+  storeLogo: (): { id: string; data: string } | null => {
+    try {
+      const v = JSON.parse(get(LOGO_KEY) ?? "null") as { id?: unknown; data?: unknown } | null;
+      return typeof v?.id === "string" && typeof v.data === "string" ? { id: v.id, data: v.data } : null;
+    } catch {
+      return null;
+    }
+  },
+  saveStoreLook: (look: StoreLook) => set(LOOK_KEY, JSON.stringify(look)),
+  saveStoreLogo: (logo: { id: string; data: string } | null) => set(LOGO_KEY, logo && JSON.stringify(logo)),
   saveDevice: (token: string, storeName: string) => {
     device = token;
     set(STORE_KEY, storeName);
@@ -162,6 +177,8 @@ export const prefs = {
     device = null;
     set(DEVICE_KEY, null);
     set(STORE_KEY, null);
+    set(LOGO_KEY, null);
+    set(LOOK_KEY, null);
     set(LAST_USER_KEY, null);
     void osSecretSet(null);
   },

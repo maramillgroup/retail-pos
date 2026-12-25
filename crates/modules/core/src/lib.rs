@@ -7,6 +7,7 @@ mod details;
 pub mod devices;
 pub mod files;
 pub mod links;
+pub mod logo;
 mod module;
 pub mod outbox;
 pub mod prefs;

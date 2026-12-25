@@ -69,7 +69,7 @@ test("8: неверная контрольная цифра штрихкода �
 test("6: «Компания» — уход на «Роли» с неверным значением в поле спрашивает", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Компания" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Профиль компании" }).click();
   const row = await openSetting(page, "Название магазина");
   await row.getByRole("textbox").fill("");
   await expect(row.getByRole("alert")).toBeVisible();

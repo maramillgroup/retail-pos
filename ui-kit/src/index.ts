@@ -58,14 +58,16 @@ export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, Se
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
-export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter, copyText } from "./native";
+export { BrandMark, LogoEditor, ProfileHead, logoData, prepareLogo } from "./logo";
+export { packCrop, unpackCrop, type LogoCrop } from "./logo-crop";
+export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, setWindowTitle, printPage, saveBytes, saveFile, savePdf, sheetPaper, type PrintPaper, type PrintResult, type SystemPrinter, copyText } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
 export { ListScreen } from "./list-screen";
 export { CurrentPlace, GuideCards, NextStep, PlaceTiles, ProgressBar, SectionBar, StepFoot, StepNav, type GuideStep, type PlaceTile, type StepItem } from "./inventory";
 export { LeaveGuardHost, confirmLeave, hasUnsaved, useLeaveGuard } from "./leave";
-export { barcodeError, isValidGtin, notFoundText, taxIdError } from "./codes";
+export { barcodeError, isValidGtin, notFoundText, taxIdError, taxIdForm } from "./codes";
 export { PaperBox, PaperGrid } from "./paper";
 export { PayLayout, PaySlip, TimesheetGrid, type TimesheetCell } from "./timesheet";
 export {

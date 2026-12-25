@@ -4,15 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Учёт магазина</title>
-    <!-- Экран загрузки до первого экрана программы (замечание 189): цвета — темы «Классика» (--ground, --accent, --muted в ui-kit/src/themes.css; ADR-0045). -->
+    <link rel="stylesheet" href="/boot.css" />
+    <link rel="stylesheet" href="/boot-fonts.css" />
     <style>
       html, body { margin: 0; height: 100%; background: #f4f2ed; }
-      .boot { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font: 600 14px Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #676c68; }
-      .boot__mark { width: 48px; height: 48px; border-radius: 12px; background: #2f6b5e; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+      #root { height: 100%; }
     </style>
   </head>
   <body>
-    <div id="root"><div class="boot" role="status" aria-label="Загрузка программы"><div class="boot__mark" aria-hidden="true">У</div>Загрузка…</div></div>
+    <div id="root"></div>
+    <!-- Запуск: вид — public/boot.css, логотип и название магазина — public/boot.js (замечание 189, ADR-0089). -->
+    <div id="boot" class="boot" role="status" aria-label="Загрузка программы" data-app="Учёт магазина" data-wait="Подготовка данных"></div>
+    <script src="/boot.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

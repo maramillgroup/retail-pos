@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Banner, Button } from "@retail/ui-kit";
 import { api, CHANGED_EVENT, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
 import { RESTORED_EVENT, useReconnect } from "../api/link";
+import { bootDone } from "./boot";
+import { useBrand } from "./brand";
 import { dropHeld } from "../modules/pos/autoHold";
 import { ForcedPinChange } from "./ChangePin";
 import { ConfirmStaff } from "./ConfirmStaff";
@@ -153,6 +155,15 @@ export function App() {
       window.removeEventListener(CHANGED_EVENT, changed);
     };
   }, [session, refreshMe]);
+  // Название и логотип поменяли в «Профиле компании» — заголовок окна и меню магазина обновляются сразу.
+  const onStore = useCallback((p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => setPhase((x) => (x.kind === "shell" ? { ...x, me: { ...x.me, ...p } } : x)), []);
+  const shell = phase.kind === "shell" ? phase : null;
+  const logo = useBrand(device, shell?.session ?? null, shell?.me ?? null);
+  // Первый запуск загружает данные магазина — до их конца видна заставка запуска.
+  const starting = phase.kind === "link" && phase.error === null;
+  useEffect(() => {
+    if (!starting) bootDone();
+  }, [starting]);
   // Магазин поменял «PIN и защиту» — окна программы работают по-новому сразу, без повторного входа.
   const onSecurity = useCallback((security: Me["security"]) => setPhase((p) => (p.kind === "shell" ? { ...p, me: { ...p.me, security } } : p)), []);
 
@@ -178,6 +189,7 @@ export function App() {
         <LockScreen
           deviceToken={device}
           storeName={prefs.storeName()}
+          logo={logo}
           reason={phase.reason}
           previous={phase.previous ?? null}
           onLogin={onLogin}
@@ -221,7 +233,7 @@ export function App() {
     case "shell":
       return (
         <ConfirmStaff me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
-          <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} onSecurity={onSecurity} />
+          <Shell me={phase.me} session={phase.session} onLock={lock} onUnlink={unlink} onSecurity={onSecurity} onStore={onStore} storeLogo={logo} />
         </ConfirmStaff>
       );
   }

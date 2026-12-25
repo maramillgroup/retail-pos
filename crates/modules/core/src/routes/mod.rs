@@ -5,14 +5,14 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use contracts::Permission;
 use contracts::api::{
-    CompanyDetails, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings, SalesSettings,
-    SupportInfo, SupportLogInput, UserPref, UserPrefInput,
+    CompanyDetails, CompanyLogo, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings,
+    SalesSettings, StoreLook, SupportInfo, SupportLogInput, UserPref, UserPrefInput,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
 use crate::audit::{self, Action, Confirmed};
-use crate::{details, files, prefs, settings, support};
+use crate::{details, files, logo, prefs, settings, support};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -78,6 +78,26 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsCompany),
             save_details,
         )
+        .get(
+            "/company/logo",
+            Access::Permission(Permission::SettingsCompany),
+            get_logo,
+        )
+        .post(
+            "/company/logo",
+            Access::Permission(Permission::SettingsCompany),
+            save_logo,
+        )
+        .get(
+            "/company/look",
+            Access::Permission(Permission::SettingsCompany),
+            get_look,
+        )
+        .post(
+            "/company/look",
+            Access::Permission(Permission::SettingsCompany),
+            save_look,
+        )
 }
 
 async fn get_company(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<contracts::api::CompanyView>> {
@@ -137,6 +157,22 @@ async fn save_details(
     Json(b): Json<CompanyDetails>,
 ) -> AppResult<Json<CompanyDetails>> {
     Ok(Json(details::save(&s.db, &ctx, &b).await?))
+}
+
+async fn get_logo(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<CompanyLogo>> {
+    Ok(Json(logo::get(&s.db, &ctx).await?))
+}
+
+async fn save_logo(State(s): State<AppState>, ctx: Ctx, Json(b): Json<CompanyLogo>) -> AppResult<Json<CompanyLogo>> {
+    Ok(Json(logo::save(&s.db, &ctx, &b).await?))
+}
+
+async fn get_look(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<StoreLook>> {
+    Ok(Json(logo::get_look(&s.db, &ctx).await?))
+}
+
+async fn save_look(State(s): State<AppState>, ctx: Ctx, Json(b): Json<StoreLook>) -> AppResult<Json<StoreLook>> {
+    Ok(Json(logo::save_look(&s.db, &ctx, &b).await?))
 }
 
 async fn list_prefs(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<UserPref>>> {

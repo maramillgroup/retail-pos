@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { NumberSettings } from "@retail/ui-kit";
-import type { SecuritySettings } from "../../api/client";
+import type { Me, SecuritySettings } from "../../api/client";
 import { replaceHash } from "../../app/nav";
 import { CompanyPage } from "./CompanyPage";
 import { CustomersPage } from "./CustomersPage";
@@ -17,6 +17,7 @@ export function SettingsSection({
   onLock,
   onNumbers,
   onSecurity,
+  onStore,
   onUnlink,
   owner,
   storeName,
@@ -27,6 +28,7 @@ export function SettingsSection({
   onLock: (reason: string | null) => void;
   onNumbers: (n: NumberSettings) => void;
   onSecurity: (s: SecuritySettings) => void;
+  onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void;
   onUnlink: (revoked?: boolean) => Promise<void>;
   storeName: string;
 }) {
@@ -59,7 +61,7 @@ export function SettingsSection({
     ) : open.key === "roles" ? (
       <RolesPage session={session} owner={owner} onLock={onLock} canCompany={company} />
     ) : open.key === "company" ? (
-      <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} />
+      <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} onStore={onStore} />
     ) : null;
   return <SettingsAccess.Provider value={permissions}>{page}</SettingsAccess.Provider>;
 }
