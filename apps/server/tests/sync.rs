@@ -2634,6 +2634,8 @@ async fn promotions_reach_every_computer() {
     let promo = made.body["promo"]["id"].as_str().unwrap().to_owned();
     a.meet().await;
     b.meet().await;
+    // Событие обработали и компьютер, и сервер — автору-владельцу не пишем ни там, ни там.
+    assert_eq!(told(&central, "promos.new").await, 0);
 
     let quote = |sku: &Value| json!({ "lines": [{ "sku_id": sku, "qty": 1 }] });
     let discount = |r: &common::Resp| r.body["lines"][0]["discount"].as_i64().unwrap();

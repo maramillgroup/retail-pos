@@ -1,4 +1,4 @@
-import { capital, partsOf, sectionsOf, toggleRight } from "./Roles";
+import { beyondYours, capital, mayAll, partsOf, sectionsOf, toggleRight } from "./Roles";
 
 const perm = (code: string, section: string, title: string) => ({ code, section, title, granted: false, require_pin: false, scoped: false, scope: "all" });
 
@@ -19,6 +19,19 @@ describe("Роли и права: разделы «N из M» (п. 12)", () => {
     expect([...both].sort()).toEqual(["staff.payroll.pay", "staff.timesheet.view"]);
     expect([...toggleRight(linked, both, "staff.payroll.pay")]).toEqual(["staff.timesheet.view"]);
     expect([...toggleRight(linked, both, "staff.timesheet.view")]).toEqual([]);
+  });
+
+  it("выдать можно только то, что есть у вошедшего; прежние права роли остаются (ADR-0081)", () => {
+    const view = { ...perm("staff.timesheet.view", "Персонал", "табель"), scoped: true, yours: "own" };
+    const pay = { ...perm("staff.payroll.pay", "Персонал", "выплата"), requires: "staff.timesheet.view", yours: "all" };
+    const roles = { ...perm("settings.roles", "Настройки", "роли"), yours: "none" };
+    const all = [view, pay, roles];
+    expect(all.map((p) => beyondYours(all, p))).toEqual([false, true, true]);
+    expect(mayAll(view)).toBe(false);
+    expect(beyondYours(all, { ...roles, granted: true })).toBe(false);
+    expect(mayAll({ ...view, granted: true })).toBe(true);
+    // Владелец и сервер прежней версии — без предела.
+    expect(beyondYours([], perm("settings.roles", "Настройки", "роли"))).toBe(false);
   });
 
   it("подзаголовки раздела по макету; неизвестное право — в «Прочее» (замечание 46 к b1.2)", () => {

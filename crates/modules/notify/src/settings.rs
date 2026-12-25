@@ -66,9 +66,10 @@ async fn role_for(conn: &mut PgConnection, ctx: &Ctx, user: Uuid, asked: Option<
     }
 }
 
-fn default_receive(def: &EventDef, role_code: &str) -> bool {
+fn default_receive(def: &EventDef, role_code: &str, rights: &[String]) -> bool {
     match def.recipients {
         Recipients::All | Recipients::Requester => true,
+        Recipients::With(p) => rights.iter().any(|r| r == p.code()),
         Recipients::Roles(roles) => roles.iter().any(|c| c.as_str() == role_code),
     }
 }
@@ -98,6 +99,10 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
             .bind(role_id)
             .fetch_all(&mut *tx)
             .await?;
+    let rights: Vec<String> = sqlx::query_scalar("SELECT permission FROM role_permissions WHERE role_id = $1")
+        .bind(role_id)
+        .fetch_all(&mut *tx)
+        .await?;
     let shared: Vec<Shared> = sqlx::query_as("SELECT event, threshold, level FROM notify_events")
         .fetch_all(&mut *tx)
         .await?;
@@ -122,7 +127,7 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
             let error = level == "error";
             let receive_locked = error && matches!(def.recipients, Recipients::All);
             let r = per_role.iter().find(|x| x.event == def.code);
-            let receive = receive_locked || r.map_or_else(|| default_receive(def, &role_code), |x| x.receive);
+            let receive = receive_locked || r.map_or_else(|| default_receive(def, &role_code, &rights), |x| x.receive);
             NotifyEventSetting {
                 code: def.code.into(),
                 section: def.section.code().into(),

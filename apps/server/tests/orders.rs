@@ -564,6 +564,38 @@ async fn shortage_goes_to_the_later_order() {
             ("orders.waiting", "Заказ № 2 ожидает выдачи 4 дня"),
         ]
     );
+    // Продавцу — о новом заказе и о нехватке товара; настройка та же, что видна на экране роли (вопрос 231).
+    let seller = shop
+        .s
+        .users
+        .iter()
+        .find(|u| u.role == RoleCode::Seller)
+        .unwrap()
+        .user_id;
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT event FROM notifications WHERE user_id = $1 AND event LIKE 'orders.%' ORDER BY event, title",
+    )
+    .bind(seller)
+    .fetch_all(&shop.t.owner)
+    .await
+    .unwrap();
+    assert_eq!(told, ["orders.new", "orders.new", "orders.short"]);
+    let seller_role: Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE code = 'seller'")
+        .fetch_one(&shop.t.owner)
+        .await
+        .unwrap();
+    let set = shop
+        .get(&format!("/api/v1/notify/settings?role_id={seller_role}"))
+        .await;
+    let gets = |code: &str| {
+        let list = set["events"].as_array().unwrap();
+        list.iter().find(|e| e["code"] == code).unwrap()["receive"].clone()
+    };
+    assert_eq!((gets("orders.new"), gets("orders.short")), (json!(true), json!(true)));
+    assert_eq!(
+        (gets("orders.waiting"), gets("promos.new")),
+        (json!(false), json!(false))
+    );
     shop.t.drop().await;
 }
 

@@ -74,6 +74,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     let grants = repo::role_grants_full(&mut tx, role_id).await?;
     let confirms = super::security::switched(&mut tx).await?;
+    let limited = !super::authz::is_owner(&mut tx, ctx.user()?).await?;
     tx.commit().await?;
     let editable = head.code != RoleCode::Owner.as_str();
     Ok(contracts::api::RoleDetail {
@@ -95,11 +96,51 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                     scoped: d.scoped(),
                     scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
                     requires: d.permission.requires().map(|p| p.code().to_owned()),
+                    yours: limited.then(|| yours(ctx, d.permission).to_owned()),
                 }
             })
             .collect(),
         editable,
     })
+}
+
+/// Что может выдать не-владелец: право на все записи, только на свои или никак (ADR-0081, вопрос 230).
+fn yours(ctx: &Ctx, p: Permission) -> &'static str {
+    match (ctx.granted.all(p), ctx.granted.has(p)) {
+        (true, _) => "all",
+        (_, true) => "own",
+        _ => "none",
+    }
+}
+
+/// Право с этой областью шире, чем есть у вошедшего.
+fn beyond(ctx: &Ctx, p: Permission, scope: &str) -> bool {
+    match yours(ctx, p) {
+        "all" => false,
+        "own" => scope != "own",
+        _ => true,
+    }
+}
+
+/// Роль с правами шире своих не-владелец не назначает и не копирует; отказ называет роль и право.
+pub async fn within_own(conn: &mut PgConnection, ctx: &Ctx, role_id: Uuid) -> AppResult<()> {
+    if super::authz::is_owner(conn, ctx.user()?).await? {
+        return Ok(());
+    }
+    let wider = repo::role_grants_full(conn, role_id)
+        .await?
+        .into_iter()
+        .filter_map(|(code, scope, _)| Permission::from_code(&code).map(|p| (p, scope)))
+        .find(|(p, scope)| !p.by_employee() && beyond(ctx, *p, scope));
+    let Some((right, _)) = wider else {
+        return Ok(());
+    };
+    let name = repo::role_name(conn, role_id).await?.unwrap_or_default();
+    Err(AppError::Validation(i18n::t!(
+        "role-wider",
+        name = name,
+        right = right.def().title()
+    )))
 }
 
 /// Блоки Главной, которые можно выбрать для роли (ТЗ 5.3).
@@ -146,6 +187,7 @@ pub async fn create_role(
     let (blocks, grants) = match req.copy_from {
         Some(src) => {
             let head = repo::role_head(&mut tx, src).await?.ok_or(AppError::NotFound)?;
+            within_own(&mut tx, ctx, src).await?;
             (head.home_blocks, repo::role_grants_full(&mut tx, src).await?)
         }
         None => (Vec::new(), Vec::new()),
@@ -254,6 +296,23 @@ pub async fn save_role(
             .any(|w| !old.iter().any(|(c, _, _)| c == w.permission.code()));
     if head.code == RoleCode::Owner.as_str() && changed {
         return Err(AppError::Validation(i18n::tr("role-owner-all").into()));
+    }
+    // Не-владелец добавляет только то, что есть у него; прежние права роли остаются (ADR-0081, вопрос 230).
+    if !super::authz::is_owner(&mut tx, by).await? {
+        for w in &wanted {
+            let p = w.permission;
+            let scope = if w.scoped() && is_own(p) { "own" } else { "all" };
+            let kept = old
+                .iter()
+                .any(|(c, s, _)| c == p.code() && (s != "own" || !w.scoped() || scope == "own"));
+            if !kept && beyond(ctx, p, scope) {
+                return Err(AppError::Validation(if ctx.granted.has(p) {
+                    i18n::t!("role-right-beyond-all", right = w.title())
+                } else {
+                    i18n::t!("role-right-beyond", right = w.title())
+                }));
+            }
+        }
     }
     let own = repo::user_role(&mut tx, by).await? == Some(role_id);
     if own && !wanted.iter().any(|w| w.permission == Permission::SettingsRoles) {

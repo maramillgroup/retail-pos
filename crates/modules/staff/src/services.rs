@@ -254,14 +254,15 @@ impl Clean {
     }
 }
 
-/// Выбранная роль; «Владелец» назначает только владелец.
-async fn role(conn: &mut PgConnection, by: Uuid, role_id: Uuid) -> AppResult<repo::RoleRow> {
+/// Выбранная роль; «Владелец» назначает только владелец, остальные — не шире прав того, кто назначает (ADR-0081).
+async fn role(conn: &mut PgConnection, ctx: &Ctx, role_id: Uuid) -> AppResult<repo::RoleRow> {
     let Some(role) = repo::roles(conn).await?.into_iter().find(|r| r.id == role_id) else {
         return refuse(i18n::tr("staff-role-choose"));
     };
-    if role.code == "owner" && !module_auth::is_owner(conn, by).await? {
+    if role.code == "owner" && !module_auth::is_owner(conn, ctx.user()?).await? {
         return refuse(i18n::tr("staff-owner-by-owner"));
     }
+    module_auth::within_own(conn, ctx, role.id).await?;
     Ok(role)
 }
 
@@ -295,7 +296,7 @@ pub async fn create(db: &Db, ctx: &Ctx, b: &EmployeeInput) -> AppResult<NewEmplo
     let by = ctx.user()?;
     let c = clean(b, personal(ctx))?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let role = role(&mut tx, by, c.role_id).await?;
+    let role = role(&mut tx, ctx, c.role_id).await?;
     let created = module_auth::create_employee(&mut tx, ctx.tenant_id, &c.account(), by).await?;
     repo::save_profile(&mut tx, ctx.tenant_id, created.user_id, &c.profile(personal(ctx)), by).await?;
     let mut changes = vec![EmployeeChange {
@@ -332,7 +333,7 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &EmployeeInput) -> AppResul
         if id == by {
             return refuse(i18n::tr("staff-own-role"));
         }
-        role_name = role(&mut tx, by, c.role_id).await?.name;
+        role_name = role(&mut tx, ctx, c.role_id).await?.name;
     }
     // Право менять карточки не даёт поднять скидку самому себе.
     if old.discount_max_bp != c.discount_max_bp && id == by && !module_auth::is_owner(&mut tx, by).await? {
