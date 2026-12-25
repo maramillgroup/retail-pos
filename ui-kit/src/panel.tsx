@@ -294,10 +294,11 @@ export function DisclosureRow({ title, children }: { title: string; children: Re
 
 /**
  * Необязательные поля — под кнопкой «Ещё поля»: в новой карточке видно только нужное. Если в полях уже что-то есть
- * (`filled`) или в них ошибка, они открыты.
+ * (`filled`) или в них ошибка, они открыты и уже не прячутся: стёртое значение не убирает поле из-под курсора.
  */
 export function MoreFields({ names, filled, children }: { names: string; filled: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  if (filled && !open) setOpen(true);
   if (open || filled) return <>{children}</>;
   return (
     <button type="button" className="uk-morefields" data-no-dirty="" onClick={() => setOpen(true)}>

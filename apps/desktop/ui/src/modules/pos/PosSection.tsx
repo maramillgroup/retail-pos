@@ -2237,6 +2237,13 @@ function CloseDialog({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [step, setStep] = useState(0);
   const [drop, setDrop] = useState(false);
+  // Двойное нажатие на «Далее» не должно попасть в «Закрыть смену», которая встаёт на то же место (замечание 500).
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    setArmed(false);
+    const t = window.setTimeout(() => setArmed(true), 600);
+    return () => window.clearTimeout(t);
+  }, [step]);
   const [done, setDone] = useState<ShiftReport | null>(null);
   const pin = useNeedsPin("shift");
   const [sign, setSign] = useState(false);
@@ -2296,12 +2303,13 @@ function CloseDialog({
     try {
       await send(null);
     } catch (e) {
-        setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
+      setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
     }
   };
   const next_ = () => {
     if (!check()) return;
     if (step < 3) return setStep(step + 1);
+    if (!armed) return;
     if (rep && rep.held > 0 && !drop) return setErrs({ form: tr("pos.held_left") });
     void close();
   };
@@ -2315,7 +2323,7 @@ function CloseDialog({
         tone="close"
         onConfirm={(by) => send(confirmation(by))}
         onClose={() => {
-                setSign(false);
+          setSign(false);
         }}
       />
     );
@@ -2376,6 +2384,7 @@ function CloseDialog({
                   <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
                   <PosRow label={tr("pos.step_float")} value={formatMoney(nextT ?? countedT ?? 0)} strong />
                   <PosRow label={tr("pos.step_z")} value={zT === null ? tr("pos.z_not_entered") : formatMoney(zT)} strong />
+                  {zT === null && <PosNote>{tr("pos.closing_without_z")}</PosNote>}
                   {rep.held > 0 && (
                     <label className="uk-rmk__item-box">
                       <span>{tr("pos.held_will_delete", { held: rep.held })}</span>
@@ -2397,7 +2406,7 @@ function CloseDialog({
             <PosButton kind="plain" onClick={() => (step ? setStep(step - 1) : onClose())}>
               {step ? tr("kit.back") : tr("kit.cancel")}
             </PosButton>
-            <PosButton kind="go" onClick={next_}>
+            <PosButton kind="go" disabled={step === 3 && !armed} onClick={next_}>
               {step < 3 ? tr("pos.step_next") : tr("pos.close_shift")}
             </PosButton>
           </div>
