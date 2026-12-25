@@ -121,4 +121,8 @@ test("Excel: похожий товар ждёт выбора; карточка �
   // Без разделителей и в русской раскладке — те же правила, что у своего артикула.
   await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill(factory.replace(/[ /]/g, "").replace("FX", "АЧ"));
   await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText(/: 1 товар/);
+  // Поиск списка запоминается за сотрудником — вернуть, чтобы следующие тесты видели весь список.
+  const saved = page.waitForResponse((r) => r.url().includes("/core/prefs") && (r.request().postData() ?? "").includes('"search":""'));
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
+  await saved;
 });
