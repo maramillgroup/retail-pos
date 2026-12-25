@@ -755,11 +755,15 @@ function Sale({
   // Общие продажи за день: отмеченные с прошлого дня в сегодняшних не участвуют (замечание 601); продавать это не мешает.
   const stale = pos.staff.filter((s) => s.stale);
   const staleNames = stale.map((s) => s.name).join(", ");
+  // Идёт закрытие смены: итог «Смена № N закрыта» остаётся до «Готово» — за ним блокировка (ADR-0068), опрос экран не меняет.
+  const closing = useRef(false);
+  closing.current = modal?.kind === "close";
   useEffect(() => {
     const t = window.setInterval(() => {
       api
         .posState(env.session)
         .then((p) => {
+          if (closing.current) return;
           // Смену продолжили на другом компьютере — касса здесь закрывается (ADR-0082).
           if (p.inventory !== stopped || p.shift?.id !== shiftId || p.staff.filter((s) => s.stale).map((s) => s.name).join(", ") !== staleNames) setPos(p);
         })
