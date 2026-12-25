@@ -77,6 +77,8 @@ interface Line {
   supplier_name: string | null;
   amount: number | null;
   available: number | null;
+  reserved: number;
+  reserved_for: string[];
 }
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -100,6 +102,8 @@ function linesFrom(d: DocumentView): Line[] {
     supplier_name: l.supplier_name,
     amount: l.amount,
     available: l.available,
+    reserved: l.reserved,
+    reserved_for: l.reserved_for,
   }));
 }
 
@@ -137,6 +141,18 @@ export function shortages(lines: Pick<Line, "sku_id" | "qty" | "available" | "na
     by.set(l.sku_id, s);
   }
   return [...by.entries()].filter(([, s]) => s.want > s.have).map(([sku, s]) => ({ sku, ...s }));
+}
+
+/** Списывают товар, отложенный для заказов онлайн: заказ выдать будет нечем (замечание 708). Не запрет — брак тоже списывают. */
+export function takenFromOrders(lines: Pick<Line, "sku_id" | "qty" | "available" | "name" | "size_label" | "reserved" | "reserved_for">[]) {
+  const by = new Map<string, { name: string; size: string | null; want: number; have: number; reserved: number; orders: string[] }>();
+  for (const l of lines) {
+    if (l.available === null || l.reserved === 0) continue;
+    const s = by.get(l.sku_id) ?? { name: l.name, size: l.size_label, want: 0, have: l.available, reserved: l.reserved, orders: l.reserved_for };
+    s.want += l.qty;
+    by.set(l.sku_id, s);
+  }
+  return [...by.values()].filter((s) => s.want <= s.have && s.want > s.have - s.reserved);
 }
 
 export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
@@ -394,6 +410,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             supplier_name: unchanged ? kept0.supplier_name : null,
             amount: unchanged ? kept0.amount : null,
             available: unchanged ? kept0.available : null,
+            reserved: unchanged ? kept0.reserved : 0,
+            reserved_for: unchanged ? kept0.reserved_for : [],
           });
       }
       out.splice(at >= 0 ? at : out.length, 0, ...added);
@@ -454,6 +472,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const reasonName = (l: Line) => reasons.find((r) => r.id === l.reason_id)?.name ?? "";
   const reasonLabel = (l: Line) => (reasons.find((r) => r.id === l.reason_id)?.name === REASON_OTHER && l.reason_text ? l.reason_text : reasonTitle(reasons.find((r) => r.id === l.reason_id)?.name ?? ""));
   const short = useMemo(() => shortages(lines), [lines]);
+  const taken = useMemo(() => takenFromOrders(lines).map((s) => tr("writeoff.reserved_line", { name: `${s.name}${s.size ? ` · ${s.size}` : ""}`, reserved: formatCount(s.reserved), orders: s.orders.map((n) => `№ ${n}`).join(", ") })).join("; "), [lines]);
   const shortSku = new Set(short.map((s) => s.sku));
 
   // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
@@ -623,6 +642,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           {short.map((s) => tr("writeoff.not_enough_line", { s: s.name, s2: s.size ? ` · ${s.size}` : "", have: formatCount(s.have), want: s.want })).join("; ")}
         </DoneBanner>
       )}
+      {draft && taken && (
+        <DoneBanner tone="warn" strong={tr("writeoff.reserved_label")}>
+          {taken}. {tr("writeoff.reserved_note")}
+        </DoneBanner>
+      )}
       {saveError && (
         <ErrorBanner
           message={saveState === "conflict" ? tr("writeoff.reload", { saveError }) : saveError}
@@ -724,7 +748,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {dialog === "post" && (
-        <ActionConfirm group="writeoff" variant="pin" title={tr("writeoff.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? tr("writeoff.cost_line", { totalCost: formatMoney(doc.total_cost) }) : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+        <ActionConfirm group="writeoff" variant="pin" title={tr("writeoff.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? tr("writeoff.cost_line", { totalCost: formatMoney(doc.total_cost) }) : ""}${taken ? `. ${tr("writeoff.reserved_label")} ${taken}. ${tr("writeoff.reserved_note")}` : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
       )}
       {dialog === "delete" && (
         <ConfirmDialog title={tr("writeoff.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("writeoff.delete_draft_text", { photoFileIds: lines.some((l) => l.photo_file_ids.length > 0) ? tr("writeoff.with_photos_suffix") : "" })} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />

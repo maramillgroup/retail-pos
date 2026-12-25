@@ -32,6 +32,7 @@ use uuid::Uuid;
 /// Подписчики шины событий (outbox) всех модулей.
 pub fn outbox_handlers() -> Vec<module_core::outbox::Handler> {
     let mut all = module_sales::orders::handlers();
+    all.extend(module_pos::handlers());
     all.extend(module_notify::handlers());
     all
 }

@@ -201,15 +201,15 @@ pub async fn return_sale(
             if let Some(v) = left.get_mut(&part.batch_id) {
                 *v -= back;
             }
-            let extra = match part.batch_id {
-                Some(b) => reg::delivery_after_sale(conn, b, l.sale_check_id, l.sale_line_id).await?,
-                None => 0,
+            let unit = match part.batch_id {
+                Some(b) => reg::unit_cost_now(conn, b).await?,
+                None if qty == 0 => 0,
+                None => part.cost_amount / qty,
             };
-            let unit = if qty == 0 { 0 } else { part.cost_amount / qty };
             parts.push(IssuePart {
                 batch: part.batch_id.map(|b| BatchId(b.as_u128())),
                 qty,
-                unit_cost: domain::Money::new(unit + extra, currency),
+                unit_cost: domain::Money::new(unit, currency),
                 returned: back,
             });
         }

@@ -24,6 +24,9 @@ const COMPARE: [string, string][] = [
  * «Деньги › Прибыль» (макет Profit, ТЗ §7.4, §9.5; ADR-0067): показатели месяца, таблица статей по месяцам, закрытие
  * месяца. Все суммы считает сервер; строка ведёт туда, из чего она сложилась.
  */
+/** Зарплату месяца не закрыли или не выплатили: после закрытия выплата уйдёт в расходы другого месяца (замечание 710). */
+const payrollNote = (left: string | null, month: string) => (left === null ? "" : tr(left === "open" ? "money.close_payroll_open" : "money.close_payroll_unpaid", { month }));
+
 export function Profit({ session, storeName, canClose, onLock }: { session: string; storeName: string; canClose: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const { filters, setFilters, search, setSearch } = useListState<Filters>("money.profit", () => DEFAULTS);
@@ -200,7 +203,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
           {ask && closing && (
             <ConfirmDialog
               title={tr(ask === "close" ? "money.close_question" : "money.reopen_question", { month: monthTitle(closing) })}
-              text={tr(ask === "close" ? "money.close_text" : "money.reopen_text", { month: monthTitle(closing) })}
+              text={ask === "close" ? [payrollNote(report?.close_payroll ?? null, monthTitle(closing)), tr("money.close_text", { month: monthTitle(closing) })].filter(Boolean).join(" ") : tr("money.reopen_text", { month: monthTitle(closing) })}
               okLabel={tr(ask === "close" ? "money.close_month" : "money.reopen_month")}
               reasonLabel={ask === "reopen" ? tr("kit.reason") : undefined}
               danger={ask === "reopen"}

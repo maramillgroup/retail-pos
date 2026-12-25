@@ -561,16 +561,114 @@ pub async fn has_delivery(conn: &mut PgConnection, receipt: Uuid) -> AppResult<b
     .await?)
 }
 
-/// Доставка на единицу партии, привязанная после продажи: её доля на проданное уже в себестоимости продаж, поэтому пара
-/// возвращается по нынешней себестоимости партии (ТЗ §7.3, ADR-0067).
-pub async fn delivery_after_sale(conn: &mut PgConnection, batch: Uuid, check: Uuid, line: Uuid) -> AppResult<i64> {
-    Ok(sqlx::query_scalar(
-        "SELECT coalesce(sum(unit_extra), 0)::bigint FROM batch_deliveries
-         WHERE batch_id = $1 AND at > (SELECT max(at) FROM stock_moves WHERE source_id = $2 AND source_line_id = $3 AND qty < 0)",
+/// Нынешняя себестоимость единицы партии: по ней возвращается проданная пара, даже если доставку к приёмке привязали
+/// после продажи (ТЗ §7.3, ADR-0067) или партия пришла позже самой продажи (ADR-0091).
+pub async fn unit_cost_now(conn: &mut PgConnection, batch: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar("SELECT unit_cost_total FROM batches WHERE id = $1")
+        .bind(batch)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// Проданное без остатка и ещё не отнесённое к партии.
+#[derive(sqlx::FromRow)]
+pub struct OpenSale {
+    pub id: Uuid,
+    pub at: DateTime<Utc>,
+    pub line_id: Uuid,
+    pub qty: i32,
+    pub cost_amount: i64,
+    /// Возвращено по этой строке чека, тоже без партии.
+    pub returned: i64,
+}
+
+/// Продажи варианта без партии, от ранней к поздней.
+pub async fn open_sales(conn: &mut PgConnection, store: Uuid, sku: Uuid) -> AppResult<Vec<OpenSale>> {
+    Ok(sqlx::query_as(
+        "SELECT m.id, m.at, m.source_line_id AS line_id, -m.qty AS qty, -m.cost_amount AS cost_amount,
+                (SELECT coalesce(sum(r.qty), 0) FROM pos_check_lines l JOIN stock_moves r ON r.source_line_id = l.id
+                 WHERE l.original_line_id = m.source_line_id AND r.batch_id IS NULL AND r.qty > 0)::bigint AS returned
+         FROM stock_moves m
+         WHERE m.store_id = $1 AND m.sku_id = $2 AND m.batch_id IS NULL AND m.source_type = 'pos_sale' AND m.qty < 0
+         ORDER BY m.at, m.id",
     )
+    .bind(store)
+    .bind(sku)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Партии варианта с остатком: id, остаток, себестоимость единицы — в порядке FIFO.
+pub async fn batches_left(conn: &mut PgConnection, store: Uuid, sku: Uuid) -> AppResult<Vec<(Uuid, i32, i64)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, qty_left, unit_cost_total FROM batches WHERE store_id = $1 AND sku_id = $2 AND qty_left > 0
+         ORDER BY received_at, seq",
+    )
+    .bind(store)
+    .bind(sku)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Изменить движение продажи: сколько единиц, из какой партии, себестоимость (знак — как у продажи, без минуса).
+pub async fn assign_move(
+    conn: &mut PgConnection,
+    id: Uuid,
+    qty: i32,
+    batch: Option<Uuid>,
+    cost_amount: i64,
+) -> AppResult<()> {
+    sqlx::query("UPDATE stock_moves SET qty = -$2, batch_id = $3, cost_amount = -$4 WHERE id = $1")
+        .bind(id)
+        .bind(qty)
+        .bind(batch)
+        .bind(cost_amount)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Отделить от движения продажи часть единиц — отдельным движением того же чека, времени и места.
+pub async fn split_move(
+    conn: &mut PgConnection,
+    from: Uuid,
+    qty: i32,
+    batch: Option<Uuid>,
+    cost_amount: i64,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO stock_moves (id, tenant_id, store_id, at, sku_id, location_id, qty, batch_id, cost_amount,
+                                  source_type, source_id, source_line_id, is_reversal)
+         SELECT $2, tenant_id, store_id, at, sku_id, location_id, -$3, $4, -$5, source_type, source_id, source_line_id, false
+         FROM stock_moves WHERE id = $1",
+    )
+    .bind(from)
+    .bind(Uuid::now_v7())
+    .bind(qty)
     .bind(batch)
-    .bind(check)
+    .bind(cost_amount)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Себестоимость строки чека — сумма её движений.
+pub async fn line_cost(conn: &mut PgConnection, line: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(-sum(cost_amount), 0)::bigint FROM stock_moves WHERE source_line_id = $1 AND source_type = 'pos_sale'",
+    )
     .bind(line)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Дата по часам магазина.
+pub async fn local_date(conn: &mut PgConnection, store: Uuid, at: DateTime<Utc>) -> AppResult<chrono::NaiveDate> {
+    Ok(sqlx::query_scalar(
+        "SELECT ($2 AT TIME ZONE t.timezone)::date FROM stores s JOIN tenants t ON t.id = s.tenant_id WHERE s.id = $1",
+    )
+    .bind(store)
+    .bind(at)
     .fetch_one(conn)
     .await?)
 }

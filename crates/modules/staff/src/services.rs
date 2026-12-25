@@ -451,6 +451,7 @@ pub async fn close(db: &Db, ctx: &Ctx, id: Uuid, b: &CloseAccess) -> AppResult<(
     let confirmed = module_auth::confirm(db, ctx, right, b.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     module_auth::close_access(&mut tx, id, reason, by).await?;
+    module_pos::release(&mut tx, Some(id), None, Some(by)).await?;
     let diff = json!({ "event": "close", "reason": reason });
     log(&mut tx, ctx, id, Action::Update, confirmed, diff).await?;
     tx.commit().await?;

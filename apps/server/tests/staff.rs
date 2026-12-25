@@ -394,6 +394,73 @@ async fn month_and_shifts_from_register() {
     t.drop().await;
 }
 
+/// Замечание 705: закрыли доступ или в роли не стало «продавать» — работа на открытой смене заканчивается, чек на
+/// сотрудника не провести.
+#[tokio::test]
+async fn without_access_to_the_till_nobody_stays_on_shift() {
+    let t = TestDb::new().await;
+    let s = shop(&t).await;
+    let opened = call(
+        &s.app,
+        "POST",
+        "/api/v1/pos/shifts/open",
+        &[("authorization", s.owner.as_str())],
+        Some(json!({ "cash_start": 0 })),
+    )
+    .await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let (seller, manager) = (s.user(RoleCode::Seller), s.user(RoleCode::Manager));
+    let join = |user: Uuid| {
+        let owner = t.owner.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, confirmed_by)
+                 SELECT gen_random_uuid(), tenant_id, id, $1, now(), 'pin' FROM shifts",
+            )
+            .bind(user)
+            .execute(&owner)
+            .await
+            .unwrap();
+        }
+    };
+    let on_shift = |user: Uuid| {
+        let s = &s;
+        async move { s.get(&s.owner, &format!("/employees/{user}")).await.body["employee"]["on_shift"].clone() }
+    };
+    join(seller).await;
+    join(manager).await;
+    assert_eq!(
+        (on_shift(seller).await, on_shift(manager).await),
+        (json!(true), json!(true))
+    );
+
+    let mut body = confirm(PIN);
+    body["reason"] = json!("fired");
+    let r = s.post(&s.owner, &format!("/employees/{seller}/close"), body).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    assert_eq!(
+        (on_shift(seller).await, on_shift(manager).await),
+        (json!(false), json!(true))
+    );
+
+    // Право продавать сняли с роли: событие приходит через очередь.
+    sqlx::query("DELETE FROM role_permissions p USING roles r WHERE r.id = p.role_id AND r.code = 'manager' AND p.permission = 'pos.sell'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let role: Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE code = 'manager'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let mut tx = t.owner.begin().await.unwrap();
+    assert_eq!(module_pos::release(&mut tx, None, Some(role), None).await.unwrap(), 1);
+    assert_eq!(module_pos::release(&mut tx, None, Some(role), None).await.unwrap(), 0);
+    tx.commit().await.unwrap();
+    assert_eq!(on_shift(manager).await, json!(false));
+    assert_eq!(on_shift(s.user(RoleCode::Owner)).await, json!(true));
+    t.drop().await;
+}
+
 #[tokio::test]
 async fn other_shop_is_not_visible() {
     let t = TestDb::new().await;

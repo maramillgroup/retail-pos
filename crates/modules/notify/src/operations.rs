@@ -386,6 +386,18 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
     }
 }
 
+/// Документ отменили раньше сводки: «Изменение цены» о нём в неё не попадает (замечание 713).
+pub(crate) async fn document_undone(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE notifications SET read_at = now(), due = NULL
+         WHERE event = 'stock.price' AND object_id = $1 AND due IS NOT NULL AND read_at IS NULL",
+    )
+    .bind(uuid_of(payload, "doc_id"))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Цена изменена в карточке товара.
 pub(crate) async fn price_changed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let (Some(id), Some(by)) = (uuid_of(payload, "product_id"), uuid_of(payload, "user_id")) else {

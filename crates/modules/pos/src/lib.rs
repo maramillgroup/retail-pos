@@ -12,6 +12,7 @@ use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
 pub use repo::recount_returned;
+pub use services::release::{handlers, release};
 
 pub fn migrations() -> ModuleMigrations {
     ModuleMigrations::new(MANIFEST.code, sqlx::migrate!("./migrations"))

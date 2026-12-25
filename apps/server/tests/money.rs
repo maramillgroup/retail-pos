@@ -160,6 +160,31 @@ impl Shop {
         .await
     }
 
+    /// Продажа, когда столько на складе нет: владелец подтверждает PIN-кодом.
+    async fn oversell(&self, sku: Uuid, qty: i64) -> Value {
+        self.ok(
+            "/api/v1/pos/checks",
+            json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": qty, "discount": 0 }],
+                "payments": [{ "method": "card", "amount": 2_400_000 * qty, "cash_given": null }],
+                "no_stock_confirmation": pin(PIN) }),
+        )
+        .await
+    }
+
+    /// Ещё одна приёмка размера и фоновый пересчёт сервера; ответ — сколько строк чеков пересчитано.
+    async fn arrives(&self, sku: Uuid, qty: i64, unit_cost: i64) -> (Uuid, usize) {
+        let d = self
+            .ok(
+                "/api/v1/stock/receipts",
+                json!({ "doc_date": self.today, "lines": [{ "sku_id": sku, "qty": qty, "unit_cost": unit_cost, "sale_price": 2_400_000 }] }),
+            )
+            .await;
+        let doc = id(&d["id"]);
+        self.ok(&format!("/api/v1/stock/receipts/{doc}/post"), confirmed())
+            .await;
+        (doc, module_pos::services::oversold::settle(&self.t.db).await.unwrap())
+    }
+
     async fn give_back(&self, check: &Value) -> Value {
         self.ok(
             "/api/v1/pos/returns",
@@ -439,6 +464,129 @@ async fn goods_without_cost_are_not_profit() {
     let p = x.profit("").await["total"].clone();
     let got = ["revenue", "cogs", "without_cost", "gross"].map(|f| sum(&p, f));
     assert_eq!(got, [7_200_000, 3_600_000, 0, 3_600_000]);
+    x.t.drop().await;
+}
+
+/// Замечания 701, 702 и 711: средний чек — с вычетом возвратов, товар без закупочной цены в прибыль смены не входит,
+/// у отрицательных продаж маржи нет.
+#[tokio::test]
+async fn shift_sums_agree_with_the_profit_report() {
+    let x = Shop::new().await;
+    let (_, sku37, sku38) = x.receipt(x.today).await;
+    sqlx::query("UPDATE batches SET cost_known = false, unit_cost = 0 WHERE sku_id = $1")
+        .bind(sku38)
+        .execute(&x.t.owner)
+        .await
+        .unwrap();
+    x.open_shift().await;
+    let first = x.sell(sku37, 1, 0).await;
+    x.sell(sku37, 1, 0).await;
+    let unknown = x.sell(sku38, 1, 0).await;
+    x.give_back(&first).await;
+    let shift = x.get("/api/v1/pos/shifts").await.body["rows"][0].clone();
+    // Продано на 72 000 ₸, вернули 24 000 ₸, чеков 3: 16 000 ₸. Прибыль — одна пара 37: 24 000 − 12 000.
+    assert_eq!(
+        (sum(&shift, "avg_check"), sum(&shift, "profit")),
+        (1_600_000, 1_200_000)
+    );
+    let p = x.profit("").await["total"].clone();
+    assert_eq!((sum(&p, "avg_check"), sum(&p, "gross")), (1_600_000, 1_200_000));
+
+    // Продажи — в прошлом месяце, в этом один возврат.
+    x.give_back(&unknown).await;
+    sqlx::query("UPDATE pos_checks SET at = at - interval '40 days' WHERE kind = 'sale'")
+        .execute(&x.t.owner)
+        .await
+        .unwrap();
+    let p = x.profit("").await["total"].clone();
+    assert!(sum(&p, "revenue") < 0);
+    assert_eq!(
+        (&p["gross_margin_bp"], &p["net_margin_bp"]),
+        (&Value::Null, &Value::Null)
+    );
+    x.t.drop().await;
+}
+
+/// Замечание 703, ТЗ §7.3: проданное без остатка пересчитывается на партию приёмки, которая пришла позже. 37: две пары по
+/// 12 000 ₸, продано три — третья сначала по 12 000, после приёмки по 15 000 ₸.
+#[tokio::test]
+async fn oversold_takes_the_cost_of_the_later_receipt() {
+    let x = Shop::new().await;
+    let (_, sku37, sku38) = x.receipt(x.today).await;
+    x.open_shift().await;
+    let check = x.oversell(sku37, 3).await;
+    assert_eq!(x.stock(sku37).await, (-1, -1_200_000));
+    assert_eq!(sum(&x.profit("").await["total"], "cogs"), 3_600_000);
+
+    let (doc, n) = x.arrives(sku37, 2, 1_500_000).await;
+    assert_eq!(n, 1);
+    assert_eq!(x.stock(sku37).await, (1, 1_500_000));
+    assert_eq!(sum(&x.profit("").await["total"], "cogs"), 3_900_000);
+    let cost: i64 = sqlx::query_scalar("SELECT cost_total FROM pos_checks WHERE id = $1")
+        .bind(id(&check["id"]))
+        .fetch_one(&x.t.owner)
+        .await
+        .unwrap();
+    assert_eq!(cost, 3_900_000);
+    // «Аналитика › Склад»: остаток сходится с суммой по срокам, «Продано без остатка» больше нет.
+    let a = x.get("/api/v1/analytics/stock").await.body;
+    assert_eq!(a["cost"]["sold_without_stock"], json!(0), "{a:?}");
+    x.reconcile().await;
+    // Второй раз пересчитывать нечего.
+    assert_eq!(module_pos::services::oversold::settle(&x.t.db).await.unwrap(), 0);
+    // Из этой приёмки продано — отменить её нельзя.
+    let why = x
+        .refused(
+            &format!("/api/v1/stock/documents/{doc}/unpost"),
+            json!({ "confirmation": pin(PIN), "reason": "ошибка" }),
+        )
+        .await;
+    assert!(why.contains("уже"), "{why}");
+    // Возврат — в последнюю партию, по 15 000 ₸.
+    x.give_back(&check).await;
+    assert_eq!(x.stock(sku37).await, (2, 3_000_000));
+    assert_eq!(sum(&x.profit("").await["total"], "cogs"), 2_400_000);
+    x.reconcile().await;
+
+    // 38: продано пять при двух, одна вернулась; приёмки по одной и по пяти парам.
+    let check = x.oversell(sku38, 5).await;
+    x.give_back(&check).await;
+    assert_eq!(x.stock(sku38).await, (-2, -2_400_000));
+    assert_eq!(x.arrives(sku38, 1, 1_300_000).await.1, 1);
+    assert_eq!(x.stock(sku38).await, (-1, -1_200_000));
+    x.reconcile().await;
+    assert_eq!(x.arrives(sku38, 5, 1_400_000).await.1, 1);
+    assert_eq!(x.stock(sku38).await, (4, 5_600_000));
+    // 2 × 12 000 + 13 000 + 14 000 ₸ — и 24 000 ₸ за две пары 37.
+    assert_eq!(sum(&x.profit("").await["total"], "cogs"), 2_400_000 + 5_100_000);
+    x.reconcile().await;
+    x.t.drop().await;
+}
+
+/// Месяц продажи уже закрыт: его прибыль прежняя, разница себестоимости — в месяце приёмки (ADR-0091).
+#[tokio::test]
+async fn oversold_in_a_closed_month_is_settled_in_the_month_of_the_receipt() {
+    let x = Shop::new().await;
+    let last = x.today.with_day(1).unwrap() - Months::new(1);
+    let (_, sku37, _) = x.receipt(last).await;
+    x.open_shift().await;
+    let check = x.oversell(sku37, 3).await;
+    for table in ["pos_checks WHERE id", "stock_moves WHERE source_id"] {
+        let (table, key) = table.split_once(" WHERE ").unwrap();
+        sqlx::query(&format!(
+            "UPDATE {table} SET at = at - interval '1 month' WHERE {key} = $1"
+        ))
+        .bind(id(&check["id"]))
+        .execute(&x.t.owner)
+        .await
+        .unwrap();
+    }
+    x.ok(&format!("/api/v1/money/months/{}/close", month(last)), confirmed())
+        .await;
+    assert_eq!(x.arrives(sku37, 2, 1_500_000).await.1, 0);
+    assert_eq!(x.stock(sku37).await, (1, 1_500_000));
+    assert_eq!(sum(&x.profit(&month(last)).await["total"], "cogs"), 3_600_000);
+    assert_eq!(sum(&x.profit("").await["total"], "cogs"), 300_000);
     x.t.drop().await;
 }
 

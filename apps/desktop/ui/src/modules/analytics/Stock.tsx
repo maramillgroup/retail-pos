@@ -11,7 +11,7 @@ const OLD = ["90", "more"];
 
 function cards(r: StockReport, units: Units): KpiItem[] {
   return [
-    { label: tr("analytics.stock_qty"), value: unitsText(units, r.qty_units) || "0" },
+    { label: tr("analytics.stock_qty"), value: unitsText(units, r.qty_units).replace(/(\d) /g, "$1\u00a0") || "0" },
     ...(r.cost ? [{ label: tr("analytics.stock_cost"), value: formatMoney(r.cost.amount) }] : []),
     { label: tr("analytics.stock_sale"), value: formatMoney(r.sale_amount) },
     { label: tr("analytics.days_left"), value: days(r.days_left), sub: tr("analytics.days_left_sub") },

@@ -14,6 +14,7 @@ platform = { workspace = true }
 module-core = { workspace = true }
 module-auth = { workspace = true }
 module-money = { workspace = true }
+module-pos = { workspace = true }
 domain = { workspace = true }
 axum = { workspace = true }
 sqlx = { workspace = true }

@@ -532,6 +532,30 @@ pub fn left_by_moves(batches: &[CountedBatch]) -> Vec<i64> {
         .collect()
 }
 
+/// Проданное без остатка — по пришедшим позже партиям (ТЗ §7.3): `open` — единицы без партии, от ранней продажи к
+/// поздней, `left` — остатки партий в порядке FIFO. Ответ: номер продажи, номер партии, сколько единиц.
+pub fn assign_open(open: &[i64], left: &[i64]) -> Vec<(usize, usize, i64)> {
+    let mut out = Vec::new();
+    let mut batch = 0;
+    let mut have = left.first().copied().unwrap_or(0);
+    for (i, &qty) in open.iter().enumerate() {
+        let mut need = qty;
+        while need > 0 && batch < left.len() {
+            let take = need.min(have);
+            if take > 0 {
+                out.push((i, batch, take));
+                need -= take;
+                have -= take;
+            }
+            if have <= 0 {
+                batch += 1;
+                have = left.get(batch).copied().unwrap_or(0);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -922,5 +946,14 @@ mod tests {
             [5],
             "вернули дважды: больше пришедшего в партии не бывает"
         );
+    }
+
+    #[test]
+    fn open_sales_take_later_batches_in_order() {
+        // Без партии продано 2, затем 3; пришло 1 и 3 — последняя единица ждёт следующей приёмки.
+        assert_eq!(assign_open(&[2, 3], &[1, 0, 3]), vec![(0, 0, 1), (0, 2, 1), (1, 2, 2)]);
+        assert_eq!(assign_open(&[1], &[5]), vec![(0, 0, 1)]);
+        assert!(assign_open(&[1], &[]).is_empty());
+        assert!(assign_open(&[], &[4]).is_empty());
     }
 }
