@@ -407,6 +407,13 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
   --accent-ink: var(--paper-ink);
   color-scheme: light;
 }
+/* Термопринтер печатает только чёрным: любой другой цвет, даже почти чёрный, он набирает точками, и текст выходит серым, а
+   штрихкод — с просветами. Поэтому на чеке, этикетках, метках мест и бейджах всё — чистый чёрный (замечание владельца к b1.17). */
+.uk-rcpt, .uk-lbl, .uk-place-lbl, .uk-badge-lbl {
+  --paper-ink: var(--paper-ink-print);
+  --paper-muted: var(--paper-ink-print);
+  --paper-line: var(--paper-ink-print);
+}
 /* Лист A4 и лист Excel в предварительном просмотре — цвета бумаги, не темы. */
 .uk-a4 { width: 100%; max-width: 560px; aspect-ratio: 1 / 1.414; flex: 0 0 auto; box-sizing: border-box; background: var(--paper); box-shadow: var(--shadow-paper); padding: 28px 32px; font-family: var(--font); font-size: var(--paper-text-9); font-variant-numeric: var(--print-digits); color: var(--paper-ink); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .uk-a4--land { max-width: 680px; aspect-ratio: 1.414 / 1; }

@@ -87,11 +87,18 @@ test("534, 537, 538: накладная в шапке; З-1 без цены пр
     return c;
   });
   expect(await color(sub)).toBe(paper);
-  // Этикетки: штрихкод и мелкие строки — чёрным бумаги.
+  // Этикетки: штрихкод и мелкие строки — чёрным.
   await dialog.getByRole("radio", { name: "Этикетки товаров" }).click();
   const code = dialog.locator(".uk-lbl svg").first();
   await expect(code).toBeVisible();
-  expect(await color(code)).toBe(await color(dialog.locator(".uk-lbl").first()));
+  // Термопринтер серого не умеет: каждый текст, рамка и штрихи — чистый чёрный.
+  const inks = await dialog.locator(".uk-lbl").first().evaluate((el) =>
+    [el, ...el.querySelectorAll("*")].flatMap((x) => {
+      const c = getComputedStyle(x);
+      return [c.color, ...(parseFloat(c.borderBottomWidth) > 0 ? [c.borderBottomColor] : [])];
+    }),
+  );
+  expect([...new Set(inks)]).toEqual(["rgb(0, 0, 0)"]);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
