@@ -200,7 +200,7 @@ test("витрина ui-kit у владельца: токены, детали, �
 
       // Замечание 159: вход — выбор сотрудника и цифры; есть ошибка, регистрация и смена PIN.
       await parts.getByRole("button", { name: "Вход", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "5", exact: true })).toBeVisible();
       const entry = page.getByRole("radiogroup", { name: "Экран входа" });

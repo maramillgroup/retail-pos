@@ -283,7 +283,7 @@ export function PrintExport({
   const sheets = (f: PrintForm, c: PrintChoice, max?: number) => {
     const s = look(f, c);
     const add = partsOf(c);
-    const page = { storeName, storeLine, date: today };
+    const page = { storeName, storeLogo: prefs.storeLogo()?.data, storeLine, date: today };
     const photosOf = (p: PrintPart) => (max ? p.photos?.slice(0, max) : p.photos)?.flatMap((x) => (urlOf(x.id) ? [{ src: urlOf(x.id) ?? "", caption: x.caption }] : []));
     const separate = card ? add.filter((p) => p.photos) : add;
     return (
@@ -460,7 +460,7 @@ export function PrintExport({
     }
     return (
       <PrintArea className={sheet ? "uk-print-area--a4" : "uk-print-area--thermal"}>
-        <style>{sheet ? "@page { size: A4; margin: 0; }" : `@page { size: ${size.w}mm ${size.h}mm; margin: 0; }`}</style>
+        <style>{sheet ? "@page { size: A4; margin: 0; }" : `@page { size: ${size.w}mm ${size.h}mm; margin: 0; }${job.output === "print" ? ` .uk-print-area--thermal { --label-shift: ${prefs.labelShift()}mm; }` : ""}`}</style>
         {sheet ? (
           <PaperGrid className="uk-lbls-sheet" cols={sheet.cols} w={sheet.w} h={sheet.h} top={sheet.top}>
             {labelNodes(false).map((n, i) => (

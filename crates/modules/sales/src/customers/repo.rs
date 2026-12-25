@@ -357,6 +357,15 @@ pub async fn shop(conn: &mut PgConnection) -> AppResult<(String, String)> {
     .await?)
 }
 
+/// Логотип того же магазина (ADR-0089).
+pub async fn shop_logo(conn: &mut PgConnection) -> AppResult<Option<Uuid>> {
+    Ok(
+        sqlx::query_scalar("SELECT logo_file_id FROM stores ORDER BY created_at, id LIMIT 1")
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
 /// Сколько анкет прислали за час с этого адреса: с отказом и с регистрацией.
 pub async fn attempts(conn: &mut PgConnection, ip: std::net::IpAddr) -> AppResult<(i64, i64)> {
     sqlx::query("DELETE FROM signup_attempts WHERE at < now() - interval '1 hour'")

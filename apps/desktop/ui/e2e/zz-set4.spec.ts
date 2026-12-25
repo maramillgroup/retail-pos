@@ -145,6 +145,12 @@ test("249: масштаб 115 %, 640 px — товары помещаются в
   await expect(table.locator("tbody tr").first()).toBeVisible();
   const wrap = table.locator("xpath=ancestor::div[contains(@class,'uk-table-wrap')][1]");
   await expect.poll(() => wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  // Сортировка столбцы не раздвигает: ширина считалась с масштабом и росла на 15 % с каждым нажатием.
+  for (let n = 0; n < 4; n++) {
+    await table.getByRole("columnheader", { name: "Товар" }).getByRole("button").first().click();
+    await page.waitForTimeout(300);
+  }
+  expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.evaluate(() => delete document.documentElement.dataset.scale);
 });
 
@@ -258,14 +264,14 @@ test("45: телефон поставщика — подсказка маско�
 test("186: «Сменить пользователя» — «Отмена» возвращает к работе; после перезапуска последний сотрудник уже выбран", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Приёмка");
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Отмена" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   // Перезапуск: сессия только в памяти — экран входа, Дарья уже выбрана, «Отмены» нет.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Вход в систему" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Дарья С. — Владелец");
   await expect(page.getByRole("button", { name: "Отмена" })).toHaveCount(0);
   await typePin(page, "4821");

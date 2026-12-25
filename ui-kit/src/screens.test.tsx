@@ -464,7 +464,6 @@ describe("верхняя полоса (макет TopBar)", () => {
         onToggleMenu={() => {}}
         onBack={() => {}}
         onForward={() => {}}
-        storeName="Магазин"
         userName="Михаил"
         userLine="Владелец"
         menu={[{ label: "Сменить пользователя" }, { label: "Другие магазины — позже", later: true }]}
@@ -472,7 +471,7 @@ describe("верхняя полоса (макет TopBar)", () => {
     );
     expect(screen.getByRole("link", { name: "Склад" })).toBeTruthy();
     expect(screen.getByText("Приёмка № 13").getAttribute("aria-current")).toBe("page");
-    fireEvent.click(screen.getByRole("button", { name: /Магазин/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Михаил" }));
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Сменить пользователя"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();

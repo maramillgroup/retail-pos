@@ -51,13 +51,13 @@
 
   async function login() {
     // После регистрации страница может загрузиться заново — тогда сразу экран входа.
-    await until(() => heading("Регистрация компьютера") || heading("Вход в систему"), "экран регистрации или входа");
+    await until(() => heading("Регистрация компьютера") || document.querySelector(".uk-lock-card"), "экран регистрации или входа");
     if (heading("Регистрация компьютера")) {
       fill(field("E-mail владельца"), P.email);
       fill(field("Пароль"), P.password);
       await press("Зарегистрировать компьютер");
     }
-    await until(() => heading("Вход в систему"), "экран входа");
+    await until(() => document.querySelector(".uk-lock-card"), "экран входа");
     // «Сотрудник» — список ui-kit (замечание 10 к b1.4): открыть и выбрать, как человек.
     (await until(() => document.querySelector('button[aria-label="Сотрудник"]'), "список сотрудников")).click();
     (

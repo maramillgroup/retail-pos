@@ -157,7 +157,7 @@ test("442: имитация — продажа и возврат без связ
   await openSetting(page, "Отключение компьютера");
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByLabel(TEST)).toHaveCount(0);
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
 
   // Сервер назвал себя сервером разработки при первой проверке связи.
@@ -240,7 +240,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   await openSetting(page, "Отключение компьютера");
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Проверка без PIN-кодов" })).toHaveCount(0);
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
 
   await enter("Дарья С. — Владелец");

@@ -26,7 +26,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     }, tab);
   };
   const switchTo = async (who: "Дарья" | "Марина") => {
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await pick(page, "Сотрудник", who === "Дарья" ? "Дарья С. — Владелец" : "Марина — Управляющий");
     await typePin(page, who === "Дарья" ? "4821" : "7395");
@@ -209,7 +209,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
   });
 
   test("продавец: товар без закупочной и наценки, правки и уценки нет; проводить не может", async () => {
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();

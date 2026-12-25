@@ -242,6 +242,33 @@ async fn customer_registers_on_public_page() {
     let from = |kind: &str| (kind.to_owned(), "10.0.0.1".to_owned());
     assert_eq!(ips, [from("marketing"), from("pd_processing")]);
 
+    // Логотип (ADR-0089): пока его нет — «не найдено»; потом страница показывает его без входа, и только его.
+    let logo = format!("{page}/logo");
+    assert_eq!(open["logo"], false);
+    assert_eq!(s.get("", &logo).await.status, StatusCode::NOT_FOUND);
+    let file = common::call_raw(
+        &s.app,
+        "POST",
+        "/api/v1/core/files",
+        &s.owner,
+        "image/png",
+        b"round".to_vec(),
+    )
+    .await;
+    let set = json!({ "logo_file_id": file.body["id"], "source_file_id": file.body["id"],
+        "crop": { "scale": 10_000, "x": 0, "y": 0, "background": "#ffffff" } });
+    let saved = s.post(&s.owner, "core/company/logo", set).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(s.get("", &page).await.body["logo"], true);
+    let req = Request::builder()
+        .uri(format!("/api/v1/{logo}"))
+        .body(Body::empty())
+        .unwrap();
+    let image = s.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(image.headers()["content-type"], "image/png");
+    assert_eq!(image.into_body().collect().await.unwrap().to_bytes().as_ref(), b"round");
+    assert_eq!(s.get("", "public/signup/nope/logo").await.status, StatusCode::NOT_FOUND);
+
     // Неизвестный код — «не найдено»; страница открывается и запрещает чужие загрузки.
     assert_eq!(s.get("", "public/signup/nope").await.status, StatusCode::NOT_FOUND);
     let req = Request::builder()
@@ -254,7 +281,7 @@ async fn customer_registers_on_public_page() {
         html.headers()["content-security-policy"]
             .to_str()
             .unwrap()
-            .contains("default-src 'none'")
+            .contains("img-src 'self'")
     );
     let body = html.into_body().collect().await.unwrap().to_bytes();
     assert!(String::from_utf8_lossy(&body).contains("/api/v1/public/signup/"));

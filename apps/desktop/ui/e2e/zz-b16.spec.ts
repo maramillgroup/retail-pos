@@ -61,7 +61,7 @@ test("5, 6: «Отвязать этот компьютер» — с PIN-кодо
   await expect(ask.getByLabel("PIN-код")).toBeVisible();
   await ask.getByRole("button", { name: "Отмена" }).click();
   // Свой PIN-код — «Мой профиль» в меню магазина (замечание 139 к b1.6).
-  await page.getByRole("button", { name: /Демо-магазин/ }).click();
+  await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Мой профиль" }).click();
   const pin = page.getByRole("dialog", { name: "Мой профиль" });
   await pin.getByRole("button", { name: "Сменить PIN-код" }).click();

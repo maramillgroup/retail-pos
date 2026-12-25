@@ -163,7 +163,7 @@ test.describe.serial("слои и нажатия", () => {
     await expect(page.getByRole("button", { name: /^Показать/ })).toBeVisible();
     await page.keyboard.press("Escape");
     // Меню магазина закрыли щелчком мимо — следующий щелчок по ссылке меню работает с первого раза.
-    await page.getByRole("button", { name: /Демо-магазин/ }).click();
+    await page.locator(".uk-store__btn").click();
     await expect(page.getByRole("menu")).toBeVisible();
     await page.locator(".uk-frame__main").click({ position: { x: 5, y: 5 } });
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();

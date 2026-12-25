@@ -819,7 +819,7 @@ function EntryDemo() {
             </div>
           </EntryScreen>
         ) : state === "change" ? (
-          <EntryScreen brand={false} title="Задайте свой PIN-код" lead="Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.">
+          <EntryScreen title="Задайте свой PIN-код" lead="Вы вошли по временному PIN-коду. Придумайте свой — его будете знать только вы.">
             <div className="uk-card uk-form-card">
               <div className="uk-field uk-pin-field">
                 <span className="uk-field__label">Новый PIN-код</span>
@@ -831,7 +831,7 @@ function EntryDemo() {
             </div>
           </EntryScreen>
         ) : (
-          <EntryScreen title="Вход в систему" lead="Обувь у дома">
+          <EntryScreen store={{ name: "Обувь у дома" }} title="Обувь у дома" lead="Вход в систему">
             <section className="uk-card uk-lock-card" aria-label="Вход">
               <span className="uk-lock-card__title">Отсканируйте свой бейдж</span>
               <span className="uk-lock-card__sub">или выберите себя и введите PIN-код</span>

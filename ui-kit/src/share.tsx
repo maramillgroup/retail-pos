@@ -329,6 +329,7 @@ export function ExcelSheet({ sheets }: { sheets: XlsxSheet[] }) {
 export function ShareSheet({
   settings,
   storeName,
+  storeLogo,
   storeLine,
   title,
   subtitle,
@@ -346,6 +347,8 @@ export function ShareSheet({
 }: {
   settings: SheetSettings;
   storeName: string;
+  /** Логотип магазина (ADR-0089); нет — только название, без заглушки (замечание 19 к b1.3). */
+  storeLogo?: string | null;
   /** «ИИН/БИН ____________ · г. [ГОРОД]». */
   storeLine: string;
   title: string;
@@ -384,7 +387,7 @@ export function ShareSheet({
     <div ref={page} className={`uk-a4${settings.orientation === "landscape" ? " uk-a4--land" : ""}`} style={padding ? { padding } : undefined}>
       {settings.logo && (
         <div className="uk-a4__hd">
-          {/* Логотипа у магазина нет — только название, без заглушки (замечание 19 к b1.3). */}
+          {storeLogo && <img className="uk-a4__logo" src={storeLogo} alt="" />}
           <span>
             <b>{storeName}</b>
             <br />
