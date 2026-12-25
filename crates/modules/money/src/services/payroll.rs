@@ -23,6 +23,11 @@ pub struct Payout<'a> {
     pub comment: &'a str,
 }
 
+/// Хватит ли в кассе на выплату наличными — до PIN-кода (замечание 539).
+pub async fn can_pay_cash(conn: &mut PgConnection, ctx: &Ctx, amount: i64) -> AppResult<()> {
+    till::can_take(conn, ctx, amount).await
+}
+
 /// Записать выплату в расходы; возвращает дату выплаты. Месяц в «Деньгах» закрыт — расход относится к текущему.
 pub async fn pay(conn: &mut PgConnection, ctx: &Ctx, p: &Payout<'_>, who: Confirmer) -> AppResult<NaiveDate> {
     let store = ctx.device()?.store_id;

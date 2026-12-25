@@ -24,7 +24,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 pub use posting::post;
-pub use reviews::{confirm as confirm_reviews, list as review_list, of_product as product_reviews};
+pub use reviews::{
+    confirm as confirm_reviews, list as review_list, of_product as product_reviews, reject as reject_reviews,
+};
 
 use super::drafts::{author, now_micros};
 use super::{opt, parse_date, record};
@@ -385,12 +387,13 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
 }
 
 async fn current(conn: &mut PgConnection, store: Uuid, c: &Count, qty: Vec<QtyByUnit>) -> AppResult<InventoryCurrent> {
-    let found = r::found(conn, &[c.id]).await?;
+    let found = r::found(&mut *conn, &[c.id]).await?;
     let ids: Vec<Uuid> = found.iter().map(|f| f.sku_id).collect();
-    let infos = by_sku(r::skus(conn, store, &ids).await?);
+    let infos = by_sku(r::skus(&mut *conn, store, &ids).await?);
     Ok(InventoryCurrent {
         location_id: c.location_id,
         location_code: c.code.clone(),
+        also_in: r::counted_elsewhere(conn, c.document_id, c.location_id).await?,
         last_sku: found.first().map(|f| f.sku_id),
         lines: found
             .iter()

@@ -29,6 +29,15 @@ export interface ListColumns<T> {
   sheet: (rows: T[]) => { head: string[]; rows: string[][]; cells: (string | number)[][] };
 }
 
+/** Лист печати и Excel из показанных столбцов. */
+export function sheetOf<T>(shown: ListColumn<T>[], rows: T[]) {
+  return {
+    head: shown.map((c) => c.title),
+    rows: rows.map((r) => shown.map((c) => c.text(r))),
+    cells: rows.map((r) => shown.map((c) => (c.cell ? c.cell(r) : c.text(r)))),
+  };
+}
+
 /** Столбцы списка: вид сотрудника, окно ⚙, лист для печати. Первый столбец перечня всегда виден. */
 export function useListColumns<T>(list: string, known: ListColumn<T>[], onChange?: () => void): ListColumns<T> {
   const [view, save] = useListView(list, known.map((c) => c.key), known.filter((c) => c.off).map((c) => c.key));
@@ -53,10 +62,6 @@ export function useListColumns<T>(list: string, known: ListColumn<T>[], onChange
         onReset={() => saveView(null)}
       />
     ),
-    sheet: (rows) => ({
-      head: shown.map((c) => c.title),
-      rows: rows.map((r) => shown.map((c) => c.text(r))),
-      cells: rows.map((r) => shown.map((c) => (c.cell ? c.cell(r) : c.text(r)))),
-    }),
+    sheet: (rows) => sheetOf(shown, rows),
   };
 }

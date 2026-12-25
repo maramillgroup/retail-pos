@@ -66,7 +66,7 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-lbl--frame { border: 0.2mm solid var(--paper-ink); border-radius: 1.2mm; }
 .uk-lbl__shop { font-size: var(--label-text-s); font-weight: 800; letter-spacing: 0.14em; text-align: center; border-bottom: 0.2mm solid var(--paper-ink); padding-bottom: 0.6mm; }
 .uk-lbl__name { font-size: var(--label-text-m); font-weight: 700; }
-.uk-lbl__meta { font-size: var(--label-text-s); color: var(--ink-2); }
+.uk-lbl__meta { font-size: var(--label-text-s); color: var(--paper-ink); }
 .uk-lbl__mat { font-size: var(--label-text-sm); }
 .uk-lbl__mid { display: flex; justify-content: space-between; align-items: baseline; gap: 1.6mm; }
 .uk-lbl--vertical .uk-lbl__mid { flex-direction: column; align-items: flex-start; gap: 1.2mm; }
@@ -74,7 +74,7 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-lbl__size--big { font-size: var(--label-text-xl); }
 .uk-lbl__place { font-size: var(--label-text-l); font-weight: 800; line-height: 1.1; border: 0.4mm solid var(--paper-ink); border-radius: 1.2mm; padding: 0 1.6mm; }
 .uk-lbl__prices { display: flex; flex-direction: column; align-items: flex-end; }
-.uk-lbl__old { font-size: var(--label-text-m); color: var(--muted); }
+.uk-lbl__old { font-size: var(--label-text-m); color: var(--paper-ink); }
 .uk-lbl__price { font-size: var(--label-text-price); font-weight: 800; line-height: 1.05; white-space: nowrap; }
 .uk-lbl__price--big { font-size: var(--label-text-price-big); }
 .uk-lbl__range { display: flex; flex-direction: column; gap: 0.6mm; }
@@ -455,7 +455,7 @@ div.imp-step { cursor: default; }
 
 /* ——— Помощник (ТЗ §9.8; макеты AssistChat, AssistDialog, AssistNew) ——— */
 .uk-chat { position: relative; flex: 1 1 auto; display: flex; height: calc(100vh - 230px); min-height: 480px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
-.uk-chat__list { flex: 0 0 280px; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-right: 1px solid var(--line-soft); background: var(--surface); }
+.uk-chat__list { flex: 0 0 280px; min-width: 0; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-right: 1px solid var(--line-soft); background: var(--surface); }
 .uk-chat__close { display: none; align-items: center; justify-content: space-between; }
 .uk-chat__rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .uk-chat__group { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--text-12); font-weight: 600; text-transform: uppercase; color: var(--muted); }
@@ -648,6 +648,9 @@ div.imp-step { cursor: default; }
 .uk-heat th[scope="row"], .uk-heat thead td { width: 28px; text-align: left; white-space: nowrap; }
 .uk-heat td { padding: 0; }
 .uk-heat__cell { display: flex; align-items: center; justify-content: center; height: 22px; border-radius: var(--radius); font-size: var(--text-13); }
+/* Подсказка — внутри таблицы: у левых столбцов вправо, у остальных влево; у последних строк — над ячейкой (замечание 547). */
+.uk-heat td:nth-child(-n + 5) .uk-heat__cell[data-tip]:hover::after { left: 0; right: auto; }
+.uk-heat tbody tr:nth-last-child(-n + 2):not(:nth-child(-n + 2)) .uk-heat__cell[data-tip]:hover::after { top: auto; bottom: calc(100% + 6px); }
 .uk-heat--wide th[scope="row"], .uk-heat--wide thead td { width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .uk-heat--wide { min-width: 560px; }
 .uk-heat--wide .uk-heat__cell { height: 32px; }

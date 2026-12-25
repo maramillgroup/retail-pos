@@ -794,6 +794,7 @@ inventory-audit-counted = Санау аяқталды: { $who }
 inventory-audit-back = Санауға қайтарылды
 inventory-audit-recount = Қайта санауға жіберілді: { $places }
 inventory-audit-reviews = «Тексеруде» жолдары расталды: { $n }
+inventory-audit-reviews-rejected = «Тексеруде» жолдары қабылданбады: { $n }, қалдық өзгерген жоқ
 inventory-badge-first = Алдымен бейджіңізді сканерлеңіз немесе PIN-код енгізіңіз
 inventory-place-first = Алдымен орын белгісін сканерлеңіз
 inventory-place-busy = { $place } орнын { $name } санап жатыр

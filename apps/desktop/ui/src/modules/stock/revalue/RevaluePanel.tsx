@@ -477,7 +477,7 @@ export function RevaluePanel({
                   readOnly={view}
                   onChange={(v) => {
                     setTyping("pct");
-                    setPct(v);
+                    setPct(v.replace("-", "−"));
                   }}
                 />
                 <span aria-hidden="true">%</span>

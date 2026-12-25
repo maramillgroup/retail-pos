@@ -28,6 +28,7 @@ import {
   todayIso,
   useNumbers,
   useScanner,
+  type NumberRules,
 } from "@retail/ui-kit";
 import { api, type ProductRow, type PromoInput, type PromoKind, type PromoPreview, type PromoView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../../stock/env";
@@ -140,6 +141,8 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
 
   const percentR = { ...percentRules(n), signed: false, min: 0, max: 100 };
   const daysR = (max: number) => ({ decimals: 0, min: 0, max });
+  /** Почему набранное не принято («Не больше 100»); поле пустое или ноль — просьба заполнить. */
+  const why = (v: string, rules: NumberRules, empty: string) => (v.trim() && numberError(v, rules)) || empty;
   const amount = (v: string) => (numberError(v, moneyRules(n)) ? null : parseMoneyField(v, moneyRules(n)));
   const percent = numberError(f.percent, percentR) ? null : parseNumber(f.percent, percentR);
   const all = f.all || wholeCheck(f.kind);
@@ -150,9 +153,9 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
     const e: Record<string, string> = {};
     if (!f.name.trim()) e.name = tr("promos.enter_name");
     if (byMoney(f.kind)) {
-      if (!amount(f.money)) e.money = tr("promos.enter_sum");
-    } else if (!percent) e.percent = tr("promos.enter_percent");
-    if (f.kind === "check_sum" && !amount(f.checkFrom)) e.checkFrom = tr("promos.enter_check_from");
+      if (!amount(f.money)) e.money = why(f.money, moneyRules(n), tr("promos.enter_sum"));
+    } else if (!percent) e.percent = why(f.percent, percentR, tr("promos.enter_percent"));
+    if (f.kind === "check_sum" && !amount(f.checkFrom)) e.checkFrom = why(f.checkFrom, moneyRules(n), tr("promos.enter_check_from"));
     if (f.kind === "birthday") {
       if (parseNumber(f.window, daysR(30)) === null) e.window = tr("promos.days_range", { max: 30 });
       if (parseNumber(f.signup, daysR(365)) === null) e.signup = tr("promos.days_range", { max: 365 });
@@ -244,7 +247,7 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
       dirty={dirty}
       error={error}
       note={preview?.margin_bp != null ? tr("promos.margin_about", { margin: percentText(Math.round(preview.margin_bp / 100) * 100) }) : undefined}
-      primary={{ label: promo ? tr("kit.save") : tr("promos.launch"), disabled: busy, onClick: () => void save() }}
+      primary={{ label: promo ? tr("kit.save") : tr("promos.launch"), disabled: busy, checksAll: true, onClick: () => void save() }}
     >
       <PanelRow label={tr("common.name")} wide required error={errs.name}>
         {(id) => <CountedInput id={id} value={f.name} maxLength={80} placeholder={tr("promos.name_example")} onChange={(v) => set({ name: v })} />}

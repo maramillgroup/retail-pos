@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PhotoPicker, PhotoViewer, PickList, PillRow, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseCategory, type ExpenseDue, type ExpenseEvent, type ExpenseInput, type ExpenseReceipt, type ExpenseView } from "../../api/client";
 import { tr } from "../../i18n";
+import { noText } from "../../app/docNumber";
 import { compress, usePhotos } from "../stock/receipt/photos";
 import { METHODS, methodText } from "./methods";
 import { monthChoices, monthTitle } from "./months";
@@ -132,7 +133,7 @@ export function ExpensePanel({
   const month = form.month || dateMonth;
   const months = monthChoices(today.slice(0, 7), 12, 2);
   if (!months.some(([m]) => m === month)) months.push([month, monthTitle(month)]);
-  const receiptText = (r: ExpenseReceipt) => [`${tr("money.receipt_no", { number: r.number })} · ${dmy(r.date)}`, r.supplier].filter(Boolean).join(" · ");
+  const receiptText = (r: ExpenseReceipt) => [`${tr("money.receipt_no", { number: noText(r.number) })} · ${dmy(r.date)}`, r.supplier].filter(Boolean).join(" · ");
   const bound = saved?.row.receipt;
   const receiptOptions = bound && !receipts.some((r) => r.id === bound.id) ? [bound, ...receipts] : receipts;
 

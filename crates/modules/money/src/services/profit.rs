@@ -339,7 +339,10 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, i: &MonthClose) -> AppResult<
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(n) = open {
-        return Err(AppError::Validation(i18n::t!("month-close-shift", n = n)));
+        return Err(AppError::Validation(i18n::t!(
+            "month-close-shift",
+            n = contracts::numbering::text(n)
+        )));
     }
     let pnl = month(&mut tx, store, m).await?;
     let snapshot = serde_json::to_value(&pnl).map_err(|e| AppError::Internal(e.to_string()))?;

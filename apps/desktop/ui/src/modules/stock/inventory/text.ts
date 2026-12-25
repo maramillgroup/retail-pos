@@ -77,13 +77,13 @@ export function turnText(units: Units, t: InventoryTurn): string {
     .join(" · ");
 }
 
-/** Строка под заголовком: «Частичная · места — по результатам подсчёта», у проведённой — места, время счёта и «только просмотр». */
-export function metaText(d: Pick<InventoryView, "kind" | "status" | "places_text" | "started_at" | "finished_at">): string {
+/** Строка под заголовком: «Частичная · места — по результатам подсчёта», у проведённой — места, время счёта и «только просмотр»; в печати (`print`) — без него. */
+export function metaText(d: Pick<InventoryView, "kind" | "status" | "places_text" | "started_at" | "finished_at">, print = false): string {
   const kind = KIND_TEXT[d.kind] ?? d.kind;
   const whole = tr("inventory.whole_stock");
   if (d.status !== "posted") return `${kind} · ${d.kind === "full" ? whole : tr("inventory.places_by_count")}`;
   const time = d.started_at && d.finished_at ? `${formatDateTime(d.started_at)}–${endTime(d.started_at, d.finished_at)}` : "";
-  return [kind, d.kind === "full" ? whole : tr("inventory.places_named", { places: d.places_text }), time, tr("inventory.view_only")].filter(Boolean).join(" · ");
+  return [kind, d.kind === "full" ? whole : tr("inventory.places_named", { places: d.places_text }), time, print ? "" : tr("inventory.view_only")].filter(Boolean).join(" · ");
 }
 
 /** Сообщение после шага счёта: что изменилось между прежним и новым видом документа. */

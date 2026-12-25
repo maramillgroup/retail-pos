@@ -16,6 +16,7 @@ module-auth = { workspace = true }
 module-catalog = { workspace = true }
 module-stock = { workspace = true }
 module-pos = { workspace = true }
+module-money = { workspace = true }
 module-notify = { workspace = true }
 anthropic = { workspace = true }
 axum = { workspace = true }

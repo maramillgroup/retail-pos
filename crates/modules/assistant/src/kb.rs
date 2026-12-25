@@ -91,13 +91,42 @@ impl Article {
     }
 }
 
-/// Первая строка статьи без разметки.
+/// Первая строка статьи без разметки: ссылка — её текст, без знаков списка, жирного и кода (замечание 545).
 fn lead(md: &str) -> String {
-    md.lines()
+    let line = md
+        .lines()
         .map(str::trim)
         .find(|l| !l.is_empty() && !l.starts_with('#'))
         .unwrap_or_default()
         .replace("**", "")
+        .replace('`', "");
+    let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let line = match digits.strip_prefix(". ") {
+        Some(rest) if digits.len() < line.len() => rest,
+        _ => ["- ", "* ", "> "]
+            .iter()
+            .find_map(|m| line.strip_prefix(m))
+            .unwrap_or(&line),
+    };
+    unlink(line)
+}
+
+/// «[текст](адрес)» → «текст».
+fn unlink(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let link = &rest[open + 1..];
+        let found = link
+            .find("](")
+            .and_then(|mid| link[mid..].find(')').map(|end| (mid, mid + end)));
+        let Some((mid, end)) = found else { break };
+        out.push_str(&rest[..open]);
+        out.push_str(&link[..mid]);
+        rest = &link[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 async fn load(conn: &mut PgConnection) -> AppResult<Vec<Article>> {
@@ -388,6 +417,24 @@ mod tests {
                     assert!(!title.is_empty() && body.len() > 200, "{} {}", b.code, lang.code());
                     assert!(!lead(body).is_empty(), "{}", b.code);
                 });
+            }
+        }
+    }
+
+    #[test]
+    fn lead_is_plain_text() {
+        let first = |md: &str| lead(&format!("# Заголовок\n\n{md}\n\nДальше"));
+        assert_eq!(
+            first("1. Откройте [«Склад»](#/stock) и [«Приёмку»](#/stock/receipts)."),
+            "Откройте «Склад» и «Приёмку»."
+        );
+        assert_eq!(first("- **Важно:** нажмите `F2`"), "Важно: нажмите F2");
+        assert_eq!(first("**Важно:** 2 шага [без ссылки]"), "Важно: 2 шага [без ссылки]");
+        assert_eq!(first("2026 год"), "2026 год");
+        for b in BUILT_IN {
+            for lang in [i18n::Lang::Ru, i18n::Lang::Kk] {
+                let text = i18n::with(lang, || lead(b.text().1));
+                assert!(!text.contains("](") && !text.contains("**"), "{}: {text}", b.code);
             }
         }
     }

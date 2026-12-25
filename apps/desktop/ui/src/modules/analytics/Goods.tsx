@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { ChartCard, ChartNote, DataTable, EmptyState, Pager, StatusPill, formatMoney, formatPercentBp, plural, sortRows, type SortState } from "@retail/ui-kit";
+import { ChartCard, ChartNote, DataTable, EmptyState, Pager, StatusPill, formatMoney, formatPercentBp, plural } from "@retail/ui-kit";
 import type { GoodsReport, GoodsRow, IdleRow } from "../../api/client";
-import { useListColumns, type ListColumn } from "../../app/listColumns";
+import type { ListColumn } from "../../app/listColumns";
 import { tr, trForms, type StringKey } from "../../i18n";
 import { qtyText, stockHref, type Units } from "../stock/kinds";
-import { reportForms } from "./forms";
+import { reportForms, reportSheet, useReportColumns } from "./forms";
 
 const GROUP = { A: "ok", B: "info", C: "warn" } as const;
 const money = (v: number | null) => (v === null ? "—" : formatMoney(v));
@@ -59,11 +59,10 @@ function idleColumns(units: Units, cost: boolean): ListColumn<IdleRow>[] {
 /** Таблица отчёта: ⚙, сортировка, страницы; строка открывает карточку товара. */
 function GoodsTable<T extends { product_id: string; name: string }>({ list, title, note, known, rows, empty }: { list: string; title: string; note: string; known: ListColumn<T>[]; rows: T[]; empty: string }) {
   const [page, setPage] = useState(0);
-  const [sort, setSort] = useState<SortState | null>(null);
-  const { columns, view, saveView, menu } = useListColumns(list, known, () => setPage(0));
+  const { columns, view, saveView, menu, sort, setSort, sorted } = useReportColumns(list, known, () => setPage(0));
   // Другой период — меньше страниц: показывается последняя, а не пустая.
   const at = Math.min(page, Math.max(0, Math.ceil(rows.length / view.perPage) - 1));
-  const shown = sortRows(rows, columns, sort).slice(at * view.perPage, (at + 1) * view.perPage);
+  const shown = sorted(rows).slice(at * view.perPage, (at + 1) * view.perPage);
   return (
     <ChartCard flush title={title} aside={menu}>
       {rows.length === 0 ? (
@@ -107,14 +106,9 @@ export function Goods({ r, units }: { r: GoodsReport; units: Units }) {
   );
 }
 
-/** Лист печати — все столбцы, и выключенные в ⚙. */
-function sheet<T>(known: ListColumn<T>[], rows: T[]) {
-  return { head: known.map((c) => c.title), rows: rows.map((x) => known.map((c) => c.text(x))), cells: rows.map((x) => known.map((c) => (c.cell ? c.cell(x) : c.text(x)))) };
-}
-
 export function goodsForms(r: GoodsReport, units: Units) {
   return reportForms([
-    { name: abcTitle(r), table: sheet(goodsColumns(units, r.by_profit), r.rows) },
-    { name: tr("analytics.idle"), table: sheet(idleColumns(units, r.by_profit), r.idle) },
+    { name: abcTitle(r), table: reportSheet("analytics.goods", goodsColumns(units, r.by_profit), r.rows) },
+    { name: tr("analytics.idle"), table: reportSheet("analytics.idle", idleColumns(units, r.by_profit), r.idle) },
   ]);
 }

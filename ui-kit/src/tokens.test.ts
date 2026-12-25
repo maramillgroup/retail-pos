@@ -232,3 +232,20 @@ describe("контраст текста на насыщенных клетках
     }
   }
 });
+
+describe("бумага не зависит от темы (замечание 534 к b1.17)", () => {
+  const src = ["screens.css", "variants.css"].map((f) => fs.readFileSync(`${proc.cwd()}/src/${f}`, "utf8")).join("\n");
+
+  it("на бумаге цвета темы заменены цветами бумаги", () => {
+    const at = src.indexOf(".uk-a4, .uk-xl, .uk-rcpt, .uk-lbl, .uk-place-lbl");
+    expect(at).toBeGreaterThan(0);
+    const body = src.slice(at, src.indexOf("}", at));
+    for (const t of ["ink", "ink-2", "muted", "faint", "line", "accent", "accent-ink"]) expect(body, t).toMatch(new RegExp(`--${t}: var\\(--paper`));
+  });
+
+  it("штрихкод и строки этикетки — цветом бумаги", () => {
+    const rules = [...src.matchAll(/^\.(uk-code128|uk-lbl__[a-z]+)[^{]*\{([^}]*)\}/gm)];
+    expect(rules.length).toBeGreaterThan(5);
+    for (const [, name, body] of rules) expect(body, name).not.toMatch(/(^|[\s;])color: var\(--(?!paper)/);
+  });
+});

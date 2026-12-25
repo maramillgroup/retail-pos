@@ -493,6 +493,93 @@ async fn assistant_never_exceeds_the_role() {
     w.t.drop().await;
 }
 
+/// 546: валовая прибыль у «Помощника» — та же, что на «Главной»: доставка списанной пары входит в себестоимость.
+/// 535: номера уходят так, как их видит сотрудник («2-1», а не 2000001).
+#[tokio::test]
+async fn assistant_profit_is_the_same_as_on_home() {
+    let w = world().await;
+    let ok = async |path: &str, body: Value| {
+        let r = post(&w.app, &w.owner, path, body).await;
+        assert!(r.status.is_success(), "{path}: {:?}", r.body);
+        r.body
+    };
+    let pick = |list: &Value, key: &str, val: &str| -> Value {
+        let found = list.as_array().unwrap().iter().find(|x| x[key] == val);
+        found.unwrap().clone()
+    };
+    let refs = get(&w.app, &w.owner, "/api/v1/catalog/references").await.body;
+    let home = async || get(&w.app, &w.owner, "/api/v1/home").await.body;
+    let today = home().await["span"]["to"].clone();
+    let size = pick(&pick(&refs["size_scales"], "name", "Обувь RU")["values"], "label", "37");
+    let pin = json!({ "by": "pin", "pin": PIN });
+    let doc = ok("/api/v1/stock/receipts", json!({ "doc_date": today, "lines": [] })).await;
+    let path = format!("/api/v1/stock/receipts/{}", doc["id"].as_str().unwrap());
+    let goods = ok(
+        &format!("{path}/products"),
+        json!({ "version": doc["version"], "name": "Туфли", "article": "T-1", "type_name": "Туфли",
+            "category_id": pick(&refs["categories"], "name", "Обувь")["id"], "gender": "", "season": "",
+            "unit_cost": 1_200_000, "sale_price": 2_400_000, "sizes": [{ "size_value_id": size["id"], "qty": 4 }] }),
+    )
+    .await;
+    ok(&format!("{path}/post"), json!({ "confirmation": pin })).await;
+    let sku = goods["lines"][0]["sku_id"].clone();
+    ok("/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    ok(
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],
+            "payments": [{ "method": "card", "amount": 2_400_000, "cash_given": null }] }),
+    )
+    .await;
+    let reasons = refs["reasons"].as_array().unwrap();
+    let reason = reasons
+        .iter()
+        .find(|r| r["operation"] == "writeoff" && r["name"] != "другое")
+        .unwrap();
+    let off = ok(
+        "/api/v1/stock/writeoffs",
+        json!({ "doc_date": today, "lines": [{ "sku_id": sku, "qty": 1, "reason_id": reason["id"] }] }),
+    )
+    .await;
+    ok(
+        &format!("/api/v1/stock/writeoffs/{}/post", off["id"].as_str().unwrap()),
+        json!({ "confirmation": pin }),
+    )
+    .await;
+    // Доставка 4 000 ₸ на 4 пары, когда одну уже продали, а другую списали.
+    let money = get(&w.app, &w.owner, "/api/v1/money/expenses").await.body;
+    ok(
+        "/api/v1/money/expenses",
+        json!({ "id": Uuid::now_v7(), "category_id": pick(&money["categories"], "name", "Доставка")["id"],
+            "amount": 400_000, "date": today, "method": "bank", "receipt_id": doc["id"], "confirmation": null }),
+    )
+    .await;
+    sqlx::query("UPDATE shifts SET number = 2000001")
+        .execute(&w.t.owner)
+        .await
+        .unwrap();
+
+    let d = w.dialog(&w.owner, "chat").await;
+    w.ai.calls("sales", json!({ "days": 1 }));
+    w.ask(&w.owner, &d, "Какая прибыль за сегодня?").await;
+    let (text, error) = w.ai.outcome();
+    assert!(!error, "{text}");
+    let said: Value = serde_json::from_str(&text).unwrap();
+    // 24 000 − 12 000 − по 1 000 доставки проданной и списанной пары.
+    assert_eq!(
+        (&said["gross_profit"], &said["delivery_in_cost"]),
+        (&json!("10000"), &json!("2000")),
+        "{said}"
+    );
+    let home = home().await;
+    assert_eq!(home["profit"]["gross"]["value"], 1_000_000, "{home}");
+
+    w.ai.calls("shifts", json!({}));
+    w.ask(&w.owner, &d, "Какая смена?").await;
+    let (text, _) = w.ai.outcome();
+    assert!(text.contains("\"2\u{2011}1\"") && !text.contains("2000001"), "{text}");
+    w.t.drop().await;
+}
+
 /// Личные данные: телефон покупателя и имена людей к ИИ не уходят, в диалоге у сотрудника текст цел.
 #[tokio::test]
 async fn phones_and_names_do_not_leave_the_store() {

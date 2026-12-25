@@ -10,6 +10,7 @@ import { PrintExport, listForm } from "../../print/PrintExport";
 import { can, errorText, type StockEnv } from "../env";
 import { docNo, stockHref } from "../kinds";
 import { DIFF_PILL, DIFF_TEXT, ROW_FORMS, confirmation, goodsName, signedMoney, signedQty, sizePair } from "./text";
+import { StartBlocked } from "./StartBlocked";
 import { ActionConfirm } from "../../../app/security";
 
 /**
@@ -28,7 +29,7 @@ export function ReviewList({ env, onCount }: { env: StockEnv; onCount: (n: numbe
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"confirm" | "blocked" | "reject" | null>(null);
   const link = useLink();
   const envRef = useRef(env);
   envRef.current = env;
@@ -46,12 +47,20 @@ export function ReviewList({ env, onCount }: { env: StockEnv; onCount: (n: numbe
   const load = useCallback(async () => {
     setError(null);
     try {
-      adopt(await api.inventoryReviews(session));
+      const d = await api.inventoryReviews(session);
+      adopt(d);
+      return d;
     } catch (e) {
       const t = errorText(envRef.current, e, tr("inventory.reviews_load_failed"));
       if (t) setError(t);
+      return null;
     }
   }, [session, adopt]);
+  /** Идёт счёт — причина до PIN-кода, а не после него (замечание 539). Счёт мог начаться, пока список был открыт. */
+  const askConfirm = async () => {
+    const d = await load();
+    if (d?.rows.some((r) => selected.has(r.id))) setConfirm(d.blocked ? "blocked" : "confirm");
+  };
   useEffect(() => {
     void load();
   }, [load]);
@@ -120,10 +129,18 @@ export function ReviewList({ env, onCount }: { env: StockEnv; onCount: (n: numbe
             count={count(found.length)}
             rest={overdue ? [tr("inventory.overdue_count", { n: overdue })] : []}
             selected={chosen.length ? [String(chosen.length)] : null}
-            actions={
-              <Button variant="primary" onClick={() => setConfirm(true)}>
-                {tr("inventory.confirm_selected")}
-              </Button>
+            // Видны и до выбора строк: понятно, что с ними делать (замечание 542).
+            tools={
+              all.length > 0 && (
+                <>
+                  <Button variant="secondary" disabled={chosen.length === 0} title={chosen.length ? undefined : tr("inventory.choose_reviews")} onClick={() => setConfirm("reject")}>
+                    {tr("inventory.reject_selected")}
+                  </Button>
+                  <Button variant="primary" disabled={chosen.length === 0} title={chosen.length ? undefined : tr("inventory.choose_reviews")} onClick={() => void askConfirm()}>
+                    {tr("inventory.confirm_selected")}
+                  </Button>
+                </>
+              )
             }
           />
         )
@@ -138,7 +155,22 @@ export function ReviewList({ env, onCount }: { env: StockEnv; onCount: (n: numbe
       onClear={() => setSearch("")}
       after={
         <>
-          {confirm && (
+          {confirm === "blocked" && data?.blocked && <StartBlocked title={tr("inventory.confirm_blocked")} block={data.blocked} onClose={() => setConfirm(null)} />}
+          {confirm === "reject" && (
+            <ActionConfirm group="inventory"
+              variant="pin"
+              title={tr("inventory.reject_question")}
+              text={`${count(chosen.length)}. ${tr("inventory.reject_text")}`}
+              okLabel={tr("inventory.reject_selected")}
+              onConfirm={async (by) => {
+                adopt(await api.rejectReviews(session, { ids: chosen.map((r) => r.id), confirmation: confirmation(by) }));
+                setConfirm(null);
+                showNotice(tr("inventory.rejected"));
+              }}
+              onClose={() => setConfirm(null)}
+            />
+          )}
+          {confirm === "confirm" && (
             <ActionConfirm group="inventory"
               variant="pin"
               title={tr("inventory.confirm_question")}
@@ -147,10 +179,10 @@ export function ReviewList({ env, onCount }: { env: StockEnv; onCount: (n: numbe
               danger={false}
               onConfirm={async (by) => {
                 adopt(await api.confirmReviews(session, { ids: chosen.map((r) => r.id), confirmation: confirmation(by) }));
-                setConfirm(false);
+                setConfirm(null);
                 showNotice(tr("inventory.stock_fixed"));
               }}
-              onClose={() => setConfirm(false)}
+              onClose={() => setConfirm(null)}
             />
           )}
           {share && (

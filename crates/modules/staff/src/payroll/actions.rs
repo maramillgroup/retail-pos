@@ -302,8 +302,11 @@ pub async fn pay(db: &Db, ctx: &Ctx, b: &PayInput) -> AppResult<()> {
         return Ok(());
     }
     check_pay(&mut tx, b).await?;
-    tx.commit().await?;
     let cash = b.kind == "pay" && b.method.as_deref() == Some("cash");
+    if cash {
+        module_money::services::payroll::can_pay_cash(&mut tx, ctx, b.amount).await?;
+    }
+    tx.commit().await?;
     // Деньги из кассы — всегда с PIN-кодом (ADR-0067, вопрос 162), остальное — по отметке у роли.
     let who = if cash {
         module_auth::confirm_by_any(db, ctx, PAY, b.confirmation.as_ref(), Utc::now()).await?
@@ -465,7 +468,10 @@ pub async fn close(db: &Db, ctx: &Ctx, text: &str, b: &StaffConfirm) -> AppResul
         _ => return refuse(i18n::tr("payroll-close-empty")),
     }
     if let Some(n) = r::open_shift_before(&mut tx, calc::next_month(month)).await? {
-        return Err(AppError::Validation(i18n::t!("month-close-shift", n = n)));
+        return Err(AppError::Validation(i18n::t!(
+            "month-close-shift",
+            n = contracts::numbering::text(n)
+        )));
     }
     for (user, m) in book.month(&mut tx, month).await? {
         for l in m.lines.iter().filter(|l| l.amount != 0) {

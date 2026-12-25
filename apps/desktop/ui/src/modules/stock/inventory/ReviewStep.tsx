@@ -24,7 +24,7 @@ export function diffColumns(env: StockEnv, posted: boolean, what?: (r: Inventory
     { key: "fact", width: 100, hideBelow: 6, title: tr("inventory.fact"), render: (r) => r.qty_fact },
     { key: "diff", width: 80, title: tr("inventory.diff"), render: (r) => <b>{signedQty(r.qty_diff)}</b> },
     ...(can(env, "stock.products.view_cost") ? [{ key: "cost", width: 150, hideBelow: 8, title: tr(posted ? "inventory.sum" : "writeoff.by_cost"), render: (r: InventoryDiff) => signedMoney(r.cost_diff) }] : []),
-    { key: "kind", width: 144, wrap: true, clamp: false, title: tr(posted ? "inventory.result" : "inventory.what"), render: (r) => (what ? what(r) : pill(r)) },
+    { key: "kind", width: 176, wrap: true, clamp: false, title: tr(posted ? "inventory.result" : "inventory.what"), render: (r) => (what ? what(r) : pill(r)) },
   ];
 }
 

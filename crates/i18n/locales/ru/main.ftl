@@ -802,6 +802,7 @@ inventory-audit-counted = Счёт завершён: { $who }
 inventory-audit-back = Возврат к счёту
 inventory-audit-recount = Отправлено на пересчёт: { $places }
 inventory-audit-reviews = Подтверждены строки «На проверке»: { $n }
+inventory-audit-reviews-rejected = Отклонены строки «На проверке»: { $n }, остаток не изменён
 inventory-badge-first = Сначала отсканируйте свой бейдж или введите PIN-код
 inventory-place-first = Сначала отсканируйте метку места
 inventory-place-busy = Место { $place } уже считает { $name }

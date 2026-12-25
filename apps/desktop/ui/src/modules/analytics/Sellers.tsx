@@ -1,9 +1,8 @@
-import { useState } from "react";
-import { ChartCard, DataTable, EmptyState, formatMoney, formatPercentBp, sortRows, type SortState } from "@retail/ui-kit";
+import { ChartCard, DataTable, EmptyState, formatMoney, formatPercentBp } from "@retail/ui-kit";
 import type { SellerRow, SellersReport } from "../../api/client";
-import { useListColumns, type ListColumn } from "../../app/listColumns";
+import type { ListColumn } from "../../app/listColumns";
 import { tr } from "../../i18n";
-import { reportForms } from "./forms";
+import { reportForms, reportSheet, useReportColumns } from "./forms";
 import { change } from "./text";
 
 const known: ListColumn<SellerRow>[] = [
@@ -20,19 +19,18 @@ const known: ListColumn<SellerRow>[] = [
 
 /** «Аналитика › Продавцы» (макет Analytics). «План» появится, когда магазин его задаст (ADR-0070). */
 export function Sellers({ r }: { r: SellersReport }) {
-  const [sort, setSort] = useState<SortState | null>(null);
-  const { columns, view, saveView, menu } = useListColumns("analytics.sellers", known);
+  const { columns, view, saveView, menu, sort, setSort, sorted } = useReportColumns("analytics.sellers", known);
   return (
     <ChartCard flush title={tr("analytics.tab_sellers")} aside={menu}>
       {r.rows.length === 0 ? (
         <EmptyState text={tr("analytics.no_sellers")} />
       ) : (
-        <DataTable caption={tr("analytics.tab_sellers")} columns={columns} rows={sortRows(r.rows, columns, sort)} rowKey={(s) => s.user_id ?? "none"} order={view.order} hidden={view.hidden} sort={sort} onSortChange={setSort} onReorder={(order) => saveView({ ...view, order })} />
+        <DataTable caption={tr("analytics.tab_sellers")} columns={columns} rows={sorted(r.rows)} rowKey={(s) => s.user_id ?? "none"} order={view.order} hidden={view.hidden} sort={sort} onSortChange={setSort} onReorder={(order) => saveView({ ...view, order })} />
       )}
     </ChartCard>
   );
 }
 
 export function sellersForms(r: SellersReport) {
-  return reportForms([{ name: tr("analytics.tab_sellers"), table: { head: known.map((c) => c.title), rows: r.rows.map((s) => known.map((c) => c.text(s))), cells: r.rows.map((s) => known.map((c) => (c.cell ? c.cell(s) : c.text(s)))) } }]);
+  return reportForms([{ name: tr("analytics.tab_sellers"), table: reportSheet("analytics.sellers", known, r.rows) }]);
 }
