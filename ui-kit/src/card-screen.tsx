@@ -106,7 +106,7 @@ function Fields({ fields }: { fields: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
-    {empty.length > 0 && <p className="uk-card-scr__empty">{tr("kit.not_filled")}: {empty.map((k) => (/^[А-ЯЁA-Z]{2}|^WhatsApp|^E-mail/.test(k) ? k : k.charAt(0).toLowerCase() + k.slice(1))).join(", ")}</p>}
+    {empty.length > 0 && <p className="uk-card-scr__empty">{tr("kit.not_filled")}: {empty.map((k) => (/^(\p{Lu}{2}|[A-Z])/u.test(k) ? k : k.charAt(0).toLowerCase() + k.slice(1))).join(", ")}</p>}
     </div>
   );
 }

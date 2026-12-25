@@ -32,18 +32,18 @@ function theme(id: string): Record<string, string> {
   return out;
 }
 
-/** Таблица тем ТЗ §8.2 (ревизия 247): фон, поверхность, текст, второстепенный, основной, текст на основном, касса, граница, выделение. */
+/** Таблица тем ТЗ §8.2 (ревизия 247): фон, поверхность, текст, второстепенный, основной, текст на основном, касса (цвет темы, ADR-0078), граница, выделение. */
 const TABLE: [string, string, string][] = [
-  ["classic", "Классика", "#F4F2ED #FFFFFF #1F2421 #676C68 #2F6B5E #FFFFFF #B8382F #E3E0D8 #E4EEEA"],
-  ["graphite", "Графит", "#2B2F33 #363B40 #ECEAE4 #AFB5B9 #6DB39E #10211C #CE493C #474D53 #3B4A45"],
-  ["sea", "Морская", "#F1F5F8 #FFFFFF #1C2733 #5D6B79 #2D6A9F #FFFFFF #C2453A #DCE4EB #E3EDF6"],
-  ["caramel", "Карамель", "#F8F3EA #FFFDF8 #2A2118 #746656 #8C5A2E #FFFFFF #B7402F #E8DFD0 #F1E6D6"],
-  ["dusk", "Сумерки", "#252C38 #303947 #E7EBF0 #A9B3BF #7FB2E5 #0F1B28 #D73D2E #404A5A #34465C"],
-  ["lilac", "Сирень", "#F5F3F9 #FFFFFF #231F2B #6C6577 #6A4C9C #FFFFFF #B83A4A #E2DDEC #ECE6F5"],
-  ["forest", "Лес", "#EEF4EF #FFFFFF #17251C #5B6B60 #1F6B3A #FFFFFF #B8382F #D6E3D9 #DCEBE0"],
+  ["classic", "Классика", "#F4F2ED #FFFFFF #1F2421 #676C68 #2F6B5E #FFFFFF #2F6B5E #E3E0D8 #E4EEEA"],
+  ["graphite", "Графит", "#2B2F33 #363B40 #ECEAE4 #AFB5B9 #6DB39E #10211C #3B4A45 #474D53 #3B4A45"],
+  ["sea", "Морская", "#F1F5F8 #FFFFFF #1C2733 #5D6B79 #2D6A9F #FFFFFF #2D6A9F #DCE4EB #E3EDF6"],
+  ["caramel", "Карамель", "#F8F3EA #FFFDF8 #2A2118 #746656 #8C5A2E #FFFFFF #8C5A2E #E8DFD0 #F1E6D6"],
+  ["dusk", "Сумерки", "#252C38 #303947 #E7EBF0 #A9B3BF #7FB2E5 #0F1B28 #34465C #404A5A #34465C"],
+  ["lilac", "Сирень", "#F5F3F9 #FFFFFF #231F2B #6C6577 #6A4C9C #FFFFFF #6A4C9C #E2DDEC #ECE6F5"],
+  ["forest", "Лес", "#EEF4EF #FFFFFF #17251C #5B6B60 #1F6B3A #FFFFFF #1F6B3A #D6E3D9 #DCEBE0"],
   // Решение владельца 23.12.2026: девять тем — светлая «Роза» и тёмная «Полночь».
-  ["rose", "Роза", "#F8F3F4 #FFFFFF #2B1F23 #74636A #A23B5E #FFFFFF #B83A4A #ECDFE3 #F5E4EA"],
-  ["midnight", "Полночь", "#1E1B29 #2A2638 #ECE8F4 #B0A8C4 #B9A2F2 #1A1030 #D73D2E #433E55 #3C3257"],
+  ["rose", "Роза", "#F8F3F4 #FFFFFF #2B1F23 #74636A #A23B5E #FFFFFF #A23B5E #ECDFE3 #F5E4EA"],
+  ["midnight", "Полночь", "#1E1B29 #2A2638 #ECE8F4 #B0A8C4 #B9A2F2 #1A1030 #3C3257 #433E55 #3C3257"],
 ];
 const KEYS = ["ground", "surface", "ink", "muted", "accent", "on-accent", "rmk", "line", "row-selected"];
 const THEMES = TABLE.map(([id, name]) => [name, theme(id)] as const);
@@ -104,6 +104,11 @@ const PAIRS: [string, string][] = [
   ["info", "surface"],
   ["info", "info-soft"],
   ["on-rmk", "rmk"],
+  ["ink", "field"],
+  ["muted", "field"],
+  ["ink", "fill"],
+  ["ink-2", "fill"],
+  ["accent-soft-ink", "accent-soft"],
   ["tooltip-ink", "tooltip-bg"],
   ["paper-ink", "paper"],
   ["paper-muted", "paper"],
@@ -155,7 +160,7 @@ describe("контраст токенов ≥ 4,5:1 (§8.2)", () => {
 });
 
 describe("шрифты экрана и печати — только из токенов (§8.2)", () => {
-  for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {
+  for (const file of ["ui-kit.css", "screens.css", "variants.css", "look.css"]) {
     const text = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8");
     it(`${file}: размеры шрифта и семейства — токены`, () => {
       expect(text.match(/font-size:\s*[\d.]+(px|pt|mm|rem)/g) ?? []).toEqual([]);
@@ -169,14 +174,15 @@ describe("шрифты экрана и печати — только из ток
       expect(code.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).toEqual([]);
     });
   }
-  it("отступы — по шкале 4 px, скругления — токены 8 и 12 (§8.2)", () => {
-    // Скругления — только 8 и 12 и круглое у таблеток (замечание 155 к b1.7).
-    expect(Object.keys(light).filter((k) => k.startsWith("radius")).sort()).toEqual(["radius", "radius-lg", "radius-pill"]);
-    expect(light["radius"]).toBe("8px");
-    expect(light["radius-lg"]).toBe("12px");
+  it("отступы — по шкале 4 px, скругления — токены 14, 22 и 28 (§8.2, ADR-0078)", () => {
+    // Скругления — только токены: поля и строки, карточки, окна, таблетки (ADR-0078).
+    expect(Object.keys(light).filter((k) => k.startsWith("radius")).sort()).toEqual(["radius", "radius-lg", "radius-pill", "radius-xl"]);
+    expect(light["radius"]).toBe("14px");
+    expect(light["radius-lg"]).toBe("22px");
+    expect(light["radius-xl"]).toBe("28px");
     for (let i = 1; i <= 12; i++) expect(light[`space-${i}`]).toBe(`${i * 4}px`);
     const bad: string[] = [];
-    for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {
+    for (const file of ["ui-kit.css", "screens.css", "variants.css", "look.css"]) {
       const code = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
       for (const m of code.matchAll(/(?<![\w-])(padding(?:-[a-z]+)?|margin(?:-[a-z]+)?|gap|row-gap|column-gap|border-radius)\s*:\s*([^;}]+)/g)) {
         const [, prop, value] = m;
@@ -193,7 +199,7 @@ describe("шрифты экрана и печати — только из ток
   it("каждый var(--…) в стилях ui-kit есть в токенах (кроме размеров бумаги, их задаёт PaperBox)", () => {
     const known = new Set([...Object.keys(light), ...Object.keys(base)]);
     const missing: string[] = [];
-    for (const file of ["ui-kit.css", "screens.css", "variants.css"]) {
+    for (const file of ["ui-kit.css", "screens.css", "variants.css", "look.css"]) {
       const code = fs.readFileSync(`${proc.cwd()}/src/${file}`, "utf8");
       for (const m of code.matchAll(/--([a-z0-9-]+)\s*:/g)) known.add(m[1]);
       for (const m of code.matchAll(/var\(--([a-z0-9-]+)/g)) if (!known.has(m[1]) && !m[1].startsWith("lbl-")) missing.push(`${file}: --${m[1]}`);
