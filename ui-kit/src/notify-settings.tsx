@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
-import { Pill, Segmented } from "./buttons";
-import { NOTIFY_SECTIONS, type NotifySection } from "./notify";
+import { Pill } from "./buttons";
+import { SectionTabs } from "./frame";
 import { tr } from "./i18n";
 
 /**
@@ -15,13 +15,22 @@ export const NOTIFY_TYPES: [string, string, string][] = [
   ["info", tr("kit.info"), tr("kit.info_hint")],
 ];
 
-/** Разделы событий вкладками. */
-export function NotifySectionTabs({ value, onChange }: { value: NotifySection; onChange: (s: NotifySection) => void }) {
-  return (
-    <div className="uk-nset-tabs">
-      <Segmented label={tr("kit.sections")} value={value} options={NOTIFY_SECTIONS} onChange={onChange} noDirty />
-    </div>
-  );
+export type SettingsArea = "sales" | "stock" | "staff" | "system";
+
+/** Крупные группы разделов — одни в «Ролях и правах» и в «Уведомлениях» (ADR-0086 п. 8). */
+const AREAS: [SettingsArea, string][] = [
+  ["sales", tr("kit.till_and_sales")],
+  ["stock", tr("kit.stock")],
+  ["staff", tr("kit.staff_and_money")],
+  ["system", tr("kit.system")],
+];
+
+/** Группа, в которой показывается раздел уведомлений. */
+export const notifyArea = (section: string): SettingsArea => (section === "pos" || section === "orders" ? "sales" : section === "stock" || section === "staff" ? section : "system");
+
+/** Группы разделов — той же лентой с прокруткой влево и вправо, что и остальные вкладки. */
+export function AreaTabs({ label, value, onChange }: { label: string; value: SettingsArea; onChange: (a: SettingsArea) => void }) {
+  return <SectionTabs label={label} current={value} tabs={AREAS.map(([key, title]) => ({ key, label: title }))} onSelect={(key) => onChange(key as SettingsArea)} />;
 }
 
 /** Карточка типа: заголовок с цветной отметкой, пояснение и события. */

@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 import {
+  AreaTabs,
   Button,
   currencySign,
   ErrorBanner,
   NotifyChips,
   NotifyField,
-  NotifySectionTabs,
   NotifyTypeCard,
   PickList,
   SettingField,
@@ -17,7 +17,8 @@ import {
   SettingsScreen,
   SettingSwitch,
   Skeleton,
-  type NotifySection,
+  notifyArea,
+  type SettingsArea,
 } from "@retail/ui-kit";
 import { api, RequestError, type NotifyEventSetting, type NotifySettings, type TelegramCode } from "../../api/client";
 import { SettingsTabs } from "../settings/tabs";
@@ -34,7 +35,7 @@ const timeError = (v: string) => (parseTime(v) === null ? tr("notify.time_range_
 const rangeError = (from: string, to: string) => timeError(from) ?? timeError(to);
 
 /**
- * «Настройки › Уведомления» (ADR-0084, 0086): роль — сверху, разделы — вкладками, внутри — карточки типов. У события —
+ * «Настройки › Уведомления» (ADR-0084, 0086): роль — сверху, разделы — четырьмя группами, внутри — карточки типов. У события —
  * переключатель и строка с итогом, настройка раскрывается нажатием и сохраняется сразу. Порог и время сводок едины для
  * всех ролей, периодичность и места показа — для роли. «Мои каналы» — личные.
  */
@@ -42,7 +43,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
   const [role, setRole] = useState<string | null>(null);
   // Список ролей остаётся на экране, пока загружается другая роль.
   const [names, setNames] = useState<NotifySettings["roles"]>([]);
-  const [section, setSection] = useState<NotifySection>("pos");
+  const [area, setArea] = useState<SettingsArea>("sales");
   const [open, setOpen] = useState<string | null>(null);
   /** Периодичность до выключения: включили снова — та же. */
   const last = useRef<Record<string, string>>({});
@@ -103,7 +104,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
       />
     );
   const card = (level: string) => {
-    const rows = data?.events.filter((e) => e.section === section && e.level === level) ?? [];
+    const rows = data?.events.filter((e) => notifyArea(e.section) === area && e.level === level) ?? [];
     if (rows.length === 0) return null;
     return (
       <NotifyTypeCard key={level} level={level}>
@@ -186,7 +187,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
         />
         {data && !data.can_manage && <span className="uk-set-hint">{tr("notify.only_own_role")}</span>}
       </div>
-      <NotifySectionTabs value={section} onChange={setSection} />
+      <AreaTabs label={tr("kit.sections")} value={area} onChange={setArea} />
       {!data ? (
         !error && <Skeleton />
       ) : (

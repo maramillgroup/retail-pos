@@ -403,8 +403,8 @@ test("179: у владельца раздел «Главная» полный �
     window.location.hash = "#/settings/roles";
   });
   await pick(page, "Роль", /^Владелец/);
-  await page.getByRole("radio", { name: /^Главная/ }).click();
-  await expect(await openSetting(page, "Все права раздела")).toContainText("Разрешено 2 из 2");
+  await page.getByRole("navigation", { name: "Разделы программы" }).getByRole("button", { name: "Система" }).click();
+  await expect(await openSetting(page, "Все права")).toContainText(/Разрешено (\d+) из \1$/);
   const blocks = page.getByRole("region", { name: "Блоки на Главной" }).getByRole("checkbox");
   await expect(blocks).toHaveCount(7);
   for (const b of await blocks.all()) await expect(b).toBeChecked();
