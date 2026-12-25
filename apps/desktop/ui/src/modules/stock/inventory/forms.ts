@@ -18,7 +18,7 @@ export interface InventorySheets {
  */
 export function inventoryForms(units: Units, doc: InventoryView, sheets: InventorySheets, seeCost: boolean): PrintForm[] {
   const heading = tr("inventory.title", { n: noText(doc.number) });
-  const subtitle = metaText(doc);
+  const subtitle = metaText(doc, true);
   const mark = doc.status === "posted" ? undefined : STATUS_TEXT[doc.status];
   const unit = (code: string) => units.get(code)?.name_short ?? code;
   const file = (form: string) => tr("inventory.form_file", { form, n: noText(doc.number) });

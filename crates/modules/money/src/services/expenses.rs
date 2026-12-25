@@ -464,6 +464,9 @@ pub async fn create(db: &Db, ctx: &Ctx, i: &ExpenseInput) -> AppResult<ExpenseVi
         return Ok(v);
     }
     check(&mut tx, store, i, None, None).await?;
+    if i.method == "cash" {
+        till::can_take(&mut tx, ctx, i.amount).await?;
+    }
     tx.commit().await?;
 
     let who = confirm_cash(db, ctx, i.method == "cash", i.confirmation.as_ref()).await?;
@@ -529,11 +532,16 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseInput) -> AppResult
     }
     let after = after_shift(&mut tx, &old, Some(&i.method)).await?;
     check(&mut tx, store, i, Some(&old), after).await?;
-    tx.commit().await?;
-
     // PIN-код — когда меняются деньги в кассе: взять, вернуть или другая сумма.
     let moves =
         |o: &r::Stored| (o.method == "cash" || i.method == "cash") && (o.method != i.method || o.amount != i.amount);
+    if after.is_none() && i.method == "cash" && moves(&old) {
+        // Прежнее изъятие вернётся в кассу, поэтому нужна только разница.
+        let back = if old.method == "cash" { old.amount } else { 0 };
+        till::can_take(&mut tx, ctx, i.amount - back).await?;
+    }
+    tx.commit().await?;
+
     let who = if after.is_some() {
         confirm_owner(db, ctx, i.confirmation.as_ref()).await?
     } else {

@@ -642,6 +642,7 @@ export function FoundLine({
   filtered = true,
   label = filtered ? tr("kit.found") : tr("kit.all_total"),
   actions,
+  tools,
 }: {
   count: string;
   rest: string[];
@@ -651,6 +652,8 @@ export function FoundLine({
   label?: string;
   /** Действия с выбранными строками — справа от «Выбрано: …». */
   actions?: ReactNode;
+  /** Кнопки, которые видны всегда; без выбранных строк экран делает их неактивными. */
+  tools?: ReactNode;
 }) {
   // Пустой результат — без нулевых итогов «· на 0 ₸» (замечания 96, 109 к b1.6).
   const parts = /^0(\s|$)/.test(count) ? [] : rest.filter(Boolean);
@@ -675,6 +678,7 @@ export function FoundLine({
       <div className="uk-found__sel">
         {selected && selected.length > 0 ? tr("kit.selected_count", { selected: selected.join(" · ") }) : ""}
         {selected && selected.length > 0 && actions}
+        {tools}
       </div>
     </div>
   );

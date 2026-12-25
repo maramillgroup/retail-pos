@@ -559,6 +559,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
   const sheetSummary = [tr("receipt.sale_total", { saleTotal: formatMoney(saleTotal) }), doc.markup_bp !== null ? tr("receipt.markup_value", { markupBp: formatPercentBp(doc.markup_bp) }) : ""].filter(Boolean).join(" · ");
   const sheetTable = { head: sheetHead, rows: sheetLines, total: sheetTotal, summary: sheetSummary };
+  // З-1 — приход по закупочной стоимости: без цены продажи и наценки (замечание 538).
+  const salePriceAt = sheetHead.indexOf(tr("common.sale_price"));
+  const noSale = (row: string[]) => row.filter((_, i) => i !== salePriceAt);
+  const orderTable = { head: noSale(sheetHead), rows: sheetLines.map(noSale), total: noSale(sheetTotal) };
   const fileNo = `${noText(doc.number) || tr("receipt.new_m")} ${dmy(doc.doc_date)}`;
   const sheetMark = draft ? tr("kit.draft") : undefined;
   return (
@@ -568,7 +572,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         title={title}
         status={<DocStatus status={draft ? "draft" : "posted"} />}
         // Подпись под заголовком серая, как в списании и переоценке; рядом — «✎ Изменить шапку» (ADR-0037 п. 3, замечание 244).
-        meta={metaText}
+        // № и дата накладной видны и после сохранения шапки (замечание 537).
+        meta={subtitle}
         metaAction={
           editable && (
             <Button variant="text" onClick={() => setHeadPanel(true)} title={tr("receipt.head_short")}>
@@ -828,7 +833,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               name: tr("print.receipt_order"),
               heading: `${tr("print.receipt_order")} · ${title}`,
               subtitle,
-              table: sheetTable,
+              table: orderTable,
               fileName: tr("print.receipt_order_file", { doc: fileNo }),
               official: tr("print.receipt_order_law"),
               mark: sheetMark,

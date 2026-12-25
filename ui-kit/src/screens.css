@@ -231,6 +231,8 @@ select.uk-fp__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-table td[data-wrap="true"] { white-space: normal; overflow-wrap: anywhere; min-width: 120px; }
 .uk-table [data-align="right"] { text-align: right; }
 .uk-table [data-align="center"] { text-align: center; }
+/* Число справа и текст слева рядом: «2 Место» читалось одним словом (замечание 547 к b1.17). */
+.uk-table [data-align="right"] + [data-align="left"] { padding-left: var(--space-5); }
 .uk-table tr.uk-row { position: relative; cursor: pointer; }
 /* Первый столбец закреплён при прокрутке вбок (макеты); в списке с флажками — флажок и столбец за ним. */
 .uk-table tbody td:first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--line-soft); }
@@ -393,6 +395,18 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 /* Выбранный вариант виден во всех темах, и в тёмных: цвет акцента и рамка, текст с контрастом AA (замечание 372). */
 .uk-seg2__opt[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); }
 
+/* Всё, что печатается, и образец на экране: внутри бумаги цвета текста — бумаги, а не темы. Иначе в тёмной теме надписи и
+   штрихкод уходили на белый лист почти белыми (замечание 534). Новый вид бумаги — сразу сюда. */
+.uk-a4, .uk-xl, .uk-rcpt, .uk-lbl, .uk-place-lbl, .uk-badge-lbl, .uk-place-label {
+  --ink: var(--paper-ink);
+  --ink-2: var(--paper-ink);
+  --muted: var(--paper-muted);
+  --faint: var(--paper-muted);
+  --line: var(--paper-line);
+  --accent: var(--paper-ink);
+  --accent-ink: var(--paper-ink);
+  color-scheme: light;
+}
 /* Лист A4 и лист Excel в предварительном просмотре — цвета бумаги, не темы. */
 .uk-a4 { width: 100%; max-width: 560px; aspect-ratio: 1 / 1.414; flex: 0 0 auto; box-sizing: border-box; background: var(--paper); box-shadow: var(--shadow-paper); padding: 28px 32px; font-family: var(--font); font-size: var(--paper-text-9); font-variant-numeric: var(--print-digits); color: var(--paper-ink); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .uk-a4--land { max-width: 680px; aspect-ratio: 1.414 / 1; }
@@ -419,7 +433,7 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-a4__mark { margin-left: 12px; padding: 1px 8px; border: 1px solid currentColor; border-radius: var(--radius); font-size: 0.7em; font-weight: 600; vertical-align: middle; }
 .uk-a4 [data-nowrap] { white-space: nowrap; }
 .uk-a4__date { margin-top: auto; padding-top: 8px; text-align: right; color: var(--paper-muted); font-size: var(--paper-text-9); }
-.uk-xl { width: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--paper); box-shadow: var(--shadow-paper); }
+.uk-xl { width: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--paper); color: var(--paper-ink); box-shadow: var(--shadow-paper); }
 .uk-xl__grid { overflow: auto; min-height: 0; max-height: 560px; }
 .uk-xl__grid thead { position: sticky; top: 0; z-index: 1; background: var(--paper); }
 .uk-xl__grid [data-align="right"] { text-align: right; }
@@ -505,7 +519,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 /* Поля панелей — как в макетах: 44 px плюс рамка (у макетов content-box), выпадающие списки — 44 px. */
 .uk-sp__row > input:not(:where([type="checkbox"])), .uk-sp__charrow input { min-height: 46px; }
 /* Метка места (макет Places): штрихкод 150 × 44, подпись моноширинным шрифтом 11 px. */
-.uk-code128 { display: inline-flex; flex-direction: column; align-items: center; gap: var(--space-1); color: var(--ink); }
+.uk-code128 { display: inline-flex; flex-direction: column; align-items: center; gap: var(--space-1); color: inherit; }
 .uk-code128__text { font-family: var(--font-mono); font-size: var(--text-12); }
 /* Места хранения (макет Places). */
 .uk-sp__row > input.uk-sp__short { flex: 0 0 120px; width: 120px; }

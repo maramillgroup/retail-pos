@@ -161,6 +161,8 @@ pub struct InventoryTurn {
 pub struct InventoryCurrent {
     pub location_id: Uuid,
     pub location_code: String,
+    /// Номер другой незаконченной инвентаризации, где это место уже посчитано (замечание 540).
+    pub also_in: Option<i32>,
     pub lines: Vec<InventoryLine>,
     pub qty: Vec<QtyByUnit>,
     /// Размер последнего сканирования.
@@ -352,6 +354,8 @@ pub struct InventoryReviewList {
     pub rows: Vec<InventoryReviewRow>,
     pub count: i32,
     pub overdue: i32,
+    /// Почему подтвердить сейчас нельзя: идёт счёт. Программа показывает до PIN-кода (замечание 539).
+    pub blocked: Option<InventoryBlock>,
 }
 
 /// Строка «На проверке». Пересортица — одной строкой: `size_label` ↔ `pair_size`.
@@ -381,6 +385,7 @@ pub struct InventoryReviewRow {
     pub counted_by: String,
 }
 
+/// Выбранные строки «На проверке»: подтвердить или отклонить.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct InventoryReviewConfirm {

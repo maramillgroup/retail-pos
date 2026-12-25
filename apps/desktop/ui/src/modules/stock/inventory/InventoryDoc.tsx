@@ -82,7 +82,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   }, []);
   const loadHistory = useCallback(async () => {
     try {
-      setHistory((await api.history(session, id)).sort((a, b) => a.at.localeCompare(b.at)));
+      setHistory(await api.history(session, id));
     } catch {
       setHistory([]);
     }
@@ -376,7 +376,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               session={session}
               storeName={env.me.store_name}
               title={title}
-              subtitle={metaText(doc)}
+              subtitle={metaText(doc, true)}
               forms={inventoryForms(units, doc, sheets, seeCost)}
               parts={docParts([tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")], histRows, [])}
               onError={setFail}

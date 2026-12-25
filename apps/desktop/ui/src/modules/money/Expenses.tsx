@@ -4,6 +4,7 @@ import { api, RequestError, type ExpenseDue, type ExpenseList, type ExpenseRow }
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useAnswered, useListState } from "../../app/listState";
+import { noText } from "../../app/docNumber";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { hashParam, stockHref } from "../stock/kinds";
 import { tr, trForms } from "../../i18n";
@@ -39,10 +40,10 @@ function sourceHref(r: ExpenseRow): string {
 }
 
 function documentText(r: ExpenseRow): string {
-  if (r.receipt) return tr("money.receipt_no", { number: r.receipt.number });
+  if (r.receipt) return tr("money.receipt_no", { number: noText(r.receipt.number) });
   if (r.source_number === null) return "—";
-  if (r.source === "cash_out") return tr("common.shift_no", { shift: r.source_number });
-  return `${SOURCES[r.source] ?? ""} № ${r.source_number}`;
+  if (r.source === "cash_out") return tr("common.shift_no", { shift: noText(r.source_number) });
+  return `${SOURCES[r.source] ?? ""} № ${noText(r.source_number)}`;
 }
 
 /**

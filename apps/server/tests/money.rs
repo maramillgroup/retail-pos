@@ -478,9 +478,19 @@ async fn expense_from_the_till() {
         (Some(0), &Value::Null)
     );
 
+    // Отказ — до PIN-кода: смена закрыта, денег не хватает (замечание 539).
+    let without_pin = |amount: i64| {
+        let mut e = cash(amount);
+        e["confirmation"] = Value::Null;
+        e
+    };
+    let why = x.refused("/api/v1/money/expenses", without_pin(100_000)).await;
+    assert!(why.starts_with("Смена не открыта"), "{why}");
+
     x.open_shift().await;
-    let mut no_pin = cash(100_000);
-    no_pin["confirmation"] = Value::Null;
+    let why = x.refused("/api/v1/money/expenses", without_pin(5_000_100)).await;
+    assert!(why.starts_with("Изъять можно не больше"), "{why}");
+    let no_pin = without_pin(100_000);
     let r = x.post("/api/v1/money/expenses", no_pin).await;
     assert_eq!(r.status, StatusCode::PRECONDITION_REQUIRED, "{:?}", r.body);
     x.refused("/api/v1/money/expenses", cash(5_000_100)).await;
@@ -509,6 +519,10 @@ async fn expense_from_the_till() {
     e["amount"] = json!(1_500_000);
     e["version"] = b["version"].clone();
     assert_eq!(x.post(&path, e.clone()).await.status, StatusCode::PRECONDITION_REQUIRED);
+    // В кассе 40 000 и 10 000 этого расхода: больше 50 000 не взять — тоже до PIN-кода.
+    let mut much = e.clone();
+    much["amount"] = json!(5_000_100);
+    x.refused(&path, much).await;
     e["confirmation"] = pin(PIN);
     let c = x.ok(&path, e.clone()).await;
     assert_eq!(now(&x.get("/api/v1/money/expenses").await.body), Some(3_500_000));

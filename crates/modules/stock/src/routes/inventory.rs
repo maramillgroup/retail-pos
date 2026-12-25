@@ -45,6 +45,7 @@ pub fn add(r: Routes) -> Routes {
         .post("/inventories/{id}/post", post, post_doc)
         .get("/inventory-reviews", post, reviews)
         .post("/inventory-reviews/confirm", post, confirm_reviews)
+        .post("/inventory-reviews/reject", post, reject_reviews)
 }
 
 async fn list(State(a): State<AppState>, ctx: Ctx, Query(f): Query<InventoryFilter>) -> AppResult<Json<InventoryList>> {
@@ -157,6 +158,14 @@ async fn post_doc(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Jso
 
 async fn reviews(State(a): State<AppState>, ctx: Ctx) -> AppResult<Json<InventoryReviewList>> {
     Ok(Json(s::review_list(&a.db, &ctx).await?))
+}
+
+async fn reject_reviews(
+    State(a): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<InventoryReviewConfirm>,
+) -> AppResult<Json<InventoryReviewList>> {
+    Ok(Json(s::reject_reviews(&a.db, &ctx, &b).await?))
 }
 
 async fn confirm_reviews(

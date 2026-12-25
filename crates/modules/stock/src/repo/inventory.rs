@@ -133,6 +133,36 @@ pub async fn running(
     .await?)
 }
 
+/// Начатая инвентаризация, где уже что-то посчитано: место готово или есть сканирование. Начатая и забытая без счёта
+/// решениям «На проверке» не мешает (замечание 540).
+pub async fn counting(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<(Uuid, i32)>> {
+    Ok(sqlx::query_as(
+        "SELECT d.id, COALESCE(d.number, 0) FROM documents d
+         WHERE d.store_id = $1 AND d.doc_type = 'inventory' AND d.status IN ('counting', 'review')
+           AND EXISTS (SELECT 1 FROM inventory_counts c
+                       WHERE c.document_id = d.id AND NOT c.voided
+                         AND (c.finished_at IS NOT NULL OR EXISTS (SELECT 1 FROM inventory_scans s WHERE s.count_id = c.id)))
+         ORDER BY d.number LIMIT 1",
+    )
+    .bind(store)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Номер другой незаконченной инвентаризации, где место уже посчитано.
+pub async fn counted_elsewhere(conn: &mut PgConnection, doc: Uuid, location: Uuid) -> AppResult<Option<i32>> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(d.number, 0) FROM inventory_counts c JOIN documents d ON d.id = c.document_id
+         WHERE c.location_id = $2 AND c.document_id <> $1 AND c.finished_at IS NOT NULL AND NOT c.voided
+           AND d.status IN ('counting', 'review')
+         ORDER BY d.number LIMIT 1",
+    )
+    .bind(doc)
+    .bind(location)
+    .fetch_optional(conn)
+    .await?)
+}
+
 /// Инвентаризации магазина начинаются по одной: иначе полная и частичная могли бы начаться одновременно.
 pub async fn lock_store(conn: &mut PgConnection, store: Uuid) -> AppResult<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('inventory:' || $1::text, 0))")

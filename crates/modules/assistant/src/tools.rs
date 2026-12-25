@@ -7,11 +7,13 @@ use std::collections::HashMap;
 use contracts::Permission;
 use contracts::assistant::{AiCard, AiSource, AssistantSettings};
 use contracts::catalog::References;
+use contracts::numbering;
 use contracts::pos::{ReceiptQuery, ShiftQuery};
 use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentView, ImportApplyInput, ImportRowInput, LineInput, ProductFilter,
     ProductRow, RevaluePriceInput, SupplierFilter,
 };
+use module_money::services::gross::{Gross, Range, gross};
 use module_stock::services::import::Origin;
 use module_stock::services::{DocType, drafts, import, product_card, products, suppliers};
 use platform::{AppError, AppResult, Ctx, Db};
@@ -478,7 +480,7 @@ async fn list_documents(db: &Db, ctx: &Ctx, a: DocsArgs, found: &mut Found) -> A
         "posted_sale_amount": money(l.total_sale),
         "drafts": l.draft_count,
         "rows": l.rows.iter().take(limit(a.limit)).map(|r| json!({
-            "number": r.number, "date": r.doc_date, "status": r.status, "supplier": r.supplier_name,
+            "number": r.number.map(numbering::text), "date": r.doc_date, "status": r.status, "supplier": r.supplier_name,
             "products": r.products, "reasons": r.reasons, "qty": r.total_qty, "cost": r.total_cost.map(money),
             "sale_amount": money(r.total_sale), "author": r.author, "comment": r.comment,
         })).collect::<Vec<_>>(),
@@ -495,12 +497,40 @@ struct SalesArgs {
     limit: Option<usize>,
 }
 
+/// Выручка и валовая прибыль за последние `days` дней — тем же расчётом, что на «Главной» и в «Деньгах» (ADR-0067,
+/// ADR-0071): с доставкой, без товара без закупочной цены. Сумма по чекам с ними расходилась (замечание 546).
+async fn gross_profit(db: &Db, ctx: &Ctx, days: i32) -> AppResult<Option<Gross>> {
+    let Some(store) = ctx.store_id else { return Ok(None) };
+    if !ctx.granted.has(Permission::MoneyProfitView) || !ctx.granted.all(Permission::SalesReceiptsView) {
+        return Ok(None);
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let offset = module_core::settings::tenant_offset(&mut tx).await?;
+    let today = chrono::Utc::now().with_timezone(&offset).date_naive();
+    let day = |shift: i64| (today + chrono::Duration::days(shift)).and_time(chrono::NaiveTime::MIN);
+    let range = Range {
+        store,
+        from: day(1 - i64::from(days)),
+        to: day(1),
+        channel: None,
+    };
+    gross(&mut tx, range).await.map(Some)
+}
+
 async fn sales(db: &Db, ctx: &Ctx, a: SalesArgs, found: &mut Found) -> AppResult<Value> {
+    let days = a.days.unwrap_or(1).clamp(1, 366);
+    // Прибыль — только за весь отрезок: доставка по отдельным чекам и способам оплаты не раскладывается.
+    let filtered = a.kind.is_some() || a.pay.is_some() || a.query.as_deref().is_some_and(|q| !q.trim().is_empty());
+    let g = if filtered {
+        None
+    } else {
+        gross_profit(db, ctx, days).await?
+    };
     let l = module_pos::services::lists::receipts(
         db,
         ctx,
         &ReceiptQuery {
-            days: Some(a.days.unwrap_or(1).clamp(1, 366)),
+            days: Some(days),
             kind: a.kind,
             pay: a.pay,
             q: a.query,
@@ -509,16 +539,17 @@ async fn sales(db: &Db, ctx: &Ctx, a: SalesArgs, found: &mut Found) -> AppResult
     )
     .await?;
     found.source("checks", None, i18n::tr("ai-source-checks"));
-    let sum = |f: fn(&contracts::pos::ReceiptRow) -> Option<i64>| -> Option<i64> { l.rows.iter().map(f).sum() };
     Ok(json!({
         "sales_total": money(l.sales_total),
         "returns_total": money(l.returns_total),
         "sales_count": l.rows.iter().filter(|r| r.kind == "sale").count(),
         "returns_count": l.rows.iter().filter(|r| r.kind == "return").count(),
-        "discounts": sum(|r| Some(r.discount)).map(money),
-        "profit": sum(|r| r.profit).map(money),
+        "discounts": money(l.rows.iter().map(|r| r.discount).sum()),
+        "gross_profit": g.as_ref().map(|g| money(g.gross)),
+        "delivery_in_cost": g.as_ref().map(|g| money(g.delivery)),
+        "revenue_without_purchase_price": g.as_ref().map(|g| money(g.without_cost.iter().map(|(_, v)| v).sum())),
         "rows": l.rows.iter().take(limit(a.limit)).map(|r| json!({
-            "number": r.number, "kind": r.kind, "at": r.at, "items": r.items, "more_items": r.more,
+            "number": r.number.map(numbering::text), "kind": r.kind, "at": r.at, "items": r.items, "more_items": r.more,
             "seller": r.seller, "pay": r.pay, "total": money(r.total), "discount": money(r.discount),
         })).collect::<Vec<_>>(),
     }))
@@ -542,7 +573,7 @@ async fn shifts(db: &Db, ctx: &Ctx, a: ShiftArgs, found: &mut Found) -> AppResul
     .await?;
     found.source("shifts", None, i18n::tr("ai-source-shifts"));
     let row = |s: &contracts::pos::ShiftRowView| {
-        json!({ "number": s.number, "opened": s.opened_at, "closed": s.closed_at, "staff": s.staff,
+        json!({ "number": numbering::text(s.number), "opened": s.opened_at, "closed": s.closed_at, "staff": s.staff,
                 "revenue": money(s.revenue), "cash": money(s.cash), "card": money(s.card),
                 "returns": money(s.returns), "checks": s.checks, "average_check": s.avg_check.map(money),
                 "cash_difference": s.cash_diff.map(money), "status": s.status })
@@ -756,7 +787,7 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
     };
     found.card(card("receipt", &d));
     Ok(json!({
-        "created": true, "document_id": d.id, "number": d.number, "supplier_set": d.supplier_id.is_some(),
+        "created": true, "document_id": d.id, "number": d.number.map(numbering::text), "supplier_set": d.supplier_id.is_some(),
         "products": products_in(&d), "qty": d.total_qty, "cost": d.total_cost.map(money),
         "sale_amount": money(d.total_sale), "new_products": check.new_count, "found_products": check.found_count,
         "lines_to_check": uncertain,
@@ -794,7 +825,10 @@ fn card(kind: &str, d: &DocumentView) -> AiCard {
     AiCard {
         kind: kind.into(),
         id: d.id,
-        title: i18n::tr_args(title, vec![("number", i18n::arg(&d.number.unwrap_or(0)))]),
+        title: i18n::tr_args(
+            title,
+            vec![("number", i18n::arg(&d.number.map(numbering::text).unwrap_or_default()))],
+        ),
         details,
     }
 }
@@ -860,7 +894,7 @@ async fn writeoff_draft(db: &Db, ctx: &Ctx, a: WriteoffArgs, found: &mut Found) 
     };
     let d = drafts::create(db, ctx, DocType::Writeoff, &input).await?;
     found.card(card("writeoff", &d));
-    Ok(json!({ "created": true, "document_id": d.id, "number": d.number, "qty": d.total_qty }))
+    Ok(json!({ "created": true, "document_id": d.id, "number": d.number.map(numbering::text), "qty": d.total_qty }))
 }
 
 #[cfg(test)]

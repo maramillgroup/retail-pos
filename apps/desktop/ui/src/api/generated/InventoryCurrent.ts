@@ -5,7 +5,11 @@ import type { QtyByUnit } from "./QtyByUnit";
 /**
  * Место, которое считают на этом компьютере. Числящегося количества здесь нет: счёт — вслепую.
  */
-export type InventoryCurrent = { location_id: string, location_code: string, lines: Array<InventoryLine>, qty: Array<QtyByUnit>, 
+export type InventoryCurrent = { location_id: string, location_code: string, 
+/**
+ * Номер другой незаконченной инвентаризации, где это место уже посчитано (замечание 540).
+ */
+also_in: number | null, lines: Array<InventoryLine>, qty: Array<QtyByUnit>, 
 /**
  * Размер последнего сканирования.
  */

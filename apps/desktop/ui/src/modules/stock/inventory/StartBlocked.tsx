@@ -40,9 +40,9 @@ export function OpenRunning({ block }: { block: InventoryBlock }) {
 }
 
 /** «Начать счёт» сейчас нельзя — до бейджа и PIN-кода, со ссылкой на незаконченную (замечание 480). */
-export function StartBlocked({ block, onClose }: { block: InventoryBlock; onClose: () => void }) {
+export function StartBlocked({ block, onClose, title = tr("inventory.start_blocked") }: { block: InventoryBlock; onClose: () => void; title?: string }) {
   return (
-    <Dialog title={tr("inventory.start_blocked")} onClose={onClose}>
+    <Dialog title={title} onClose={onClose}>
       <span>{block.message}</span>
       <div className="uk-dialog__actions">
         <Button variant="secondary" onClick={onClose}>
