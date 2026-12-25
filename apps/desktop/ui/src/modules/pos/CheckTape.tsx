@@ -13,6 +13,7 @@ export function CheckTape({ check, store, look, copy = false, fiscal = "" }: { c
     <CheckReceipt
       tape={prefs.receiptTape()}
       store={store}
+      head={look?.head}
       title={copy ? tr("pos.check_copy", { ret: name, c: no }) : `${name} № ${no}`}
       barcode={checkCode(check.kind, check.number)}
       meta={[

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me, SearchHit } from "../api/client";
-import { useLinkedRow, useListState } from "./listState";
+import { useKeptCard, useLinkedRow, useListState } from "./listState";
 import { prefs } from "./prefs";
 import { findPages, hitRow, keepsRecent, pagesOf, resultSections } from "./searchModel";
 
@@ -134,5 +134,28 @@ describe("список, открытый из общего поиска", () => 
     rerender({ rows: ["b"] });
     expect(open.mock.calls).toEqual([["b"]]);
     expect(window.location.hash).toBe("#/stock/suppliers?q=1");
+  });
+
+  it("556: карточка, открытая в списке, возвращается с «Назад»; закрытая — нет", () => {
+    window.history.replaceState({ retailNav: 3 }, "", "#/stock/suppliers");
+    const open = vi.fn();
+    type P = { id: string | null; rows?: string[] };
+    const mount = () => renderHook(({ id, rows }: P) => useKeptCard("suppliers", id, rows, (r) => r, open), { initialProps: { id: null } as P });
+    const first = mount();
+    first.rerender({ id: null, rows: ["a", "b"] });
+    first.rerender({ id: "b", rows: ["a", "b"] });
+    expect(window.history.state).toMatchObject({ retailNav: 3, retailCard: { id: "b" } });
+    first.unmount();
+    expect(open).not.toHaveBeenCalled();
+
+    const again = mount();
+    again.rerender({ id: null, rows: ["a", "b"] });
+    expect(open.mock.calls).toEqual([["b"]]);
+    again.rerender({ id: "b", rows: ["a", "b"] });
+    again.rerender({ id: null, rows: ["a", "b"] });
+    again.unmount();
+    mount().rerender({ id: null, rows: ["a", "b"] });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(window.history.state).toEqual({ retailNav: 3 });
   });
 });

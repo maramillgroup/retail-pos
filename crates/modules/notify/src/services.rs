@@ -1143,6 +1143,12 @@ struct OpenShift {
     local_date: chrono::NaiveDate,
 }
 
+/// Смена уже шла в назначенное время этого дня. Открытую позже закрыть к нему было нельзя: о ней — завтра
+/// (замечание 550).
+fn open_since(opened: chrono::NaiveDateTime, day: chrono::NaiveDate, minute: i64) -> bool {
+    opened < day.and_time(chrono::NaiveTime::MIN) + chrono::Duration::minutes(minute)
+}
+
 /// «Смена не закрыта» — открытые смены всех магазинов по местному времени магазина (раз в 5 минут).
 pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
     let mut tx = db.system_tx().await?;
@@ -1157,14 +1163,16 @@ pub async fn check_open_shifts(db: &Db) -> AppResult<usize> {
     for s in open {
         let mut tx = db.tenant_tx(s.tenant_id).await?;
         let at = threshold(&mut tx, s.tenant_id, def).await?;
-        if i64::from(s.local_minute) >= at {
+        // По часовому поясу магазина, не UTC (замечание 360).
+        let offset = module_core::settings::tenant_offset(&mut tx).await?;
+        if i64::from(s.local_minute) >= at
+            && open_since(s.opened_at.with_timezone(&offset).naive_local(), s.local_date, at)
+        {
             let title = i18n::t!(
                 "notify-shift-open",
                 number = contracts::numbering::text(s.number),
                 time = format!("{:02}:{:02}", at / 60, at % 60)
             );
-            // По часовому поясу магазина, не UTC (замечание 360).
-            let offset = module_core::settings::tenant_offset(&mut tx).await?;
             let sub = i18n::t!(
                 "notify-shift-opened",
                 time = module_core::settings::local_text(s.opened_at, offset)

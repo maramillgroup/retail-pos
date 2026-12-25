@@ -93,6 +93,20 @@ export function objectHref(n: Target, me?: Viewer | null): string | null {
 /** Уведомления о заказах в кассе остаются, пока их не откроют или не закроют; остальные гаснут сами. */
 export const staysInTill = (n: Pick<NotificationView, "section">) => n.section === "orders";
 
+/** Сколько свежих непрочитанных спрашивает каркас. */
+export const NEWS_LIMIT = 20;
+
+/**
+ * Что пришло с прошлой проверки. Прошлый список был полон — за ним стояли и более старые: прочитали одно, и старое
+ * заняло его место; новым оно не стало (замечание 560). `seen` — всё, что уже приходило, `last` — прошлый ответ;
+ * при входе (`null`) нового нет.
+ */
+export function newNews(items: NotificationView[], last: NotificationView[] | null, seen: ReadonlySet<string>): NotificationView[] {
+  if (!last) return [];
+  const tail = last.length >= NEWS_LIMIT ? Date.parse(last[last.length - 1].at) : -Infinity;
+  return items.filter((n) => !seen.has(n.id) && Date.parse(n.at) > tail);
+}
+
 /**
  * Очередь уведомлений в полосе кассы: сначала те, что гаснут сами, за ними — заказы. `news` — свежий ответ сервера:
  * прочитанное на другом экране или компьютере из очереди уходит.

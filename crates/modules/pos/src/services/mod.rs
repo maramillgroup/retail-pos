@@ -157,7 +157,7 @@ async fn need_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow
     if let Some(s) = r::open_shift(conn, device).await? {
         return Ok(s);
     }
-    Err(AppError::Validation(match handover::moved_away(conn, device).await? {
+    Err(AppError::NoShift(match handover::moved_away(conn, device).await? {
         Some((number, computer)) => i18n::t!(
             "shift-moved-away",
             number = contracts::numbering::text(number),
@@ -526,6 +526,8 @@ async fn price(
                 stock: free.map_or(0, |f| f.qty),
                 reserved: free.map_or(0, |f| f.reserved),
                 manual: asked.manual,
+                // Цена дня заказа есть только у товара заказа.
+                prepaid: a.price.is_some() && order.as_ref().is_some_and(|o| o.paid),
             }
         })
         .collect();
@@ -721,6 +723,9 @@ pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveI
         ..Buyer::default()
     };
     let mut q = price(&mut tx, ctx, discounts, cur, &input.lines, buyer).await?.view;
+    if kind == DISCOUNT && q.lines.iter().any(|l| l.prepaid) {
+        return Err(AppError::Validation(i18n::tr("order-paid-discount").into()));
+    }
     // Подтверждают ту скидку, которую просят, даже если сейчас на товаре больше акция: она может закончиться раньше чека.
     for l in &mut q.lines {
         l.discount = l.manual;

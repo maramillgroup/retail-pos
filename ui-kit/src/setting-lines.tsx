@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Checkbox, Pill } from "./buttons";
 import { useLeaveGuard } from "./leave";
 import { PickList } from "./picklist";
@@ -33,6 +33,9 @@ export function SettingsGroup({ title, hint, children, foot }: { title: string; 
   );
 }
 
+/** Поле, в которое ставится курсор: текст или число; у таблеток, списков и только чтения его нет. */
+const FIRST_FIELD = 'input[type="text"]:not(:disabled, [readonly]), input:not([type], :disabled, [readonly]), textarea:not(:disabled, [readonly])';
+
 /**
  * Строка настройки. Без `onSwitch` — без переключателя, без `children` — нечего раскрывать. Выключенную тоже
  * можно раскрыть и посмотреть (замечание 583); включили — подробности открываются сами, выключили — закрываются.
@@ -66,6 +69,22 @@ export function SettingLine({
   const [own, setOwn] = useState(false);
   const off = on === false;
   const shown = open ?? own;
+  // Строку раскрыли — курсор сразу в её первом поле, в конце набранного (замечание 558).
+  const details = useRef<HTMLDivElement>(null);
+  const jump = useRef(false);
+  const inside = Boolean(children) && shown;
+  useEffect(() => {
+    if (!inside || !jump.current) return;
+    jump.current = false;
+    const field = details.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(FIRST_FIELD);
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }, [inside]);
+  const toggle = () => {
+    jump.current = !shown;
+    if (onToggle) onToggle();
+    else setOwn(!own);
+  };
   const text = (
     <>
       <b>{name}</b>
@@ -76,7 +95,7 @@ export function SettingLine({
     <div className="uk-nset-ev" data-off={off ? "true" : undefined}>
       <div className="uk-nset-ev__line">
         {children ? (
-          <button type="button" className="uk-nset-ev__name" data-no-dirty aria-expanded={shown} aria-controls={id} onClick={onToggle ?? (() => setOwn(!own))}>
+          <button type="button" className="uk-nset-ev__name" data-no-dirty aria-expanded={shown} aria-controls={id} onClick={toggle}>
             {text}
           </button>
         ) : (
@@ -88,6 +107,7 @@ export function SettingLine({
             checked={on ?? false}
             disabled={disabled}
             onChange={() => {
+              jump.current = off;
               setOwn(off);
               onSwitch();
             }}
@@ -105,7 +125,7 @@ export function SettingLine({
         </p>
       )}
       {children && shown && (
-        <div className="uk-nset-ev__set" id={id}>
+        <div className="uk-nset-ev__set" id={id} ref={details}>
           {children}
         </div>
       )}

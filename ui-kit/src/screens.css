@@ -593,6 +593,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-suggest { position: fixed; z-index: 1000; margin: 0; padding: var(--space-1); list-style: none; max-height: 280px; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-menu); }
 .uk-suggest li { padding: var(--space-2) var(--space-2); border-radius: var(--radius); font-size: var(--text-14); color: var(--ink); cursor: pointer; }
 .uk-suggest li:hover, .uk-suggest li[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
+.uk-suggest li:is(:hover, [aria-selected="true"]) .uk-szp__p { background: var(--surface); }
 /* Боковая панель: товар грузится — заглушка поверх формы на всю высоту, щелчки не проходят. */
 .uk-sp__loading { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-6); background: var(--surface); }
 /* Поиск товара в панелях (ProductSearch): строки — до 8 видно, дальше прокрутка внутри. */
@@ -882,7 +883,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rcpt__logo { display: block; max-width: 60%; max-height: 18mm; margin: 0 auto 1mm; object-fit: contain; filter: grayscale(1); }
 .uk-rcpt__store { font-size: var(--paper-text-13); font-weight: 800; text-align: center; }
 .uk-rcpt__title { margin-top: 1mm; font-weight: 700; text-align: center; }
-.uk-rcpt__meta { text-align: center; }
+.uk-rcpt__meta { text-align: center; overflow-wrap: anywhere; }
 .uk-rcpt__rule { margin: 2mm 0; border-top: 0.3mm dashed var(--paper-ink-print); }
 .uk-rcpt__line { break-inside: avoid; margin-bottom: 1mm; }
 .uk-rcpt__promo { font-size: var(--paper-text-9); }
@@ -962,6 +963,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__x { background: var(--ground); color: var(--muted); }
 .uk-rmk__sum { font-weight: 800; font-size: var(--text-16); white-space: nowrap; }
 .uk-rmk__disc { min-height: 34px; padding: 0 8px; border: 1px dashed var(--accent); border-radius: var(--radius); background: var(--row-hover); color: var(--accent-soft-ink); font: inherit; font-size: var(--text-13); font-weight: 600; cursor: pointer; }
+.uk-rmk__disc:disabled { opacity: 0.55; cursor: default; }
 .uk-rmk__disc[data-on] { border-style: solid; font-weight: 700; }
 .uk-rmk__card { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
 /* Списки в окнах кассы — на всю ширину окна, как поля (замечание 375). */
@@ -1249,7 +1251,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__alert-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uk-rmk__alert[data-level="error"] b { color: var(--danger); }
 .uk-rmk__alert-open { flex: 0 0 auto; height: 32px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
-.uk-rmk__alert-x { flex: 0 0 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink); font-size: var(--text-16); line-height: 1; cursor: pointer; }
+/* Ширина — `width`, а не основа flex: WebKit основу в ширину плашки не считает и обрезает текст (замечание 549). */
+.uk-rmk__alert-x { flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink); font-size: var(--text-16); line-height: 1; cursor: pointer; }
 .uk-rmk__bell { position: relative; display: inline-flex; }
 .uk-rmk__bell .uk-rmk__icon { position: relative; }
 .uk-rmk__notes { position: absolute; z-index: 46; top: calc(100% + 12px); right: 0; width: min(440px, calc(100vw - 24px)); max-height: 60vh; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }

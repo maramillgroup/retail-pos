@@ -599,6 +599,13 @@ async fn staff_and_system_events() {
         .execute(&t.owner)
         .await
         .unwrap();
+    // Открыта сегодня после назначенного времени — предупреждать рано (замечание 550); открыта вчера — пора.
+    assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 0);
+    sqlx::query("UPDATE shifts SET opened_at = opened_at - interval '1 day' WHERE tenant_id = $1")
+        .bind(s.tenant_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
     assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 3);
     assert_eq!(module_notify::check_open_shifts(&t.db).await.unwrap(), 0);
     let (_, items) = unread(&app, &manager).await;
