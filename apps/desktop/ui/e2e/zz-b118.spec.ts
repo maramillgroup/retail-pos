@@ -124,3 +124,28 @@ test("Excel: похожий товар ждёт выбора; карточка �
   await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
   await saved;
 });
+
+test("правка страницей: при прокрутке поля уходят под шапку «Отмена · Сохранить» и над ней не видны", async ({ page }) => {
+  const call = await enter(page);
+  const { product } = await goods(call, `HD-${Date.now().toString().slice(-6)}`);
+  await go(page, `#/stock/products/${product}`);
+  await page.getByRole("button", { name: "Изменить", exact: true }).click();
+  const head = page.locator(".uk-page .uk-sp__head").first();
+  await expect(head).toBeVisible();
+  for (const width of [1440, 640]) {
+    await page.setViewportSize({ width, height: 700 });
+    // От верхней полосы до первых полей под шапкой — только сама шапка.
+    const above = await page.locator(".uk-frame__main").evaluate((main) => {
+      main.scrollTo(0, 260);
+      const box = main.querySelector(".uk-page .uk-sp__head")?.getBoundingClientRect() ?? new DOMRect();
+      const seen: number[] = [];
+      for (let y = main.getBoundingClientRect().top + 1; y < box.bottom; y += 2)
+        if (!document.elementFromPoint(box.left + 60, y)?.closest(".uk-sp__head")) seen.push(y);
+      return { scrolled: main.scrollTop, height: box.height, seen };
+    });
+    expect(above.scrolled).toBeGreaterThan(100);
+    expect(above.height).toBeGreaterThan(40);
+    expect(above.seen, `${width}: над шапкой видны поля`).toEqual([]);
+  }
+  await expect(page.getByRole("button", { name: "Сохранить", exact: true })).toBeInViewport();
+});
