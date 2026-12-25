@@ -56,11 +56,11 @@ export function NotifyField({ label, children }: { label: string; children: Reac
 }
 
 /** Выбор таблетками: одна (`radio`, периодичность) или несколько (места показа). */
-export function NotifyChips({ options, selected, radio, onPick }: { options: [string, string][]; selected: string[]; radio?: boolean; onPick: (key: string) => void }) {
+export function NotifyChips({ options, selected, radio, disabled, onPick }: { options: [string, string][]; selected: string[]; radio?: boolean; disabled?: boolean; onPick: (key: string) => void }) {
   return (
     <span className="uk-nset-chips">
       {options.map(([k, label]) => (
-        <Pill key={k} radio={radio} selected={selected.includes(k)} onClick={() => onPick(k)}>
+        <Pill key={k} radio={radio} disabled={disabled} selected={selected.includes(k)} onClick={() => onPick(k)}>
           {label}
         </Pill>
       ))}

@@ -1379,7 +1379,24 @@ async fn rights_changes_are_named() {
         let r = post(&app, &owner, &format!("/api/v1/auth/roles/{role}"), body).await;
         assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     };
+    // Без заказов и кассы уведомления о них роли не приходят, в настройках так и сказано (замечание 706).
+    let closed = async |code: &'static str| {
+        let set = get(&app, &owner, &format!("/api/v1/notify/settings?role_id={role}"))
+            .await
+            .body;
+        ev(&set, code)["closed"].clone()
+    };
+    save(json!(["stock.products.view"]), json!([])).await;
+    for (code, no) in [
+        ("orders.new", true),
+        ("pos.shift_open", true),
+        ("stock.low", false),
+        ("system.offline", false),
+    ] {
+        assert_eq!(closed(code).await, json!(no), "{code}");
+    }
     save(json!(["pos.sell", "sales.receipts.view"]), json!([])).await;
+    assert_eq!(closed("pos.shift_open").await, json!(false));
     save(
         json!(["sales.receipts.view", "stock.products.view"]),
         json!(["sales.receipts.view"]),
@@ -1408,6 +1425,7 @@ async fn rights_changes_are_named() {
             "Новая роль: Кассир",
             "Изменены права роли: Кассир",
             "Изменены права роли: Кассир",
+            "Изменены права роли: Кассир",
             "Новый сотрудник: Алия"
         ]
     );
@@ -1418,8 +1436,8 @@ async fn rights_changes_are_named() {
         name("pos.sell"),
         name("sales.receipts.view")
     );
-    assert!(got[2].1.starts_with(&expected), "{got:?}");
-    assert!(got[3].1.starts_with("роль: Кассир"), "{got:?}");
+    assert!(got[3].1.starts_with(&expected), "{got:?}");
+    assert!(got[4].1.starts_with("роль: Кассир"), "{got:?}");
     t.drop().await;
 }
 

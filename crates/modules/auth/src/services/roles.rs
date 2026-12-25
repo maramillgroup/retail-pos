@@ -97,6 +97,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
                     scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
                     requires: d.permission.requires().map(|p| p.code().to_owned()),
                     yours: limited.then(|| yours(ctx, d.permission).to_owned()),
+                    opens: Some(contracts::menu::Section::any_opened_by(d.permission)),
                 }
             })
             .collect(),

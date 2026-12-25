@@ -34,8 +34,8 @@ export function SettingsGroup({ title, hint, children, foot }: { title: string; 
 }
 
 /**
- * Строка настройки. Без `onSwitch` — без переключателя, без `children` — нечего раскрывать. Выключенная строка не
- * раскрывается; включили — подробности открываются сами.
+ * Строка настройки. Без `onSwitch` — без переключателя, без `children` — нечего раскрывать. Выключенную тоже
+ * можно раскрыть и посмотреть (замечание 583); включили — подробности открываются сами, выключили — закрываются.
  */
 export function SettingLine({
   name,
@@ -63,7 +63,7 @@ export function SettingLine({
   const id = useId();
   const [own, setOwn] = useState(false);
   const off = on === false;
-  const shown = !off && (open ?? own);
+  const shown = open ?? own;
   const text = (
     <>
       <b>{name}</b>
@@ -74,7 +74,7 @@ export function SettingLine({
     <div className="uk-nset-ev" data-off={off ? "true" : undefined}>
       <div className="uk-nset-ev__line">
         {children ? (
-          <button type="button" className="uk-nset-ev__name" data-no-dirty aria-expanded={shown} aria-controls={id} disabled={off} onClick={onToggle ?? (() => setOwn(!own))}>
+          <button type="button" className="uk-nset-ev__name" data-no-dirty aria-expanded={shown} aria-controls={id} onClick={onToggle ?? (() => setOwn(!own))}>
             {text}
           </button>
         ) : (
@@ -86,7 +86,7 @@ export function SettingLine({
             checked={on ?? false}
             disabled={disabled}
             onChange={() => {
-              if (off) setOwn(true);
+              setOwn(off);
               onSwitch();
             }}
           />

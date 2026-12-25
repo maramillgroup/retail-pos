@@ -54,7 +54,7 @@ export function ReceiptScreen({ session, storeName, id, permissions, onLock }: {
   ];
   // У возврата деньги уходят покупателю — суммы оплаты с минусом, как «Итого» (замечание 368).
   const pays = c.payments.map((p) => ({ label: PAY_TEXT[p.method] ?? p.method, value: ret ? `−${formatMoney(p.amount)}` : formatMoney(p.amount) }));
-  const returnable = can("pos.sell") && can("pos.return") && !ret && c.lines.some((l) => l.qty > l.returned_qty);
+  const returnable = can("pos.sell") && !ret && c.lines.some((l) => l.qty > l.returned_qty);
   const events: Column<CheckEvent>[] = [
     { key: "at", title: tr("common.date_time"), width: 160, render: (e) => shortDateTime(e.at) },
     { key: "what", title: tr("common.action"), render: (e) => <b>{EVENTS[e.action] ?? e.action}</b> },

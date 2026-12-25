@@ -19,7 +19,7 @@ import { tr } from "../../i18n";
 import { LinkCopy, SignupPoster } from "../sales/SignupInvite";
 import { rulesVersion, signupLink } from "../sales/customerModel";
 import { SettingsTabs } from "./tabs";
-import { useSetting } from "./useSetting";
+import { changed, useSetting } from "./useSetting";
 
 const OFF: FormField = { ask: false, required: false };
 const ASK: SettingOption[] = [
@@ -41,7 +41,7 @@ const KEEP: SettingOption[] = [
  */
 export function CustomersPage({ session, storeName, roles }: { session: string; storeName: string; roles: boolean }) {
   const load = useCallback(() => api.customerSettings(session), [session]);
-  const save = useCallback((v: CustomerSettingsView) => api.saveCustomerSettings(session, { ...v.settings, keep_rules: true }), [session]);
+  const save = useCallback((v: CustomerSettingsView, was: CustomerSettingsView) => api.saveCustomerSettings(session, { ...changed(was.settings, v.settings), keep_rules: true }), [session]);
   const { value: view, error, reload, put, run } = useSetting(load, save);
   const [poster, setPoster] = useState(false);
   const [posterError, setPosterError] = useState<string | null>(null);
@@ -52,10 +52,10 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
   const s = view?.settings;
   const edited = rules !== null && rules !== s?.rules_text;
   useLeaveGuard(edited);
-  const set = (p: Partial<CustomerSettings>) => (view ? put({ settings: { ...view.settings, ...p } }) : Promise.resolve(null));
+  const set = (p: Partial<CustomerSettings>) => put((cur) => ({ settings: { ...cur.settings, ...p } }));
   const publish = async () => {
     setBusy(true);
-    const failed = await run((cur) => api.saveCustomerSettings(session, { ...cur.settings, rules_text: rules ?? cur.settings.rules_text, keep_rules: false }));
+    const failed = await run((cur) => api.saveCustomerSettings(session, { rules_text: rules ?? cur.settings.rules_text, keep_rules: false }));
     setRulesError(failed);
     if (failed === null) setRules(null);
     setBusy(false);

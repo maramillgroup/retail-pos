@@ -407,6 +407,7 @@ div.imp-step { cursor: default; }
 .uk-set-row > .uk-btn--text { justify-self: start; padding-left: 0; }
 .uk-set-row[data-stack] { grid-template-columns: minmax(0, 1fr); }
 .uk-set-row[data-stack] .uk-set-row__hint { grid-column: 1; }
+.uk-set-row[data-stack] .uk-pick { justify-self: stretch; }
 .uk-set-row__label { font-size: var(--text-14); color: var(--ink-2); }
 .uk-set-row__hint { grid-column: 2; font-size: var(--text-13); color: var(--muted); }
 /* Ошибка под полем настроек — с края поля, как подсказка, без отступа боковой панели (замечание 305). */
@@ -681,3 +682,5 @@ a.uk-feed__row:hover { background: var(--row-hover); }
 .uk-kpi .uk-kpi__change--up { color: var(--ok); }
 .uk-kpi .uk-kpi__change--down { color: var(--danger); }
 .uk-kpis--six { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+/* Что изменится в правах роли — строками в окне подтверждения (замечание 571). */
+.uk-role-diff { display: block; margin-top: 8px; }

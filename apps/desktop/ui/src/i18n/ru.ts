@@ -409,7 +409,7 @@ export const ru = {
   "notify.unread_count": "непрочитанных {unread}",
   "notify.mark_read": "Отметить прочитанными",
   "notify.time_range_error": "Время — от 00:00 до 23:59",
-  "notify.only_own_role": "Без права «Настройки уведомлений» доступна только своя роль",
+  "notify.only_own_role": "Без права «Настройки уведомлений» — только просмотр. Меняются «Мои каналы»",
   "notify.my_channels": "Мои каналы",
   "notify.my_channels_hint": "Личные для каждого сотрудника, от роли не зависят",
   "notify.system_notifications": "Системные уведомления",
@@ -3004,6 +3004,17 @@ export const ru = {
   "settings.default_forms_hint": "Перед печатью можно выбрать другую",
   "settings.inventory": "Инвентаризация",
   "settings.shift": "Смена",
+  "common.closed_for_role": "Раздел закрыт для вашей роли. Доступ открывает владелец в «Настройки › Роли и права»",
+  "notify.last_place": "«{name}» выключено: не осталось ни одного места показа",
+  "settings.right_by_other": "Подтверждает другой сотрудник",
+  "settings.rights_added": "Добавлено",
+  "settings.rights_removed": "Снято",
+  "settings.rights_own": "Только свои",
+  "settings.rights_all": "Всех сотрудников",
+  "settings.role_opens_nothing": "С этими правами сотрудник не увидит ни одного раздела программы",
+  "settings.manual_discount": "Ручная скидка",
+  "settings.manual_discount_where": "Предел скидки задаётся в карточке сотрудника",
+  "notify.closed_for_role": "Не приходит: у роли нет права на этот раздел",
 } as const;
 
 export type StringKey = keyof typeof ru;

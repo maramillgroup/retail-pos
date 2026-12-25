@@ -852,10 +852,11 @@ function Sale({
     if (modal !== null || document.querySelector('[role="dialog"]')) return;
     const act: Record<string, (() => void) | undefined> = {
       F2: payNow,
-      F3: can("pos.return") && stopped === null ? () => setModal({ kind: "find" }) : undefined,
+      // Права на возврат и на внесение нет — подтверждает сотрудник с этим правом (замечание 567).
+      F3: stopped === null ? () => setModal({ kind: "find" }) : undefined,
       F4: () => setModal({ kind: "held" }),
       F7: () => setModal({ kind: "history" }),
-      F8: can("pos.cash_in_out") ? () => setModal({ kind: "cash" }) : undefined,
+      F8: () => setModal({ kind: "cash" }),
       F9: () => pickPay("cash"),
       F10: () => pickPay("card"),
       [MIXED_KEY]: () => pickPay("mixed"),
@@ -1097,10 +1098,10 @@ function Sale({
         }
         keys={
           <>
-            {can("pos.return") && stopped === null && <PosKey label={tr("common.return")} keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
+            {stopped === null && <PosKey label={tr("common.return")} keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
             <PosKey label={tr("pos.held_count", { held: held.length })} keyName="F4" onClick={() => setModal({ kind: "held" })} />
             <PosKey label={tr("common.history")} keyName="F7" onClick={() => setModal({ kind: "history" })} />
-            {can("pos.cash_in_out") && <PosKey label={tr("pos.cash_in_out")} keyName="F8" onClick={() => setModal({ kind: "cash" })} />}
+            <PosKey label={tr("pos.cash_in_out")} keyName="F8" onClick={() => setModal({ kind: "cash" })} />
           </>
         }
       />
@@ -1871,7 +1872,7 @@ function CheckDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   const ret = c?.kind === "return";
-  const returnable = c && !ret && c.lines.some((l) => l.qty > l.returned_qty) && env.me.permissions.includes("pos.return");
+  const returnable = c && !ret && c.lines.some((l) => l.qty > l.returned_qty);
   const cols: Column<CheckLineView>[] = [
     {
       key: "name",

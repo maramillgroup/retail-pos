@@ -412,6 +412,10 @@ pub struct RolePermissionView {
     #[serde(default)]
     #[ts(optional)]
     pub yours: Option<String>,
+    /// С этим правом у сотрудника есть раздел в меню (замечание 573). Сервер прежней версии его не присылает.
+    #[serde(default)]
+    #[ts(optional)]
+    pub opens: Option<bool>,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).

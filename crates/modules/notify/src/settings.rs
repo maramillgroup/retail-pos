@@ -67,6 +67,15 @@ async fn role_for(conn: &mut PgConnection, ctx: &Ctx, user: Uuid, asked: Option<
     }
 }
 
+async fn role_rights(conn: &mut PgConnection, role: Uuid) -> AppResult<Vec<String>> {
+    Ok(
+        sqlx::query_scalar("SELECT permission FROM role_permissions WHERE role_id = $1")
+            .bind(role)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
 /// Настройки уведомлений для роли (своей — без права «Настройки уведомлений»).
 pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySettings> {
     let user = ctx.user()?;
@@ -92,6 +101,7 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
             .bind(role_id)
             .fetch_all(&mut *tx)
             .await?;
+    let rights = role_rights(&mut tx, role_id).await?;
     let limits: Vec<(String, Option<i64>)> = sqlx::query_as("SELECT event, threshold FROM notify_events")
         .fetch_all(&mut *tx)
         .await?;
@@ -128,6 +138,7 @@ pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySett
                 in_app: rule.places.app,
                 till: rule.places.till && def.till,
                 till_allowed: def.till,
+                closed: !def.for_rights(&rights),
                 desktop: rule.places.desktop,
                 telegram: rule.places.telegram,
             }
@@ -173,17 +184,20 @@ fn rule_of(def: &EventDef, e: &NotifyEventInput) -> AppResult<Rule> {
 
 /// Об ошибке должен узнать хотя бы кто-то: у последней роли её не выключить.
 async fn someone_else(conn: &mut PgConnection, def: &EventDef, role: Uuid) -> AppResult<bool> {
-    let others: Vec<(String, Option<String>)> = sqlx::query_as(
-        "SELECT r.code, e.freq FROM roles r LEFT JOIN notify_rules e ON e.role_id = r.id AND e.event = $1
+    let others: Vec<(String, Option<String>, Vec<String>)> = sqlx::query_as(
+        "SELECT r.code, e.freq, ARRAY(SELECT p.permission FROM role_permissions p WHERE p.role_id = r.id) FROM roles r LEFT JOIN notify_rules e ON e.role_id = r.id AND e.event = $1
          WHERE r.id <> $2 AND EXISTS (SELECT 1 FROM users u WHERE u.role_id = r.id AND u.access_closed_at IS NULL)",
     )
     .bind(def.code)
     .bind(role)
     .fetch_all(conn)
     .await?;
-    Ok(others.iter().any(|(code, freq)| match freq {
-        Some(f) => f != Freq::Off.code(),
-        None => def.rule(code).freq != Freq::Off,
+    Ok(others.iter().any(|(code, freq, rights)| {
+        let on = match freq {
+            Some(f) => f != Freq::Off.code(),
+            None => def.rule(code).freq != Freq::Off,
+        };
+        on && def.for_rights(rights)
     }))
 }
 

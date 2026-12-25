@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { keepRead, objectHref, tillQueue, toItem } from "./notify";
+import type { Section } from "../../api/generated/Section";
+import { keepRead, objectHref, tillQueue, toItem, type Viewer } from "./notify";
 
 const base = {
   id: "1",
@@ -47,10 +48,19 @@ describe("строка уведомления (ADR-0046)", () => {
     expect(keepRead(fresh, shown, new Set(["3"])).map((x) => [x.id, x.read])).toEqual([["4", false], ["3", true], ["2", false]]);
     expect(keepRead(fresh, shown, new Set())).toBe(fresh);
   });
-  it("раздел закрыт для роли — нажатие никуда не ведёт", () => {
-    expect(objectHref(base, ["pos", "stock"])).toBeNull();
-    expect(objectHref(base, ["pos", "money"])).toBe("#/money/shifts/0193");
-    expect(objectHref({ object_kind: "digest", object_id: null }, ["pos"])).toBe("#/notifications");
+  it("570: нажатие ведёт туда, что вошедшему открыто; чек — в чек, сводка — в журнал с её событиями", () => {
+    const viewer = (sections: Section[], ...permissions: string[]): Viewer => ({ menu: sections.map((section) => ({ section, title: section })), permissions });
+    expect(objectHref(base, viewer(["pos", "stock"]))).toBeNull();
+    expect(objectHref(base, viewer(["pos", "money"], "money.cash.view"))).toBe("#/money/shifts/0193");
+    expect(objectHref(base, viewer(["money"], "money.profit.view"))).toBeNull();
+    const check = { object_kind: "check", object_id: "0196" };
+    expect(objectHref(check, viewer(["pos", "sales"], "sales.receipts.view"))).toBe("#/sales/checks/0196");
+    expect(objectHref(check, viewer(["sales"], "sales.orders.manage"))).toBeNull();
+    // День рождения у продавца: раздел «Персонал» открыт ради табеля, карточки сотрудников — нет.
+    expect(objectHref({ object_kind: "user", object_id: "0197" }, viewer(["staff"], "staff.timesheet.view"))).toBeNull();
+    expect(objectHref({ object_kind: "printer", object_id: null }, viewer(["settings"], "settings.company"))).toBe("#/settings/print");
+    const digest = { object_kind: "digest", object_id: null, event: "stock.low", title: "Низкий остаток размера: 2" };
+    expect(new URLSearchParams(objectHref(digest, viewer(["pos"]))?.split("?")[1]).get("name")).toBe("Низкий остаток размера");
     expect(objectHref({ object_kind: "inventory", object_id: "0195" })).toBe("#/stock/inventory/0195");
   });
 });

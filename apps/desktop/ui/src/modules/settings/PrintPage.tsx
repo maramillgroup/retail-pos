@@ -25,7 +25,7 @@ import { printReceipt } from "../pos/receiptPrint";
 import { fieldsOf, fitsKind, kindOf, LABEL_FIELDS, LABEL_KINDS, LABEL_PAPERS, PLACE_KINDS, REQUIRED_FIELD, paperTitle, type LabelKindKey, type LabelPaperKey } from "../stock/labels/kinds";
 import { note } from "./saveNote";
 import { SettingsTabs } from "./tabs";
-import { useSetting } from "./useSetting";
+import { changed, useSetting } from "./useSetting";
 
 const kindTitle = (k: { title: string; w: number; h: number }) => `${k.title}, ${tr("labels.w_h_mm", { w: k.w, h: k.h })}`;
 const KINDS = LABEL_KINDS.map((k): SettingOption => [k.key, kindTitle(k)]);
@@ -190,7 +190,7 @@ function CheckLook({ session, tape }: { session: string; tape: 80 | 58 }) {
   const s = look.settings;
   const put = async (p: Partial<ReceiptSettings>): Promise<string | null> => {
     try {
-      setLook(await api.saveReceiptSettings(session, { ...s, ...p }));
+      setLook(await api.saveReceiptSettings(session, p));
       note(tr("settings.saved"));
       return null;
     } catch (e) {
@@ -323,11 +323,11 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
     const [print, l] = await Promise.all([api.printSettings(session), api.labelFields(session)]);
     return { print, fields: Object.fromEntries(l.map((x) => [x.kind, x.fields])) };
   }, [session]);
-  const save = useCallback(async (v: Labels): Promise<Labels> => ({ ...v, print: await api.savePrintSettings(session, v.print) }), [session]);
+  const save = useCallback(async (v: Labels, was: Labels): Promise<Labels> => ({ ...v, print: await api.savePrintSettings(session, changed(was.print, v.print)) }), [session]);
   const { value, error, reload, run } = useSetting(load, save);
   const s = value?.print;
   // Меняется только своё поле: остальное — как на сервере после прошлой правки.
-  const put = (p: Partial<PrintSettings>) => run((cur) => save({ ...cur, print: { ...cur.print, ...p } }));
+  const put = (p: Partial<PrintSettings>) => run((cur) => save({ ...cur, print: { ...cur.print, ...p } }, cur));
   const kind = kindOf(kindKey ?? ((s?.label_kind ?? LABEL_KINDS[0].key) as LabelKindKey));
   // «Название магазина» для всех видов — отдельным переключателем; здесь только поля самого вида.
   const fields = fieldsOf(kind, value?.fields ?? {}, false);
@@ -361,7 +361,7 @@ export function PrintPage({ session, roles, company }: { session: string; roles:
                 <Skeleton />
               ) : (
                 DOC_FORMS.map(({ doc, title, forms }) => (
-                  <SettingPick key={doc} name={title} value={s.a4_forms[doc] ?? forms[0][0]} options={forms} onSave={(v) => run((cur) => save({ ...cur, print: { ...cur.print, a4_forms: { ...cur.print.a4_forms, [doc]: v } } }))} />
+                  <SettingPick key={doc} name={title} value={s.a4_forms[doc] ?? forms[0][0]} options={forms} onSave={(v) => run((cur) => save({ ...cur, print: { ...cur.print, a4_forms: { ...cur.print.a4_forms, [doc]: v } } }, cur))} />
                 ))
               )}
             </SettingsGroup>

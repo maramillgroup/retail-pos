@@ -167,6 +167,7 @@ pub(crate) struct New<'a> {
 struct Recipient {
     user_id: Uuid,
     code: String,
+    rights: Vec<String>,
     freq: Option<String>,
     in_app: Option<bool>,
     till: Option<bool>,
@@ -196,7 +197,8 @@ impl Recipient {
 /// Создать уведомление каждому получателю: сразу или в сводку — по настройке его роли.
 pub(crate) async fn add(conn: &mut PgConnection, n: &New<'_>) -> AppResult<usize> {
     let rows: Vec<Recipient> = sqlx::query_as(
-        "SELECT u.id AS user_id, r.code, e.freq, e.in_app, e.till, e.desktop, e.telegram, p.desktop AS my_desktop
+        "SELECT u.id AS user_id, r.code,
+                ARRAY(SELECT p.permission FROM role_permissions p WHERE p.role_id = r.id) AS rights, e.freq, e.in_app, e.till, e.desktop, e.telegram, p.desktop AS my_desktop
          FROM users u JOIN roles r ON r.id = u.role_id
          LEFT JOIN notify_rules e ON e.role_id = r.id AND e.event = $1
          LEFT JOIN notify_user_prefs p ON p.user_id = u.id
@@ -216,7 +218,12 @@ pub(crate) async fn add(conn: &mut PgConnection, n: &New<'_>) -> AppResult<usize
                 ..Places::default()
             };
         }
-        if !mine || n.skip == Some(r.user_id) || rule.freq == Freq::Off || !rule.places.any() {
+        if !mine
+            || !n.def.for_rights(&r.rights)
+            || n.skip == Some(r.user_id)
+            || rule.freq == Freq::Off
+            || !rule.places.any()
+        {
             continue;
         }
         if n.ahead && rule.freq != Freq::Lead {
@@ -467,6 +474,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
            AND (NOT $3 OR n.read_at IS NULL)
            AND ($4::text IS NULL OR n.section = $4)
            AND ($5::text IS NULL OR n.level = $5)
+           AND ($13::text IS NULL OR n.event = $13)
            AND ($6::text IS NULL OR app_match(concat_ws(' ', n.title, n.sub), '', $6))
            AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
            AND ($9::date IS NULL OR (n.at AT TIME ZONE (SELECT timezone FROM tenants WHERE id = app_tenant()))::date >= $9)
@@ -485,6 +493,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(to)
     .bind(q.news)
     .bind(q.till)
+    .bind(q.event.as_deref())
     .fetch_all(&mut *tx)
     .await?;
     let (unread, unread_till): (i64, i64) = sqlx::query_as(
