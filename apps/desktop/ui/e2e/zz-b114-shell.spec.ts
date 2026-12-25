@@ -265,7 +265,7 @@ test("385: 640 и 760 px — без пустой полосы между ито�
 
 test("413, 414, 415: путь «Настройки › вкладка»; текст внизу чека и плитки тем — на всю ширину", async ({ page }) => {
   await enter(page);
-  for (const [hash, tab] of [["company", "Компания"], ["roles", "Роли и права"], ["security", "PIN и защита"], ["notify", "Уведомления"], ["print", "Печать"], ["sync", "Связь и копии"], ["look", "Внешний вид"]]) {
+  for (const [hash, tab] of [["company", "Профиль компании"], ["roles", "Роли и права"], ["security", "PIN и защита"], ["notify", "Уведомления"], ["print", "Печать"], ["sync", "Связь и копии"], ["look", "Внешний вид"]]) {
     await go(page, `#/settings/${hash}`);
     await expect(crumbs(page)).toHaveText(`Настройки›${tab}`);
   }
@@ -273,7 +273,7 @@ test("413, 414, 415: путь «Настройки › вкладка»; тек�
   const card = page.locator(".uk-set-card", { has: tiles });
   expect((await box(tiles)).width).toBeGreaterThan((await box(card)).width - 60);
   await crumbs(page).getByRole("link", { name: "Настройки" }).click();
-  await expect(crumbs(page)).toHaveText("Настройки›Компания");
+  await expect(crumbs(page)).toHaveText("Настройки›Профиль компании");
   await go(page, "#/settings/print");
   expect((await box((await openSetting(page, "Текст внизу чека")).getByRole("textbox"))).width).toBeGreaterThan(400);
 });

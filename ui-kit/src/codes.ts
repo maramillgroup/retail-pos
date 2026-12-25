@@ -51,3 +51,10 @@ export function taxIdError(raw: string): string | null {
   if (check === 10) check = sum((i) => ((i + 2) % 11) + 1);
   return check === 10 || check !== d[11] ? tr("kit.bin_checksum") : null;
 }
+
+/** Чей это номер: 5-я цифра БИН — 4 или 5 (юридическое лицо), 6 — совместное ИП; у ИИН там день рождения, 0–3. */
+export function taxIdForm(raw: string): "ip" | "too" | null {
+  const v = raw.replace(/\s/g, "");
+  if (taxIdError(v) || !v) return null;
+  return "45".includes(v.charAt(4)) ? "too" : "01236".includes(v.charAt(4)) ? "ip" : null;
+}

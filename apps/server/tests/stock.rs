@@ -4463,6 +4463,11 @@ async fn company_contacts_and_requisites() {
         ("legal_form", json!("es_sl")),
         ("vat_rate_bp", json!(null)),
         ("iban", json!("KZ86125KZT5004100101")),
+        // 590, 591: чужая страна, ставка выше основной, пустое наименование.
+        ("iban", json!("DE89370400440532013000")),
+        ("phone", json!("+7 916 123 45 67")),
+        ("vat_rate_bp", json!(10_000)),
+        ("legal_name", json!("")),
         ("bic", json!("123")),
         ("work_hours", json!({ "from": "10", "to": "20:00", "days_off": [] })),
     ] {
@@ -4472,6 +4477,91 @@ async fn company_contacts_and_requisites() {
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
     }
     assert_eq!(get(&app, &owner, path).await.body, now);
+    // Значения, записанные до этих правил, не мешают менять остальное.
+    sqlx::raw_sql(
+        "UPDATE stores SET phone = '+79161234567'; UPDATE tenants SET vat_rate = 100, legal_name = '', timezone = 'Asia/Oral'",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let mut old = get(&app, &owner, path).await.body;
+    old["city"] = json!("Алматы");
+    let r = post(&app, &owner, path, old).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let mut c = get(&app, &owner, "/api/v1/core/company").await.body;
+    assert_eq!(c["region"]["timezones"], json!(["Asia/Almaty"]));
+    c["address"] = json!("ул. Абая, 1");
+    let r = post(&app, &owner, "/api/v1/core/company", c.clone()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    c["timezone"] = json!("Asia/Aqtau");
+    let r = post(&app, &owner, "/api/v1/core/company", c).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    t.drop().await;
+}
+
+/// Логотип магазина (ADR-0089): меняет только право «Компания», виден всем вошедшим; без картинки — убирается целиком.
+#[tokio::test]
+async fn company_logo_is_saved_and_seen_by_everyone() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let seller = login(&app, &s, RoleCode::Seller, "6048").await;
+    let (path, me) = ("/api/v1/core/company/logo", "/api/v1/auth/me");
+    assert!(get(&app, &seller, me).await.body["store_logo"].is_null());
+    let mut ids = Vec::new();
+    for (mime, bytes) in [("image/png", b"round".as_slice()), ("image/webp", b"source".as_slice())] {
+        let r = common::call_raw(&app, "POST", "/api/v1/core/files", &owner, mime, bytes.to_vec()).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        ids.push(r.body["id"].clone());
+    }
+    let good = json!({ "logo_file_id": ids[0], "source_file_id": ids[1],
+        "crop": { "scale": 12_500, "x": -300, "y": 0, "background": "#ffffff" } });
+    assert_eq!(
+        post(&app, &seller, path, good.clone()).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let saved = post(&app, &owner, path, good.clone()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    assert_eq!(get(&app, &owner, path).await.body, good);
+    assert_eq!(get(&app, &seller, me).await.body["store_logo"], ids[0]);
+    // Чужой файл, нулевой кадр и цвет не из набора знаков не сохраняются.
+    for (key, bad) in [
+        ("logo_file_id", json!(uuid::Uuid::now_v7())),
+        ("source_file_id", json!(uuid::Uuid::now_v7())),
+        ("crop", json!({ "scale": 0, "x": 0, "y": 0, "background": "#ffffff" })),
+        ("crop", json!({ "scale": 1, "x": 0, "y": 0, "background": "url(x)" })),
+    ] {
+        let mut b = good.clone();
+        b[key] = bad;
+        let r = post(&app, &owner, path, b).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
+    }
+    assert_eq!(get(&app, &owner, path).await.body, good);
+    // Анимация и шрифт запуска: до выбора — «Вспышка» и обычный; кода не из списка сервер не берёт.
+    let look = "/api/v1/core/company/look";
+    let first = json!({ "animation": "flash", "font": "inter" });
+    assert_eq!(get(&app, &seller, me).await.body["store_look"], first);
+    let chosen = json!({ "animation": "pulse", "font": "lobster" });
+    assert_eq!(
+        post(&app, &seller, look, chosen.clone()).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(post(&app, &owner, look, chosen.clone()).await.body, chosen);
+    let unknown = json!({ "animation": "pulse", "font": "arial" });
+    assert_eq!(
+        post(&app, &owner, look, unknown).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(get(&app, &seller, me).await.body["store_look"], chosen);
+    let mut none = good.clone();
+    none["logo_file_id"] = json!(null);
+    let removed = post(&app, &owner, path, none).await;
+    assert_eq!(
+        removed.body,
+        json!({ "logo_file_id": null, "source_file_id": null, "crop": null })
+    );
+    assert!(get(&app, &seller, me).await.body["store_logo"].is_null());
     t.drop().await;
 }
 

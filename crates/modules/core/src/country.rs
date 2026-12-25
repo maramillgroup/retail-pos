@@ -9,6 +9,10 @@ pub trait CountryPack {
     /// Страна и валюта для экрана «Компания» и знака суммы (замечания 35, 36, 64 к b1.6): в экранах «₸» и «тиын»
     /// не вписаны.
     fn region(&self) -> contracts::api::RegionInfo;
+    /// Номер в виде E.164 — номер этой страны.
+    fn own_phone(&self, e164: &str) -> bool;
+    /// Счёт банка этой страны; контрольные цифры проверяет [`iban_ok`].
+    fn own_iban(&self, iban: &str) -> bool;
     /// Формы организации: коды `tenants.legal_form`.
     fn legal_forms(&self) -> &'static [&'static str];
 }
@@ -19,6 +23,15 @@ pub struct Kz;
 impl CountryPack for Kz {
     fn legal_forms(&self) -> &'static [&'static str] {
         &["kz_ip", "kz_too"]
+    }
+
+    /// Казахстану отданы +7 6… и +7 7…, остальные +7 — Россия (замечание 591).
+    fn own_phone(&self, e164: &str) -> bool {
+        e164.len() == 12 && (e164.starts_with("+77") || e164.starts_with("+76"))
+    }
+
+    fn own_iban(&self, iban: &str) -> bool {
+        iban.starts_with("KZ")
     }
 
     /// БИН/ИИН — 12 цифр и верная контрольная цифра (веса 1–11, при остатке 10 — веса 3–11, 1, 2).
@@ -48,17 +61,9 @@ impl CountryPack for Kz {
             currency_name: i18n::tr("currency-kzt").into(),
             currency_sign: "₸".into(),
             minor_unit: i18n::tr("currency-kzt-minor").into(),
-            timezones: [
-                "Asia/Almaty",
-                "Asia/Aqtobe",
-                "Asia/Aqtau",
-                "Asia/Atyrau",
-                "Asia/Oral",
-                "Asia/Qostanay",
-                "Asia/Qyzylorda",
-            ]
-            .map(String::from)
-            .to_vec(),
+            // С 01.03.2024 по всей стране UTC+5 — выбирать не из чего (замечание 592).
+            timezones: vec!["Asia/Almaty".into()],
+            vat_rate_bp: 1600,
         }
     }
 
@@ -166,6 +171,13 @@ mod tests {
         ] {
             assert!(!iban_ok(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn own_phone_and_iban() {
+        assert!(Kz.own_phone("+77011234567") && Kz.own_phone("+77272501234"));
+        assert!(!Kz.own_phone("+79161234567") && !Kz.own_phone("+4915112345678"));
+        assert!(Kz.own_iban("KZ86125KZT5004100100") && !Kz.own_iban("DE89370400440532013000"));
     }
 
     #[test]

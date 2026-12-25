@@ -44,9 +44,7 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
     let tax_id: String = input.tax_id.chars().filter(|c| !c.is_whitespace()).collect();
     // Пакет страны — не через `await`: проверки до запроса к базе.
     let tax_error = country::pack().tax_id_error(&tax_id);
-    if !country::pack().region().timezones.iter().any(|z| z == &input.timezone) {
-        return Err(AppError::Validation(i18n::tr("timezone-choose").into()));
-    }
+    let known_zone = country::pack().region().timezones.contains(&input.timezone);
     let address = input
         .address
         .as_deref()
@@ -71,6 +69,10 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
     // (замечание 234): ошибка — у поля, пол и часовой пояс сохраняются.
     if let Some(e) = tax_error.filter(|_| tax_id != stored.tax_id) {
         return Err(AppError::Validation(e));
+    }
+    // Пояс, выбранный до единого времени страны, остаётся, пока его не меняют (замечание 592).
+    if !known_zone && input.timezone != stored.timezone {
+        return Err(AppError::Validation(i18n::tr("timezone-choose").into()));
     }
     let clean = CompanyInput {
         name: name.to_owned(),

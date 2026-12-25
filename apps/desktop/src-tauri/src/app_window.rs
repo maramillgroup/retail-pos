@@ -137,6 +137,31 @@ fn save(window: &WebviewWindow) {
     );
 }
 
+fn title_path(app: &AppHandle) -> Option<PathBuf> {
+    Some(geometry_path(app)?.with_file_name("title.txt"))
+}
+
+/// Заголовок окна — название магазина (ADR-0089) — уже при открытии, до загрузки интерфейса.
+pub fn restore_title(window: &WebviewWindow) {
+    let saved = title_path(window.app_handle()).and_then(|p| fs::read_to_string(p).ok());
+    if let Some(title) = saved.filter(|t| !t.trim().is_empty()) {
+        let _ = window.set_title(&title);
+    }
+}
+
+/// Название магазина в строке заголовка; `None` — компьютер не подключён, название программы.
+#[tauri::command]
+pub fn window_title(window: WebviewWindow, title: Option<String>) {
+    let title = title.filter(|t| !t.trim().is_empty());
+    if let Some(path) = title_path(window.app_handle()) {
+        let _ = match &title {
+            Some(t) => fs::write(path, t),
+            None => fs::remove_file(path),
+        };
+    }
+    let _ = window.set_title(title.as_deref().unwrap_or(i18n::tr("app-name")));
+}
+
 /// Пункты «Справки» выполняет окно: журнал и номер поддержки — там.
 pub fn menu_event(app: &AppHandle, id: &str) {
     if !matches!(id, "send-log" | "support") {
