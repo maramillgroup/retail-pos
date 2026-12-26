@@ -30,6 +30,7 @@ import { useLink } from "../../../api/link";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView, type ZoneView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
+import { placeOfLabel } from "../../../app/scan";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS as SEASON_LIST, stockHref } from "../kinds";
 import { useServerTotals } from "../totals";
@@ -369,6 +370,8 @@ export function Products({ env }: { env: StockEnv }) {
       toolbar={{
         search: search,
         onSearch: setSearch,
+        // Метка места — товары с этого места (замечание 821).
+        onScan: (code) => setSearch(placeOfLabel(code)),
         placeholder: tr("products.search"),
         filterCount: chips.length,
         filtersOpen: panel,

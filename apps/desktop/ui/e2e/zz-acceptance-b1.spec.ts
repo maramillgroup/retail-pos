@@ -37,7 +37,11 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await stock("products");
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill(article);
     await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText(/^(Найдено|Всего): 1 товар/);
-    await page.getByRole("table", { name: "Товары" }).getByRole("link").first().click();
+    // У продавца список открывается с прошлым поиском, где тоже один товар: ждём ответ на новый, а не жмём старую строку.
+    const row = page.getByRole("table", { name: "Товары" }).locator("tbody tr");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(name);
+    await row.getByRole("link").first().click();
     await expect(crumbs()).toHaveText(`Склад›Товары›${name}`);
   };
   const post = async (title: string, pin: string, done: string) => {

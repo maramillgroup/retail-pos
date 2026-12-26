@@ -328,7 +328,7 @@ export async function apiAs(page: Page, badge: string) {
 }
 
 /** Свой товар на складе: сценарий не зависит от остатков, которые оставили другие. */
-export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string, article: string) {
+export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string, article: string, place: string | null = null) {
   const refs = await call<{ categories: { id: string; name: string }[]; size_scales: { name: string; values: { id: string; label: string }[] }[] }>("GET", "/catalog/references");
   const size = refs.size_scales.find((s) => s.name === "Обувь RU")?.values.find((v) => v.label === sizeLabel)?.id;
   const { id, version } = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toLocaleDateString("sv-SE"), supplier_id: null, lines: [] });
@@ -349,7 +349,7 @@ export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name:
     photo_file_ids: [],
     unit_cost: 1_000_000,
     sale_price: 2_000_000,
-    location_id: null,
+    location_id: place,
     sizes: [{ size_value_id: size, qty: 3, factory_barcode: null, ntin: null, gtin: null }],
   });
   await call("POST", `/stock/receipts/${id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
@@ -388,4 +388,34 @@ export async function saving(page: Page, act: () => Promise<unknown>) {
   const done = page.waitForResponse((r) => r.request().method() !== "GET" && r.request().method() !== "OPTIONS");
   await act();
   expect((await done).ok()).toBe(true);
+}
+
+/** Масштаб 115 % — как «Мой профиль › Внешний вид» (только на это окно, без сохранения). */
+export const scale = (page: Page, on: boolean) =>
+  page.evaluate((x) => {
+    if (x) document.documentElement.dataset.scale = "115";
+    else delete document.documentElement.dataset.scale;
+    window.dispatchEvent(new Event("resize"));
+  }, on);
+
+/** Элемент виден целиком: в каждом углу и посередине — он сам, а не то, что поверх него. */
+export async function wholly(l: Locator) {
+  await expect
+    .poll(() =>
+      l.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const at: [number, number][] = [
+          [r.left + 3, r.top + 3],
+          [r.right - 3, r.top + 3],
+          [r.left + r.width / 2, r.top + r.height / 2],
+          [r.left + 3, r.bottom - 3],
+          [r.right - 3, r.bottom - 3],
+        ];
+        return at.every(([x, y]) => {
+          const top = document.elementFromPoint(x, y);
+          return top !== null && (el.contains(top) || top.contains(el));
+        });
+      }),
+    )
+    .toBe(true);
 }

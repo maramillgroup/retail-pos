@@ -105,13 +105,16 @@
     g.fillRect(0, 0, s.W, s.H);
   };
   const disc = (g, s, x = s.cx, y = s.cy, r = s.R, a = 1) => {
-    if (r <= 0 || a <= 0) return;
+    if (r <= 0 || a <= 0 || s.sharpLogo) return;
     g.globalAlpha = a;
-    g.drawImage(s.logo, x - r, y - r, r * 2, r * 2);
+    // Логотип на месте — точка в точку экрана: без пересчёта размера край круга ровный (замечание 814).
+    if (Math.abs(r - s.R) < 0.01) g.drawImage(s.face, Math.round((x - r) * s.k) / s.k, Math.round((y - r) * s.k) / s.k, s.face.width / s.k, s.face.height / s.k);
+    else g.drawImage(s.logo, x - r, y - r, r * 2, r * 2);
     g.globalAlpha = 1;
   };
   /** Название целиком: в конце — без зазоров между буквами рукописных шрифтов. */
   const whole = (g, s, a = 1) => {
+    if (s.sharpName) return;
     g.globalAlpha = a;
     g.font = s.font;
     g.fillStyle = rgb(s.ink);
@@ -122,7 +125,7 @@
   };
   /** Буквы по одной: f(буква) → { x, y, sx, sy, r, a, c }; все на месте — рисуется целиком. */
   const name = (g, s, done, f) => {
-    if (done) return whole(g, s);
+    if (done || s.sharpName) return whole(g, s);
     g.font = s.font;
     g.textAlign = "center";
     g.textBaseline = "alphabetic";
@@ -139,6 +142,14 @@
       g.fillText(l.ch, 0, mid);
       g.restore();
     }
+  };
+  /** Логотип нужного размера: `d` — в точках экрана. */
+  const face = (s, d) => {
+    const c = canvas(d, d);
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(s.logo, 0, 0, d, d);
+    return c;
   };
   const shine = (g, s, k, r = s.R) => {
     if (k <= 0 || k >= 1) return;
@@ -158,6 +169,7 @@
 
   /* 1. Частицы: по всему окну летят тысячи точек цвета логотипа, закручиваются и складываются в него и в название. */
   const particles = {
+    sharp: 0.94,
     init(s) {
       const c = canvas(s.W, s.H);
       const g = c.getContext("2d", { willReadFrequently: true });
@@ -209,6 +221,7 @@
 
   /* 2. Жидкость: капли цветов логотипа стекаются, сливаются в одну дрожащую каплю, внутри проступает логотип. */
   const liquid = {
+    sharp: 0.9,
     init(s) {
       const k = Math.min(1, 300 / s.W);
       s.lw = Math.round(s.W * k);
@@ -299,6 +312,7 @@
 
   /* 3. Лента: шёлковые ленты влетают в окно, обвивают логотип, одна проходит под ним и открывает название. */
   const ribbon = {
+    sharp: 0.84,
     init() {},
     /** Лента по кривой f(u) → [x, y, глубина]; ширина и цвет меняются с поворотом ткани. */
     silk(g, s, f, u0, u1, width, c, turn, near) {
@@ -351,7 +365,7 @@
       ];
       for (const r of runs) this.silk(g, s, ...r, false);
       const k = part(t, 0.24, 0.66);
-      if (k > 0) {
+      if (k > 0 && !s.sharpLogo) {
         const z = back(k);
         g.save();
         g.translate(cx, cy);
@@ -371,6 +385,7 @@
 
   /* 4. Полёт: камера летит сквозь буквы названия и цветные круги, в глубине — логотип. */
   const flight = {
+    sharp: 0.86,
     init(s) {
       const ch = s.letters.map((l) => l.ch).filter((c) => c.trim());
       s.fly = Array.from({ length: 84 }, (_, i) => {
@@ -423,6 +438,7 @@
 
   /* 5. Цветок: на лёгком ветру летят лепестки, раскрывается пышный цветок, в его сердце — логотип. */
   const flower = {
+    sharp: 0.3,
     init(s) {
       // Лепесток каждого цвета рисуется один раз: светлый у основания, насыщенный к краю, с прожилками.
       const soft = s.pal.map((c) => (lum(c) < 0.32 ? mix(c, [255, 255, 255], 0.22) : c));
@@ -496,13 +512,32 @@
       const layers = [[11, 2.75, 0, 0], [10, 2.3, 0.3, 1], [9, 1.9, 0.12, 3], [8, 1.55, 0.45, 2]];
       layers.forEach(([n, size, shift, k], j) => {
         const open = back(part(t, 0.03 + j * 0.05, 0.4 + j * 0.06));
+        const color = (i) => s.petals[(k + (i % 2) * 3 * (j % 2)) % 6];
+        // До первого оторвавшегося лепестка слой движется целиком: на медленном компьютере — одной картинкой (замечание 820).
+        if (s.slow && t < 0.6) {
+          const r = R * size, d = Math.round(r * 2 * s.k);
+          s.whorls ??= [];
+          if (s.whorls[j]?.width !== d) {
+            const q = (s.whorls[j] = canvas(d, d)).getContext("2d");
+            q.scale(d / (r * 2), d / (r * 2));
+            for (let i = 0; i < n; i++) this.petal(q, color(i), r, r, (i / n) * TAU, r, 1.05, 1);
+          }
+          g.save();
+          g.globalAlpha = part(t, 0.03 + j * 0.05, 0.1 + j * 0.05) * 0.96;
+          g.translate(cx, cy);
+          g.rotate(shift + (1 - open) * 1.7 + t * 0.25);
+          g.scale(open, open);
+          g.drawImage(s.whorls[j], -r, -r, r * 2, r * 2);
+          g.restore();
+          return;
+        }
         for (let i = 0; i < n; i++) {
           const a = (i / n) * TAU + shift + (1 - open) * 1.7 + t * 0.25;
           const off = inout(part(t, 0.6 + rnd(i * 7 + j) * 0.12, 0.88 + rnd(i * 7 + j) * 0.12));
           const d = off * R * 2.4;
           this.petal(
             g,
-            s.petals[(k + (i % 2) * 3 * (j % 2)) % 6],
+            color(i),
             cx + Math.cos(a - Math.PI / 2) * d + off * W * 0.16,
             cy + Math.sin(a - Math.PI / 2) * d + off * off * H * 0.12,
             a + off * 1.8,
@@ -521,6 +556,7 @@
         g.fillStyle = sh;
         g.fillRect(cx - z * 1.3, cy - z * 1.3, z * 2.6, z * 2.6);
         disc(g, s, cx, cy, z, part(show, 0, 0.4));
+        s.pose = { x: 0, y: 0, w: z / R, h: z / R, name: 1 };
       }
       wind(true);
       name(g, s, t > 0.99, (l) => {
@@ -534,6 +570,7 @@
 
   /* 6. Неоновая вывеска: в темноте на кирпичной стене загораются трубки, мигают и включаются на полную. */
   const neon = {
+    sharp: 0.72,
     init(s) {
       s.tube = s.pal.map((c) => {
         const m = Math.max(...c, 1);
@@ -634,6 +671,7 @@
 
   /* 7. Шторы: крупные цветные полосы перекрывают окно, по ним проходит огромное название, полосы уходят. */
   const curtain = {
+    sharp: 0.96,
     init(s) {
       s.bands = [s.pal[0], s.pal[1], mix(s.pal[0], [0, 0, 0], 0.35), s.pal[2], s.pal[0]];
     },
@@ -684,6 +722,7 @@
 
   /* 8. Коробка: падает, крышка отлетает, из света поднимается логотип, буквы выпрыгивают следом. */
   const box = {
+    sharp: 0.84,
     init(s) {
       s.paper = Array.from({ length: 34 }, (_, i) => ({ a: -Math.PI / 2 + (rnd(i) - 0.5) * 2.2, v: 0.5 + rnd(i + 20) * 0.9, r: rnd(i + 60) * 6, c: s.pal[i % 3], z: 0.5 + rnd(i + 70) }));
     },
@@ -781,6 +820,7 @@
 
   /* 9. Пульсация: удар сердца — и по всему окну волной поднимается поле точек в цветах логотипа. */
   const pulse = {
+    sharp: 0.22,
     init(s) {
       const step = Math.max(9, Math.sqrt((s.W * s.H) / 2300));
       s.dots = [];
@@ -830,11 +870,13 @@
         const z = back(k) * (1 + beat * 0.35);
         return { x: (l.x - s.cx) * beat * 0.35, sx: z, sy: z, a: part(k, 0, 0.3) };
       });
+      s.pose = { x: 0, y: 0, w: R / s.R, h: R / s.R, name: 1 + beat * 0.35 };
     },
   };
 
   /* 10. Медаль: тяжёлый объёмный диск влетает, вращается в луче света, по ребру бегут блики. */
   const medal = {
+    sharp: 0.92,
     init() {},
     draw(g, s, t, time, idle) {
       fill(g, s);
@@ -891,6 +933,7 @@
         g.stroke();
       }
       const fx = s.cx - sin * dir * th * 0.5;
+      s.pose = { x: fx - s.cx, y: y - s.cy, w, h: 1, name: 1 };
       g.save();
       g.translate(fx, y);
       g.scale(w, 1);
@@ -938,21 +981,59 @@
 
   /** Дольше стольких миллисекунд на кадр — холст становится мельче: старому ноутбуку так легче. */
   const SLOW_MS = 26;
+  /** По стольким кадрам видно, успевает ли компьютер. */
+  const PROBE = 6;
+
+  /**
+   * Чёткие логотип и название поверх мелкого холста: рисуются один раз в точках экрана и проявляются, когда они встали
+   * на место (`sharp` анимации), — иначе на медленном компьютере они остаются размытыми (замечание 814).
+   */
+  function overlay(cv, s, from) {
+    const k = devicePixelRatio || 1;
+    const put = (c, x, y) => {
+      c.className = "boot__sharp";
+      c.setAttribute("aria-hidden", "true");
+      // По целым точкам экрана: иначе браузер снова сгладит края.
+      Object.assign(c.style, { left: `${Math.round(x * k) / k}px`, top: `${Math.round(y * k) / k}px`, width: `${c.width / k}px`, height: `${c.height / k}px` });
+      cv.after(c);
+      return c;
+    };
+    const logo = put(face(s, Math.round(s.R * 2 * k)), s.cx - s.R, s.cy - s.R);
+    const w = Math.min(s.W, s.nw + s.px), h = s.px * 2, x = s.cx - w / 2, y = s.ny - s.px * 1.35;
+    const title = canvas(w * k, h * k);
+    const g = title.getContext("2d");
+    g.setTransform(k, 0, 0, k, -Math.round(x * k), -Math.round(y * k));
+    whole(g, s);
+    put(title, x, y).style.transformOrigin = `50% ${s.ny - s.px * 0.35 - y}px`;
+    return (t) => {
+      const p = s.pose, on = part(t, from, from + 0.06), named = part(t, 0.97, 1);
+      logo.style.opacity = on;
+      title.style.opacity = named;
+      // Размытых логотипа и названия под чёткими больше нет.
+      s.sharpLogo = on === 1;
+      s.sharpName = named === 1;
+      if (!p) return;
+      logo.style.transform = `translate(${p.x}px, ${p.y}px) scale(${p.w}, ${p.h})`;
+      title.style.transform = `scale(${p.name})`;
+    };
+  }
 
   /** Рисует запуск на холсте. `o` — название, логотип (картинка) и шрифт. Возвращает кадр по секундам от начала. */
   window.retailScenes = {
     has: (kind) => Object.hasOwn(KINDS, kind),
     make(cv, kind, o, D) {
       const W = cv.clientWidth, H = cv.clientHeight;
-      let k = Math.min(devicePixelRatio || 1, 1.5);
-      const size = () => {
-        cv.width = Math.round(W * k);
-        cv.height = Math.round(H * k);
-      };
-      size();
       const g = cv.getContext("2d");
       const s = scene(W, H, o);
       const K = KINDS[kind];
+      const size = (k) => {
+        s.k = k;
+        cv.width = Math.round(W * k);
+        cv.height = Math.round(H * k);
+        s.face = face(s, Math.round(s.R * 2 * k));
+      };
+      size(Math.min(devicePixelRatio || 1, 1.5));
+      cv.parentElement.querySelectorAll(".boot__sharp").forEach((e) => e.remove());
       K.init(s);
       let n = 0, spent = 0;
       return {
@@ -961,17 +1042,19 @@
           if (gap > 0) {
             n++;
             spent += gap;
-            if (n === 12) {
-              if (spent / n > SLOW_MS && k > 0.6) {
-                k *= 0.65;
-                size();
+            if (n === PROBE) {
+              const slow = spent / n / SLOW_MS;
+              if (slow > 1 && s.k > 0.5) {
+                size(Math.max(0.36, s.k * (slow > 2 ? 0.36 : 0.65)));
+                s.slow ??= overlay(cv, s, K.sharp);
               }
               n = spent = 0;
             }
           }
           const t = time / D;
-          g.setTransform(k, 0, 0, k, 0, 0);
+          g.setTransform(s.k, 0, 0, s.k, 0, 0);
           K.draw(g, s, kind === "pulse" ? t : Math.min(t, 1.06), time, part(t, 1, 1.4), D);
+          s.slow?.(t);
           if (gap > 0) waiting(g, s, time, part(time, D + 0.25, D + 0.5));
         },
       };

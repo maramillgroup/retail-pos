@@ -116,7 +116,7 @@ test("551, 552, 559: отказ расчёта не открывает опла�
 
   // 551, 812: лишняя пара — отказ, в чеке снова одна; оплата сама не открывается, но открывается по нажатию.
   await row(NAME).getByRole("button", { name: /^Больше:/ }).click();
-  const refused = page.getByText(/в заказе только 1/);
+  const refused = page.getByText(/в заказе только 1, лишнее не добавлено/);
   await expect(refused).toBeVisible();
   await expect(row(NAME).locator(".uk-rmk__qty")).toHaveText(/^\D*1\D*$/);
   await expect(pay).toHaveText(/^Выдать оплаченный заказ/);

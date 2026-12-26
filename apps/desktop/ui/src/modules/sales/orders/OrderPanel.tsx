@@ -21,6 +21,7 @@ import {
   useScanner,
 } from "@retail/ui-kit";
 import { api, RequestError, type OrderQuote, type OrderView, type StockProduct, type StockSku } from "../../../api/client";
+import { noBarcodeText } from "../../../app/scan";
 import { exactGoods, goodsArticles } from "../../stock/goods";
 import { tr } from "../../../i18n";
 import { freeOf } from "../../stock/kinds";
@@ -86,7 +87,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
       if (p && s) add(p, s);
       else setError(tr("common.nothing_in_stock"));
     } catch (e) {
-      if (e instanceof RequestError && e.status === 404) return setError(tr("common.barcode_not_found_search", { q: code }));
+      if (e instanceof RequestError && e.status === 404) return setError(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
       fail(e, tr("orders.goods_failed"));
     }
   };

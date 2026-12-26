@@ -14,6 +14,8 @@ export interface TimesheetCell {
 
 /** Ширина столбца итогов, px — как у `.uk-ts__sum`. */
 const SUM_W = 52;
+/** Место стрелки «›» перед итогами, px — `.uk-ts-more`: сегодняшнее число — левее неё (замечание 816). */
+const ARROW_W = 40;
 
 /**
  * Табель месяца (макет Timesheet): сотрудники × дни, выходные — цветом, справа итоги. Клетка — кнопка, она открывает
@@ -62,8 +64,8 @@ export function TimesheetGrid({
     const at = days.findIndex((d) => d.key === today);
     const day = w?.querySelectorAll<HTMLElement>("thead .uk-ts__day")[at];
     if (!w || !day) return;
-    // Справа от дня — закреплённые итоги.
-    w.scrollLeft = Math.max(0, day.offsetLeft + day.offsetWidth - (w.clientWidth - totals.length * SUM_W) + 4);
+    // Справа от дня — стрелка и закреплённые итоги.
+    w.scrollLeft = Math.max(0, day.offsetLeft + day.offsetWidth - (w.clientWidth - totals.length * SUM_W - ARROW_W));
     // Один раз на месяц: дальше таблицу листает сотрудник.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [month, today]);

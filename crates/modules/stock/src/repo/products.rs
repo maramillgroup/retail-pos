@@ -49,13 +49,14 @@ pub async fn sold_30(conn: &mut PgConnection, store_id: Uuid) -> AppResult<HashM
 }
 
 /// Действующие товары (не черновые, не архивные) по тексту: каждое слово — в названии, типе или артикуле
-/// (`app_match`, замечания 111–113 к b1.6), или штрихкод целиком.
+/// (`app_match`, замечания 111–113 к b1.6), или штрихкод целиком, или место хранения `place` (замечание 821).
 /// Точное совпадение артикула или штрихкода — первым, частичные — ниже, по названию.
 pub async fn list(
     conn: &mut PgConnection,
     store_id: Uuid,
     pattern: Option<&str>,
     code: Option<&str>,
+    place: Option<&str>,
 ) -> AppResult<Vec<ProductListRow>> {
     Ok(sqlx::query_as!(
         ProductListRow,
@@ -91,14 +92,22 @@ pub async fn list(
              AND ($2::text IS NULL
                   OR app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, p.factory_article, $2)
                   OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
-                             WHERE k.product_id = p.id AND bc.code = $3))
+                             WHERE k.product_id = p.id AND bc.code = $3)
+                  OR EXISTS (SELECT 1 FROM locations pl
+                             WHERE pl.code = $4 AND pl.store_id = $1
+                               AND (EXISTS (SELECT 1 FROM skus k WHERE k.product_id = p.id AND k.location_id = pl.id
+                                              AND k.archived_at IS NULL)
+                                    OR (pl.id = p.location_id
+                                        AND NOT EXISTS (SELECT 1 FROM skus k WHERE k.product_id = p.id
+                                                          AND k.location_id IS NOT NULL AND k.archived_at IS NULL)))))
            ORDER BY (app_lower(p.article) = app_lower($3)
                      OR EXISTS (SELECT 1 FROM barcodes bc JOIN skus k ON k.id = bc.sku_id
                                 WHERE k.product_id = p.id AND bc.code = $3)) DESC,
                     (app_code($3) <> '' AND app_code(p.factory_article) = app_code($3)) DESC, p.name, p.article"#,
         store_id,
         pattern,
-        code
+        code,
+        place
     )
     .fetch_all(conn)
     .await?)

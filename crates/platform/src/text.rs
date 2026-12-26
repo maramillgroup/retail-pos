@@ -50,6 +50,42 @@ pub fn matches_label(label: &str, q: &str) -> bool {
     q.chars().any(|c| c.is_ascii_digit()) && label.to_lowercase().starts_with(&q)
 }
 
+/// Код места хранения, если запрос — он сам или метка места («L» и код, ТЗ §7.7): «LA1-1», «A1-1», «А1-1» русскими
+/// буквами и метка в русской раскладке «ДФ1-1» — «A1-1» (замечание 821). Иначе `None`.
+pub fn place_code(q: &str) -> Option<String> {
+    const ALIKE: &str = "асеоркмтхвн";
+    const LATIN: &str = "aceopkmtxbh";
+    let q = q.trim().to_lowercase();
+    let alike = q
+        .chars()
+        .map(|c| {
+            ALIKE
+                .chars()
+                .zip(LATIN.chars())
+                .find(|(a, _)| *a == c)
+                .map_or(c, |(_, l)| l)
+        })
+        .collect();
+    let keys = q.chars().map(latin_key).collect();
+    [alike, keys].iter().find_map(|s: &String| {
+        [s.as_str(), s.strip_prefix('l').unwrap_or_default()]
+            .into_iter()
+            .find(|c| is_place(c))
+            .map(str::to_uppercase)
+    })
+}
+
+/// Буква зоны, стеллаж и, если есть, полка: «a5», «d1-4».
+fn is_place(code: &str) -> bool {
+    let number = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let mut chars = code.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && match chars.as_str().split_once('-') {
+            Some((rack, shelf)) => number(rack) && number(shelf),
+            None => number(chars.as_str()),
+        }
+}
+
 /// Запрос в другой раскладке: «neakb» → «туфли», «в-103» → «d-103» (замечание 608). Есть русские буквы — по клавишам в
 /// английскую, иначе — в русскую; букв нет — `None`. Поиск пробует его, только когда набранное ничего не нашло.
 pub fn other_layout(q: &str) -> Option<String> {
@@ -74,7 +110,7 @@ pub fn other_layout(q: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{fold, matches_label, matches_words, other_layout};
+    use super::{fold, matches_label, matches_words, other_layout, place_code};
 
     #[test]
     fn layout_both_ways() {
@@ -96,6 +132,35 @@ mod tests {
         }
         for q in ["LA1-2", "A1-1", "L", "ДФ", "", "ДФ2"] {
             assert!(!matches_label("LA1-1", q), "{q}");
+        }
+    }
+
+    #[test]
+    fn place_by_code_or_label() {
+        for (typed, code) in [
+            ("A1-1", "A1-1"),
+            ("а1-1", "A1-1"),
+            (" LA1-1 ", "A1-1"),
+            ("ДФ1-1", "A1-1"),
+            ("ДФ1ө1", "A1-1"),
+            ("LD5", "D5"),
+            ("L2-3", "L2-3"),
+            ("LL2-3", "L2-3"),
+        ] {
+            assert_eq!(place_code(typed).as_deref(), Some(code), "{typed}");
+        }
+        for q in [
+            "туфли",
+            "BT-001",
+            "2000000000015",
+            "A1-",
+            "A-1",
+            "LAB1",
+            "A1 1",
+            "L",
+            "",
+        ] {
+            assert_eq!(place_code(q), None, "{q}");
         }
     }
 

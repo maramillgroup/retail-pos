@@ -17,6 +17,9 @@ export function scanOpensCard(hash: string, code: string): boolean {
 /** Метка места хранения «LA1-1», в поле — и набранная сканером в русской раскладке (замечания 473, 474). */
 export const isPlaceLabel = (code: string) => /^L[A-Z]\d+(-\d+)?$/i.test(latinText(code.trim()));
 
+/** Набран код места: «A1-1», «А1-1» русской буквой, метка «LA1-1» — поиск товара показывает всё, что на нём лежит (замечание 821). */
+export const isPlaceQuery = (q: string) => isPlaceLabel(q) || /^[A-Z\u0410-\u042F]\d+(-\d+)?$/i.test(q.trim());
+
 /** Код места из его метки: «LA1-1» и «ДФ1-1» → «A1-1» (замечание 515); другой код — как есть. */
 export const placeOfLabel = (code: string) => (isPlaceLabel(code) ? latinText(code.trim()).toUpperCase().slice(1) : code);
 
