@@ -83,7 +83,7 @@
     const line = await until(() => [...document.querySelectorAll("button.uk-nset-ev__name")].find((b) => text(b).startsWith(name)), `строка «${name}»`);
     if (line.getAttribute("aria-expanded") !== "true") line.click();
     const option = await until(
-      () => [...document.querySelectorAll(`[role=radiogroup][aria-label="${name}"] [role=radio]`)].find((o) => text(o).startsWith(paper)),
+      () => [...document.querySelectorAll(`[role=radiogroup][aria-label="${name}"] [role=radio]`)].find((o) => text(o).toLowerCase().startsWith(paper.toLowerCase())),
       `вариант «${paper}»`,
     );
     option.click();
