@@ -74,7 +74,8 @@ export function CodeScanner({ title, many = false, hint, tray, onCode, onClose }
   };
   return (
     <div className="m-cam" role="dialog" aria-modal="true" aria-label={title}>
-      <video ref={video} className="m-cam__video" playsInline muted hidden={state !== "live" || cameraUnderPage()} />
+      {/* Не `hidden`: скрытому видео Safari не отдаёт кадры. */}
+      <video ref={video} className="m-cam__video" autoPlay playsInline muted data-live={(state === "live" && !cameraUnderPage()) || undefined} />
       <div className="m-cam__top">
         <IconBtn icon="close" label={tr("kit.close")} onClick={onClose} />
         <h1>{title}</h1>

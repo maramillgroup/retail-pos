@@ -1316,6 +1316,9 @@ body {
 :root[data-camera] .m-cam {
   background: none;
 }
+.m-cam__video:not([data-live]) {
+  opacity: 0;
+}
 .m-cam__video {
   position: absolute;
   inset: 0;

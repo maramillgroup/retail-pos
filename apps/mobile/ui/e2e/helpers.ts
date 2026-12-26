@@ -115,3 +115,24 @@ export async function fakeCamera(page: Page, code: string) {
     };
   }, code && bars(code));
 }
+
+/** Что умеет браузер проверки с камерой: печатается, если камера не открылась. */
+export const cameraFacts = (page: Page) =>
+  page.evaluate(async () => {
+    const soon = (p: Promise<unknown>) => Promise.race([p.then(() => "да", (e: unknown) => String(e)), new Promise<string>((r) => window.setTimeout(() => r("не ответил"), 2500))]);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    let stream = "нет";
+    try {
+      video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream = "да";
+    } catch (e) {
+      stream = String(e);
+    }
+    document.body.append(video);
+    const plays = await soon(video.play());
+    const size = `${video.videoWidth}×${video.videoHeight}`;
+    video.remove();
+    return `камера: ${stream}; показ: ${plays}; кадр: ${size}; на экране: ${document.querySelector(".m-cam")?.textContent ?? ""}`;
+  });
