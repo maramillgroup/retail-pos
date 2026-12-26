@@ -36,6 +36,9 @@
 .uk-stabs[data-sub] button.uk-stabs__tab[aria-current="page"] { background: var(--accent-soft); color: var(--accent-soft-ink); }
 /* Вкладки «Настроек» видны при прокрутке и на 1440 px помещаются с открытым меню (замечание 597). */
 .uk-scr-page--set > .uk-stabs:first-child { position: sticky; top: -8px; z-index: 5; margin: -8px 0 -8px; padding: 8px 0; background: var(--ground); }
+/* На Mac закреплённые вкладки встают на несколько точек ниже верхней полосы, и в просвете видно содержимое: полоса
+   фона над вкладками закрывает его при любом положении (замечание 824). */
+.uk-scr-page--set > .uk-stabs:first-child::before { content: ""; position: absolute; inset: auto 0 100%; height: 16px; background: var(--ground); }
 .uk-scr-page--set > .uk-stabs:first-child .uk-stabs__strip { gap: 0; }
 .uk-scr-page--set > .uk-stabs:first-child .uk-stabs__tab { padding: 0 12px; }
 .uk-stabs__soon { border-radius: var(--radius-pill); }
