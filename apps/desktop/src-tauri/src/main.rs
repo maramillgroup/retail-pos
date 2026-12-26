@@ -84,6 +84,10 @@ fn selftest_script() -> Option<String> {
                 .replace("__PIN__", &arg("RETAIL_SELFTEST_PIN")),
         );
     }
+    // Системное уведомление из свёрнутого окна и ход часов в нём (замечание 826; infra/macos/check-notify.sh).
+    if case == "notify" {
+        return Some(include_str!("selftest_notify.js").to_owned());
+    }
     Some(format!(
         r#"if (window.top === window) window.addEventListener("load", () => {{
   const note = document.createElement("div");
@@ -164,11 +168,16 @@ fn main() {
             local_server::local_retry,
             os_notify::os_notify,
             os_notify::os_notify_allowed,
+            os_notify::os_notify_delivered,
             share::share_pdf,
             share::share_file,
             selftest_log
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            if std::env::var("RETAIL_NOTIFY_OLD").is_err() {
+                os_notify::mac::init(app.handle());
+            }
             // Главное окно — по его настройкам из tauri.conf.json (там create: false), чтобы подключить самопроверку.
             if let Some(config) = app.config().app.windows.first() {
                 // Фон окна до первой отрисовки — фон программы, а не белый (замечание 189); экран загрузки — в index.html.
@@ -184,6 +193,12 @@ fn main() {
                 app_window::fit_to_screen(&window);
                 app_window::restore_state(&window);
                 app_window::remember(&window);
+                if std::env::var("RETAIL_SELFTEST").is_ok_and(|c| c == "notify") {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_secs(4));
+                        let _ = window.minimize();
+                    });
+                }
             }
             Ok(())
         })
