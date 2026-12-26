@@ -1,7 +1,8 @@
 name: Server release
 
 # Сборка сервера для Linux только здесь: на сервере разработки тяжёлых сборок нет.
-# Метка server-v* → бинарник retail-server (x86_64, Ubuntu 24.04) и его sha256 в пробном релизе.
+# Метка server-v* → бинарник retail-server (x86_64, Ubuntu 24.04), страница для телефона (ADR-0095) и их sha256
+# в пробном релизе. Страница ходит на тот сервер, с которого открыта: адреса в архиве нет.
 
 on:
   push:
@@ -29,11 +30,25 @@ jobs:
       - name: Сборка
         run: cargo build --release --locked -p retail-server
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Страница для телефона
+        env:
+          VITE_API_BASE: ""
+          RETAIL_BUILD_LABEL: ${{ github.ref_name }}
+        run: pnpm --filter @retail/mobile-ui build
+
       - name: Файлы релиза
         run: |
           mkdir dist
           cp target/release/retail-server dist/
-          cd dist && sha256sum retail-server > retail-server.sha256
+          tar -C apps/mobile/ui/dist -czf dist/retail-phone.tar.gz .
+          cd dist
+          sha256sum retail-server > retail-server.sha256
+          sha256sum retail-phone.tar.gz > retail-phone.tar.gz.sha256
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -41,3 +56,5 @@ jobs:
           files: |
             dist/retail-server
             dist/retail-server.sha256
+            dist/retail-phone.tar.gz
+            dist/retail-phone.tar.gz.sha256

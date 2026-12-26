@@ -7,7 +7,7 @@ import ts from "typescript";
 
 const UI = resolve(import.meta.dirname, "..");
 const REPO = resolve(UI, "../../..");
-const ROOTS = [join(UI, "src"), join(REPO, "ui-kit/src")];
+const ROOTS = [join(UI, "src"), join(REPO, "ui-kit/src"), join(REPO, "apps/mobile/ui/src")];
 // Файлы строк, типы сервера, тесты и витрина ui-kit (в программу не входит).
 const SKIP = [/\/i18n\//, /\/api\/generated\//, /\.test\.tsx?$/, /\/test-setup\.ts$/, /\/kit-showcase\.tsx$/];
 const RU = /[А-Яа-яЁё]/;

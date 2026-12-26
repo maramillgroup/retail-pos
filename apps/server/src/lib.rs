@@ -4,6 +4,7 @@ pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
 pub mod pg_install;
+pub mod phone;
 pub mod relay;
 pub mod seed;
 

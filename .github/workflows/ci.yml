@@ -188,3 +188,56 @@ jobs:
           name: e2e-failures
           path: apps/desktop/ui/test-results/
           if-no-files-found: ignore
+
+  e2e-phone:
+    name: Телефон — сквозные тесты действий (Playwright)
+    runs-on: ubuntu-24.04
+    env:
+      MIGRATE_DATABASE_URL: postgres://retail_owner:owner@127.0.0.1:5432/retail_e2e
+      DATABASE_URL: postgres://retail_app:app@127.0.0.1:5432/retail_e2e
+      RETAIL_SESSION_SECRET: e2e-secret-e2e-secret-e2e-secret-e2e
+      RETAIL_BIND: 127.0.0.1:8080
+      RETAIL_DEV_SERVER: "1"
+      RETAIL_PHONE_DIR: ${{ github.workspace }}/apps/mobile/ui/dist
+      VITE_API_BASE: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
+      - name: База и роли
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -v owner_password=owner -v app_password=app -f infra/db/roles.sql
+          psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE retail_e2e OWNER retail_owner"
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Сервер — сборка, миграции, демо-магазин с товарами, запуск
+        run: |
+          cargo build -p retail-server
+          ./target/debug/retail-server migrate
+          ./target/debug/retail-server seed-demo owner@e2e.test --goods > "$RUNNER_TEMP/seed.txt"
+          nohup ./target/debug/retail-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/core/health && break; sleep 1; done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Сборка интерфейса
+        run: pnpm --filter @retail/mobile-ui build
+      # Chromium — Android, WebKit — Safari на iPhone (ADR-0095).
+      - name: Браузеры для Playwright
+        run: pnpm --filter @retail/mobile-ui exec playwright install --with-deps chromium webkit
+      - name: Сквозные тесты
+        env:
+          SEED_FILE: ${{ runner.temp }}/seed.txt
+        run: pnpm --filter @retail/mobile-ui exec playwright test --trace off
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: phone-report
+          path: |
+            apps/mobile/ui/playwright-report/
+            ${{ runner.temp }}/server.log
+          if-no-files-found: ignore

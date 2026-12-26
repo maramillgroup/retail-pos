@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import {
   Banner,
   CheckReceipt,
@@ -194,7 +194,7 @@ function useEnter(fn: () => void, on = true) {
  * Клавиши: F2 оплатить, F3 возврат, F4 отложенные, F7 история, F8 внесение и изъятие, F9 / F10 / F11 — наличные, карта,
  * смешанная; Enter — оплатить или подтвердить; Esc — закрыть окно. Суммы, скидки, сдачу и остаток картой считает сервер.
  */
-export function PosSection(env: PosEnv) {
+export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экран продажи; у телефона — свой. */ view?: ComponentType<SaleProps> }) {
   const [pos, setPos] = useState<PosState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reasons, setReasons] = useState<ReasonView[]>([]);
@@ -237,7 +237,7 @@ export function PosSection(env: PosEnv) {
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
   if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
-  return <Sale env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
+  return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
 }
 
 /**
@@ -437,20 +437,18 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
 /** Товары и количество, которых не хватает: подтверждение действует только на них (замечание 434). */
 const shortKey = (q: QuoteView) => q.shortages.map((s) => `${s.sku_id}:${s.need}`).join();
 
-function Sale({
-  env,
-  pos,
-  setPos,
-  reasons,
-  refused,
-}: {
+/** Что касса получает от смены: и у компьютера, и у телефона. */
+export interface SaleProps {
   env: PosEnv;
   pos: PosState;
   setPos: (p: PosState) => void;
   reasons: ReasonView[];
   /** Почему сервер не отложил набранный раньше чек. */
   refused: string | null;
-}) {
+}
+
+/** Чек в работе: строки, расчёт сервера, продавец, покупатель, заказ, отложенные. Правила одни для компьютера и телефона, экраны — свои. */
+export function useSale({ env, pos, setPos, refused }: SaleProps) {
   const shift = pos.shift;
   const rules = moneyRules(useNumbers());
   const link = useLink();
@@ -958,6 +956,125 @@ function Sale({
   const total = quote?.total ?? 0;
   /** Весь чек — уже оплаченный заказ: платить нечего, только выдать. */
   const issue = quote !== null && isPrepaid(quote);
+  return {
+    shift,
+    rules,
+    link,
+    lines,
+    setLines,
+    quote,
+    birthday,
+    setBirthday,
+    checkId,
+    seller,
+    pickSeller,
+    customer,
+    setCustomer,
+    order,
+    sellerErr,
+    pay,
+    setPay,
+    part,
+    setPart,
+    modal,
+    setModal,
+    setToast,
+    notice,
+    setNotice,
+    setNoStock,
+    q,
+    setQ,
+    found,
+    searching,
+    scanRef,
+    can,
+    partT,
+    setPartAsked,
+    held,
+    dropHeld,
+    setDropHeld,
+    checkInput,
+    look,
+    paying,
+    partBad,
+    payOff,
+    pickPay,
+    add,
+    at,
+    reset,
+    refresh,
+    askRemove,
+    less,
+    drop,
+    stopped,
+    stale,
+    staleNames,
+    payNow,
+    hold,
+    closeShift,
+    resume,
+    onScanKey,
+    view,
+    cart,
+    total,
+    issue,
+    toast,
+    scan,
+  };
+}
+
+export type SaleState = ReturnType<typeof useSale>;
+
+function Sale(props: SaleProps) {
+  const { env, pos } = props;
+  const sale = useSale(props);
+  const {
+    link,
+    lines,
+    setLines,
+    quote,
+    setBirthday,
+    checkId,
+    seller,
+    pickSeller,
+    customer,
+    setCustomer,
+    order,
+    sellerErr,
+    pay,
+    part,
+    setPart,
+    modal,
+    setModal,
+    notice,
+    setNotice,
+    q,
+    setQ,
+    found,
+    searching,
+    scanRef,
+    can,
+    setPartAsked,
+    held,
+    partBad,
+    payOff,
+    pickPay,
+    add,
+    at,
+    reset,
+    askRemove,
+    less,
+    drop,
+    stopped,
+    stale,
+    staleNames,
+    payNow,
+    closeShift,
+    onScanKey,
+    cart,
+    total,
+    issue,
+  } = sale;
   return (
     <>
       <PosScreen
@@ -1150,6 +1267,53 @@ function Sale({
           </>
         }
       />
+      <SaleModals {...props} sale={sale} />
+    </>
+  );
+}
+
+/** Окна кассы: оплата, «Чек проведён», скидка, отложенные, история, возврат, внесение и изъятие, закрытие смены. */
+export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProps & { sale: SaleState; /** Телефон выбирает способ в самом окне оплаты. */ payTop?: ReactNode }) {
+  const {
+    shift,
+    rules,
+    lines,
+    setLines,
+    quote,
+    birthday,
+    setBirthday,
+    checkId,
+    customer,
+    order,
+    pay,
+    setPay,
+    modal,
+    toast,
+    setModal,
+    setToast,
+    setNotice,
+    setNoStock,
+    can,
+    partT,
+    partBad,
+    held,
+    dropHeld,
+    setDropHeld,
+    checkInput,
+    look,
+    paying,
+    reset,
+    refresh,
+    askRemove,
+    less,
+    drop,
+    hold,
+    resume,
+    view,
+    total,
+  } = sale;
+  return (
+    <>
       {modal?.kind === "pay" && quote && (
         <PayDialog
           env={env}
@@ -1159,8 +1323,9 @@ function Sale({
           customerId={customer?.id ?? null}
           orderId={order?.id ?? null}
           birthday={birthday}
-          part={partT}
+          part={partBad ? null : partT}
           rules={rules}
+          top={payTop}
           onClose={() => setModal(null)}
           onPaid={async (pays) => {
             const sent = api.createCheck(env.session, checkInput(pays, false));
@@ -1403,6 +1568,7 @@ function PayDialog({
   birthday,
   part,
   rules,
+  top,
   onClose,
   onPaid,
 }: {
@@ -1415,11 +1581,12 @@ function PayDialog({
   birthday: boolean;
   part: number | null;
   rules: ReturnType<typeof moneyRules>;
+  top?: ReactNode;
   onClose: () => void;
   onPaid: (pays: { method: string; amount: number; cash_given: number | null }[]) => Promise<void>;
 }) {
   const [given, setGiven] = useState("");
-  const [calc, setCalc] = useState<QuoteView | null>(null);
+  const [calc, setCalc] = useState<(QuoteView & { part: number | null }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const givenT = given.trim() ? parseMoneyField(given, rules) : null;
@@ -1432,7 +1599,7 @@ function PayDialog({
         .quote(env.session, lines, { cash_given: givenT, cash_part: method === "mixed" ? part : null, customer_id: customerId, birthday, order_id: orderId })
         .then((q) => {
           if (!live) return;
-          setCalc(q);
+          setCalc({ ...q, part });
           // Ошибка пересчёта для недонабранной суммы не остаётся после исправления (замечание 316).
           setError(null);
         })
@@ -1446,9 +1613,9 @@ function PayDialog({
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [givenT, method]);
+  }, [givenT, method, part]);
   // Остаток картой ещё считает сервер — проводить рано.
-  const rest = calc?.card_rest ?? null;
+  const rest = part !== null && calc?.part === part ? calc.card_rest : null;
   const wait = busy || (method === "mixed" && rest === null);
   const submit = async () => {
     if (wait) return;
@@ -1478,6 +1645,7 @@ function PayDialog({
   const issue = isPrepaid(quote);
   return (
     <PosModal title={issue && paid ? tr("pos.issue_order", { no: noText(paid.number) }) : `${title} · ${formatMoney(quote.due)}`} width={480} noScan onClose={onClose}>
+      {top}
       {/* Деньги за заказ уже получены: на терминале — только то, что сверх него (замечание 526). */}
       {paid && <PosNote>{tr("pos.order_prepaid", { no: noText(paid.number), sum: formatMoney(paid.total) })}</PosNote>}
       {issue && <PosNote>{tr("pos.no_terminal")}</PosNote>}
@@ -1485,7 +1653,7 @@ function PayDialog({
       {method === "mixed" && (
         <>
           <PosRow label={tr("common.in_cash")} value={formatMoney(part ?? 0)} strong />
-          <PosRow label={tr("pos.card_on_terminal")} value={calc?.card_rest != null ? formatMoney(calc.terminal) : "…"} strong />
+          <PosRow label={tr("pos.card_on_terminal")} value={rest !== null && calc ? formatMoney(calc.terminal) : "…"} strong />
         </>
       )}
       {method !== "card" && (

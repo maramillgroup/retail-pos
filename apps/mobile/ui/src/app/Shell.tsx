@@ -1,0 +1,249 @@
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
+import { CHANGED_EVENT, api, type Me, type NotificationView } from "@desktop/api/client";
+import type { Section } from "@desktop/api/generated/Section";
+import { useReconnect } from "@desktop/api/link";
+import { journal } from "@desktop/app/journal";
+import { NOTICE_EVENT } from "@desktop/app/notice";
+import { applyLook, prefs } from "@desktop/app/prefs";
+import { ActorContext } from "@desktop/app/security";
+import { scanOpensCard } from "@desktop/app/scan";
+import { defaultSection } from "@desktop/app/sections";
+import { NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
+import { SaveNoteHost } from "@desktop/modules/settings/saveNote";
+import { useUnits } from "@desktop/modules/stock/inventory/text";
+import { tr } from "../i18n";
+import { Loading, Sheet } from "../ui/parts";
+import { Logo } from "./Entry";
+import { EnvContext, type Env } from "./env";
+import { go, goRoot, parseRoute, useHash } from "./nav";
+import { Screen } from "./Screen";
+
+export interface ShellProps {
+  me: Me;
+  session: string;
+  logo: string | null;
+  onLock: (reason: string | null) => void;
+  onUnlink: () => void;
+  onMe: (p: Partial<Me>) => void;
+}
+
+/** Каркас: меню слева с разделами по правам, экран по адресу, уведомления и сообщения. */
+export function Shell({ me, session, logo, onLock, onUnlink, onMe }: ShellProps) {
+  // До первого списка: фильтры и порядок строк — этого сотрудника.
+  prefs.setUser(me.user_id, session);
+  const [ready, setReady] = useState(false);
+  const [numbers, setNumbers] = useState<NumberSettings>(DEFAULT_NUMBERS);
+  const [toast, setToast] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const units = useUnits(session);
+  const hash = useHash();
+  const route = useMemo(() => parseRoute(hash), [hash]);
+  const allowed = useMemo(() => me.menu.map((m) => m.section), [me.menu]);
+
+  useEffect(() => {
+    let live = true;
+    const done = () => {
+      if (!live) return;
+      applyLook(prefs.theme(), 100 as never);
+      setReady(true);
+    };
+    const t = window.setTimeout(done, 3000);
+    void prefs
+      .loadMine()
+      .catch(() => undefined)
+      .finally(() => {
+        window.clearTimeout(t);
+        done();
+      });
+    void api
+      .numbers(session)
+      .then(setNumbers)
+      .catch(() => undefined);
+    void api
+      .company(session)
+      .then((c) => setCurrencySign(c.region.currency_sign))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [session]);
+
+  const say = useCallback((text: string) => setToast(text), []);
+  useEffect(() => {
+    if (toast === null) return;
+    const t = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+  useEffect(() => {
+    const on = (e: Event) => say((e as CustomEvent<string>).detail);
+    window.addEventListener(NOTICE_EVENT, on);
+    return () => window.removeEventListener(NOTICE_EVENT, on);
+  }, [say]);
+  // Связь вернулась — экран перечитывает данные; открытый лист с вводом не закрывается.
+  useReconnect(
+    useCallback(() => {
+      // Набранный чек остаётся на экране: касса сама спрашивает сервер.
+      if (!document.querySelector('[aria-modal="true"]') && !window.location.hash.startsWith("#/pos")) setEpoch((n) => n + 1);
+    }, []),
+  );
+  useEffect(() => {
+    onPrintFailure((printer, message) => void api.clientNotify(session, "system.printer", printer ? tr("app.printer_named_not_responding", { printer }) : tr("app.printer_not_responding"), message).catch(() => undefined));
+    return () => onPrintFailure(null);
+  }, [session]);
+
+  const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), units }), [session, me, onLock, say, units]);
+
+  // Уведомления: число непрочитанных раз в 20 с и строка нового поверх экрана.
+  const [unread, setUnread] = useState(0);
+  const [fresh, setFresh] = useState<NotificationView | null>(null);
+  const seen = useRef(new Set<string>());
+  const last = useRef<NotificationView[] | null>(null);
+  const os = useRef(osNotifier(osNotify, (text) => journal("notify", text)));
+  const refreshNews = useCallback(() => {
+    void api
+      .notifications(session, { news: true, limit: NEWS_LIMIT })
+      .then((r) => {
+        setUnread(r.unread);
+        const added = newNews(r.items, last.current, seen.current);
+        last.current = r.items;
+        for (const n of r.items) seen.current.add(n.id);
+        const inTill = window.location.hash.startsWith("#/pos");
+        const show = added.find((n) => (inTill ? n.till : n.in_app));
+        if (show) setFresh(show);
+        void os.current(added, r.items);
+      })
+      .catch(() => undefined);
+  }, [session]);
+  useEffect(() => refreshNews(), [refreshNews, hash]);
+  useEffect(() => {
+    let soon: number | undefined;
+    const on = () => {
+      window.clearTimeout(soon);
+      // Уведомление о своей операции сервер создаёт не сразу.
+      soon = window.setTimeout(refreshNews, 3000);
+    };
+    const t = window.setInterval(refreshNews, 20_000);
+    window.addEventListener(CHANGED_EVENT, on);
+    return () => {
+      window.clearInterval(t);
+      window.clearTimeout(soon);
+      window.removeEventListener(CHANGED_EVENT, on);
+    };
+  }, [refreshNews]);
+  useEffect(() => {
+    if (!fresh) return;
+    const t = window.setTimeout(() => setFresh(null), 7000);
+    return () => window.clearTimeout(t);
+  }, [fresh]);
+
+  // Сканер по Bluetooth: код товара открывает карточку, как на компьютере.
+  useScanner(
+    (code) => {
+      if (/^\d+$/.test(code) && [8, 12, 13, 14].includes(code.length) && !/^99\d{10}$/.test(code) && !isValidGtin(code)) say(tr("kit.barcode_checksum_error"));
+      else void openCode(env, code);
+    },
+    true,
+    (code) => scanOpensCard(window.location.hash, code) && !document.querySelector('[aria-modal="true"]'),
+  );
+
+  const section = allowed.includes(route.section as Section) ? (route.section as Section) : null;
+  const toMenu = (href: string) => {
+    setMenu(false);
+    confirmLeave(() => goRoot(href));
+  };
+  return (
+    <NumbersContext.Provider value={numbers}>
+      <ActorContext.Provider value={me}>
+        <EnvContext.Provider value={env}>
+          <div className="m-app">
+            {ready ? (
+              <Fragment key={epoch}>
+                <Screen route={route} hash={hash} section={section ?? (route.section === "" ? defaultSection(allowed) : null)} unread={unread} onMenu={() => setMenu(true)} onRead={refreshNews} onNumbers={setNumbers} onMe={onMe} onUnlink={onUnlink} />
+              </Fragment>
+            ) : (
+              <Loading />
+            )}
+            {!toast && fresh && (
+              <button
+                type="button"
+                className="m-toast"
+                data-news
+                onClick={() => {
+                  void api.readNotification(session, fresh.id).finally(refreshNews);
+                  setFresh(null);
+                  go(objectHref(fresh, me) ?? "#/notifications");
+                }}
+              >
+                {fresh.title}
+              </button>
+            )}
+          </div>
+          {menu && (
+            <Sheet side onClose={() => setMenu(false)}>
+              <div className="m-brand">
+                <Logo name={me.store_name} logo={logo} />
+                <span>
+                  <b>{me.store_name}</b>
+                  <small>
+                    {me.display_name} · {me.role_name}
+                  </small>
+                </span>
+              </div>
+              {allowed.includes("pos") && (
+                <button type="button" className="m-nav m-nav__till" onClick={() => toMenu("#/pos")}>
+                  <Icon name="pos" size={24} />
+                  {tr("m.till_go")}
+                </button>
+              )}
+              {me.menu
+                .filter((m) => m.section !== "pos")
+                .map((m) => (
+                  <button key={m.section} type="button" className="m-nav" aria-current={m.section === section ? "page" : undefined} onClick={() => toMenu(`#/${m.section}`)}>
+                    <Icon name={m.section as IconName} size={24} />
+                    {m.title}
+                  </button>
+                ))}
+              <div className="m-nav__foot">
+                <button
+                  type="button"
+                  className="m-nav"
+                  onClick={() => {
+                    setMenu(false);
+                    confirmLeave(() => onLock(null));
+                  }}
+                >
+                  <Icon name="lock" size={24} />
+                  {tr("m.exit")}
+                </button>
+              </div>
+            </Sheet>
+          )}
+          <LeaveGuardHost />
+          <SaveNoteHost />
+          {toast && (
+            <div className="m-toast" role="status" onClick={() => setToast(null)}>
+              {toast}
+            </div>
+          )}
+        </EnvContext.Provider>
+      </ActorContext.Provider>
+    </NumbersContext.Provider>
+  );
+}
+
+/** Код со сканера: чек, товар или — если это не товар — общий поиск с этим кодом. */
+export async function openCode(env: Env, code: string): Promise<void> {
+  try {
+    if (/^99\d{10}$/.test(code)) {
+      const c = await api.checkByCode(env.session, code);
+      return go(`#/sales/checks/${c.id}`);
+    }
+    const b = await api.barcode(env.session, code);
+    go(`#/stock/products/${b.product_id}?sku=${b.sku_id}`);
+  } catch {
+    go(`#/search?q=${encodeURIComponent(code)}`);
+  }
+}

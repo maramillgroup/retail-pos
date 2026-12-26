@@ -2,3 +2,5 @@ packages:
   - ui-kit
   - apps/desktop
   - apps/desktop/ui
+  - apps/mobile
+  - apps/mobile/ui

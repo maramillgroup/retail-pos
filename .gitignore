@@ -14,3 +14,7 @@ apps/desktop/ui/showcase-out/
 # Логи прогонов CI и отладки (замечание 228)
 *.log
 __pycache__/
+apps/mobile/ui/test-results/
+apps/mobile/ui/playwright-report/
+apps/mobile/src-tauri/target/
+apps/mobile/src-tauri/gen/

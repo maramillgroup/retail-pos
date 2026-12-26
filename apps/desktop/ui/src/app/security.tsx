@@ -6,7 +6,7 @@ import type { Me } from "../api/client";
 export type ConfirmGroup = "unpost" | "return" | "cash" | "discount" | "remove_line" | "shift" | "receipt" | "writeoff" | "inventory" | "price";
 
 /** Право, которое проверяет сервер у того, кто подтверждает. У «Удаления товара из чека» отдельного права нет. */
-const RIGHT: Record<ConfirmGroup, string | null> = {
+export const RIGHT: Record<ConfirmGroup, string | null> = {
   unpost: "stock.unpost",
   return: "pos.return",
   cash: "pos.cash_in_out",

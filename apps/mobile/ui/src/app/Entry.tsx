@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Icon, PIN_FREE, PIN_LENGTH, usePinFree, useScanner } from "@retail/ui-kit";
+import { api, RequestError, type LockScreenUser, type LoginResponse } from "@desktop/api/client";
+import { tr } from "../i18n";
+import { CodeScanner } from "../scan/CodeScanner";
+import { PinDots, PinPad } from "../ui/Pin";
+import { Btn, Failed, Field, initial } from "../ui/parts";
+import { phonePlatform } from "./phone";
+
+/** Логотип магазина в круге или первая буква его названия. */
+export function Logo({ name, logo }: { name: string; logo: string | null }) {
+  return <span className="m-logo">{logo ? <img src={logo} alt="" /> : initial(name || tr("m.phone_name_example"))}</span>;
+}
+
+/** Первый запуск: владелец подключает телефон своим e-mail и паролем (ТЗ 4.3, ADR-0094). */
+export function Register({ onRegistered }: { onRegistered: (token: string, storeName: string) => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState<string>(tr("m.phone_name_example"));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.registerDevice({ email: email.trim(), password, device_name: name.trim(), platform: phonePlatform(navigator.userAgent), app_version: __APP_VERSION__ });
+      onRegistered(r.device_token, r.store_name);
+    } catch (err) {
+      setError(err instanceof RequestError ? (err.offline ? tr("m.no_link") : err.message) : tr("app.device_register_failed"));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="m-app">
+      <div className="m-scroll">
+        <form className="m-entry" onSubmit={(e) => void submit(e)}>
+          <div className="m-entry__top">
+            <span className="m-logo">
+              <Icon name="pos" size={34} />
+            </span>
+            <h1>{tr("m.register_title")}</h1>
+            <p>{tr("m.register_lead")}</p>
+          </div>
+          <Field label={tr("app.owner_email")} type="email" inputMode="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Field label={tr("app.password")} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Field label={tr("m.phone_name")} hint={tr("m.phone_name_hint")} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          {error && <Failed text={error} />}
+          <Btn kind="main" type="submit" disabled={busy}>
+            {busy ? tr("app.registering") : tr("m.register_go")}
+          </Btn>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/** Вход: сотрудник из ленты и PIN-код, или бейдж — камерой либо сканером (ТЗ 8.8). Четвёртая цифра входит сама. */
+export function Login({ device, storeName, logo, reason, previous, onLogin, onRevoked }: { device: string; storeName: string; logo: string | null; reason: string | null; previous: string | null; onLogin: (r: LoginResponse, pin: string | null) => void; onRevoked: () => void }) {
+  const [users, setUsers] = useState<LockScreenUser[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [who, setWho] = useState<string | null>(previous);
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [scan, setScan] = useState(false);
+  const busy = useRef(false);
+  const free = usePinFree();
+
+  const load = useCallback(() => {
+    setFailed(null);
+    api.lockScreenUsers(device).then(
+      (list) => {
+        setUsers(list);
+        setWho((w) => (list.some((u) => u.user_id === w) ? w : list.length === 1 ? (list[0]?.user_id ?? null) : null));
+      },
+      (e: unknown) => {
+        if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
+        else setFailed(e instanceof RequestError && !e.offline ? e.message : tr("m.no_link"));
+      },
+    );
+  }, [device, onRevoked]);
+  useEffect(() => load(), [load]);
+  // Прежний сотрудник выбран, а лента длинная — он виден сразу.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector("[aria-pressed=true]")?.scrollIntoView?.({ inline: "center", block: "nearest" });
+  }, [users]);
+
+  const enter = async (go: () => Promise<LoginResponse>, typed: string | null) => {
+    if (busy.current) return;
+    busy.current = true;
+    setError(null);
+    try {
+      onLogin(await go(), typed);
+    } catch (e) {
+      setPin("");
+      if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
+      else if (typed === null && e instanceof RequestError && e.status === 401 && e.code === "unauthorized") setError(tr("app.badge_invalid"));
+      else setError(e instanceof RequestError ? (e.offline ? tr("m.no_link") : e.message) : tr("app.login_failed"));
+    } finally {
+      busy.current = false;
+    }
+  };
+  const badge = (code: string) => void enter(() => api.loginBadge(device, code), null);
+  useScanner(badge, !scan);
+  const type = (v: string) => {
+    if (!who) return setError(tr("m.pick_first"));
+    setPin(v);
+    setError(null);
+    if (v.length === PIN_LENGTH) void enter(() => api.loginPin(device, who, v), v);
+  };
+
+  return (
+    <div className="m-app">
+      <div className="m-scroll">
+        <main className="m-entry">
+          <div className="m-entry__top">
+            <Logo name={storeName} logo={logo} />
+            <h1>{storeName}</h1>
+            {reason && <p>{reason}</p>}
+          </div>
+          {failed ? (
+            <Failed text={failed} onRetry={load} />
+          ) : (
+            <div ref={strip} className="m-who" role="group" aria-label={tr("common.employee")} aria-busy={users === null}>
+              {(users ?? []).map((u) => (
+                <button
+                  key={u.user_id}
+                  type="button"
+                  aria-pressed={u.user_id === who}
+                  onClick={() => {
+                    setWho(u.user_id);
+                    setPin("");
+                    setError(null);
+                  }}
+                >
+                  <span className="m-ava">{initial(u.display_name)}</span>
+                  {u.display_name}
+                  <small>{u.role_name}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          <div>
+            <PinDots value={pin} bad={error !== null && !pin} />
+            {error && <Failed text={error} />}
+          </div>
+          {free ? (
+            <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
+              {tr("kit.enter")}
+            </Btn>
+          ) : (
+            <PinPad
+              value={pin}
+              onChange={type}
+              corner={
+                <button type="button" data-plain aria-label={tr("app.scan_your_badge")} onClick={() => setScan(true)}>
+                  <Icon name="barcode" size={28} />
+                </button>
+              }
+            />
+          )}
+        </main>
+      </div>
+      {scan && (
+        <CodeScanner
+          title={tr("app.scan_your_badge")}
+          onClose={() => setScan(false)}
+          onCode={(code) => {
+            setScan(false);
+            badge(code);
+          }}
+        />
+      )}
+    </div>
+  );
+}
