@@ -1597,3 +1597,11 @@ body {
 .m-head__slot:not(:empty) ~ .m-ib {
   display: none;
 }
+
+/* Карточка сотрудника, акции, заказа: разделы — лентой, показатели — только в основных данных */
+.uk-card-tabs > .m-chips {
+  margin-inline: -12px;
+}
+.uk-card-tabs[data-section] > :is(.uk-kpis, .uk-stats, .uk-guide) {
+  display: none;
+}

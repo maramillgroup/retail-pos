@@ -88,3 +88,20 @@ test("поиск, уведомления и «Этот телефон»", async 
   await expect(page.locator(".m-scroll")).toHaveAttribute("data-look", "compact");
   await fits(page, "плотные строки");
 });
+
+test("карточка сотрудника: разделы — лентой, на экране один", async () => {
+  await open("#/staff/employees");
+  await page.locator(".m-rows .m-row").first().click();
+  const bar = page.getByRole("navigation", { name: "Разделы карточки" });
+  await expect(bar.getByRole("button", { name: "Основное" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".m-desk .uk-ds")).toHaveCount(0);
+  await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
+  for (const name of ["Вход в программу", "Смены", "История"]) {
+    await bar.getByRole("button", { name, exact: true }).click();
+    await expect(page.locator(".m-desk .uk-ds")).toHaveCount(1);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.locator(".m-desk .uk-kpis")).toBeHidden();
+  }
+  await bar.getByRole("button", { name: "Основное" }).click();
+  await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
+});

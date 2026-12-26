@@ -122,6 +122,7 @@ export const ru = {
   "m.open_goods": "Открыть товар",
   "m.no_link": "Нет связи с сервером. Телефону нужен интернет.",
   "m.photo_none": "Фото нет",
+  "m.card_sections": "Разделы карточки",
   "m.main_data": "Основное",
   "m.contacts": "Контакты",
   "m.goods_n": "Товары · {n}",

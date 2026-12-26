@@ -50,6 +50,7 @@ export {
   type PlusItem,
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, LineDoubt, ProductCell, ScreenLoading, StatTiles } from "./document";
+export { CardTabsView, type CardTabsBar } from "./card-tabs";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, PillRow, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useMemo, useState, type ReactNode } from "react";
-import { SettingsPages, sendScan, usePageForm, useScanTarget, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
+import { CardTabsView, SettingsPages, sendScan, usePageForm, useScanTarget, type CardTabsBar, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
 import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { CrumbsProvider } from "@desktop/app/crumbs";
@@ -17,7 +17,7 @@ import { StaffSection } from "@desktop/modules/staff/StaffSection";
 import { StockSection } from "@desktop/modules/stock/StockSection";
 import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
-import { Btn, Header, IconBtn } from "../ui/parts";
+import { Btn, Chips, Header, IconBtn } from "../ui/parts";
 import { useEnv } from "./env";
 import { go, goBack, parseRoute } from "./nav";
 
@@ -53,7 +53,9 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
           <SettingsAccess.Provider value={me.permissions}>
             <SettingsPages.Provider value={pager}>
               <HeadSlot.Provider value={slot}>
+                <CardTabsView.Provider value={CardChips}>
                 <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
+                </CardTabsView.Provider>
               </HeadSlot.Provider>
             </SettingsPages.Provider>
           </SettingsAccess.Provider>
@@ -63,6 +65,10 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
     </>
   );
 }
+
+const CardChips = ({ sections, current, onPick }: CardTabsBar) => (
+  <Chips label={tr("m.card_sections")} items={[{ key: "", label: tr("m.main_data") }, ...sections.map((s) => ({ key: s, label: s }))]} current={current ?? ""} onPick={(k) => onPick(k || null)} />
+);
 
 /** «Настройки»: карточки вкладки — списком, выбранная — своей страницей со своим адресом: `?item=<роль>&card=<карточка>`. */
 function useSettingsPager(hash: string, section: Section): SettingsPager | null {

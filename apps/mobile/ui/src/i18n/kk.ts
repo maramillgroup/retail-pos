@@ -124,6 +124,7 @@ export const kk: Record<MobileKey, string> = {
   "m.open_goods": "Тауарды ашу",
   "m.no_link": "Сервермен байланыс жоқ. Телефонға интернет қажет.",
   "m.photo_none": "Фото жоқ",
+  "m.card_sections": "Карточка бөлімдері",
   "m.main_data": "Негізгі",
   "m.contacts": "Байланыс",
   "m.goods_n": "Тауарлар · {n}",

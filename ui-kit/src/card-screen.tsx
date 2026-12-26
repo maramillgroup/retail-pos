@@ -1,3 +1,4 @@
+import { CardTabs } from "./card-tabs";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
 import { tr } from "./i18n";
@@ -41,19 +42,28 @@ export function CardScreen({
 }) {
   return (
     <>
-      <div className="uk-card-head">{header}</div>
-      {banners}
-      <section className={photos ? "uk-card-scr" : "uk-card-scr uk-card-scr--nophoto"} aria-label={photos ? tr("kit.photo_and_data") : tr("kit.data")}>
-        {photos && <CardPhotoBlock {...photos} />}
-        <Fields fields={fields} />
-        {description && (
-          <div className="uk-card-scr__desc">
-            <span>{tr("kit.description")}</span>
-            <p>{description}</p>
-          </div>
-        )}
-      </section>
-      {children}
+      <CardTabs
+        head={
+          <>
+            <div className="uk-card-head">{header}</div>
+            {banners}
+          </>
+        }
+        main={
+          <section className={photos ? "uk-card-scr" : "uk-card-scr uk-card-scr--nophoto"} aria-label={photos ? tr("kit.photo_and_data") : tr("kit.data")}>
+            {photos && <CardPhotoBlock {...photos} />}
+            <Fields fields={fields} />
+            {description && (
+              <div className="uk-card-scr__desc">
+                <span>{tr("kit.description")}</span>
+                <p>{description}</p>
+              </div>
+            )}
+          </section>
+        }
+      >
+        {children}
+      </CardTabs>
       {after}
     </>
   );
