@@ -3550,3 +3550,100 @@ async fn factory_article_and_own_numbers_on_two_computers() {
         db.drop().await;
     }
 }
+
+/// ADR-0094: телефон — отдельная касса прямо на сервере учёта. Номера чеков, смен и документов — со своим номером
+/// телефона; смена и черновик переходят с телефона на компьютер и обратно, ждать «молчащий» телефон никто не должен.
+#[tokio::test]
+async fn a_phone_is_a_register_of_its_own() {
+    let (central, a, b, tenant) = two_linked().await;
+    let capp = central.app();
+    let sku = receipt(&a.app, &a.auth, "Туфли", "PH-1", 10).await.body["lines"][0]["sku_id"].clone();
+    a.meet().await;
+    let who = "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'owner'";
+    let owner: Uuid = sqlx::query_scalar(who).fetch_one(&central.owner).await.unwrap();
+    let body = json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Телефон", "platform": "android",
+                       "app_version": "0.1.0" });
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await;
+    assert_eq!(reg.status, StatusCode::OK, "{:?}", reg.body);
+    let token = reg.body["device_token"].as_str().unwrap().to_owned();
+    let body = json!({ "user_id": owner, "pin": PIN });
+    let login = call(
+        &capp,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &token)],
+        Some(body),
+    )
+    .await;
+    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+    let me = format!("Bearer {}", login.body["session_token"].as_str().unwrap());
+    let get = async |path: &str| call(&capp, "GET", path, &[("authorization", &me)], None).await.body;
+    let sale = || {
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],
+                "payments": [{ "method": "cash", "amount": PAIR, "cash_given": PAIR }] })
+    };
+
+    // Смена, чек и черновик приёмки: у телефона номер 3.
+    let open = post(&capp, &me, "/api/v1/pos/shifts/open", json!({ "cash_start": 100_000 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let sold = post(&capp, &me, "/api/v1/pos/checks", sale()).await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    assert_eq!(
+        (&sold.body["number"], &sold.body["shift_number"]),
+        (&json!(3_000_001), &json!(3_000_001))
+    );
+    let draft = json!({ "doc_date": DATE, "lines": [] });
+    let doc = id(&post(&capp, &me, "/api/v1/stock/receipts", draft).await.body["id"]);
+    let path = format!("/api/v1/stock/documents/{doc}");
+
+    // Компьютер видит продажу, смену телефона и его черновик; телефон молчать не может.
+    a.meet().await;
+    b.meet().await;
+    assert_eq!(on_hand(&a.db.owner, &sku).await.0, 9);
+    let other = pos_state(&a).await["elsewhere"][0].clone();
+    assert_eq!(
+        (&other["computer"], &other["online"]),
+        (&json!("Телефон"), &json!(true))
+    );
+    assert_eq!(read(&a, &path).await["elsewhere"], "Телефон");
+    wait_silent(&central.owner, 600.0).await;
+    local::take(&a.db.owner, &a.up, doc).await.unwrap();
+    assert_eq!(read(&a, &path).await["elsewhere"], Value::Null);
+    assert!(get(&path).await["elsewhere"].is_string());
+
+    // Смена переходит на компьютер и обратно на телефон.
+    continue_here(&a, 100_000 + PAIR).await.unwrap();
+    assert_eq!(
+        read(&a, "/api/v1/pos/shifts/current/report").await["waiting"],
+        Value::Null
+    );
+    sold_cash(&a, &sku).await;
+    a.meet().await;
+    let mine = get("/api/v1/pos/state").await;
+    assert_eq!(mine["shift"], Value::Null);
+    let there = mine["elsewhere"][0].clone();
+    let take = json!({ "shift_id": there["shift"]["id"], "device_id": there["device_id"],
+                       "cash_counted": 100_000 + 2 * PAIR, "confirmation": { "by": "pin", "pin": PIN } });
+    let mut wrong = take.clone();
+    wrong["confirmation"]["pin"] = json!("0000");
+    let no = post(&capp, &me, "/api/v1/sync/phone/take-shift", wrong).await;
+    assert!(no.status.is_client_error(), "{:?}", no.body);
+    let done = post(&capp, &me, "/api/v1/sync/phone/take-shift", take.clone()).await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(get("/api/v1/pos/state").await["shift"]["cash_now"], 100_000 + 2 * PAIR);
+    let done = post(&capp, &me, "/api/v1/sync/phone/take", json!({ "document_id": doc })).await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(get(&path).await["elsewhere"], Value::Null);
+    let sold = post(&capp, &me, "/api/v1/pos/checks", sale()).await;
+    assert_eq!(sold.body["number"], 3_000_002, "{:?}", sold.body);
+
+    // На сервере ПК маршрутов телефона нет: он забирает через сервер учёта.
+    let no = post(&a.app, &a.auth, "/api/v1/sync/phone/take-shift", take).await;
+    assert_eq!(no.status, StatusCode::NOT_FOUND, "{:?}", no.body);
+    a.meet().await;
+    b.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}

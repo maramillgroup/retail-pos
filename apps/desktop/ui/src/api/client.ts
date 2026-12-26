@@ -832,7 +832,7 @@ export const api = {
   openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
     request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
   /** Продолжить здесь смену, открытую на другом компьютере (ADR-0082). */
-  takeShift: (session: string, body: TakeShiftInput) => request<undefined>("POST", "/sync/local/take-shift", { session }, body),
+  takeShift: (session: string, body: TakeShiftInput) => request<undefined>("POST", isLocalServer() ? "/sync/local/take-shift" : "/sync/phone/take-shift", { session }, body),
   /** «Удаление товара из чека» с подтверждением — в журнал (ADR-0068). */
   removeLine: (session: string, body: RemoveLineInput) => request<undefined>("POST", "/pos/removed-lines", { session }, body),
   /** Кто это — бейдж или PIN сотрудника → имя; ничего не меняет (ADR-0041). */
@@ -986,7 +986,7 @@ export const api = {
   inventoryBlock: (session: string, kind: string, except?: string) => request<InventoryBlock | null>("GET", `/stock/inventories/can-start?kind=${kind}${except ? `&except=${except}` : ""}`, { session }),
   startInventory: (session: string, body: InventoryStart) => request<InventoryView>("POST", "/stock/inventories", { session }, body),
   /** «Продолжить здесь» (ADR-0063): забрать документ, начатый на другом компьютере. */
-  takeDocument: (session: string, id: string) => request<undefined>("POST", "/sync/local/take", { session }, { document_id: id }),
+  takeDocument: (session: string, id: string) => request<undefined>("POST", isLocalServer() ? "/sync/local/take" : "/sync/phone/take", { session }, { document_id: id }),
   inventoryStep: (session: string, id: string, step: InventoryStep, body: unknown = {}) =>
     request<InventoryView>("POST", `/stock/inventories/${id}/${step}`, { session }, body),
   deleteInventory: (session: string, id: string) => request<undefined>("POST", `/stock/inventories/${id}/delete`, { session }, {}),
