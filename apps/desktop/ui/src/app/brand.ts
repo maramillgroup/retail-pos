@@ -30,7 +30,8 @@ export function useBrand(device: string | null, session: string | null, me: Me |
       setLogo(null);
       return;
     }
-    if (prefs.storeLogo()?.id === id) return;
+    const kept = prefs.storeLogo();
+    if (kept?.id === id && kept.large) return;
     let live = true;
     void (async () => {
       const url = await api.fileUrl(session, id);

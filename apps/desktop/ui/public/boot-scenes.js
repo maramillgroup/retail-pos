@@ -52,7 +52,8 @@
   /** Сцена: размеры, логотип-круг, буквы названия на своих местах. */
   function scene(W, H, o) {
     const s = { W, H, bg: [244, 242, 237], ink: [31, 36, 33], cx: W / 2, cy: H * 0.41, R: Math.min(W * 0.17, H * 0.19) };
-    const S = 512;
+    // Кругу на чётком экране Mac нужно около 700 точек.
+    const S = 1024;
     s.logo = canvas(S, S);
     const g = s.logo.getContext("2d");
     g.beginPath();
@@ -143,6 +144,23 @@
       g.restore();
     }
   };
+  /**
+   * Название контуром на отдельном холсте. Буквы многих шрифтов сложены из частей, обводка показывает их стыки внутри
+   * буквы: поэтому середина вырезается и остаётся только внешний край.
+   */
+  const contour = (text, c, set, x, y) => {
+    const g = c.getContext("2d");
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    g.lineJoin = "round";
+    set(g);
+    g.strokeText(text, x, y);
+    g.globalCompositeOperation = "destination-out";
+    g.fillStyle = "#000";
+    g.fillText(text, x, y);
+    g.globalCompositeOperation = "source-over";
+    return c;
+  };
   /** Логотип нужного размера: `d` — в точках экрана. */
   const face = (s, d) => {
     const c = canvas(d, d);
@@ -150,6 +168,35 @@
     g.imageSmoothingQuality = "high";
     g.drawImage(s.logo, 0, 0, d, d);
     return c;
+  };
+  /**
+   * Мягкий луч света: ширина растёт сверху вниз от `a` до 1, края и низ гаснут плавно. Считается один раз по точкам, с лёгким
+   * шумом — без него на светлом фоне видны ступени.
+   */
+  const beam = (c, a) => {
+    const w = 256, h = 192, q = canvas(w, h), g = q.getContext("2d"), d = g.createImageData(w, h);
+    for (let y = 0, i = 0; y < h; y++)
+      for (let x = 0; x < w; x++, i += 4) {
+        const v = y / h, u = (x / w - 0.5) / (lerp(a, 1, v) * 0.5);
+        d.data[i] = c[0];
+        d.data[i + 1] = c[1];
+        d.data[i + 2] = c[2];
+        d.data[i + 3] = Math.exp(-u * u * 2.6) * (1 - v) ** 1.15 * part(1 - Math.abs(u), 0, 0.3) * 255 + rnd(i) - 0.5;
+      }
+    g.putImageData(d, 0, 0);
+    return q;
+  };
+  /** Мягкая тень-пятно. */
+  const blot = (g, x, y, rx, ry, a) => {
+    if (a <= 0) return;
+    g.save();
+    g.translate(x, y);
+    g.scale(rx, ry);
+    const q = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    for (const [at, k] of [[0, 1], [0.45, 0.72], [0.75, 0.22], [1, 0]]) q.addColorStop(at, `rgba(24,14,20,${a * k})`);
+    g.fillStyle = q;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
   };
   const shine = (g, s, k, r = s.R) => {
     if (k <= 0 || k >= 1) return;
@@ -167,7 +214,7 @@
     g.restore();
   };
 
-  /* 1. Частицы: по всему окну летят тысячи точек цвета логотипа, закручиваются и складываются в него и в название. */
+  /* 1. Частицы: по всему окну летят тысячи круглых искр цвета логотипа, закручиваются и складываются в него и в название. */
   const particles = {
     sharp: 0.94,
     init(s) {
@@ -176,42 +223,66 @@
       disc(g, s);
       whole(g, s);
       const d = g.getImageData(0, 0, c.width, c.height).data;
-      const pts = [];
+      const pts = [], colors = new Map();
       const take = (x0, y0, x1, y1, step, logo) => {
-        for (let y = y0; y < y1; y += step)
-          for (let x = x0; x < x1; x += step) {
+        for (let y = y0, j = 0; y < y1; y += step * 0.87, j++)
+          for (let x = x0 + (j % 2) * step * 0.5; x < x1; x += step) {
             const i = ((y | 0) * c.width + (x | 0)) * 4;
             if (d[i + 3] < 130) continue;
+            const key = ((d[i] >> 5) << 6) | ((d[i + 1] >> 5) << 3) | (d[i + 2] >> 5);
+            const q = colors.get(key) || { n: 0, s: [0, 0, 0], at: colors.size };
+            q.n++;
+            for (let k = 0; k < 3; k++) q.s[k] += d[i + k];
+            colors.set(key, q);
             const n = pts.length;
             const a = Math.atan2(y - s.cy, x - s.cx) + 2.4 + rnd(n) * 1.8;
             const far = Math.max(s.W, s.H) * (0.12 + rnd(n + 9e3) * 0.5);
-            pts.push({ x, y, a, far, d: rnd(n + 5e3) * 0.26 + (logo ? 0 : 0.07), z: 0.5 + rnd(n + 7e3) * 1.6, c: rgb([d[i] & 240, d[i + 1] & 240, d[i + 2] & 240]), step });
+            // Немногие — близко к глазам: крупные и прозрачные.
+            const near = rnd(n + 3e3) > 0.985;
+            pts.push({ x, y, a, far, d: rnd(n + 5e3) * 0.26 + (logo ? 0 : 0.07), z: near ? 5 + rnd(n) * 6 : 0.5 + rnd(n + 7e3) ** 2 * 2, o: near ? 0.3 : 0.95, q, step });
           }
       };
-      const st = Math.max(2, (s.R * 2) / 58);
-      take(s.cx - s.R, s.cy - s.R, s.cx + s.R, s.cy + s.R, st, true);
-      take(Math.max(0, s.cx - s.nw / 2 - 4), s.ny - s.px, Math.min(s.W, s.cx + s.nw / 2 + 4), Math.min(s.H, s.ny + s.px * 0.35), Math.max(1.6, s.px / 24), false);
-      pts.sort((a, b) => (a.c < b.c ? -1 : 1));
-      s.pts = pts;
+      const fine = s.W * s.k > 1600;
+      take(s.cx - s.R, s.cy - s.R, s.cx + s.R, s.cy + s.R, Math.max(2, (s.R * 2) / (fine ? 92 : 56)), true);
+      take(Math.max(0, s.cx - s.nw / 2 - 4), s.ny - s.px, Math.min(s.W, s.cx + s.nw / 2 + 4), Math.min(s.H, s.ny + s.px * 0.35), Math.max(1.5, s.px / (fine ? 34 : 23)), false);
+      s.pts = pts.sort((a, b) => a.q.at - b.q.at);
+      // Круглая искра каждого цвета — один раз, на общем листе.
+      const S = 48;
+      s.dots = canvas(S * colors.size, S);
+      const b = s.dots.getContext("2d");
+      for (const q of colors.values()) {
+        const p = q.s.map((v) => v / q.n), x = q.at * S + S / 2;
+        const l = b.createRadialGradient(x - S * 0.12, S * 0.38, 0, x, S / 2, S * 0.46);
+        l.addColorStop(0, rgb(mix(p, [255, 255, 255], 0.22)));
+        l.addColorStop(0.55, rgb(p));
+        l.addColorStop(1, rgb(mix(p, [0, 0, 0], 0.06)));
+        b.fillStyle = l;
+        b.beginPath();
+        b.arc(x, S / 2, S * 0.46, 0, TAU);
+        b.fill();
+      }
     },
     draw(g, s, t) {
       fill(g, s);
       const solid = inout(part(t, 0.8, 0.95));
       if (solid < 1) {
-        let last = "";
-        for (const p of s.pts) {
+        const S = 48, skip = s.slow ? 2 : 1, big = s.slow ? 1.35 : 1.12;
+        // Тысячи мелких картинок: простое сглаживание в разы быстрее, а на искре разницы не видно.
+        g.imageSmoothingQuality = "low";
+        for (let i = 0; i < s.pts.length; i += skip) {
+          const p = s.pts[i];
           const k = part(t, p.d, p.d + 0.58);
           const e = inout(k);
           const r = p.far * (1 - e);
           const a = p.a - e * 2.4 - t * 0.9;
           const px = lerp(s.cx + Math.cos(a) * r, p.x, e ** 2);
           const py = lerp(s.cy + Math.sin(a) * r * 0.75, p.y, e ** 2);
-          const z = lerp(p.step * p.z * 1.7, p.step + 0.4, e);
-          if (p.c !== last) g.fillStyle = last = p.c;
-          g.globalAlpha = part(t, 0, 0.06 + p.d * 0.5) * 0.95;
-          g.fillRect(px - z / 2, py - z / 2, z, z);
+          const z = lerp(p.step * p.z * 1.7, p.step * 1.3, e) * big;
+          g.globalAlpha = part(t, 0, 0.06 + p.d * 0.5) * lerp(p.o, 0.95, e);
+          g.drawImage(s.dots, p.q.at * S, 0, S, S, px - z / 2, py - z / 2, z, z);
         }
         g.globalAlpha = 1;
+        g.imageSmoothingQuality = "high";
       }
       disc(g, s, s.cx, s.cy, s.R, solid);
       whole(g, s, solid);
@@ -223,23 +294,66 @@
   const liquid = {
     sharp: 0.9,
     init(s) {
-      const k = Math.min(1, 300 / s.W);
-      s.lw = Math.round(s.W * k);
-      s.lh = Math.round(s.H * k);
-      s.lk = k;
-      s.lc = canvas(s.lw, s.lh);
-      s.lg = s.lc.getContext("2d");
-      s.li = s.lg.createImageData(s.lw, s.lh);
-      s.lf = new Float32Array(s.lw * s.lh);
       s.drops = [0, 1, 2, 3, 4, 5, 6].map((i) => {
         const a = (i / 7) * TAU + 0.5;
         return { x: s.cx + Math.cos(a) * s.W * 0.62, y: s.cy + Math.sin(a) * s.H * 0.8, r: 0.5 + rnd(i + 3) * 0.42, d: i * 0.035, c: s.pal[i % 3], w: rnd(i) * 6 };
       });
     },
+    /** Сетка, по которой считаются цвет и свет; край капли рисуется линией и чёткий при любой сетке. */
+    grid(s, n) {
+      if (s.lside === n) return;
+      s.lside = n;
+      s.lk = Math.min(1, n / s.W);
+      // Одна клетка снаружи окна с каждой стороны: там край капли замыкается.
+      s.lw = Math.ceil(s.W * s.lk) + 3;
+      s.lh = Math.ceil(s.H * s.lk) + 3;
+      s.lc = canvas(s.lw, s.lh);
+      s.lg = s.lc.getContext("2d");
+      s.li = s.lg.createImageData(s.lw, s.lh);
+      s.lf = new Float32Array(s.lw * s.lh);
+    },
+    /** Край капли — линия, где поле равно 1: точки на рёбрах сетки, соединённые по порядку. */
+    outline(s) {
+      const { lw, lh, lf } = s, next = new Map(), at = new Map();
+      const f = (x, y) => (x === 0 || y === 0 || x === lw - 1 || y === lh - 1 ? 0 : lf[y * lw + x]);
+      for (let y = 0; y < lh - 1; y++)
+        for (let x = 0; x < lw - 1; x++) {
+          const v = [f(x, y), f(x + 1, y), f(x + 1, y + 1), f(x, y + 1)];
+          const m = (v[0] > 1) + (v[1] > 1) + (v[2] > 1) + (v[3] > 1);
+          if (m === 0 || m === 4) continue;
+          const id = 2 * (y * lw + x), edges = [id, id + 3, id + 2 * lw, id + 1];
+          const cross = [];
+          for (let e = 0; e < 4; e++) {
+            const a = v[e], b = v[(e + 1) % 4];
+            if (a > 1 === b > 1) continue;
+            const k = (1 - a) / (b - a);
+            at.set(edges[e], [[x + k, y], [x + 1, y + k], [x + 1 - k, y + 1], [x, y + 1 - k]][e]);
+            cross.push([edges[e], a > 1]);
+          }
+          cross.forEach(([e, leaves], i) => leaves && next.set(e, cross[(i + 1) % cross.length][0]));
+        }
+      const path = new Path2D();
+      for (const start of [...next.keys()]) {
+        if (!next.has(start)) continue;
+        let e = start, first = true;
+        while (next.has(e)) {
+          const p = at.get(e), x = (p[0] - 1) / s.lk, y = (p[1] - 1) / s.lk;
+          if (first) path.moveTo(x, y);
+          else path.lineTo(x, y);
+          first = false;
+          const to = next.get(e);
+          next.delete(e);
+          e = to;
+        }
+        path.closePath();
+      }
+      return path;
+    },
     draw(g, s, t, time) {
       fill(g, s);
       const calm = out(part(t, 0.62, 1));
       if (t < 0.99) {
+        this.grid(s, s.slow ? 240 : s.k > 1 ? 460 : 340);
         const { lw, lh, lk, lf } = s;
         const sum = s.drops.reduce((n, d) => n + d.r ** 2, 0);
         const B = s.drops.map((d) => {
@@ -248,51 +362,64 @@
           const x = lerp(d.x, s.cx, e) + Math.sin(time * 5 + d.w) * wob;
           const y = lerp(d.y, s.cy, e) + Math.cos(time * 4.2 + d.w * 2) * wob;
           const r = lerp(s.R * d.r * 1.25, (s.R * 1.0 * d.r) / Math.sqrt(sum), e ** 3);
-          return [x * lk, y * lk, (r * lk) ** 2, ...d.c];
+          return { x: x * lk + 1, y: y * lk + 1, r2: (r * lk) ** 2, c: d.c };
         });
         const px = s.li.data;
         let i = 0;
         for (let y = 0; y < lh; y++)
           for (let x = 0; x < lw; x++, i++) {
-            let f = 0, r = 0, gg = 0, b = 0;
+            let f = 0, r = 0, gg = 0, b = 0, w = 0, fx = 0, fy = 0;
             for (const q of B) {
-              const dx = x - q[0], dy = y - q[1];
-              const v = q[2] / (dx * dx + dy * dy + 0.5);
+              const dx = x - q.x, dy = y - q.y, d2 = dx * dx + dy * dy + 0.5;
+              const v = q.r2 / d2, k = (q.r2 / (d2 + q.r2 * 0.3)) ** 2;
               f += v;
-              const w = v * v;
-              r += q[3] * w;
-              gg += q[4] * w;
-              b += q[5] * w;
+              fx += (v * dx) / d2;
+              fy += (v * dy) / d2;
+              r += q.c[0] * k;
+              gg += q.c[1] * k;
+              b += q.c[2] * k;
+              w += k;
             }
             lf[i] = f;
             const j = i * 4;
-            if (f < 0.85) {
+            if (f < 0.55) {
               px[j + 3] = 0;
               continue;
             }
-            let w = 0;
-            for (const q of B) {
-              const dx = x - q[0], dy = y - q[1];
-              w += (q[2] / (dx * dx + dy * dy + 0.5)) ** 2;
-            }
-            // Объём: свет сверху слева по наклону поля, у края ярче.
-            const nx = x ? lf[i - 1] - f : 0, ny = y ? lf[i - lw] - f : 0;
-            const tilt = (-(nx + ny) * s.R * lk * 0.42) / (f * f);
-            const li = clamp(tilt, -0.6, 1) * 70 + clamp(tilt - 0.42) ** 2 * 900;
-            px[j] = r / w + li;
-            px[j + 1] = gg / w + li;
-            px[j + 2] = b / w + li;
-            px[j + 3] = clamp((f - 1) / (Math.hypot(nx, ny) * 1.2 + 0.004) + 0.5) * 255;
+            // Капля выпуклая, как шар: наклон поверхности по полю 1/f, свет сверху слева, у края — отражённый.
+            const size = s.R * lk, nx = (fx / (f * f)) * size, ny = (fy / (f * f)) * size;
+            const n2 = Math.min(0.98, (nx * nx + ny * ny) * 0.9), nz = Math.sqrt(1 - n2);
+            const lit = (-nx * 0.45 - ny * 0.62) * 0.85 + nz * 0.64;
+            const gloss = (Math.max(0, lit) / 0.915) ** 24 * 130 + n2 ** 6 * 46;
+            const k = 0.62 + 0.52 * Math.max(0, lit);
+            px[j] = (r / w) * k + gloss;
+            px[j + 1] = (gg / w) * k + gloss;
+            px[j + 2] = (b / w) * k + gloss;
+            px[j + 3] = 255;
           }
         s.lg.putImageData(s.li, 0, 0);
-        g.imageSmoothingQuality = "high";
-        g.drawImage(s.lc, 0, 0, s.W, s.H);
+        const path = this.outline(s);
+        if (!s.slow) {
+          // Много тонких слоёв, а не несколько плотных: у тени не видно ступеней.
+          const layers = s.k > 1 ? 16 : 8;
+          g.fillStyle = `rgba(40,20,30,${0.14 / layers})`;
+          for (let q = 1; q <= layers; q++) {
+            g.save();
+            g.translate(0, (s.R * 0.18 * q) / layers);
+            g.fill(path);
+            g.restore();
+          }
+        }
+        g.save();
+        g.clip(path);
+        g.drawImage(s.lc, -1.5 / lk, -1.5 / lk, lw / lk, lh / lk);
+        g.restore();
       }
       const show = part(t, 0.5, 0.86);
       if (show > 0) {
         g.save();
         g.beginPath();
-        const n = 48, r = s.R * out(show);
+        const n = 120, r = s.R * out(show);
         for (let i = 0; i <= n; i++) {
           const a = (i / n) * TAU;
           const q = r * (1 + (1 - calm) * 0.13 * Math.sin(a * 3 + time * 6) + (1 - calm) * 0.06 * Math.sin(a * 5 - time * 8));
@@ -316,35 +443,71 @@
     init() {},
     /** Лента по кривой f(u) → [x, y, глубина]; ширина и цвет меняются с поворотом ткани. */
     silk(g, s, f, u0, u1, width, c, turn, near) {
-      const n = 260;
+      const n = s.slow ? 200 : 460;
       const pt = [];
       for (let i = 0; i <= n; i++) {
         const u = lerp(u0, u1, i / n);
         const p = f(u), q = f(u + 0.004);
         const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
         const w = u * turn;
-        const ends = Math.min(1, i / 22, (n - i) / 22);
-        const h = width * (0.24 + 0.76 * Math.abs(Math.cos(w))) * (0.25 + 0.75 * ends) * (0.8 + 0.3 * p[2]);
-        // К краю лента смотрит то вдоль кривой, то вниз: получается складка.
-        const nx = (-(q[1] - p[1]) / len) * 0.75, ny = ((q[0] - p[0]) / len) * 0.75 + 0.3 * Math.sign(q[0] - p[0] || 1);
-        pt.push([p[0], p[1], p[2], nx * h * 0.5, ny * h * 0.5, Math.cos(w), Math.sin(w * 1 + 0.6)]);
+        // Концы сужаются плавно, на повороте ткань складывается, но не ломается.
+        const ends = Math.sin(Math.min(1, (i / n) * 7, (1 - i / n) * 7) * Math.PI * 0.5) ** 0.8;
+        const cos = Math.cos(w);
+        const h = width * (0.2 + 0.8 * Math.sqrt(cos * cos + 0.02)) * ends * (0.8 + 0.3 * p[2]) * 0.5;
+        const nx = (-(q[1] - p[1]) / len) * 0.8 * h, ny = ((q[0] - p[0]) / len) * 1.05 * h;
+        pt.push([p[0], p[1], p[2], nx, ny, cos, Math.sin(w + 0.6), h]);
       }
-      for (let i = 0; i < n; i++) {
-        const a = pt[i], b = pt[i + 1];
-        if (near !== undefined && a[2] > 0 !== near) continue;
-        const face = a[5] >= 0 ? c : mix(c, [0, 0, 0], 0.32);
-        const li = a[6];
-        g.fillStyle = g.strokeStyle = rgb(li > 0 ? mix(face, [255, 255, 255], li ** 4 * 0.55) : mix(face, [0, 0, 0], -li * 0.28));
-        g.lineWidth = 1;
+      const seen = (i) => near === undefined || pt[i][2] > 0 === near;
+      // Мягкая тень под лентой.
+      if (near !== false && !s.slow) {
+        g.fillStyle = "rgba(30,15,25,.035)";
+        for (let k = 1; k <= 4; k++) {
+          for (let i = 0; i < n; ) {
+            if (!seen(i)) {
+              i++;
+              continue;
+            }
+            const a = i;
+            while (i < n && seen(i)) i++;
+            const y = k * width * 0.05;
+            g.beginPath();
+            for (let j = a; j <= i; j += 4) g.lineTo(pt[j][0] - pt[j][3], pt[j][1] - pt[j][4] + y);
+            for (let j = i; j >= a; j -= 4) g.lineTo(pt[j][0] + pt[j][3], pt[j][1] + pt[j][4] + y);
+            g.fill();
+          }
+        }
+      }
+      const quad = (a, b, x, y) => {
         g.beginPath();
-        g.moveTo(a[0] - a[3], a[1] - a[4]);
-        g.lineTo(b[0] - b[3], b[1] - b[4]);
-        g.lineTo(b[0] + b[3], b[1] + b[4]);
-        g.lineTo(a[0] + a[3], a[1] + a[4]);
+        g.moveTo(a[0] + a[3] * x, a[1] + a[4] * x);
+        g.lineTo(b[0] + b[3] * x, b[1] + b[4] * x);
+        g.lineTo(b[0] + b[3] * y, b[1] + b[4] * y);
+        g.lineTo(a[0] + a[3] * y, a[1] + a[4] * y);
         g.closePath();
+      };
+      const back = mix(c, [0, 0, 0], 0.34);
+      g.lineWidth = 0.7;
+      for (let i = 0; i < n; i++) {
+        if (!seen(i)) continue;
+        const a = pt[i], b = pt[i + 1];
+        const face = mix(back, c, part(a[5], -0.18, 0.18));
+        const li = a[6];
+        g.fillStyle = g.strokeStyle = rgb(li > 0 ? mix(face, [255, 255, 255], li ** 4 * 0.5) : mix(face, [0, 0, 0], -li * 0.26));
+        quad(a, b, -1, 1);
         g.fill();
         g.stroke();
       }
+      if (s.slow) return;
+      // Шёлк: вдоль ленты бегут тонкие блики, у краёв — светлая кромка.
+      for (const [x, y, w, a] of [[-0.62, -0.34, 1.7, 0.2], [-0.08, 0.1, 2.3, 0.15], [0.42, 0.56, 1.4, 0.17], [-0.97, -0.9, 0, 0.32], [0.9, 0.97, 0, 0.26]])
+        for (let i = 0; i < n; i++) {
+          if (!seen(i) || pt[i][7] < 2) continue;
+          const l = w ? Math.max(0, Math.sin(i * 0.035 * w + x * 9)) ** 2 : 1;
+          if (l < 0.04) continue;
+          g.fillStyle = `rgba(255,255,255,${a * l * (0.35 + 0.65 * Math.abs(pt[i][5]))})`;
+          quad(pt[i], pt[i + 1], x, y);
+          g.fill();
+        }
     },
     draw(g, s, t) {
       fill(g, s);
@@ -417,8 +580,14 @@
         g.strokeStyle = g.fillStyle = rgb(p.c);
         if (p.ch) {
           g.font = s.fontAt(Math.min(900, size));
-          if (p.o) g.strokeText(p.ch, 0, 0);
-          else g.fillText(p.ch, 0, 0);
+          if (p.o) {
+            // Стыки частей буквы закрывает заливка фоном.
+            g.lineWidth *= 2;
+            g.lineJoin = "round";
+            g.strokeText(p.ch, 0, 0);
+            g.fillStyle = rgb(s.bg);
+          }
+          g.fillText(p.ch, 0, 0);
         } else {
           g.beginPath();
           g.arc(0, 0, size * 0.45, 0, TAU);
@@ -443,7 +612,11 @@
       // Лепесток каждого цвета рисуется один раз: светлый у основания, насыщенный к краю, с прожилками.
       const soft = s.pal.map((c) => (lum(c) < 0.32 ? mix(c, [255, 255, 255], 0.22) : c));
       s.petals = [...soft, ...soft.map((c) => mix(c, [255, 255, 255], 0.42))].map((c) => {
-        const q = canvas(220, 320), g = q.getContext("2d");
+        // Поле вокруг — для мягкой тени, размер — по самому крупному лепестку на этом экране.
+        const z = clamp((s.R * 2.75 * s.k) / 320, 1, 3);
+        const q = canvas(260 * z, 360 * z), g = q.getContext("2d");
+        g.scale(z, z);
+        g.translate(20, 20);
         g.beginPath();
         g.moveTo(110, 318);
         g.bezierCurveTo(40, 262, -22, 120, 34, 42);
@@ -455,12 +628,19 @@
         l.addColorStop(0.35, rgb(c));
         l.addColorStop(1, rgb(mix(c, [255, 255, 255], 0.5)));
         g.fillStyle = l;
+        g.shadowColor = "rgba(50,20,40,.42)";
+        g.shadowBlur = 13 * z;
+        g.shadowOffsetY = 3 * z;
         g.fill();
+        g.shadowColor = "transparent";
         g.save();
         g.clip();
-        g.strokeStyle = rgb(mix(c, [255, 255, 255], 0.65), 0.35);
-        g.lineWidth = 1.6;
-        for (let i = -4; i <= 4; i++) {
+        g.strokeStyle = "rgba(255,255,255,.4)";
+        g.lineWidth = 3;
+        g.stroke();
+        g.strokeStyle = rgb(mix(c, [255, 255, 255], 0.65), 0.22);
+        g.lineWidth = 0.9;
+        for (let i = -4; i <= 4; i += 0.5) {
           g.beginPath();
           g.moveTo(110, 318);
           g.quadraticCurveTo(110 + i * 26, 190, 110 + i * 20, 20);
@@ -484,7 +664,7 @@
       g.globalAlpha = a;
       g.translate(x, y);
       g.rotate(r);
-      g.drawImage(img, -len * 0.344 * w, -len, len * 0.688 * w, len);
+      g.drawImage(img, -len * 0.40625 * w, -len * 1.0625, len * 0.8125 * w, len * 1.125);
       g.restore();
     },
     draw(g, s, t, time) {
@@ -507,6 +687,7 @@
           this.petal(g, s.petals[p.k], x, y, p.r + t * 3.4 * p.v, R * 0.62 * p.z, 0.25 + 0.75 * Math.abs(Math.cos(p.r + t * 6 * p.v)), a);
         }
       };
+      g.imageSmoothingQuality = s.k > 1 ? "medium" : "low";
       wind(false);
       // Четыре слоя: дальний раскрывается первым и шире всех; потом лепестки отрываются и улетают по ветру.
       const layers = [[11, 2.75, 0, 0], [10, 2.3, 0.3, 1], [9, 1.9, 0.12, 3], [8, 1.55, 0.45, 2]];
@@ -547,6 +728,7 @@
           );
         }
       });
+      g.imageSmoothingQuality = "high";
       const show = part(t, 0.3, 0.62);
       if (show > 0) {
         const z = R * back(show);
@@ -569,25 +751,78 @@
   };
 
   /* 6. Неоновая вывеска: в темноте на кирпичной стене загораются трубки, мигают и включаются на полную. */
+  const GLOW = [12, 10.4, 9, 7.8, 6.7, 5.7, 4.8, 4, 3.3, 2.7, 2.2];
   const neon = {
     sharp: 0.72,
+    /**
+     * Название трубкой. У многих шрифтов буква сложена из частей, и обводка показывала их стыки внутри буквы: поэтому
+     * середина вырезается, остаётся только внешний край.
+     */
+    sign(s, on) {
+      const w = Math.max(1.1, s.px * 0.028), pad = s.px * 0.6;
+      const q = canvas((s.nw + pad * 2) * s.k, s.px * 2.2 * s.k), g = q.getContext("2d");
+      g.scale(s.k, s.k);
+      g.font = s.font;
+      g.textAlign = "center";
+      g.textBaseline = "alphabetic";
+      g.lineJoin = "round";
+      const x = s.nw / 2 + pad, y = s.px * 1.4, c = s.tube[1];
+      const line = (m, col) => {
+        g.lineWidth = w * m * 2;
+        g.strokeStyle = col;
+        g.strokeText(s.name, x, y);
+      };
+      const cut = (a) => {
+        g.globalCompositeOperation = "destination-out";
+        g.fillStyle = `rgba(0,0,0,${a})`;
+        g.fillText(s.name, x, y);
+        g.globalCompositeOperation = "source-over";
+      };
+      if (on) {
+        for (const m of GLOW) line(m, rgb(c, 0.05));
+        cut(0.72);
+      }
+      const t = contour(s.name, canvas(q.width, q.height), (b) => {
+        b.scale(s.k, s.k);
+        b.font = s.font;
+        b.textAlign = "center";
+        b.lineWidth = w * 2;
+        b.strokeStyle = on ? rgb(mix(c, [255, 255, 255], 0.75)) : rgb(mix(c, [255, 255, 255], 0.35), 0.35);
+      }, x, y);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(t, 0, 0);
+      return { q, x: s.cx - x, y: s.ny - y, w: q.width / s.k, h: q.height / s.k };
+    },
     init(s) {
       s.tube = s.pal.map((c) => {
         const m = Math.max(...c, 1);
         const v = c.map((x) => (x / m) * 255);
         return lum(v) < 0.5 ? mix(v, [255, 255, 255], 0.35) : v;
       });
-      s.wall = canvas(s.W, s.H);
+      s.wall = canvas(s.W * s.k, s.H * s.k);
       const g = s.wall.getContext("2d");
+      g.scale(s.k, s.k);
       g.fillStyle = "#17131a";
       g.fillRect(0, 0, s.W, s.H);
       const h = Math.max(12, s.H / 20), w = h * 2.5;
       for (let y = 0, r = 0; y < s.H; y += h, r++)
         for (let x = r % 2 ? -w / 2 : 0, i = 0; x < s.W; x += w, i++) {
-          g.fillStyle = rgb(mix([92, 74, 84], [58, 46, 56], rnd(r * 61 + i)));
-          g.fillRect(x + 1.2, y + 1.2, w - 2.4, h - 2.4);
-          g.fillStyle = "rgba(255,255,255,.07)";
-          g.fillRect(x + 1.2, y + 1.2, w - 2.4, 1.2);
+          const c = mix([92, 74, 84], [58, 46, 56], rnd(r * 61 + i)), n = r * 97 + i * 13;
+          const l = g.createLinearGradient(0, y, 0, y + h);
+          l.addColorStop(0, rgb(mix(c, [255, 255, 255], 0.1)));
+          l.addColorStop(0.25, rgb(c));
+          l.addColorStop(1, rgb(mix(c, [0, 0, 0], 0.22)));
+          g.fillStyle = l;
+          g.beginPath();
+          g.roundRect(x + 1.2 + rnd(n) * 0.8, y + 1.2 + rnd(n + 1) * 0.8, w - 2.6 - rnd(n + 2), h - 2.6 - rnd(n + 3), 2.4);
+          g.fill();
+          // Шероховатость кирпича.
+          for (let q = 0; q < 16; q++) {
+            g.fillStyle = q % 2 ? "rgba(255,255,255,.05)" : "rgba(0,0,0,.13)";
+            g.beginPath();
+            g.arc(x + 3 + rnd(n + q * 7) * (w - 6), y + 3 + rnd(n + q * 11 + 5) * (h - 6), 0.4 + rnd(n + q) * 1.1, 0, TAU);
+            g.fill();
+          }
         }
     },
     draw(g, s, t, time) {
@@ -601,7 +836,7 @@
       const power = blink * draw1 * 0.55 + full * 0.45;
       if (dayT < 1) {
         g.globalAlpha = night * (1 - dayT);
-        g.drawImage(s.wall, 0, 0);
+        g.drawImage(s.wall, 0, 0, s.W, s.H);
         // Стена видна только там, куда достаёт свет.
         const far = Math.max(s.W, s.H) * (0.25 + 0.5 * power);
         const q = g.createRadialGradient(s.cx, s.cy + s.R * 0.4, s.R * 0.4, s.cx, s.cy + s.R * 0.4, far);
@@ -626,7 +861,7 @@
       if (lit <= 0) return shine(g, s, part(t, 0.94, 1.06));
       // Трубка: широкое сияние, цвет, белая середина.
       const tube = (c, w, on, path) => {
-        for (const [m, a, col] of [[7, 0.1, c], [4, 0.17, c], [2.2, 0.35, c], [1, 1, mix(c, [255, 255, 255], 0.35 + 0.4 * on)]]) {
+        for (const [m, a, col] of [...GLOW.map((m) => [m, 0.055, c]), [1.7, 0.3, c], [1, 1, mix(c, [255, 255, 255], 0.35 + 0.4 * on)]]) {
           g.lineWidth = w * m;
           g.strokeStyle = rgb(col, a * (m > 1 ? on : 0.25 + 0.75 * on) * lit);
           path();
@@ -657,14 +892,24 @@
         }
       }
       if (draw2 > 0) {
-        g.font = s.font;
-        g.textAlign = "center";
-        g.textBaseline = "alphabetic";
-        const len = s.px * 5;
-        g.setLineDash([len * draw2, len]);
         const buzz = blink * (full < 1 || Math.sin(time * 37) > -0.97 ? 1 : 0.7);
-        tube(s.tube[1], Math.max(1.1, s.px * 0.028), buzz, () => g.strokeText(s.name, s.cx, s.ny));
-        g.setLineDash([]);
+        const open = (p, a) => {
+          if (a <= 0) return;
+          g.save();
+          g.beginPath();
+          g.rect(p.x, p.y, p.w * draw2, p.h);
+          g.clip();
+          g.globalAlpha = a * lit;
+          g.drawImage(p.q, p.x, p.y, p.w, p.h);
+          g.restore();
+        };
+        if (s.signAt !== s.k) {
+          s.signAt = s.k;
+          s.dim = this.sign(s, false);
+          s.lit = this.sign(s, true);
+        }
+        open(s.dim, 1);
+        open(s.lit, buzz);
       }
     },
   };
@@ -694,12 +939,27 @@
         const up = i % 2;
         const y0 = up ? s.H * (1 - inn) : s.H * away, y1 = up ? s.H * (1 - away) : s.H * inn;
         const at = (y) => i * w - slant + ((s.H - y) / s.H) * slant;
-        g.fillStyle = rgb(c);
-        g.beginPath();
-        g.moveTo(at(y0) - 0.5, y0);
-        g.lineTo(at(y0) + w + 1, y0);
-        g.lineTo(at(y1) + w + 1, y1);
-        g.lineTo(at(y1) - 0.5, y1);
+        // Складки ткани идут вдоль полосы, край подола волнистый.
+        const tilt = slant / s.H, m = 1 / (1 + tilt * tilt), x0 = at(s.H);
+        const l = g.createLinearGradient(x0, s.H, x0 + w * m, s.H + w * tilt * m);
+        for (let f = 0; f <= 24; f++) {
+          const v = Math.sin((f / 24) * TAU * 3 + i) * 0.6 + Math.sin((f / 24) * TAU * 1.5 + i * 2) * 0.4;
+          l.addColorStop(f / 24, rgb(v > 0 ? mix(c, [255, 255, 255], v * 0.16) : mix(c, [0, 0, 0], -v * 0.24)));
+        }
+        const hem = (y, k) => (y > 0 && y < s.H ? Math.sin(k * TAU * 3 + i) * s.H * 0.008 : 0);
+        const shape = (dx) => {
+          g.beginPath();
+          for (let q = 0; q <= 40; q++) g.lineTo(at(y0) + dx + (q / 40) * (w + 1), y0 + hem(y0, q / 40));
+          for (let q = 40; q >= 0; q--) g.lineTo(at(y1) + dx + (q / 40) * (w + 1), y1 + hem(y1, q / 40));
+          g.closePath();
+        };
+        g.fillStyle = "rgba(20,8,16,.05)";
+        for (const dx of [5, 9, 13]) {
+          shape(dx);
+          g.fill();
+        }
+        g.fillStyle = l;
+        shape(0);
         g.fill();
       });
       const big = part(t, 0.16, 0.74);
@@ -712,9 +972,18 @@
         g.globalAlpha = part(big, 0, 0.12) * (1 - part(big, 0.72, 0.9));
         g.fillStyle = "#fff";
         g.fillText(s.name, lerp(s.W * 0.55, -Math.max(0, len - s.W * 0.6), big ** 0.9), s.H * 0.36);
-        g.strokeStyle = "rgba(255,255,255,.9)";
-        g.lineWidth = Math.max(1.2, s.H * 0.004);
-        g.strokeText(s.name, lerp(-len * 0.55, s.W * 0.25, big ** 0.9), s.H * 0.8);
+        const tall = s.H * 0.4;
+        s.row ??= canvas(1, 1);
+        if (s.row.width !== Math.round(s.W * s.k)) Object.assign(s.row, { width: Math.round(s.W * s.k), height: Math.round(tall * 2 * s.k) });
+        contour(s.name, s.row, (b) => {
+          b.scale(s.k, s.k);
+          b.font = g.font;
+          b.textAlign = "left";
+          b.textBaseline = "middle";
+          b.strokeStyle = "rgba(255,255,255,.9)";
+          b.lineWidth = Math.max(2.2, s.H * 0.007);
+        }, lerp(-len * 0.55, s.W * 0.25, big ** 0.9), tall);
+        g.drawImage(s.row, 0, s.H * 0.4, s.W, tall * 2);
         g.globalAlpha = 1;
       }
     },
@@ -724,7 +993,8 @@
   const box = {
     sharp: 0.84,
     init(s) {
-      s.paper = Array.from({ length: 34 }, (_, i) => ({ a: -Math.PI / 2 + (rnd(i) - 0.5) * 2.2, v: 0.5 + rnd(i + 20) * 0.9, r: rnd(i + 60) * 6, c: s.pal[i % 3], z: 0.5 + rnd(i + 70) }));
+      s.paper = Array.from({ length: 70 }, (_, i) => ({ a: -Math.PI / 2 + (rnd(i) - 0.5) * 2.3, v: 0.4 + rnd(i + 90) * 1.05, r: rnd(i + 180) * 6, c: s.pal[i % 3], z: 0.5 + rnd(i + 270), k: i % 3 }));
+      s.beam = beam(mix(s.pal[1], [255, 255, 255], 0.2), 0.4);
     },
     draw(g, s, t, time) {
       fill(g, s);
@@ -742,41 +1012,49 @@
         const k = 7 / (7 - D);
         return [s.cx + X * U * k, by - Y * U * k * squash + dy];
       };
-      const face = (pts, c) => {
-        g.fillStyle = g.strokeStyle = rgb(c);
-        g.lineWidth = 1;
+      /** Грань: свет плавно меняется от первого угла к третьему; `edge` — светлый срез картона. */
+      const face = (pts, c, edge = 0) => {
+        const q = g.createLinearGradient(pts[0][0], pts[0][1], pts[2][0], pts[2][1]);
+        q.addColorStop(0, rgb(mix(c, [0, 0, 0], 0.14)));
+        q.addColorStop(1, rgb(mix(c, [255, 255, 255], 0.13)));
+        g.fillStyle = g.strokeStyle = q;
+        g.lineWidth = 0.8;
+        g.lineJoin = "round";
         g.beginPath();
         pts.forEach((p) => g.lineTo(p[0], p[1]));
         g.closePath();
         g.fill();
+        g.stroke();
+        if (!edge) return;
+        g.strokeStyle = rgb(mix(c, [255, 255, 255], 0.5), edge);
+        g.lineWidth = Math.max(1.4, U * 0.016);
+        g.beginPath();
+        g.moveTo(...pts[2]);
+        g.lineTo(...pts[3]);
         g.stroke();
       };
       const hw = 1.35, hd = 0.85, ht = 0.95;
       const base = s.pal[0], dim = (c, k) => mix(c, [0, 0, 0], k);
       if (gone < 1) {
         const [sx, sy] = P(0, 0, 0);
-        g.fillStyle = `rgba(0,0,0,${0.16 * (0.3 + 0.7 * fall)})`;
-        g.beginPath();
-        g.ellipse(sx, sy - hop + U * 0.12, U * 1.9 * (0.5 + 0.5 * fall), U * 0.55, 0, 0, TAU);
-        g.fill();
+        const near = 0.5 + 0.5 * fall;
+        blot(g, sx, sy - hop + U * 0.14, U * 2.5 * near, U * 0.8, 0.3 * (0.3 + 0.7 * fall));
+        blot(g, sx, sy - hop + U * 0.12, U * 1.75 * near, U * 0.5, 0.36 * fall);
         // Внутри: дальние стенки и дно.
-        face([P(-hw, 0, -hd), P(hw, 0, -hd), P(hw, ht, -hd), P(-hw, ht, -hd)], dim(base, 0.5));
-        face([P(-hw, 0, -hd), P(-hw, 0, hd), P(-hw, ht, hd), P(-hw, ht, -hd)], dim(base, 0.6));
+        face([P(-hw, 0, -hd), P(hw, 0, -hd), P(hw, ht, -hd), P(-hw, ht, -hd)], dim(base, 0.5), 0.5);
+        face([P(hw, 0, hd), P(hw, 0, -hd), P(hw, ht, -hd), P(hw, ht, hd)], dim(base, 0.6), 0.5);
       }
       const open = part(t, 0.3, 0.6);
       if (open > 0) {
         const glow = out(part(t, 0.3, 0.45)) * (1 - part(t, 0.66, 0.84));
         const top = by - U * 0.8;
-        const q = g.createLinearGradient(0, top, 0, top - s.H * 0.75);
-        q.addColorStop(0, rgb(mix(s.pal[1], [255, 255, 255], 0.55), 0.95 * glow));
-        q.addColorStop(1, rgb(s.pal[1], 0));
-        g.fillStyle = q;
-        g.beginPath();
-        g.moveTo(s.cx - U * 1.35, top);
-        g.lineTo(s.cx + U * 1.35, top);
-        g.lineTo(s.cx + U * 3.4, top - s.H * 0.75);
-        g.lineTo(s.cx - U * 3.4, top - s.H * 0.75);
-        g.fill();
+        g.save();
+        g.globalAlpha = glow;
+        // Луч выходит из коробки, а не начинается над ней.
+        g.translate(s.cx, top + U * 0.5);
+        g.scale(1, -1);
+        g.drawImage(s.beam, -U * 3.4, 0, U * 6.8, s.H * 0.8);
+        g.restore();
         const rise = part(t, 0.34, 0.8);
         const ly = lerp(by - U * 0.3, s.cy, back(rise));
         const f = part(t, 0.32, 1);
@@ -787,16 +1065,33 @@
           g.globalAlpha = (1 - part(f, 0.7, 1)) * part(f, 0, 0.06);
           g.translate(x, y);
           g.rotate(p.r + f * 7 * p.v);
-          g.scale(Math.cos(p.r + f * 11), 1);
-          g.fillStyle = rgb(p.c);
-          g.fillRect(-s.R * 0.09 * p.z, -s.R * 0.05 * p.z, s.R * 0.18 * p.z, s.R * 0.1 * p.z);
+          // Конфетти: кружки, лепестки и завитки ленты; оборот темнее лица.
+          const flip = Math.cos(p.r + f * 11), z = s.R * 0.075 * p.z;
+          g.scale(flip, 1);
+          g.fillStyle = g.strokeStyle = rgb(flip > 0 ? mix(p.c, [255, 255, 255], 0.12) : mix(p.c, [0, 0, 0], 0.22));
+          g.beginPath();
+          if (p.k === 0) g.arc(0, 0, z * 0.7, 0, TAU);
+          else if (p.k === 1) g.ellipse(0, 0, z * 1.25, z * 0.5, 0, 0, TAU);
+          else {
+            g.lineWidth = z * 0.42;
+            g.lineCap = "round";
+            g.moveTo(-z * 1.6, 0);
+            g.bezierCurveTo(-z * 0.8, -z * 1.6, 0, z * 1.6, z * 0.8, 0);
+            g.quadraticCurveTo(z * 1.2, -z * 0.8, z * 1.7, -z * 0.1);
+          }
+          if (p.k === 2) g.stroke();
+          else g.fill();
           g.restore();
         }
         disc(g, s, s.cx, ly, s.R * lerp(0.55, 1, out(rise)));
       }
       if (gone < 1) {
-        face([P(-hw, 0, hd), P(hw, 0, hd), P(hw, ht, hd), P(-hw, ht, hd)], base);
-        face([P(hw, 0, hd), P(hw, 0, -hd), P(hw, ht, -hd), P(hw, ht, hd)], dim(base, 0.22));
+        face([P(-hw, 0, hd), P(hw, 0, hd), P(hw, ht, hd), P(-hw, ht, hd)], base, 0.7);
+        // Лента с бантом: на крышке и на передней стенке.
+        const tie = s.pal[2], tw = 0.17;
+        face([P(-tw, 0, hd), P(tw, 0, hd), P(tw, ht, hd), P(-tw, ht, hd)], tie);
+        face([P(-hw, 0, -hd), P(-hw, 0, hd), P(-hw, ht, hd), P(-hw, ht, -hd)], dim(base, 0.3), 0.6);
+        face([P(-hw, 0, -tw), P(-hw, 0, tw), P(-hw, ht, tw), P(-hw, ht, -tw)], dim(tie, 0.26));
         // Крышка другого цвета: подскакивает и улетает.
         const up = part(t, 0.28, 0.66);
         if (up < 1) {
@@ -807,8 +1102,42 @@
           };
           const a = hw + 0.08, b = hd + 0.08, y0 = ht - 0.28, y1 = ht + 0.05, c = s.pal[1];
           face([L(-a, y0, b), L(a, y0, b), L(a, y1, b), L(-a, y1, b)], dim(c, 0.12));
-          face([L(a, y0, b), L(a, y0, -b), L(a, y1, -b), L(a, y1, b)], dim(c, 0.3));
+          face([L(-a, y0, -b), L(-a, y0, b), L(-a, y1, b), L(-a, y1, -b)], dim(c, 0.3));
+          face([L(-a, y0, -tw), L(-a, y0, tw), L(-a, y1, tw), L(-a, y1, -tw)], dim(tie, 0.26));
           face([L(-a, y1, b), L(a, y1, b), L(a, y1, -b), L(-a, y1, -b)], mix(c, [255, 255, 255], 0.16));
+          face([L(-tw, y0, b), L(tw, y0, b), L(tw, y1, b), L(-tw, y1, b)], dim(tie, 0.1));
+          face([L(-tw, y1, b), L(tw, y1, b), L(tw, y1, -b), L(-tw, y1, -b)], tie);
+          face([L(-a, y1, tw), L(a, y1, tw), L(a, y1, -tw), L(-a, y1, -tw)], mix(tie, [255, 255, 255], 0.08));
+          const o = L(0, y1, 0);
+          g.save();
+          g.translate(o[0], o[1]);
+          g.rotate(-roll * 0.9);
+          for (const m of [-1, 1]) {
+            const q = g.createLinearGradient(0, 0, m * U * 0.62, -U * 0.3);
+            q.addColorStop(0, rgb(dim(tie, 0.38)));
+            q.addColorStop(0.5, rgb(tie));
+            q.addColorStop(1, rgb(mix(tie, [255, 255, 255], 0.38)));
+            g.fillStyle = q;
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.bezierCurveTo(m * U * 0.2, -U * 0.5, m * U * 0.75, -U * 0.55, m * U * 0.62, -U * 0.16);
+            g.bezierCurveTo(m * U * 0.56, U * 0.06, m * U * 0.2, U * 0.06, 0, 0);
+            g.fill();
+            g.fillStyle = rgb(dim(tie, 0.45), 0.55);
+            g.beginPath();
+            g.moveTo(m * U * 0.08, -U * 0.05);
+            g.bezierCurveTo(m * U * 0.26, -U * 0.32, m * U * 0.56, -U * 0.36, m * U * 0.5, -U * 0.17);
+            g.bezierCurveTo(m * U * 0.44, -U * 0.04, m * U * 0.2, -U * 0.02, m * U * 0.08, -U * 0.05);
+            g.fill();
+          }
+          const knot = g.createRadialGradient(-U * 0.03, -U * 0.1, 0, 0, -U * 0.05, U * 0.13);
+          knot.addColorStop(0, rgb(mix(tie, [255, 255, 255], 0.35)));
+          knot.addColorStop(1, rgb(dim(tie, 0.2)));
+          g.fillStyle = knot;
+          g.beginPath();
+          g.ellipse(0, -U * 0.05, U * 0.12, U * 0.1, 0, 0, TAU);
+          g.fill();
+          g.restore();
         }
       }
       name(g, s, t > 0.99, (l) => {
@@ -877,30 +1206,21 @@
   /* 10. Медаль: тяжёлый объёмный диск влетает, вращается в луче света, по ребру бегут блики. */
   const medal = {
     sharp: 0.92,
-    init() {},
+    init(s) {
+      s.beam = beam(mix(s.pal[0], [255, 255, 255], 0.1), 0.2);
+    },
     draw(g, s, t, time, idle) {
       fill(g, s);
       const c = s.pal[0];
       const on = out(part(t, 0, 0.4));
       const rest = part(t, 0.86, 1);
       // Луч сверху и пятно на полу.
-      const q = g.createLinearGradient(0, 0, 0, s.H);
-      q.addColorStop(0, rgb(mix(c, [255, 255, 255], 0.1), 0.42 * on * (1 - rest * 0.55)));
-      q.addColorStop(1, rgb(c, 0));
-      g.fillStyle = q;
       const sway = Math.sin(t * 5) * s.W * 0.06 * (1 - rest);
-      // Край луча мягкий: он сложен из узких и широких.
-      g.globalAlpha = 0.17;
-      for (let i = 0; i < 8; i++) {
-        const k = 0.65 + i * 0.09;
-        g.beginPath();
-        g.moveTo(s.cx - s.R * 0.6 * k + sway * 2, 0);
-        g.lineTo(s.cx + s.R * 0.6 * k + sway * 2, 0);
-        g.lineTo(s.cx + s.R * 3.2 * on * k, s.H);
-        g.lineTo(s.cx - s.R * 3.2 * on * k, s.H);
-        g.fill();
-      }
-      g.globalAlpha = 1;
+      g.save();
+      g.globalAlpha = 0.62 * on * (1 - rest * 0.55);
+      g.transform(1, 0, (-sway * 2) / s.H, 1, s.cx + sway * 2, 0);
+      g.drawImage(s.beam, -s.R * 4 * on, 0, s.R * 8 * on, s.H);
+      g.restore();
       const e = out(part(t, 0, 0.92));
       const a = (1 - e) * TAU * 2.5 + idle * Math.sin(time * 1.6) * 0.28;
       const y = s.cy + (1 - back(part(t, 0, 0.5))) * s.H * 0.9;
@@ -909,22 +1229,29 @@
       const R = s.R;
       const w = Math.max(0.012, Math.abs(cos));
       const dir = cos >= 0 ? 1 : -1;
-      const steps = Math.max(2, Math.ceil(Math.abs(sin) * th));
+      const steps = Math.max(2, Math.ceil(Math.abs(sin) * th * s.k * 1.3));
       const rim = mix(s.pal[1], [255, 255, 255], 0.15);
       for (let i = 0; i <= steps; i++) {
         const k = i / steps;
-        g.fillStyle = rgb(mix(mix(rim, [0, 0, 0], 0.45), rim, Math.sin(k * Math.PI)));
+        // Металл: светлая полоса посередине ребра, у краёв темнее; сверху свет, снизу тень.
+        const m = mix(mix(rim, [0, 0, 0], 0.45), rim, Math.sin(k * Math.PI));
+        const l = g.createLinearGradient(0, y - R, 0, y + R);
+        l.addColorStop(0, rgb(mix(m, [255, 255, 255], 0.45)));
+        l.addColorStop(0.35, rgb(m));
+        l.addColorStop(0.55, rgb(mix(m, [255, 255, 255], 0.2)));
+        l.addColorStop(1, rgb(mix(m, [0, 0, 0], 0.4)));
+        g.fillStyle = l;
         g.beginPath();
         g.ellipse(s.cx + sin * dir * th * (k - 0.5) * -1, y, R * w, R, 0, 0, TAU);
         g.fill();
       }
       // Насечка на ребре.
       if (Math.abs(sin) > 0.08) {
-        g.strokeStyle = "rgba(0,0,0,.22)";
-        g.lineWidth = 1;
+        g.strokeStyle = "rgba(0,0,0,.16)";
+        g.lineWidth = 0.8;
         g.beginPath();
-        for (let i = 0; i < 40; i++) {
-          const b = (i / 40) * TAU;
+        for (let i = 0; i < 110; i++) {
+          const b = (i / 110) * TAU;
           const ex = Math.cos(b) * R * w;
           if (ex * sin * dir > 0) continue;
           g.moveTo(s.cx + ex + sin * dir * th * 0.5, y + Math.sin(b) * R);
@@ -950,6 +1277,18 @@
       g.fillRect(-R, -R, R * 2, R * 2);
       g.fillStyle = `rgba(0,0,0,${0.35 * (1 - w)})`;
       g.fillRect(-R, -R, R * 2, R * 2);
+      // Кромка лица; когда медаль встала, остаётся чистый логотип.
+      if (rest < 1) {
+        const m = g.createLinearGradient(-R * 0.6, -R, R * 0.6, R);
+        m.addColorStop(0, rgb(mix(rim, [255, 255, 255], 0.75), 1 - rest));
+        m.addColorStop(0.5, rgb(mix(rim, [0, 0, 0], 0.25), 1 - rest));
+        m.addColorStop(1, rgb(mix(rim, [255, 255, 255], 0.35), 1 - rest));
+        g.strokeStyle = m;
+        g.lineWidth = R * 0.07;
+        g.beginPath();
+        g.arc(0, 0, R * 0.985, 0, TAU);
+        g.stroke();
+      }
       g.restore();
       name(g, s, t > 0.99, (p) => {
         const k = part(t, 0.42 + p.k * 0.26, 0.7 + p.k * 0.26);
@@ -981,8 +1320,13 @@
 
   /** Дольше стольких миллисекунд на кадр — холст становится мельче: старому ноутбуку так легче. */
   const SLOW_MS = 26;
-  /** По стольким кадрам видно, успевает ли компьютер. */
-  const PROBE = 6;
+  /**
+   * По стольким кадрам видно, успевает ли компьютер. Считается обычный кадр, а не среднее: пока программа загружается,
+   * несколько кадров задерживает она, и быстрый компьютер зря получал размытую картинку.
+   */
+  const PROBE = 7;
+  /** Больше точек на экране 5K не нужно: разница не видна, а рисовать вдвое дольше. */
+  const MAX_DOTS = 9e6;
 
   /**
    * Чёткие логотип и название поверх мелкого холста: рисуются один раз в точках экрана и проявляются, когда они встали
@@ -1030,25 +1374,25 @@
         s.k = k;
         cv.width = Math.round(W * k);
         cv.height = Math.round(H * k);
+        g.imageSmoothingQuality = "high";
         s.face = face(s, Math.round(s.R * 2 * k));
       };
-      size(Math.min(devicePixelRatio || 1, 1.5));
+      size(Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_DOTS / (W * H))));
       cv.parentElement.querySelectorAll(".boot__sharp").forEach((e) => e.remove());
       K.init(s);
-      let n = 0, spent = 0;
+      let gaps = [];
       return {
         fits: () => cv.clientWidth === W && cv.clientHeight === H,
         draw(time, gap = 0) {
           if (gap > 0) {
-            n++;
-            spent += gap;
-            if (n === PROBE) {
-              const slow = spent / n / SLOW_MS;
+            gaps.push(gap);
+            if (gaps.length === PROBE) {
+              const slow = gaps.sort((a, b) => a - b)[PROBE >> 1] / SLOW_MS;
               if (slow > 1 && s.k > 0.5) {
                 size(Math.max(0.36, s.k * (slow > 2 ? 0.36 : 0.65)));
                 s.slow ??= overlay(cv, s, K.sharp);
               }
-              n = spent = 0;
+              gaps = [];
             }
           }
           const t = time / D;
