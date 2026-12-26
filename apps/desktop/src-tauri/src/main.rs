@@ -183,7 +183,7 @@ fn main() {
             if let Some(config) = app.config().app.windows.first() {
                 // Фон окна до первой отрисовки — фон программы, а не белый (замечание 189); экран загрузки — в index.html.
                 let mut builder = WebviewWindowBuilder::from_config(app.handle(), config)?
-                    .background_color(tauri::window::Color(0xf6, 0xf6, 0xf3, 0xff));
+                    .background_color(tauri::window::Color(0xf4, 0xf2, 0xed, 0xff));
                 if let Some(script) = selftest_script() {
                     builder = builder.initialization_script(&script);
                 }
