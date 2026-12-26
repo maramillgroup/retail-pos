@@ -52,6 +52,15 @@ test("товар из двух приёмок: исправлен в прове�
   });
   const place = (await call<{ locations: { id: string; code: string; disabled: boolean }[] }[]>("GET", "/catalog/locations")).flatMap((z) => z.locations).filter((l) => !l.disabled)[0];
 
+  // Список: выбранному товару место не назначить (ADR-0093 п. 7).
+  await go(page, `#/stock/products`);
+  await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill(tag);
+  const row = page.getByRole("table", { name: "Товары", exact: true }).locator("tbody tr");
+  await expect(row).toHaveCount(1);
+  await row.getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Снять выбор" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Указать место" })).toHaveCount(0);
+
   // «Товары»: править нечем; из истории — в приёмку.
   await go(page, `#/stock/products/${p.product_id}`);
   await expect(page.getByRole("button", { name: "Переоценить", exact: true })).toBeVisible();

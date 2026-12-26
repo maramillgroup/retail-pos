@@ -877,11 +877,9 @@ export const ru = {
   "products.price_from": "Цена от",
   "products.price_to": "Цена до",
   "products.no_sales": "Без продаж",
-  "products.set_place": "Указать место",
   "products.loading": "Загрузка товаров",
   "products.none_yet": "Товаров пока нет — они появятся после первой приёмки",
   "products.list_file": "Товары_{today}",
-  "products.set_place_for": "Выбрано: {count} {count2} — место всем их размерам",
   // receipt
   "receipt.line_title": "Товар в приёмке",
   "receipt.invoice_after_receipt": "Дата накладной позже даты приёмки — проверьте",

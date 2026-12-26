@@ -876,11 +876,9 @@ export const kk: Record<StringKey, string> = {
   "products.price_from": "Баға, бастап",
   "products.price_to": "Баға, дейін",
   "products.no_sales": "Сатусыз",
-  "products.set_place": "Орнын көрсету",
   "products.loading": "Тауарлар жүктелуде",
   "products.none_yet": "Әзірге тауар жоқ — алғашқы қабылдаудан кейін пайда болады",
   "products.list_file": "Тауарлар_{today}",
-  "products.set_place_for": "Таңдалды: {count} {count2} — барлық өлшемдеріне орын",
   // receipt
   "receipt.line_title": "Қабылдаудағы тауар",
   "receipt.invoice_after_receipt": "Жүкқұжат күні қабылдау күнінен кеш — тексеріңіз",
