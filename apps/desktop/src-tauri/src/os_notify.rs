@@ -2,7 +2,9 @@
 //! в открытом окне есть строка уведомления. Текст приходит с сервера, без персональных данных покупателей.
 //!
 //! macOS — центр уведомлений `UNUserNotificationCenter`: и разрешение, и показ (замечание 826). Плагин Tauri показывает
-//! через отменённый Apple `NSUserNotificationCenter` и об отказе системы не сообщает. Windows — плагин Tauri.
+//! через прежний `NSUserNotificationCenter`, а их нельзя смешивать: программе, которая хоть раз обратилась к новому,
+//! система отказывает в показе через прежний — и после перезапуска, без ошибки («You can't mix modern clients with
+//! legacy clients» в журнале usernoted). Поэтому на macOS плагина нет вовсе. Windows — плагин Tauri.
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -27,18 +29,6 @@ pub async fn os_notify(app: AppHandle, title: String, body: String) -> Result<Ou
     if !hidden {
         return Ok(Outcome::WindowOpen);
     }
-    // [ПРОБА-826]
-    if std::env::var("RETAIL_NOTIFY_OLD").is_ok() {
-        use tauri_plugin_notification::NotificationExt;
-        return app
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-            .map(|()| Outcome::Shown)
-            .map_err(|e| e.to_string());
-    }
     #[cfg(target_os = "macos")]
     return mac::show(&title, &body).await;
     #[cfg(not(target_os = "macos"))]
@@ -58,9 +48,6 @@ pub async fn os_notify(app: AppHandle, title: String, body: String) -> Result<Ou
 /// замечание 640), `None` — ещё не спрашивали или система об этом не сообщает (Windows).
 #[tauri::command]
 pub async fn os_notify_allowed() -> Option<bool> {
-    if std::env::var("RETAIL_NOTIFY_OLD").is_ok_and(|v| v == "pure") {
-        return None; // [ПРОБА-826]
-    }
     #[cfg(target_os = "macos")]
     return mac::allowed().await;
     #[cfg(not(target_os = "macos"))]
@@ -70,9 +57,6 @@ pub async fn os_notify_allowed() -> Option<bool> {
 /// Самопроверка на машине сборки (`RETAIL_SELFTEST=notify`): уведомлений программы в Центре уведомлений macOS.
 #[tauri::command]
 pub async fn os_notify_delivered() -> Option<usize> {
-    if std::env::var("RETAIL_NOTIFY_OLD").is_ok_and(|v| v == "pure") {
-        return None; // [ПРОБА-826]
-    }
     #[cfg(target_os = "macos")]
     return mac::delivered().await;
     #[cfg(not(target_os = "macos"))]
@@ -180,23 +164,33 @@ pub mod mac {
     }
 
     pub async fn show(title: &str, body: &str) -> Result<Outcome, String> {
-        // В первый раз система спрашивает сотрудника, и ответа ждём сколько нужно; дальше отвечает сразу.
-        let granted = authorize().ok_or("нет пакета программы")?.await;
-        match granted.map_err(|e| e.to_string())? {
-            (true, _) => {}
-            // Запрет сотрудника отличается от сбоя: повторять показ незачем.
-            (false, error) => {
-                return match allowed().await {
-                    Some(false) => Ok(Outcome::Denied),
-                    _ => Err(error.unwrap_or_else(|| "разрешение не получено".to_owned())),
-                };
-            }
+        if !permitted().await? {
+            return Ok(Outcome::Denied);
         }
-        let added = add(title, body).ok_or("нет пакета программы")?;
+        let added = add(title, body).ok_or(i18n::tr("os-notify-no-bundle"))?;
         let added = tokio::time::timeout(Duration::from_secs(10), added)
             .await
-            .map_err(|_| "система не ответила за 10 с")?;
+            .map_err(|_| i18n::tr("os-notify-timeout"))?;
         added.map_err(|e| e.to_string())?.map(|()| Outcome::Shown)
+    }
+
+    /// Разрешены ли уведомления; в первый раз система спрашивает сотрудника, и ответа ждём сколько нужно. Вопрос —
+    /// один на все пришедшие уведомления: второй запрос, пока на первый не ответили, macOS считает отказом.
+    async fn permitted() -> Result<bool, String> {
+        static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _one = ASKING.lock().await;
+        if let Some(known) = allowed().await {
+            return Ok(known);
+        }
+        let answer = authorize().ok_or(i18n::tr("os-notify-no-bundle"))?;
+        match answer.await.map_err(|e| e.to_string())? {
+            (true, _) => Ok(true),
+            // Запрет сотрудника отличается от сбоя: повторять показ незачем.
+            (false, error) => match allowed().await {
+                Some(false) => Ok(false),
+                _ => Err(error.unwrap_or_else(|| i18n::tr("os-notify-no-answer").to_owned())),
+            },
+        }
     }
 
     fn authorize() -> Option<Receiver<(bool, Option<String>)>> {

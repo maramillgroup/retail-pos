@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Section } from "../../api/generated/Section";
-import { NEWS_LIMIT, keepRead, newNews, objectHref, tillQueue, toItem, type Viewer } from "./notify";
+import { NEWS_LIMIT, keepRead, newNews, objectHref, osNotifier, tillQueue, toItem, type Viewer } from "./notify";
 
 const base = {
   id: "1",
@@ -98,5 +98,44 @@ describe("новые уведомления (замечание 560)", () => {
   });
   it("список был неполным — всё незнакомое новое, даже с прежним временем (пришло обменом)", () => {
     expect(ids(newNews([at(50), at(10)], [at(50)], new Set(["50"])))).toEqual(["10"]);
+  });
+});
+
+describe("системное уведомление (замечание 826)", () => {
+  const n = (id: string, desktop = true) => ({ ...base, id, at: new Date(2026, 11, 26, 15, 1).toISOString(), desktop });
+  it("показываются новые с включённым «Компьютером», каждое один раз", async () => {
+    const show = vi.fn(async () => "shown" as const);
+    const tell = osNotifier(show, vi.fn());
+    await tell([n("1"), n("2", false)], [n("1"), n("2", false)]);
+    await tell([], [n("1"), n("2", false)]);
+    expect(show.mock.calls).toEqual([[base.title, base.sub]]);
+  });
+  it("система не показала — причина в журнале без текста уведомления, повтор при следующей проверке, всего три раза", async () => {
+    const show = vi.fn(() => Promise.reject("UNErrorDomain 1"));
+    const log = vi.fn();
+    const tell = osNotifier(show, log);
+    await tell([n("1")], [n("1")]);
+    for (let i = 0; i < 4; i++) await tell([], [n("1")]);
+    expect(show).toHaveBeenCalledTimes(3);
+    expect(log).toHaveBeenCalledTimes(3);
+    expect(log.mock.calls[0][0]).toContain("UNErrorDomain 1");
+    expect(log.mock.calls[0][0]).toContain("pos.shift_diff");
+    expect(log.mock.calls[0][0]).not.toContain("недостачей");
+  });
+  it("прочитали до повтора — не показывается", async () => {
+    const show = vi.fn(() => Promise.reject(new Error("сбой")));
+    const tell = osNotifier(show, vi.fn());
+    await tell([n("1")], [n("1")]);
+    await tell([], []);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+  it("запрещено в настройках системы — запись в журнал, без повтора", async () => {
+    const show = vi.fn(async () => "denied" as const);
+    const log = vi.fn();
+    const tell = osNotifier(show, log);
+    await tell([n("1")], [n("1")]);
+    await tell([], [n("1")]);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledTimes(1);
   });
 });

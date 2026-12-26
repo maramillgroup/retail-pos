@@ -147,7 +147,6 @@ fn main() {
             app_window::bring_to_front(app);
         }))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
         .manage(local_server::LocalServer::default())
         .on_menu_event(|app, event| app_window::menu_event(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
@@ -175,9 +174,10 @@ fn main() {
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            if std::env::var("RETAIL_NOTIFY_OLD").is_err() {
-                os_notify::mac::init(app.handle());
-            }
+            os_notify::mac::init(app.handle());
+            // На macOS уведомления показывает сама программа (замечание 826).
+            #[cfg(not(target_os = "macos"))]
+            app.handle().plugin(tauri_plugin_notification::init())?;
             // Главное окно — по его настройкам из tauri.conf.json (там create: false), чтобы подключить самопроверку.
             if let Some(config) = app.config().app.windows.first() {
                 // Фон окна до первой отрисовки — фон программы, а не белый (замечание 189); экран загрузки — в index.html.

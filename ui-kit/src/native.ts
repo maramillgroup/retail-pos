@@ -287,13 +287,16 @@ export async function localRetry(): Promise<void> {
   window.location.reload();
 }
 
+/** Итог показа: система приняла, окно открыто (о событии говорит строка в программе), уведомления запрещены. */
+export type OsNotified = "shown" | "window_open" | "denied";
+
 /**
  * Системное уведомление Windows / macOS (ADR-0046 п. 7): программа показывает его, только когда окно свёрнуто или
- * скрыто (src-tauri/src/os_notify.rs). В браузере — ничего.
+ * скрыто (src-tauri/src/os_notify.rs). Отказ системы — исключением с причиной. В браузере — ничего.
  */
-export async function osNotify(title: string, body: string): Promise<boolean> {
+export async function osNotify(title: string, body: string): Promise<OsNotified> {
   const t = app();
-  return t ? ((await t.invoke("os_notify", { title, body })) as boolean) : false;
+  return t ? ((await t.invoke("os_notify", { title, body })) as OsNotified) : "window_open";
 }
 
 /** Разрешает ли система уведомления программы: `false` — запрещены, `null` — неизвестно (Windows, браузер). */
