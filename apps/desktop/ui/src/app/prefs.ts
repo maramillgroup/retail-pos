@@ -158,16 +158,17 @@ export const prefs = {
   deviceToken: () => device,
   storeName: () => get(STORE_KEY) ?? "",
   saveStoreName: (name: string) => set(STORE_KEY, name),
-  storeLogo: (): { id: string; data: string } | null => {
+  /** `large` — копия в полном размере; прежние сборки хранили 320 точек, такая заменяется при входе. */
+  storeLogo: (): { id: string; data: string; large: boolean } | null => {
     try {
-      const v = JSON.parse(get(LOGO_KEY) ?? "null") as { id?: unknown; data?: unknown } | null;
-      return typeof v?.id === "string" && typeof v.data === "string" ? { id: v.id, data: v.data } : null;
+      const v = JSON.parse(get(LOGO_KEY) ?? "null") as { id?: unknown; data?: unknown; large?: unknown } | null;
+      return typeof v?.id === "string" && typeof v.data === "string" ? { id: v.id, data: v.data, large: v.large === true } : null;
     } catch {
       return null;
     }
   },
   saveStoreLook: (look: StoreLook) => set(LOOK_KEY, JSON.stringify(look)),
-  saveStoreLogo: (logo: { id: string; data: string } | null) => set(LOGO_KEY, logo && JSON.stringify(logo)),
+  saveStoreLogo: (logo: { id: string; data: string } | null) => set(LOGO_KEY, logo && JSON.stringify({ ...logo, large: true })),
   saveDevice: (token: string, storeName: string) => {
     device = token;
     set(STORE_KEY, storeName);
