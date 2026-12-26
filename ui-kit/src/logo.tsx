@@ -4,8 +4,8 @@ import { Icon } from "./icons";
 import { fillScale, firstCrop, fitCrop, wholeScale, zoomCrop, zoomLevel, zoomTo, type LogoCrop } from "./logo-crop";
 import { tr } from "./i18n";
 
-/** Готовый логотип — квадрат, круг вырезает экран: на чек он идёт с тем же фоном. */
-const LOGO_SIDE = 512;
+/** Готовый логотип — квадрат, круг вырезает экран: на чек он идёт с тем же фоном. Кругу запуска на Retina нужно 700 точек. */
+const LOGO_SIDE = 1024;
 const SOURCE_SIDE = 1024;
 /** Сервер принимает картинку до 2 МБ. */
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -53,14 +53,19 @@ export async function prepareLogo(file: File): Promise<Blob | null> {
   }
 }
 
-/** Уменьшенная копия логотипа строкой — для запуска программы, пока сервер ещё не отвечает. */
-export async function logoData(url: string, side = 320): Promise<string> {
+/**
+ * Копия логотипа строкой — для запуска программы, пока сервер ещё не отвечает; крупнее `LOGO_SIDE` не нужна. Окно на Mac
+ * в WebP не сохраняет: там JPEG, иначе тяжёлый PNG не поместился бы в хранилище окна.
+ */
+export async function logoData(url: string): Promise<string> {
   const img = await loadImage(url);
+  const side = Math.min(LOGO_SIDE, Math.max(img.naturalWidth, 1));
   const c = canvasOf(side, side);
   const g = c.getContext("2d");
   if (g) g.imageSmoothingQuality = "high";
   g?.drawImage(img, 0, 0, side, side);
-  return c.toDataURL("image/webp", 0.92);
+  const webp = c.toDataURL("image/webp", 0.92);
+  return webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", 0.92);
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -160,7 +165,11 @@ export function LogoEditor({ src, crop, error, busy, onClose, onSave }: { src: s
     if (!img || !c) return;
     const out = canvasOf(LOGO_SIDE, LOGO_SIDE);
     paint(out, img, c);
-    void encode(out, "image/png").then((b) => b && onSave(b, c));
+    void (async () => {
+      const png = await encode(out, "image/png");
+      const logo = png && png.size > MAX_BYTES ? await encode(out, "image/jpeg") : png;
+      if (logo) onSave(logo, c);
+    })();
   };
   const canvas = (i: number, className: string, side: number) => (
     <canvas
