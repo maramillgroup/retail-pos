@@ -178,6 +178,15 @@ pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<PosState> {
     Ok(s)
 }
 
+/// Правило деления для нового чека: общие продажи — между теми, кто вправе продавать (замечание 704). Прежние чеки несут
+/// `day` и `month` и делятся между всеми работавшими.
+fn share_rule(share_by: Option<&str>) -> Option<&'static str> {
+    match share_by? {
+        "month" => Some("month_sellers"),
+        _ => Some("day_sellers"),
+    }
+}
+
 /// Отмеченные с прошлого дня — только при общих продажах за день (замечание 601).
 async fn stale_staff(conn: &mut PgConnection, share_by: Option<&str>, shift: Uuid) -> AppResult<Vec<Uuid>> {
     match share_by {
@@ -1046,7 +1055,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
             status: if input.hold { "held" } else { "paid" },
             cashier_id: typed_by,
             seller_id,
-            share_by: share_by.as_deref(),
+            share_by: share_rule(share_by.as_deref()),
             original_check_id: None,
             return_reason_id: None,
             return_reason_text: None,

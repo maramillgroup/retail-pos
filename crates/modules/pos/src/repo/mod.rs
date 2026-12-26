@@ -185,6 +185,8 @@ pub async fn busy_elsewhere(conn: &mut PgConnection, user_id: Uuid, device_id: U
     .await?)
 }
 
+/// Отметка на смене. Только с правом продавать: по ней сотрудник участвует в общих продажах (замечание 704). Смену открыл
+/// тот, кто не продаёт, — отметки нет.
 pub async fn start_staff(
     conn: &mut PgConnection,
     tenant_id: Uuid,
@@ -193,16 +195,18 @@ pub async fn start_staff(
     at: DateTime<Utc>,
     by: &str,
 ) -> AppResult<()> {
-    sqlx::query!(
-        r#"INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, confirmed_by)
-           VALUES ($1, $2, $3, $4, $5, $6)"#,
-        Uuid::now_v7(),
-        tenant_id,
-        shift_id,
-        user_id,
-        at,
-        by
+    sqlx::query(
+        "INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, confirmed_by)
+         SELECT $1, $2, $3, u.id, $5, $6 FROM users u
+         WHERE u.id = $4 AND EXISTS (SELECT FROM role_permissions p
+                                     WHERE p.role_id = u.role_id AND p.permission = 'pos.sell')",
     )
+    .bind(Uuid::now_v7())
+    .bind(tenant_id)
+    .bind(shift_id)
+    .bind(user_id)
+    .bind(at)
+    .bind(by)
     .execute(conn)
     .await?;
     Ok(())
