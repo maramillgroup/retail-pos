@@ -1,4 +1,4 @@
-import type { NotifyItem } from "@retail/ui-kit";
+import type { NotifyItem, OsNotified } from "@retail/ui-kit";
 import type { Me, NotificationView } from "../../api/client";
 import { sectionFromHash } from "../../app/sections";
 import { tr } from "../../i18n";
@@ -105,6 +105,33 @@ export function newNews(items: NotificationView[], last: NotificationView[] | nu
   if (!last) return [];
   const tail = last.length >= NEWS_LIMIT ? Date.parse(last[last.length - 1].at) : -Infinity;
   return items.filter((n) => !seen.has(n.id) && Date.parse(n.at) > tail);
+}
+
+/** Сколько раз пробовать показать одно системное уведомление. */
+const OS_TRIES = 3;
+
+/**
+ * Системные уведомления о новом: не показанное из-за сбоя системы повторяется при следующей проверке, пока не
+ * прочитано, — раньше оно пропадало молча (замечание 826). Запрет системы не повторяется. Причина — в журнал, без
+ * текста уведомления.
+ */
+export function osNotifier(show: (title: string, sub: string) => Promise<OsNotified>, log: (text: string) => void) {
+  let again: { n: NotificationView; tries: number }[] = [];
+  return async (added: NotificationView[], news: NotificationView[]): Promise<void> => {
+    const live = new Set(news.map((n) => n.id));
+    const due = [...again.filter((x) => live.has(x.n.id)), ...added.filter((n) => n.desktop).map((n) => ({ n, tries: 0 }))];
+    again = [];
+    await Promise.all(
+      due.map(async ({ n, tries }) => {
+        try {
+          if ((await show(n.title, n.sub)) === "denied") log(tr("notify.os_denied", { event: n.event }));
+        } catch (e) {
+          log(tr("notify.os_failed", { event: n.event, reason: e instanceof Error ? e.message : String(e) }));
+          if (tries + 1 < OS_TRIES) again.push({ n, tries: tries + 1 });
+        }
+      }),
+    );
+  };
 }
 
 /**

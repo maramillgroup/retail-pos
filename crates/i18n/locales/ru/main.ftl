@@ -32,6 +32,9 @@ menu-write-support = Написать в поддержку
 
 support-bad-number = неверный номер поддержки
 share-bad-phone = неверный номер телефона
+os-notify-no-bundle = программа запущена без пакета macOS
+os-notify-no-answer = система не дала разрешения на уведомления
+os-notify-timeout = система не ответила за 10 секунд
 share-receipt-too-long = текст чека слишком длинный
 
 ## local_server.rs

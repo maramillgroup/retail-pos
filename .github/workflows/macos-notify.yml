@@ -1,0 +1,40 @@
+name: Уведомления на macOS
+
+# Системные уведомления из свёрнутого окна (замечание 826): пакет программы на машине macOS спрашивает разрешение,
+# показывает уведомления, нажатие возвращает окно, таймер в свёрнутом окне не отстаёт. Вручную (Actions › Run workflow)
+# или по метке на PR «полная-проверка» или «mac».
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'mac')
+    name: Уведомления на macOS
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Иконки из app-icon.svg
+        run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
+      - name: Сборка пакета программы (debug)
+        run: pnpm --filter @retail/desktop tauri build --debug --bundles app
+      - name: Уведомления из свёрнутого окна (замечание 826)
+        run: infra/macos/check-notify.sh apps/desktop/src-tauri/target/debug/bundle/macos/*.app

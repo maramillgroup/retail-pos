@@ -3060,6 +3060,8 @@ export const ru = {
   "pos.z_missing_note_staff": "Z-отчёт не введён. Его допишет владелец или управляющий",
   "pos.closing_without_z_staff": "Z-отчёт внешней кассы не введён. Его допишет владелец или управляющий",
   "notify.os_blocked": "macOS запретила программе показывать уведомления. Разрешите: «Системные настройки › Уведомления › Учёт магазина»",
+  "notify.os_failed": "системное уведомление {event} не показано: {reason}",
+  "notify.os_denied": "системное уведомление {event} не показано: запрещено в настройках системы",
 } as const;
 
 export type StringKey = keyof typeof ru;
