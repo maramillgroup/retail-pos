@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cameraFacts, fakeCamera, fits, login, opener, register, swipe, typePin, watch, readSeed } from "./helpers";
+import { fakeCamera, fits, login, opener, register, swipe, typePin, watch, readSeed } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -103,7 +103,7 @@ test("сканер: камера браузера читает штрихкод,
   await fakeCamera(page, "");
   await page.getByRole("button", { name: "Сканировать", exact: true }).click();
   const live = page.locator(".m-cam__video[data-live]");
-  await expect(live, await cameraFacts(page)).toBeVisible();
+  await expect(live).toBeVisible();
   await expect(page.locator(".m-item")).toHaveCount(0);
   await fakeCamera(page, "2000000000015");
   await expect(page.locator(".m-item")).toHaveCount(1);

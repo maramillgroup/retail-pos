@@ -21,9 +21,9 @@ test.afterEach(async () => {
 const step = (name: string) => page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name, exact: true });
 const rows = () => page.locator(".m-steps .m-rows .m-row");
 const scan = async (code: string) => {
-  await fakeCamera(page, "");
+  await fakeCamera(page, "", true);
   await page.getByRole("button", { name: "Сканировать", exact: true }).click();
-  await fakeCamera(page, code);
+  await fakeCamera(page, code, true);
 };
 /** Новый документ. «+» открывает свой пустой или начатый черновик: начатый — из демо-данных — удаляется. */
 const create = async (list: string, name: string) => {
@@ -64,7 +64,7 @@ test("приёмка по шагам: накладная, товар со ска
   await expect(rows()).toHaveCount(1);
   await fits(page, "товары");
   await scan("2000000000015");
-  await expect(page.locator(".m-cam")).toContainText("в приёмке 2", { timeout: 10_000 });
+  await expect(page.locator(".m-cam")).toContainText("в приёмке 2");
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   await expect(rows()).toContainText("× 2");
 

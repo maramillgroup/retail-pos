@@ -90,9 +90,13 @@ function bars(code: string) {
   return `101${left.join("")}01010${right.join("")}101`;
 }
 
-/** Камера телефона для проверки: в кадре — штрихкод `code`; пустой — в кадре ничего нет. */
-export async function fakeCamera(page: Page, code: string) {
-  await page.evaluate((stripes) => {
+/**
+ * Камера телефона для проверки: в кадре — штрихкод `code`; пустой — в кадре ничего нет. WebKit для Linux показывает
+ * съёмку холста только один раз на страницу (второе видео — кадр 0×0), поэтому там, где камеру открывают несколько раз,
+ * кадр берётся прямо с холста (`direct`), а настоящий показ видео проверяет касса.
+ */
+export async function fakeCamera(page: Page, code: string, direct = false) {
+  await page.evaluate(([stripes, still]) => {
     const w = window as unknown as { cameraBars?: string };
     const first = w.cameraBars === undefined;
     w.cameraBars = stripes;
@@ -111,10 +115,19 @@ export async function fakeCamera(page: Page, code: string) {
       window.requestAnimationFrame(draw);
     };
     draw();
-    // Одна съёмка на страницу, каждому открытию — её копия, как у настоящей камеры.
-    const camera = canvas.captureStream(15);
-    MediaDevices.prototype.getUserMedia = () => Promise.resolve(camera.clone());
-  }, code && bars(code));
+    if (!still) {
+      MediaDevices.prototype.getUserMedia = () => Promise.resolve(canvas.captureStream(15));
+      return;
+    }
+    MediaDevices.prototype.getUserMedia = () => Promise.resolve(new MediaStream());
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+    Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { get: () => canvas.width });
+    Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { get: () => canvas.height });
+    const real = CanvasRenderingContext2D.prototype.drawImage as (this: CanvasRenderingContext2D, ...a: unknown[]) => void;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, from: unknown, ...rest: unknown[]) {
+      real.call(this, from instanceof HTMLVideoElement ? canvas : from, ...rest);
+    } as typeof CanvasRenderingContext2D.prototype.drawImage;
+  }, [code && bars(code), direct] as const);
 }
 
 /** Проверка упала: что на экране и работает ли в этом браузере камера. */
@@ -123,7 +136,7 @@ export async function explain(page: Page, status?: string) {
 }
 
 /** Что умеет браузер проверки с камерой: печатается, если камера не открылась. */
-export const cameraFacts = (page: Page) =>
+const cameraFacts = (page: Page) =>
   page.evaluate(async () => {
     const soon = (p: Promise<unknown>) => Promise.race([p.then(() => "да", (e: unknown) => String(e)), new Promise<string>((r) => window.setTimeout(() => r("не ответил"), 2500))]);
     const video = document.createElement("video");
