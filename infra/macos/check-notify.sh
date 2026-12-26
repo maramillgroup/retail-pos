@@ -38,6 +38,11 @@ scan();
 if (!done && rects.length) { out.push("--- навели"); move(rects[0][0], rects[0][1], rects[0][2]); scan(); }
 out.join("\n");
 JS
+launchctl print-disabled gui/$UID | grep -i notif
+launchctl enable gui/$UID/com.apple.notificationcenterui.agent; launchctl enable gui/$UID/com.apple.notificationcenterui
+launchctl bootstrap gui/$UID /System/Library/LaunchAgents/com.apple.notificationcenterui.plist
+launchctl kickstart gui/$UID/com.apple.notificationcenterui.agent
+sleep 3; pgrep -fl NotificationCenter || { open /System/Library/CoreServices/NotificationCenter.app; sleep 3; pgrep -fl NotificationCenter; }
 echo "=== первый запуск"
 open -n -a "$app" --env RETAIL_SELFTEST=notify --stderr "$PWD/notify/1.log" --stdout /dev/null
 sleep 13
@@ -48,5 +53,11 @@ sleep 15
 screencapture -x -t jpg notify/2.jpg; sips -Z 900 -s formatOptions 40 notify/2.jpg >/dev/null
 base64 -i notify/2.jpg | tr -d '\n' | fold -w 900 | sed 's/^/IMG2:/'; echo
 pkill -f retail-test.app/Contents/MacOS; sleep 2; cat notify/1.log
-log show --last 2m --style compact --predicate '(process == "usernoted" OR process == "retail-desktop") AND eventMessage CONTAINS "maramill"' 2>/dev/null | cut -c1-300 | tail -40
+echo "=== без вопроса"
+app2=/Applications/retail-quiet.app; ditto "$app" "$app2"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier kz.maramill.retail.quiet" "$app2/Contents/Info.plist"
+codesign --force --deep --sign - "$app2"
+open -n -a "$app2" --env RETAIL_SELFTEST=notify --env RETAIL_NOTIFY_QUIET=1 --stderr "$PWD/notify/2.log" --stdout /dev/null
+sleep 33; pkill -f retail-quiet.app/Contents/MacOS; sleep 1; cat notify/2.log
+log show --last 2m --style compact --predicate '(process == "usernoted" OR process == "retail-desktop") AND eventMessage CONTAINS "maramill"' 2>/dev/null | cut -c1-300 | tail -70
 exit 0
