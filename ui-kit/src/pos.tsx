@@ -92,11 +92,11 @@ export function PosScreen({
   );
 }
 
-/** «Назад» на полосе — 40 px, полупрозрачная белая. */
+/** «Назад» на полосе — 40 px, полупрозрачная белая. Стрелка — значок, а не знак «←»: его нет в шрифте программы, и Windows рисовала свой. */
 export function PosBack({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button type="button" className="uk-rmk__back" aria-label={label} data-tip={label} onClick={onClick}>
-      ←
+      <Icon name="back" size={22} strokeWidth={2} />
     </button>
   );
 }
