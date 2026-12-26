@@ -64,7 +64,8 @@ async function openWeb(video: HTMLVideoElement): Promise<Scanner | null> {
     const { prepareZXingModule, readBarcodes } = await import("zxing-wasm/reader");
     prepareZXingModule({ overrides: { locateFile: (path: string, prefix: string) => (path.endsWith(".wasm") ? readerWasm : prefix + path) } });
     video.srcObject = stream;
-    await video.play();
+    // Не ждём: пока показ не начался, `next` отвечает «кода нет», а не держит экран закрытым.
+    video.play().catch(() => undefined);
     const canvas = document.createElement("canvas");
     const draw = canvas.getContext("2d", { willReadFrequently: true });
     if (!draw) throw new Error("canvas");

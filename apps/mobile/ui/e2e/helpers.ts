@@ -98,22 +98,20 @@ export async function fakeCamera(page: Page, code: string) {
     w.cameraBars = stripes;
     if (!first) return;
     // На прототипе: свойство самого `mediaDevices` WebKit теряет, когда создаёт объект заново.
-    MediaDevices.prototype.getUserMedia = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 1280;
-      canvas.height = 720;
-      const ctx = canvas.getContext("2d");
-      const draw = () => {
-        if (!ctx) return;
-        ctx.fillStyle = "#e8e4dc";
-        ctx.fillRect(0, 0, 1280, 720);
-        ctx.fillStyle = "#111";
-        [...(w.cameraBars ?? "")].forEach((b, i) => b === "1" && ctx.fillRect(400 + i * 5, 260, 5, 200));
-        window.requestAnimationFrame(draw);
-      };
-      draw();
-      return Promise.resolve(canvas.captureStream(15));
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d");
+    const draw = () => {
+      if (!ctx) return;
+      ctx.fillStyle = "#e8e4dc";
+      ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = "#111";
+      [...(w.cameraBars ?? "")].forEach((b, i) => b === "1" && ctx.fillRect(400 + i * 5, 260, 5, 200));
+      window.requestAnimationFrame(draw);
     };
+    draw();
+    MediaDevices.prototype.getUserMedia = () => Promise.resolve(canvas.captureStream(15));
   }, code && bars(code));
 }
 

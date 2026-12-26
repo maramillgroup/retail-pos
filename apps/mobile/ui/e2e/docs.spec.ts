@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeCamera, fits, login, opener, readSeed, register, swipe, watch } from "./helpers";
+import { cameraFacts, fakeCamera, fits, login, opener, readSeed, register, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -61,7 +61,7 @@ test("приёмка по шагам: накладная, товар со ска
   await expect(rows()).toHaveCount(1);
   await fits(page, "товары");
   await scan("2000000000015");
-  await expect(page.locator(".m-cam")).toContainText("в приёмке 2");
+  await expect(page.locator(".m-cam"), await cameraFacts(page)).toContainText("в приёмке 2", { timeout: 10_000 });
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   await expect(rows()).toContainText("× 2");
 

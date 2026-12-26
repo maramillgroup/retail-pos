@@ -35,19 +35,21 @@ test("вкладка — список страниц, внутри только 
 });
 
 test("правка сохраняется и видна после возврата", async () => {
+  // У проверок одна база: прежнее значение не сохраняется второй раз.
+  const city = test.info().project.name === "android" ? "Караганда" : "Шымкент";
   await enter("Магазин");
   await page.getByRole("button", { name: /^Город/ }).click();
-  await page.getByRole("textbox", { name: "Город" }).fill("Караганда");
+  await page.getByRole("textbox", { name: "Город" }).fill(city);
   // Значение видно сразу, а на сервер уходит следом — перечитываем, когда сохранилось.
   const saved = page.waitForResponse((r) => r.request().method() !== "GET" && r.url().includes("/company"));
   await page.getByRole("textbox", { name: "Город" }).press("Enter");
   expect((await saved).ok()).toBe(true);
-  await expect(page.getByRole("button", { name: /^Город/ })).toContainText("Караганда");
+  await expect(page.getByRole("button", { name: /^Город/ })).toContainText(city);
   await back();
   await open("#/settings/security");
   await open("#/settings/company");
   await enter("Магазин");
-  await expect(page.getByRole("button", { name: /^Город/ })).toContainText("Караганда");
+  await expect(page.getByRole("button", { name: /^Город/ })).toContainText(city);
 });
 
 test("роль: список ролей, группы прав, правка с PIN-кодом", async () => {
