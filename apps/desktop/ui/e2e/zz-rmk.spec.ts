@@ -153,6 +153,9 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   // 326 (ТЗ ревизии 255): слева «←» и «Касса», справа точка связи и значки с подсказками; первый — колокольчик кассы (ADR-0084).
   const bar = page.locator(".uk-rmk__bar");
   expect((await box(page.getByRole("button", { name: "На главную" }))).height).toBe(40);
+  // Стрелка — тот же значок, что «Назад» во всей программе, а не знак из шрифта системы.
+  await expect(bar.getByRole("button", { name: "На главную" }).locator("svg")).toBeVisible();
+  await expect(bar.getByRole("button", { name: "На главную" })).toHaveText("");
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await expect(bar.getByRole("img", { name: "На связи" })).toBeVisible();
   for (const name of ["Состав смены", "Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]) {
