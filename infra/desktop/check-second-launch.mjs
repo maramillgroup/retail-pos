@@ -48,11 +48,6 @@ async function until(what, seconds, f) {
   throw new Error(`не дождались за ${seconds} с: ${what}`);
 }
 
-// [ОТЛАДКА-813]
-function debug(what) {
-  const sh = "ls -la /tmp/*_si.sock; lsof -U 2>/dev/null | grep -i 'retail\\|_si.sock'; ps -axo pid,ppid,stat,lstart,command | grep -i '[r]etail-\\|[p]g_ctl'; true";
-  console.log(`[ОТЛАДКА-813] ${what} ${new Date().toISOString()}\n${execFileSync("sh", ["-c", sh], { encoding: "utf8" })}`);
-}
 const running = new Set();
 function open() {
   const p = spawn(exe, [], { stdio: ["ignore", "inherit", "inherit"] });
@@ -64,17 +59,16 @@ function open() {
   return p;
 }
 /**
- * Закрыть: Windows — как закрывает человек; macOS и Linux — сигналом. Дождаться, пока программа перестанет считаться
- * открытой: база в это время ещё останавливается.
+ * Закрыть, как закрывает человек: Windows — крестиком, macOS — «Завершить». База в это время ещё останавливается, а
+ * программа уже не считается открытой. На Linux (только проверка при разработке) — сигналом.
  */
 async function close(p) {
-  if (windows) {
-    execFileSync("taskkill", ["/PID", String(p.pid)]);
-    await sleep(300);
-  } else {
-    p.kill();
-    await until("программа закрылась", 5, () => !running.has(p));
-  }
+  if (windows) execFileSync("taskkill", ["/PID", String(p.pid)]);
+  else if (process.platform === "darwin") {
+    const quit = `ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier(${p.pid}).terminate`;
+    execFileSync("osascript", ["-l", "JavaScript", "-e", quit]);
+  } else p.kill();
+  await sleep(300);
 }
 
 /** Свёрнуто ли окно программы; `minimize` — сначала свернуть. */
@@ -103,16 +97,14 @@ try {
   console.log("вторая копия закрылась, первая работает с той же базой");
 
   await close(first);
-  console.log(`первая закрыта, база ${base() ? "ещё работает" : "останавливается"}`);
-  if (process.platform === "darwin") debug("перед третьей");
   const third = open();
-  if (process.platform === "darwin") { await sleep(1500); debug("после третьей"); if (!running.has(third)) { const p4 = open(); await sleep(8000); debug(`четвёртая работает: ${running.has(p4)}`); } }
   const next = await until("база программы, открытой сразу после закрытия", 60, () => base() !== pg && base());
   await sleep(5000);
   if (!running.has(third) || base() !== next) throw new Error("у программы, открытой сразу после закрытия, база остановлена");
   console.log(`открыта сразу после закрытия, база ${next}`);
   await close(third);
-  await until("база остановлена вместе с программой", 30, () => !base());
+  await until("обе копии закрылись", 30, () => running.size === 0);
+  if (base()) throw new Error("программа закрыта, а база работает");
 } catch (e) {
   console.log(`работают копии: ${[...running].map((p) => p.pid).join(", ") || "нет"}; база: ${base()}`);
   for (const f of [join(data, "pg-data", "start.log"), join(serverLog, "local-server.log")]) {
