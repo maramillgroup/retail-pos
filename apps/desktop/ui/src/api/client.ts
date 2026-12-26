@@ -899,9 +899,6 @@ export const api = {
   /** Место размера в карточке (ADR-0036 п. 7). */
   setSizeLocation: (session: string, id: string, sku: string, locationId: string | null) =>
     request<ProductScreen>("POST", `/stock/products/${id}/sizes/${sku}/location`, { session }, { location_id: locationId }),
-  /** «Указать место» у выбранных товаров — всем размерам. */
-  setProductsLocation: (session: string, productIds: string[], locationId: string | null) =>
-    request<undefined>("POST", "/stock/products/location", { session }, { product_ids: productIds, location_id: locationId }),
   productHistory: (session: string, id: string) => request<ProductEvent[]>("GET", `/stock/products/${id}/history`, { session }),
   editProduct: (session: string, id: string, body: ProductEditInput) => request<ProductScreen>("POST", `/stock/products/${id}`, { session }, body),
   placeGoods: (session: string, id: string) => request<PlaceGoods[]>("GET", `/stock/places/${id}/goods`, { session }),

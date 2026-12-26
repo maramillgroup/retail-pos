@@ -20,14 +20,10 @@ import {
   ListScreen,
   Button,
   Pill,
-  FormPanel,
-  PanelRow,
-  PickList,
-  Skeleton,
   filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
-import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView, type ZoneView } from "../../../api/client";
+import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
 import { placeOfLabel } from "../../../app/scan";
@@ -183,7 +179,6 @@ export function Products({ env }: { env: StockEnv }) {
   const [error, setError] = useState<string | null>(null);
   const link = useLink();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [placeFor, setPlaceFor] = useState<string[] | null>(null);
   const [page, setPage] = useState(0);
   const [share, setShare] = useState<"table" | "labels" | null>(null);
   const [units, setUnits] = useState<Units>(new Map());
@@ -467,12 +462,6 @@ export function Products({ env }: { env: StockEnv }) {
                     {tr("common.print_labels")}
                   </Button>
                 )}
-                {/* Место всем размерам выбранных товаров (ADR-0036 п. 7). */}
-                {can(env, "stock.products.edit") && (
-                  <Button variant="text" onClick={() => setPlaceFor(chosen.map((r) => r.product_id))}>
-                    {tr("products.set_place")}
-                  </Button>
-                )}
                 <Button variant="text" onClick={() => setSelected(new Set())}>
                   {tr("common.clear_selection")}
                 </Button>
@@ -495,19 +484,6 @@ export function Products({ env }: { env: StockEnv }) {
       } : undefined}
       after={
         <>
-{placeFor && (
-        <PlacePanel
-          session={session}
-          count={placeFor.length}
-          onSave={async (loc) => {
-            await api.setProductsLocation(session, placeFor, loc);
-            setPlaceFor(null);
-            setSelected(new Set());
-            void load();
-          }}
-          onClose={() => setPlaceFor(null)}
-        />
-      )}
           {share && (
             <PrintExport
               session={env.session}
@@ -574,44 +550,5 @@ export function Products({ env }: { env: StockEnv }) {
           />
       </div>
     </ListScreen>
-  );
-}
-
-/** «Указать место» у выбранных товаров: одно место — всем их размерам (ADR-0036 п. 7). */
-function PlacePanel({ session, count, onSave, onClose }: { session: string; count: number; onSave: (loc: string | null) => Promise<void>; onClose: () => void }) {
-  const [zones, setZones] = useState<ZoneView[] | null>(null);
-  const [place, setPlace] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    void api
-      .locations(session)
-      .then(setZones)
-      .catch(() => setZones([]));
-  }, [session]);
-  const options = (zones ?? []).flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code]));
-  return (
-    <FormPanel
-      place="window"
-      title={tr("products.set_place")}
-      subtitle={tr("products.set_place_for", { count, count2: plural(count, trForms("common.product_forms")) })}
-      onClose={onClose}
-      primary={{
-        label: tr("kit.save"),
-        disabled: busy || !place,
-        onClick: () => {
-          setBusy(true);
-          setError(null);
-          void onSave(place).catch((e: unknown) => {
-            setError(e instanceof Error ? e.message : tr("common.place_save_failed"));
-            setBusy(false);
-          });
-        },
-      }}
-    >
-      <PanelRow label={tr("common.place")} required error={error}>
-        {(id) => (zones === null ? <Skeleton /> : <PickList id={id} label={tr("common.place")} value={place} options={options} onChange={setPlace} />)}
-      </PanelRow>
-    </FormPanel>
   );
 }
