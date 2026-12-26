@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+import { fits, login, opener, readSeed, register, watch } from "./helpers";
+
+// «Настройки» (макет телефона): вкладка — список, внутри — только выбранное, параметры те же, что на компьютере.
+test.describe.configure({ mode: "serial" });
+let page: Page;
+let errors: string[] = [];
+let open: (hash: string) => Promise<void>;
+const entries = () => page.locator(".uk-set-entry b");
+const enter = (name: string) => page.locator(".uk-set-entry", { has: page.getByText(name, { exact: true }) }).click();
+const title = (name: string) => expect(page.locator(".m-head").getByText(name, { exact: true })).toBeVisible();
+const back = () => page.getByRole("button", { name: "Назад" }).click();
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  errors = watch(page);
+  open = opener(page);
+  await register(page, "Настройки на телефоне");
+  await login(page);
+});
+test.afterEach(() => expect(errors.splice(0)).toEqual([]));
+
+test("вкладка — список страниц, внутри только выбранная, «Назад» возвращает к списку", async () => {
+  await open("#/settings/company");
+  await expect(entries()).toHaveText(["Магазин", "Организация", "Банковские реквизиты", "Запуск программы", "Продажи сотрудников", "Контакты для покупателей", "Числа и округление", "Регион и язык"]);
+  await fits(page, "Профиль компании");
+  for (const name of ["Магазин", "Числа и округление"]) {
+    await enter(name);
+    await title(name);
+    await expect(page.locator(".uk-set-group")).toHaveCount(1);
+    await expect(entries()).toHaveCount(0);
+    await back();
+    await expect(entries()).toHaveCount(8);
+  }
+});
+
+test("правка сохраняется и видна после возврата", async () => {
+  // У проверок одна база: прежнее значение не сохраняется второй раз.
+  const city = test.info().project.name === "android" ? "Караганда" : "Шымкент";
+  await enter("Магазин");
+  await page.getByRole("button", { name: /^Город/ }).click();
+  await page.getByRole("textbox", { name: "Город" }).fill(city);
+  // Значение видно сразу, а на сервер уходит следом — перечитываем, когда сохранилось.
+  const saved = page.waitForResponse((r) => r.request().method() !== "GET" && r.url().includes("/company"));
+  await page.getByRole("textbox", { name: "Город" }).press("Enter");
+  expect((await saved).ok()).toBe(true);
+  await expect(page.getByRole("button", { name: /^Город/ })).toContainText(city);
+  await back();
+  await open("#/settings/security");
+  await open("#/settings/company");
+  await enter("Магазин");
+  await expect(page.getByRole("button", { name: /^Город/ })).toContainText(city);
+});
+
+test("роль: список ролей, группы прав, правка с PIN-кодом", async () => {
+  await open("#/settings/roles");
+  await expect(entries()).toHaveText(["Владелец", "Управляющий", "Продавец"]);
+  await enter("Продавец");
+  await page.getByRole("button", { name: "Склад", exact: true }).or(page.getByRole("tab", { name: "Склад" })).last().click();
+  await enter("Операции");
+  await title("Операции");
+  const right = page.getByRole("checkbox", { name: "Провести приёмку" });
+  const was = await right.isChecked();
+  await page.locator(".uk-nset-ev", { hasText: "Провести приёмку" }).locator("label, input").last().click();
+  await expect(right).toBeChecked({ checked: !was });
+  // Несохранённое остаётся при возврате к группам роли.
+  await back();
+  await page.getByRole("button", { name: "Сохранить роль" }).click();
+  const w = page.getByRole("dialog");
+  await w.locator("input").last().fill(readSeed().pin);
+  await w.getByRole("button", { name: "Сохранить роль", exact: true }).click();
+  await expect(page.getByText(/^Роль .*Продавец.* сохранена/)).toBeVisible();
+  await enter("Операции");
+  await expect(right).toBeChecked({ checked: !was });
+});
+
+test("уведомления: роль, её события; ссылка из «Связи» открывает нужное событие", async () => {
+  await open("#/settings/notify");
+  await expect(entries()).toHaveText(["Владелец", "Управляющий", "Продавец", "Мои каналы", "Время сводок"]);
+  await enter("Мои каналы");
+  await expect(page.locator(".uk-set-group")).toHaveCount(1);
+  await expect(entries()).toHaveCount(0);
+  await back();
+  await enter("Управляющий");
+  await expect(page.locator(".uk-nset-type").first()).toBeVisible();
+  await open("#/settings/notify?event=staff.wrong_pin");
+  await expect(page.getByRole("button", { name: /^Неверный PIN-код/ })).toHaveAttribute("aria-expanded", "true");
+  await back();
+});
+
+test("«Внешний вид» и «Связь»: слова про телефон, а не про компьютер", async () => {
+  for (const tab of ["company", "security", "print", "customers", "assist", "sync", "look"]) {
+    await open(`#/settings/${tab}`);
+    await expect(entries().first()).toBeVisible();
+    const names = await entries().allInnerTexts();
+    for (const name of names) {
+      await enter(name);
+      await title(name);
+      if (["sync", "look", "company"].includes(tab)) await expect(page.locator(".m-desk")).not.toContainText(/компьютер/i);
+      await fits(page, `${tab} › ${name}`);
+      await back();
+      await expect(entries().first()).toBeVisible();
+    }
+  }
+});

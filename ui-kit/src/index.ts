@@ -14,7 +14,7 @@ export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRow
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush, setPinFree, usePinFree } from "./pin";
-export { ScanBuffer, useScanner } from "./scanner";
+export { ScanBuffer, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
 export { latinText } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
@@ -50,10 +50,11 @@ export {
   type PlusItem,
 } from "./list";
 export { DocHeader, DocSection, DocTotals, DocumentScreen, DoneBanner, LineDoubt, ProductCell, ScreenLoading, StatTiles } from "./document";
+export { CardTabsView, type CardTabsBar } from "./card-tabs";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, PillRow, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
-export { SettingChips, SettingField, SettingHint, SettingLine, SettingPick, SettingRange, SettingSwitch, SettingText, SettingsColumns, SettingsGroup, type SaveSetting, type SettingOption } from "./setting-lines";
+export { SettingChips, SettingField, SettingHint, SettingLine, SettingPick, SettingRange, SettingSwitch, SettingText, SettingsColumns, SettingsEntry, SettingsGroup, SettingsPages, type SaveSetting, type SettingOption, type SettingsPager } from "./setting-lines";
 export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";

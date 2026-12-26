@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
   ConfirmDialog,
@@ -22,7 +22,9 @@ import {
   SettingLine,
   SettingsColumns,
   SettingsDock,
+  SettingsEntry,
   SettingsGroup,
+  SettingsPages,
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
@@ -181,6 +183,7 @@ export const opensNothing = (perms: Right[], on: Set<string>): boolean => perms.
  * Права проверяет сервер при каждом запросе.
  */
 export function RolesPage({ session, onLock, owner, canCompany = false }: { session: string; onLock: (reason: string | null) => void; owner: boolean; canCompany?: boolean }) {
+  const pages = useContext(SettingsPages);
   const [roles, setRoles] = useState<RoleSummary[] | null>(null);
   const [roleId, setRoleId] = useState<string | null>(null);
   const [detail, setDetail] = useState<RoleDetail | null>(null);
@@ -231,6 +234,12 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     setBlocks(new Set(d.home_blocks));
   }, []);
 
+  // Роль открыта своим адресом.
+  const linked = pages?.item ?? null;
+  useEffect(() => {
+    if (linked) setRoleId(linked);
+  }, [linked]);
+
   useEffect(() => {
     if (!roleId) return;
     let live = true;
@@ -250,6 +259,14 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     const rank = (t: string) => (MENU.indexOf(t) < 0 ? 99 : MENU.indexOf(t));
     return detail ? sectionsOf(detail.permissions, on).sort((a, b) => rank(a.title) - rank(b.title)) : [];
   }, [detail, on]);
+  // Карточку открыли её адресом (после блокировки): группа — та, где она есть.
+  const card = pages?.open ?? null;
+  const cardIn = card === null ? undefined : sections.find((x) => partsOf(x.items).some((pt) => pt.title === card));
+  const cardArea = cardIn && areaOf(cardIn.items);
+  useEffect(() => {
+    if (cardArea) setTab(cardArea);
+    else if (card === tr("settings.home_blocks")) setTab("system");
+  }, [card, cardArea]);
   const rightsEditable = detail?.editable ?? false;
   const dirty =
     detail !== null &&
@@ -325,6 +342,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     setToast(tr("settings.role_deleted", { detail: detail.name }));
     setRoleId(null);
     setDetail(null);
+    pages?.onItem(null);
     await loadRoles();
   };
 
@@ -393,7 +411,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     // Карточки — по двум колонкам примерно равной высоты, порядок сверху вниз сохраняется.
     const columns: { rows: number; cards: ReactNode[] }[] = [{ rows: 2, cards: [] }, { rows: 0, cards: [] }];
     const place = (rows: number, card: ReactNode) => {
-      const c = columns[0].rows <= columns[1].rows ? columns[0] : columns[1];
+      const c = pages || columns[0].rows <= columns[1].rows ? columns[0] : columns[1];
       c.rows += rows + 1;
       c.cards.push(card);
     };
@@ -444,7 +462,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     return {
       left: (
         <>
-          <SettingsGroup title={tr("settings.whole_section")} hint={!detail.editable ? tr("settings.owner_all_rights") : detail.permissions.some(locked) ? tr("settings.only_your_rights") : tr("settings.rights_at_once")}>
+          <SettingsGroup flat title={tr("settings.whole_section")} hint={!detail.editable ? tr("settings.owner_all_rights") : detail.permissions.some(locked) ? tr("settings.only_your_rights") : tr("settings.rights_at_once")}>
             <SettingLine
               name={tr("settings.all_rights")}
               summary={tr("settings.rights_allowed", { count: items.filter((p) => on.has(p.code)).length, items: items.length })}
@@ -459,7 +477,14 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     };
   };
 
-  const pickRole = (id: string) => (dirty && id !== roleId ? setLeaveTo(id) : setRoleId(id));
+  const openRole = (id: string) => {
+    setRoleId(id);
+    pages?.onItem(id);
+  };
+  /** Телефон: сначала список ролей, внутри — выбранная. */
+  const list = pages !== null && pages.item === null;
+  const pickRole = (id: string) => (dirty && id !== roleId ? setLeaveTo(id) : openRole(id));
+  const count = (r: RoleSummary) => `${r.permissions} ${plural(r.permissions, trForms("settings.right_forms"))}`;
 
   // Связи нет, а ролей ещё не загружали — не бесконечная загрузка, а «нет связи» (замечание 195).
   if (roles === null && (link.offline || error)) {
@@ -480,31 +505,37 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
           <RenameForm key={detail.role_id} name={name} onSave={rename} onCancel={() => setRenaming(false)} />
         ) : (
           <>
-            <PickList
-              label={tr("common.role")}
-              value={roleId ?? ""}
-              options={roles.map((r): [string, string] => [r.role_id, `${r.name} · ${r.permissions} ${plural(r.permissions, trForms("settings.right_forms"))}`])}
-              onChange={pickRole}
-            />
+            {!pages && (
+              <PickList label={tr("common.role")} value={roleId ?? ""} options={roles.map((r): [string, string] => [r.role_id, `${r.name} · ${count(r)}`])} onChange={pickRole} />
+            )}
+            {pages && !list && <b className="uk-nset-bar__name">{detail?.name}</b>}
             {/* Название «Владелец» меняет только владелец (замечание 566). */}
-            {(owner || !ownerRole) && (
+            {!list && (owner || !ownerRole) && (
               <IconButton label={tr("settings.rename_role")} disabled={!detail} onClick={() => setRenaming(true)}>
                 <Icon name="pencil" />
               </IconButton>
             )}
-            {detail?.code === "custom" && (
+            {!list && detail?.code === "custom" && (
               <IconButton label={tr("settings.delete_role")} title={dirty ? tr("settings.save_role_first") : tr("settings.delete_role")} disabled={dirty} onClick={() => setDeleting(true)}>
                 <Icon name="trash" />
               </IconButton>
             )}
-            <Button variant="secondary" data-no-dirty onClick={() => (dirty ? setLeaveTo(NEW_ROLE) : setCreating(true))}>
-              {tr("settings.create_role")}
-            </Button>
+            {(list || !pages) && (
+              <Button variant="secondary" data-no-dirty onClick={() => (dirty ? setLeaveTo(NEW_ROLE) : setCreating(true))}>
+                {tr("settings.create_role")}
+              </Button>
+            )}
           </>
         )}
       </div>
-      <AreaTabs label={tr("settings.program_sections")} value={tab} onChange={setTab} />
-      <SettingsColumns {...cards()} />
+      {list ? (
+        roles?.map((r) => <SettingsEntry key={r.role_id} title={r.name} hint={count(r)} onClick={() => pickRole(r.role_id)} />)
+      ) : (
+        <>
+          <AreaTabs label={tr("settings.program_sections")} value={tab} onChange={setTab} />
+          <SettingsColumns {...cards()} />
+        </>
+      )}
       {detail && dirty && (
         <SettingsDock>
           <span>{tr("settings.role_changed", { name: detail.name })}</span>
@@ -552,7 +583,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
             if (leaveTo === NEW_ROLE) {
               if (detail) show(detail);
               setCreating(true);
-            } else setRoleId(leaveTo);
+            } else openRole(leaveTo);
             setLeaveTo(null);
           }}
           onClose={() => setLeaveTo(null)}
@@ -577,7 +608,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
               const d = await api.createRole(session, n, from);
               setCreating(false);
               await loadRoles();
-              setRoleId(d.role_id);
+              openRole(d.role_id);
               setToast(tr("settings.role_created", { d: d.name }));
             }}
           />

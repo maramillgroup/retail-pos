@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   DocActions,
   SizePills,
@@ -35,7 +35,8 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { Elsewhere } from "../Elsewhere";
 import { useUndoRemove } from "../undo";
-import { DocHeadPanel } from "../DocHeadPanel";
+import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
+import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
@@ -131,6 +132,7 @@ function ChangePill({ bp }: { bp: number | null }) {
 }
 
 export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
+  const Steps = useContext(DocStepsView);
   const session = env.session;
   const [doc, setDoc] = useState<DocumentView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -325,34 +327,32 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   // Сканер (ввод с клавиатуры и Enter, ADR-0022 п. 4): товар уже в переоценке — открывается он; нет — «Добавить
   // товар» с этим товаром; остатка нет совсем — сообщение. Панель открыта — скан уходит в неё.
   const [scanned, setScanned] = useState<{ code: string; seq: number } | null>(null);
-  useScanner(
-    (code) => {
-      if (panel) {
-        setScanned({ code, seq: Date.now() });
+  const onCode = (code: string) => {
+    if (panel) {
+      setScanned({ code, seq: Date.now() });
+      return;
+    }
+    void (async () => {
+      let b;
+      try {
+        b = await api.barcode(session, code);
+      } catch {
+        setNote(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
         return;
       }
-      void (async () => {
-        let b;
-        try {
-          b = await api.barcode(session, code);
-        } catch {
-          setNote(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
-          return;
-        }
-        try {
-          const g = groupOf(b.product_id);
-          if (g) return setPanel({ kind: "edit", group: g });
-          const c = await api.product(session, b.product_id);
-          const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
-          if (!p || p.skus.every((s) => s.qty <= 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
-          setPanel({ kind: "add", scan: { product: p } });
-        } catch {
-          setNote(tr("common.find_product_retry"));
-        }
-      })();
-    },
-    editable && !dialog && !share && !headPanel,
-  );
+      try {
+        const g = groupOf(b.product_id);
+        if (g) return setPanel({ kind: "edit", group: g });
+        const c = await api.product(session, b.product_id);
+        const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
+        if (!p || p.skus.every((s) => s.qty <= 0)) return setNote(tr("revalue.zero_stock", { c: c.name }));
+        setPanel({ kind: "add", scan: { product: p } });
+      } catch {
+        setNote(tr("common.find_product_retry"));
+      }
+    })();
+  };
+  useScanner(onCode, editable && !dialog && !share && !headPanel);
 
   const title = doc ? docTitle(INFO, doc.number) : INFO.title;
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: INFO.tab, href: stockHref("revaluations") }, { label: title }]);
@@ -502,58 +502,20 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const sheetTotal = [tr("kit.total"), "", String(totalQty), "", "", "", "", doc.total_change === null ? "—" : formatMoney(doc.total_change, true)];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, historyNote(h)]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
-  return (
-    <DocumentScreen
-      header={
-        headPanel ? (
-            <DocHeadPanel
-              title={title}
-              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
-              onSave={(h) => {
-                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
-                touch();
-                setHeadPanel(false);
-              }}
-              onClose={() => setHeadPanel(false)}
-            />
-        ) : (
-<DocHeader
-        title={title}
-        status={<DocStatus status={draft ? "draft" : "posted"} />}
-        meta={metaText}
-        saved={editable ? savedText : undefined}
-        actions={
-          // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
-          draft ? (
-            <DocActions
-              primary={
-                <>
-                  {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
-                  {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
-                </>
-              }
-              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])]}
-            />
-          ) : (
-            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
-          )
-        }
-      />
-        )
-      }
-      banners={
-        <>
-          {fresh && editable && !headPanel && (
-            <DocHeadPanel
-          live
-              title={title}
-              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
-              onSave={(h) => {
-                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
-                touch();
-              }}
-            />
-          )}
+  const saveHead = (h: DocHead) => {
+    setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+    touch();
+  };
+  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
+  const totals = [
+          { label: tr("kit.quantity"), value: String(totalQty) },
+          // Итоги — расчёт сервера; пока черновик не сохранён — «…».
+          { label: tr("revalue.was_in_sale_prices"), value: pending ? "…" : formatMoney(doc.total_sale) },
+          { label: tr("revalue.became"), value: pending ? "…" : formatMoney(doc.total_sale_new ?? doc.total_sale) },
+          { label: tr("common.change_col"), value: pending ? "…" : formatMoney(doc.total_change ?? 0, true) },
+  ];
+  const warnings = (
+    <>
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
           {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
           {doc.elsewhere && (draft || unpostElsewhere) && (
@@ -583,91 +545,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
-        </>
-      }
-      lines={
-<DocSection
-        title={tr("common.positions_count", { lines: lines.length })}
-        label={tr("common.positions_title")}
-        tools={
-          <>
-            {editable && <ToolButton icon="plusBold" kind="primary" label={tr("common.add_product")} onClick={() => setPanel({ kind: "add" })} />}
-            <ColumnsMenu
-              columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
-              order={lineView.order}
-              hidden={lineView.hidden}
-              onChange={(n) => setLineView({ ...lineView, order: n.order, hidden: n.hidden })}
-              onReset={() => setLineView(null)}
-            />
-          </>
-        }
-      >
-        {note && (
-          <div className="uk-ds__toast" role="status">
-            {note}
-          </div>
-        )}
-        {undoRm.bar}
-        {noLines ? (
-          <div className="uk-ds__empty">{tr("common.no_positions")}</div>
-        ) : (
-          <DataTable
-            caption={tr("common.doc_positions")}
-            columns={lineColumns}
-            rows={lines}
-            rowKey={(l) => l.key}
-            onRowClick={(l) => {
-              const g = groupOf(l.product_id);
-              // Чужой черновик без права менять — только просмотр (замечание 184).
-              if (g) setPanel({ kind: editable ? "edit" : "view", group: g });
-            }}
-            rowLabel={(l) => tr("common.line_size_reason", { l: l.name, sizeLabel: l.size_label ?? "—", l2: reasonOf(l) || tr("revalue.no_reason") })}
-            order={lineView.order}
-            hidden={lineView.hidden}
-            minWidth={520}
-          />
-        )}
-      </DocSection>
-      }
-      totals={
-<DocTotals
-        empty={noLines}
-        items={[
-          { label: tr("kit.quantity"), value: String(totalQty) },
-          // Итоги — расчёт сервера; пока черновик не сохранён — «…».
-          { label: tr("revalue.was_in_sale_prices"), value: pending ? "…" : formatMoney(doc.total_sale) },
-          { label: tr("revalue.became"), value: pending ? "…" : formatMoney(doc.total_sale_new ?? doc.total_sale) },
-          { label: tr("common.change_col"), value: pending ? "…" : formatMoney(doc.total_change ?? 0, true) },
-        ]}
-      />
-      }
-      history={
-<DocSection
-        title={tr("common.history")}
-        label={tr("common.history")}
-        tools={
-          <ColumnsMenu
-            columns={histColumns.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
-            order={histView.order}
-            hidden={histView.hidden}
-            onChange={(n) => setHistView({ ...histView, order: n.order, hidden: n.hidden })}
-            onReset={() => setHistView(null)}
-          />
-        }
-      >
-        {history === null ? (
-          <div className="uk-list-skeleton">
-            <Skeleton />
-          </div>
-        ) : history.length === 0 ? (
-          <div className="uk-ds__empty">{tr("common.no_records")}</div>
-        ) : (
-          <DataTable caption={tr("common.doc_history")} columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
-        )}
-      </DocSection>
-      }
-      after={
-        <>
+    </>
+  );
+  const after = (
+    <>
 {panel && (
         <RevaluePanel
           session={session}
@@ -733,8 +614,172 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           onClose={() => setShare(null)}
         />
       )}
+    </>
+  );
+  if (Steps && !draft) return <Steps.Posted />;
+  if (Steps)
+    return (
+      <Steps.Draft
+        editable={editable}
+        headStep={tr("common.date")}
+        head={editable ? <DocHeadPanel live title={title} head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }} onSave={saveHead} /> : null}
+        summary={metaText}
+        saved={editable ? savedText : undefined}
+        banners={warnings}
+        note={note}
+        undo={undoRm.bar}
+        rows={byKey(lines, (l) => l.product_id).map((ls) => {
+          const l = ls[0];
+          const g = groupOf(l.product_id);
+          return {
+            key: l.product_id,
+            title: l.name,
+            photo: l.photo,
+            sizes: sizesText(ls),
+            sub: [l.article, reasonOf(l) || tr("revalue.no_reason")].join(" · "),
+            value: `${formatMoney(l.sale_price)} → ${formatMoney(l.new_price)}`,
+            onOpen: () => g && setPanel({ kind: editable ? "edit" : "view", group: g }),
+            onRemove: editable ? () => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name) : undefined,
+          };
+        })}
+        onAdd={() => setPanel({ kind: "add" })}
+        onCode={onCode}
+        busy={panel !== null}
+        totals={totals}
+        menu={menu}
+        post={can(env, INFO.post) ? { blocked: postBlocked, onClick: () => setDialog("post") } : null}
+        history={history}
+        after={after}
+      />
+    );
+  return (
+    <DocumentScreen
+      header={
+        headPanel ? (
+            <DocHeadPanel
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={(h) => {
+                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+                touch();
+                setHeadPanel(false);
+              }}
+              onClose={() => setHeadPanel(false)}
+            />
+        ) : (
+<DocHeader
+        title={title}
+        status={<DocStatus status={draft ? "draft" : "posted"} />}
+        meta={metaText}
+        saved={editable ? savedText : undefined}
+        actions={
+          // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
+          draft ? (
+            <DocActions
+              primary={
+                <>
+                  {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
+                  {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
+                </>
+              }
+              items={menu}
+            />
+          ) : (
+            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+          )
+        }
+      />
+        )
+      }
+      banners={
+        <>
+          {fresh && editable && !headPanel && (
+            <DocHeadPanel
+          live
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={saveHead}
+            />
+          )}
+          {warnings}
         </>
       }
+      lines={
+<DocSection
+        title={tr("common.positions_count", { lines: lines.length })}
+        label={tr("common.positions_title")}
+        tools={
+          <>
+            {editable && <ToolButton icon="plusBold" kind="primary" label={tr("common.add_product")} onClick={() => setPanel({ kind: "add" })} />}
+            <ColumnsMenu
+              columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+              order={lineView.order}
+              hidden={lineView.hidden}
+              onChange={(n) => setLineView({ ...lineView, order: n.order, hidden: n.hidden })}
+              onReset={() => setLineView(null)}
+            />
+          </>
+        }
+      >
+        {note && (
+          <div className="uk-ds__toast" role="status">
+            {note}
+          </div>
+        )}
+        {undoRm.bar}
+        {noLines ? (
+          <div className="uk-ds__empty">{tr("common.no_positions")}</div>
+        ) : (
+          <DataTable
+            caption={tr("common.doc_positions")}
+            columns={lineColumns}
+            rows={lines}
+            rowKey={(l) => l.key}
+            onRowClick={(l) => {
+              const g = groupOf(l.product_id);
+              // Чужой черновик без права менять — только просмотр (замечание 184).
+              if (g) setPanel({ kind: editable ? "edit" : "view", group: g });
+            }}
+            rowLabel={(l) => tr("common.line_size_reason", { l: l.name, sizeLabel: l.size_label ?? "—", l2: reasonOf(l) || tr("revalue.no_reason") })}
+            order={lineView.order}
+            hidden={lineView.hidden}
+            minWidth={520}
+          />
+        )}
+      </DocSection>
+      }
+      totals={
+<DocTotals
+        empty={noLines}
+        items={totals}
+      />
+      }
+      history={
+<DocSection
+        title={tr("common.history")}
+        label={tr("common.history")}
+        tools={
+          <ColumnsMenu
+            columns={histColumns.map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
+            order={histView.order}
+            hidden={histView.hidden}
+            onChange={(n) => setHistView({ ...histView, order: n.order, hidden: n.hidden })}
+            onReset={() => setHistView(null)}
+          />
+        }
+      >
+        {history === null ? (
+          <div className="uk-list-skeleton">
+            <Skeleton />
+          </div>
+        ) : history.length === 0 ? (
+          <div className="uk-ds__empty">{tr("common.no_records")}</div>
+        ) : (
+          <DataTable caption={tr("common.doc_history")} columns={histColumns} rows={history} rowKey={(h) => `${h.at}-${h.action}`} order={histView.order} hidden={histView.hidden} minWidth={480} />
+        )}
+      </DocSection>
+      }
+      after={after}
     />
   );
 }

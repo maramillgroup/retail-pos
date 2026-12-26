@@ -1,0 +1,305 @@
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Icon, type IconName } from "@retail/ui-kit";
+import { usePhotos } from "@desktop/modules/stock/receipt/photos";
+import { useBackLayer } from "../app/nav";
+import { useEnv } from "../app/env";
+import { tr } from "../i18n";
+
+export type Tone = "ok" | "warn" | "bad" | "info" | "mute";
+
+export function IconBtn({ icon, label, onClick, accent, badge, disabled }: { icon: IconName; label: string; onClick: () => void; accent?: boolean; badge?: number; disabled?: boolean }) {
+  return (
+    <button type="button" className="m-ib" data-accent={accent || undefined} aria-label={label} disabled={disabled} onClick={onClick}>
+      <Icon name={icon} size={24} />
+      {badge ? <span className="m-badge">{badge > 99 ? "99+" : badge}</span> : null}
+    </button>
+  );
+}
+
+/** Шапка экрана: меню или «Назад», название, значки действий. */
+export function Header({ title, sub, onMenu, onBack, children }: { title: string; sub?: string; onMenu?: () => void; onBack?: () => void; children?: ReactNode }) {
+  return (
+    <header className="m-head">
+      {onBack ? <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} /> : onMenu ? <IconBtn icon="burger" label={tr("m.menu")} onClick={onMenu} /> : null}
+      <h1 data-long={title.length > 18 || undefined}>
+        <span>{title}</span>
+        {sub && <small>{sub}</small>}
+      </h1>
+      <div className="m-head__tools">{children}</div>
+    </header>
+  );
+}
+
+/** Лента переключателей: текущий — в цвет темы и всегда виден. */
+export function Chips({ label, items, current, onPick }: { label: string; items: { key: string; label: string; icon?: IconName }[]; current: string; onPick: (key: string) => void }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const on = ref.current?.querySelector<HTMLElement>("[aria-current]");
+    if (on && ref.current) ref.current.scrollLeft = on.offsetLeft - (ref.current.clientWidth - on.clientWidth) / 2;
+  }, [current]);
+  return (
+    <nav ref={ref} className="m-chips" aria-label={label}>
+      {items.map((t) => (
+        <button key={t.key} type="button" aria-current={t.key === current ? "page" : undefined} onClick={() => onPick(t.key)}>
+          {t.icon && <Icon name={t.icon} size={18} />}
+          {t.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function Btn({ kind = "plain", icon, children, ...rest }: { kind?: "main" | "soft" | "plain" | "danger" | "till"; icon?: IconName; children: ReactNode; disabled?: boolean; onClick?: () => void; type?: "submit" | "button" }) {
+  return (
+    <button type="button" className="m-btn" data-kind={kind} {...rest}>
+      {icon && <Icon name={icon} size={22} />}
+      {children}
+    </button>
+  );
+}
+
+export function Tag({ tone = "mute", children }: { tone?: Tone; children: ReactNode }) {
+  return (
+    <span className="m-tag" data-tone={tone}>
+      {children}
+    </span>
+  );
+}
+
+export function Seg<K extends string>({ label, value, options, off = [], onChange }: { label: string; value: K; options: readonly (readonly [K, string])[]; off?: K[]; onChange: (k: K) => void }) {
+  return (
+    <div className="m-seg" role="radiogroup" aria-label={label}>
+      {options.map(([k, text]) => (
+        <button key={k} type="button" role="radio" aria-checked={k === value} disabled={off.includes(k)} onClick={() => onChange(k)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Field({ label, error, big, hint, ...rest }: { label: string; error?: string | null; big?: boolean; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <div className="m-field" data-big={big || undefined} data-bad={error ? true : undefined}>
+      <label htmlFor={id}>{label}</label>
+      <input id={id} autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={error || hint ? `${id}-e` : undefined} {...rest} />
+      {(error || hint) && (
+        <p id={`${id}-e`} role={error ? "alert" : undefined}>
+          {error ?? hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Белый блок от края до края. */
+export function Block({ title, aside, children, label }: { title?: string; aside?: ReactNode; children: ReactNode; label?: string }) {
+  return (
+    <section className="m-block" aria-label={label ?? title}>
+      {title && (
+        <div className="m-block__h">
+          <h2>{title}</h2>
+          {aside}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export interface FactItem {
+  label: string;
+  value: ReactNode;
+  tone?: Tone;
+  onOpen?: () => void;
+}
+
+export function Facts({ items }: { items: FactItem[] }) {
+  return (
+    <dl className="m-facts">
+      {items.map((f) => (
+        <div key={f.label}>
+          <dt>{f.label}</dt>
+          <dd data-tone={f.tone}>
+            {f.onOpen ? (
+              <button type="button" className="m-link" onClick={f.onOpen}>
+                {f.value}
+              </button>
+            ) : (
+              f.value
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Строка-переход или строка со значением внутри блока. */
+export function Line({ icon, title, sub, value, onClick, tone, disabled, error }: { icon?: IconName; title: string; sub?: string; value?: ReactNode; onClick?: () => void; tone?: Tone; disabled?: boolean; error?: string | null }) {
+  const body = (
+    <>
+      {icon && <Icon name={icon} size={22} />}
+      <span className="m-line__t">
+        <b>{title}</b>
+        {sub && <small>{sub}</small>}
+        {error && (
+          <small role="alert" data-tone="bad">
+            {error}
+          </small>
+        )}
+      </span>
+      {value !== undefined && <span className="m-line__v">{value}</span>}
+      {onClick && <Icon name="forward" size={18} />}
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="m-line" data-tone={tone} disabled={disabled} onClick={onClick}>
+      {body}
+    </button>
+  ) : (
+    <div className="m-line" data-tone={tone}>
+      {body}
+    </div>
+  );
+}
+
+export function Switch({ label, sub, on, onChange }: { label: string; sub?: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className="m-line" onClick={() => onChange(!on)}>
+      <span className="m-line__t">
+        <b>{label}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      <span className="m-switch" />
+    </button>
+  );
+}
+
+export function Empty({ icon = "file", title, text, children }: { icon?: IconName; title: string; text?: string; children?: ReactNode }) {
+  return (
+    <div className="m-empty">
+      <Icon name={icon} size={34} />
+      <b>{title}</b>
+      {text && <p>{text}</p>}
+      {children}
+    </div>
+  );
+}
+
+export function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  return (
+    <div className="m-failed" role="alert">
+      <p>{text}</p>
+      {onRetry && (
+        <button type="button" className="m-link" onClick={onRetry}>
+          {tr("kit.retry")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Loading() {
+  return (
+    <div className="m-loading" role="status" aria-label={tr("common.loading")}>
+      <i />
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+}
+
+/** Лист снизу; закрывается крестиком, нажатием мимо и «Назад» телефона. `hold` — нажатием мимо не закрывается (ввод). */
+export function Sheet({ title, sub, onClose, hold, side, children }: { title?: string; sub?: string; onClose: () => void; hold?: boolean; side?: boolean; children: ReactNode }) {
+  useBackLayer(onClose);
+  const id = useId();
+  return createPortal(
+    <div className="m-veil" data-side={side || undefined} onClick={(e) => e.target === e.currentTarget && !hold && onClose()}>
+      <div className="m-sheet" role="dialog" aria-modal="true" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : tr("m.menu")}>
+        {title && (
+          <div className="m-sheet__h">
+            <h2 id={id}>
+              {title}
+              {sub && <small>{sub}</small>}
+            </h2>
+            <IconBtn icon="close" label={tr("kit.close")} onClick={onClose} />
+          </div>
+        )}
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export interface PickOption {
+  key: string;
+  label: string;
+  sub?: string;
+}
+
+/** Выбор одного из списка. */
+export function PickSheet({ title, options, value, onPick, onClose }: { title: string; options: PickOption[]; value?: string; onPick: (key: string) => void; onClose: () => void }) {
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div className="m-sheet__list" role="radiogroup" aria-label={title}>
+        {options.map((o) => (
+          <button key={o.key} type="button" role="radio" aria-checked={o.key === value} className="m-line" onClick={() => onPick(o.key)}>
+            <span className="m-line__t">
+              <b>{o.label}</b>
+              {o.sub && <small>{o.sub}</small>}
+            </span>
+            {o.key === value && <Icon name="checkCircle" size={22} />}
+          </button>
+        ))}
+        {options.length === 0 && <Empty title={tr("kit.nothing_found")} />}
+      </div>
+    </Sheet>
+  );
+}
+
+export interface ActionItem {
+  key: string;
+  label: string;
+  icon: IconName;
+  run: () => void;
+  danger?: boolean;
+}
+
+export function ActionSheet({ title, sub, actions, onClose }: { title: string; sub?: string; actions: ActionItem[]; onClose: () => void }) {
+  return (
+    <Sheet title={title} sub={sub} onClose={onClose}>
+      <div className="m-sheet__list">
+        {actions.map((a) => (
+          <Line
+            key={a.key}
+            icon={a.icon}
+            title={a.label}
+            tone={a.danger ? "bad" : undefined}
+            onClick={() => {
+              onClose();
+              a.run();
+            }}
+          />
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Фото товара или значок вместо него. */
+export function Photo({ id, size = "row", icon = "photo" }: { id: string | null; size?: "row" | "large"; icon?: IconName }) {
+  const { session } = useEnv();
+  const [url] = usePhotos(session, [id]);
+  return (
+    <span className="m-photo" data-size={size}>
+      {url ? <img src={url} alt="" loading="lazy" /> : <Icon name={icon} size={size === "row" ? 22 : 44} />}
+    </span>
+  );
+}
+
+export const initial = (name: string) => name.trim().charAt(0).toUpperCase();

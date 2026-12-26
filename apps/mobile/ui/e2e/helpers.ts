@@ -1,0 +1,158 @@
+import { readFileSync } from "node:fs";
+import { expect, type Page } from "@playwright/test";
+
+/** Вывод `retail-server seed-demo … --goods` (файл из переменной SEED_FILE). */
+export function readSeed() {
+  const file = process.env.SEED_FILE;
+  if (!file) throw new Error("SEED_FILE не задан");
+  const text = readFileSync(file, "utf8");
+  const head = /e-mail (\S+), пароль (\S+)/.exec(text);
+  const pin = /PIN для входа (\d{4})/.exec(text);
+  if (!head?.[1] || !head[2] || !pin?.[1]) throw new Error("в выводе seed-demo нет e-mail, пароля или PIN-кода");
+  return { email: head[1], password: head[2], pin: pin[1] };
+}
+
+export async function register(page: Page, name = "Телефон продавца") {
+  const seed = readSeed();
+  await page.goto("./");
+  await expect(page.getByRole("heading", { name: "Подключение телефона" })).toBeVisible();
+  await page.getByLabel("E-mail").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByLabel("Название телефона").fill(name);
+  await page.getByRole("button", { name: "Подключить телефон" }).click();
+  await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
+}
+
+export async function typePin(page: Page, pin: string) {
+  for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
+}
+
+export async function login(page: Page) {
+  await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /^.*Дарья/ }).click();
+  await typePin(page, readSeed().pin);
+  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+}
+
+/** Сдвиг строки пальцем: `by` — на сколько точек, вправо больше нуля. */
+export async function swipe(page: Page, row: ReturnType<Page["locator"]>, by: number) {
+  const box = await row.boundingBox();
+  if (!box) throw new Error("строки нет на экране");
+  const x = box.x + (by > 0 ? 40 : box.width - 40);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + by / 2, y, { steps: 4 });
+  await page.mouse.move(x + by, y, { steps: 4 });
+  await page.mouse.up();
+}
+
+/** Экран помещается по ширине, а всё, что нажимают, — не мельче пальца. */
+export async function fits(page: Page, where: string) {
+  const bad = await page.evaluate(() => {
+    const out: string[] = [];
+    const wide = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > wide) out.push(`страница шире экрана: ${document.documentElement.scrollWidth}`);
+    for (const el of document.querySelectorAll<HTMLElement>(".m-app button, .m-sheet button")) {
+      if (el.closest(".m-desk, .m-pos .uk-rmk__scrim")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (r.height < 40 && !el.closest(".m-facts")) out.push(`мелкая кнопка «${el.textContent ?? ""}» ${Math.round(r.height)}`);
+      if (!el.closest(".m-chips, .m-who, .m-swipe__side") && (r.right > wide + 1 || r.left < -1)) out.push(`за краем экрана: «${el.textContent ?? el.ariaLabel ?? ""}»`);
+    }
+    return out;
+  });
+  expect.soft(bad, where).toEqual([]);
+}
+
+/** Ошибки страницы и сервера: после каждого шага их не должно быть. `interactive-widget` — для Android, Safari его пропускает. */
+export function watch(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|interactive-widget/.test(m.text()) && errors.push(m.text()));
+  page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
+  return errors;
+}
+
+/** Открыть экран по адресу и дождаться данных. */
+export const opener = (page: Page) => async (hash: string) => {
+  await page.evaluate((h) => (window.location.hash = h), hash);
+  await expect(page.locator(".m-loading")).toHaveCount(0);
+};
+
+/** Штрихкод EAN-13 полосами: 1 — чёрная. */
+function bars(code: string) {
+  const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+  const order = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"][Number(code[0])] ?? "";
+  const flip = (s: string) => s.replace(/./g, (b) => (b === "1" ? "0" : "1"));
+  const digit = (i: number) => L[Number(code[i])] ?? "";
+  const left = [...order].map((k, i) => (k === "L" ? digit(i + 1) : [...flip(digit(i + 1))].reverse().join("")));
+  const right = [0, 1, 2, 3, 4, 5].map((i) => flip(digit(i + 7)));
+  return `101${left.join("")}01010${right.join("")}101`;
+}
+
+/**
+ * Камера телефона для проверки: в кадре — штрихкод `code`; пустой — в кадре ничего нет. WebKit для Linux показывает
+ * съёмку холста только один раз на страницу (второе видео — кадр 0×0), поэтому там, где камеру открывают несколько раз,
+ * кадр берётся прямо с холста (`direct`), а настоящий показ видео проверяет касса.
+ */
+export async function fakeCamera(page: Page, code: string, direct = false) {
+  await page.evaluate(([stripes, still]) => {
+    const w = window as unknown as { cameraBars?: string };
+    const first = w.cameraBars === undefined;
+    w.cameraBars = stripes;
+    if (!first) return;
+    // На прототипе: свойство самого `mediaDevices` WebKit теряет, когда создаёт объект заново.
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d");
+    const draw = () => {
+      if (!ctx) return;
+      ctx.fillStyle = "#e8e4dc";
+      ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = "#111";
+      [...(w.cameraBars ?? "")].forEach((b, i) => b === "1" && ctx.fillRect(400 + i * 5, 260, 5, 200));
+      window.requestAnimationFrame(draw);
+    };
+    draw();
+    if (!still) {
+      MediaDevices.prototype.getUserMedia = () => Promise.resolve(canvas.captureStream(15));
+      return;
+    }
+    MediaDevices.prototype.getUserMedia = () => Promise.resolve(new MediaStream());
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+    Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { get: () => canvas.width });
+    Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { get: () => canvas.height });
+    const real = CanvasRenderingContext2D.prototype.drawImage as (this: CanvasRenderingContext2D, ...a: unknown[]) => void;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, from: unknown, ...rest: unknown[]) {
+      real.call(this, from instanceof HTMLVideoElement ? canvas : from, ...rest);
+    } as typeof CanvasRenderingContext2D.prototype.drawImage;
+  }, [code && bars(code), direct] as const);
+}
+
+/** Проверка упала: что на экране и работает ли в этом браузере камера. */
+export async function explain(page: Page, status?: string) {
+  if (status === "failed" || status === "timedOut") console.log(await cameraFacts(page), await page.locator("body").innerText());
+}
+
+/** Что умеет браузер проверки с камерой: печатается, если камера не открылась. */
+const cameraFacts = (page: Page) =>
+  page.evaluate(async () => {
+    const soon = (p: Promise<unknown>) => Promise.race([p.then(() => "да", (e: unknown) => String(e)), new Promise<string>((r) => window.setTimeout(() => r("не ответил"), 2500))]);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    let stream = "нет";
+    try {
+      video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream = "да";
+    } catch (e) {
+      stream = String(e);
+    }
+    document.body.append(video);
+    const plays = await soon(video.play());
+    await new Promise((r) => window.setTimeout(r, 1000));
+    const size = `${video.videoWidth}×${video.videoHeight}`;
+    video.remove();
+    return `камера: ${stream}; показ: ${plays}; кадр: ${size}; на экране: ${document.querySelector(".m-cam")?.textContent ?? ""}`;
+  });

@@ -1,3 +1,4 @@
+import { useCardSection } from "./card-tabs";
 import type { ReactNode } from "react";
 import { Skeleton } from "./components";
 import { tr } from "./i18n";
@@ -83,6 +84,7 @@ export function LineDoubt({ text, okLabel, onOk }: { text: string; okLabel: stri
 
 /** Карточка раздела документа: «Позиции · 4», «История» — заголовок и кнопки справа. */
 export function DocSection({ title, tools, label, children }: { title: string; tools?: ReactNode; label: string; children: ReactNode }) {
+  if (!useCardSection(label)) return null;
   return (
     <section className="uk-ds" aria-label={label}>
       <div className="uk-ds__head">

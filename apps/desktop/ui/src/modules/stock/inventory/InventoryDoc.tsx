@@ -181,7 +181,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     void (BADGE.test(badge) ? run("counter", { confirmation: { by: "badge", code: badge } }) : run("scan", { code }));
   };
   // Метка места короче штрихкода: «LA2».
-  useScanner(scan, counting && !doc?.elsewhere && !dialog && !release && !manual && !sheets, undefined, 3);
+  useScanner(scan, counting && !doc?.elsewhere && !dialog && !release && !manual && !sheets, undefined, 3, fail ?? note);
 
   const title = doc ? tr("inventory.title", { n: noText(doc.number) }) : tr("common.inventory");
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.inventory"), href: stockHref("inventory") }, { label: title }]);

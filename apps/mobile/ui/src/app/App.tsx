@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, CHANGED_EVENT, RequestError, type LoginResponse, type Me } from "@desktop/api/client";
+import { RESTORED_EVENT, useReconnect } from "@desktop/api/link";
+import { useBrand } from "@desktop/app/brand";
+import { ForcedPinChange } from "@desktop/app/ChangePin";
+import { ConfirmStaff } from "@desktop/app/ConfirmStaff";
+import { prefs } from "@desktop/app/prefs";
+import { useIdleLock } from "@desktop/app/useIdleLock";
+import { dropHeld } from "@desktop/modules/pos/autoHold";
+import { tr } from "../i18n";
+import { Failed, Loading } from "../ui/parts";
+import { Login, Register } from "./Entry";
+import { goRoot } from "./nav";
+import { phonePrefs } from "./phone";
+import { Shell } from "./Shell";
+
+const AUTOLOCK_MINUTES = 30;
+/** Как часто проверять, не изменились ли права вошедшего, мс. */
+const ME_EVERY = 20_000;
+
+type Phase =
+  | { kind: "register" }
+  | { kind: "lock"; reason: string | null; previous: string | null }
+  | { kind: "loading" }
+  | { kind: "change_pin"; session: string; pin: string | null }
+  | { kind: "shell"; session: string; me: Me }
+  | { kind: "error"; session: string; pin: string | null; message: string };
+
+/** Сессия — только в памяти: закрыли приложение — снова вход по PIN-коду. */
+export function App() {
+  const [device, setDevice] = useState<string | null>(() => prefs.deviceToken());
+  const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null, previous: prefs.lastUser() } : { kind: "register" }));
+
+  const lock = useCallback((reason: string | null) => setPhase((p) => (p.kind === "register" ? p : { kind: "lock", reason, previous: p.kind === "shell" ? p.me.user_id : prefs.lastUser() })), []);
+  const unlinked = useCallback(() => {
+    prefs.forgetDevice();
+    dropHeld();
+    setDevice(null);
+    setPhase({ kind: "register" });
+  }, []);
+
+  const loadMe = useCallback(
+    async (session: string, pin: string | null) => {
+      setPhase({ kind: "loading" });
+      try {
+        const me = await api.me(session);
+        const other = prefs.lastUser() !== me.user_id;
+        prefs.saveLastUser(me.user_id);
+        // Другой сотрудник не должен попасть на экран прежнего.
+        if (other || !/^#\/./.test(window.location.hash)) goRoot(phonePrefs().start ? `#/${phonePrefs().start}` : "#/");
+        setPhase(me.must_change_pin ? { kind: "change_pin", session, pin } : { kind: "shell", session, me });
+      } catch (e) {
+        if (e instanceof RequestError && e.status === 401) lock(tr("app.session_ended"));
+        else setPhase({ kind: "error", session, pin, message: e instanceof RequestError ? (e.offline ? tr("m.no_link") : e.message) : tr("app.data_load_failed") });
+      }
+    },
+    [lock],
+  );
+  const onLogin = useCallback((r: LoginResponse, pin: string | null) => void loadMe(r.session_token, pin), [loadMe]);
+
+  const shell = phase.kind === "shell" ? phase : null;
+  const session = shell?.session ?? null;
+  const inside = shell !== null || phase.kind === "change_pin";
+  const autolock = shell?.me.security.autolock_min ?? AUTOLOCK_MINUTES;
+  useIdleLock(autolock, inside, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: autolock })));
+  useEffect(() => {
+    if (!inside) return;
+    const on = () => {
+      dropHeld();
+      lock(tr("app.data_restored"));
+    };
+    window.addEventListener(RESTORED_EVENT, on);
+    return () => window.removeEventListener(RESTORED_EVENT, on);
+  }, [inside, lock]);
+
+  // Права, меню и подтверждения меняют, пока сотрудник работает, — обновляются без повторного входа.
+  const refresh = useCallback(() => {
+    if (!session) return;
+    api.me(session).then(
+      (me) => setPhase((p) => (p.kind === "shell" && p.session === session && JSON.stringify(p.me) !== JSON.stringify(me) ? { ...p, me } : p)),
+      (e: unknown) => e instanceof RequestError && e.status === 401 && lock(tr("app.session_ended")),
+    );
+  }, [session, lock]);
+  useReconnect(refresh);
+  useEffect(() => {
+    if (!session) return;
+    let soon: number | undefined;
+    const changed = () => {
+      window.clearTimeout(soon);
+      soon = window.setTimeout(refresh, 500);
+    };
+    // Телефон убрали в карман — система останавливает таймеры: при возвращении права и сессия сверяются сразу.
+    const back = () => !document.hidden && refresh();
+    const t = window.setInterval(refresh, ME_EVERY);
+    window.addEventListener(CHANGED_EVENT, changed);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.clearInterval(t);
+      window.clearTimeout(soon);
+      window.removeEventListener(CHANGED_EVENT, changed);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [session, refresh]);
+
+  const onMe = useCallback((p: Partial<Me>) => setPhase((x) => (x.kind === "shell" ? { ...x, me: { ...x.me, ...p } } : x)), []);
+  const logo = useBrand(device, session, shell?.me ?? null);
+
+  switch (phase.kind) {
+    case "register":
+      return (
+        <Register
+          onRegistered={(token, name) => {
+            prefs.saveDevice(token, name);
+            setDevice(token);
+            setPhase({ kind: "lock", reason: null, previous: null });
+          }}
+        />
+      );
+    case "lock":
+      return device ? <Login device={device} storeName={prefs.storeName()} logo={logo} reason={phase.reason} previous={phase.previous} onLogin={onLogin} onRevoked={unlinked} /> : null;
+    case "loading":
+      return (
+        <div className="m-app">
+          <Loading />
+        </div>
+      );
+    case "error":
+      return (
+        <div className="m-app">
+          <div className="m-entry">
+            <Failed text={phase.message} onRetry={() => void loadMe(phase.session, phase.pin)} />
+          </div>
+        </div>
+      );
+    case "change_pin":
+      return <ForcedPinChange session={phase.session} knownCurrent={phase.pin} onDone={() => void loadMe(phase.session, null)} onSwitchUser={() => lock(null)} />;
+    case "shell":
+      return (
+        <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
+          <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onUnlink={unlinked} onMe={onMe} />
+        </ConfirmStaff>
+      );
+  }
+}

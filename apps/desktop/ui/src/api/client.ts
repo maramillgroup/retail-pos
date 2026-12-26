@@ -493,7 +493,7 @@ export type DocKind = "receipts" | "writeoffs" | "revaluations";
 
 // Адрес сервера задаётся при сборке (VITE_API_BASE; установщики — из переменной Actions API_BASE, ADR-0024);
 // без него — локальный сервер разработки.
-export const API_BASE = (import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "");
+export const API_BASE = (import.meta.env.VITE_API_BASE === "" ? window.location.origin : (import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8080")).replace(/\/$/, "");
 setLinkBase(API_BASE);
 
 /** Куда идут запросы: сервер учёта или сервер на ПК (ADR-0044 п. 1). */

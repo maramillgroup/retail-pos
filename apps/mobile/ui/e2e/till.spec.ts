@@ -1,0 +1,157 @@
+import { expect, test, type Page } from "@playwright/test";
+import { fakeCamera, fits, login, opener, register, swipe, typePin, watch, readSeed } from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+let page: Page;
+let errors: string[] = [];
+let open: (hash: string) => Promise<void>;
+const win = (name: string | RegExp) => page.getByRole("dialog", { name });
+const money = (t: string) => Number(t.replace(/[^\d]/g, ""));
+const due = async () => money(await page.locator(".m-pay b").innerText());
+
+/** PIN-код в окне кассы: показать цифры и набрать. */
+async function sign(ok: string) {
+  const w = page.getByRole("dialog").last();
+  await w.locator("input").last().fill(readSeed().pin);
+  await w.getByRole("button", { name: ok, exact: true }).click();
+}
+
+/** Найти товар и добавить размер, которого хватит на две пары. */
+async function add() {
+  await page.getByRole("searchbox").fill("кож");
+  await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^([2-9]|\d\d)$/ }) }).first().click();
+}
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  errors = watch(page);
+  open = opener(page);
+  await register(page, "Касса на телефоне");
+  await login(page);
+});
+test.afterEach(() => expect(errors.splice(0)).toEqual([]));
+
+test("своя смена: открывается на телефоне с разменом", async () => {
+  await open("#/pos");
+  await expect(win("Открытие смены")).toBeVisible();
+  await win("Открытие смены").getByLabel("Наличные в кассе на начало (размен)").fill("10000");
+  await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
+  await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
+  await fits(page, "пустой чек");
+});
+
+test("продажа наличными: поиск, количество, сдача", async () => {
+  await add();
+  await expect(page.locator(".m-item")).toHaveCount(1);
+  await expect.poll(due).toBeGreaterThan(0);
+  const one = await due();
+  await page.getByRole("button", { name: "Ещё 1" }).last().click();
+  await expect.poll(due).toBe(one * 2);
+  await fits(page, "чек с товаром");
+  await page.getByRole("button", { name: "Оплатить" }).click();
+  const pay = win(/^Оплата наличными/);
+  await pay.getByRole("button", { name: "Провести оплату" }).waitFor();
+  await pay.getByLabel("Получено от покупателя").fill(String((one * 2) + 5000));
+  await expect(pay.locator(".uk-rmk__total, [class*=total]").last()).toContainText("5 000");
+  await pay.getByRole("button", { name: "Провести оплату" }).click();
+  await expect(win(/^Чек № .+ проведён$/)).toBeVisible();
+  await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
+  await expect(page.locator(".m-item")).toHaveCount(0);
+});
+
+test("смешанная оплата: способ и наличная часть выбираются в окне оплаты", async () => {
+  await add();
+  await expect.poll(due).toBeGreaterThan(0);
+  const sum = await due();
+  await page.getByRole("button", { name: "Оплатить" }).click();
+  await win(/^Оплата/).getByRole("radio", { name: "Смешанная" }).click();
+  const w = page.getByRole("dialog").last();
+  await expect(w.getByRole("button", { name: "Провести оплату" })).toBeDisabled();
+  await w.getByLabel("Наличными", { exact: true }).fill("1000");
+  await expect(w.getByText(new RegExp(String(sum / 1 - 1000).replace(/\B(?=(\d{3})+$)/g, "\\s")))).toBeVisible();
+  await w.getByRole("button", { name: "Провести оплату" }).click();
+  await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
+});
+
+test("сдвиг строки чека: «Ещё 1» и «Удалить»; кнопка «Назад» закрывает окно, а не кассу", async () => {
+  await add();
+  const row = page.locator(".m-item").first();
+  await expect.poll(due).toBeGreaterThan(0);
+  await swipe(page, row, 90);
+  await page.locator(".m-swipe__side[data-at=left]").getByRole("button").click();
+  await expect(page.locator(".m-qty output")).toHaveText("2");
+  await page.getByRole("button", { name: /^Отложенные/ }).click();
+  await expect(win(/^Отложенные/)).toBeVisible();
+  await page.goBack();
+  await expect(win(/^Отложенные/)).toHaveCount(0);
+  await expect(page.locator(".m-item")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Отложенные/ }).click();
+  await win(/^Отложенные/).getByRole("button", { name: /^Отложить текущий чек/ }).click();
+  await expect(page.locator(".m-item")).toHaveCount(0);
+  await page.getByRole("button", { name: "Отложенные · 1" }).click();
+  await win(/^Отложенные/).getByRole("button", { name: "Продолжить" }).click();
+  await expect(page.locator(".m-item")).toHaveCount(1);
+  await page.locator(".m-qty").getByRole("button").first().click();
+  if (await page.getByRole("dialog").count()) await sign("Уменьшить");
+  await expect(page.locator(".m-qty output")).toHaveText("1");
+  await page.locator(".m-qty").getByRole("button").first().click();
+  if (await page.getByRole("dialog").count()) await sign("Убрать");
+  await expect(page.locator(".m-item")).toHaveCount(0);
+});
+
+test("сканер: камера браузера читает штрихкод, та же коробка в кадре второй раз не считается", async () => {
+  await fakeCamera(page, "");
+  await page.getByRole("button", { name: "Сканировать", exact: true }).click();
+  const live = page.locator(".m-cam__video[data-live]");
+  await expect(live).toBeVisible();
+  await expect(page.locator(".m-item")).toHaveCount(0);
+  await fakeCamera(page, "2000000000015");
+  await expect(page.locator(".m-item")).toHaveCount(1);
+  await page.waitForTimeout(1500);
+  await fakeCamera(page, "2000000000022");
+  await expect(page.locator(".m-item")).toHaveCount(2);
+  await page.getByRole("button", { name: /^Готово/ }).click();
+  await expect(page.locator(".m-cam__video")).toHaveCount(0);
+  await expect(page.locator(".m-item")).toHaveCount(2);
+  // Коробка пролежала в кадре полторы секунды, а пара в чеке одна.
+  await expect(page.locator(".m-qty output")).toHaveText(["1", "1"]);
+  for (const left of [1, 0]) {
+    await page.locator(".m-qty").first().getByRole("button").first().click();
+    if (await page.getByRole("dialog").count()) await sign("Убрать");
+    await expect(page.locator(".m-item")).toHaveCount(left);
+  }
+});
+
+test("возврат из карточки чека", async () => {
+  await open("#/sales/checks");
+  await page.locator(".m-rows .m-row").first().click();
+  await page.getByRole("button", { name: "Действия" }).click();
+  await page.getByRole("button", { name: "Оформить возврат" }).click();
+  const w = win(/^Возврат по чеку/);
+  await expect(w).toBeVisible();
+  await w.getByRole("button", { name: "Причина возврата" }).click();
+  await page.getByRole("option").nth(0).click();
+  await w.getByRole("button", { name: /^Вернуть/ }).click();
+  await sign("Вернуть");
+  await win(/^Возврат № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
+});
+
+test("закрытие смены: деньги сходятся, смена видна в «Деньги › Касса»", async () => {
+  await page.getByRole("button", { name: "Действия со сменой" }).click();
+  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  const w = win("Закрытие смены");
+  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(600);
+    await w.getByRole("button", { name: "Далее" }).click();
+  }
+  await page.waitForTimeout(600);
+  await w.getByRole("button", { name: "Закрыть смену" }).click();
+  await win(/^Смена № .+ закрыта$/).getByRole("button", { name: "Готово" }).click();
+  if (await page.getByText("Смена закрыта", { exact: true }).count()) await typePin(page, readSeed().pin);
+  await open("#/money/cash");
+  await page.locator(".m-rows .m-row").first().click();
+  await expect(page.getByText("Расхождение", { exact: true })).toBeVisible();
+  await fits(page, "смена");
+});

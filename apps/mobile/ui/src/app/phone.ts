@@ -1,0 +1,75 @@
+/** Настройки самого телефона — «Настройки › Этот телефон»: хранятся на нём, а не у сотрудника. */
+export interface PhonePrefs {
+  /** Раздел, с которого открывается программа; пусто — «Главная». */
+  start: string;
+  look: "rows" | "compact";
+  vibrate: boolean;
+}
+
+const KEY = "retail.phone";
+const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true };
+
+export function phonePrefs(): PhonePrefs {
+  try {
+    return { ...DEFAULTS, ...(JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Partial<PhonePrefs>) };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+export function savePhonePrefs(p: Partial<PhonePrefs>): PhonePrefs {
+  const next = { ...phonePrefs(), ...p };
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {
+    // Хранилище недоступно — выбор действует до закрытия программы.
+  }
+  return next;
+}
+
+export const phonePlatform = (userAgent: string): "android" | "ios" => (/Android/i.test(userAgent) ? "android" : "ios");
+
+type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
+const shell = (): Internals | null => (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__ ?? null;
+
+/** Короткая вибрация: отсканировано, строка выделена. */
+export function buzz() {
+  if (!phonePrefs().vibrate) return;
+  const app = shell();
+  if (app) void app.invoke("haptic").catch(() => undefined);
+  else navigator.vibrate?.(20);
+}
+
+/** «Поделиться» текстом: системное меню; его нет — в буфер обмена. `copied` — текст скопирован. */
+export async function shareText(text: string): Promise<"shared" | "copied"> {
+  const app = shell();
+  if (app) {
+    await app.invoke("share_text", { text });
+    return "shared";
+  }
+  if (navigator.share) {
+    // Меню закрыли, ничего не выбрав, — это не ошибка.
+    await navigator.share({ text }).catch(() => undefined);
+    return "shared";
+  }
+  await navigator.clipboard.writeText(text);
+  return "copied";
+}
+
+/** Оболочка приложения; `null` — страница открыта в браузере (iPhone через Safari, ADR-0095). */
+export const nativeShell = shell;
+
+/** Сколько экрана закрыла клавиатура iPhone: переменные `--view-top` и `--view-bottom` для экрана и окон. */
+export function followKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const root = document.documentElement;
+  const fit = () => {
+    // Страницу увеличили пальцами — это не клавиатура.
+    const hidden = view.scale > 1.01 ? 0 : Math.round(window.innerHeight - view.height);
+    root.style.setProperty("--view-top", hidden > 80 ? `${Math.round(view.offsetTop)}px` : "0px");
+    root.style.setProperty("--view-bottom", hidden > 80 ? `${Math.max(0, hidden - Math.round(view.offsetTop))}px` : "0px");
+  };
+  view.addEventListener("resize", fit);
+  view.addEventListener("scroll", fit);
+}

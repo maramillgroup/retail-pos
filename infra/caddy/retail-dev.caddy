@@ -13,6 +13,10 @@
 	handle /reg/* {
 		reverse_proxy 172.18.0.1:8080
 	}
+	# Программа для телефона в браузере (ADR-0095).
+	handle /phone* {
+		reverse_proxy 172.18.0.1:8080
+	}
 	handle {
 		respond "Not found" 404
 	}

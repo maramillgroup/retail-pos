@@ -23,10 +23,21 @@ asset_id() { python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); pri
 download "$(asset_id retail-server)" "$work/retail-server"
 download "$(asset_id retail-server.sha256)" "$work/retail-server.sha256"
 (cd "$work" && sha256sum -c retail-server.sha256)
+# Страница для телефона (ADR-0095) — в той же папке релиза: при возврате на прежний релиз возвращается и она.
+phone="$(asset_id retail-phone.tar.gz 2>/dev/null || true)"
+if [ -n "$phone" ]; then
+  download "$phone" "$work/retail-phone.tar.gz"
+  download "$(asset_id retail-phone.tar.gz.sha256)" "$work/retail-phone.tar.gz.sha256"
+  (cd "$work" && sha256sum -c retail-phone.tar.gz.sha256)
+fi
 
 dest="$ROOT/releases/$TAG"
 sudo install -d -o root -g root -m 755 "$dest"
 sudo install -o root -g root -m 755 "$work/retail-server" "$dest/retail-server"
+if [ -n "$phone" ]; then
+  sudo install -d -o root -g root -m 755 "$dest/phone"
+  sudo tar -C "$dest/phone" --no-same-owner --no-same-permissions -xzf "$work/retail-phone.tar.gz"
+fi
 
 echo "Миграции…"
 sudo -u retail bash -c "set -a; . '$ENV_FILE'; set +a; '$dest/retail-server' migrate"

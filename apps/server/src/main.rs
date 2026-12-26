@@ -10,10 +10,12 @@
 //!   retail-server support-code                — код, которым чат поддержки в Telegram привязывается к обращениям
 //!   retail-server seed-demo-notify            — демо-уведомления всех разделов и уровней в демо-магазинах (замечание 342)
 
+use std::path::Path;
+
 use platform::config::Config;
 use platform::session::SessionKeys;
 use platform::{AppError, AppResult, Db, migrate, secret, telemetry};
-use retail_server::{app, app_with_backups, demo_goods, migrations, seed, state};
+use retail_server::{app, app_with_backups, demo_goods, migrations, phone, seed, state};
 
 #[tokio::main]
 async fn main() {
@@ -63,7 +65,12 @@ async fn serve() -> AppResult<()> {
         .await
         .map_err(|e| AppError::Config(format!("не удалось занять адрес {}: {e}", cfg.bind)))?;
     tracing::info!(bind = %cfg.bind, version = env!("CARGO_PKG_VERSION"), "server started");
-    axum::serve(listener, app_with_backups(state, &cfg.cors_origins, backups))
+    let mut router = app_with_backups(state, &cfg.cors_origins, backups);
+    // Программа для телефона в браузере (ADR-0095); нет переменной — страницы нет.
+    if let Some(dir) = std::env::var_os("RETAIL_PHONE_DIR").filter(|d| !d.is_empty()) {
+        router = router.merge(phone::pages(Path::new(&dir)));
+    }
+    axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })

@@ -1,0 +1,93 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { usePageForm } from "@retail/ui-kit";
+import { api, type EmployeeList, type ExpenseList, type ZoneView } from "@desktop/api/client";
+import { SettingsAccess } from "@desktop/modules/settings/tabs";
+import { ExpensePanel } from "@desktop/modules/money/ExpensePanel";
+import { InviteDialog } from "@desktop/modules/sales/SignupInvite";
+import { OrderPanel } from "@desktop/modules/sales/orders/OrderPanel";
+import { PromoPanel } from "@desktop/modules/sales/promos/PromoPanel";
+import { EmployeePanel } from "@desktop/modules/staff/EmployeePanel";
+import { TempPin } from "@desktop/modules/staff/TempPin";
+import { NewInventory } from "@desktop/modules/stock/inventory/NewInventory";
+import { PlacePanel, RackPanel } from "@desktop/modules/stock/places/PlacePanels";
+import { SupplierPanel } from "@desktop/modules/stock/suppliers/SupplierPanel";
+import { tr } from "../i18n";
+import { Failed, Header, Loading } from "../ui/parts";
+import { useEnv, useLoad } from "./env";
+import { goBack } from "./nav";
+
+/** «+» в списке: форма новой записи — та же, что в программе для компьютера, со всеми полями и проверками. */
+export function NewForm({ what, parent, title }: { what: string; parent: string; title: string }) {
+  const page = usePageForm();
+  const close = () => goBack(parent);
+  return (
+    <>
+      <Header title={page?.title ?? title} onBack={page ? page.exit : close} />
+      <div className="m-desk uk-frame__main">
+        <Form what={what} close={close} />
+      </div>
+    </>
+  );
+}
+
+function Form({ what, close }: { what: string; close: () => void }): ReactNode {
+  const { session, me, onLock, toast } = useEnv();
+  const env = { session, me, onLock };
+  const saved = () => {
+    toast(tr("staff.saved"));
+    close();
+  };
+  const open = (href: string) => window.location.replace(href);
+  switch (what) {
+    case "stock/inventory:1":
+      return <NewInventory env={env} onClose={close} />;
+    case "stock/suppliers:1":
+      return <SupplierPanel session={session} supplier={null} canEdit onSaved={saved} onClose={close} />;
+    case "stock/places:place":
+    case "stock/places:rack":
+      return <PlaceForm rack={what.endsWith("rack")} close={close} saved={saved} />;
+    case "sales/promos:1":
+      return <PromoPanel env={env} promo={null} onClose={close} onSaved={(p) => open(`#/sales/promos/${p.promo.id}`)} />;
+    case "sales/orders:1":
+      return <OrderPanel session={session} view={null} onLock={onLock} onSaved={(v) => open(`#/sales/orders/${v.order.id}`)} onClose={close} />;
+    case "sales/customers:1":
+      return (
+        <SettingsAccess.Provider value={me.permissions}>
+          <InviteDialog session={session} storeName={me.store_name} by="qr" canSettings={me.permissions.includes("settings.company")} onClose={close} />
+        </SettingsAccess.Provider>
+      );
+    case "money/expenses:1":
+      return <ExpenseForm close={close} saved={saved} />;
+    case "staff/employees:1":
+      return <EmployeeForm close={close} />;
+    default:
+      return null;
+  }
+}
+
+function PlaceForm({ rack, close, saved }: { rack: boolean; close: () => void; saved: () => void }) {
+  const { session, me } = useEnv();
+  const { data: zones, error, reload } = useLoad<ZoneView[]>("zones", () => api.locations(session));
+  if (!zones) return error ? <Failed text={error} onRetry={reload} /> : <Loading />;
+  return rack ? <RackPanel session={session} zones={zones} onSaved={saved} onClose={close} /> : <PlacePanel session={session} permissions={me.permissions} zones={zones} row={null} onPrint={() => undefined} onSaved={saved} onClose={close} />;
+}
+
+function ExpenseForm({ close, saved }: { close: () => void; saved: () => void }) {
+  const { session, onLock } = useEnv();
+  const { data, error, reload } = useLoad<ExpenseList>("expenses", () => api.expenses(session));
+  const [categories, setCategories] = useState<ExpenseList["categories"] | null>(null);
+  useEffect(() => {
+    if (data) setCategories((c) => c ?? data.categories);
+  }, [data]);
+  if (!data || !categories) return error ? <Failed text={error} onRetry={reload} /> : <Loading />;
+  return <ExpensePanel session={session} id={null} due={null} categories={categories} onCategories={setCategories} onLock={onLock} onClose={close} onSaved={saved} />;
+}
+
+function EmployeeForm({ close }: { close: () => void }) {
+  const { session, me } = useEnv();
+  const { data, error, reload } = useLoad<EmployeeList>("employees", () => api.employees(session));
+  const [made, setMade] = useState<string | null>(null);
+  if (!data) return error ? <Failed text={error} onRetry={reload} /> : <Loading />;
+  if (made) return <TempPin pin={made} onDone={close} />;
+  return <EmployeePanel session={session} me={me} view={null} roles={data.roles} onCreated={(m) => setMade(m.temporary_pin)} onClose={close} />;
+}

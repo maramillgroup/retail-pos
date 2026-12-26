@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "react";
+
+/**
+ * Переходы: адрес экрана — тот же `#/…`, что у программы для компьютера, поэтому ссылки из уведомлений, поиска и
+ * событий ведут сюда без переделки. «Назад» телефона сначала закрывает открытый снизу лист, потом — экран.
+ *
+ * В каждой записи истории лежит её номер от начала раздела. Номера ещё нет — это переход вперёд, есть — «Назад».
+ */
+const layers: (() => void)[] = [];
+let current = "";
+let depth = 0;
+let fromStart = false;
+
+const numberOf = (): number | null => (window.history.state as { n?: number } | null)?.n ?? null;
+
+/** До остальных обработчиков адреса: лист закрывается, а экран под ним остаётся. */
+export function installNav() {
+  current = window.location.hash;
+  window.history.replaceState({ n: 0 }, "");
+  window.addEventListener(
+    "hashchange",
+    (e) => {
+      const n = numberOf();
+      const top = layers.at(-1);
+      if (n !== null && top) {
+        e.stopImmediatePropagation();
+        window.history.pushState({ n: depth }, "", current || "#/");
+        top();
+        return;
+      }
+      if (n === null) {
+        depth = fromStart ? 0 : depth + 1;
+        window.history.replaceState({ n: depth }, "");
+      } else depth = n;
+      fromStart = false;
+      current = window.location.hash;
+    },
+    true,
+  );
+}
+
+export function go(href: string) {
+  if (href !== window.location.hash) window.location.hash = href;
+}
+
+/** Экран уточнил свой адрес сам, без перехода. */
+export function syncHash() {
+  current = window.location.hash;
+}
+
+/** Другой раздел из меню — новая история: «Назад» в шапке из него не ведёт в прежний раздел. */
+export function goRoot(href: string) {
+  if (href === window.location.hash) return;
+  fromStart = true;
+  window.location.hash = href;
+}
+
+/** «Назад» в шапке: по истории, а если экран открыли сразу (уведомление, меню) — к его списку. */
+export function goBack(parent: string) {
+  if (depth > 0) return window.history.back();
+  fromStart = true;
+  window.location.replace(parent);
+}
+
+export function useHash(): string {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const on = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return hash;
+}
+
+/** Открытый лист закрывается кнопкой «Назад» телефона. */
+export function useBackLayer(onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const layer = () => close.current();
+    layers.push(layer);
+    return () => {
+      layers.splice(layers.indexOf(layer), 1);
+    };
+  }, []);
+}
+
+export interface Route {
+  section: string;
+  tab: string;
+  id: string | null;
+  query: URLSearchParams;
+}
+
+export function parseRoute(hash: string): Route {
+  const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
+  const [section = "", tab = "", id = ""] = path.split("/");
+  return { section, tab, id: id || null, query: new URLSearchParams(query) };
+}
