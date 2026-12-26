@@ -15,7 +15,13 @@ const appData = {
   darwin: join(homedir(), "Library/Application Support"),
   linux: process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share"),
 }[process.platform];
-const pidFile = join(appData, "kz.maramill.retail", "local", "pg-data", "postmaster.pid");
+const data = join(appData, "kz.maramill.retail", "local");
+const pidFile = join(data, "pg-data", "postmaster.pid");
+const serverLog = {
+  win32: join(process.env.LOCALAPPDATA ?? "", "kz.maramill.retail", "logs"),
+  darwin: join(homedir(), "Library/Logs/kz.maramill.retail"),
+  linux: join(appData, "kz.maramill.retail", "logs"),
+}[process.platform];
 
 /** Номер процесса работающей базы; `null` — база не запущена или ещё не готова. */
 function base() {
@@ -49,8 +55,19 @@ function open() {
   p.on("exit", () => running.delete(p));
   return p;
 }
-/** Закрыть, как закрывает человек (Windows); на macOS и Linux — сигналом. */
-const close = (p) => (windows ? execFileSync("taskkill", ["/PID", String(p.pid)]) : p.kill());
+/**
+ * Закрыть: Windows — как закрывает человек; macOS и Linux — сигналом. Дождаться, пока программа перестанет считаться
+ * открытой: база в это время ещё останавливается.
+ */
+async function close(p) {
+  if (windows) {
+    execFileSync("taskkill", ["/PID", String(p.pid)]);
+    await sleep(300);
+  } else {
+    p.kill();
+    await until("программа закрылась", 5, () => !running.has(p));
+  }
+}
 
 /** Свёрнуто ли окно программы; `minimize` — сначала свернуть. */
 function minimized(p, minimize = false) {
@@ -77,15 +94,22 @@ try {
   if (windows) await until("свёрнутое окно вернулось", 10, () => !minimized(first));
   console.log("вторая копия закрылась, первая работает с той же базой");
 
-  close(first);
-  if (windows) await sleep(300); // окно закрывается не мгновенно
+  await close(first);
+  console.log(`первая закрыта, база ${base() ? "ещё работает" : "останавливается"}`);
   const third = open();
   const next = await until("база программы, открытой сразу после закрытия", 60, () => base() !== pg && base());
   await sleep(5000);
   if (!running.has(third) || base() !== next) throw new Error("у программы, открытой сразу после закрытия, база остановлена");
   console.log(`открыта сразу после закрытия, база ${next}`);
-  close(third);
+  await close(third);
   await until("база остановлена вместе с программой", 30, () => !base());
+} catch (e) {
+  console.log(`работают копии: ${[...running].map((p) => p.pid).join(", ") || "нет"}; база: ${base()}`);
+  for (const f of [join(data, "pg-data", "start.log"), join(serverLog, "local-server.log")]) {
+    console.log(`— ${f}`);
+    if (existsSync(f)) console.log(readFileSync(f, "utf8").split("\n").filter((l) => !l.includes("migrat")).slice(-30).join("\n"));
+  }
+  throw e;
 } finally {
   for (const p of running) p.kill();
 }
