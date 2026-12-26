@@ -127,13 +127,14 @@ test("Excel: похожий товар ждёт выбора; карточка �
 
 test("правка страницей: при прокрутке поля уходят под шапку «Отмена · Сохранить» и над ней не видны", async ({ page }) => {
   const call = await enter(page);
-  const { product } = await goods(call, `HD-${Date.now().toString().slice(-6)}`);
-  await go(page, `#/stock/products/${product}`);
+  await call("POST", "/catalog/suppliers", { name: `Шапка ${Date.now()}` });
+  await go(page, "#/stock/suppliers");
+  await page.getByRole("table", { name: "Поставщики" }).locator("tbody tr.uk-row").first().click();
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
   const head = page.locator(".uk-page .uk-sp__head").first();
   await expect(head).toBeVisible();
   for (const width of [1440, 640]) {
-    await page.setViewportSize({ width, height: 700 });
+    await page.setViewportSize({ width, height: 420 });
     // От верхней полосы до первых полей под шапкой — только сама шапка.
     const above = await page.locator(".uk-frame__main").evaluate((main) => {
       main.scrollTo(0, 260);

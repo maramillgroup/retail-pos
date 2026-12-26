@@ -148,12 +148,11 @@ test("553, 554, 556: поля приёмки в ряд, шапка правки 
   await expect(page.getByRole("button", { name: "+ Новый поставщик" })).toBeInViewport({ ratio: 1 });
 
   // 554: прокрутили — над шапкой и у её углов нет полей формы.
-  await receive(call, "Монки проверочные", "ZM-121");
-  const [p] = await call<{ product_id: string }[]>("GET", `/stock/products?q=${encodeURIComponent("Монки проверочные")}`);
-  await page.setViewportSize({ width: 1280, height: 600 });
-  await go(page, `#/stock/products/${p.product_id}`);
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await go(page, "#/stock/suppliers");
+  await page.getByRole("table", { name: "Поставщики" }).locator("tbody tr.uk-row").first().click();
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  const form = page.getByRole("region", { name: /^Изменить товар/ });
+  const form = page.locator(".uk-page > .uk-sp");
   await expect(form).toBeVisible();
   const main = page.locator(".uk-frame__main");
   await main.evaluate((e) => (e.scrollTop = 300));
@@ -168,6 +167,7 @@ test("553, 554, 556: поля приёмки в ряд, шапка правки 
 
   // 556.
   await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page, "#/stock/receipts");
   await go(page, "#/stock/suppliers");
   const table = page.getByRole("table", { name: "Поставщики" });
   const name = (await table.locator("tbody tr").first().locator("td").nth(1).innerText()).trim();
