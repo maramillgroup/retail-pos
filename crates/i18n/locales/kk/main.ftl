@@ -32,6 +32,9 @@ menu-write-support = Қолдау қызметіне жазу
 
 support-bad-number = қолдау қызметінің нөмірі қате
 share-bad-phone = телефон нөмірі қате
+os-notify-no-bundle = бағдарлама macOS пакетінсіз іске қосылған
+os-notify-no-answer = жүйе хабарландыруларға рұқсат бермеді
+os-notify-timeout = жүйе 10 секунд ішінде жауап бермеді
 share-receipt-too-long = чек мәтіні тым ұзын
 
 ## local_server.rs
