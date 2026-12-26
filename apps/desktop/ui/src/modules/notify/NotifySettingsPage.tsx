@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   AreaTabs,
   Button,
@@ -13,7 +13,9 @@ import {
   SettingLine,
   SettingRange,
   SettingsColumns,
+  SettingsEntry,
   SettingsGroup,
+  SettingsPages,
   SettingsScreen,
   SettingSwitch,
   Skeleton,
@@ -44,7 +46,10 @@ const rangeError = (from: string, to: string) => timeError(from) ?? timeError(to
  * всех ролей, периодичность и места показа — для роли. «Мои каналы» — личные.
  */
 export function NotifySettingsPage({ session, company, roles, onLock }: { session: string; company: boolean; roles: boolean; onLock: (reason: string | null) => void }) {
-  const [role, setRole] = useState<string | null>(null);
+  // Телефон: сначала роли, каналы и время сводок, внутри роли — её события (ADR-0095).
+  const pages = useContext(SettingsPages);
+  const [picked, setRole] = useState<string | null>(null);
+  const role = pages?.item ?? picked;
   // Список ролей остаётся на экране, пока загружается другая роль.
   const [names, setNames] = useState<NotifySettings["roles"]>([]);
   const [area, setArea] = useState<SettingsArea>("sales");
@@ -188,6 +193,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
       </NotifyTypeCard>
     );
   };
+  const list = pages !== null && pages.item === null && !eventFromHash();
   const digest = data && (
     <SettingsGroup title={tr("notify.digest_time")} hint={tr("notify.digest_hint")}>
       <SettingLine name={tr("notify.once_a_day")} summary={timeText(data.digest.minute)}>
@@ -226,34 +232,56 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
   return (
     <SettingsScreen tabs={<SettingsTabs current="notify" company={company} roles={roles} />}>
       {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
-      <div className="uk-nset-bar">
-        <PickList
-          label={tr("common.role")}
-          value={role ?? data?.role_id ?? ""}
-          options={names.map((r): [string, string] => [r.id, r.name])}
-          disabled={!data?.can_manage}
-          onChange={(v) => {
-            last.current = {};
-            setRole(v);
-          }}
-        />
-        {data && !data.can_manage && <span className="uk-set-hint">{tr("notify.only_own_role")}</span>}
-      </div>
-      <AreaTabs label={tr("kit.sections")} value={area} onChange={setArea} />
+      {!list && (
+        <div className="uk-nset-bar">
+          {pages ? (
+            <b className="uk-nset-bar__name">{names.find((r) => r.id === (role ?? data?.role_id))?.name}</b>
+          ) : (
+            <PickList
+              label={tr("common.role")}
+              value={role ?? data?.role_id ?? ""}
+              options={names.map((r): [string, string] => [r.id, r.name])}
+              disabled={!data?.can_manage}
+              onChange={(v) => {
+                last.current = {};
+                setRole(v);
+              }}
+            />
+          )}
+          {data && !data.can_manage && <span className="uk-set-hint">{tr("notify.only_own_role")}</span>}
+        </div>
+      )}
+      {!list && <AreaTabs label={tr("kit.sections")} value={area} onChange={setArea} />}
       {!data ? (
         !error && <Skeleton />
+      ) : list ? (
+        <>
+          {names.map((r) => (
+            <SettingsEntry
+              key={r.id}
+              title={r.name}
+              hint={tr("notify.role_events")}
+              onClick={() => {
+                last.current = {};
+                pages.onItem(r.id);
+              }}
+            />
+          ))}
+          {channels}
+          {digest}
+        </>
       ) : (
         <SettingsColumns
           left={
             <>
               {LEFT.map(card)}
-              {digest}
+              {!pages && digest}
             </>
           }
           right={
             <>
               {RIGHT.map(card)}
-              {channels}
+              {!pages && channels}
             </>
           }
         />

@@ -101,13 +101,13 @@ function Embedded(p: ScreenProps & { section: Section }) {
   const env = useEnv();
   const tabs = tabsOf(env.me, p.section);
   const tab = tabs.find((t) => t.key === p.route.tab) ?? tabs[0];
-  const inside = p.route.id !== null || p.route.query.has("full");
+  const inside = p.route.id !== null || ["full", "item", "card", "event"].some((k) => p.route.query.has(k));
   const canMenu = env.me.menu.some((m) => m.section === p.section);
   return (
     <DesktopScreen
       {...p}
       title={titleOf(env.me, p.section)}
-      onBack={inside ? () => goBack(tab?.href ?? "#/") : canMenu ? undefined : () => goBack("#/")}
+      onBack={inside ? () => goBack(p.route.query.has("card") && p.route.query.has("item") ? `${tab?.href}?item=${p.route.query.get("item")}` : (tab?.href ?? "#/")) : canMenu ? undefined : () => goBack("#/")}
       onMenu={inside || !canMenu ? undefined : p.onMenu}
       chips={!inside && tabs.length > 1 ? <Chips label={titleOf(env.me, p.section)} items={tabs} current={tab?.key ?? ""} onPick={(k) => goRoot(tabs.find((t) => t.key === k)?.href ?? "#/")} /> : null}
       onSearch={() => go("#/search")}

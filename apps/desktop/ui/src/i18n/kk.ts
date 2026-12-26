@@ -409,6 +409,7 @@ export const kk: Record<StringKey, string> = {
   "notify.mark_read": "Оқылған деп белгілеу",
   "notify.time_range_error": "Уақыт — 00:00-ден 23:59-ға дейін",
   "notify.only_own_role": "«Хабарлама баптаулары» құқығынсыз — тек қарау. «Менің арналарым» өзгертіледі",
+  "notify.role_events": "Оқиғалар, жиілік және көрсету орны",
   "notify.my_channels": "Менің арналарым",
   "notify.my_channels_hint": "Әр қызметкерге жеке, рөлге байланысты емес",
   "notify.system_notifications": "Жүйелік хабарламалар",

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Button, ConfirmDialog, SettingLine, SettingPick, SettingsColumns, SettingsGroup, SettingsScreen, ThemePicker, type SettingOption } from "@retail/ui-kit";
+import { useContext, useState } from "react";
+import { Button, ConfirmDialog, SettingLine, SettingPick, SettingsColumns, SettingsGroup, SettingsPages, SettingsScreen, ThemePicker, type SettingOption } from "@retail/ui-kit";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "../../app/prefs";
 import { SettingsTabs } from "./tabs";
 import { tr } from "../../i18n";
@@ -31,6 +31,8 @@ export function LookPage({
   menuMode: MenuMode;
   onMenuMode: (m: MenuMode) => void;
 }) {
+  // У телефона меню своё, выдвижное.
+  const phone = useContext(SettingsPages) !== null;
   const [theme, setTheme] = useState<Theme>(prefs.theme());
   const [scale, setScale] = useState<Scale>(prefs.scale());
   const [askReset, setAskReset] = useState(false);
@@ -59,16 +61,18 @@ export function LookPage({
                   return Promise.resolve(null);
                 }}
               />
-              <SettingPick
-                name={tr("settings.menu_left")}
-                value={menuMode}
-                options={MODES}
-                hint={tr("settings.menu_hint")}
-                onSave={(v) => {
-                  onMenuMode(v as MenuMode);
-                  return Promise.resolve(null);
-                }}
-              />
+              {!phone && (
+                <SettingPick
+                  name={tr("settings.menu_left")}
+                  value={menuMode}
+                  options={MODES}
+                  hint={tr("settings.menu_hint")}
+                  onSave={(v) => {
+                    onMenuMode(v as MenuMode);
+                    return Promise.resolve(null);
+                  }}
+                />
+              )}
             </SettingsGroup>
             <SettingsGroup title={tr("settings.my_tables")} hint={tr("settings.my_tables_hint")}>
               <SettingLine name={tr("settings.tables_view")} summary={resetDone ? tr("settings.tables_reset") : tr("settings.tables_own")}>

@@ -1,13 +1,16 @@
+import "./i18n/words";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installJournal } from "@desktop/app/journal";
 import { prefs } from "@desktop/app/prefs";
 import { App } from "./app/App";
 import { installNav } from "./app/nav";
+import { followKeyboard } from "./app/phone";
 import "./style.css";
 
 installJournal(__APP_VERSION__);
 installNav();
+followKeyboard();
 
 // Без автозамены в полях: артикулы и штрихкоды — не слова.
 document.addEventListener("focusin", (e) => {

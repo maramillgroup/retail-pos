@@ -58,3 +58,18 @@ export async function shareText(text: string): Promise<"shared" | "copied"> {
 
 /** Оболочка приложения; `null` — страница открыта в браузере (iPhone через Safari, ADR-0095). */
 export const nativeShell = shell;
+
+/** Сколько экрана закрыла клавиатура iPhone: переменные `--view-top` и `--view-bottom` для экрана и окон. */
+export function followKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const root = document.documentElement;
+  const fit = () => {
+    // Страницу увеличили пальцами — это не клавиатура.
+    const hidden = view.scale > 1.01 ? 0 : Math.round(window.innerHeight - view.height);
+    root.style.setProperty("--view-top", hidden > 80 ? `${Math.round(view.offsetTop)}px` : "0px");
+    root.style.setProperty("--view-bottom", hidden > 80 ? `${Math.max(0, hidden - Math.round(view.offsetTop))}px` : "0px");
+  };
+  view.addEventListener("resize", fit);
+  view.addEventListener("scroll", fit);
+}

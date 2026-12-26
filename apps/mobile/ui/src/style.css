@@ -1460,7 +1460,7 @@ body {
 .m-pos .uk-rmk__modal {
   margin: auto 0 0;
   max-width: none;
-  max-height: calc(100dvh - env(safe-area-inset-top) - 16px);
+  max-height: calc(100% - env(safe-area-inset-top) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px);
@@ -1476,4 +1476,88 @@ body {
 }
 .m-pos .uk-rmk__step {
   min-height: 0;
+}
+
+/* Клавиатура iPhone ложится поверх страницы (Android сам уменьшает её): экран и окна занимают то, что осталось. */
+.m-app,
+.m-veil,
+.uk-scrim,
+.m-pos .uk-rmk__scrim {
+  top: var(--view-top, 0);
+  bottom: var(--view-bottom, 0);
+}
+/* Поле мельче 16 px Safari при касании увеличивает вместе со всей страницей. */
+@supports (-webkit-touch-callout: none) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+  .m-field[data-big] input {
+    font-size: 24px !important;
+  }
+}
+
+/* «Настройки» по страницам: карточки вкладки — строками от края до края, внутри — только выбранная. */
+.m-desk .uk-set-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 2px 8px;
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.m-desk .uk-set-entry:active {
+  background: var(--fill);
+}
+.m-desk .uk-set-entry b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.m-desk .uk-set-entry small {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 13px;
+}
+.m-desk .uk-set-entry::after {
+  content: "";
+  grid-area: 1 / 2 / span 2 / 3;
+  width: 8px;
+  height: 8px;
+  border: solid var(--muted);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.m-desk .uk-scr-page--set {
+  gap: 0;
+}
+.m-desk .uk-nset-cols,
+.m-desk .uk-nset-cols > div {
+  display: block;
+}
+.m-desk .uk-nset-bar {
+  padding: 8px 0 12px;
+}
+.m-desk .uk-nset-bar__name {
+  flex: 1;
+  font-size: 20px;
+}
+.m-desk .uk-set-group,
+.m-desk .uk-nset-type {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  padding: 8px 4px;
+}
+.m-desk[data-page] :is(.uk-profile, .uk-nset-bar, .uk-stabs) {
+  display: none;
 }

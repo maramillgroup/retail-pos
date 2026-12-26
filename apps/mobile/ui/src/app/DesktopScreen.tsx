@@ -1,5 +1,5 @@
-import { useCallback, useState, type ReactNode } from "react";
-import { usePageForm, type Crumb, type NumberSettings } from "@retail/ui-kit";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { SettingsPages, usePageForm, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
 import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { CrumbsProvider } from "@desktop/app/crumbs";
@@ -18,6 +18,7 @@ import { StockSection } from "@desktop/modules/stock/StockSection";
 import { tr } from "../i18n";
 import { Header, IconBtn } from "../ui/parts";
 import { useEnv } from "./env";
+import { go, goBack, parseRoute } from "./nav";
 
 /**
  * Экран программы для компьютера внутри телефона — для того, чего у телефона своего ещё нет (настройки, правка
@@ -30,21 +31,43 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
   // Документ или форма открыты страницей поверх списка — «Назад» возвращает к списку.
   const page = usePageForm();
   const name = page?.title ?? (onBack ? crumbs?.at(-1)?.label : undefined) ?? title;
+  const pager = useSettingsPager(hash, section);
   return (
     <>
-      <Header title={name} onMenu={page ? undefined : onMenu} onBack={page ? page.exit : onBack}>
+      <Header title={pager?.open ?? name} onMenu={page ? undefined : onMenu} onBack={page ? page.exit : onBack}>
         <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
       </Header>
       {!page && chips}
-      <div className="m-desk uk-frame__main" data-tabs={chips ? "own" : undefined}>
+      <div className="m-desk uk-frame__main" data-tabs={chips || pager ? "own" : undefined} data-page={pager?.open ? "" : undefined}>
         <CrumbsProvider set={set}>
           <SettingsAccess.Provider value={me.permissions}>
-            <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
+            <SettingsPages.Provider value={pager}>
+              <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
+            </SettingsPages.Provider>
           </SettingsAccess.Provider>
         </CrumbsProvider>
       </div>
     </>
   );
+}
+
+/** «Настройки»: карточки вкладки — списком, выбранная — своей страницей со своим адресом: `?item=<роль>&card=<карточка>`. */
+function useSettingsPager(hash: string, section: Section): SettingsPager | null {
+  return useMemo(() => {
+    if (section !== "settings") return null;
+    const { tab, query } = parseRoute(hash);
+    const item = query.get("item");
+    const to = (q: Record<string, string | null>) => {
+      const params = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => e[1] !== null)).toString();
+      return `#/settings/${tab}${params && `?${params}`}`;
+    };
+    return {
+      item,
+      open: query.get("card"),
+      onItem: (id) => (id === null ? goBack(to({})) : go(to({ item: id }))),
+      onOpen: (card) => go(to({ item, card })),
+    };
+  }, [hash, section]);
 }
 
 function Body({ hash, section, session, me, onLock, onNumbers, onMe, onUnlink }: { hash: string; section: Section; session: string; me: Me; onLock: (reason: string | null) => void; onNumbers: (n: NumberSettings) => void; onMe: (p: Partial<Me>) => void; onUnlink: () => void }) {

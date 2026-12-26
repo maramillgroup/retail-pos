@@ -410,6 +410,7 @@ export const ru = {
   "notify.mark_read": "Отметить прочитанными",
   "notify.time_range_error": "Время — от 00:00 до 23:59",
   "notify.only_own_role": "Без права «Настройки уведомлений» — только просмотр. Меняются «Мои каналы»",
+  "notify.role_events": "События, периодичность и места показа",
   "notify.my_channels": "Мои каналы",
   "notify.my_channels_hint": "Личные для каждого сотрудника, от роли не зависят",
   "notify.system_notifications": "Системные уведомления",

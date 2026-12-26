@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Checkbox, Pill } from "./buttons";
 import { useLeaveGuard } from "./leave";
 import { PickList } from "./picklist";
@@ -21,11 +21,40 @@ export function SettingsColumns({ left, right }: { left: ReactNode; right: React
   );
 }
 
-/** Карточка настроек: заголовок, пояснение, строки; `foot` — образец чека, темы. */
-export function SettingsGroup({ title, hint, children, foot }: { title: string; hint?: ReactNode; children?: ReactNode; foot?: ReactNode }) {
+/**
+ * «Настройки» по страницам — телефон (ADR-0095): карточки вкладки видны списком, внутри — только выбранная. `item` — роль
+ * у «Ролей и прав» и «Уведомлений». Без него всё на одном экране, как на компьютере.
+ */
+export interface SettingsPager {
+  item: string | null;
+  open: string | null;
+  onItem: (id: string | null) => void;
+  onOpen: (title: string) => void;
+}
+export const SettingsPages = createContext<SettingsPager | null>(null);
+
+/** Строка списка настроек телефона: нажатие открывает страницу. */
+export function SettingsEntry({ title, hint, onClick }: { title: string; hint?: ReactNode; onClick: () => void }) {
+  // Открыта другая страница — списка на экране нет.
+  if (useContext(SettingsPages)?.open) return null;
+  return (
+    <button type="button" className="uk-set-entry" data-no-dirty onClick={onClick}>
+      <b>{title}</b>
+      {hint && <small>{hint}</small>}
+    </button>
+  );
+}
+
+/** Карточка настроек: заголовок, пояснение, строки; `foot` — образец чека, темы. `flat` — видна и в списке телефона. */
+export function SettingsGroup({ title, hint, children, foot, flat }: { title: string; hint?: ReactNode; children?: ReactNode; foot?: ReactNode; flat?: boolean }) {
+  const pages = useContext(SettingsPages);
+  if (pages && pages.open !== title) {
+    if (pages.open !== null) return null;
+    if (!flat) return <SettingsEntry title={title} hint={hint} onClick={() => pages.onOpen(title)} />;
+  }
   return (
     <section className="uk-card uk-set-card uk-set-group" aria-label={title}>
-      <h2 className="uk-set-card__title">{title}</h2>
+      {!pages && <h2 className="uk-set-card__title">{title}</h2>}
       {hint && <p className="uk-set-group__hint">{hint}</p>}
       {children}
       {foot && <div className="uk-set-group__foot">{foot}</div>}
