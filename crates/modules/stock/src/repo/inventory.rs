@@ -639,6 +639,9 @@ pub struct ResultRow {
     pub location_fact: Option<Uuid>,
     #[sqlx(default)]
     pub unit_code: String,
+    /// Строку «На проверке» отклонили: остаток прежний, в суммы расхождений она не входит (ADR-0085).
+    #[sqlx(default)]
+    pub rejected: bool,
 }
 
 pub async fn insert_result(conn: &mut PgConnection, tenant: Uuid, r: &ResultRow) -> AppResult<()> {
@@ -664,10 +667,15 @@ pub async fn insert_result(conn: &mut PgConnection, tenant: Uuid, r: &ResultRow)
     Ok(())
 }
 
+/// Итог проведённых. Пересортица «На проверке» — одна строка, здесь — две: отклонены обе стороны зачёта.
 pub async fn results(conn: &mut PgConnection, docs: &[Uuid]) -> AppResult<Vec<ResultRow>> {
     Ok(sqlx::query_as(
         "SELECT r.document_id, r.sku_id, r.pair_sku_id, r.kind, r.qty_book, r.qty_fact, r.qty_diff, r.cost_diff,
-                r.location_book, r.location_fact, p.unit_code::text AS unit_code
+                r.location_book, r.location_fact, p.unit_code::text AS unit_code,
+                EXISTS (SELECT 1 FROM inventory_reviews v
+                         WHERE v.document_id = r.document_id AND v.kind = r.kind AND v.closed_how = 'rejected'
+                           AND ((v.sku_id = r.sku_id AND v.pair_sku_id IS NOT DISTINCT FROM r.pair_sku_id)
+                             OR (v.sku_id = r.pair_sku_id AND v.pair_sku_id = r.sku_id))) AS rejected
          FROM inventory_results r JOIN skus k ON k.id = r.sku_id JOIN products p ON p.id = k.product_id
          WHERE r.document_id = ANY($1) ORDER BY r.id",
     )
@@ -776,16 +784,6 @@ pub async fn close_reviews(
     .execute(conn)
     .await?;
     Ok(())
-}
-
-/// Отклонённые строки «На проверке» документа: вид, размер и его пара в зачёте.
-pub async fn rejected(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<(String, Uuid, Option<Uuid>)>> {
-    Ok(sqlx::query_as(
-        "SELECT kind, sku_id, pair_sku_id FROM inventory_reviews WHERE document_id = $1 AND closed_how = 'rejected'",
-    )
-    .bind(doc)
-    .fetch_all(conn)
-    .await?)
 }
 
 /// Открытых строк «На проверке» документа и ближайший срок.

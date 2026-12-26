@@ -505,7 +505,20 @@ async fn reviews_wait_only_for_a_real_count_and_can_be_rejected() {
             assert_eq!((&r["qty_book"], &r["qty_fact"]), (&json!(2), &json!(1)));
         }
     }
+    // Сумма недостачи — без отклонённой строки: в отчёте и в списке.
+    assert_eq!(view["review"]["shortage"], json!(-BOOTS));
+    let all = get(&x.app, &x.owner, "/api/v1/stock/inventories").await.body;
+    let row = |id: &str| {
+        all["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == json!(id))
+            .cloned()
+    };
     let doc = first.rsplit('/').next().unwrap();
+    assert_eq!(row(doc).unwrap()["shortage"], json!(-BOOTS));
+    assert_eq!(all["shortage"], json!(-BOOTS));
     let history = get(&x.app, &x.owner, &format!("/api/v1/stock/documents/{doc}/history")).await;
     let last = &history.body[0];
     assert_eq!(
@@ -541,6 +554,20 @@ async fn rejected_regrade_marks_both_sizes() {
     for r in rows {
         assert_eq!(r["rejected"], json!(r["kind"] == "regrade"), "{r}");
     }
+    assert_eq!(view["review"]["regrade_qty"], json!([]));
+    assert_eq!(view["review"]["surplus"], json!(SNEAKERS));
+    let list = async |diff: &str| {
+        get(&x.app, &x.owner, &format!("/api/v1/stock/inventories?diff={diff}"))
+            .await
+            .body["rows"]
+            .clone()
+    };
+    assert_eq!(list("surplus").await[0]["regrade"], json!([]));
+    assert_eq!(
+        list("regrade").await,
+        json!([]),
+        "отклонённой пересортицы в фильтре нет"
+    );
     assert_eq!(x.stock(x.boots37).await.0, 2, "остаток прежний");
     x.t.drop().await;
 }
