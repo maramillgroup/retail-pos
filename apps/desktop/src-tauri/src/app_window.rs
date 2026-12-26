@@ -137,6 +137,15 @@ fn save(window: &WebviewWindow) {
     );
 }
 
+/// Программу открыли ещё раз — показать уже открытое окно, в том числе свёрнутое (замечание 813).
+pub fn bring_to_front(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 fn title_path(app: &AppHandle) -> Option<PathBuf> {
     Some(geometry_path(app)?.with_file_name("title.txt"))
 }

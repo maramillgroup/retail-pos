@@ -137,6 +137,11 @@ fn main() {
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_window::russian_menu);
     let result = builder
+        // Первым: вторая копия программы закрывается, не дойдя до сервера ПК, а открытое окно выходит вперёд
+        // (замечание 813).
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            app_window::bring_to_front(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(local_server::LocalServer::default())
@@ -187,6 +192,8 @@ fn main() {
             local_server::start(app.handle());
             app.run(|handle, event| {
                 if let tauri::RunEvent::Exit = event {
+                    // «Одна копия» к этому времени уже снята (плагин 2.4 делает это до вызова): база останавливается
+                    // несколько секунд, окна нет, и программа, открытая в это время, запускается и ждёт базу.
                     local_server::stop(handle);
                 }
             });

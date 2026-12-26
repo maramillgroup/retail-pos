@@ -80,6 +80,8 @@ jobs:
         run: |
           pnpm --filter @retail/desktop tauri build --config ../../infra/desktop/tauri.local-server.json
           python infra/desktop/trim-postgresql.py --static apps/desktop/src-tauri/target/release/retail-desktop.exe
+      - name: Второй запуск программы (замечание 813)
+        run: node infra/desktop/check-second-launch.mjs apps/desktop/src-tauri/target/release/retail-desktop.exe
       - uses: actions/upload-artifact@v4
         with:
           name: probnyj-ustanovshik-windows

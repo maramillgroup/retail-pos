@@ -15,6 +15,9 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 # Системные уведомления Windows и macOS, когда программа свёрнута (ADR-0046 п. 7).
 tauri-plugin-notification = "2"
+# Одна копия программы на компьютере (замечание 813). 2.5 требует Tauri 2.12 — перейти вместе с обновлением Tauri
+# и тогда вызвать `destroy` перед `local_server::stop`: 2.5.5 снимает «одну копию» только после остановки базы.
+tauri-plugin-single-instance = "~2.4.5"
 # Тексты меню и сообщений — общие с сервером (ADR-0048).
 i18n = { path = "../../../crates/i18n" }
 serde = { version = "1", features = ["derive"] }
