@@ -25,9 +25,9 @@ const go = (page: Page, hash: string) =>
   }, hash);
 
 /** Chromium прижимает закреплённое к самой полосе, macOS — на несколько точек ниже: ставим ниже и смотрим, что в просвете. */
-async function covered(page: Page, stuck: Locator) {
+async function covered(page: Page, stuck: Locator, low?: number) {
   for (const [width, height, large] of [[1440, 700, false], [1366, 600, false], [656, 700, true]] as const) {
-    await page.setViewportSize({ width, height });
+    await page.setViewportSize({ width, height: low ?? height });
     await scale(page, large);
     const got = await stuck.evaluate((el) => {
       const box = el.closest(".uk-frame__main") as HTMLElement;
@@ -48,20 +48,18 @@ async function covered(page: Page, stuck: Locator) {
 }
 
 test("824: при прокрутке в просвете над вкладками «Настроек» и шапкой формы не видно содержимого", async ({ page }) => {
-  const call = await enter(page);
+  await enter(page);
   await go(page, "#/settings/print");
   const tabs = page.locator(".uk-scr-page--set > .uk-stabs").first();
   await expect(tabs).toBeVisible();
   await covered(page, tabs);
 
-  const article = `ZV-${Date.now() % 1_000_000}`;
-  await receiveShoe(call, `Сабо ${article}`, "38", article);
-  const [{ product_id }] = await call<{ product_id: string }[]>("GET", `/stock/products?q=${article}`);
-  await go(page, `#/stock/products/${product_id}`);
-  await page.getByRole("button", { name: "Изменить", exact: true }).click();
-  const form = page.getByRole("region", { name: /^Изменить товар/ });
+  await go(page, "#/sales/promos");
+  await page.getByRole("button", { name: "Новая акция" }).first().click();
+  const form = page.locator(".uk-page > .uk-sp");
   await expect(form).toBeVisible();
-  await covered(page, form.locator("header"));
+  // Форма акции короткая: окно ниже, чтобы было что прокручивать.
+  await covered(page, form.locator("header"), 420);
 });
 
 test("825: поиск товара — размеры видны и на подсвеченной строке", async ({ page }) => {
