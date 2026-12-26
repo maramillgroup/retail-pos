@@ -19,7 +19,7 @@ export function ReportStep({ env, doc, units, onDecided }: { env: StockEnv; doc:
   const [view, setView] = useStoredView("inventory.report", columns);
   const seeCost = can(env, "stock.products.view_cost");
   const none = tr("inventory.none");
-  const pairs = (review?.rows ?? []).filter((r) => r.kind === "regrade" && r.qty_diff < 0).map((r) => `${r.name} ${sizePair(r.size_label, r.pair_size)}`);
+  const pairs = (review?.rows ?? []).filter((r) => !r.rejected && r.kind === "regrade" && r.qty_diff < 0).map((r) => `${r.name} ${sizePair(r.size_label, r.pair_size)}`);
   // С правом на закупочную цену — сумма и под ней количество, без него — количество.
   const loss = (label: string, sum: number | null, qty: string) => ({ label, value: seeCost ? signedMoney(sum) : qty || none, sub: seeCost ? (qty ? tr("inventory.qty_by_cost", { qty }) : none) : undefined });
   const moved = review?.moved.length ?? 0;
