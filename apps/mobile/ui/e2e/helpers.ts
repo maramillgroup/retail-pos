@@ -97,7 +97,8 @@ export async function fakeCamera(page: Page, code: string) {
     const first = w.cameraBars === undefined;
     w.cameraBars = stripes;
     if (!first) return;
-    navigator.mediaDevices.getUserMedia = () => {
+    // На прототипе: свойство самого `mediaDevices` WebKit теряет, когда создаёт объект заново.
+    MediaDevices.prototype.getUserMedia = () => {
       const canvas = document.createElement("canvas");
       canvas.width = 1280;
       canvas.height = 720;
