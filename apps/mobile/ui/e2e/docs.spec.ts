@@ -103,3 +103,45 @@ test("переоценка по шагам: новая цена, действи�
   await page.goBack();
   await post();
 });
+
+test("инвентаризация: камера вместо сканера считает товар на месте, ответ виден под камерой", async () => {
+  const sign = async () => {
+    const ask = page.getByRole("dialog").last();
+    await ask.locator("input").last().fill(readSeed().pin);
+    await ask.getByRole("button").last().click();
+    await expect(ask).toBeHidden();
+  };
+  // Место хранения: в демо-данных их нет.
+  await open("#/stock/places?new=rack");
+  await expect(page.getByRole("textbox", { name: "Стеллаж" })).toBeVisible();
+  if (await page.getByRole("textbox", { name: "Буква зоны" }).count()) {
+    await page.getByRole("textbox", { name: "Буква зоны" }).fill("A");
+    await page.getByRole("textbox", { name: "Название зоны" }).fill("Зал");
+  }
+  await page.getByRole("textbox", { name: "Стеллаж" }).fill(test.info().project.name === "android" ? "1" : "2");
+  await page.getByRole("textbox", { name: "Полок" }).fill("0");
+  await page.getByRole("checkbox", { name: "Сразу напечатать метки" }).uncheck();
+  await page.getByRole("button", { name: /^Создать места/ }).click();
+  await expect(page.getByRole("button", { name: /^Создать места/ })).toHaveCount(0);
+  await open("#/stock/inventory?new=1");
+  await page.getByRole("radio", { name: /Частичная/ }).click();
+  await page.getByRole("button", { name: "Начать счёт", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Начать частичную инвентаризацию?" })).toBeVisible();
+  await sign();
+  const place = page.getByRole("button", { name: "Выбрать место из списка" });
+  await expect(place.or(page.getByRole("button", { name: "Ввести PIN-код" })).first()).toBeVisible();
+  if (!(await place.count())) {
+    await page.getByRole("button", { name: "Ввести PIN-код" }).click();
+    await sign();
+  }
+  await place.click();
+  await page.getByRole("dialog").locator(".uk-ptiles-pick").getByRole("button").first().click();
+  await fits(page, "счёт на месте");
+  await scan("2000000000015");
+  await expect(page.locator(".m-cam")).toContainText("+1");
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Место готово · 1/ })).toBeVisible();
+  await page.locator(".m-desk").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Отменить счёт" }).click();
+  await sign();
+});

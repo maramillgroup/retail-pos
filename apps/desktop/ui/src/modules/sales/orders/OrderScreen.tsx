@@ -89,7 +89,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
     if (!busy) await enqueue(action, done);
   };
   const live = d !== null && isActive(d.order.status);
-  useScanner((code) => void enqueue(() => api.pickOrder(session, id, { code, line_id: null, picked: null })), live && open === null);
+  useScanner((code) => void enqueue(() => api.pickOrder(session, id, { code, line_id: null, picked: null })), live && open === null, undefined, 3, notice ?? (d && pickedText(d.lines)));
 
   const o = d?.order;
   const title = o ? tr("orders.order_no", { no: orderNo(o.number) }) : tr("orders.order");

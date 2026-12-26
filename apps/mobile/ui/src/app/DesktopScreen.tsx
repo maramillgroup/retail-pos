@@ -1,5 +1,5 @@
 import { createContext, useCallback, useMemo, useState, type ReactNode } from "react";
-import { SettingsPages, usePageForm, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
+import { SettingsPages, sendScan, usePageForm, useScanTarget, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
 import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { CrumbsProvider } from "@desktop/app/crumbs";
@@ -16,7 +16,8 @@ import { SettingsAccess } from "@desktop/modules/settings/tabs";
 import { StaffSection } from "@desktop/modules/staff/StaffSection";
 import { StockSection } from "@desktop/modules/stock/StockSection";
 import { tr } from "../i18n";
-import { Header, IconBtn } from "../ui/parts";
+import { CodeScanner } from "../scan/CodeScanner";
+import { Btn, Header, IconBtn } from "../ui/parts";
 import { useEnv } from "./env";
 import { go, goBack, parseRoute } from "./nav";
 
@@ -35,11 +36,15 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
   const page = usePageForm();
   const name = page?.title ?? (onBack ? crumbs?.at(-1)?.label : undefined) ?? title;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // Экран ждёт код сканера — телефон даёт ему камеру; экран открыл окно и код больше не ждёт — камера закрывается.
+  const target = useScanTarget();
+  const [camera, setCamera] = useState<number | null>(null);
   const pager = useSettingsPager(hash, section);
   return (
     <>
       <Header title={pager?.open ?? name} onMenu={page ? undefined : onMenu} onBack={page ? page.exit : onBack}>
         <div ref={setSlot} className="m-head__slot" />
+        {target && <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => setCamera(target.id)} />}
         <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
       </Header>
       {!page && chips}
@@ -54,6 +59,7 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
           </SettingsAccess.Provider>
         </CrumbsProvider>
       </div>
+      {target && camera === target.id && <CodeScanner title={name} many hint={target.says ?? undefined} tray={<Btn kind="main" onClick={() => setCamera(null)}>{tr("m.scan_done")}</Btn>} onCode={(code) => void sendScan(code)} onClose={() => setCamera(null)} />}
     </>
   );
 }

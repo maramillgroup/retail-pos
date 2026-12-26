@@ -1591,6 +1591,6 @@ body {
   display: flex;
   align-items: center;
 }
-.m-head__slot:not(:empty) + .m-ib {
+.m-head__slot:not(:empty) ~ .m-ib {
   display: none;
 }
