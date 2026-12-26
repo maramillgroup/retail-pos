@@ -198,12 +198,7 @@ pub mod mac {
         let (tx, rx) = channel();
         let send = once(tx);
         let done = RcBlock::new(move |granted: Bool, error: *mut NSError| send((granted.as_bool(), reason(error))));
-        let mut options = UNAuthorizationOptions::Alert;
-        // Самопроверка без человека: разрешение без вопроса, уведомления — сразу в Центр уведомлений.
-        if std::env::var("RETAIL_SELFTEST").is_ok() && std::env::var("RETAIL_NOTIFY_QUIET").is_ok() {
-            options |= UNAuthorizationOptions::Provisional;
-        }
-        center.requestAuthorizationWithOptions_completionHandler(options, &done);
+        center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &done);
         Some(rx)
     }
 

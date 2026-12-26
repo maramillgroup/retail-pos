@@ -84,7 +84,8 @@ fn selftest_script() -> Option<String> {
                 .replace("__PIN__", &arg("RETAIL_SELFTEST_PIN")),
         );
     }
-    // Системное уведомление из свёрнутого окна и ход часов в нём (замечание 826; infra/macos/check-notify.sh).
+    // Системное уведомление из свёрнутого окна и ход часов в нём (замечание 826; infra/macos/check-notify.sh,
+    // infra/desktop/check-notify-windows.ps1).
     if case == "notify" {
         return Some(include_str!("selftest_notify.js").to_owned());
     }

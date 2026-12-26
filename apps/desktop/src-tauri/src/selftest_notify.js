@@ -23,6 +23,8 @@ if (window.top === window)
       }
       setTimeout(async () => log(`в центре уведомлений: ${await invoke("os_notify_delivered")}`), 2000);
     };
+    // Нажали на уведомление — окно вернулось.
+    document.addEventListener("visibilitychange", () => log(`окно: ${document.visibilityState}`));
     setTimeout(async () => log(`разрешение: ${await invoke("os_notify_allowed")}`), 1000);
     setTimeout(() => show(1), 8000);
     setTimeout(() => show(2), 25000);
