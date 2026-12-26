@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+import { fakeCamera, fits, login, opener, readSeed, register, swipe, watch } from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+let page: Page;
+let errors: string[] = [];
+let open: (hash: string) => Promise<void>;
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  errors = watch(page);
+  open = opener(page);
+  await register(page, "Телефон для документов");
+  await login(page);
+});
+test.afterEach(() => expect(errors.splice(0)).toEqual([]));
+
+const step = (name: string) => page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name, exact: true });
+const rows = () => page.locator(".m-steps .m-rows .m-row");
+const scan = async (code: string) => {
+  await fakeCamera(page, "");
+  await page.getByRole("button", { name: "Сканировать", exact: true }).click();
+  await fakeCamera(page, code);
+};
+/** Новый документ. «+» открывает свой пустой или начатый черновик: начатый — из демо-данных — удаляется. */
+const create = async (list: string, name: string) => {
+  await open(`#/stock/${list}`);
+  await page.getByRole("button", { name }).click();
+  await expect(step("Товары")).toBeVisible();
+  if ((await step("Товары").getAttribute("aria-current")) === "page") {
+    await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /Удалить/ }).click();
+    await page.getByRole("dialog").last().getByRole("button", { name: /Удалить/ }).click();
+    await expect(page.locator(".m-steps")).toHaveCount(0);
+    await page.getByRole("button", { name }).click();
+  }
+};
+/** Подтверждение проведения: PIN-код, проведённый документ открывается карточкой. */
+const post = async () => {
+  await step("Проверка").click();
+  await fits(page, "проверка");
+  await page.getByRole("button", { name: "Провести", exact: true }).click();
+  const anyway = page.getByRole("button", { name: "Провести всё равно" });
+  if (await anyway.count()) await anyway.click();
+  const ask = page.getByRole("dialog").last();
+  await ask.locator("input").last().fill(readSeed().pin);
+  await ask.getByRole("button", { name: "Подтвердить", exact: true }).click();
+  await expect(page.locator(".m-price")).toContainText("Проведён");
+};
+
+test("приёмка по шагам: накладная, товар со сканера, повторный скан — ещё одна пара, убрать и вернуть, проведение", async () => {
+  await create("receipts", "Новая приёмка");
+  await expect(step("Накладная")).toHaveAttribute("aria-current", "page");
+  await fits(page, "накладная");
+  await page.getByLabel("Комментарий").fill("с телефона");
+  await step("Товары").click();
+  await expect(page.getByText("Товаров пока нет")).toBeVisible();
+
+  await scan("2000000000015");
+  await page.getByRole("button", { name: /^Добавить в приёмку/ }).click();
+  await expect(rows()).toHaveCount(1);
+  await fits(page, "товары");
+  await scan("2000000000015");
+  await expect(page.locator(".m-cam")).toContainText("в приёмке 2");
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  await expect(rows()).toContainText("× 2");
+
+  await swipe(page, rows().first(), -200);
+  await page.locator(".m-swipe__side").getByRole("button", { name: "Убрать" }).click();
+  await expect(rows()).toHaveCount(0);
+  await page.getByRole("button", { name: "Отменить", exact: true }).click();
+  await expect(rows()).toHaveCount(1);
+  await expect(page.getByText("Сохранено")).toBeVisible();
+
+  await step("Накладная").click();
+  await expect(page.getByLabel("Комментарий")).toHaveValue("с телефона");
+  await step("История").click();
+  await expect(page.locator(".m-steps .m-row").first()).toBeVisible();
+  await post();
+});
+
+test("списание по шагам: товар со сканера, причина, проведение", async () => {
+  await create("writeoffs", "Новое списание");
+  await step("Товары").click();
+  await scan("2000000000015");
+  await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
+  await page.getByRole("button", { name: /^Добавить в списание/ }).click();
+  await expect(rows()).toHaveCount(1);
+  await post();
+});
+
+test("переоценка по шагам: новая цена, действия в шапке, проведение", async () => {
+  await create("revaluations", "Новая переоценка");
+  await step("Товары").click();
+  await scan("2000000000015");
+  await page.getByLabel("Новая цена").fill("31990");
+  await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
+  await page.getByRole("button", { name: /^Добавить в переоценку/ }).click();
+  await expect(rows()).toHaveCount(1);
+  await expect(rows()).toContainText("31 990");
+  await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Удалить/ })).toBeVisible();
+  await page.goBack();
+  await post();
+});

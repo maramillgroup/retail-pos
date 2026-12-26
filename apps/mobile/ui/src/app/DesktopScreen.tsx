@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useMemo, useState, type ReactNode } from "react";
 import { SettingsPages, usePageForm, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
 import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
@@ -20,6 +20,9 @@ import { Header, IconBtn } from "../ui/parts";
 import { useEnv } from "./env";
 import { go, goBack, parseRoute } from "./nav";
 
+/** Место в шапке для значков открытого документа: пока оно занято, лупы нет. */
+export const HeadSlot = createContext<HTMLElement | null>(null);
+
 /**
  * Экран программы для компьютера внутри телефона — для того, чего у телефона своего ещё нет (настройки, правка
  * документов, графики). Шапка и подразделы — телефона; свои вкладки и панель экрана скрыты в `style.css`.
@@ -31,10 +34,12 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
   // Документ или форма открыты страницей поверх списка — «Назад» возвращает к списку.
   const page = usePageForm();
   const name = page?.title ?? (onBack ? crumbs?.at(-1)?.label : undefined) ?? title;
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const pager = useSettingsPager(hash, section);
   return (
     <>
       <Header title={pager?.open ?? name} onMenu={page ? undefined : onMenu} onBack={page ? page.exit : onBack}>
+        <div ref={setSlot} className="m-head__slot" />
         <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
       </Header>
       {!page && chips}
@@ -42,7 +47,9 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
         <CrumbsProvider set={set}>
           <SettingsAccess.Provider value={me.permissions}>
             <SettingsPages.Provider value={pager}>
-              <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
+              <HeadSlot.Provider value={slot}>
+                <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
+              </HeadSlot.Provider>
             </SettingsPages.Provider>
           </SettingsAccess.Provider>
         </CrumbsProvider>

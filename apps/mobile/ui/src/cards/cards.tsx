@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useCallback, useEffect, useMemo, type ComponentType } from "react";
 import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, openWhatsApp, plural, todayIso } from "@retail/ui-kit";
 import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
 import { noText } from "@desktop/app/docNumber";
@@ -11,8 +11,11 @@ import { labelsOfDocs, labelsOfSkus } from "@desktop/modules/print/model";
 import { customerEvent, customerName, sizesText } from "@desktop/modules/sales/customerModel";
 import { receiptNo } from "@desktop/modules/sales/Receipts";
 import { orderNo } from "@desktop/modules/sales/orders/model";
+import { DocStepsView } from "@desktop/modules/stock/docSteps";
 import { GENDERS, KINDS, KIND_BY_TYPE, SEASONS, freeOf, qtyText, unitsText } from "@desktop/modules/stock/kinds";
-import { ACTION_TEXT, CONFIRM_TEXT, historyNote } from "@desktop/modules/stock/receipt/ReceiptDoc";
+import { DocStepsScreen } from "../docs/DocStepsScreen";
+import { historyRow } from "../docs/history";
+import { ACTION_TEXT } from "@desktop/modules/stock/receipt/ReceiptDoc";
 import { useEnv, useLoad, type Env } from "../app/env";
 import { go, goBack } from "../app/nav";
 import { tr, trForms } from "../i18n";
@@ -216,7 +219,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
           key: "history",
           title: tr("common.history"),
           bare: true,
-          body: <Rows empty={tr("m.empty_list")} rows={history.map((h, i) => ({ key: `${h.at}${i}`, row: { title: ACTION_TEXT[h.action] ?? h.action, sub: dots([formatDateTime(h.at), h.author, CONFIRM_TEXT[h.confirmed_by] === "—" ? null : CONFIRM_TEXT[h.confirmed_by], historyNote(h) === "—" ? null : historyNote(h)]) } }))} />,
+          body: <Rows empty={tr("m.empty_list")} rows={history.map((h, i) => ({ key: `${h.at}${i}`, row: historyRow(h) }))} />,
         },
       ],
       print: (close) => (
@@ -229,11 +232,19 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
   },
 );
 
+function Refresh({ run }: { run: () => void }) {
+  useEffect(run, [run]);
+  return <Loading />;
+}
+
 /** Черновик открывается для правки, проведённый — для просмотра: какой это документ, говорит сервер. */
 function Doc(p: CardProps) {
   const env = useEnv();
   const { data, error, reload } = useLoad(p.id, () => api.document(env.session, p.id));
-  if (data) return data.status === "posted" ? <PostedDoc {...p} /> : p.desktop();
+  // Провели — тот же адрес показывает уже проведённый документ.
+  const Posted = useCallback(() => <Refresh run={reload} />, [reload]);
+  const steps = useMemo(() => ({ Draft: DocStepsScreen, Posted }), [Posted]);
+  if (data) return data.status === "posted" ? <PostedDoc {...p} /> : <DocStepsView.Provider value={steps}>{p.desktop()}</DocStepsView.Provider>;
   return (
     <>
       <Header title="" onBack={() => goBack(p.parent)} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   DocActions,
   SizePills,
@@ -35,7 +35,8 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { Elsewhere } from "../Elsewhere";
 import { useUndoRemove } from "../undo";
-import { DocHeadPanel } from "../DocHeadPanel";
+import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
+import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
@@ -156,6 +157,7 @@ export function takenFromOrders(lines: Pick<Line, "sku_id" | "qty" | "available"
 }
 
 export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
+  const Steps = useContext(DocStepsView);
   const session = env.session;
   const [doc, setDoc] = useState<DocumentView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -309,44 +311,42 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   // выбирает продавец; на складе 0 — сообщение, черновик не меняется.
   // Панель открыта — скан уходит в неё (тот же товар — +1 в панели).
   const [scanned, setScanned] = useState<{ code: string; seq: number } | null>(null);
-  useScanner(
-    (code) => {
-      if (panel) {
-        setScanned({ code, seq: Date.now() });
+  const onCode = (code: string) => {
+    if (panel) {
+      setScanned({ code, seq: Date.now() });
+      return;
+    }
+    void (async () => {
+      let b;
+      try {
+        b = await api.barcode(session, code);
+      } catch {
+        setNote(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
         return;
       }
-      void (async () => {
-        let b;
-        try {
-          b = await api.barcode(session, code);
-        } catch {
-          setNote(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
-          return;
+      try {
+        const c = await api.product(session, b.product_id);
+        const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
+        const size = c.skus.find((k) => k.id === b.sku_id)?.size_label;
+        const label = `${c.name}${size ? ` · ${size}` : ""}`;
+        const have = p?.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
+        const inDoc = linesRef.current.filter((l) => l.sku_id === b.sku_id);
+        const want = inDoc.reduce((a, l) => a + l.qty, 0);
+        if (have <= 0) return setNote(tr("writeoff.zero_stock", { label }));
+        if (want >= have) return setNote(tr("writeoff.stock_limit", { label, have, want }));
+        if (inDoc.length === 1) {
+          const only = inDoc[0];
+          setLines((ls) => ls.map((x) => (x.key === only.key ? { ...x, qty: x.qty + 1, amount: null } : x)));
+          touch();
+          return setNote(tr("writeoff.plus_one", { label, want: want + 1 }));
         }
-        try {
-          const c = await api.product(session, b.product_id);
-          const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id);
-          const size = c.skus.find((k) => k.id === b.sku_id)?.size_label;
-          const label = `${c.name}${size ? ` · ${size}` : ""}`;
-          const have = p?.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
-          const inDoc = linesRef.current.filter((l) => l.sku_id === b.sku_id);
-          const want = inDoc.reduce((a, l) => a + l.qty, 0);
-          if (have <= 0) return setNote(tr("writeoff.zero_stock", { label }));
-          if (want >= have) return setNote(tr("writeoff.stock_limit", { label, have, want }));
-          if (inDoc.length === 1) {
-            const only = inDoc[0];
-            setLines((ls) => ls.map((x) => (x.key === only.key ? { ...x, qty: x.qty + 1, amount: null } : x)));
-            touch();
-            return setNote(tr("writeoff.plus_one", { label, want: want + 1 }));
-          }
-          if (p) setPanel({ kind: "add", scan: { product: p, skuId: b.sku_id } });
-        } catch {
-          setNote(tr("common.find_product_retry"));
-        }
-      })();
-    },
-    editable && !dialog && !share && !headPanel,
-  );
+        if (p) setPanel({ kind: "add", scan: { product: p, skuId: b.sku_id } });
+      } catch {
+        setNote(tr("common.find_product_retry"));
+      }
+    })();
+  };
+  useScanner(onCode, editable && !dialog && !share && !headPanel);
 
   const title = doc ? docTitle(INFO, doc.number) : INFO.title;
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: INFO.tab, href: stockHref("writeoffs") }, { label: title }]);
@@ -567,58 +567,18 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const sheetTotal = [tr("kit.total"), "", String(totalQty), "", "", "", "", ...(seeCost ? [totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0)] : [])];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
-  return (
-    <DocumentScreen
-      header={
-        headPanel ? (
-            <DocHeadPanel
-              title={title}
-              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
-              onSave={(h) => {
-                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
-                touch();
-                setHeadPanel(false);
-              }}
-              onClose={() => setHeadPanel(false)}
-            />
-        ) : (
-<DocHeader
-        title={title}
-        status={<DocStatus status={draft ? "draft" : "posted"} />}
-        meta={metaText}
-        saved={editable ? savedText : undefined}
-        actions={
-          // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
-          draft ? (
-            <DocActions
-              primary={
-                <>
-                  {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
-                  {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
-                </>
-              }
-              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])]}
-            />
-          ) : (
-            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
-          )
-        }
-      />
-        )
-      }
-      banners={
-        <>
-          {fresh && editable && !headPanel && (
-            <DocHeadPanel
-          live
-              title={title}
-              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
-              onSave={(h) => {
-                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
-                touch();
-              }}
-            />
-          )}
+  const saveHead = (h: DocHead) => {
+    setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+    touch();
+  };
+  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
+  const totals = [
+          { label: tr("kit.quantity"), value: String(totalQty) },
+          // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
+          ...(seeCost ? [{ label: tr("writeoff.by_cost"), value: lines.some((l) => l.amount === null) ? "…" : totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0) }] : []),
+  ];
+  const warnings = (
+    <>
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
           {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
           {doc.elsewhere && (draft || unpostElsewhere) && (
@@ -653,6 +613,133 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           onRetry={saveState === "conflict" ? () => void load() : () => void save()}
         />
       )}
+    </>
+  );
+  const after = (
+    <>
+{panel && (
+        <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
+      )}
+      {dialog === "unpost" && (
+        <ActionConfirm group="unpost"
+          title={tr("writeoff.unpost_question")}
+          text={tr("writeoff.unpost_text")}
+          okLabel={tr("common.unpost")}
+          reasonLabel={tr("common.unpost_reason")}
+          reasons={unpostReasons}
+          blocked={unpostBlocked ?? undefined}
+          onConfirm={unpost}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "post" && (
+        <ActionConfirm group="writeoff" variant="pin" title={tr("writeoff.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? tr("writeoff.cost_line", { totalCost: formatMoney(doc.total_cost) }) : ""}${taken ? `. ${tr("writeoff.reserved_label")} ${taken}. ${tr("writeoff.reserved_note")}` : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
+      )}
+      {dialog === "delete" && (
+        <ConfirmDialog title={tr("writeoff.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("writeoff.delete_draft_text", { photoFileIds: lines.some((l) => l.photo_file_ids.length > 0) ? tr("writeoff.with_photos_suffix") : "" })} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
+      )}
+      {share && (
+        <PrintExport
+          session={session}
+          storeName={env.me.store_name}
+          title={title}
+          subtitle={metaText}
+          forms={[
+            { key: "form", title: tr("writeoff.act"), name: tr("writeoff.act"), heading: `${tr("writeoff.act")} · ${title}`, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(lines.map(reasonLabel))].join(", ") }) },
+          ]}
+          parts={docParts(histHead, histRows, lines)}
+          onError={setNote}
+          onClose={() => setShare(false)}
+        />
+      )}
+    </>
+  );
+  if (Steps && !draft) return <Steps.Posted />;
+  if (Steps)
+    return (
+      <Steps.Draft
+        editable={editable}
+        headStep={tr("common.date")}
+        head={editable ? <DocHeadPanel live title={title} head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }} onSave={saveHead} /> : null}
+        summary={metaText}
+        saved={editable ? savedText : undefined}
+        banners={warnings}
+        note={note}
+        undo={undoRm.bar}
+        rows={byKey(lines, groupKey).map((ls) => {
+          const l = ls[0];
+          return {
+            key: groupKey(l),
+            title: l.name,
+            photo: l.photo,
+            sizes: sizesText(ls),
+            sub: [l.article, l.reason_id ? reasonLabel(l) : tr("revalue.no_reason")].join(" · "),
+            value: !seeCost ? "" : ls.some((x) => x.amount === null) ? "…" : `−${formatMoney(ls.reduce((a, x) => a + (x.amount ?? 0), 0))}`,
+            warn: ls.some((x) => shortSku.has(x.sku_id)) ? tr("writeoff.not_enough_label") : undefined,
+            onOpen: () => setPanel({ kind: editable ? "edit" : "view", group: groupOf(l) }),
+            onRemove: editable ? () => undoRm.remove(lines, lines.filter((x) => groupKey(x) !== groupKey(l)), l.name) : undefined,
+          };
+        })}
+        onAdd={() => setPanel({ kind: "add" })}
+        onCode={onCode}
+        busy={panel !== null}
+        totals={totals}
+        menu={menu}
+        post={can(env, INFO.post) ? { blocked: postBlocked, onClick: () => setDialog("post") } : null}
+        history={history}
+        after={after}
+      />
+    );
+  return (
+    <DocumentScreen
+      header={
+        headPanel ? (
+            <DocHeadPanel
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={(h) => {
+                setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
+                touch();
+                setHeadPanel(false);
+              }}
+              onClose={() => setHeadPanel(false)}
+            />
+        ) : (
+<DocHeader
+        title={title}
+        status={<DocStatus status={draft ? "draft" : "posted"} />}
+        meta={metaText}
+        saved={editable ? savedText : undefined}
+        actions={
+          // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
+          draft ? (
+            <DocActions
+              primary={
+                <>
+                  {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
+                  {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
+                </>
+              }
+              items={menu}
+            />
+          ) : (
+            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+          )
+        }
+      />
+        )
+      }
+      banners={
+        <>
+          {fresh && editable && !headPanel && (
+            <DocHeadPanel
+          live
+              title={title}
+              head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }}
+              onSave={saveHead}
+            />
+          )}
+          {warnings}
         </>
       }
       lines={
@@ -698,11 +785,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       totals={
 <DocTotals
         empty={noLines}
-        items={[
-          { label: tr("kit.quantity"), value: String(totalQty) },
-          // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
-          ...(seeCost ? [{ label: tr("writeoff.by_cost"), value: lines.some((l) => l.amount === null) ? "…" : totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0) }] : []),
-        ]}
+        items={totals}
       />
       }
       history={
@@ -730,45 +813,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         )}
       </DocSection>
       }
-      after={
-        <>
-{panel && (
-        <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
-      )}
-      {dialog === "unpost" && (
-        <ActionConfirm group="unpost"
-          title={tr("writeoff.unpost_question")}
-          text={tr("writeoff.unpost_text")}
-          okLabel={tr("common.unpost")}
-          reasonLabel={tr("common.unpost_reason")}
-          reasons={unpostReasons}
-          blocked={unpostBlocked ?? undefined}
-          onConfirm={unpost}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog === "post" && (
-        <ActionConfirm group="writeoff" variant="pin" title={tr("writeoff.post")} text={`${totalQty} ${plural(totalQty, FORMS)}${doc.total_cost !== null ? tr("writeoff.cost_line", { totalCost: formatMoney(doc.total_cost) }) : ""}${taken ? `. ${tr("writeoff.reserved_label")} ${taken}. ${tr("writeoff.reserved_note")}` : ""}`} okLabel={tr("kit.confirm")} danger={false} onConfirm={post} onClose={() => setDialog(null)} />
-      )}
-      {dialog === "delete" && (
-        <ConfirmDialog title={tr("writeoff.delete_draft_question", { doc: numSuffix(doc.number) })} text={tr("writeoff.delete_draft_text", { photoFileIds: lines.some((l) => l.photo_file_ids.length > 0) ? tr("writeoff.with_photos_suffix") : "" })} okLabel={tr("common.delete")} pin={false} onConfirm={remove} onClose={() => setDialog(null)} />
-      )}
-      {share && (
-        <PrintExport
-          session={session}
-          storeName={env.me.store_name}
-          title={title}
-          subtitle={metaText}
-          forms={[
-            { key: "form", title: tr("writeoff.act"), name: tr("writeoff.act"), heading: `${tr("writeoff.act")} · ${title}`, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(lines.map(reasonLabel))].join(", ") }) },
-          ]}
-          parts={docParts(histHead, histRows, lines)}
-          onError={setNote}
-          onClose={() => setShare(false)}
-        />
-      )}
-        </>
-      }
+      after={after}
     />
   );
 }

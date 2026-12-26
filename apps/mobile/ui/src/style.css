@@ -1561,3 +1561,36 @@ body {
 .m-desk[data-page] :is(.uk-profile, .uk-nset-bar, .uk-stabs) {
   display: none;
 }
+
+/* Документ по шагам: один шаг на экране, строки — от края до края */
+.m-desk:has(> .m-steps),
+.m-desk:has(.m-steps) {
+  padding-inline: 0;
+}
+.m-steps > .m-chips {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--ground);
+}
+.m-steps__msg:not(:empty) {
+  padding: 4px 14px;
+}
+.m-steps__msg > p,
+.m-steps__saved {
+  color: var(--muted);
+  font-size: 14px;
+}
+.m-steps__saved {
+  padding: 14px;
+}
+.m-steps__total {
+  background: var(--surface);
+}
+.m-head__slot {
+  display: flex;
+  align-items: center;
+}
+.m-head__slot:not(:empty) + .m-ib {
+  display: none;
+}
