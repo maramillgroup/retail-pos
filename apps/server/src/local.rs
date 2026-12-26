@@ -251,6 +251,28 @@ const PG_FILES: &[&str] = if cfg!(all(windows, feature = "local-bundled")) {
     &["share/extension/pg_trgm.control"]
 };
 
+/// Сколько ждать, пока папку данных освободит прежний сервер ПК: программа даёт ему на остановку 20 с.
+const BUSY_WAIT: Duration = Duration::from_secs(30);
+
+/// Папка данных — у одного сервера ПК (замечание 813): второй останавливал базу первого и поднимал свою. Замок снимает
+/// сама система, когда процесс закончился, даже аварийно.
+async fn own(data: &Path, wait: Duration) -> AppResult<std::fs::File> {
+    let file = std::fs::File::create(data.join("server.lock")).map_err(io)?;
+    let until = tokio::time::Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::Error(e)) => return Err(io(e)),
+            Err(std::fs::TryLockError::WouldBlock) if tokio::time::Instant::now() >= until => {
+                return Err(AppError::Internal(
+                    "база на этом компьютере занята другой копией программы".into(),
+                ));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => tokio::time::sleep(Duration::from_millis(100)).await,
+        }
+    }
+}
+
 /// Запустить сервер ПК: база, миграции, API на 127.0.0.1, отправка журнала, ежедневная копия. Причина отказа — в
 /// выводе: программа переписывает её в журнал.
 pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
@@ -264,6 +286,8 @@ pub async fn run(data: PathBuf, port: u16) -> AppResult<()> {
 
 async fn start(data: PathBuf, port: u16) -> AppResult<()> {
     std::fs::create_dir_all(&data).map_err(io)?;
+    // До остановки базы ниже (`pg.stop`): она рассчитана на базу, оставшуюся после аварии, а не на работающую.
+    let _own = own(&data, BUSY_WAIT).await?;
     let s = secrets(&data)?;
     let free = std::net::TcpListener::bind("127.0.0.1:0").map_err(io)?;
     let pg_port = free.local_addr().map_err(io)?.port();
@@ -440,6 +464,22 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Замечание 813: вторая копия не получает папку данных, пока работает первая, и получает сразу после неё.
+    #[tokio::test]
+    async fn the_data_folder_belongs_to_one_server() {
+        let dir = std::env::temp_dir().join(format!("retail-own-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = own(&dir, Duration::ZERO).await.unwrap();
+        assert!(own(&dir, Duration::from_millis(300)).await.is_err());
+        let (second, ()) = tokio::join!(own(&dir, Duration::from_secs(20)), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(first);
+        });
+        assert!(second.is_ok());
+        drop(second);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     /// Замечание 626: недописанная копия не считается копией и не остаётся в папке.
     #[tokio::test]

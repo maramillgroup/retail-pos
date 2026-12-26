@@ -22,7 +22,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка')
     name: Сборка и самопроверка на macOS
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,7 +35,9 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: |
+            apps/desktop/src-tauri
+            .
 
       - name: Иконки из app-icon.svg
         run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
@@ -62,6 +64,16 @@ jobs:
             sleep 2
           done
           ls -la selftest
+
+      - name: Сервер на ПК со встроенной базой
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: infra/desktop/build-local-server.sh
+      - name: Второй запуск программы (замечание 813)
+        run: |
+          BIN=apps/desktop/src-tauri/target/debug
+          cp apps/desktop/src-tauri/binaries/retail-server-aarch64-apple-darwin "$BIN/retail-server"
+          node infra/desktop/check-second-launch.mjs "$BIN/retail-desktop"
 
       - uses: actions/upload-artifact@v4
         if: always()
