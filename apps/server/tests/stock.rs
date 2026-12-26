@@ -2717,6 +2717,24 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
         (Some(1_000_000), Some(12_000))
     );
     assert_eq!(full["rows"][1]["idle_days"].as_i64(), Some(100));
+    // 821: код места или его метка (сканер — и в русской раскладке) — товары с этого места, в списке и в подборе товара.
+    let boots_only = vec!["Ботильоны замша".to_owned()];
+    let sneakers_only = vec!["Кроссовки текстиль".to_owned()];
+    for (place, want) in [
+        (
+            "A1",
+            vec!["Ботильоны замша".to_owned(), "Кроссовки текстиль".to_owned()],
+        ),
+        ("а2", sneakers_only.clone()),
+        ("LA2", sneakers_only.clone()),
+        ("ДФ2", sneakers_only),
+        ("A3", vec![]),
+        ("BT-1", boots_only),
+    ] {
+        assert_eq!(names(&list(&format!("?q={}", urlencode(place))).await), want, "{place}");
+        let found = get(&app, &seller, &format!("/api/v1/stock/products?q={}", urlencode(place))).await;
+        assert_eq!(names(&json!({ "rows": found.body })), want, "{place}");
+    }
     // Места размеров в наличии: 37 — с первой приёмки (A1), 38 — со второй (A2).
     let sn = &all["rows"][1];
     assert_eq!(id(&sn["product_id"]), sneakers);

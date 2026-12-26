@@ -106,7 +106,7 @@ import {
   type StaffPerson,
   type StockProduct,
 } from "../../api/client";
-import { isPlaceLabel, noBarcodeText } from "../../app/scan";
+import { isPlaceLabel, isPlaceQuery, noBarcodeText, placeOfLabel } from "../../app/scan";
 import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
@@ -671,7 +671,8 @@ function Sale({
         .searchProducts(env.session, t)
         .then((r) => {
           if (!live) return;
-          setFound(r.slice(0, 6));
+          // С одного места — все товары, а не первые шесть.
+          setFound(isPlaceQuery(t) ? r : r.slice(0, 6));
           setSearching(r.length ? "" : "none");
         })
         .catch(() => {
@@ -753,6 +754,8 @@ function Sale({
       const b = await api.barcode(env.session, code);
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
+      // Метка места — товары с этого места в списке под полем (замечание 821).
+      if (e instanceof RequestError && e.status === 404 && isPlaceLabel(code)) return setQ(placeOfLabel(code));
       // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
       if (errText(env, e, "") !== null) setNotice({ kind: "error", text: noBarcodeText(code, tr("pos.barcode_missing", { code })), until: "action" });
     }

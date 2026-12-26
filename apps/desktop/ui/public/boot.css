@@ -2,6 +2,8 @@
    boot-scenes.js на холсте. Цвета — темы «Классика» (--ground, --ink, --muted в ui-kit/src/themes.css; ADR-0045). */
 .boot { position: fixed; inset: 0; z-index: 100; pointer-events: none; overflow: hidden; background: #f4f2ed; color: #1f2421; }
 .boot__scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Медленный компьютер: холст мельче, логотип и название поверх него — в точках экрана (boot-scenes.js). */
+.boot__sharp { position: absolute; display: block; opacity: 0; }
 /* Название нарисовано на холсте; здесь — для чтения с экрана. */
 .boot__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .boot__wait { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font: 600 14px/1.4 Inter, system-ui, sans-serif; color: #676c68; opacity: 0; transition: opacity 0.3s; }

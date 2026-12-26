@@ -161,7 +161,7 @@ input.uk-check:disabled { opacity: .45; }
 .uk-rmk__scan { border-radius: var(--radius-pill); border: 0; padding: 0 24px; min-height: 60px; }
 .uk-rmk__scan:focus-within { box-shadow: 0 0 0 2px var(--accent-ink); }
 .uk-rmk__scanicon { color: var(--accent-ink); }
-.uk-rmk__results { border: 0; border-radius: var(--radius-lg); top: 70px; padding: 8px; }
+.uk-rmk__results { border: 0; border-radius: var(--radius-lg); top: 70px; padding: 8px; max-height: min(60vh, 520px); overflow-y: auto; }
 .uk-rmk__size { border: 0; border-radius: var(--radius-pill); min-width: 50px; min-height: 46px; }
 .uk-rmk__lines { border: 0; border-radius: var(--radius-lg); }
 .uk-rmk__table th { background: var(--surface); border-bottom-color: var(--line-soft); padding-top: 16px; }
@@ -202,6 +202,15 @@ input.uk-check:disabled { opacity: .45; }
 .uk-rmk__toast { border-radius: var(--radius-pill); padding: 16px 28px; }
 .uk-rmk__notice, .uk-rmk__checks { border-radius: var(--radius); padding: 12px 20px; }
 .uk-rmk__modal > .uk-rmk__actions { margin: 0 -28px -28px; padding: 0 28px 28px; border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
+/* Открытие смены в невысоком окне: сумма и «Открыть смену» — одной строкой, над ними видно «Начать работу» (замечание 819). */
+@media (max-height: 700px) {
+  .uk-rmk__modal[data-center] { padding: 12px 28px; gap: 8px; }
+  .uk-rmk__modal[data-center] > .uk-rmk__actions[data-stack] { flex-flow: row wrap; align-items: flex-end; margin-bottom: -12px; padding-bottom: 12px; }
+  .uk-rmk__actions[data-stack] > .uk-rmk__field { flex: 1 1 40%; min-width: 0; }
+  .uk-rmk__actions[data-stack] > .uk-rmk__field input { width: 100%; min-width: 0; box-sizing: border-box; }
+  .uk-rmk__actions[data-stack] > .uk-rmk__btn { flex: 1 1 30%; }
+  .uk-rmk__actions[data-stack] > :not(.uk-rmk__field, .uk-rmk__btn) { order: 1; flex: 1 1 100%; }
+}
 
 /* Вход. */
 .uk-lock-card, .uk-form-card { border-radius: var(--radius-xl); }

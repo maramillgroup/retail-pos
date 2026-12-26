@@ -612,9 +612,15 @@ pub struct FoundRow {
 }
 
 /// Действующие товары: каждое слово запроса — в названии, типе или артикуле (`app_match`, замечания 111–113
-/// к b1.6), либо точный штрихкод. Точное совпадение
+/// к b1.6), либо точный штрихкод, либо место хранения `place` (замечание 821). Точное совпадение
 /// артикула или штрихкода — первым (и не отрезается лимитом), частичные — ниже, по названию.
-pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i64) -> AppResult<Vec<FoundRow>> {
+pub async fn search(
+    conn: &mut PgConnection,
+    pattern: &str,
+    code: &str,
+    place: Option<&str>,
+    limit: i64,
+) -> AppResult<Vec<FoundRow>> {
     Ok(sqlx::query_as!(
         FoundRow,
         r#"SELECT p.id, p.name, p.article, p.factory_article, c.name AS category, COALESCE(t.name, '') AS "product_type!", p.material, p.brand,
@@ -626,7 +632,14 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
            WHERE p.draft_doc_id IS NULL AND p.archived_at IS NULL
              AND (app_match(p.name || ' ' || COALESCE(t.name, ''), p.article, p.factory_article, $1)
                   OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
-                             WHERE s.product_id = p.id AND b.code = $2))
+                             WHERE s.product_id = p.id AND b.code = $2)
+                  OR EXISTS (SELECT 1 FROM locations pl
+                             WHERE pl.code = $4
+                               AND (EXISTS (SELECT 1 FROM skus k WHERE k.product_id = p.id AND k.location_id = pl.id
+                                              AND k.archived_at IS NULL)
+                                    OR (pl.id = p.location_id
+                                        AND NOT EXISTS (SELECT 1 FROM skus k WHERE k.product_id = p.id
+                                                          AND k.location_id IS NOT NULL AND k.archived_at IS NULL)))))
            ORDER BY (app_lower(p.article) = app_lower($2)
                      OR EXISTS (SELECT 1 FROM barcodes b JOIN skus s ON s.id = b.sku_id
                                 WHERE s.product_id = p.id AND b.code = $2)) DESC,
@@ -634,7 +647,8 @@ pub async fn search(conn: &mut PgConnection, pattern: &str, code: &str, limit: i
            LIMIT $3"#,
         pattern,
         code,
-        limit
+        limit,
+        place
     )
     .fetch_all(conn)
     .await?)

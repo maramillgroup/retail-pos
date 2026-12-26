@@ -715,19 +715,20 @@ pub struct FoundSkuView {
     pub barcode: Option<String>,
 }
 
-/// Поиск действующих товаров: слова из названия, типа или артикула, либо штрихкод целиком (ТЗ 9.4 «Уже есть в базе?»).
+/// Поиск действующих товаров: слова из названия, типа или артикула, штрихкод целиком (ТЗ 9.4 «Уже есть в базе?») или
+/// место хранения — его код или метка (замечание 821).
 /// Черновые товары не находятся (ТЗ 9.4).
 pub async fn search_products(conn: &mut PgConnection, query: &str, limit: i64) -> AppResult<Vec<FoundProduct>> {
     let q = query.trim();
     if q.chars().count() < 2 {
         return Ok(Vec::new());
     }
-    let mut rows = r::search(conn, q, q, limit).await?;
+    let mut rows = r::search(conn, q, q, platform::text::place_code(q).as_deref(), limit).await?;
     // Набрано не в той раскладке (замечание 608).
     if rows.is_empty()
         && let Some(other) = platform::text::other_layout(q)
     {
-        rows = r::search(conn, &other, &other, limit).await?;
+        rows = r::search(conn, &other, &other, None, limit).await?;
     }
     let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
     let skus = r::skus_of(conn, &ids).await?;

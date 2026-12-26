@@ -406,7 +406,7 @@ async fn unpaid_order_may_be_taken_in_part() {
     shop.refused(
         "/api/v1/pos/quote",
         json!({ "lines": [item(&shop.boots, 3)], "order_id": o["order"]["id"] }),
-        "Ботильоны замша, 37: в заказе только 2. Лишнее уберите из чека",
+        "Ботильоны замша, 37: в заказе только 2, лишнее не добавлено",
     )
     .await;
     let other = shop.receipt("Сандалии", "SN-003", 300_000, 700_000).await;

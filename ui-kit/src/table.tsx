@@ -80,6 +80,8 @@ export function sortRows<T>(rows: T[], columns: Column<T>[], sort: SortState | n
 
 /** Меньше этого «Товар» (столбец `flex`) не сжимается. */
 const FLEX_MIN = 160;
+/** Не хватает стольких точек и меньше — их уступает «Товар», а не появляется прокрутка (замечание 818). */
+const SPARE = 24;
 
 /**
  * Наименьшая ширина таблицы со столбцом `flex`: заданные ширины остальных и место для «Товара». Окно уже —
@@ -195,7 +197,8 @@ export function DataTable<T>({
   // прокручивается вбок с закреплённым первым столбцом — как в документе (замечание 30 к b1.3: «Цена» за краем на 640).
   const autoHiddenWidth = ordered.filter((c) => !hidden?.includes(c.key) && narrowHidden(c)).reduce((n, c) => n + (c.width ?? 120), 0);
   const hasFlex = cols.some((c) => c.flex);
-  const tableMin = Math.max(minWidth ? minWidth - autoHiddenWidth : 0, hasFlex ? flexTableMin(cols, selected !== undefined, Boolean(rowHref || onRowClick), padInside ? 0 : boxWidth > 0 && boxWidth <= 820 ? 16 : 24) : 0);
+  const wanted = Math.max(minWidth ? minWidth - autoHiddenWidth : 0, hasFlex ? flexTableMin(cols, selected !== undefined, Boolean(rowHref || onRowClick), padInside ? 0 : boxWidth > 0 && boxWidth <= 820 ? 16 : 24) : 0);
+  const tableMin = hasFlex && boxWidth > 0 && wanted > boxWidth && wanted - boxWidth <= SPARE ? 0 : wanted;
   // Ширины столбцов не «скачут» от сортировки и поиска: столбец без переноса только растёт до самой широкой
   // показанной строки; сбрасывается при смене столбцов и ширины окна (замечания 108, 119 к b1.6).
   const grown = useRef<{ layout: string; w: Record<string, number> }>({ layout: "", w: {} });

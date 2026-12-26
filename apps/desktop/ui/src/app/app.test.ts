@@ -1,6 +1,6 @@
 import { pinField, validateNewPin } from "./ChangePin";
 import { defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode } from "./prefs";
-import { isPlaceLabel, placeOfLabel, scanOpensCard } from "./scan";
+import { isPlaceLabel, isPlaceQuery, placeOfLabel, scanOpensCard } from "./scan";
 import { defaultSection, sectionFromHash } from "./sections";
 
 describe("меню (8.1, 8.5)", () => {
@@ -68,6 +68,8 @@ describe("скан штрихкода открывает карточку тов
     expect(["LA2", "LA1-1", "ДФ1-1", "2000000000015", "LAB-1", "A1-1"].map(isPlaceLabel)).toEqual([true, true, true, false, false, false]);
     // 515: в поле поиска мест — код места, а не «ДФ1-1»; чужой код — как есть.
     expect(["LA1-1", "ДФ1-1", "la2", "A1-1"].map(placeOfLabel)).toEqual(["A1-1", "A1-1", "A2", "A1-1"]);
+    // 821: место в поиске товара — кодом или меткой.
+    expect(["A1-1", "А2", "ДФ1-1", "BT-001", "туфли", "37"].map(isPlaceQuery)).toEqual([true, true, true, false, false, false]);
   });
 });
 

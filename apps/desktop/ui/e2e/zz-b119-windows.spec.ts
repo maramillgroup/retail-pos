@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, receiveShoe, resetViews, scanCode, typePin } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { apiAs, closeShift, pick, receiveShoe, resetViews, scale, scanCode, typePin, wholly } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.18 (проверка на Windows 26.12.2026): 801–812. Проверки действиями (ADR-0030); товар — свой. */
@@ -24,36 +24,6 @@ const go = (page: Page, hash: string) =>
   page.evaluate((h) => {
     window.location.hash = h;
   }, hash);
-
-/** Масштаб 115 % — как «Мой профиль › Внешний вид» (только на это окно, без сохранения). */
-const scale = (page: Page, on: boolean) =>
-  page.evaluate((x) => {
-    if (x) document.documentElement.dataset.scale = "115";
-    else delete document.documentElement.dataset.scale;
-    window.dispatchEvent(new Event("resize"));
-  }, on);
-
-/** Элемент виден целиком: в каждом углу и посередине — он сам, а не то, что поверх него. */
-async function wholly(l: Locator) {
-  await expect
-    .poll(() =>
-      l.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const at: [number, number][] = [
-          [r.left + 3, r.top + 3],
-          [r.right - 3, r.top + 3],
-          [r.left + r.width / 2, r.top + r.height / 2],
-          [r.left + 3, r.bottom - 3],
-          [r.right - 3, r.bottom - 3],
-        ];
-        return at.every(([x, y]) => {
-          const top = document.elementFromPoint(x, y);
-          return top !== null && (el.contains(top) || top.contains(el));
-        });
-      }),
-    )
-    .toBe(true);
-}
 
 /** Принять три пары товара; размер — его код в учёте. */
 async function skuOf(call: Awaited<ReturnType<typeof apiAs>>, name: string, size: string, article: string) {

@@ -341,8 +341,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
       .catch((e: unknown) => {
         if (e instanceof RequestError && e.status === 401) onLock(null);
         // Товара с таким кодом нет, а это метка места — открыть место, а не заводить товар (замечания 473, 474).
+        // На списке товаров — показать товары с этого места (замечание 821).
         else if (e instanceof RequestError && e.status === 404 && isPlaceLabel(code)) {
-          if (["stock.receipt.draft", "stock.receipt.post", "stock.places.manage"].some((p) => me.permissions.includes(p))) window.location.hash = listHref("places", placeOfLabel(code));
+          if (/^#\/stock\/products(\?|$)/.test(window.location.hash)) window.location.hash = listHref("products", placeOfLabel(code));
+          else if (["stock.receipt.draft", "stock.receipt.post", "stock.places.manage"].some((p) => me.permissions.includes(p))) window.location.hash = listHref("places", placeOfLabel(code));
           else setToast(noBarcodeText(code, ""));
         }
         // Неизвестный код — «Создать товар с этим кодом», если можно заводить приход (замечание 50 к b1.2).
@@ -715,6 +717,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
             onCloseDrawer={() => {
               setDrawer(false);
               setPeek(false);
+              // Мышь стоит на выбранном пункте: без этого наведение держало бы меню открытым (замечание 815).
+              armHover(mouse.current);
             }}
             rmkHref={allowed.includes("pos") ? "#/pos" : undefined}
             rmkActive={section === "pos"}

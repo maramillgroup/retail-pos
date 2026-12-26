@@ -22,11 +22,21 @@ const go = (page: Page, hash: string) =>
     window.location.hash = h;
   }, hash);
 
-/** На холсте запуска что-то нарисовано поверх фона: в верхней половине (логотип) и в нижней (название). */
-const drawn = (canvas: Locator) =>
-  canvas.evaluate((c: HTMLCanvasElement) => {
+/** На экране запуска что-то нарисовано поверх фона: в верхней половине (логотип) и в нижней (название). На медленном
+ * компьютере логотип и название — отдельными холстами поверх общего. */
+const drawn = (boot: Locator) =>
+  boot.evaluate((b) => {
+    const all = [...b.querySelectorAll("canvas")];
+    const box = all[0]?.getBoundingClientRect();
+    if (!box?.width) return false;
+    const c = Object.assign(document.createElement("canvas"), { width: Math.round(box.width), height: Math.round(box.height) });
     const g = c.getContext("2d");
-    if (!g || !c.width) return false;
+    if (!g) return false;
+    for (const l of all) {
+      const r = l.getBoundingClientRect();
+      g.globalAlpha = Number(getComputedStyle(l).opacity);
+      g.drawImage(l, r.x - box.x, r.y - box.y, r.width, r.height);
+    }
     const marks = (y0: number, y1: number) => {
       const d = g.getImageData(0, Math.round(c.height * y0), c.width, Math.round(c.height * (y1 - y0))).data;
       let n = 0;
@@ -139,7 +149,7 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   });
   await page.goto("/", { waitUntil: "commit" });
   const boot = page.getByRole("status", { name: "Загрузка программы" });
-  await expect.poll(() => drawn(boot.locator("canvas"))).toBe(true);
+  await expect.poll(() => drawn(boot)).toBe(true);
   const store = await page.evaluate(() => localStorage.getItem("retail.store_name"));
   await expect(boot.locator(".boot__name")).toHaveText(store ?? "");
   await expect(page).toHaveTitle(store ?? "");
@@ -204,7 +214,7 @@ test("анимация и шрифт запуска: образец меняет
     await expect(sample).toHaveClass(new RegExp(`boot--${code}( |$)`));
     // Анимация доходит до конца, и на холсте остаются логотип и название: рисунок есть и по центру, и под ним.
     await expect(sample).toHaveAttribute("data-played", "true", { timeout: 15_000 });
-    expect(await drawn(sample.locator("canvas"))).toBe(true);
+    expect(await drawn(sample)).toBe(true);
   }
   for (const [title, code] of [["Montserrat", "montserrat"], ["Oswald", "oswald"], ["Comfortaa", "comfortaa"], ["Cormorant", "cormorant"], ["Yeseva One", "yeseva"], ["Caveat", "caveat"], ["Pacifico", "pacifico"], ["Lobster", "lobster"]]) {
     await saving(page, () => card.getByRole("radio", { name: title, exact: true }).click());
