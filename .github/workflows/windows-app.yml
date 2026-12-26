@@ -36,6 +36,10 @@ jobs:
         run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
       - name: Сборка приложения (debug, без установщика)
         run: pnpm --filter @retail/desktop tauri build --debug --no-bundle
+      # То же, что при сборке установщика: код только для macOS здесь — лишний, и сборка релиза на нём останавливалась (b1.20).
+      - name: Clippy оболочки Tauri
+        shell: bash
+        run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
       - name: Уведомления из свёрнутого окна (замечание 826)
         shell: powershell
         run: infra/desktop/check-notify-windows.ps1 -Exe apps/desktop/src-tauri/target/debug/retail-desktop.exe
