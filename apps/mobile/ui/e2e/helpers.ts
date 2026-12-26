@@ -111,8 +111,15 @@ export async function fakeCamera(page: Page, code: string) {
       window.requestAnimationFrame(draw);
     };
     draw();
-    MediaDevices.prototype.getUserMedia = () => Promise.resolve(canvas.captureStream(15));
+    // Одна съёмка на страницу, каждому открытию — её копия, как у настоящей камеры.
+    const camera = canvas.captureStream(15);
+    MediaDevices.prototype.getUserMedia = () => Promise.resolve(camera.clone());
   }, code && bars(code));
+}
+
+/** Проверка упала: что на экране и работает ли в этом браузере камера. */
+export async function explain(page: Page, status?: string) {
+  if (status === "failed" || status === "timedOut") console.log(await cameraFacts(page), await page.locator("body").innerText());
 }
 
 /** Что умеет браузер проверки с камерой: печатается, если камера не открылась. */
@@ -131,6 +138,7 @@ export const cameraFacts = (page: Page) =>
     }
     document.body.append(video);
     const plays = await soon(video.play());
+    await new Promise((r) => window.setTimeout(r, 1000));
     const size = `${video.videoWidth}×${video.videoHeight}`;
     video.remove();
     return `камера: ${stream}; показ: ${plays}; кадр: ${size}; на экране: ${document.querySelector(".m-cam")?.textContent ?? ""}`;

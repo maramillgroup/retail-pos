@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cameraFacts, fakeCamera, fits, login, opener, readSeed, register, swipe, watch } from "./helpers";
+import { explain, fakeCamera, fits, login, opener, readSeed, register, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -13,7 +13,10 @@ test.beforeAll(async ({ browser }) => {
   await register(page, "Телефон для документов");
   await login(page);
 });
-test.afterEach(() => expect(errors.splice(0)).toEqual([]));
+test.afterEach(async () => {
+  await explain(page, test.info().status);
+  expect(errors.splice(0)).toEqual([]);
+});
 
 const step = (name: string) => page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name, exact: true });
 const rows = () => page.locator(".m-steps .m-rows .m-row");
@@ -61,7 +64,7 @@ test("приёмка по шагам: накладная, товар со ска
   await expect(rows()).toHaveCount(1);
   await fits(page, "товары");
   await scan("2000000000015");
-  await expect(page.locator(".m-cam"), await cameraFacts(page)).toContainText("в приёмке 2", { timeout: 10_000 });
+  await expect(page.locator(".m-cam")).toContainText("в приёмке 2", { timeout: 10_000 });
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   await expect(rows()).toContainText("× 2");
 
