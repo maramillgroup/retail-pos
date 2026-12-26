@@ -613,6 +613,8 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-ps__row { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-soft); cursor: pointer; }
 .uk-ps__row:last-child { border-bottom: 0; }
 .uk-ps__row:hover, .uk-ps__row[aria-selected="true"] { background: var(--accent-soft); }
+/* Размеры того же цвета, что и подсветка строки, на ней не видны (замечание 825). */
+.uk-ps__row:is(:hover, [aria-selected="true"]) :is(.uk-pillbtn:not([aria-pressed="true"]), .uk-szp__p:not(.uk-szp__p--off, .uk-szp__p--minus), .uk-wo-result__thumb) { background: var(--surface); }
 /* Строка инструментов на узком окне: поиск на всё место, «…» с фильтрами, столбцами и «Поделиться». */
 .uk-ltb--narrow .uk-ltb__search { flex: 1 1 auto; min-width: 0; }
 .uk-ltb__more { position: relative; display: inline-flex; }
