@@ -302,3 +302,26 @@ test("ADR-0082: смена сломанного компьютера продо�
   await close();
   await broken.close();
 });
+
+test("813: второй сервер ПК на той же базе ждёт, пока закроют первый, и базу у него не останавливает", async ({ context }) => {
+  test.setTimeout(240_000);
+  const data = mkdtempSync(join(tmpdir(), "retail-pc-"));
+  const first = await start(context, data);
+  // Запрос к базе, а не только к серверу: без неё он отвечал «Внутренняя ошибка сервера».
+  const works = async (p: Program) => (await p.page.request.get(`${p.pc}/api/v1/sync/local/status`)).status();
+  expect(await works(first)).toBe(200);
+
+  let opened = false;
+  const second = start(context, data).then((p) => {
+    opened = true;
+    return p;
+  });
+  await first.page.waitForTimeout(8_000);
+  expect(opened).toBe(false);
+  expect(await works(first)).toBe(200);
+
+  await first.close();
+  const program = await second;
+  expect(await works(program)).toBe(200);
+  await program.close();
+});
