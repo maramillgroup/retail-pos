@@ -827,3 +827,108 @@ async fn shared_sales_split_equally() {
     assert_eq!((percent(seller).await, percent(manager).await), (252_000, 36_000));
     x.t.drop().await;
 }
+
+/// Замечание 704: кладовщик работал, но продавать не вправе — доли не получает. Прежние чеки делятся как делились,
+/// смена роли прошлых долей не меняет.
+#[tokio::test]
+async fn shared_sales_only_between_those_who_may_sell() {
+    let x = Shop::new().await;
+    let [owner, manager, seller] = [RoleCode::Owner, RoleCode::Manager, RoleCode::Seller].map(|r| x.user(r));
+    let (m, sku, keeper, role) = (x.last_month(), x.goods(9).await, Uuid::now_v7(), Uuid::now_v7());
+    let t = month(m);
+    x.sql(&format!(
+        "INSERT INTO roles (id, tenant_id, code, name) SELECT '{role}', tenant_id, 'custom', 'Кладовщик' FROM users WHERE id = '{owner}';
+         INSERT INTO role_permissions (tenant_id, role_id, permission, require_pin)
+         SELECT tenant_id, '{role}', 'stock.products.view', false FROM users WHERE id = '{owner}';
+         INSERT INTO users (id, tenant_id, first_name, role_id, pin_hash)
+         SELECT '{keeper}', tenant_id, 'Сауле', '{role}', pin_hash FROM users WHERE id = '{owner}'"
+    ))
+    .await;
+    for user in [manager, seller, keeper] {
+        x.ok(
+            &format!("/api/v1/staff/employees/{user}/schemes"),
+            json!({ "id": Uuid::now_v7(), "valid_from": m, "percent_bp": 300, "percent_base": "own", "goods_categories": [] }),
+        )
+        .await;
+    }
+    x.ok("/api/v1/core/settings/sales", json!({ "share_by": "day" })).await;
+
+    // Смену открывает тот, кто не продаёт, — отметки на смене у него нет.
+    let sells = |on: bool| {
+        let sql = if on {
+            format!(
+                "INSERT INTO role_permissions (tenant_id, role_id, permission, require_pin)
+                 SELECT tenant_id, role_id, 'pos.sell', false FROM users WHERE id = '{owner}'"
+            )
+        } else {
+            format!(
+                "DELETE FROM role_permissions
+                 WHERE permission = 'pos.sell' AND role_id = (SELECT role_id FROM users WHERE id = '{owner}')"
+            )
+        };
+        let x = &x;
+        async move { x.sql(&sql).await }
+    };
+    sells(false).await;
+    let state = x.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(state["staff"], json!([]));
+    sells(true).await;
+
+    // 3-го на кассе управляющий и продавец, пробивает чеки владелец; кладовщик вписан в табель 3-го и 6-го.
+    x.sql(&format!(
+        "UPDATE shifts SET opened_at = '{t}-03 09:00+05';
+         INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, ended_at, confirmed_by)
+         SELECT gen_random_uuid(), s.tenant_id, s.id, u::uuid, '{t}-03 10:00+05', '{t}-03 20:00+05', 'pin'
+         FROM shifts s, unnest(ARRAY['{manager}', '{seller}']) u;
+         INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, confirmed_by)
+         SELECT gen_random_uuid(), tenant_id, id, '{owner}', '{t}-03 09:00+05', 'pin' FROM shifts"
+    ))
+    .await;
+    for day in ["03", "06"] {
+        let work = json!({ "fix": { "kind": "work", "from": "10:00", "to": "19:00", "reason": "склад" }, "confirmation": pin(PIN) });
+        x.ok(&format!("/api/v1/staff/timesheet/{keeper}/{t}-{day}"), work).await;
+    }
+    let sold = |qty: i64, day: &'static str, old: bool| {
+        let (x, t) = (&x, &t);
+        async move {
+            let check = x.sell(sku, qty).await["id"].as_str().unwrap().to_owned();
+            let rule = if old { ", share_by = 'day'" } else { "" };
+            x.sql(&format!(
+                "UPDATE pos_checks SET at = '{t}-{day} 12:00+05'{rule} WHERE id = '{check}'"
+            ))
+            .await;
+        }
+    };
+    let earned = || {
+        let x = &x;
+        async move {
+            let sheet = x.sheet(m).await;
+            [manager, seller, keeper].map(|u| {
+                let row = find(&sheet["rows"], "user_id", &u.to_string());
+                let lines = row["lines"].as_array().unwrap();
+                lines.iter().map(|l| l["amount"].as_i64().unwrap()).sum::<i64>()
+            })
+        }
+    };
+
+    // Чек, пробитый до этого правила: 48 000 на троих, по 16 000; 3 % — 480 ₸.
+    sold(2, "03", true).await;
+    assert_eq!(earned().await, [48_000, 48_000, 48_000]);
+    // Новый чек в тот же день: 48 000 на двоих, по 24 000; 3 % — 720 ₸.
+    sold(2, "03", false).await;
+    assert_eq!(earned().await, [120_000, 120_000, 48_000]);
+    // 6-го в табеле один кладовщик: 24 000 делят те, кто отмечен на смене, по 12 000.
+    sold(1, "06", false).await;
+    assert_eq!(earned().await, [156_000, 156_000, 48_000]);
+    // «За месяц»: 24 000 на двоих.
+    x.ok("/api/v1/core/settings/sales", json!({ "share_by": "month" }))
+        .await;
+    sold(1, "06", false).await;
+    assert_eq!(earned().await, [192_000, 192_000, 48_000]);
+
+    // Управляющего перевели на склад: то, что он продал, остаётся у него.
+    x.sql(&format!("UPDATE users SET role_id = '{role}' WHERE id = '{manager}'"))
+        .await;
+    assert_eq!(earned().await, [192_000, 192_000, 48_000]);
+    x.t.drop().await;
+}
