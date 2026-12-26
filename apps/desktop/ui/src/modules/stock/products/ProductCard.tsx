@@ -10,7 +10,6 @@ import {
   FormPanel,
   Skeleton,
   StatusPill,
-  ToolButton,
   formatCount,
   formatMoney,
   plural,
@@ -19,8 +18,6 @@ import {
   CardScreen,
   MoreButton,
   ScreenLoading,
-  PickList,
-  Button,
   Banner,
 } from "@retail/ui-kit";
 import { RequestError, api, type ProductEvent, type ProductScreen, type ProductSizeView, type PromoPrice, type References, type ZoneView } from "../../../api/client";
@@ -33,7 +30,6 @@ import { useStoredView } from "../receipt/ReceiptDoc";
 import { DIFF_TEXT, sizePair } from "../inventory/text";
 import { usePhotos } from "../receipt/photos";
 import { dmy } from "../pages/ReceiptList";
-import { ProductEdit } from "./ProductEdit";
 import { PrintExport } from "../../print/PrintExport";
 import { labelsOfSkus } from "../../print/model";
 import { goodsArticles } from "../goods";
@@ -41,8 +37,8 @@ import { tr, trForms } from "../../../i18n";
 
 /**
  * Карточка товара (макет Product, ТЗ 9.4, ADR-0027): шапка с плашкой «В продаже» / «Нет в наличии» и значками
- * «Изменить», «Переоценить», «Поделиться» (по правам); фото, данные, закупочная и наценка (по праву),
- * «Размеры» и «История» с ⚙, панели «Изменить товар» и «История товара».
+ * «Переоценить», «Поделиться» (по правам); фото, данные, закупочная и наценка (по праву), «Размеры» и «История» с ⚙,
+ * панель «История товара». Только просмотр: товар исправляют в его приёмке (ADR-0093).
  */
 
 /** «24.11.2026, 15:40». */
@@ -78,17 +74,15 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
   const [data, setData] = useState<ProductScreen | null>(null);
   const [refs, setRefs] = useState<References | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"edit" | "history" | null>(null);
+  const [panel, setPanel] = useState<"history" | null>(null);
   const [history, setHistory] = useState<ProductEvent[] | null>(null);
-  const [toast, setToast] = useState<{ text: string; labels: boolean } | null>(null);
-  // Окно «Печать и экспорт»: обычное или сразу на этикетках.
-  const [share, setShare] = useState<"form" | "labels" | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [share, setShare] = useState(false);
   const [photo, setPhoto] = useState(0);
   const envRef = useRef(env);
   envRef.current = env;
   const session = env.session;
   const seeCost = can(env, "stock.products.view_cost");
-  const canEdit = can(env, "stock.products.edit");
 
   const card = data?.card;
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.goods"), href: stockHref("products") }, { label: card?.name ?? tr("kit.product") }]);
@@ -132,15 +126,6 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       .catch(() => undefined);
   }, [session]);
   const placeOptions = useMemo(() => zones.flatMap((z) => z.locations.filter((l) => !l.disabled).map((l): [string, string] => [l.id, l.code])), [zones]);
-  // По `id` из адреса, а не из `data`: столбцы запоминаются до загрузки товара, и проверка `data` молча
-  // отменяла выбор места (замечание 212).
-  const setSizePlace = async (sku: string, loc: string | null) => {
-    try {
-      setData(await api.setSizeLocation(session, id, sku, loc));
-    } catch (e) {
-      setToast({ text: errorText(env, e, tr("common.place_save_failed")) ?? tr("common.place_save_failed"), labels: false });
-    }
-  };
   const hasReserved = data?.sizes.some((z) => z.reserved > 0) ?? false;
   const sizeColumns: Column<ProductSizeView>[] = useMemo(
     () => [
@@ -151,26 +136,14 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       // Столбец — только когда что-то отложено для заказов онлайн (ADR-0072).
       ...(hasReserved ? [{ key: "reserved", title: tr("orders.reserved"), hideBelow: 760, render: (z: ProductSizeView) => z.reserved }] : []),
       { key: "sold", title: tr("products.sold_30"), render: (z) => z.sold_30 },
-      // Место — у каждого размера, правится здесь же (ADR-0036 п. 7).
+      // Место — у каждого размера (ADR-0036 п. 7); меняется в приёмке товара (ADR-0093).
       {
         key: "place",
         title: tr("common.place"),
-        render: (z) =>
-          canEdit ? (
-            <PickList
-              label={tr("products.place_for_size", { z: z.label ?? "—" })}
-              value={z.location_id ?? ""}
-              placeholder={tr("common.no")}
-              options={[["", tr("common.no")] as [string, string], ...placeOptions]}
-              onChange={(v) => void setSizePlace(z.sku_id, v || null)}
-            />
-          ) : (
-            (placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—")
-          ),
+        render: (z) => placeOptions.find(([id]) => id === z.location_id)?.[1] ?? "—",
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canEdit, placeOptions, hasReserved],
+    [placeOptions, hasReserved],
   );
   const [sizeView, saveSizeView] = useStoredView("product.sizes", sizeColumns);
   const eventColumns: Column<ProductEvent>[] = useMemo(
@@ -202,7 +175,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       setHistory(await api.productHistory(session, id));
     } catch (e) {
       const t = errorText(env, e, tr("products.history_load_failed"));
-      if (t) setToast({ text: t, labels: false });
+      if (t) setToast(t);
     }
   };
 
@@ -230,7 +203,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       window.location.hash = `${stockHref("revaluations", doc.id)}?product=${d.card.id}&fresh=1`;
     } catch (e) {
       const t = errorText(env, e, tr("common.revalue_create_failed"));
-      if (t) setToast({ text: t, labels: false });
+      if (t) setToast(t);
     }
   };
 
@@ -301,9 +274,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             status={data.in_stock ? <StatusPill kind="ok">{tr("products.on_sale")}</StatusPill> : <StatusPill kind="mute">{tr("products.out_of_stock")}</StatusPill>}
             meta={meta}
             actions={
-              // Узкое окно: «Изменить» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
+              // Узкое окно — в «⋯» (замечание 61 к b1.6).
               <DocActions
-                primary={canEdit && <ToolButton icon="pencil" label={tr("common.edit")} text={tr("common.edit")} popup="dialog" onClick={() => setPanel("edit")} />}
                 items={[
                   ...(can(env, "stock.revalue.draft")
                   ? [
@@ -313,7 +285,7 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
                         : { icon: "percent" as const, label: tr("products.revalue"), text: tr("products.revalue"), disabled: true, title: tr("products.nothing_to_revalue") },
                     ]
                   : []),
-                  { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") },
+                  { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) },
                 ]}
               />
             }
@@ -324,8 +296,6 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
           alt: card.name,
           current: photo,
           onPick: setPhoto,
-          // «+» — фото добавляются в панели «Изменить товар» (до 4).
-          onAdd: canEdit ? () => setPanel("edit") : undefined,
         }}
         // Минусовой остаток — красным (замечание 436).
         fields={fields.map(([k, v]): [string, ReactNode] => [k, data.qty < 0 && k === tr("products.stock_left") ? <span className="uk-prod-minus">{v}</span> : v])}
@@ -389,27 +359,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
       </CardScreen>
       {toast && (
         <div className="uk-toast uk-prod-toast" role="status">
-          {toast.text}
-          {toast.labels && can(env, "stock.labels.print") && (
-            <>
-              {" "}
-              <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels")}</Button>
-            </>
-          )}
+          {toast}
         </div>
-      )}
-      {panel === "edit" && (
-        <ProductEdit
-          env={env}
-          refs={refs}
-          data={data}
-          onSaved={(d, priceChanged) => {
-            setData(d);
-            setPanel(null);
-            setToast({ text: priceChanged ? tr("products.saved_new_price") : tr("products.saved_history"), labels: priceChanged });
-          }}
-          onClose={() => setPanel(null)}
-        />
       )}
       {panel === "history" && (
         <FormPanel
@@ -451,9 +402,8 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
             ...(card.photo_ids.length ? [{ key: "photos", label: tr("print.product_photos"), title: tr("print.product_photos"), photos: card.photo_ids.map((x) => ({ id: x, caption: card.name })) }] : []),
           ]}
           labels={can(env, "stock.labels.print") ? { kind: "goods", byDoc: false, load: () => labelsOfSkus(session, labelSkus), disabled: labelSkus.length ? undefined : tr("print.nothing_in_stock") } : undefined}
-          initial={share === "labels" && labelSkus.length ? "labels" : undefined}
-          onError={(text) => setToast({ text, labels: false })}
-          onClose={() => setShare(null)}
+          onError={setToast}
+          onClose={() => setShare(false)}
         />
       )}
     </>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, resetViews, typePin } from "./helpers";
+import { closePanel, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -115,14 +115,18 @@ test.describe.serial("слои и нажатия", () => {
     await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("3713 замша");
     await expect(page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ })).toContainText(/^(Найдено|Всего): 1 товар/);
     await page.getByRole("table", { name: "Товары" }).locator("tbody a.uk-rowlink").first().click();
-    await page.getByRole("button", { name: "Изменить", exact: true }).click();
-    const panel = page.getByRole("region", { name: "Изменить товар" });
+    // Правка — из приёмки товара (ADR-0093).
+    await page.getByRole("table", { name: "История товара" }).getByRole("link", { name: /^Приёмка № / }).first().click();
+    await page.getByRole("table", { name: "Позиции документа" }).getByRole("row").filter({ hasText: "замша" }).first().click();
+    await page.getByRole("dialog", { name: "Товар в приёмке" }).getByRole("button", { name: "Изменить", exact: true }).click();
+    const panel = page.getByRole("dialog", { name: "Изменить товар" });
     const photos = panel.locator(".uk-photos [data-photo] img");
     await expect(photos).toHaveCount(3);
     const srcs = await photos.evaluateAll((is) => is.map((i) => (i as HTMLImageElement).src));
     await drag(page, await center(panel.locator('[data-photo="3"]')), await center(panel.locator('[data-photo="1"]')));
     await expect.poll(() => photos.first().evaluate((i) => (i as HTMLImageElement).src)).toBe(srcs[2]);
-    await panel.getByRole("button", { name: "Отмена" }).click();
+    await closePanel(panel);
+    await page.getByRole("dialog", { name: "Товар в приёмке" }).getByRole("button", { name: "Закрыть" }).last().click();
   });
 
   test("строка таблицы открывается щелчком по любой ячейке", async () => {

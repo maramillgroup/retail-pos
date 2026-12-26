@@ -19,6 +19,7 @@ import {
   SizeTable,
   Skeleton,
   SuggestInput,
+  ToolButton,
   formatCount,
   formatMoney,
   moneyRules,
@@ -47,8 +48,8 @@ import { BARCODE_WORD } from "../../../i18n/data";
 
 /**
  * Панель «Добавить товар» / «Изменить товар» прихода (макет Receipt 02-add, 05-row-panel; ТЗ 9.4 «Форма товара»;
- * ADR-0015). Новый товар и товар, заведённый в этом черновике, — карточка целиком; товар из базы — карточка
- * только для чтения, меняются размеры, количество, цены и место.
+ * ADR-0015). Новый товар и товар, заведённый в этом черновике, — карточка целиком; товар из базы — строка приёмки
+ * (количество, цены, место), а сама карточка — по «Изменить» (ADR-0093).
  */
 
 export interface ExistingLine {
@@ -108,6 +109,20 @@ const EMPTY_CARD = (category: string): Card => ({
   description: "",
 });
 
+/** Размеры товара из базы с остатком; количество в документе — по `qty`. */
+const sizesOf = (c: ProductCard, stock: StockProduct | null, qty: (sku: string) => number): Size[] =>
+  c.skus.map((s) => ({
+    key: s.id,
+    size_value_id: s.size_value_id,
+    label: s.size_label ?? "—",
+    sku_id: s.id,
+    stock: stock?.skus.find((x) => x.sku_id === s.id)?.qty ?? 0,
+    barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code,
+    factory: "",
+    ntin: s.ntin ?? "",
+    qty: qty(s.id),
+  }));
+
 /** Сумма в тиынах → текст поля «7 500,5». */
 function money(v: number | null | undefined): string {
   return v === null || v === undefined ? "" : numberField(v / 100);
@@ -129,6 +144,8 @@ export function ProductPanel({
   linesOf,
   canChooseUnit,
   seeCost = true,
+  onEditCard,
+  rev = 0,
 }: {
   session: string;
   receiptId: string;
@@ -149,6 +166,10 @@ export function ProductPanel({
   canChooseUnit: boolean;
   /** Право «видеть себестоимость»: без него поля закупки и наценки нет (замечания 132, 133 к b1.6). */
   seeCost?: boolean;
+  /** Товар из базы: «Изменить» — исправить его карточку (ADR-0093); нет права — нет кнопки. */
+  onEditCard?: (productId: string) => void;
+  /** Карточку исправили: загрузить её заново, набранное количество остаётся. */
+  rev?: number;
 }) {
   const ids = useId();
   const shoes = refs.categories[0]?.id ?? "";
@@ -356,25 +377,36 @@ export function ProductPanel({
     setError(null);
     setFound({ card: c, stock });
     setPhotoIds(c.photo_ids);
-    setSizes(
-      c.skus.map((s) => ({
-        key: s.id,
-        size_value_id: s.size_value_id,
-        label: s.size_label ?? "—",
-        sku_id: s.id,
-        stock: stock?.skus.find((x) => x.sku_id === s.id)?.qty ?? 0,
-        barcode: s.barcodes.find((b) => b.is_primary)?.code ?? s.barcodes[0]?.code,
-        factory: "",
-        ntin: s.ntin ?? "",
-        qty: (qty.get(s.id) ?? 0) + (scanSku === s.id ? 1 : 0),
-      })),
-    );
+    setSizes(sizesOf(c, stock, (sku) => (qty.get(sku) ?? 0) + (scanSku === sku ? 1 : 0)));
     setCost(money(first?.unit_cost ?? lastCost));
     setPrice(money(first?.sale_price ?? c.sale_price));
     setPlace(placeCode(first?.location_id ?? c.location_id) || c.location_code || "");
     const inDoc = lines.reduce((n, l) => n + l.qty, 0);
     if (mode.kind === "add") setNote(inDoc ? tr("receipt.already_in_doc", { inDoc }) : tr("receipt.enter_qty_by_size"));
   };
+
+  const seenRev = useRef(rev);
+  useEffect(() => {
+    if (rev === seenRev.current || !found) return;
+    seenRev.current = rev;
+    let live = true;
+    void (async () => {
+      try {
+        const c = await api.product(session, found.card.id);
+        const stock = (await api.searchProducts(session, c.article)).find((p) => p.product_id === c.id) ?? null;
+        if (!live) return;
+        setFound({ card: c, stock });
+        setPhotoIds(c.photo_ids);
+        setSizes((old) => sizesOf(c, stock, (sku) => old.find((o) => o.sku_id === sku)?.qty ?? 0));
+        setError(null);
+      } catch {
+        if (live) setError(tr("common.product_load_failed_reopen"));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [rev, found, session]);
 
   // Скан штрихкода в открытой панели — сразу этот товар и размер (+1), где бы ни был курсор (ТЗ 9.4).
   const openByCode = async (code: string) => {
@@ -716,6 +748,7 @@ export function ProductPanel({
       title={title}
       subtitle={subtitle}
       onClose={onClose}
+      tools={found && onEditCard && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={() => onEditCard(found.card.id)} />}
       // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
       remove={mode.kind === "edit" ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(mode.productId) } : undefined}
       total={`${total} ${plural(total, forms)}`}

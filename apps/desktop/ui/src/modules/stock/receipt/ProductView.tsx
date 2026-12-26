@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ColumnsMenu, DisclosureRow, PanelSection, PanelValue, ProductSummary, FormPanel, SizeTable, formatCount, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
+import { ColumnsMenu, DisclosureRow, PanelSection, PanelValue, ProductSummary, FormPanel, SizeTable, ToolButton, formatCount, formatMoney, plural, type SizeRow } from "@retail/ui-kit";
 import { api, type ProductCard, type StockProduct } from "../../../api/client";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS } from "../kinds";
@@ -13,7 +13,7 @@ const FORMS: [string, string, string] = trForms("common.pair_forms");
 const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
 
 /**
- * Товар проведённого прихода — только просмотр (макет ReceiptDone 04-row-panel, ADR-0017): сводка товара,
+ * Товар проведённой приёмки (макет ReceiptDone 04-row-panel, ADR-0017); «Изменить» — карточка товара, не документ (ADR-0093): сводка товара,
  * «Характеристики и описание», размеры этого прихода с остатком на складе, цены и место.
  * «Карточка товара ›» — карточка товара (ADR-0027); у чернового товара — после проведения прихода.
  */
@@ -24,6 +24,8 @@ export function ProductView({
   placeCode,
   onClose,
   seeCost = true,
+  onEdit,
+  rev = 0,
 }: {
   session: string;
   productId: string;
@@ -31,6 +33,10 @@ export function ProductView({
   placeCode: (id: string | null) => string;
   onClose: () => void;
   seeCost?: boolean;
+  /** «Изменить» — исправить карточку товара (ADR-0093); нет права — нет кнопки. */
+  onEdit?: () => void;
+  /** Карточку исправили — загрузить заново. */
+  rev?: number;
 }) {
   const [card, setCard] = useState<ProductCard | null>(null);
   const [stock, setStock] = useState<StockProduct | null>(null);
@@ -54,7 +60,7 @@ export function ProductView({
     return () => {
       live = false;
     };
-  }, [session, productId]);
+  }, [session, productId, rev]);
 
   const qty = new Map(lines.map((l) => [l.sku_id, l.qty]));
   const first = lines[0];
@@ -90,7 +96,7 @@ export function ProductView({
     : [];
 
   return (
-    <FormPanel readOnly title={tr("receipt.line_title")} subtitle={card?.name} onClose={onClose}>
+    <FormPanel readOnly title={tr("receipt.line_title")} subtitle={card?.name} onClose={onClose} tools={card && !card.is_draft && onEdit && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={onEdit} />}>
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}

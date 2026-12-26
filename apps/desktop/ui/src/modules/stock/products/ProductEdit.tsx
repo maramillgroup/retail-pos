@@ -3,38 +3,29 @@ import {
   SelectBox,
   PickList,
   SizePills,
-  MoneyInput,
   PanelRow,
   PanelSection,
   PhotoPicker,
   scrollToFirstError,
   FormPanel,
   SuggestInput,
-  formatMoney,
-  moneyRules,
-  numberError,
-  numberField,
-  parseMoneyField,
   plural,
-  useNumbers,
-  type ConfirmBy,
   PanelTable,
   IconButton,
   Icon,
   Button,
+  Skeleton,
 } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
-import { noText } from "../../../app/docNumber";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
 import { tr, trForms } from "../../../i18n";
-import { ActionConfirm } from "../../../app/security";
 
 /**
- * Панель «Изменить товар» (макет Product 05-edit, ADR-0027): фото, данные, характеристики, описание, размеры «от —
- * до» (новый размер получает штрихкод сам, убрать — только без движений), цена продажи (с PIN или бейджем), место.
- * Количество здесь не меняется — только документами. «Показывать в интернет-магазине» — с этапом 2.
+ * Карточка «Изменить товар» — сбоку, из приёмки этого товара, черновой или проведённой; в «Товарах» — только просмотр
+ * (ADR-0093). Фото, данные, характеристики, описание, размеры «от — до» (новый размер получает штрихкод сам, убрать —
+ * только без движений), место. Количество и закупочную цену меняют документы, цену продажи — переоценка.
  */
 
 interface Row {
@@ -48,7 +39,7 @@ interface Row {
   kept: boolean;
 }
 
-export function ProductEdit({
+function ProductEdit({
   env,
   refs,
   data,
@@ -58,7 +49,8 @@ export function ProductEdit({
   env: StockEnv;
   refs: References;
   data: ProductScreen;
-  onSaved: (d: ProductScreen, priceChanged: boolean) => void;
+  /** `placeError` — карточка сохранена, а место размера нет. */
+  onSaved: (d: ProductScreen, placeError?: string) => void;
   onClose: () => void;
 }) {
   const ids = useId();
@@ -82,13 +74,13 @@ export function ProductEdit({
   });
   const [photoIds, setPhotoIds] = useState<string[]>(c.photo_ids);
   const [uploading, setUploading] = useState(false);
-  const [price, setPrice] = useState(numberField(c.sale_price / 100));
   const [place, setPlace] = useState(c.location_code ?? "");
+  // Место — своё у каждого размера (ADR-0036 п. 7); общее «Место» ставит его всем размерам.
+  const [sizePlaces, setSizePlaces] = useState<Record<string, string | null>>(() => Object.fromEntries(data.sizes.map((z) => [z.sku_id, z.location_id])));
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const photos = usePhotos(session, photoIds);
   const owner = can(env, "stock.unpost");
 
@@ -161,10 +153,6 @@ export function ProductEdit({
   const forms = (unit?.plural_forms.length === 3 ? unit.plural_forms : trForms("common.piece_forms")) as [string, string, string];
   const locations = zones.flatMap((z) => z.locations.filter((l) => !l.disabled));
   const placeId = (code: string) => locations.find((l) => l.code.toLowerCase() === code.trim().toLowerCase())?.id ?? null;
-  const mr = moneyRules(useNumbers());
-  const priceT = parseMoneyField(price, mr);
-  const priceChanged = priceT !== null && priceT !== c.sale_price;
-  const seeCost = can(env, "stock.products.view_cost");
   const set = (p: Partial<typeof card>) => setCard((x) => ({ ...x, ...p }));
 
   const addPhoto = async (f: File) => {
@@ -187,27 +175,20 @@ export function ProductEdit({
     const e: Record<string, string> = {};
     if (!card.name.trim()) e.name = tr("common.enter_name");
     if (!card.article.trim()) e.article = tr("common.enter_article");
-    if (!numberError(price, mr) && priceT === null) e.price = tr("common.enter_sale_price");
     const pe = placeErr();
     if (pe) e.place = pe;
     if (rows.length === 0) e.sizes = tr("products.choose_sizes");
     return e;
   };
-  const check = (): string | null => {
+
+  const save = async () => {
     const e = fieldErrs();
     setErrs(e);
-    if (Object.keys(e).length === 0 && !numberError(price, mr)) return null;
-    scrollToFirstError();
-    return Object.values(e)[0] ?? tr("products.fix_fields");
-  };
-
-  const save = async (by: ConfirmBy | null) => {
-    const bad = check();
-    if (bad) throw new Error(bad);
+    if (Object.keys(e).length > 0) return scrollToFirstError();
     setBusy(true);
     setError(null);
     try {
-      const d = await api.editProduct(session, c.id, {
+      let d = await api.editProduct(session, c.id, {
         version: c.version,
         name: card.name.trim(),
         article: card.article.trim(),
@@ -226,25 +207,26 @@ export function ProductEdit({
         photo_file_ids: photoIds,
         add_sizes: addSizes,
         remove_skus: removeSkus,
-        sale_price: priceT ?? c.sale_price,
+        sale_price: c.sale_price,
         location_id: place.trim() ? placeId(place) : null,
-        confirmation: by ? (by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code }) : null,
+        confirmation: null,
       });
-      onSaved(d, priceChanged);
+      let placeError: string | undefined;
+      try {
+        for (const z of d.sizes) {
+          const want = sizePlaces[z.sku_id];
+          if (want !== undefined && want !== z.location_id) d = await api.setSizeLocation(session, c.id, z.sku_id, want);
+        }
+      } catch (e) {
+        placeError = errorText(env, e, tr("common.place_save_failed")) ?? tr("common.place_save_failed");
+      }
+      onSaved(d, placeError);
     } catch (e) {
       const t = errorText(env, e, tr("common.product_save_failed"));
       if (t) setError(t);
-      throw e;
     } finally {
       setBusy(false);
     }
-  };
-
-  const submit = () => {
-    if (check()) return;
-    // Новая цена — с подтверждением PIN или бейджем, как проведение переоценки (ADR-0027 п. 1).
-    if (priceChanged) setConfirm(true);
-    else void save(null).catch(() => undefined);
   };
 
   /** Подсказки полей (SuggestInput вместо datalist — замечание 11). */
@@ -284,17 +266,16 @@ export function ProductEdit({
       )}
     </PanelRow>
   );
-  const batches = data.batches.map((b) => tr("products.batch_line", { b: noText(b.number), unitCost: b.cost_known ? formatMoney(b.unit_cost) : tr("common.cost_not_set"), qty: b.qty, forms: plural(b.qty, forms) })).join(", ");
 
   return (
     <FormPanel
-      place="page"
       title={tr("common.edit_product")}
       subtitle={tr("common.price_article", { salePrice: c.name, article: c.article })}
       onClose={onClose}
-      primary={{ label: tr("kit.save"), disabled: busy, onClick: submit }}
+      primary={{ label: tr("kit.save"), disabled: busy, onClick: () => void save() }}
       error={error}
     >
+      <span className="uk-sp__note">{tr("products.edit_everywhere")}</span>
       <PanelSection title={tr("common.photo")}>
         <PhotoPicker
           urls={photos}
@@ -427,7 +408,7 @@ export function ProductEdit({
         )}
         <PanelTable
           caption={tr("products.sizes")}
-          columns={[{ title: tr("kit.size"), kind: "pill" }, { title: tr("kit.barcode"), kind: "code" }, { title: tr("kit.in_stock_col") }]}
+          columns={[{ title: tr("kit.size"), kind: "pill" }, { title: tr("kit.barcode"), kind: "code" }, { title: tr("kit.in_stock_col") }, { title: tr("common.place") }]}
           rows={rows.map((r) => ({
             key: r.key,
             cells: [
@@ -438,6 +419,18 @@ export function ProductEdit({
                 {r.qty} {plural(r.qty, forms)}
                 {r.kept && <span className="uk-prod-kept"> {tr("products.size_locked")}</span>}
               </span>,
+              r.sku_id ? (
+                <PickList
+                  key="p"
+                  label={tr("products.place_for_size", { z: r.label })}
+                  value={sizePlaces[r.sku_id] ?? ""}
+                  placeholder={tr("common.no")}
+                  options={[["", tr("common.no")] as [string, string], ...locations.map((l): [string, string] => [l.id, l.code])]}
+                  onChange={(v) => setSizePlaces((p) => ({ ...p, [r.sku_id as string]: v || null }))}
+                />
+              ) : (
+                <span key="p" className="uk-prod-muted">—</span>
+              ),
             ],
           }))}
         />
@@ -450,52 +443,43 @@ export function ProductEdit({
         )}
         <span className="uk-sp__note">{tr("products.qty_note")}</span>
       </PanelSection>
-      <PanelSection title={tr("common.price_and_place")}>
-        <PanelRow label={tr("common.sale_price")} required error={errs.price}>
-          {(id) => <MoneyInput
-              id={id}
-              value={price}
-              onChange={(v) => {
-                setPrice(v);
-                clearErr("price");
-              }}
-            />}
-        </PanelRow>
-        {seeCost && (data.last_cost !== null || data.cost_unknown) && (
-          <div className="uk-sp__row">
-            <span className="uk-sp__label">{tr("products.last_cost")}</span>
-            <span className="uk-sp__value">
-              <b>{data.last_cost !== null ? formatMoney(data.last_cost) : tr("common.cost_not_set")}</b>
-              {data.avg_cost !== null && <span>{tr("common.average_cost_label")} {formatMoney(data.avg_cost)}</span>}
-              <span>{tr("products.cost_from_batches")} {batches}{tr("products.cost_fix")}</span>
-            </span>
-          </div>
-        )}
+      <PanelSection title={tr("common.place")}>
         <PanelRow label={tr("common.place")} error={errs.place} check={placeErr}>
           {(id) => <SuggestInput id={id} options={lists[`${ids}-places`]} placeholder={tr("common.start_typing", { code: locations[0]?.code ?? "A1-1" })}
               value={place}
               onChange={(v) => {
                 setPlace(v);
                 clearErr("place");
+                const all = v.trim() ? placeId(v) : null;
+                if (all || !v.trim()) setSizePlaces((p) => Object.fromEntries(Object.keys(p).map((k) => [k, all])));
               }}
             />}
         </PanelRow>
-        <span className="uk-sp__note">{tr("products.price_live")}</span>
+        <span className="uk-sp__note">{tr("products.place_all_sizes")}</span>
       </PanelSection>
-      {confirm && (
-        <ActionConfirm group="price"
-          variant="pin"
-          title={tr("products.change_sale_price")}
-          text={`${formatMoney(c.sale_price)} → ${formatMoney(priceT ?? c.sale_price)}`}
-          okLabel={tr("kit.confirm")}
-          danger={false}
-          onConfirm={async (by) => {
-            await save(by);
-            setConfirm(false);
-          }}
-          onClose={() => setConfirm(false)}
-        />
-      )}
+    </FormPanel>
+  );
+}
+
+/** «Изменить товар» из приёмки: карточка загружается заново, чтобы не затереть чужую правку. */
+export function ProductCorrect({ env, refs, id, onSaved, onClose }: { env: StockEnv; refs: References; id: string; onSaved: (d: ProductScreen, placeError?: string) => void; onClose: () => void }) {
+  const [data, setData] = useState<ProductScreen | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const session = env.session;
+  useEffect(() => {
+    let live = true;
+    api
+      .productScreen(session, id)
+      .then((d) => live && setData(d))
+      .catch(() => live && setError(tr("common.product_load_failed_reopen")));
+    return () => {
+      live = false;
+    };
+  }, [session, id]);
+  if (data) return <ProductEdit env={env} refs={refs} data={data} onSaved={onSaved} onClose={onClose} />;
+  return (
+    <FormPanel readOnly title={tr("common.edit_product")} onClose={onClose} error={error}>
+      {!error && <Skeleton />}
     </FormPanel>
   );
 }

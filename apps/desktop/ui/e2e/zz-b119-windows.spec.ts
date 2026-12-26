@@ -142,9 +142,9 @@ test("811: сборка заказа — скан отмечает коробк�
 
 test("804: путь вверху — слова не накладываются, стрелки видны", async ({ page }) => {
   await enter(page);
-  await go(page, "#/stock/products");
-  await page.getByRole("table", { name: "Товары", exact: true }).getByRole("row").nth(1).click();
-  await page.getByRole("button", { name: "Изменить", exact: true }).click();
+  await go(page, "#/staff");
+  await page.getByRole("table", { name: "Сотрудники" }).getByRole("row", { name: /Дарья/ }).click();
+  await page.getByRole("button", { name: "Изменить", exact: true }).first().click();
   const parts = page.getByRole("navigation", { name: "Где вы" }).locator(".uk-crumbs__part");
   await expect(parts).toHaveCount(4);
   const bad = () =>

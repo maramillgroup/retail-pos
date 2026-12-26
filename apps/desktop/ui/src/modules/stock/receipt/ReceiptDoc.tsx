@@ -39,6 +39,7 @@ import {
   type HistoryEntry,
   type LineView,
   type NewProductInput,
+  type ProductScreen,
   type References,
   type Suggestions,
   type SupplierView,
@@ -59,6 +60,7 @@ import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
 import { ProductPanel, type ExistingLine, type PanelMode } from "./ProductPanel";
 import { ProductView } from "./ProductView";
+import { ProductCorrect } from "../products/ProductEdit";
 import { PrintExport } from "../../print/PrintExport";
 import { docParts, labelsOfDocs } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
@@ -201,6 +203,9 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // Что будет с ценами при отмене (ADR-0036 п. 5).
   const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelMode | null>(null);
+  /** Товар из базы, карточку которого исправляют поверх строки приёмки (ADR-0093). */
+  const [correct, setCorrect] = useState<string | null>(null);
+  const [cardRev, setCardRev] = useState(0);
   // Поля шапки открыты «Изменить»; у нового документа без товаров они открыты сразу (ADR-0088).
   const [headPanel, setHeadPanel] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -400,6 +405,21 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setPanel(null);
     setNote(next.length ? lineNote("receipts", had ? "changed" : "added", name, qtyText([{ unit_code: unitCode, qty: n }])) : lineNote("receipts", "removed", name));
   };
+
+  // Карточка — не документ: в строках приёмки меняются только подписи, сама приёмка не пересохраняется.
+  const corrected = ({ card, sizes }: ProductScreen, placeError?: string) => {
+    setLines((ls) =>
+      ls.map((l) =>
+        l.product_id === card.id
+          ? { ...l, name: card.name, article: card.article, photo: card.photo_ids[0] ?? null, size_label: sizes.find((z) => z.sku_id === l.sku_id)?.label ?? l.size_label }
+          : l,
+      ),
+    );
+    setCorrect(null);
+    setCardRev((r) => r + 1);
+    setNote(placeError ?? tr("products.saved_history"));
+  };
+  const onCorrect = can(env, "stock.products.edit") ? setCorrect : undefined;
 
   const removeProduct = (productId: string) => {
     const name = productLines(productId)[0]?.name ?? tr("receipt.product_word");
@@ -757,7 +777,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         <>
       {/* Чужой черновик без права менять — тоже только просмотр (замечание 184). */}
       {panel && panel.kind === "edit" && !editable && (
-        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} seeCost={seeCost} />
+        <ProductView session={env.session} productId={panel.productId} lines={panel.lines} placeCode={(lid) => locationCode(lid).replace("—", "")} onClose={() => setPanel(null)} seeCost={seeCost} onEdit={refs && onCorrect ? () => onCorrect(panel.productId) : undefined} rev={cardRev} />
       )}
       {panel && refs && (editable || panel.kind !== "edit") && (
         <ProductPanel
@@ -776,8 +796,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           linesOf={productLines}
           canChooseUnit={can(env, "stock.unpost")}
           seeCost={seeCost}
+          onEditCard={onCorrect}
+          rev={cardRev}
         />
       )}
+      {correct && refs && <ProductCorrect env={env} refs={refs} id={correct} onSaved={corrected} onClose={() => setCorrect(null)} />}
       {dialog === "no-supplier" && (
         <ConfirmDialog
           title={tr("receipt.no_supplier")}

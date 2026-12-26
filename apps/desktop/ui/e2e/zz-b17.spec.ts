@@ -159,11 +159,12 @@ test("74: «Новое место» — подсказка полки у пол�
   await panel.getByRole("button", { name: "Отмена" }).click();
 });
 
-test("89: карточка товара — «Изменить», «Переоценить» подписями", async ({ page }) => {
+test("89: карточка товара — «Переоценить» подписью, «Изменить» нет (ADR-0093)", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Товары");
   await page.getByRole("table", { name: "Товары" }).locator("tbody .uk-rowlink").first().click();
-  for (const t of ["Изменить", "Переоценить"]) await expect(page.locator(".uk-tb__text", { hasText: t })).toBeVisible();
+  await expect(page.locator(".uk-tb__text", { hasText: "Переоценить" })).toBeVisible();
+  await expect(page.locator(".uk-tb__text", { hasText: "Изменить" })).toHaveCount(0);
 });
 
 test("§8.6 «нет связи», 141–143, 313: данные остаются, в верхней полосе — красная точка «Нет связи · с ЧЧ:ММ» без плашки, связь вернулась — экран загружается сам", async ({ page }) => {
