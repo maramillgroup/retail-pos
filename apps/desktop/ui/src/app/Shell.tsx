@@ -39,7 +39,7 @@ import { MoneySection } from "../modules/money/MoneySection";
 import { SalesSection } from "../modules/sales/SalesSection";
 import { StaffSection } from "../modules/staff/StaffSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
-import { NEWS_LIMIT, NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, newNews, objectHref, tillQueue, toItem } from "../modules/notify/notify";
+import { NEWS_LIMIT, NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, newNews, objectHref, osNotifier, tillQueue, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SaveNoteHost } from "../modules/settings/saveNote";
 import { SettingsAccess } from "../modules/settings/tabs";
@@ -54,7 +54,7 @@ import { ActorContext } from "./security";
 import { GlobalSearch } from "./GlobalSearch";
 import { goBack, setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
-import { journalText } from "./journal";
+import { journal, journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { AssistantSection } from "../modules/assistant/AssistantSection";
 import { AssistantSettingsPage, ASSISTANT_SETTINGS_HASH } from "../modules/assistant/AssistantSettingsPage";
@@ -397,6 +397,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
   // Строка нового уведомления (задача 2): новые непрочитанные с прошлой проверки; при входе — без строки.
   const seen = useRef(new Set<string>());
   const lastNews = useRef<NotificationView[] | null>(null);
+  const osNews = useRef(osNotifier(osNotify, (text) => journal("notify", text)));
   const [fresh, setFresh] = useState<{ list: NotificationList; more: number } | null>(null);
   // «Принтер не отвечает» — всем ролям; один принтер — не чаще раза в 10 минут.
   useEffect(() => {
@@ -426,7 +427,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
           if (inTill.current) setTillNews((q) => tillQueue(q, added, r.items, r.items.length >= NEWS_LIMIT));
           else if (shown.length > 0) setFresh({ list: { ...r, items: shown }, more: shown.length - 1 });
           // Программа свёрнута — системное уведомление Windows / macOS, если включено у роли и в «Моих каналах».
-          for (const n of added) if (n.desktop) void osNotify(n.title, n.sub).catch(() => undefined);
+          void osNews.current(added, r.items);
         })
         .catch(() => undefined);
     load();

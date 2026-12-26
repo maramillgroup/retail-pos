@@ -21,6 +21,7 @@
         "center": true,
         "acceptFirstMouse": true,
         "zoomHotkeysEnabled": true,
+        "backgroundThrottling": "disabled",
         "create": false
       }
     ],
