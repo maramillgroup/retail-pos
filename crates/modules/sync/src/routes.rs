@@ -1,10 +1,13 @@
-//! Маршруты `/api/v1/sync` сервера учёта — для зарегистрированного компьютера (токен устройства).
+//! Маршруты `/api/v1/sync` сервера учёта — для зарегистрированного компьютера (токен устройства); `phone/*` — для
+//! сотрудника на телефоне (ADR-0094).
 
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use contracts::Permission;
+use contracts::pos::TakeShiftInput;
 use contracts::sync::{
     FilesInput, HandOver, Presence, PresenceInput, Pull, PullQuery, PushInput, PushResult, Snapshot, TakeInput,
 };
@@ -25,6 +28,12 @@ pub fn routes() -> Routes {
         .get("/files/{id}", Access::Device, file_get)
         .post("/presence", Access::Device, presence)
         .get("/snapshot", Access::Device, snapshot)
+        .post("/phone/take", Access::Session, take_on_phone)
+        .post(
+            "/phone/take-shift",
+            Access::Permission(Permission::PosShiftOpenClose),
+            take_shift_on_phone,
+        )
 }
 
 async fn push(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) -> AppResult<Json<PushResult>> {
@@ -38,6 +47,20 @@ async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) ->
 
 async fn take_shift(State(st): State<AppState>, ctx: Ctx, Json(b): Json<HandOver>) -> AppResult<Json<()>> {
     central::take_shift(&st.db, &ctx, &b).await?;
+    Ok(Json(()))
+}
+
+async fn take_on_phone(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
+    central::take_on_phone(&st.db, &ctx, b.document_id).await?;
+    Ok(Json(()))
+}
+
+async fn take_shift_on_phone(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<TakeShiftInput>,
+) -> AppResult<Json<()>> {
+    central::take_shift_on_phone(&st.db, &ctx, &b).await?;
     Ok(Json(()))
 }
 

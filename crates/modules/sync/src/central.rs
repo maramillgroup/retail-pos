@@ -3,6 +3,8 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use contracts::Permission;
+use contracts::pos::TakeShiftInput;
 use contracts::sync::{
     HandOver, Presence, PresenceInput, PushFailed, PushInput, PushResult, Snapshot, SnapshotTable, SyncRow,
 };
@@ -493,6 +495,7 @@ pub async fn take(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
     let silent: Option<String> = sqlx::query_scalar(
         "SELECT v.name FROM devices v LEFT JOIN device_links l ON l.device_id = v.id
          WHERE v.store_id = $1 AND v.number = $2 AND v.id <> $3 AND v.revoked_at IS NULL
+           AND v.platform NOT IN ('android', 'ios')
            AND (l.device_id IS NULL OR l.pending > 0 OR l.seen_at < now() - make_interval(secs => $4))",
     )
     .bind(d.store_id)
@@ -539,6 +542,43 @@ pub async fn take_shift(db: &Db, ctx: &Ctx, input: &HandOver) -> AppResult<()> {
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Телефон работает прямо на сервере учёта (ADR-0094); компьютер забирает через свой сервер — `local`.
+async fn only_phone(db: &Db, ctx: &Ctx) -> AppResult<()> {
+    let d = ctx.device()?;
+    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let phone: bool = sqlx::query_scalar(
+        "SELECT current_setting('retail.node', true) IS DISTINCT FROM 'local' AND platform IN ('android', 'ios')
+         FROM devices WHERE id = $1",
+    )
+    .bind(d.device_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if phone { Ok(()) } else { Err(AppError::NotFound) }
+}
+
+/// «Продолжить здесь» на телефоне.
+pub async fn take_on_phone(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
+    only_phone(db, ctx).await?;
+    take(db, ctx, document).await
+}
+
+/// «Продолжить смену» на телефоне: PIN-код проверяет сам сервер учёта.
+pub async fn take_shift_on_phone(db: &Db, ctx: &Ctx, input: &TakeShiftInput) -> AppResult<()> {
+    only_phone(db, ctx).await?;
+    let user_id = ctx.user()?;
+    let given = input.confirmation.as_ref();
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosShiftOpenClose, given, Utc::now()).await?;
+    let ask = HandOver {
+        shift_id: input.shift_id,
+        from_device: input.device_id,
+        user_id,
+        confirmed_by: who.by.as_str().to_owned(),
+        cash_counted: input.cash_counted,
+    };
+    take_shift(db, ctx, &ask).await
 }
 
 #[cfg(test)]

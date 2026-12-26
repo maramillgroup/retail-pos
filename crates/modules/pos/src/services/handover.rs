@@ -25,8 +25,8 @@ async fn cash_of(conn: &mut PgConnection, shift: &r::ShiftRow) -> AppResult<i64>
     Ok(shift.cash_start + s.sales_cash - s.returns_cash + s.cash_in - s.cash_out)
 }
 
-/// Открытые смены других компьютеров магазина — на экран открытия смены. Только в программе ПК: перевод идёт через
-/// сервер учёта.
+/// Открытые смены других компьютеров магазина — на экран открытия смены. В программе ПК перевод идёт через сервер
+/// учёта, телефон работает прямо на нём (ADR-0094).
 pub async fn elsewhere(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResult<Vec<OtherShift>> {
     #[derive(sqlx::FromRow)]
     struct Found {
@@ -38,10 +38,12 @@ pub async fn elsewhere(conn: &mut PgConnection, device: Uuid, store: Uuid) -> Ap
     }
     let found: Vec<Found> = sqlx::query_as(
         "SELECT s.id, s.device_id, d.name AS computer, l.seen_at,
-                coalesce(l.seen_at > now() - make_interval(secs => $3), false) AS online
+                d.platform IN ('android', 'ios')
+                    OR coalesce(l.seen_at > now() - make_interval(secs => $3), false) AS online
          FROM shifts s JOIN devices d ON d.id = s.device_id LEFT JOIN device_links l ON l.device_id = s.device_id
          WHERE s.store_id = $2 AND s.device_id <> $1 AND s.status = 'open'
-           AND current_setting('retail.node', true) = 'local'
+           AND (current_setting('retail.node', true) = 'local'
+                OR EXISTS (SELECT FROM devices me WHERE me.id = $1 AND me.platform IN ('android', 'ios')))
          ORDER BY s.opened_at DESC",
     )
     .bind(device)
@@ -81,12 +83,13 @@ pub async fn moved_away(conn: &mut PgConnection, device: Uuid) -> AppResult<Opti
 }
 
 /// Компьютер, где смена была раньше и откуда могли прийти ещё не все чеки: после перевода он не был на связи или
-/// передал не всё.
+/// передал не всё. За телефоном ждать нечего: его чеки пишутся сразу на сервер.
 pub async fn waiting(conn: &mut PgConnection, shift: Uuid) -> AppResult<Option<WaitingComputer>> {
     let found: Option<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
         "SELECT d.name, l.seen_at FROM shift_moves m JOIN shifts s ON s.id = m.shift_id
               JOIN devices d ON d.id = m.from_device_id LEFT JOIN device_links l ON l.device_id = m.from_device_id
          WHERE m.shift_id = $1 AND m.from_device_id <> s.device_id
+           AND d.platform NOT IN ('android', 'ios')
            AND (l.device_id IS NULL OR l.pending > 0 OR l.seen_at < m.at)
          ORDER BY m.at DESC LIMIT 1",
     )

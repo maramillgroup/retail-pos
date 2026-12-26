@@ -7,6 +7,20 @@ use uuid::Uuid;
 
 use crate::error::AppResult;
 
+tokio::task_local! {
+    /// Устройство, от которого пришёл запрос: у телефона своей базы нет, и номера его чеков и документов даёт база
+    /// сервера учёта (ADR-0094).
+    static DEVICE: Uuid;
+}
+
+/// Выполнить запрос устройства: его транзакции знают, от кого они.
+pub(crate) async fn on_behalf<F: Future>(device: Option<Uuid>, f: F) -> F::Output {
+    match device {
+        Some(d) => DEVICE.scope(d, f).await,
+        None => f.await,
+    }
+}
+
 #[derive(Clone)]
 pub struct Db {
     pool: PgPool,
@@ -39,8 +53,10 @@ impl Db {
     /// Транзакция в рамках одного магазина: все запросы видят и пишут только его строки.
     pub async fn tenant_tx(&self, tenant_id: Uuid) -> AppResult<Transaction<'static, Postgres>> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+        let device = DEVICE.try_with(Uuid::to_string).unwrap_or_default();
+        sqlx::query("SELECT set_config('app.tenant_id', $1, true), set_config('retail.device', $2, true)")
             .bind(tenant_id.to_string())
+            .bind(device)
             .execute(&mut *tx)
             .await?;
         Ok(tx)

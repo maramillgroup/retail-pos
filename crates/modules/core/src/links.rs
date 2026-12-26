@@ -61,13 +61,27 @@ pub struct Other {
     pub pending: i64,
 }
 
-/// Остальные действующие компьютеры магазина — на сервере учёта.
+/// Остальные действующие компьютеры магазина — на сервере учёта. Телефон (ADR-0094) работает прямо на нём, поэтому
+/// всегда на связи и всё передал; сообщать о нём нужно, пока на нём открыта смена или идёт полная инвентаризация.
 pub async fn others(conn: &mut PgConnection, store: Uuid, device: Uuid) -> AppResult<Vec<Other>> {
     Ok(sqlx::query_as(
         "SELECT l.device_id, l.name, EXTRACT(EPOCH FROM now() - l.seen_at)::float8 AS silent_secs, l.shift_open,
                 l.full_number, l.pending
          FROM device_links l JOIN devices d ON d.id = l.device_id AND d.revoked_at IS NULL
-         WHERE l.store_id = $1 AND l.device_id <> $2 ORDER BY l.device_id",
+         WHERE l.store_id = $1 AND l.device_id <> $2
+         UNION ALL
+         SELECT * FROM (
+             SELECT d.id AS device_id, d.name, 0::float8 AS silent_secs,
+                    EXISTS (SELECT FROM shifts x WHERE x.device_id = d.id AND x.closed_at IS NULL) AS shift_open,
+                    (SELECT max(x.number) FROM documents x
+                     WHERE x.store_id = d.store_id AND x.node = d.number AND x.doc_type = 'inventory'
+                       AND x.inventory_kind = 'full' AND x.status IN ('counting', 'review')) AS full_number,
+                    0::bigint AS pending
+             FROM devices d
+             WHERE d.store_id = $1 AND d.id <> $2 AND d.platform IN ('android', 'ios') AND d.revoked_at IS NULL
+         ) phone
+         WHERE phone.shift_open OR phone.full_number IS NOT NULL
+         ORDER BY device_id",
     )
     .bind(store)
     .bind(device)

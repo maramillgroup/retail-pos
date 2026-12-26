@@ -221,10 +221,11 @@ async fn check(access: Access, mut req: Request, next: Next) -> Result<Response,
         .and_then(|v| v.strip_prefix("Bearer "))
         .map(str::to_owned);
     let ctx = authorize(&state, access, device_token.as_deref(), bearer.as_deref()).await?;
+    let device = ctx.as_ref().and_then(|c| c.device_id);
     if let Some(ctx) = ctx {
         req.extensions_mut().insert(ctx);
     }
-    Ok(next.run(req).await)
+    Ok(crate::db::on_behalf(device, next.run(req)).await)
 }
 
 async fn authorize(
