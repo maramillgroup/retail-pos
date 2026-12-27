@@ -46,7 +46,7 @@ test.beforeAll(async () => {
 test.afterAll(() => full?.close());
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 
-/** Сообщение от службы уведомлений. */
+/** Сообщение от службы уведомлений. Сеанс отладки остаётся открытым: закрыть его сразу — сообщение изредка теряется. */
 async function push(data: Record<string, unknown>) {
   const cdp = await context.newCDPSession(page);
   const scope = page.url().replace(/#.*/, "");
@@ -58,7 +58,6 @@ async function push(data: Record<string, unknown>) {
   });
   await cdp.send("ServiceWorker.enable");
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(scope).origin, registrationId: await registration, data: JSON.stringify(data) });
-  await cdp.detach();
 }
 
 const shown = () =>
