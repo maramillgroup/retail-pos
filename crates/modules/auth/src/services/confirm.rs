@@ -188,7 +188,7 @@ async fn check(
             })
         }
         Confirmation::Badge { code } => {
-            let id = repo::user_by_active_badge(conn, code.trim())
+            let id = repo::user_by_active_badge(conn, &code.trim().to_ascii_uppercase())
                 .await?
                 .ok_or_else(|| AppError::Validation(i18n::tr("badge-invalid").into()))?;
             let active = repo::user_auth(conn, id)

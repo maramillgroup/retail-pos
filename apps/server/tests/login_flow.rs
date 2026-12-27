@@ -215,7 +215,7 @@ async fn seller_logs_in_by_badge_and_sees_only_allowed_sections() {
         "POST",
         "/api/v1/auth/login/badge",
         &[("x-device-token", &device)],
-        Some(json!({"code": seller.badge})),
+        Some(json!({"code": seller.badge.to_lowercase()})),
     )
     .await;
     assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);

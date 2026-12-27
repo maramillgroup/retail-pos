@@ -139,6 +139,29 @@ test("возврат из карточки чека", async () => {
   await win(/^Возврат № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
 });
 
+test("возврат: чек находится по мере набора номера, без набора — последние чеки", async () => {
+  await page.getByRole("button", { name: "Возврат", exact: true }).click();
+  const w = win("Возврат: найти чек");
+  const found = w.getByRole("option");
+  await expect(found.first()).toBeVisible();
+  const no = /№ (\d+)\u2011(\d+)/.exec(await found.first().innerText());
+  if (!no?.[1] || !no[2]) throw new Error("у чека нет номера телефона");
+  const field = w.getByLabel("Номер чека или скан");
+  // Клавиатура — с дефисом: номер вида «5‑1» (замечание 842).
+  await expect(field).toHaveAttribute("inputmode", "text");
+  await expect(field).toHaveAttribute("autocomplete", "off");
+  const [node, count] = [no[1], no[2]];
+  for (const typed of [node, `${node}-`, `${node}-${count}`, `${node}–${count}`, `${node} ${count}`]) {
+    await field.fill(typed);
+    await expect(w.getByText(`Чек № ${node}\u2011${count} `).first(), typed).toBeVisible();
+  }
+  // Найденное — сразу под полем, выше даты.
+  const [a, b] = [await found.first().boundingBox(), await w.getByLabel("Дата покупки, необязательно").first().boundingBox()];
+  expect(a?.y ?? 0).toBeLessThan(b?.y ?? 0);
+  await page.goBack();
+  await expect(w).toHaveCount(0);
+});
+
 test("закрытие смены: деньги сходятся, смена видна в «Деньги › Касса»", async () => {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   await page.getByRole("button", { name: "Закрыть смену" }).click();

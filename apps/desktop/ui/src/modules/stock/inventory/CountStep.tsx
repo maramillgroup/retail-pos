@@ -21,6 +21,7 @@ import {
   StepFoot,
   fold,
   type Column,
+  usePhone,
 } from "@retail/ui-kit";
 import { api, type InventoryFound, type InventoryLine, type InventoryPlace, type InventoryStep, type InventoryView } from "../../../api/client";
 import { noText } from "../../../app/docNumber";
@@ -113,6 +114,9 @@ export function CountStep({
   ];
   const [view, setView] = useStoredView("inventory.count", columns);
 
+  // У телефона вместо сканера — камера.
+  const ready = tr(usePhone() ? "inventory.camera_ready" : "inventory.scanner_ready");
+
   const goodsQty = current ? unitsText(units, current.qty) : "";
   const placeQty = (p: InventoryPlace) => unitsText(units, p.qty) || tr("inventory.empty_place");
   const tileNote: Record<string, (p: InventoryPlace) => string> = {
@@ -173,7 +177,7 @@ export function CountStep({
         }
       >
         {!counter && (
-          <NextStep title={tr("inventory.guide_badge")} note={tr("inventory.scanner_ready")}>
+          <NextStep title={tr("inventory.guide_badge")} note={ready}>
             <Button variant="primary" onClick={onCounter}>
               {tr("inventory.enter_pin")}
             </Button>
@@ -181,7 +185,7 @@ export function CountStep({
         )}
         {counter && !current && full && left === 0 && <NextStep title={tr("inventory.all_counted")} note={tr("inventory.all_counted_hint")} />}
         {counter && !current && !(full && left === 0) && (
-          <NextStep title={tr("inventory.guide_place")} note={tr("inventory.scanner_ready")}>
+          <NextStep title={tr("inventory.guide_place")} note={ready}>
             <Button variant={doc.places_done > 0 ? "secondary" : "primary"} onClick={() => setChoosing(true)}>
               {tr("inventory.pick_from_list")}
             </Button>

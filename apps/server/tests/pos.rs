@@ -456,6 +456,26 @@ async fn history_search_return_series_and_late_z() {
     // 275: по номеру, по дате, по штрихкоду чека.
     let by_no = get(&app, &owner, &format!("/api/v1/pos/checks/search?number={number}")).await;
     assert_eq!(by_no.body.as_array().map(Vec::len), Some(1), "{:?}", by_no.body);
+    // Замечание 842: «5» находит и чек 5‑1 (компьютер 5), и чек 2‑5; «5‑» — только чеки компьютера 5; пусто — последние чеки.
+    for (typed, n, found) in [
+        (5, 5_000_001, true),
+        (5, 2_000_005, true),
+        (5, 2_000_051, true),
+        (5, 2_000_001, false),
+        (5_000_000, 5_000_001, true),
+        (5_000_000, 2_000_005, false),
+        (5_000_001, 5_000_012, true),
+    ] {
+        let starts: bool = sqlx::query_scalar("SELECT number_starts($1, $2)")
+            .bind(n)
+            .bind(typed)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+        assert_eq!(starts, found, "набрано {typed}, номер {n}");
+    }
+    let recent = get(&app, &owner, "/api/v1/pos/checks/search").await;
+    assert_eq!(recent.body.as_array().map(Vec::len), Some(1), "{:?}", recent.body);
     // Дата чека — по времени магазина (Алматы), а не UTC: вечером по UTC там уже завтра.
     let today: chrono::NaiveDate =
         sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")

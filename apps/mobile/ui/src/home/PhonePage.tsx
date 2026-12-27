@@ -49,6 +49,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
           <Line title={tr("m.start_screen")} value={start} onClick={() => setOpen("start")} />
           <span className="m-label m-gap">{tr("m.list_look")}</span>
           <Seg label={tr("m.list_look")} value={p.look} options={[["rows", tr("m.look_rows")], ["compact", tr("m.look_compact")]] as const} onChange={(look) => save({ look })} />
+          <Switch label={tr("kit.product_photo")} sub={tr("m.photos_hint")} on={p.photos} onChange={(photos) => save({ photos })} />
           <Switch label={tr("m.scan_sound")} on={p.vibrate} onChange={(vibrate) => save({ vibrate })} />
         </Block>
         <Block label={env.me.display_name}>

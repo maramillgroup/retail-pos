@@ -5,12 +5,14 @@ import { installJournal } from "@desktop/app/journal";
 import { prefs } from "@desktop/app/prefs";
 import { App } from "./app/App";
 import { installNav } from "./app/nav";
-import { followKeyboard } from "./app/phone";
+import { followKeyboard, followTheme, quietFields } from "./app/phone";
 import "./style.css";
 
 installJournal(__APP_VERSION__);
 installNav();
 followKeyboard();
+followTheme();
+quietFields();
 
 // Без автозамены в полях: артикулы и штрихкоды — не слова.
 document.addEventListener("focusin", (e) => {

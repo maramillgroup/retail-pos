@@ -297,13 +297,10 @@ body {
   overflow: hidden;
 }
 .m-row__a b[data-unread]::after {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-left: 8px;
-  border-radius: 50%;
-  background: var(--accent-ink);
+  /* Неразрывный пробел: точка не уходит одна на новую строку. */
+  content: "\00a0●";
+  color: var(--accent-ink);
+  font-size: 12px;
 }
 .m-row__a strong {
   flex: none;
@@ -432,15 +429,15 @@ body {
   inset: 0 0 0 auto;
 }
 :is(.m-app, .m-veil) .m-swipe__side button {
-  width: 82px;
-  padding: 0 4px;
+  width: 96px;
+  padding: 0 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
   background: var(--key);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   text-align: center;
 }
@@ -1414,8 +1411,8 @@ body {
 .m-desk {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  padding: 4px 12px calc(env(safe-area-inset-bottom) + 24px);
+  overflow: hidden auto;
+  padding: 0 0 calc(env(safe-area-inset-bottom) + 24px);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -1515,13 +1512,13 @@ body {
   grid-template-columns: minmax(0, 1fr) 20px;
   align-items: center;
   gap: 2px 8px;
-  width: calc(100% + 24px);
-  margin: 0 -12px;
+  width: 100%;
+  margin: 0;
   min-height: 64px;
   padding: 10px 16px;
   border: 0;
   border-bottom: 1px solid var(--line-soft);
-  background: none;
+  background: var(--surface);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -1556,10 +1553,6 @@ body {
 }
 .m-desk .uk-nset-bar {
   padding: 8px 0 12px;
-}
-.m-desk .uk-nset-bar__name {
-  flex: 1;
-  font-size: 20px;
 }
 .m-desk .uk-set-group,
 .m-desk .uk-nset-type {
@@ -1611,14 +1604,509 @@ body {
   display: flex;
   align-items: center;
 }
-.m-head__slot:not(:empty) ~ .m-ib {
+.m-head__slot:not(:empty) ~ .m-ib:last-child {
   display: none;
 }
 
 /* Карточка сотрудника, акции, заказа: разделы — лентой, показатели — только в основных данных */
-.uk-card-tabs > .m-chips {
-  margin-inline: -12px;
-}
 .uk-card-tabs[data-section] > :is(.uk-kpis, .uk-stats, .uk-guide) {
   display: none;
+}
+
+/* Safari красит полосу под часами в цвет закреплённого слоя у верхнего края и помнит его после закрытия окна: затемнение
+   лежит внутри слоя, сам слой прозрачный (замечание 841). */
+html,
+body {
+  background: var(--ground);
+}
+:is(.m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim) {
+  background: none !important;
+}
+:is(.m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--scrim);
+}
+
+/* Экраны компьютера на телефоне (ADR-0097): белые блоки от края до края с одинаковым промежутком, как у своих экранов. */
+.m-desk .uk-scr-page,
+.m-desk .uk-card-tabs,
+.m-desk .uk-an,
+.m-desk .uk-payl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  max-width: none;
+}
+.m-desk :is(.uk-card, .uk-card-scr, .uk-ds, .uk-cht, .uk-table-wrap, .uk-slip, .uk-page > .uk-sp) {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.m-desk :is(.uk-card, .uk-card-scr, .uk-ds, .uk-cht) {
+  padding: 14px;
+}
+.m-desk :is(.uk-lead, .uk-found, .uk-chips, .uk-ltb, .uk-card-flds__note) {
+  margin: 0;
+  padding: 0 14px;
+}
+.m-desk :is(.uk-banner, .uk-done) {
+  margin: 0 14px;
+}
+.m-desk .uk-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 0 14px;
+}
+.m-desk .uk-kpi {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 20px;
+  gap: 2px;
+}
+.m-desk .uk-kpi b {
+  font-size: 19px;
+}
+
+/* Таблица строками */
+.uk-ptable {
+  background: var(--surface);
+}
+.uk-ptable ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uk-prow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  box-shadow: inset 0 -1px 0 var(--line-soft);
+}
+.uk-prow:has(> input[type="checkbox"]) {
+  padding-left: 52px;
+}
+.uk-prow > input[type="checkbox"] {
+  position: absolute;
+  left: 16px;
+  z-index: 1;
+}
+.uk-prow__name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.uk-prow__name .uk-rowlink {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+/* Нажимается вся строка. */
+.uk-prow__name .uk-rowlink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.uk-prow :is(button, input, select, textarea):not(.uk-rowlink) {
+  position: relative;
+  z-index: 1;
+}
+.uk-prow__value {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.uk-prow__facts {
+  grid-column: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.uk-prow__facts:last-child {
+  grid-column: 1 / -1;
+}
+.uk-prow__facts i {
+  font-style: normal;
+}
+.uk-prow__facts .uk-clamp2 {
+  display: inline;
+}
+.uk-prow__mark {
+  grid-column: 2;
+  justify-self: end;
+}
+.uk-prow[data-tone="active"] {
+  background: var(--row-selected);
+}
+.uk-prow[data-tone="error"] {
+  background: var(--danger-soft);
+}
+.uk-prow[data-tone="warn"] {
+  background: var(--warn-soft);
+}
+.m-desk :is(.uk-ds, .uk-cht) .uk-ptable {
+  margin: 8px -14px -14px;
+}
+
+/* Календарь помещается в окно целиком, дни — под палец. */
+.uk-cal {
+  box-sizing: border-box;
+  width: min(328px, calc(100vw - 40px));
+  padding: 12px;
+}
+.uk-cal__grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.uk-cal__day {
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  font-size: 15px;
+}
+.uk-cal__head button {
+  width: 44px;
+  height: 44px;
+}
+.uk-period__box:last-child > .uk-cal {
+  left: auto;
+  right: 0;
+}
+
+.m-block__act {
+  margin-top: 14px;
+}
+.m-panel .uk-fp {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.m-head__slot .uk-tb {
+  width: 44px;
+  height: 44px;
+}
+
+/* Страница «Настроек»: пояснение, под ним белый блок строк */
+.m-desk .uk-scr-page--set {
+  gap: 0;
+}
+.m-desk .uk-scr-page--set .uk-set-group,
+.m-desk .uk-nset-type {
+  padding: 4px 14px;
+  background: var(--surface);
+}
+.m-desk .uk-nset-bar {
+  padding: 8px 14px 12px;
+}
+.m-desk .uk-nset-bar:empty,
+.m-desk .uk-nset-bar:not(:has(*)) {
+  display: none;
+}
+.m-desk .uk-chat {
+  border-radius: 0;
+}
+.m-desk .uk-nset-bar {
+  justify-content: flex-end;
+}
+.m-desk .uk-nset-bar:not(:has(button, input, .uk-set-hint)) {
+  display: none;
+}
+.m-desk .uk-scr-page--set .uk-set-group__hint {
+  margin: 0;
+  padding: 10px 0;
+}
+.m-desk .uk-set-entry b:only-child {
+  grid-row: 1 / span 2;
+}
+.m-desk .uk-nset-type {
+  padding-top: 14px;
+}
+.m-desk .uk-nset-type__hint {
+  margin-bottom: 8px;
+}
+.m-desk .uk-nset-type + .uk-nset-type,
+.m-desk .uk-nset-cols > div > * + .uk-nset-type {
+  margin-top: 12px;
+}
+/* Вложенные подразделы — такой же лентой, как в шапке */
+.m-desk .uk-stabs[data-sub] .uk-stabs__strip {
+  gap: 6px;
+  padding: 4px 14px 12px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.m-desk .uk-stabs__arrow {
+  display: none;
+}
+.m-desk .uk-stabs[data-sub] button.uk-stabs__tab {
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+}
+.m-desk .uk-stabs[data-sub] button.uk-stabs__tab[aria-current="page"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* Строки сами держат отступ: сверху и снизу блок его не добавляет */
+.m-block:has(> .m-line:first-child) {
+  padding-top: 4px;
+}
+.m-block:has(> .m-line:last-child) {
+  padding-bottom: 4px;
+}
+.m-block > .m-seg {
+  margin-bottom: 12px;
+}
+
+/* Шапка карточки: название уже в шапке телефона, здесь — статус и сведения одной строкой */
+.m-desk .uk-dh {
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 0;
+  background: var(--surface);
+}
+.m-desk .uk-dh__meta {
+  width: 100%;
+  font-size: 14px;
+}
+.m-desk .uk-dh__actions {
+  width: 100%;
+  justify-content: flex-start;
+}
+.m-desk .uk-dh[data-empty] {
+  padding: 0;
+}
+.m-desk .uk-dh[data-empty] .uk-dh__meta {
+  display: none;
+}
+.m-desk .uk-dh__actions:not(:has(*)) {
+  display: none;
+}
+.m-desk .uk-card-tabs[data-section] > .uk-dh {
+  display: none;
+}
+
+/* Поиск чека: набирают номер — найденные чеки сразу под полем, а не за клавиатурой */
+.m-pos .uk-rmk__modal[data-typed] {
+  display: flex;
+  flex-direction: column;
+}
+.m-pos .uk-rmk__modal[data-typed] > * {
+  flex: none;
+}
+.m-pos .uk-rmk__modal[data-typed] > .uk-rmk__field ~ .uk-rmk__field {
+  order: 2;
+}
+
+/* Карточка: шапка, показатели и разделы — без двойных отступов */
+.m-desk .uk-card-head {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+.m-desk .uk-card-tabs[data-section] > .uk-card-head,
+.m-desk .uk-card-tabs[data-section] .uk-card-head {
+  display: none;
+}
+.m-desk .uk-ds__head,
+.m-desk :is(.uk-ds__text, .uk-ds__note, .uk-ds__empty) {
+  padding-inline: 0;
+}
+.m-desk .uk-ds__head {
+  padding-block: 0 8px;
+}
+.m-desk .uk-ds__empty {
+  padding-block: 16px;
+}
+.m-item:not(:has(> .m-photo)) {
+  grid-template-columns: 1fr auto;
+}
+.m-head__slot[hidden] {
+  display: none;
+}
+
+/* Форма страницей: название — в шапке телефона, «Отмена» и «Сохранить» — под ней, поля — белым блоком от края до края */
+.m-desk .uk-page > .uk-sp > .uk-sp__head {
+  top: 0;
+  margin: 0;
+  padding: 4px 14px 12px;
+}
+.m-desk .uk-page > .uk-sp > .uk-sp__head::before,
+.m-desk .uk-page > .uk-sp > .uk-sp__head::after,
+.m-desk .uk-page .uk-sp__sub {
+  display: none;
+}
+.m-desk .uk-page > .uk-sp {
+  gap: 0;
+}
+.m-desk .uk-page .uk-sp__titles {
+  flex: 0 0 0;
+}
+.m-desk .uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end {
+  flex: 1 1 100%;
+  display: flex;
+  gap: 8px;
+}
+.m-desk .uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.m-desk .uk-page > .uk-sp > :is(.uk-sp__body, .uk-sp__foot) {
+  padding: 14px;
+  border-radius: 0;
+}
+.m-steps__next {
+  padding: 14px;
+}
+/* В документе по шагам сканер — свой, и только на шаге «Товары» */
+.m-app:has(.m-steps) .m-head__slot ~ .m-ib {
+  display: none;
+}
+.uk-prow:has(> .uk-prow__act) {
+  padding-right: 60px;
+}
+.uk-prow__act {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+}
+.m-desk :is(.uk-steps, .uk-guide, .uk-stepfoot) {
+  margin-inline: 0;
+  padding-inline: 14px;
+}
+.m-desk .uk-guide {
+  grid-template-columns: 1fr;
+}
+.m-desk .uk-dh__actions .uk-tb--text {
+  flex: 1;
+  width: auto;
+  height: 52px;
+  justify-content: center;
+  border-radius: 26px;
+  font-size: 16px;
+}
+.m-desk .uk-dh__actions .uk-tb__text {
+  display: inline;
+}
+.m-desk :is(.uk-page, .uk-ds, .uk-card, .uk-card-scr) :is(.uk-lead, .uk-found, .uk-chips, .uk-card-flds__note) {
+  padding-inline: 0;
+}
+/* Заголовок и примечание блока со списком — по одной линии со строками */
+.m-desk .uk-cht--flush > :is(.uk-cht__head, .uk-cht__note) {
+  padding-inline: 0;
+}
+.m-desk .uk-cht--flush > .uk-cht__note {
+  padding-top: 12px;
+}
+.m-desk .uk-kb-tools {
+  flex-wrap: wrap;
+  padding-inline: 14px;
+}
+.m-desk .uk-kb-tools .uk-input {
+  flex-basis: 100%;
+}
+.m-desk .uk-kb,
+.m-desk .uk-kb-art {
+  margin-inline: 0;
+  border-radius: 0;
+}
+.m-desk .uk-kb header,
+.m-desk .uk-kb__row {
+  padding-inline: 0;
+}
+.m-desk .uk-kb-art {
+  padding: 14px;
+}
+/* В окнах и формах название поля — над полем: рядом оба не помещаются */
+.uk-sp__row:not(:has(input[type="checkbox"], [role="switch"])) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.uk-sp__row:not(:has(input[type="checkbox"], [role="switch"])) > .uk-sp__label {
+  flex: 0 0 auto;
+  width: auto;
+}
+.uk-sp__row:not(:has(input[type="checkbox"], [role="switch"])) > * {
+  flex: 0 0 auto !important;
+  max-width: 100%;
+}
+.uk-sp__err,
+.uk-sp__under {
+  margin-left: 0;
+}
+/* Подсказка при наведении на телефоне остаётся после нажатия и закрывает соседей */
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  display: none !important;
+}
+/* Внутри раздела базы знаний вкладки «Помощника» не повторяются: сверху «Назад» */
+.m-desk .uk-stabs:has(~ .uk-kb, ~ .uk-kb-art, ~ * .uk-kb, ~ * .uk-kb-art) {
+  display: none;
+}
+.m-sheet .uk-fp__grid {
+  grid-template-columns: 1fr;
+}
+.m-entry__back {
+  position: absolute;
+  z-index: 1;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 8px;
+}
+/* Строка заказа: название — во всю ширину, количество и сумма — под ним */
+.uk-ord-lines li {
+  grid-template-columns: auto 1fr auto;
+  padding-block: 12px;
+}
+.uk-ord-lines li > :first-child {
+  grid-column: 1 / -1;
+}
+.m-desk .uk-ord-lines {
+  margin-inline: -14px;
+  padding-inline: 2px;
+  border-width: 1px 0;
+  border-radius: 0;
+}
+.m-desk .uk-card-tabs[data-section] :is(.uk-card-flds, .uk-card-flds__note, dl) {
+  padding-inline: 0;
+}
+/* Узкий телефон: длинное слово в шапке не переносится посередине */
+@media (max-width: 400px) {
+  .m-head h1[data-mid] {
+    padding-left: 2px;
+    font-size: 17px;
+  }
+}
+/* Выбор товаров акции — строками, как остальные списки */
+.m-desk .uk-promo-goods {
+  max-height: none;
+  border: 0;
+  border-radius: 0;
 }

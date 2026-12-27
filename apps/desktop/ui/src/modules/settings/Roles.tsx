@@ -4,6 +4,7 @@ import {
   ConfirmDialog,
   Dialog,
   ErrorBanner,
+  HeadButton,
   AreaTabs,
   PickList,
   plural,
@@ -24,6 +25,7 @@ import {
   SettingsDock,
   SettingsEntry,
   SettingsGroup,
+  SettingsName,
   SettingsPages,
 } from "@retail/ui-kit";
 import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
@@ -508,7 +510,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
             {!pages && (
               <PickList label={tr("common.role")} value={roleId ?? ""} options={roles.map((r): [string, string] => [r.role_id, `${r.name} · ${count(r)}`])} onChange={pickRole} />
             )}
-            {pages && !list && <b className="uk-nset-bar__name">{detail?.name}</b>}
+            {pages && !list && <SettingsName name={detail?.name} />}
             {/* Название «Владелец» меняет только владелец (замечание 566). */}
             {!list && (owner || !ownerRole) && (
               <IconButton label={tr("settings.rename_role")} disabled={!detail} onClick={() => setRenaming(true)}>
@@ -521,9 +523,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
               </IconButton>
             )}
             {(list || !pages) && (
-              <Button variant="secondary" data-no-dirty onClick={() => (dirty ? setLeaveTo(NEW_ROLE) : setCreating(true))}>
-                {tr("settings.create_role")}
-              </Button>
+              <HeadButton label={tr("settings.create_role")} onClick={() => (dirty ? setLeaveTo(NEW_ROLE) : setCreating(true))} />
             )}
           </>
         )}

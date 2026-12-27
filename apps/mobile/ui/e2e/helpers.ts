@@ -9,7 +9,7 @@ export function readSeed() {
   const head = /e-mail (\S+), пароль (\S+)/.exec(text);
   const pin = /PIN для входа (\d{4})/.exec(text);
   if (!head?.[1] || !head[2] || !pin?.[1]) throw new Error("в выводе seed-demo нет e-mail, пароля или PIN-кода");
-  return { email: head[1], password: head[2], pin: pin[1] };
+  return { email: head[1], password: head[2], pin: pin[1], badge: /Дарья .*бейдж (\S+)/.exec(text)?.[1] ?? "" };
 }
 
 export async function register(page: Page, name = "Телефон продавца") {

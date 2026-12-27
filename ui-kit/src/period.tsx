@@ -141,7 +141,7 @@ export function PeriodField({
           aria-invalid={bad || undefined}
           aria-describedby={error ? `${id}-err` : undefined}
           value={value}
-          onChange={(e) => onChange(which === "from" ? { from: e.target.value, to } : { from, to: e.target.value })}
+          onChange={(e) => onChange(which === "from" ? { from: maskDate(e.target.value), to } : { from, to: maskDate(e.target.value) })}
         />
         <button type="button" className="uk-period__cal" aria-label={which === "from" ? tr("kit.calendar_from") : tr("kit.calendar_to")} aria-expanded={cal === which} onClick={() => setCal(cal === which ? null : which)}>
           <Icon name="calendar" size={18} strokeWidth={1.8} />

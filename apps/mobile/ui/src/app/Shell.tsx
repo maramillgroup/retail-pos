@@ -24,6 +24,8 @@ export interface ShellProps {
   session: string;
   logo: string | null;
   onLock: (reason: string | null) => void;
+  /** «Сменить сотрудника»: с возвратом, если передумали. */
+  onChange: () => void;
   onUnlink: () => void;
   onMe: (p: Partial<Me>) => void;
   /** Лист поверх экрана: предложение включить Face ID. */
@@ -31,7 +33,7 @@ export interface ShellProps {
 }
 
 /** Каркас: меню слева с разделами по правам, экран по адресу, уведомления и сообщения. */
-export function Shell({ me, session, logo, onLock, onUnlink, onMe, children }: ShellProps) {
+export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, children }: ShellProps) {
   // До первого списка: фильтры и порядок строк — этого сотрудника.
   prefs.setUser(me.user_id, session);
   const [ready, setReady] = useState(false);
@@ -96,7 +98,10 @@ export function Shell({ me, session, logo, onLock, onUnlink, onMe, children }: S
     return () => onPrintFailure(null);
   }, [session]);
 
-  const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), units }), [session, me, onLock, say, units]);
+  const [win, setWindow] = useState<((close: () => void) => ReactNode) | null>(null);
+  // Ушли на другой экран — окно прежнего экрана не остаётся поверх.
+  useEffect(() => setWindow(null), [hash]);
+  const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, say, units]);
 
   // Уведомления: число непрочитанных раз в 20 с и строка нового поверх экрана.
   const [unread, setUnread] = useState(0);
@@ -214,7 +219,7 @@ export function Shell({ me, session, logo, onLock, onUnlink, onMe, children }: S
                   className="m-nav"
                   onClick={() => {
                     setMenu(false);
-                    confirmLeave(() => onLock(null));
+                    confirmLeave(onChange);
                   }}
                 >
                   <Icon name="lock" size={24} />
@@ -223,6 +228,7 @@ export function Shell({ me, session, logo, onLock, onUnlink, onMe, children }: S
               </div>
             </Sheet>
           )}
+          {win && <div className="m-window">{win(() => setWindow(null))}</div>}
           <LeaveGuardHost />
           <SaveNoteHost />
           {children}

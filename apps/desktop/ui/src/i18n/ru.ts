@@ -1837,6 +1837,7 @@ export const ru = {
   "inventory.guide_counts_hint": "шаг выполнен",
   "inventory.other_counts": "Сменить ответственного",
   "inventory.enter_pin": "Ввести PIN-код",
+  "inventory.camera_ready": "Нажмите значок штрихкода вверху и наведите камеру",
   "inventory.scanner_ready": "Сканер готов к работе, нажимать на экран не требуется",
   "inventory.pick_from_list": "Выбрать место из списка",
   "inventory.pick_place": "Выбор места хранения",

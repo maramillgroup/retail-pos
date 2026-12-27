@@ -92,6 +92,90 @@ test("строка списка: сдвиг влево — действия, д�
   await fits(page, "выделение");
 });
 
+test("сдвинута только одна строка: другая, прокрутка и нажатие мимо её закрывают", async () => {
+  await open("#/");
+  await open("#/stock/products");
+  const rows = page.locator(".m-rows .m-row");
+  const opened = page.locator(".m-swipe__side[data-at=right]:not([hidden])");
+  await swipe(page, rows.nth(0), -200);
+  await expect(opened).toHaveCount(1);
+  await swipe(page, rows.nth(2), -200);
+  await expect(opened).toHaveCount(1);
+  await expect(page.locator(".m-swipe").nth(2).locator(".m-swipe__side[data-at=right]")).toBeVisible();
+  // Нажатие на соседнюю строку закрывает сдвинутую и ничего не открывает.
+  await rows.nth(0).click();
+  await expect(opened).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Склад" })).toBeVisible();
+  await swipe(page, rows.nth(1), -200);
+  await expect(opened).toHaveCount(1);
+  await page.locator(".m-scroll").evaluate((el) => el.dispatchEvent(new Event("scroll")));
+  await expect(opened).toHaveCount(0);
+});
+
+test("фильтры: даты — «дд.мм.гггг», календарь помещается целиком", async () => {
+  await open("#/stock/receipts");
+  await page.getByRole("button", { name: "Фильтры" }).click();
+  const w = page.getByRole("dialog", { name: "Фильтры" });
+  const from = w.getByRole("textbox").first();
+  await from.fill("");
+  await from.pressSequentially("01122026");
+  await expect(from).toHaveValue("01.12.2026");
+  await expect(from).not.toHaveAttribute("aria-invalid", "true");
+  await w.getByRole("button", { name: /алендар/ }).first().click();
+  const cal = page.locator(".uk-cal");
+  await expect(cal).toBeVisible();
+  const out = await cal.evaluate((el) => {
+    const c = el.getBoundingClientRect();
+    return [...el.querySelectorAll("button, span")].filter((x) => x.getBoundingClientRect().right > c.right + 1 || c.right > window.innerWidth || c.left < 0).length;
+  });
+  expect(out).toBe(0);
+  await page.keyboard.press("Escape");
+  await w.getByRole("button", { name: "Показать" }).click();
+  await expect(page.getByRole("button", { name: /Декабрь 2026/ })).toBeVisible();
+});
+
+test("«Табель и зарплата»: месяц строками, в карточке — расчёт, табель и выплаты", async () => {
+  await open("#/staff/timesheet");
+  await expect(page.locator(".m-desk")).toHaveCount(0);
+  await page.locator(".m-rows .m-row").first().click();
+  const bar = page.locator(".m-chips").first();
+  for (const name of ["Табель", "Выплаты", "Расчёт"]) {
+    await bar.getByRole("button", { name, exact: true }).click();
+    await fits(page, name);
+  }
+  await expect(page.locator(".m-facts", { hasText: "К выплате" })).toBeVisible();
+  // «Назад» телефона закрывает окно, карточка под ним остаётся.
+  await page.getByRole("button", { name: "Выплатить" }).click();
+  const pay = page.getByRole("dialog", { name: "Выплата" });
+  await expect(pay).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(pay).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Выплатить" })).toBeVisible();
+});
+
+test("«Фото товара» выключено — в списке ни фото, ни значка", async () => {
+  await open("#/stock/products");
+  await expect(page.locator(".m-row .m-photo").first()).toBeVisible();
+  await open("#/settings/phone");
+  await page.getByRole("switch", { name: /Фото товара/ }).click();
+  await open("#/stock/products");
+  await expect(page.locator(".m-row").first()).toBeVisible();
+  await expect(page.locator(".m-row .m-photo")).toHaveCount(0);
+  await open("#/settings/phone");
+  await page.getByRole("switch", { name: /Фото товара/ }).click();
+});
+
+test("правка сотрудника: форма закрывает карточку, название — в шапке", async () => {
+  await open("#/staff/employees");
+  await page.locator(".m-rows .m-row").first().click();
+  await page.locator(".m-head").getByRole("button", { name: "Изменить" }).click();
+  await expect(page.getByRole("heading", { name: "Изменить сотрудника" }).first()).toBeVisible();
+  await expect(page.locator(".m-desk .uk-kpis")).toBeHidden();
+  await expect(page.locator(".m-head").getByRole("button", { name: "Изменить" })).toHaveCount(0);
+  await page.locator(".m-head").getByRole("button", { name: "Назад" }).click();
+  await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
+});
+
 test("поиск, уведомления и «Этот телефон»", async () => {
   await open("#/search");
   await page.getByRole("searchbox").fill("туфли");

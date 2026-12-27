@@ -6,6 +6,7 @@ import { STRINGS, type StringKey } from "@desktop/i18n";
  */
 export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
   ru: {
+    "receipt.barcode_create_plus": "Штрихкод {code} не найден. Добавьте товар кнопкой «+» вверху экрана",
     "elsewhere.text": "Документ начат на устройстве «{name}».",
     "elsewhere.hint": "Менять его можно там. «Продолжить здесь» перенесёт его на этот телефон.",
     "settings.look_hint": "Только для вас, на любом устройстве. Печать всегда чёрным на белом",
@@ -27,6 +28,7 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     "assistant.no_microphone": "Микрофон недоступен. Разрешите его в настройках телефона",
   },
   kk: {
+    "receipt.barcode_create_plus": "{code} штрихкоды табылмады. Тауарды экранның жоғарғы жағындағы «+» түймесімен қосыңыз",
     "elsewhere.text": "Құжат «{name}» құрылғысында басталған.",
     "elsewhere.hint": "Оны сонда өзгертуге болады. «Осында жалғастыру» оны осы телефонға ауыстырады.",
     "settings.look_hint": "Тек сіз үшін, кез келген құрылғыда. Басып шығару әрқашан ақ-қара",

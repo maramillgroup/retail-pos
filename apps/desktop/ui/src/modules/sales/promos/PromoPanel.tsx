@@ -30,6 +30,7 @@ import {
   useScanner,
   type NumberRules,
 } from "@retail/ui-kit";
+import { noBarcodeText } from "../../../app/scan";
 import { api, type ProductRow, type PromoInput, type PromoKind, type PromoPreview, type PromoView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../../stock/env";
 import { SEASONS } from "../../stock/kinds";
@@ -129,15 +130,19 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
     set({ all: false });
     choose((goods ?? []).filter((g) => g.qty > 0 && test(g)).map((g) => g.product_id), true);
   };
+  // Ответ на скан для камеры телефона.
+  const [scanned, setScanned] = useState<string | null>(null);
   useScanner((code) => {
     api
       .barcode(session, code)
       .then(async (b) => {
         const hit = (await api.searchProducts(session, code)).find((p) => p.skus.some((s) => s.sku_id === b.sku_id));
-        if (hit) choose([hit.product_id], true);
+        if (!hit) return;
+        choose([hit.product_id], true);
+        setScanned(hit.name);
       })
-      .catch(() => setErrs((e) => ({ ...e, goods: tr("promos.code_not_found", { code }) })));
-  }, !f.all && !wholeCheck(f.kind));
+      .catch(() => setErrs((e) => ({ ...e, goods: noBarcodeText(code, tr("promos.code_not_found", { code })) })));
+  }, !f.all && !wholeCheck(f.kind), undefined, 3, errs.goods ?? scanned);
 
   const percentR = { ...percentRules(n), signed: false, min: 0, max: 100 };
   const daysR = (max: number) => ({ decimals: 0, min: 0, max });

@@ -1836,6 +1836,7 @@ export const kk: Record<StringKey, string> = {
   "inventory.guide_counts_hint": "қадам орындалды",
   "inventory.other_counts": "Жауаптыны ауыстыру",
   "inventory.enter_pin": "PIN-кодты енгізу",
+  "inventory.camera_ready": "Жоғарыдағы штрихкод белгішесін басып, камераны бағыттаңыз",
   "inventory.scanner_ready": "Сканер жұмысқа дайын, экранды басу қажет емес",
   "inventory.pick_from_list": "Орынды тізімнен таңдау",
   "inventory.pick_place": "Сақтау орнын таңдау",

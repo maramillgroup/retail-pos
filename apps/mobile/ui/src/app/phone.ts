@@ -4,10 +4,12 @@ export interface PhonePrefs {
   start: string;
   look: "rows" | "compact";
   vibrate: boolean;
+  /** «Фото товара» в списках (у товара без фото — значок). */
+  photos: boolean;
 }
 
 const KEY = "retail.phone";
-const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true };
+const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true, photos: true };
 
 export function phonePrefs(): PhonePrefs {
   try {
@@ -72,4 +74,33 @@ export function followKeyboard() {
   };
   view.addEventListener("resize", fit);
   view.addEventListener("scroll", fit);
+}
+
+/** Полоса под часами — в цвет экрана: тема меняется — меняется и она (замечание 841). */
+export function followTheme() {
+  const root = document.documentElement;
+  const paint = () => {
+    const ground = getComputedStyle(root).getPropertyValue("--ground").trim();
+    if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
+  };
+  paint();
+  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+}
+
+/**
+ * Поля программы — не анкета: телефон не предлагает вписать контакт и не исправляет артикулы и коды мест. Своя
+ * подсказка остаётся там, где поле её просит само (`autocomplete` у входа).
+ */
+export function quietFields() {
+  const quiet = (e: Event) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement) || el.dataset.quiet !== undefined) return;
+    el.dataset.quiet = "";
+    if (!el.hasAttribute("autocomplete")) el.setAttribute("autocomplete", "off");
+    el.setAttribute("autocorrect", "off");
+    el.setAttribute("spellcheck", "false");
+  };
+  // Касание — раньше фокуса: Safari решает про подсказку, когда поле получает фокус.
+  document.addEventListener("pointerdown", quiet, true);
+  document.addEventListener("focusin", quiet, true);
 }

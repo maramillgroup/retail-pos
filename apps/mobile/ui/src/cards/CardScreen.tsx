@@ -40,10 +40,10 @@ export interface CardProps {
  * Карточка или проведённый документ: вкладки по разделам, вверху печать, остальное — в «⋯». Описание карточки даёт
  * `model`, вид у всех один.
  */
-export function card<T>(load: (env: Env, id: string) => Promise<T>, model: (data: T, env: Env, reload: () => void) => CardModel) {
-  return function Card({ id, parent }: CardProps) {
+export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => Promise<T>, model: (data: T, env: Env, reload: () => void) => CardModel) {
+  return function Card({ id, parent, query }: CardProps) {
     const env = useEnv();
-    const { data, error, reload } = useLoad(id, () => load(env, id));
+    const { data, error, reload } = useLoad(`${id}?${query.toString()}`, () => load(env, id, query));
     const [tab, setTab] = useState<string | null>(null);
     const [menu, setMenu] = useState(false);
     const [print, setPrint] = useState(false);

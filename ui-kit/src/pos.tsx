@@ -568,6 +568,7 @@ export function PosModal({
   center,
   view,
   noScan = view,
+  typed,
 }: {
   title: string;
   width?: 480 | 520 | 560 | 640 | 900;
@@ -582,6 +583,8 @@ export function PosModal({
   view?: boolean;
   /** Считанный товар окно не принимает: иначе Enter сканера нажал бы его кнопку (замечание 611). */
   noScan?: boolean;
+  /** В первом поле набирают: на телефоне найденное — сразу под ним, над клавиатурой. */
+  typed?: boolean;
 }) {
   const id = useId();
   useRoom();
@@ -618,7 +621,7 @@ export function PosModal({
   const backdrop = useBackdropClose(view ? onClose : undefined);
   return (
     <div className="uk-rmk__scrim" {...backdrop}>
-      <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
+      <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} data-typed={typed || undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
         <div className="uk-rmk__modal-head">
           {head}
           <h2 id={id}>{title}</h2>

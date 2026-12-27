@@ -14,7 +14,12 @@ pub fn text(number: i32) -> String {
     }
 }
 
-/// Номер, как его набрал человек: «2-48», «2‑48», «48»; «№» и пробелы по краям допустимы.
+/// Чем набирают дефис в номере: телефон сам меняет его на тире.
+const DASHES: [char; 7] = [
+    '-', '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}', '\u{2212}',
+];
+
+/// Номер, как его набрал человек: «2-48», «2‑48», «2–48», «48»; «№» и пробелы по краям допустимы.
 pub fn parse(s: &str) -> Option<i32> {
     let s = s.trim().trim_start_matches('№').trim();
     let digits = |x: &str| -> Option<i32> {
@@ -22,7 +27,7 @@ pub fn parse(s: &str) -> Option<i32> {
             .then(|| x.parse().ok())
             .flatten()
     };
-    match s.split_once(['-', '\u{2011}']) {
+    match s.split_once(DASHES) {
         None => digits(s).filter(|n| *n > 0),
         Some((node, n)) => {
             let n = digits(n).filter(|n| (1..PER_NODE).contains(n))?;
@@ -45,7 +50,7 @@ mod tests {
         assert_eq!(text(48), "48");
         assert_eq!(text(2_000_048), "2\u{2011}48");
         assert_eq!(text(1_000_125), "1\u{2011}125");
-        for s in ["2-48", "2\u{2011}48", " № 2-48 "] {
+        for s in ["2-48", "2\u{2011}48", "2\u{2013}48", " № 2-48 "] {
             assert_eq!(parse(s), Some(2_000_048), "{s}");
         }
         assert_eq!(parse("48"), Some(48));

@@ -22,7 +22,7 @@ export function Header({ title, sub, onMenu, onBack, children }: { title: string
   return (
     <header className="m-head">
       {onBack ? <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} /> : onMenu ? <IconBtn icon="burger" label={tr("m.menu")} onClick={onMenu} /> : null}
-      <h1 data-long={title.length > 18 || undefined}>
+      <h1 data-long={title.length > 18 || undefined} data-mid={title.length > 10 || undefined}>
         <span>{title}</span>
         {sub && <small>{sub}</small>}
       </h1>

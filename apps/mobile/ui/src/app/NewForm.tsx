@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { usePageForm } from "@retail/ui-kit";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { PhoneContext, setPageHost, usePageForm } from "@retail/ui-kit";
 import { api, type EmployeeList, type ExpenseList, type ZoneView } from "@desktop/api/client";
 import { SettingsAccess } from "@desktop/modules/settings/tabs";
 import { ExpensePanel } from "@desktop/modules/money/ExpensePanel";
@@ -12,20 +12,35 @@ import { NewInventory } from "@desktop/modules/stock/inventory/NewInventory";
 import { PlacePanel, RackPanel } from "@desktop/modules/stock/places/PlacePanels";
 import { SupplierPanel } from "@desktop/modules/stock/suppliers/SupplierPanel";
 import { tr } from "../i18n";
+import { useScanTool } from "../scan/ScanTool";
 import { Failed, Header, Loading } from "../ui/parts";
 import { useEnv, useLoad } from "./env";
+import { phoneKit } from "./kit";
 import { goBack } from "./nav";
+
+const FORMS = ["stock/inventory:1", "stock/suppliers:1", "stock/places:1", "stock/places:place", "stock/places:rack", "sales/promos:1", "sales/orders:1", "sales/customers:1", "money/expenses:1", "staff/employees:1"];
+/** Есть ли у телефона форма по этому адресу; нет — ссылка открывает список. */
+export const hasForm = (what: string) => FORMS.includes(what);
 
 /** «+» в списке: форма новой записи — та же, что в программе для компьютера, со всеми полями и проверками. */
 export function NewForm({ what, parent, title }: { what: string; parent: string; title: string }) {
   const page = usePageForm();
   const close = () => goBack(parent);
+  const scan = useScanTool(page?.title ?? title);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const kit = useMemo(() => phoneKit(slot), [slot]);
   return (
     <>
-      <Header title={page?.title ?? title} onBack={page ? page.exit : close} />
-      <div className="m-desk uk-frame__main">
-        <Form what={what} close={close} />
+      <Header title={page?.title ?? title} onBack={page ? page.exit : close}>
+        <div ref={setSlot} className="m-head__slot" />
+        {scan.button}
+      </Header>
+      <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined}>
+        <PhoneContext.Provider value={kit}>
+          <Form what={what} close={close} />
+        </PhoneContext.Provider>
       </div>
+      {scan.view}
     </>
   );
 }
@@ -43,6 +58,7 @@ function Form({ what, close }: { what: string; close: () => void }): ReactNode {
       return <NewInventory env={env} onClose={close} />;
     case "stock/suppliers:1":
       return <SupplierPanel session={session} supplier={null} canEdit onSaved={saved} onClose={close} />;
+    case "stock/places:1":
     case "stock/places:place":
     case "stock/places:rack":
       return <PlaceForm rack={what.endsWith("rack")} close={close} saved={saved} />;

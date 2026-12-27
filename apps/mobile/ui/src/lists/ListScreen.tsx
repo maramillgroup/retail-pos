@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Icon, PeriodField, fold, todayIso, type IconName } from "@retail/ui-kit";
+import { Icon, PeriodField, dmy, fold, otherLayout, parseDmy, periodError, todayIso, type IconName } from "@retail/ui-kit";
 import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { periodLabel } from "@desktop/modules/stock/pages/ReceiptList";
@@ -61,7 +61,9 @@ export interface ListDef<D, R> {
   /** Печать строк: этикетки или таблица списка. */
   print?: (rows: R[], env: Env) => PrintJob | null;
   plus?: (env: Env) => ActionItem[];
-  menu?: (env: Env, reload: () => void) => ActionItem[];
+  menu?: (env: Env, reload: () => void, data: D | null) => ActionItem[];
+  /** Над строками: сообщение с действием («Ноябрь закончился»). */
+  top?: (data: D, env: Env, reload: () => void) => ReactNode;
   empty?: string;
   icon?: IconName;
 }
@@ -113,7 +115,9 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
   const rows = useMemo(() => {
     if (!data) return [];
     const words = def.match && asked ? fold(asked).split(/\s+/) : [];
-    const list = def.rows(data).filter((r) => (!def.keep || def.keep(r, state.f)) && words.every((w) => def.match?.(r, w)));
+    // Набрано в другой раскладке: «lfhmz» — «дарья».
+    const keys = def.match && asked ? fold(otherLayout(asked)).split(/\s+/) : [];
+    const list = def.rows(data).filter((r) => (!def.keep || def.keep(r, state.f)) && [words, keys].some((q) => q.every((w) => def.match?.(r, w))));
     const by = def.sorts?.find((s) => s.key === state.sort)?.by;
     return by ? [...list].sort(by) : list;
   }, [data, def, asked, state]);
@@ -150,7 +154,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     ...(rows.length ? [{ key: "select", label: tr("m.select"), icon: "checkCircle" as const, run: () => setPicked(new Set()) }] : []),
     ...(rows.length ? [{ key: "print", label: tr("kit.print"), icon: "print" as const, run: () => print(rows) }] : []),
     ...(rows.length ? [{ key: "share", label: tr("kit.share"), icon: "share" as const, run: () => share(rows) }] : []),
-    ...(def.menu?.(env, reload) ?? []),
+    ...(def.menu?.(env, reload, data) ?? []),
   ];
   const rowActions = (r: R): ActionItem[] => {
     const href = def.href?.(r);
@@ -220,6 +224,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
             )}
           </Empty>
         )}
+        {data && def.top?.(data, env, reload)}
         <div className="m-rows">
           {rows.map((r) => {
             const id = def.id(r);
@@ -306,7 +311,14 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
 export const rowText = (v: RowView) => [v.title, v.sub, v.value, v.tag?.text].filter(Boolean).join(", ");
 
 function FilterSheet<D>({ filters, data, value, onShow, onClose }: { filters: FilterDef<D>[]; data: D | null; value: Filters; onShow: (f: Filters) => void; onClose: () => void }) {
-  const [f, setF] = useState(value);
+  // Поля периода — «дд.мм.гггг», как их набирают; сервер ждёт «гггг-мм-дд».
+  const [f, setF] = useState<Filters>(() => ({ ...value, ...(value.from && { from: dmy(value.from) }), ...(value.to && { to: dmy(value.to) }) }));
+  const bad = filters.some((d) => d.period) && periodError(f.from ?? "", f.to ?? "", todayIso()) !== null;
+  const show = () => {
+    const from = parseDmy(f.from ?? "");
+    const to = parseDmy(f.to ?? "");
+    onShow({ ...without(f, ["from", "to"]), ...(from && { from }), ...(to && { to }) });
+  };
   const [open, setOpen] = useState<FilterDef<D> | null>(null);
   // Варианты берутся из ответа сервера и не пропадают, пока список перезагружается.
   const known = useRef(new Map<string, [string, string][]>());
@@ -360,7 +372,7 @@ function FilterSheet<D>({ filters, data, value, onShow, onClose }: { filters: Fi
         <Btn disabled={!Object.keys(f).length} onClick={() => setF({})}>
           {tr("kit.reset")}
         </Btn>
-        <Btn kind="main" onClick={() => onShow(f)}>
+        <Btn kind="main" disabled={bad} onClick={show}>
           {tr("m.show_list")}
         </Btn>
       </div>

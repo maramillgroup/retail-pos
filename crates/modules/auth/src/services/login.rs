@@ -235,7 +235,7 @@ pub async fn login_badge(
 ) -> AppResult<LoginResponse> {
     let device = ctx.device()?;
     let mut tx = db.tenant_tx(device.tenant_id).await?;
-    let user_id = repo::user_by_active_badge(&mut tx, code.trim())
+    let user_id = repo::user_by_active_badge(&mut tx, &code.trim().to_ascii_uppercase())
         .await?
         .ok_or(AppError::Unauthorized)?;
     let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::Unauthorized)?;

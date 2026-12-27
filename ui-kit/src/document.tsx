@@ -1,6 +1,7 @@
 import { useCardSection } from "./card-tabs";
 import type { ReactNode } from "react";
 import { Skeleton } from "./components";
+import { usePhone } from "./phone";
 import { tr } from "./i18n";
 
 // Документ по макетам Receipt / ReceiptDone / WriteoffDoc / RevalueDoc.
@@ -26,6 +27,20 @@ export function DocHeader({
   saved?: string;
   actions: ReactNode;
 }) {
+  // На телефоне название — в его шапке, значки — там же: в строке остаётся то, чего в шапке нет.
+  if (usePhone())
+    return (
+      <header className="uk-dh" data-empty={!(status || meta || metaAction || saved) || undefined}>
+        <h1 className="uk-visually-hidden">{title}</h1>
+        <span className="uk-dh__meta">
+          {status}
+          <span>{meta}</span>
+          {metaAction}
+        </span>
+        {saved && <span className="uk-dh__saved">{saved}</span>}
+        <div className="uk-dh__actions">{actions}</div>
+      </header>
+    );
   return (
     <header className="uk-dh">
       <div className="uk-dh__left">

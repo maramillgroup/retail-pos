@@ -21,7 +21,7 @@ const ME_EVERY = 20_000;
 
 type Phase =
   | { kind: "register" }
-  | { kind: "lock"; reason: string | null; previous: string | null }
+  | { kind: "lock"; reason: string | null; previous: string | null; back?: { session: string; me: Me } }
   | { kind: "loading" }
   | { kind: "change_pin"; session: string; pin: string | null }
   | { kind: "shell"; session: string; me: Me }
@@ -33,6 +33,9 @@ export function App() {
   const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null, previous: prefs.lastUser() } : { kind: "register" }));
 
   const lock = useCallback((reason: string | null) => setPhase((p) => (p.kind === "register" ? p : { kind: "lock", reason, previous: p.kind === "shell" ? p.me.user_id : prefs.lastUser() })), []);
+  // «Сменить сотрудника»: пока не вошёл другой, «Назад» возвращает прежнего туда, где он был (замечание 844). После
+  // блокировки, простоя и повторного запуска возврата нет — только PIN-код.
+  const change = useCallback(() => setPhase((p) => (p.kind === "shell" ? { kind: "lock", reason: null, previous: p.me.user_id, back: { session: p.session, me: p.me } } : p)), []);
   const unlinked = useCallback(() => {
     prefs.forgetDevice();
     dropHeld();
@@ -69,8 +72,9 @@ export function App() {
 
   const shell = phase.kind === "shell" ? phase : null;
   const session = shell?.session ?? null;
-  const inside = shell !== null || phase.kind === "change_pin";
-  const autolock = shell?.me.security.autolock_min ?? AUTOLOCK_MINUTES;
+  const waiting = phase.kind === "lock" ? phase.back : undefined;
+  const inside = shell !== null || phase.kind === "change_pin" || waiting !== undefined;
+  const autolock = (shell ?? waiting)?.me.security.autolock_min ?? AUTOLOCK_MINUTES;
   useIdleLock(autolock, inside, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: autolock })));
   useEffect(() => {
     if (!inside) return;
@@ -126,7 +130,7 @@ export function App() {
         />
       );
     case "lock":
-      return device ? <Login device={device} storeName={prefs.storeName()} logo={logo} reason={phase.reason} previous={phase.previous} onLogin={onLogin} onRevoked={unlinked} /> : null;
+      return device ? <Login device={device} storeName={prefs.storeName()} logo={logo} reason={phase.reason} previous={phase.previous} onLogin={onLogin} onRevoked={unlinked} onBack={waiting && (() => setPhase({ kind: "shell", ...waiting }))} /> : null;
     case "loading":
       return (
         <div className="m-app">
@@ -146,7 +150,7 @@ export function App() {
     case "shell":
       return (
         <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
-          <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onUnlink={unlinked} onMe={onMe}>
+          <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
             {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
           </Shell>
         </ConfirmStaff>

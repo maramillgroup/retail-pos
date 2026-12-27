@@ -5,6 +5,7 @@ import { Icon, type IconName } from "./icons";
 import { useReorder } from "./reorder";
 import { ScanBuffer, scanChar } from "./scanner";
 import { boxInWindow } from "./place";
+import { usePhone } from "./phone";
 import { tr } from "./i18n";
 
 // Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
@@ -201,6 +202,7 @@ export function ColumnsMenu({
   onChange: (next: { order: string[]; hidden: string[]; perPage?: number }) => void;
   onReset: () => void;
 }) {
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   const ordered = order.map((k) => columns.find((c) => c.key === k)).filter((c): c is ColumnChoice => Boolean(c));
   const move = (from: string, to: string) => {
@@ -211,6 +213,8 @@ export function ColumnsMenu({
   };
   // Перетаскивание за строку (ручка ⋮⋮ или подпись); закреплённый столбец не двигается и местом не служит.
   const reorder = useReorder(move, (k) => !columns.find((c) => c.key === k)?.locked);
+  // На телефоне таблица — строками: столбцов нет.
+  if (phone) return null;
   return (
     <Popover
       open={open}
@@ -276,6 +280,17 @@ export function ColumnsMenu({
 export interface PlusItem {
   label: string;
   onClick: () => void;
+}
+
+/** «Создать …» на странице без панели списка: на телефоне — «+» в шапке. */
+export function HeadButton({ label, onClick }: { label: string; onClick: () => void }) {
+  const phone = usePhone();
+  if (phone) return phone.slot && createPortal(<PlusButton label={label} items={[{ label, onClick }]} />, phone.slot);
+  return (
+    <Button variant="secondary" data-no-dirty onClick={onClick}>
+      {label}
+    </Button>
+  );
 }
 
 /** «+» (макет ReceiptList, 03-plus-menu): один способ — сразу действие, несколько — меню. */
@@ -367,6 +382,27 @@ export function ListToolbar({
       <input id={id} type="search" className="uk-ltb__search" placeholder={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} onKeyDown={onKey} />
     </>
   );
+  const phone = usePhone();
+  const [asked, setAsked] = useState(false);
+  const [menu, setMenu] = useState(false);
+  if (phone)
+    return (
+      <>
+        {phone.slot &&
+          createPortal(
+            <>
+              <phone.Tool icon="search" label={tr("kit.search")} onClick={() => setAsked((a) => !a)} />
+              {onToggleFilters && <phone.Tool icon="filter" label={tr("kit.filters")} badge={filterCount} onClick={onToggleFilters} />}
+              {tools}
+              {onShare && <phone.Tool icon="more" label={tr("kit.more_menu")} onClick={() => setMenu(true)} />}
+              {plus}
+            </>,
+            phone.slot,
+          )}
+        {menu && onShare && <phone.Menu title={tr("kit.more_menu")} items={[{ icon: "share", label: tr("kit.share_all"), onClick: onShare }]} onClose={() => setMenu(false)} />}
+        {(asked || search) && <div className="uk-ltb">{searchBox}</div>}
+      </>
+    );
   if (narrow)
     return (
       <div className="uk-ltb">
@@ -421,8 +457,10 @@ export interface MoreItem {
 export function MoreMenu({ label = tr("kit.more_menu"), items, badge, children }: { label?: string; items: MoreItem[]; badge?: number; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const phone = usePhone();
   useEffect(() => {
-    if (!open) return;
+    // Лист телефона закрывает себя сам.
+    if (!open || phone) return;
     const close = (e: Event) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -437,7 +475,14 @@ export function MoreMenu({ label = tr("kit.more_menu"), items, badge, children }
       document.removeEventListener("mousedown", close);
       window.removeEventListener("keydown", esc, true);
     };
-  }, [open]);
+  }, [open, phone]);
+  if (phone)
+    return (
+      <>
+        <phone.Tool icon="more" label={label} badge={badge} onClick={() => setOpen(true)} />
+        {open && <phone.Menu title={label} items={items} onClose={() => setOpen(false)} />}
+      </>
+    );
   return (
     <span ref={box} className="uk-ltb__more">
       <ToolButton icon="more" label={label} badge={badge} expanded={open} popup="menu" onClick={() => setOpen((o) => !o)} />
@@ -481,6 +526,25 @@ export function MoreMenu({ label = tr("kit.more_menu"), items, badge, children }
 export function DocActions({ primary, items }: { primary?: ReactNode; items: (MoreItem & { popup?: "dialog" | "menu" })[] }) {
   const narrow = useNarrow(900);
   const shown = items.filter(Boolean);
+  const phone = usePhone();
+  if (phone) {
+    // Правка — своим значком, остальное — в «⋯»; главное действие — кнопкой под сведениями.
+    const edit = shown.find((it) => it.icon === "pencil" && !it.disabled && it.onClick);
+    const rest = shown.filter((it) => it !== edit);
+    return (
+      <>
+        {primary}
+        {phone.slot &&
+          createPortal(
+            <>
+              {edit?.onClick && <phone.Tool icon="pencil" label={edit.label} onClick={edit.onClick} />}
+              {rest.length > 0 && <MoreMenu label={tr("kit.more_menu")} items={rest} />}
+            </>,
+            phone.slot,
+          )}
+      </>
+    );
+  }
   if (narrow)
     return (
       <>
@@ -585,7 +649,8 @@ export function FilterPanel({
     const bad = Boolean(box.current?.querySelector('[aria-invalid="true"]'));
     if (bad !== invalid) setInvalid(bad);
   });
-  return (
+  const phone = usePhone();
+  const panel = (
     <div className="uk-fp" id="filters" ref={box}>
       <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>
       <div className="uk-fp__actions">
@@ -600,6 +665,13 @@ export function FilterPanel({
       </div>
     </div>
   );
+  if (phone && onClose)
+    return (
+      <phone.Sheet title={tr("kit.filters")} onClose={onClose}>
+        {panel}
+      </phone.Sheet>
+    );
+  return panel;
 }
 
 /** Поле панели фильтров: подпись 13 px над полем 44 px (макет). */
@@ -688,6 +760,8 @@ export function FoundLine({
 
 /** Пояснение раздела над строкой инструментов (макеты: 14 px, серый). */
 export function PageLead({ children }: { children: ReactNode }) {
+  // На телефоне пояснений над списком нет (решение владельца 26.12.2026).
+  if (usePhone()) return null;
   return <p className="uk-lead">{children}</p>;
 }
 

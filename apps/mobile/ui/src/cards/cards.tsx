@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, type ComponentType } from "react";
-import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, openWhatsApp, plural, todayIso } from "@retail/ui-kit";
+import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, openWhatsApp, todayIso } from "@retail/ui-kit";
 import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
 import { noText } from "@desktop/app/docNumber";
 import { monthTitle } from "@desktop/modules/money/months";
@@ -19,34 +19,12 @@ import { historyRow } from "../docs/history";
 import { ACTION_TEXT } from "@desktop/modules/stock/receipt/ReceiptDoc";
 import { useEnv, useLoad, type Env } from "../app/env";
 import { go, goBack } from "../app/nav";
-import { tr, trForms } from "../i18n";
+import { tr } from "../i18n";
 import { PrintRows } from "../lists/PrintRows";
-import { Block, Facts, Failed, Header, Line, Loading, Photo, Tag, type ActionItem, type FactItem } from "../ui/parts";
-import { Row, type RowView } from "../ui/Row";
+import { Block, Facts, Failed, Header, Line, Loading, Photo, Tag, type ActionItem } from "../ui/parts";
+import { Rows, cap, dots, facts, named, pairs } from "./rows";
+import { Payroll } from "../staff/payroll";
 import { card, type CardProps, type CardSection } from "./CardScreen";
-
-const PAIRS = trForms("common.pair_forms");
-const pairs = (n: number) => `${n} ${plural(n, PAIRS)}`;
-const dots = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
-const named = (list: [string, string][], key: string) => list.find(([k]) => k === key)?.[1] ?? key;
-const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-const facts = (items: ([string, string | null | undefined] | null)[]): FactItem[] => items.flatMap((i) => (i && i[1] ? [{ label: i[0], value: i[1] }] : []));
-
-function Rows({ rows, empty }: { rows: { key: string; row: RowView; href?: string }[]; empty: string }) {
-  if (!rows.length)
-    return (
-      <Block>
-        <p className="m-note">{empty}</p>
-      </Block>
-    );
-  return (
-    <div className="m-rows">
-      {rows.map((r) => (
-        <Row key={r.key} row={r.row} onOpen={r.href ? () => go(r.href ?? "") : undefined} />
-      ))}
-    </div>
-  );
-}
 
 const call = (phone: string): ActionItem => ({ key: "call", label: tr("m.call"), icon: "user", run: () => window.open(`tel:${phone}`) });
 const write = (phone: string, env: Env): ActionItem => ({ key: "whatsapp", label: "WhatsApp", icon: "whatsapp", run: () => void openWhatsApp(phone.replace(/\D/g, ""), "").catch(() => env.toast(tr("m.no_app"))) });
@@ -299,7 +277,7 @@ const Check = card<CheckView>(
               empty={tr("m.empty_list")}
               rows={c.lines.map((l) => ({
                 key: l.id,
-                row: { title: l.name, sub: dots([l.size_label && tr("m.size_n", { size: l.size_label }), l.qty > 1 && pairs(l.qty), l.discount > 0 && `${promoText(l) ?? tr("kit.discount")} −${formatMoney(l.discount)}`]), value: money(l.amount), tag: l.returned_qty > 0 ? { text: tr("m.returned_n", { n: l.returned_qty }), tone: "warn" } : undefined, icon: "stock" },
+                row: { title: l.name, sub: dots([l.size_label && tr("m.size_n", { size: l.size_label }), l.qty > 1 && pairs(l.qty), l.discount > 0 && `${promoText(l) ?? tr("kit.discount")} −${formatMoney(l.discount)}`]), value: money(l.amount), tag: l.returned_qty > 0 ? { text: tr("m.returned_n", { n: l.returned_qty }), tone: "warn" } : undefined, photo: null },
                 href: env.can("stock.products.view") ? `#/stock/products/${l.product_id}` : undefined,
               }))}
             />
@@ -538,7 +516,7 @@ const Place = card<{ row: PlaceRow; goods: PlaceGoods[] }>(
     kind: row.zone_name,
     title: row.place.code,
     sections: [
-      { key: "goods", title: tr("m.goods_n", { n: goods.length }), bare: true, body: <Rows empty={tr("places.empty")} rows={goods.map((g) => ({ key: g.product_id, row: { title: g.name, sub: dots([g.article, g.sizes.join(", ")]), tag: { text: pairs(g.qty), tone: "mute" as const }, icon: "stock" as const }, href: `#/stock/products/${g.product_id}` }))} /> },
+      { key: "goods", title: tr("m.goods_n", { n: goods.length }), bare: true, body: <Rows empty={tr("places.empty")} rows={goods.map((g) => ({ key: g.product_id, row: { title: g.name, sub: dots([g.article, g.sizes.join(", ")]), tag: { text: pairs(g.qty), tone: "mute" as const }, photo: null }, href: `#/stock/products/${g.product_id}` }))} /> },
       {
         key: "main",
         title: tr("m.main_data"),
@@ -603,4 +581,5 @@ export const CARDS: Record<string, ComponentType<CardProps> | undefined> = {
   "sales/customers": Customer,
   "money/cash": Shift,
   "money/expenses": Expense,
+  "staff/timesheet": Payroll,
 };

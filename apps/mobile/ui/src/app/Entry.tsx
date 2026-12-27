@@ -4,8 +4,9 @@ import { api, RequestError, type LockScreenUser, type LoginResponse } from "@des
 import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
 import { PinDots, PinPad } from "../ui/Pin";
-import { Btn, Failed, Field, initial } from "../ui/parts";
+import { Btn, Failed, Field, IconBtn, initial } from "../ui/parts";
 import { FaceRefused, faceLogin, faceText, useFaceAvailable } from "./face";
+import { useBackLayer } from "./nav";
 import { phonePlatform } from "./phone";
 
 /** Логотип магазина в круге или первая буква его названия. */
@@ -57,8 +58,18 @@ export function Register({ onRegistered }: { onRegistered: (token: string, store
   );
 }
 
+/** Передумали менять сотрудника: стрелка сверху слева и «Назад» самого телефона. */
+function BackToWork({ onBack }: { onBack: () => void }) {
+  useBackLayer(onBack);
+  return (
+    <span className="m-entry__back">
+      <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} />
+    </span>
+  );
+}
+
 /** Вход: сотрудник из ленты и PIN-код, или бейдж — камерой либо сканером (ТЗ 8.8). Четвёртая цифра входит сама. */
-export function Login({ device, storeName, logo, reason, previous, onLogin, onRevoked }: { device: string; storeName: string; logo: string | null; reason: string | null; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void; onRevoked: () => void }) {
+export function Login({ device, storeName, logo, reason, previous, onLogin, onRevoked, onBack }: { device: string; storeName: string; logo: string | null; reason: string | null; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void; onRevoked: () => void; onBack?: () => void }) {
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [who, setWho] = useState<string | null>(previous);
@@ -138,6 +149,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     <div className="m-app">
       <div className="m-scroll">
         <main className="m-entry">
+          {onBack && <BackToWork onBack={onBack} />}
           <div className="m-entry__top">
             <Logo name={storeName} logo={logo} />
             <h1>{storeName}</h1>

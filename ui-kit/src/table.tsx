@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { confirmLeave } from "./leave";
 import { useReorder } from "./reorder";
+import { usePhone } from "./phone";
 import { tr } from "./i18n";
 import { NUMERIC_TITLE } from "./i18n/data";
 
@@ -93,31 +94,7 @@ export function flexTableMin<T>(cols: Column<T>[], select: boolean, chevron: boo
   return own + (select ? 44 : 0) + (chevron ? 56 + 20 + pad / 2 : 0);
 }
 
-/**
- * Таблица (макеты списков и документов): шапка 13 px, строки 14 px; флажки выбора; вся строка
- * нажимается (ссылка или действие), в конце «›»; порядок и скрытие столбцов — по ⚙.
- */
-export function DataTable<T>({
-  caption,
-  columns,
-  rows,
-  rowKey,
-  sort: controlledSort,
-  onSortChange,
-  rowHref,
-  onRowClick,
-  rowOpens,
-  rowLabel,
-  selected,
-  onSelect,
-  hidden,
-  order,
-  minWidth,
-  footer,
-  rowTone,
-  serverSort = false,
-  onReorder,
-}: {
+export interface DataTableProps<T> {
   caption: string;
   columns: Column<T>[];
   rows: T[];
@@ -145,7 +122,109 @@ export function DataTable<T>({
   serverSort?: boolean;
   /** Столбцы перетаскиваются за шапку (замечание 21 к b1.2); первый столбец — на месте. */
   onReorder?: (order: string[]) => void;
-}) {
+}
+
+/**
+ * Таблица (макеты списков и документов): шапка 13 px, строки 14 px; флажки выбора; вся строка
+ * нажимается (ссылка или действие), в конце «›»; порядок и скрытие столбцов — по ⚙.
+ */
+export function DataTable<T>(props: DataTableProps<T>) {
+  return usePhone() ? <PhoneTable {...props} /> : <WideTable {...props} />;
+}
+
+/** Нечего показать — подписи тоже нет. */
+const blank = (v: ReactNode): boolean =>
+  v === null || v === undefined || v === false || v === "" || v === "—" || (isValidElement<{ children?: ReactNode }>(v) && typeof v.type === "string" && blank(v.props.children));
+
+/**
+ * Та же таблица на телефоне: запись — строка в несколько рядов. Слева первый столбец, справа последняя сумма или
+ * количество и статус, остальное — ниже; у чисел — название столбца.
+ */
+function PhoneTable<T>({ caption, columns, rows, rowKey, sort, rowHref, onRowClick, rowLabel, selected, onSelect, hidden, order, footer, rowTone, serverSort }: DataTableProps<T>) {
+  const shown = serverSort ? rows : sortRows(rows, columns, sort ?? null);
+  const all = order ? order.flatMap((k) => columns.filter((c) => c.key === k)) : columns;
+  const [main, ...rest] = all.filter((c) => !hidden?.includes(c.key));
+  if (!main) return null;
+  const value = rest.filter((c) => alignOf(c) === "right").at(-1);
+  const status = rest.find((c) => alignOf(c) === "center");
+  // Кнопка строки («Убрать») — столбец без названия: справа.
+  const act = rest.find((c) => c !== value && c !== status && c.title === "" && alignOf(c) !== "right");
+  const more = rest.filter((c) => c !== value && c !== status && c !== act);
+  const toggle = (k: string) => {
+    const next = new Set(selected);
+    if (!next.delete(k)) next.add(k);
+    onSelect?.(next);
+  };
+  return (
+    <div className="uk-ptable">
+      <ul aria-label={caption}>
+        {shown.map((r) => {
+          const k = rowKey(r);
+          const href = rowHref?.(r) ?? null;
+          const label = rowLabel?.(r);
+          const name = main.render(r);
+          const side = value?.render(r);
+          const mark = status?.render(r);
+          const facts = more.map((c) => ({ c, v: c.render(r) })).filter((f) => !blank(f.v));
+          return (
+            <li key={k} className="uk-prow" data-tone={rowTone?.(r)} data-selected={selected?.has(k) || undefined}>
+              {selected && <input type="checkbox" aria-label={tr("kit.select_row")} checked={selected.has(k)} onChange={() => toggle(k)} />}
+              <div className="uk-prow__name">
+                {href ? (
+                  <a className="uk-rowlink" href={href} aria-label={label}>
+                    {name}
+                  </a>
+                ) : onRowClick ? (
+                  <button type="button" className="uk-rowlink" aria-label={label} onClick={() => onRowClick(r)}>
+                    {name}
+                  </button>
+                ) : (
+                  name
+                )}
+              </div>
+              {!blank(side) && <div className="uk-prow__value">{side}</div>}
+              {facts.length > 0 && (
+                <div className="uk-prow__facts">
+                  {facts.map(({ c, v }) => (
+                    <span key={c.key}>
+                      {alignOf(c) === "right" && c.title && <i>{c.title} </i>}
+                      {v}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {!blank(mark) && <div className="uk-prow__mark">{mark}</div>}
+              {act && <div className="uk-prow__act">{act.render(r)}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      {footer}
+    </div>
+  );
+}
+
+function WideTable<T>({
+  caption,
+  columns,
+  rows,
+  rowKey,
+  sort: controlledSort,
+  onSortChange,
+  rowHref,
+  onRowClick,
+  rowOpens,
+  rowLabel,
+  selected,
+  onSelect,
+  hidden,
+  order,
+  minWidth,
+  footer,
+  rowTone,
+  serverSort = false,
+  onReorder,
+}: DataTableProps<T>) {
   const [localSort, setLocalSort] = useState<SortState | null>(null);
   // Таблица шире карточки: видимая полоса прокрутки и тень «есть ещё справа» (замечание 13 к сборке b1.1).
   const wrap = useRef<HTMLDivElement>(null);

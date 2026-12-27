@@ -1,6 +1,6 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "@retail/ui-kit";
-import { buzz } from "../app/phone";
+import { buzz, phonePrefs } from "../app/phone";
 import { Photo, Tag, initial, type Tone } from "./parts";
 
 /** Строка списка: у всех списков одна — значок или фото, название, сведения, сумма и отметка. */
@@ -24,7 +24,9 @@ export interface SwipeAction {
   run: () => void;
 }
 
-const WIDTH = 82;
+const WIDTH = 96;
+/** Сдвинута только одна строка: как закрыть её, когда сдвигают другую. */
+let closeOther: (() => void) | null = null;
 /** Сдвинули почти до конца — действие справа выполняется сразу, без нажатия. */
 const FULL = 0.55;
 const HOLD_MS = 450;
@@ -42,6 +44,37 @@ export function Swipe({ left = [], right = [], onTap, onHold, children, label, c
   const skipClick = useRef(false);
   const max = left.length * WIDTH;
   const min = -right.length * WIDTH;
+
+  const close = useCallback(() => setX(0), []);
+  // Открытая строка закрывается прокруткой и нажатием в любом другом месте; нажатие на соседнюю строку её не открывает.
+  const opened = x !== 0 && !drag;
+  useEffect(() => {
+    if (!opened) return;
+    const outside = (e: Event) => {
+      const t = e.target as Element;
+      if (box.current?.contains(t)) return;
+      close();
+      if (!t.closest?.(".m-swipe")) return;
+      const stop = (c: Event) => {
+        c.preventDefault();
+        c.stopPropagation();
+      };
+      window.addEventListener("click", stop, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener("click", stop, true), 400);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("scroll", close, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("scroll", close, true);
+    };
+  }, [opened, close]);
+  useEffect(
+    () => () => {
+      if (closeOther === close) closeOther = null;
+    },
+    [close],
+  );
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -65,6 +98,8 @@ export function Swipe({ left = [], right = [], onTap, onHold, children, label, c
       if (Math.abs(e.clientY - f.y) > 10) return end();
       if (Math.abs(dx) < 10 || (!left.length && !right.length)) return;
       f.moved = true;
+      if (closeOther !== close) closeOther?.();
+      closeOther = close;
       window.clearTimeout(hold.current);
       setDrag(true);
       box.current?.setPointerCapture?.(e.pointerId);
@@ -141,7 +176,7 @@ export function RowBody({ row, select, compact }: { row: RowView; select?: boole
           {select && <Icon name="readAll" size={16} />}
         </span>
       ) : compact ? null : row.photo !== undefined ? (
-        <Photo id={row.photo} icon="stock" />
+        phonePrefs().photos && <Photo id={row.photo} icon="stock" />
       ) : row.person ? (
         <span className="m-ava">{initial(row.title)}</span>
       ) : row.icon ? (
