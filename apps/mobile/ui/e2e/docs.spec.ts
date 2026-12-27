@@ -69,7 +69,8 @@ test("приёмка по шагам: накладная, товар со ска
   await fits(page, "товары");
   await scan("2000000000015");
   await expect(page.locator(".m-cam")).toContainText("в приёмке 2");
-  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  // Крестик в документе и на шаге «Товары» закрывает камеру (замечание 902).
+  await page.locator(".m-cam").getByRole("button", { name: "Закрыть" }).click();
   await expect(rows()).toContainText("× 2");
 
   await swipe(page, rows().first(), -200);

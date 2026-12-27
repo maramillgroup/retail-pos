@@ -116,6 +116,10 @@ test("сканер: камера браузера читает штрихкод,
   await page.getByRole("button", { name: /^Готово/ }).click();
   await expect(page.locator(".m-cam__video")).toHaveCount(0);
   await expect(page.locator(".m-item")).toHaveCount(2);
+  // Крестик закрывает камеру так же, как «Готово» (замечание 902).
+  await page.getByRole("button", { name: "Сканировать", exact: true }).click();
+  await page.locator(".m-cam").getByRole("button", { name: "Закрыть" }).click();
+  await expect(page.locator(".m-cam")).toHaveCount(0);
   // Коробка пролежала в кадре полторы секунды, а пара в чеке одна.
   await expect(page.locator(".m-qty output")).toHaveText(["1", "1"]);
   for (const left of [1, 0]) {
