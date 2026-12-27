@@ -434,14 +434,24 @@ pub struct DocumentFilter {
     pub from: Option<String>,
     pub to: Option<String>,
     /// `draft` / `posted`.
-    pub status: Option<String>,
-    pub supplier_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub status: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub supplier_id: Many<Uuid>,
     /// `printed` / `not_printed`.
     pub labels: Option<String>,
     /// `manual` / `excel` / `photo_ai`.
-    pub source: Option<String>,
-    pub author_id: Option<Uuid>,
-    pub reason_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub source: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub author_id: Many<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub reason_id: Many<Uuid>,
     /// Списание: `with` — с фото дефекта, `without` — без фото.
     pub photos: Option<String>,
     /// Номер, поставщик, товар, артикул, причина, комментарий.

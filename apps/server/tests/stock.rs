@@ -932,6 +932,8 @@ async fn list_filters_totals_size_range_and_photos() {
     let q = |query: &str| format!("/api/v1/stock/receipts?{query}");
     let drafts = get(&app, &owner, &q("status=draft")).await;
     assert_eq!(drafts.body["count"].as_i64(), Some(1));
+    let any = get(&app, &owner, &q("status=draft%3Bposted")).await;
+    assert_eq!(any.body["count"].as_i64(), Some(2));
     let november = get(&app, &owner, &q("from=2026-11-01&to=2026-11-30")).await;
     assert_eq!(november.body["rows"][0]["number"].as_i64(), Some(2));
     let by_number = get(&app, &owner, &q(&format!("q={}", urlencode("№1")))).await;
@@ -1239,6 +1241,12 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(list(format!("?supplier_id={other}")).await["count"], 0);
     // Причина — если есть хотя бы в одной строке.
     assert_eq!(list(format!("?reason_id={}", reasons[1])).await["count"], 1);
+    // Несколько значений сразу — подходит любое (ADR-0101).
+    assert_eq!(list(format!("?supplier_id={other}%3B{supplier}")).await["count"], 1);
+    assert_eq!(
+        list(format!("?reason_id={}%3B{}", reasons[0], reasons[1])).await["count"],
+        1
+    );
     assert_eq!(list("?photos=with".into()).await["count"], 0);
     assert_eq!(list("?photos=without".into()).await["count"], 1);
     assert_eq!(list(format!("?q={}", urlencode("витринный"))).await["count"], 1);

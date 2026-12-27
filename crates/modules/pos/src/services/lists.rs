@@ -1,7 +1,7 @@
 //! Списки вне кассы: «Продажи › Чеки» (макет Trade, CheckView) и «Деньги › Касса» — смены (макет Shifts, ShiftView);
 //! замечания 274 / 324. Продавец с правом «свои» видит только свои чеки — где он продавец или кассир.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use contracts::Permission;
 use contracts::pos::{
     CheckView, ReceiptList, ReceiptQuery, ReceiptRow, ShiftList, ShiftQuery, ShiftRowView, StaffPerson,
@@ -55,12 +55,27 @@ fn own_only(ctx: &Ctx, p: Permission) -> Option<Uuid> {
     if ctx.granted.all(p) { None } else { ctx.user_id }
 }
 
+/// Границы периода списка, `ГГГГ-ММ-ДД`; пусто — без границы.
+fn period(from: Option<&str>, to: Option<&str>) -> AppResult<(Option<NaiveDate>, Option<NaiveDate>)> {
+    let day = |v: Option<&str>, what: &str| {
+        v.map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(|v| {
+                NaiveDate::parse_from_str(v, "%Y-%m-%d")
+                    .map_err(|_| AppError::Validation(i18n::t!("date-unknown", what = what)))
+            })
+            .transpose()
+    };
+    Ok((day(from, i18n::tr("period-from"))?, day(to, i18n::tr("period-to"))?))
+}
+
 /// «Продажи › Чеки»: проведённые продажи и возвраты магазина, новые сверху.
 pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<ReceiptList> {
     let see_profit = ctx.granted.has(Permission::MoneyProfitView);
     let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let number = text.and_then(check_number_from_code);
     let words = text.filter(|_| number.is_none());
+    let (from, to) = period(q.from.as_deref(), q.to.as_deref())?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     // Числа и суммы — по всем найденным, строки — порцией (замечание 1012).
     let rows: Vec<ReceiptDb> = sqlx::query_as(
@@ -69,18 +84,20 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
              FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id
              WHERE c.status <> 'held'
                AND ($1::uuid IS NULL OR c.store_id = $1)
-               AND ($2::int IS NULL OR (c.at AT TIME ZONE t.timezone)::date > (now() AT TIME ZONE t.timezone)::date - $2)
-               AND ($3::text IS NULL OR c.kind = $3)
-               AND ($4::uuid IS NULL OR c.seller_id = $4
-                    OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $4)))
+               AND ($2::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date >= $2)
+               AND ($11::date IS NULL OR (c.at AT TIME ZONE t.timezone)::date <= $11)
+               AND (cardinality($3::text[]) = 0 OR c.kind = ANY($3))
+               AND (cardinality($4::uuid[]) = 0 OR c.seller_id = ANY($4)
+                    OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = ANY($4))))
                AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5
                     OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $5)))
                AND ($6::int IS NULL OR number_is(c.number, $6))
                AND ($7::text IS NULL OR EXISTS (
                      SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
                      WHERE l.check_id = c.id AND app_match(pr.name, pr.article, pr.factory_article, $7)))
-               AND ($8::text IS NULL OR $8 = (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
-                                          FROM pos_check_payments p WHERE p.check_id = c.id))
+               AND (cardinality($8::text[]) = 0
+                    OR (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
+                        FROM pos_check_payments p WHERE p.check_id = c.id) = ANY($8))
          ), g AS (
              SELECT f.id, f.at,
                     count(*) OVER () AS found,
@@ -102,15 +119,16 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
          ORDER BY g.at DESC, g.id",
     )
     .bind(ctx.store_id)
-    .bind(q.days.filter(|d| *d > 0))
-    .bind(q.kind.as_deref().filter(|k| matches!(*k, "sale" | "return")))
-    .bind(q.seller)
+    .bind(from)
+    .bind(q.kind.as_slice())
+    .bind(q.seller.as_slice())
     .bind(own_only(ctx, Permission::SalesReceiptsView))
     .bind(number)
     .bind(words)
-    .bind(q.pay.as_deref().filter(|p| matches!(*p, "cash" | "card" | "mixed")))
+    .bind(q.pay.as_slice())
     .bind(PORTION)
     .bind(i64::from(q.offset.unwrap_or(0).max(0)))
+    .bind(to)
     .fetch_all(&mut *tx)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
@@ -232,7 +250,7 @@ struct ShiftDb {
     cash: i64,
     cash_now: i64,
     staff: Vec<String>,
-    month: String,
+    day: NaiveDate,
     checks: i64,
     returns: i64,
     discounts: i64,
@@ -240,13 +258,10 @@ struct ShiftDb {
 }
 
 /// «Деньги › Касса»: смены магазина, новые сверху; прибыль — без товара без закупочной цены, как в «Прибыли» (ADR-0067
-/// п. 5, замечание 702); плашки — открытая смена, наличные в кассе, смен за месяц.
+/// п. 5, замечание 702); плашки — открытая смена, наличные в кассе, смен за период.
 pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> {
     let see_profit = ctx.granted.has(Permission::MoneyProfitView);
-    let month = q.month.as_deref().map(str::trim).filter(|m| !m.is_empty());
-    if month.is_some_and(|m| chrono::NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").is_err()) {
-        return Err(AppError::Validation(i18n::tr("month-format").into()));
-    }
+    let (from, to) = period(q.from.as_deref(), q.to.as_deref())?;
     let text =
         q.q.as_deref()
             .map(str::trim)
@@ -274,20 +289,23 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
                 coalesce((SELECT array_agg(DISTINCT u.first_name ORDER BY u.first_name)
                           FROM shift_staff st JOIN users u ON u.id = st.user_id WHERE st.shift_id = s.id),
                          ARRAY[]::text[]) AS staff,
-                to_char(s.opened_at AT TIME ZONE t.timezone, 'YYYY-MM') AS month
+                (s.opened_at AT TIME ZONE t.timezone)::date AS day
          FROM shifts s JOIN tenants t ON t.id = s.tenant_id LEFT JOIN pos_checks c ON c.shift_id = s.id
               LEFT JOIN (SELECT x.shift_id, sum(round(l.amount::numeric * -m.qty / l.qty)) AS amount
                          FROM batches b JOIN stock_moves m ON m.batch_id = b.id
                               JOIN pos_check_lines l ON l.id = m.source_line_id JOIN pos_checks x ON x.id = l.check_id
                          WHERE NOT b.cost_known AND x.status <> 'held' GROUP BY x.shift_id) w ON w.shift_id = s.id
          WHERE ($1::uuid IS NULL OR s.store_id = $1)
-           -- Открытые смены нужны плашке «Сейчас» при любом месяце.
-           AND ($2::text IS NULL OR s.status = 'open' OR to_char(s.opened_at AT TIME ZONE t.timezone, 'YYYY-MM') = $2)
+           -- Открытые смены нужны плашке «Сейчас» при любом периоде.
+           AND (s.status = 'open'
+                OR (($2::date IS NULL OR (s.opened_at AT TIME ZONE t.timezone)::date >= $2)
+                    AND ($3::date IS NULL OR (s.opened_at AT TIME ZONE t.timezone)::date <= $3)))
          GROUP BY s.id, t.timezone
          ORDER BY s.opened_at DESC",
     )
     .bind(ctx.store_id)
-    .bind(month)
+    .bind(from)
+    .bind(to)
     .fetch_all(&mut *tx)
     .await?;
     let numbers = module_core::settings::numbers(&mut tx).await?;
@@ -319,11 +337,14 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         .or_else(|| all.iter().find(|s| s.status == "open"));
     let cash_now = current.map(|s| s.cash_now);
     let current = current.map(view);
-    let in_month: Vec<&ShiftDb> = all.iter().filter(|s| month.is_none_or(|m| s.month == m)).collect();
-    let month_count = i32::try_from(in_month.len()).unwrap_or(i32::MAX);
-    let month_diff =
-        i32::try_from(in_month.iter().filter(|s| s.cash_diff.is_some_and(|d| d != 0)).count()).unwrap_or(0);
-    let rows: Vec<ShiftRowView> = in_month
+    let in_period: Vec<&ShiftDb> = all
+        .iter()
+        .filter(|s| from.is_none_or(|d| s.day >= d) && to.is_none_or(|d| s.day <= d))
+        .collect();
+    let period_count = i32::try_from(in_period.len()).unwrap_or(i32::MAX);
+    let period_diff =
+        i32::try_from(in_period.iter().filter(|s| s.cash_diff.is_some_and(|d| d != 0)).count()).unwrap_or(0);
+    let rows: Vec<ShiftRowView> = in_period
         .into_iter()
         .filter(|s| {
             text.as_deref().is_none_or(|t| {
@@ -340,7 +361,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         revenue,
         current,
         cash_now,
-        month_count,
-        month_diff,
+        period_count,
+        period_diff,
     })
 }

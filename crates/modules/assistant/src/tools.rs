@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use chrono::NaiveDate;
 use contracts::assistant::{AiCard, AiSource, AssistantSettings};
 use contracts::catalog::References;
 use contracts::numbering;
@@ -472,8 +473,8 @@ async fn list_documents(db: &Db, ctx: &Ctx, a: DocsArgs, found: &mut Found) -> A
     let f = DocumentFilter {
         from: a.from,
         to: a.to,
-        status: a.status,
-        supplier_id,
+        status: codes(a.status),
+        supplier_id: supplier_id.into_iter().collect(),
         q: a.query,
         ..DocumentFilter::default()
     };
@@ -503,21 +504,25 @@ struct SalesArgs {
     limit: Option<usize>,
 }
 
-/// Выручка и валовая прибыль за последние `days` дней — тем же расчётом, что на «Главной» и в «Деньгах» (ADR-0067,
+/// Сегодня по часам магазина.
+async fn store_today(db: &Db, ctx: &Ctx) -> AppResult<NaiveDate> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let offset = module_core::settings::tenant_offset(&mut tx).await?;
+    Ok(chrono::Utc::now().with_timezone(&offset).date_naive())
+}
+
+/// Выручка и валовая прибыль с дня `from` по `today` — тем же расчётом, что на «Главной» и в «Деньгах» (ADR-0067,
 /// ADR-0071): с доставкой, без товара без закупочной цены. Сумма по чекам с ними расходилась (замечание 546).
-async fn gross_profit(db: &Db, ctx: &Ctx, days: i32) -> AppResult<Option<Gross>> {
+async fn gross_profit(db: &Db, ctx: &Ctx, from: NaiveDate, today: NaiveDate) -> AppResult<Option<Gross>> {
     let Some(store) = ctx.store_id else { return Ok(None) };
     if !ctx.granted.has(Permission::MoneyProfitView) || !ctx.granted.all(Permission::SalesReceiptsView) {
         return Ok(None);
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let offset = module_core::settings::tenant_offset(&mut tx).await?;
-    let today = chrono::Utc::now().with_timezone(&offset).date_naive();
-    let day = |shift: i64| (today + chrono::Duration::days(shift)).and_time(chrono::NaiveTime::MIN);
     let range = Range {
         store,
-        from: day(1 - i64::from(days)),
-        to: day(1),
+        from: from.and_time(chrono::NaiveTime::MIN),
+        to: (today + chrono::Duration::days(1)).and_time(chrono::NaiveTime::MIN),
         channel: None,
     };
     gross(&mut tx, range).await.map(Some)
@@ -525,20 +530,22 @@ async fn gross_profit(db: &Db, ctx: &Ctx, days: i32) -> AppResult<Option<Gross>>
 
 async fn sales(db: &Db, ctx: &Ctx, a: SalesArgs, found: &mut Found) -> AppResult<Value> {
     let days = a.days.unwrap_or(1).clamp(1, 366);
+    let today = store_today(db, ctx).await?;
+    let from = today - chrono::Duration::days(i64::from(days) - 1);
     // Прибыль — только за весь отрезок: доставка по отдельным чекам и способам оплаты не раскладывается.
     let filtered = a.kind.is_some() || a.pay.is_some() || a.query.as_deref().is_some_and(|q| !q.trim().is_empty());
     let g = if filtered {
         None
     } else {
-        gross_profit(db, ctx, days).await?
+        gross_profit(db, ctx, from, today).await?
     };
     let l = module_pos::services::lists::receipts(
         db,
         ctx,
         &ReceiptQuery {
-            days: Some(days),
-            kind: a.kind,
-            pay: a.pay,
+            from: Some(from.to_string()),
+            kind: codes(a.kind),
+            pay: codes(a.pay),
             q: a.query,
             ..ReceiptQuery::default()
         },
@@ -576,11 +583,20 @@ struct ShiftArgs {
 }
 
 async fn shifts(db: &Db, ctx: &Ctx, a: ShiftArgs, found: &mut Found) -> AppResult<Value> {
+    let first = match a.month.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+        Some(m) => Some(
+            NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d")
+                .map_err(|_| AppError::Validation(i18n::tr("month-format").into()))?,
+        ),
+        None => None,
+    };
+    let last = first.and_then(|d| (d + chrono::Months::new(1)).pred_opt());
     let l = module_pos::services::lists::shifts(
         db,
         ctx,
         &ShiftQuery {
-            month: a.month,
+            from: first.map(|d| d.to_string()),
+            to: last.map(|d| d.to_string()),
             q: None,
         },
     )
@@ -596,7 +612,7 @@ async fn shifts(db: &Db, ctx: &Ctx, a: ShiftArgs, found: &mut Found) -> AppResul
         "revenue": money(l.revenue),
         "current": l.current.as_ref().map(row),
         "cash_in_register_now": l.cash_now.map(money),
-        "shifts_with_difference": l.month_diff,
+        "shifts_with_difference": l.period_diff,
         "rows": l.rows.iter().take(MAX_ROWS).map(row).collect::<Vec<_>>(),
     }))
 }
