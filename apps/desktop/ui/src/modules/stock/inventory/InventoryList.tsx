@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, DataTable, FoundLine, ListScreen, Pager, PlusButton, StatusPill, dmy, localDay, plural, sortRows, todayIso, periodDates } from "@retail/ui-kit";
-import { api, type InventoryFilter, type InventoryList as Data, type InventoryRow } from "../../../api/client";
+import { Button, DataTable, FoundLine, ListScreen, Pager, PlusButton, StatusPill, dmy, localDay, plural, sortRows, todayIso } from "@retail/ui-kit";
+import { api, type InventoryList as Data, type InventoryRow } from "../../../api/client";
 import { useLink } from "../../../api/link";
 import { noText } from "../../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
@@ -12,7 +12,8 @@ import { can, errorText, type StockEnv } from "../env";
 import { docNo, stockHref, unitsText } from "../kinds";
 import { printPeriod, shortDateTime } from "../pages/ReceiptList";
 import { NewInventory } from "./NewInventory";
-import { INVENTORY_FORMS, KIND_TEXT, STATUS_PILL, STATUS_TEXT, rowStatus, signedMoney, useUnits } from "./text";
+import { inventoryFilters, inventoryQuery, NO_INVENTORY_FILTERS, type InventoryFilters } from "./filters";
+import { INVENTORY_FORMS, KIND_TEXT, STATUS_PILL, rowStatus, signedMoney, useUnits } from "./text";
 
 /**
  * Список инвентаризаций (макет Inventory, ТЗ «столбцы списков», ADR-0052): фильтры «Период · Статус · Вид ·
@@ -20,49 +21,10 @@ import { INVENTORY_FORMS, KIND_TEXT, STATUS_PILL, STATUS_TEXT, rowStatus, signed
  */
 const LIST = "inventory";
 
-interface Filters {
-  period: string;
-  kind: string;
-  status: string;
-  diff: string;
-  place: string;
-  user: string;
-}
-
-const EMPTY: Filters = { period: "", kind: "", status: "", diff: "", place: "", user: "" };
-
-const KINDS: [string, string][] = [
-  ["full", KIND_TEXT.full],
-  ["partial", KIND_TEXT.partial],
-];
-const STATUSES: [string, string][] = ["counting", "review", "posted", "draft"].map((s) => [s, STATUS_TEXT[s]]);
-/** «На проверке» — проведённая с нерешёнными расхождениями. */
-const REVIEW_STATUS: [string, string] = ["reviews", tr("inventory.reviews")];
-const DIFFS: [string, string][] = [
-  ["shortage", tr("inventory.has_shortage")],
-  ["surplus", tr("inventory.has_surplus")],
-  ["regrade", tr("inventory.has_regrade")],
-  ["none", tr("inventory.no_diffs")],
-];
-
-function toQuery(f: Filters, q: string): Partial<InventoryFilter> {
-  const { from, to } = periodDates(f.period, todayIso());
-  return {
-    from: from || null,
-    to: to || null,
-    kind: f.kind || null,
-    status: f.status || null,
-    diff: f.diff || null,
-    location_id: f.place || null,
-    user_id: f.user || null,
-    q: q.trim() || null,
-  };
-}
-
 export function InventoryList({ env }: { env: StockEnv }) {
   const { session } = env;
   const today = todayIso();
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<InventoryFilters>(LIST, NO_INVENTORY_FILTERS);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<Data | null>(null);
   // Инвентаризаций нет совсем (а не только по фильтру) — другое пустое состояние (ТЗ 8.6).
@@ -90,7 +52,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
-      const d = await api.inventories(session, toQuery(filters, q));
+      const d = await api.inventories(session, inventoryQuery(filters, q));
       const nothing = d.count === 0 && (await api.inventories(session)).count === 0;
       if (my !== loadSeq.current) return;
       setNone(nothing);
@@ -135,22 +97,15 @@ export function InventoryList({ env }: { env: StockEnv }) {
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
   const count = (n: number) => `${n} ${plural(n, INVENTORY_FORMS)}`;
-  const bar = useFilters<Filters>({
+  const bar = useFilters<InventoryFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: EMPTY,
+    none: NO_INVENTORY_FILTERS,
     forms: INVENTORY_FORMS,
     count: data?.count ?? null,
-    countOf: async (f) => (await api.inventories(session, toQuery(f, q))).count,
-    defs: [
-      { key: "period", label: tr("common.period"), at: "period", type: "period" },
-      { key: "status", label: tr("kit.status"), at: "status", type: "many", options: starts ? [...STATUSES, REVIEW_STATUS] : STATUSES },
-      { key: "kind", label: tr("common.kind"), at: "kind", type: "one", options: KINDS },
-      ...(starts ? [{ key: "diff" as const, label: tr("inventory.diffs"), at: "kind" as const, type: "many" as const, options: DIFFS }] : []),
-      { key: "user", label: tr("pages.author"), at: "who", type: "many", options: (data?.authors ?? []).map((a) => [a.id, a.name]) },
-      { key: "place", label: tr("common.place"), at: "where", type: "many", options: (data?.places ?? []).map((p) => [p.id, p.code]), chip: (place) => tr("inventory.place_named", { place }) },
-    ],
+    countOf: async (f) => (await api.inventories(session, inventoryQuery(f, q))).count,
+    defs: inventoryFilters({ authors: data?.authors ?? [], places: data?.places ?? [] }, starts),
   });
   const filtered = bar.on || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);

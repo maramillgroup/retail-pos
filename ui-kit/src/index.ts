@@ -13,21 +13,22 @@ export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, 
 export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRows, FeedList, HeatMap, ReportBar, ShareBars, SizeTiles, type Bar, type FeedItem, type HeatCell, type ShareItem } from "./charts";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush, setPinFree, usePinFree } from "./pin";
+export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinBySystemKeyboard, pinPush, setPinFree, usePinFree } from "./pin";
 export { ScanBuffer, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
-export { latinText } from "./i18n/layout";
+export { latinText, otherLayout } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
 export { TopBarSearch, type SearchRow, type SearchSection } from "./topsearch";
 export { PeriodPick, RangeCalendar, periodDates, periodOf, periodTerms, periodText, type PeriodValue } from "./period-pick";
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
+export { PhoneContext, usePhone, type PhoneKit } from "./phone";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
 export { DisclosureRow, FormPanel, MoreFields, PanelCancel, PanelRow, PanelSection, PanelTable, PanelValue, ProductSummary, PanelFields, SidePanel, type PanelAction, type PanelPlace } from "./panel";
-export { usePageForm } from "./page-form";
+export { setPageHost, usePageForm } from "./page-form";
 export { AppFrame, LinkDot, SectionTabs, Sidebar, TopBar, type Crumb, type MenuMode, type SectionTab, type SidebarItem, type StoreMenuItem } from "./frame";
 export {
   ColumnsMenu,
@@ -40,6 +41,7 @@ export {
   DocActions,
   useNarrow,
   PageLead,
+  HeadButton, HeadIcon,
   PlusButton,
   Popover,
   StatusPill,
@@ -55,7 +57,7 @@ export { CardTabsView, type CardTabsBar } from "./card-tabs";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, PillRow, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
-export { SettingChips, SettingField, SettingHint, SettingLine, SettingPick, SettingRange, SettingSwitch, SettingText, SettingsColumns, SettingsEntry, SettingsGroup, SettingsPages, type SaveSetting, type SettingOption, type SettingsPager } from "./setting-lines";
+export { SettingChips, SettingField, SettingHint, SettingLine, SettingPick, SettingRange, SettingSwitch, SettingText, SettingsColumns, SettingsEntry, SettingsGroup, SettingsName, SettingsPages, type SaveSetting, type SettingOption, type SettingsPager } from "./setting-lines";
 export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";

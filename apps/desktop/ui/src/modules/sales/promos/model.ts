@@ -1,6 +1,6 @@
 import { dmy, formatMoney, numberField, periodDates, todayIso } from "@retail/ui-kit";
 import type { PromoKind, PromoRow } from "../../../api/client";
-import { valuesOf } from "../../../app/filters";
+import { valuesOf, type FilterDef } from "../../../app/filters";
 import { tr } from "../../../i18n";
 
 export const PROMO_KINDS: [PromoKind, string][] = [
@@ -54,6 +54,15 @@ export interface PromoFilters {
   status: string;
   kind: string;
 }
+
+export const NO_PROMO_FILTERS: PromoFilters = { period: "", status: "", kind: "" };
+
+export const promoFilters = (): FilterDef<PromoFilters>[] => [
+  // Сроки акций бывают и будущими.
+  { key: "period", label: tr("common.period"), at: "period", type: "period", future: true },
+  { key: "status", label: tr("promos.status"), at: "status", type: "many", options: STATUSES },
+  { key: "kind", label: tr("common.kind"), at: "kind", type: "many", options: PROMO_KINDS },
+];
 
 /** Акция подходит под фильтры: период — акция действует хотя бы один его день. */
 export function matches(p: PromoRow, f: PromoFilters, q: string, today = todayIso()): boolean {

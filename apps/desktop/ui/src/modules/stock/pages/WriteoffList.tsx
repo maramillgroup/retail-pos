@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { formatDate, Button, DataTable, DOC_STATUS, DocStatus, formatMoney, localDay, FoundLine, Pager, plural, PlusButton, todayIso, sortRows, ListScreen, periodDates, dmy } from "@retail/ui-kit";
+import { formatDate, Button, DataTable, DOC_STATUS, DocStatus, formatMoney, localDay, FoundLine, Pager, plural, PlusButton, todayIso, sortRows, ListScreen, dmy } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { loadRest } from "../../../api/portions";
-import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
+import { api, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { useFilters } from "../../../app/filters";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
+import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals, reasonTitle } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
 import { printPeriod } from "./ReceiptList";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr } from "../../../i18n";
+import { NO_DOC_FILTERS, docFilters, docQuery, type DocFilters } from "./filters";
 
 /**
  * Список списаний (макет Writeoff, ТЗ 9.4, ADR-0018): строка инструментов, фильтры «Период · Статус · Причина ·
@@ -25,31 +26,6 @@ const LIST = "writeoffs";
 const FORMS: [string, string, string] = INFO.forms;
 /** В ячейке «Товары» — первые три товара, дальше «и ещё N» (ADR-0018 п. 4). */
 const ITEMS_SHOWN = 3;
-
-interface Filters {
-  period: string;
-  reason: string;
-  supplier: string;
-  status: string;
-  author: string;
-  photos: string;
-}
-
-const EMPTY: Filters = { period: "", reason: "", supplier: "", status: "", author: "", photos: "" };
-
-const STATUSES: [string, string][] = [
-  ["draft", tr("kit.draft")],
-  ["posted", DOC_STATUS.posted],
-];
-const PHOTOS: [string, string][] = [
-  ["with", tr("pages.with_photo")],
-  ["without", tr("pages.without_photo")],
-];
-
-/** Название причины из справочника — с заглавной буквы (ADR-0018 п. 2). */
-export function reasonTitle(name: string): string {
-  return name ? name[0].toUpperCase() + name.slice(1) : name;
-}
 
 /** Ячейка «Причина»: одна причина у всех строк — она, разные — «Разные» (ADR-0018 п. 3). */
 export function reasonCell(d: Pick<DocumentSummary, "reasons" | "reason_count">): string {
@@ -67,23 +43,9 @@ function minus(v: number): string {
   return v ? `−${formatMoney(v)}` : formatMoney(0);
 }
 
-function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
-  const { from, to } = periodDates(f.period, todayIso());
-  return {
-    from: from || null,
-    to: to || null,
-    reason_id: f.reason || null,
-    supplier_id: f.supplier || null,
-    status: f.status || null,
-    author_id: f.author || null,
-    photos: f.photos || null,
-    q: q.trim() || null,
-  };
-}
-
 export function WriteoffList({ env }: { env: StockEnv }) {
   const today = todayIso();
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<DocFilters>(LIST, NO_DOC_FILTERS);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +96,7 @@ export function WriteoffList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       await whenDraftsDropped();
-      const ask = (offset: number) => api.documents(session, LIST, { ...toQuery(filters, q), offset });
+      const ask = (offset: number) => api.documents(session, LIST, { ...docQuery(filters, q), offset });
       const d = await ask(0);
       const none = d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0;
       if (my !== loadSeq.current) return;
@@ -219,22 +181,15 @@ export function WriteoffList({ env }: { env: StockEnv }) {
   const chosenTotals = useServerTotals(chosen.map((d) => d.id), (ids) => api.documentTotals(env.session, "writeoffs", ids));
   const sheetTotals = chosen.length ? chosenTotals : data ? listTotals(data) : null;
   const authors = data?.authors ?? [];
-  const bar = useFilters<Filters>({
+  const bar = useFilters<DocFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: EMPTY,
+    none: NO_DOC_FILTERS,
     forms: FORMS,
     count: data?.count ?? null,
-    countOf: async (f) => (await api.documents(session, LIST, toQuery(f, q))).count,
-    defs: [
-      { key: "period", label: tr("common.period"), at: "period", type: "period" },
-      { key: "status", label: tr("kit.status"), at: "status", type: "one", options: STATUSES },
-      { key: "reason", label: tr("kit.reason"), at: "kind", type: "many", options: reasons.map((r) => [r.id, reasonTitle(r.name)]) },
-      { key: "photos", label: tr("common.photo"), at: "kind", type: "one", options: PHOTOS },
-      { key: "supplier", label: tr("common.supplier"), at: "who", type: "many", options: suppliers.map((x) => [x.id, x.name]) },
-      { key: "author", label: tr("pages.author"), at: "who", type: "many", options: authors.map((a) => [a.id, a.name]) },
-    ],
+    countOf: async (f) => (await api.documents(session, LIST, docQuery(f, q))).count,
+    defs: docFilters(LIST, { reasons, suppliers, authors }),
   });
 
   const create = async () => {

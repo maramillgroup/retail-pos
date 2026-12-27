@@ -10,3 +10,9 @@ export function latinText(text: string): string {
     return c === c.toLowerCase() ? EN[i] : EN[i].toUpperCase();
   });
 }
+
+/** Набранное не в той раскладке: есть русские буквы — теми же клавишами в английской, иначе — в русской (как на сервере). */
+export function otherLayout(text: string): string {
+  if (/[а-яё]/i.test(text)) return latinText(text);
+  return text.toLowerCase().replace(/[^\d\s-]/g, (c) => RU[EN.indexOf(c)] ?? c);
+}

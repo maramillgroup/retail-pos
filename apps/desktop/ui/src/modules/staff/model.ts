@@ -1,6 +1,6 @@
 import { dmy, formatDateTime, formatMoney, numberField, taxIdError, type NumberRules, type NumberSettings } from "@retail/ui-kit";
-import type { Employee, EmployeeEvent, Me } from "../../api/client";
-import { valuesOf } from "../../app/filters";
+import type { Employee, EmployeeEvent, EmployeeList, Me } from "../../api/client";
+import { valuesOf, type FilterDef } from "../../app/filters";
 import { tr } from "../../i18n";
 
 export interface StaffFilters {
@@ -13,6 +13,21 @@ export interface StaffFilters {
 }
 
 export const NO_FILTERS: StaffFilters = { role: "", now: "", access: "" };
+
+const NOW: [string, string][] = [
+  ["on", tr("staff.on_shift")],
+  ["off", tr("staff.off_shift")],
+];
+const ACCESS: [string, string][] = [
+  ["open", tr("staff.access_open")],
+  ["closed", tr("staff.access_shut")],
+];
+
+export const staffFilters = (roles: EmployeeList["roles"]): FilterDef<StaffFilters>[] => [
+  { key: "now", label: tr("common.now"), at: "status", type: "one", options: NOW },
+  { key: "access", label: tr("settings.access"), at: "status", type: "one", options: ACCESS, chip: (text) => tr("staff.access_named", { access: text.toLowerCase() }) },
+  { key: "role", label: tr("common.role"), at: "who", type: "many", options: roles.map((r) => [r.id, r.name]) },
+];
 
 /** Причины закрытия доступа: код сервера и подпись; своя причина — «Другое». */
 export const CLOSE_REASONS: [string, string][] = [

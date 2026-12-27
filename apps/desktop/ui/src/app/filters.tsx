@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { FilterField, FilterPanel, PeriodPick, PickList, Pill, filtersDiffer, periodText, plural, todayIso } from "@retail/ui-kit";
+import { FilterField, FilterPanel, PeriodPick, PickList, Pill, filtersDiffer, periodText, plural, todayIso, usePhone } from "@retail/ui-kit";
 import { tr } from "../i18n";
 
 /**
@@ -31,6 +31,8 @@ interface ListDef<F> extends Common<F> {
   /** `one` — одно значение, `many` — сколько угодно, `sizes` — плитками, сколько угодно. */
   type: "one" | "many" | "sizes";
   options: Option[];
+  /** Подпись «ничего не выбрано» вместо «Все»: у табеля — текущий месяц. */
+  empty?: string;
 }
 interface OwnDef<F> extends Common<F> {
   /** Своё поле: цена «от — до»; без `render` — фильтр из ссылки, который виден только таблеткой. */
@@ -102,6 +104,7 @@ export function useFilters<F extends Texts<F>>({
   valid?: (draft: F) => boolean;
   columns?: 3 | 4;
 }) {
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   const [found, setFound] = useState<number | null>(null);
@@ -156,13 +159,19 @@ export function useFilters<F extends Texts<F>>({
         </FilterField>
       );
     }
+    if (phone)
+      return d.type === "period" ? (
+        <phone.Period label={d.label} value={draft[d.key]} today={todayIso()} future={d.future} onChange={(v) => set(d.key, v)} />
+      ) : (
+        <phone.Choice label={d.label} many={d.type === "many"} value={draft[d.key]} options={d.options} empty={d.empty} onChange={(v) => set(d.key, v)} />
+      );
     return (
       <FilterField label={d.label}>
         {(id) =>
           d.type === "period" ? (
             <PeriodPick id={id} label={d.label} value={draft[d.key]} today={todayIso()} future={d.future} onChange={(v) => set(d.key, v)} />
           ) : (
-            <PickList id={id} label={d.label} many={d.type === "many"} value={draft[d.key]} options={[["", tr("kit.all"), ""], ...d.options]} onChange={(v) => set(d.key, v)} />
+            <PickList id={id} label={d.label} many={d.type === "many"} value={draft[d.key]} options={[["", d.empty ?? tr("kit.all"), ""], ...d.options]} onChange={(v) => set(d.key, v)} />
           )
         }
       </FilterField>

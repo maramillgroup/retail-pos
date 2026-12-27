@@ -1,30 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Icon, PeriodField, fold, todayIso, type IconName } from "@retail/ui-kit";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Icon, PhoneContext, fold, otherLayout, type IconName } from "@retail/ui-kit";
 import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
-import { periodLabel } from "@desktop/modules/stock/pages/ReceiptList";
+import { useFilters, type FilterDef } from "@desktop/app/filters";
 import { useEnv, useLoad, type Env } from "../app/env";
+import { phoneKit } from "../app/kit";
 import { go } from "../app/nav";
 import { phonePrefs, shareText } from "../app/phone";
 import { tr } from "../i18n";
-import { ActionSheet, Btn, Empty, Failed, Field, Header, IconBtn, Loading, PickSheet, Seg, Sheet, type ActionItem } from "../ui/parts";
+import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, PickSheet, type ActionItem } from "../ui/parts";
 import { RowBody, Swipe, type RowView, type SwipeAction } from "../ui/Row";
 import { PrintRows, type PrintJob } from "./PrintRows";
 
-const without = (f: Record<string, string>, keys: string[]) => Object.fromEntries(Object.entries(f).filter(([k]) => !keys.includes(k)));
-
-/** Значения фильтров строками; период — ключи `from` и `to`. */
+/** Значения фильтров; пусто — фильтра нет, несколько — через «;» (ADR-0101). */
 export type Filters = Record<string, string>;
-
-export interface FilterDef<D> {
-  key: string;
-  label: string;
-  /** `period` — даты `from` и `to`; остальные — выбор одного значения. */
-  period?: boolean;
-  /** Сумма, вводится в поле. */
-  money?: boolean;
-  options?: (data: D | null) => [string, string][];
-}
 
 export interface SortDef<R> {
   key: string;
@@ -32,13 +21,26 @@ export interface SortDef<R> {
   by: (a: R, b: R) => number;
 }
 
+/** «Фильтры» списка — те же поля и правила, что на компьютере (ADR-0101). */
+export interface ListFilter<D, F extends { [K in keyof F]: string }> {
+  /** Без фильтров: так список открывается, пока сотрудник ничего не выбрал. */
+  none: F;
+  fields: (data: D | null, env: Env) => FilterDef<F>[];
+  /** «товар / товара / товаров» — «Найдено: 24 товара». */
+  forms: [string, string, string];
+  /** Сколько найдётся; нет — считаются загруженные строки. */
+  count?: (env: Env, f: F, q: string) => Promise<number>;
+  /** Поля заполнены без ошибок: цена «от» не больше «до». */
+  valid?: (f: F) => boolean;
+}
+
 /**
  * Список: что загрузить, как показать строку, какие есть фильтры и действия. Вид, сдвиг строк, выделение, поиск,
  * фильтры и порядок у всех списков одни (решение владельца 26.12.2026).
  */
-export interface ListDef<D, R> {
+export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   key: string;
-  load: (env: Env, f: Filters, q: string) => Promise<D>;
+  load: (env: Env, f: F, q: string) => Promise<D>;
   rows: (data: D) => R[];
   id: (r: R) => string;
   view: (r: R, env: Env) => RowView;
@@ -47,13 +49,12 @@ export interface ListDef<D, R> {
   href?: (r: R) => string | null;
   /** Своё нажатие на строку; `true` — обработано. */
   onTap?: (r: R, env: Env, reload: () => void) => boolean;
-  filters?: FilterDef<D>[];
-  initial?: () => Filters;
+  filter?: ListFilter<D, F>;
   sorts?: SortDef<R>[];
   /** Поиск на телефоне по загруженным строкам: у этого списка на сервере поиска нет. */
   match?: (r: R, q: string) => boolean;
   /** Фильтры на телефоне: сервер отдаёт этот список целиком. */
-  keep?: (r: R, f: Filters) => boolean;
+  keep?: (r: R, f: F) => boolean;
   /** Строку можно печатать: у черновика печатать нечего. */
   printable?: (r: R) => boolean;
   left?: (r: R, env: Env, reload: () => void) => SwipeAction[];
@@ -61,27 +62,63 @@ export interface ListDef<D, R> {
   /** Печать строк: этикетки или таблица списка. */
   print?: (rows: R[], env: Env) => PrintJob | null;
   plus?: (env: Env) => ActionItem[];
-  menu?: (env: Env, reload: () => void) => ActionItem[];
+  menu?: (env: Env, reload: () => void, data: D | null) => ActionItem[];
+  /** Над строками: сообщение с действием («Ноябрь закончился»). */
+  top?: (data: D, env: Env, reload: () => void) => ReactNode;
   empty?: string;
   icon?: IconName;
 }
 
 interface Saved {
+  /** Фильтры прежнего вида (без `v`) не читаются. */
+  v: 2;
   f: Filters;
   sort: string;
 }
 
-export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: { def: ListDef<D, R>; title: string; chips?: ReactNode; onMenu?: () => void; onBack?: () => void; q0?: string; preset?: Filters }) {
+const NONE: Filters = {};
+const KIT = phoneKit(null);
+
+/** Строк за раз; следующие — когда до конца остаётся полтора экрана. */
+const PORTION = 60;
+
+/** Где остановились в списке, открыв карточку: «Назад» возвращает к той же строке и тому же поиску. */
+const LEFT = new Map<string, { top: number; shown: number; q: string }>();
+
+interface ScreenProps<D, R> {
+  // Свои фильтры у каждого списка: экран работает с ними как со строками.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  def: ListDef<D, R, any>;
+  title: string;
+  chips?: ReactNode;
+  onMenu?: () => void;
+  onBack?: () => void;
+  q0?: string;
+  /** Отбор по ссылке — временный: сохранённые фильтры списка он не меняет. */
+  preset?: Filters;
+}
+
+export const ListScreen = <D, R>(p: ScreenProps<D, R>) => (
+  <PhoneContext.Provider value={KIT}>
+    <Rows {...p} />
+  </PhoneContext.Provider>
+);
+
+function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: ScreenProps<D, R>) {
   const env = useEnv();
+  const none: Filters = def.filter?.none ?? NONE;
   const start = useMemo<Saved>(() => {
     const saved = prefs.listState<Saved>(`m.${def.key}`);
-    return { f: preset ?? saved?.f ?? def.initial?.() ?? {}, sort: saved?.sort ?? def.sorts?.[0]?.key ?? "" };
-  }, [def, preset]);
+    const f = saved?.v === 2 ? saved.f : {};
+    // Переход из общего поиска — без фильтров: найденное не прячется за запомненным отбором.
+    return { v: 2, f: { ...none, ...(preset ?? (q0 ? {} : f)) }, sort: saved?.sort ?? def.sorts?.[0]?.key ?? "" };
+  }, [def, preset, q0, none]);
   const [state, setState] = useState(start);
-  const [q, setQ] = useState(q0);
-  const [asked, setAsked] = useState(q0);
-  const [search, setSearch] = useState(q0 !== "");
-  const [panel, setPanel] = useState<"filter" | "sort" | "menu" | "plus" | "picked" | null>(null);
+  const [back] = useState(() => (preset || q0 ? undefined : LEFT.get(def.key)));
+  const [q, setQ] = useState(back?.q ?? q0);
+  const [asked, setAsked] = useState(q.trim());
+  const [search, setSearch] = useState(q !== "");
+  const [panel, setPanel] = useState<"sort" | "menu" | "plus" | "picked" | null>(null);
   const [row, setRow] = useState<R | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const [job, setJob] = useState<PrintJob | null>(null);
@@ -91,9 +128,24 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     const t = window.setTimeout(() => setAsked(q.trim()), 250);
     return () => window.clearTimeout(t);
   }, [q]);
-  const save = (s: Saved) => {
-    setState(s);
-    prefs.saveListState(`m.${def.key}`, s);
+  const keep = (s: Saved) => prefs.saveListState(`m.${def.key}`, s);
+  const saved = (): Filters => {
+    const kept = prefs.listState<Saved>(`m.${def.key}`);
+    return { ...none, ...(kept?.v === 2 ? kept.f : {}) };
+  };
+  // Отбор ссылки ещё стоит — вид временный, не сохраняется; сняли его — снова сохранённые фильтры (замечание 8 к b1.5).
+  const link = useRef(preset ?? null);
+  const setFilters = (f: Filters) => {
+    const of = link.current;
+    if (of && Object.keys(of).every((k) => f[k] === of[k])) return setState({ ...state, f });
+    link.current = null;
+    const next = { ...state, f: of && f !== none ? saved() : f };
+    setState(next);
+    keep(next);
+  };
+  const setSort = (sort: string) => {
+    setState({ ...state, sort });
+    keep({ v: 2, f: saved(), sort });
   };
   const server = def.match ? "" : asked;
   const { data, error, reload, stale } = useLoad(`${def.key} ${def.keep ? "" : JSON.stringify(state.f)} ${server}`, () => def.load(env, state.f, server));
@@ -110,26 +162,60 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     };
   }, [reload]);
 
+  const found = useCallback(
+    (data: D, f: Filters) => {
+      const words = def.match && asked ? fold(asked).split(/\s+/) : [];
+      // Набрано в другой раскладке: «lfhmz» — «дарья».
+      const keys = def.match && asked ? fold(otherLayout(asked)).split(/\s+/) : [];
+      return def.rows(data).filter((r) => (!def.keep || def.keep(r, f)) && [words, keys].some((q) => q.every((w) => def.match?.(r, w))));
+    },
+    [def, asked],
+  );
   const rows = useMemo(() => {
     if (!data) return [];
-    const words = def.match && asked ? fold(asked).split(/\s+/) : [];
-    const list = def.rows(data).filter((r) => (!def.keep || def.keep(r, state.f)) && words.every((w) => def.match?.(r, w)));
+    const list = found(data, state.f);
     const by = def.sorts?.find((s) => s.key === state.sort)?.by;
     return by ? [...list].sort(by) : list;
-  }, [data, def, asked, state]);
+  }, [data, def, found, state]);
 
-  const filters = def.filters ?? [];
-  const today = todayIso();
-  const on = filters.flatMap((d) => {
-    if (d.money) return state.f[d.key] ? [{ key: d.key, text: `${d.label} ${state.f[d.key]}` }] : [];
-    if (d.period) return state.f.from || state.f.to ? [{ key: d.key, text: periodLabel(state.f.from ?? "", state.f.to ?? "", today) }] : [];
-    const v = state.f[d.key];
-    return v ? [{ key: d.key, text: d.options?.(data).find(([k]) => k === v)?.[1] ?? d.label }] : [];
+  // Строки — порциями: у магазина их тысячи, а слабый телефон рисует все сразу больше десяти секунд.
+  const [shown, setShown] = useState(back?.shown ?? PORTION);
+  const box = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const of = useRef([asked, state]);
+  useEffect(() => {
+    if (of.current[0] === asked && of.current[1] === state) return;
+    of.current = [asked, state];
+    setShown(PORTION);
+  }, [asked, state]);
+  const ready = data !== null;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    LEFT.delete(def.key);
+    if (back && box.current) box.current.scrollTop = back.top;
+  }, [ready, back, def]);
+  const rest = rows.length > shown;
+  useEffect(() => {
+    if (!rest || !tail.current) return;
+    const seen = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setShown((n) => n + PORTION), { root: box.current, rootMargin: "1500px 0px" });
+    seen.observe(tail.current);
+    return () => seen.disconnect();
+  }, [rest, shown]);
+
+  const bar = useFilters<Filters>({
+    filters: state.f,
+    setFilters,
+    clear: () => setFilters(none),
+    none,
+    forms: def.filter?.forms ?? ["", "", ""],
+    count: data && rows.length,
+    countOf: async (f) => {
+      if (def.keep && data) return found(data, f).length;
+      return def.filter?.count ? def.filter.count(env, f, server) : found(await def.load(env, f, server), f).length;
+    },
+    valid: def.filter?.valid,
+    defs: def.filter?.fields(data, env) ?? [],
   });
-  const drop = (d: string) => {
-    const off = filters.find((x) => x.key === d)?.period ? ["from", "to"] : [d];
-    save({ ...state, f: without(state.f, off) });
-  };
 
   const chosen = picked ? rows.filter((r) => picked.has(def.id(r))) : [];
   const share = (list: R[]) =>
@@ -141,8 +227,9 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
   const open = (r: R) => {
     if (def.onTap?.(r, env, reload)) return;
     const href = def.href?.(r);
-    if (href) go(href);
-    else setRow(r);
+    if (!href) return setRow(r);
+    LEFT.set(def.key, { top: box.current?.scrollTop ?? 0, shown, q });
+    go(href);
   };
   const plus = def.plus?.(env) ?? [];
   const menu: ActionItem[] = [
@@ -150,7 +237,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     ...(rows.length ? [{ key: "select", label: tr("m.select"), icon: "checkCircle" as const, run: () => setPicked(new Set()) }] : []),
     ...(rows.length ? [{ key: "print", label: tr("kit.print"), icon: "print" as const, run: () => print(rows) }] : []),
     ...(rows.length ? [{ key: "share", label: tr("kit.share"), icon: "share" as const, run: () => share(rows) }] : []),
-    ...(def.menu?.(env, reload) ?? []),
+    ...(def.menu?.(env, reload, data) ?? []),
   ];
   const rowActions = (r: R): ActionItem[] => {
     const href = def.href?.(r);
@@ -170,7 +257,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         <header className="m-head">
           <label className="m-search">
             <Icon name="search" size={20} />
-            <input type="search" autoFocus aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" autoFocus data-keyboard aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <IconBtn
             icon="close"
@@ -186,18 +273,18 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         <Header title={title} onMenu={onMenu} onBack={onBack}>
           <IconBtn icon="search" label={tr("kit.search")} onClick={() => setSearch(true)} />
           <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => go("#/scan")} />
-          {filters.length > 0 && <IconBtn icon="filter" label={tr("kit.filters")} badge={on.length} onClick={() => setPanel("filter")} />}
+          {def.filter && <IconBtn icon="filter" label={tr("kit.filters")} badge={bar.chips.length} onClick={bar.toolbar.onToggleFilters} />}
           <IconBtn icon="more" label={tr("kit.more_menu")} disabled={!menu.length} onClick={() => setPanel("menu")} />
           {plus.length > 0 && <IconBtn icon="plusBold" label={plus[0].label} accent onClick={() => (plus.length === 1 ? plus[0].run() : setPanel("plus"))} />}
         </Header>
       )}
       {!picked && chips}
-      <div className="m-scroll" data-look={look} data-stale={stale || undefined}>
-        {on.length > 0 && (
+      <div ref={box} className="m-scroll" data-look={look} data-stale={stale || undefined}>
+        {bar.on && (
           <div className="m-active">
-            {on.map((c) => (
-              <button key={c.key} type="button" aria-label={tr("kit.remove_filter", { c: c.text })} onClick={() => drop(c.key)}>
-                {c.text}
+            {bar.chips.map((c) => (
+              <button key={c.key} type="button" aria-label={tr("kit.remove_filter", { c: c.label })} onClick={c.onRemove}>
+                {c.label}
                 <Icon name="close" size={16} />
               </button>
             ))}
@@ -206,13 +293,13 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         {error && <Failed text={error} onRetry={reload} />}
         {!data && !error && <Loading />}
         {data && rows.length === 0 && (
-          <Empty icon={def.icon} title={on.length || asked ? tr("kit.nothing_found") : (def.empty ?? tr("m.empty_list"))}>
-            {(on.length > 0 || asked) && (
+          <Empty icon={def.icon} title={bar.on || asked ? tr("kit.nothing_found") : (def.empty ?? tr("m.empty_list"))}>
+            {(bar.on || asked) && (
               <Btn
                 onClick={() => {
                   setQ("");
                   setAsked("");
-                  save({ ...state, f: {} });
+                  setFilters(none);
                 }}
               >
                 {tr("kit.reset_filters")}
@@ -220,8 +307,9 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
             )}
           </Empty>
         )}
+        {data && def.top?.(data, env, reload)}
         <div className="m-rows">
-          {rows.map((r) => {
+          {rows.slice(0, shown).map((r) => {
             const id = def.id(r);
             const v = def.view(r, env);
             const g = def.group?.(r) ?? "";
@@ -257,28 +345,18 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
               </div>
             );
           })}
+          {rest && <div ref={tail} />}
         </div>
       </div>
 
-      {panel === "filter" && (
-        <FilterSheet
-          filters={filters}
-          data={data}
-          value={state.f}
-          onShow={(f) => {
-            save({ ...state, f });
-            setPanel(null);
-          }}
-          onClose={() => setPanel(null)}
-        />
-      )}
+      {bar.panel}
       {panel === "sort" && (
         <PickSheet
           title={tr("m.sort")}
           options={(def.sorts ?? []).map((s) => ({ key: s.key, label: s.label }))}
           value={state.sort}
           onPick={(sort) => {
-            save({ ...state, sort });
+            setSort(sort);
             setPanel(null);
           }}
           onClose={() => setPanel(null)}
@@ -304,78 +382,3 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
 
 /** Строка словами: для «Поделиться» и для чтения с экрана. */
 export const rowText = (v: RowView) => [v.title, v.sub, v.value, v.tag?.text].filter(Boolean).join(", ");
-
-function FilterSheet<D>({ filters, data, value, onShow, onClose }: { filters: FilterDef<D>[]; data: D | null; value: Filters; onShow: (f: Filters) => void; onClose: () => void }) {
-  const [f, setF] = useState(value);
-  const [open, setOpen] = useState<FilterDef<D> | null>(null);
-  // Варианты берутся из ответа сервера и не пропадают, пока список перезагружается.
-  const known = useRef(new Map<string, [string, string][]>());
-  const options = (d: FilterDef<D>) => {
-    const list = d.options?.(data) ?? [];
-    if (list.length) known.current.set(d.key, list);
-    return known.current.get(d.key) ?? [];
-  };
-  const set = (key: string, v: string) =>
-    setF((x) => (v ? { ...x, [key]: v } : without(x, [key])));
-  return (
-    <Sheet title={tr("kit.filters")} hold onClose={onClose}>
-      {filters.map((d) => {
-        if (d.period)
-          return (
-            <div key={d.key} className="m-period">
-              <span className="m-label">{d.label}</span>
-              <PeriodField
-                from={f.from ?? ""}
-                to={f.to ?? ""}
-                today={todayIso()}
-                onChange={(p) =>
-                  setF((x) => {
-                    const next: Filters = { ...x, from: p.from, to: p.to };
-                    if (!p.from) delete next.from;
-                    if (!p.to) delete next.to;
-                    return next;
-                  })
-                }
-              />
-            </div>
-          );
-        if (d.money) return <Field key={d.key} label={d.label} inputMode="numeric" value={f[d.key] ?? ""} onChange={(e) => set(d.key, e.target.value.replace(/[^\d]/g, ""))} />;
-        const list = options(d);
-        if (list.length > 0 && list.length <= 3)
-          return (
-            <div key={d.key}>
-              <span className="m-label">{d.label}</span>
-              <Seg label={d.label} value={f[d.key] ?? ""} options={[["", tr("kit.all")], ...list] as [string, string][]} onChange={(v) => set(d.key, v)} />
-            </div>
-          );
-        return (
-          <button key={d.key} type="button" className="m-select" onClick={() => setOpen(d)}>
-            <small>{d.label}</small>
-            <b>{list.find(([k]) => k === f[d.key])?.[1] ?? tr("kit.all")}</b>
-            <Icon name="chevronDown" size={20} />
-          </button>
-        );
-      })}
-      <div className="m-two">
-        <Btn disabled={!Object.keys(f).length} onClick={() => setF({})}>
-          {tr("kit.reset")}
-        </Btn>
-        <Btn kind="main" onClick={() => onShow(f)}>
-          {tr("m.show_list")}
-        </Btn>
-      </div>
-      {open && (
-        <PickSheet
-          title={open.label}
-          options={[{ key: "", label: tr("kit.all") }, ...options(open).map(([key, label]) => ({ key, label }))]}
-          value={f[open.key] ?? ""}
-          onPick={(v) => {
-            set(open.key, v);
-            setOpen(null);
-          }}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </Sheet>
-  );
-}

@@ -1,38 +1,20 @@
 import { useEffect, useState } from "react";
-import { DataTable, FoundLine, Icon, IconButton, ListScreen, Pager, StatusPill, formatMoney, plural, sortRows, dmy, todayIso, formatDateTime, periodDates } from "@retail/ui-kit";
+import { DataTable, FoundLine, Icon, IconButton, ListScreen, Pager, StatusPill, formatMoney, plural, sortRows, dmy, todayIso, formatDateTime } from "@retail/ui-kit";
 import { loadRest } from "../../api/portions";
 import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/client";
 import { useLink } from "../../api/link";
 import { noText } from "../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useAnswered, useListState } from "../../app/listState";
-import { useFilters, type Option } from "../../app/filters";
+import { useFilters } from "../../app/filters";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { tr, trForms } from "../../i18n";
-
-interface Filters {
-  period: string;
-  kind: string;
-  seller: string;
-  pay: string;
-}
+import { NO_RECEIPT_FILTERS, receiptFilters, receiptQuery, type ReceiptFilters } from "./receiptFilters";
 
 const LIST = "sales.receipts";
-const NONE: Filters = { period: "", kind: "", seller: "", pay: "" };
-const KINDS: Option[] = [
-  ["sale", tr("common.sales")],
-  ["return", tr("common.returns")],
-];
-const PAYS: Option[] = [
-  ["cash", tr("common.cash")],
-  ["card", tr("common.card")],
-  ["mixed", tr("common.mixed")],
-];
 const PAY_TEXT: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") };
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
 const CHECKS: [string, string, string] = trForms("common.check_forms");
-
-const toQuery = ({ period, ...rest }: Filters, q: string) => ({ ...rest, ...periodDates(period, todayIso()), q: q.trim() });
 
 /** «№ 418», возврат — своя серия «№ 412‑В» (замечание 276). */
 export const receiptNo = (kind: string, n: number | null) => `№ ${noText(n)}${kind === "return" ? tr("common.return_suffix") : ""}`;
@@ -58,7 +40,7 @@ export function receiptTime(iso: string, now = new Date()): string {
  */
 export function Receipts({ session, storeName, profit, onLock }: { session: string; storeName: string; profit: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<ReceiptFilters>(LIST, NO_RECEIPT_FILTERS);
   const [page, setPage] = useState(0);
   const [list, setList] = useState<ReceiptList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +55,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
-      const ask = (offset: number) => api.receipts(session, { ...toQuery(filters, search), offset });
+      const ask = (offset: number) => api.receipts(session, { ...receiptQuery(filters, search), offset });
       const show = (r: ReceiptList) => {
         if (live) setList(r);
         return live;
@@ -134,20 +116,15 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
   // Сортировка — по всему списку, потом страница.
   const rows = sortRows(list?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
-  const bar = useFilters<Filters>({
+  const bar = useFilters<ReceiptFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: NONE,
+    none: NO_RECEIPT_FILTERS,
     forms: CHECKS,
     count: list && list.count,
-    countOf: async (f) => (await api.receipts(session, toQuery(f, search))).count,
-    defs: [
-      { key: "period", label: tr("common.period"), at: "period", type: "period" },
-      { key: "kind", label: tr("common.kind"), at: "kind", type: "one", options: KINDS },
-      { key: "seller", label: tr("common.seller"), at: "who", type: "many", options: (list?.sellers ?? []).map((x) => [x.user_id, x.name]) },
-      { key: "pay", label: tr("common.payment"), at: "money", type: "many", options: PAYS },
-    ],
+    countOf: async (f) => (await api.receipts(session, receiptQuery(f, search))).count,
+    defs: receiptFilters(list?.sellers ?? []),
   });
   const filtered = Boolean(search.trim()) || bar.on;
   const chosen = rows.filter((r) => selected.has(r.id));

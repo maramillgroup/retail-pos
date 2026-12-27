@@ -14,7 +14,7 @@ import { PhonePage } from "../home/PhonePage";
 import { Till } from "../till/Till";
 import { Chips, Empty, Header } from "../ui/parts";
 import { DesktopScreen } from "./DesktopScreen";
-import { NewForm } from "./NewForm";
+import { hasForm, NewForm } from "./NewForm";
 import { useEnv } from "./env";
 import { go, goBack, goRoot, type Route } from "./nav";
 import { tabsOf } from "./sections";
@@ -72,14 +72,14 @@ export function Screen(p: ScreenProps): ReactNode {
   const Card = CARDS[own];
   const desktop = () => <Embedded {...p} section={section} />;
   if (route.query.has("full")) return desktop();
-  const made = route.query.get("new");
-  if (made !== null) return <NewForm what={`${own}:${made}`} parent={tab.href} title={tab.label} />;
+  const made = `${own}:${route.query.get("new")}`;
+  if (hasForm(made)) return <NewForm what={made} parent={tab.href} title={tab.label} />;
   const id = route.id ?? route.query.get("id");
   if (id && Card) return <Card key={id} id={id} parent={tab.href} query={route.query} desktop={desktop} />;
   const def = LISTS[own];
   if (!id && def) {
     // Ссылка с отбором: «Приёмки этого поставщика».
-    const preset = Object.fromEntries([...route.query].filter(([k]) => def.filters?.some((f) => f.key === k)));
+    const preset = Object.fromEntries([...route.query].filter(([k]) => def.filter && k in def.filter.none));
     return (
       <ListScreen
         key={`${own}?${route.query.toString()}`}

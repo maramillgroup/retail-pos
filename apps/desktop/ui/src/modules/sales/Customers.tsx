@@ -16,89 +16,25 @@ import {
   plural,
   sortRows,
   todayIso,
-  periodDates,
 } from "@retail/ui-kit";
 import { api, RequestError, type Customer, type CustomerList } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useAnswered, useListState } from "../../app/listState";
-import { useFilters, type Option } from "../../app/filters";
+import { useFilters } from "../../app/filters";
 import { tr, trForms } from "../../i18n";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { InviteDialog } from "./SignupInvite";
+import { customerFilters, customerQuery, NO_CUSTOMER_FILTERS, type CustomerFilters } from "./customerFilters";
 import { CUSTOMER_FORMS, birthdayText, customerName, customersCount, sizesText } from "./customerModel";
-
-interface Filters {
-  /** Дата регистрации. */
-  period: string;
-  birthday: string;
-  purchases: string;
-  idle_months: string;
-  birthday_discount: string;
-  marketing: string;
-  size: string;
-}
-type Choice = Exclude<keyof Filters, "period" | "size">;
 
 const LIST = "sales.customers";
 const BIRTHDAYS: [string, string, string] = trForms("customers.birthday_forms");
-const NONE: Filters = { period: "", birthday: "", purchases: "", idle_months: "", birthday_discount: "", marketing: "", size: "" };
-
-/** Фильтры с готовыми ответами: подпись, варианты и текст таблетки. */
-const CHOICES: { key: Choice; label: string; options: [string, string][] }[] = [
-  {
-    key: "purchases",
-    label: tr("customers.purchases_list"),
-    options: [
-      ["yes", tr("customers.has_purchases")],
-      ["no", tr("customers.no_purchases")],
-    ],
-  },
-  {
-    key: "idle_months",
-    label: tr("customers.idle"),
-    options: [
-      ["6", tr("customers.idle_6")],
-      ["12", tr("customers.idle_12")],
-      ["24", tr("customers.idle_24")],
-      ["36", tr("customers.idle_36")],
-    ],
-  },
-  {
-    key: "birthday",
-    label: tr("customers.birthday"),
-    options: [
-      ["week", tr("customers.next_7_days")],
-      ["month", tr("customers.this_month")],
-    ],
-  },
-  {
-    key: "birthday_discount",
-    label: tr("customers.birthday_discount"),
-    options: [
-      ["yes", tr("customers.received_this_year")],
-      ["no", tr("customers.not_received_this_year")],
-    ],
-  },
-  {
-    key: "marketing",
-    label: tr("customers.mailing"),
-    options: [
-      ["yes", tr("customers.agreed")],
-      ["no", tr("customers.not_agreed")],
-    ],
-  },
-];
-
-function toQuery({ period, ...rest }: Filters, q: string) {
-  return { ...rest, ...periodDates(period, todayIso()), idle_months: rest.idle_months ? Number(rest.idle_months) : null, q: q.trim() };
-}
-
 /** «Продажи › Покупатели» (макет Customers, ADR-0066). Добавить покупателя сотрудник не может: он регистрируется сам. */
 export function Customers({ session, storeName, canSettings, onLock }: { session: string; storeName: string; canSettings: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const today = todayIso();
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<CustomerFilters>(LIST, NO_CUSTOMER_FILTERS);
   const [data, setData] = useState<CustomerList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -116,7 +52,7 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .customers(session, toQuery(filters, search))
+        .customers(session, customerQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setData(r);
@@ -162,26 +98,15 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((c) => selected.has(c.id));
   const sheetRows = chosen.length ? chosen : rows;
-  const bar = useFilters<Filters>({
+  const bar = useFilters<CustomerFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: NONE,
+    none: NO_CUSTOMER_FILTERS,
     forms: CUSTOMER_FORMS,
     count: data && rows.length,
-    countOf: async (f) => (await api.customers(session, toQuery(f, search))).rows.length,
-    defs: [
-      { key: "period", label: tr("customers.registered"), at: "period", type: "period", chip: (period) => tr("customers.registered_chip", { period }) },
-      ...CHOICES.map((c) => ({ ...c, at: "status" as const, type: "one" as const, chip: (text: string) => `${c.label}: ${text.toLowerCase()}` })),
-      {
-        key: "size",
-        label: tr("customers.size"),
-        at: "goods",
-        type: "many",
-        options: scales.flatMap((x) => x.values.map((v): Option => [v, v, x.name])),
-        chip: (size) => tr("customers.size_chip", { size }),
-      },
-    ],
+    countOf: async (f) => (await api.customers(session, customerQuery(f, search))).rows.length,
+    defs: customerFilters(scales),
   });
   const filtered = bar.on || search.trim() !== "";
   const subtitle = chosen.length ? tr("customers.selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, CUSTOMER_FORMS) }), ...bar.chips.map((c) => c.label)].join(" · ");

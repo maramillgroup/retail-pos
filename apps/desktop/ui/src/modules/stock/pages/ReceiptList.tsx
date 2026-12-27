@@ -21,7 +21,7 @@ import {
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { loadRest } from "../../../api/portions";
-import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
+import { api, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
 import { useFilters } from "../../../app/filters";
@@ -33,6 +33,7 @@ import { chatHref } from "../../assistant/links";
 import { labelsOfDocs } from "../../print/model";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr } from "../../../i18n";
+import { NO_DOC_FILTERS, docFilters, docQuery, type DocFilters } from "./filters";
 
 /**
  * Список приходов (макет ReceiptList, ТЗ 9.4): строка инструментов, панель фильтров, таблетки, «Найдено ·
@@ -44,30 +45,6 @@ const INFO = KINDS.receipts;
 const LIST = "receipts";
 const FORMS: [string, string, string] = INFO.forms;
 
-interface Filters {
-  period: string;
-  supplier: string;
-  status: string;
-  labels: string;
-  source: string;
-  author: string;
-}
-
-const EMPTY: Filters = { period: "", supplier: "", status: "", labels: "", source: "", author: "" };
-
-const STATUSES: [string, string][] = [
-  ["draft", tr("kit.draft")],
-  ["posted", DOC_STATUS.posted],
-];
-const LABELS: [string, string][] = [
-  ["printed", tr("pages.printed")],
-  ["not_printed", tr("pages.not_printed")],
-];
-const SOURCES: [string, string][] = [
-  ["manual", tr("pages.manual")],
-  ["excel", tr("common.from_excel")],
-  ["photo_ai", tr("pages.from_photo")],
-];
 /** Период на печати — всегда датами: «Период: 01.12.2026–18.12.2026» (замечание 120 к b1.6). */
 export function printPeriod(period: string): string {
   const { from, to } = periodDates(period, todayIso());
@@ -80,25 +57,11 @@ export function shortDateTime(iso: string): string {
   return formatDateTime(iso);
 }
 
-function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
-  const { from, to } = periodDates(f.period, todayIso());
-  return {
-    from: from || null,
-    to: to || null,
-    supplier_id: f.supplier || null,
-    status: f.status || null,
-    labels: f.labels || null,
-    source: f.source || null,
-    author_id: f.author || null,
-    q: q.trim() || null,
-  };
-}
-
 export function ReceiptList({ env }: { env: StockEnv }) {
   const today = todayIso();
   // «Приходы этого поставщика ›» из карточки поставщика: фильтр по нему за всё время.
   const supplierLink = hashParam(window.location.hash, "supplier");
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY, supplierLink ? { supplier: supplierLink } : null);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<DocFilters>(LIST, NO_DOC_FILTERS, supplierLink ? { supplier: supplierLink } : null);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,7 +111,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       await whenDraftsDropped();
-      const ask = (offset: number) => api.documents(session, "receipts", { ...toQuery(filters, q), offset });
+      const ask = (offset: number) => api.documents(session, "receipts", { ...docQuery(filters, q), offset });
       const d = await ask(0);
       const none = d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0;
       // Ответ на прежний текст поиска («нетта…») не затирает ответ на текущий (замечание 26 к b1.2).
@@ -226,22 +189,15 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   const chosenTotals = useServerTotals(chosen.map((d) => d.id), (ids) => api.documentTotals(env.session, "receipts", ids));
   const sheetTotals = chosen.length ? chosenTotals : data ? listTotals(data) : null;
   const authors = data?.authors ?? [];
-  const bar = useFilters<Filters>({
+  const bar = useFilters<DocFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: EMPTY,
+    none: NO_DOC_FILTERS,
     forms: FORMS,
     count: data?.count ?? null,
-    countOf: async (f) => (await api.documents(session, "receipts", toQuery(f, q))).count,
-    defs: [
-      { key: "period", label: tr("common.period"), at: "period", type: "period" },
-      { key: "status", label: tr("kit.status"), at: "status", type: "one", options: STATUSES },
-      { key: "labels", label: tr("common.labels"), at: "status", type: "one", options: LABELS, chip: (text) => tr("pages.labels_named", { labels: text.toLowerCase() }) },
-      { key: "source", label: tr("pages.input_method"), at: "kind", type: "many", options: SOURCES },
-      { key: "supplier", label: tr("common.supplier"), at: "who", type: "many", options: suppliers.map((x) => [x.id, x.name]) },
-      { key: "author", label: tr("pages.author"), at: "who", type: "many", options: authors.map((a) => [a.id, a.name]) },
-    ],
+    countOf: async (f) => (await api.documents(session, "receipts", docQuery(f, q))).count,
+    defs: docFilters("receipts", { suppliers, authors }),
   });
 
   /** «По фото накладной» — диалог с Помощником: он соберёт черновик прихода (ADR-0069). */

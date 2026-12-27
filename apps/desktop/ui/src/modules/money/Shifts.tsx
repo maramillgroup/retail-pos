@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DataTable, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, periodDates, todayIso } from "@retail/ui-kit";
+import { DataTable, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/client";
 import { useLink } from "../../api/link";
 import { noText } from "../../app/docNumber";
@@ -9,14 +9,12 @@ import { useFilters } from "../../app/filters";
 import { hhmm } from "../pos/time";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { tr, trForms } from "../../i18n";
+import { NO_SHIFT_FILTERS, shiftFilters, shiftQuery } from "./shiftFilters";
 
 const LIST = "money.shifts";
-const NONE = { period: "" };
 const SHIFTS: [string, string, string] = trForms("money.shift_forms");
 export const MONTHS = [tr("money.month_1"), tr("money.month_2"), tr("money.month_3"), tr("money.month_4"), tr("money.month_5"), tr("money.month_6"), tr("money.month_7"), tr("money.month_8"), tr("money.month_9"), tr("money.month_10"), tr("money.month_11"), tr("money.month_12")];
 export const MONTHS_IN = [tr("money.in_month_1"), tr("money.in_month_2"), tr("money.in_month_3"), tr("money.in_month_4"), tr("money.in_month_5"), tr("money.in_month_6"), tr("money.in_month_7"), tr("money.in_month_8"), tr("money.in_month_9"), tr("money.in_month_10"), tr("money.in_month_11"), tr("money.in_month_12")];
-
-const toQuery = (f: typeof NONE, q: string) => ({ ...periodDates(f.period, todayIso()), q: q.trim() });
 
 const diffMoney = (n: number) => `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n))}`;
 /** Ноль в столбце «Возвраты», «Скидки» — «—» (макет Shifts). */
@@ -33,7 +31,7 @@ const closedAt = (s: ShiftRowView) => (s.closed_at ? hhmm(s.closed_at, new Date(
  */
 export function Shifts({ session, storeName, profit, onLock }: { session: string; storeName: string; profit: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState(LIST, NONE);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState(LIST, NO_SHIFT_FILTERS);
   const [page, setPage] = useState(0);
   const [list, setList] = useState<ShiftList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +47,7 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .shifts(session, toQuery(filters, search))
+        .shifts(session, shiftQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setList(r);
@@ -102,12 +100,12 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
     filters,
     setFilters,
     clear: clearFilters,
-    none: NONE,
+    none: NO_SHIFT_FILTERS,
     forms: SHIFTS,
     showForms: trForms("money.shift_show_forms"),
     count: list && rows.length,
-    countOf: async (f) => (await api.shifts(session, toQuery(f, search))).rows.length,
-    defs: [{ key: "period", label: tr("common.period"), at: "period", type: "period" }],
+    countOf: async (f) => (await api.shifts(session, shiftQuery(f, search))).rows.length,
+    defs: shiftFilters(),
   });
   const filtered = Boolean(search.trim()) || bar.on;
   const chosen = rows.filter((r) => selected.has(r.id));

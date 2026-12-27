@@ -51,8 +51,24 @@ test("«+»: форма новой записи открывается и зак
     await expect(page.locator(".m-head h1"), at).toHaveText(title);
     await expect(page.locator(".m-desk").getByRole("textbox").first(), at).toBeVisible();
     await fits(page, at);
+    // Название — один раз, в шапке (замечание 835).
+    const twice = page.locator(".uk-page > .uk-sp > .uk-sp__head .uk-sp__title");
+    if (await twice.count()) expect.soft((await twice.first().boundingBox())?.width, at).toBeLessThanOrEqual(1);
     expect.soft(errors.splice(0), at).toEqual([]);
   }
+});
+
+test("расход: месяц — словом", async () => {
+  await open("#/money/expenses");
+  const row = page.locator(".m-rows .m-row").first();
+  if (!(await row.count())) {
+    await open("#/money/expenses?new=1");
+    await page.getByLabel(/^Сумма/).first().fill("5000");
+    await page.getByRole("button", { name: /^(Записать|Добавить|Сохранить)/ }).last().click();
+    await open("#/money/expenses");
+  }
+  await row.click();
+  await expect(page.locator(".m-facts", { hasText: "Месяц" })).toContainText(/[А-Я][а-я]+ 20\d\d/);
 });
 
 test("строка списка: сдвиг влево — действия, долгое нажатие — выделение", async () => {
@@ -74,6 +90,90 @@ test("строка списка: сдвиг влево — действия, д�
   await page.mouse.up();
   await expect(row).toHaveAttribute("aria-pressed", "true");
   await fits(page, "выделение");
+});
+
+test("сдвинута только одна строка: другая, прокрутка и нажатие мимо её закрывают", async () => {
+  await open("#/");
+  await open("#/stock/products");
+  const rows = page.locator(".m-rows .m-row");
+  const opened = page.locator(".m-swipe__side[data-at=right]:not([hidden])");
+  await swipe(page, rows.nth(0), -200);
+  await expect(opened).toHaveCount(1);
+  await swipe(page, rows.nth(2), -200);
+  await expect(opened).toHaveCount(1);
+  await expect(page.locator(".m-swipe").nth(2).locator(".m-swipe__side[data-at=right]")).toBeVisible();
+  // Нажатие на соседнюю строку закрывает сдвинутую и ничего не открывает.
+  await rows.nth(0).click();
+  await expect(opened).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Склад" })).toBeVisible();
+  await swipe(page, rows.nth(1), -200);
+  await expect(opened).toHaveCount(1);
+  await page.locator(".m-scroll").evaluate((el) => el.dispatchEvent(new Event("scroll")));
+  await expect(opened).toHaveCount(0);
+});
+
+test("фильтры: даты — «дд.мм.гггг», календарь помещается целиком", async () => {
+  await open("#/stock/receipts");
+  await page.getByRole("button", { name: "Фильтры" }).click();
+  const w = page.getByRole("dialog", { name: "Фильтры" });
+  const from = w.getByRole("textbox").first();
+  await from.fill("");
+  await from.pressSequentially("01122026");
+  await expect(from).toHaveValue("01.12.2026");
+  await expect(from).not.toHaveAttribute("aria-invalid", "true");
+  await w.getByRole("button", { name: /алендар/ }).first().click();
+  const cal = page.locator(".uk-cal");
+  await expect(cal).toBeVisible();
+  const out = await cal.evaluate((el) => {
+    const c = el.getBoundingClientRect();
+    return [...el.querySelectorAll("button, span")].filter((x) => x.getBoundingClientRect().right > c.right + 1 || c.right > window.innerWidth || c.left < 0).length;
+  });
+  expect(out).toBe(0);
+  await page.keyboard.press("Escape");
+  await w.getByRole("button", { name: "Показать" }).click();
+  await expect(page.getByRole("button", { name: /Декабрь 2026/ })).toBeVisible();
+});
+
+test("«Табель и зарплата»: месяц строками, в карточке — расчёт, табель и выплаты", async () => {
+  await open("#/staff/timesheet");
+  await expect(page.locator(".m-desk")).toHaveCount(0);
+  await page.locator(".m-rows .m-row").first().click();
+  const bar = page.locator(".m-chips").first();
+  for (const name of ["Табель", "Выплаты", "Расчёт"]) {
+    await bar.getByRole("button", { name, exact: true }).click();
+    await fits(page, name);
+  }
+  await expect(page.locator(".m-facts", { hasText: "К выплате" })).toBeVisible();
+  // «Назад» телефона закрывает окно, карточка под ним остаётся.
+  await page.getByRole("button", { name: "Выплатить" }).click();
+  const pay = page.getByRole("dialog", { name: "Выплата" });
+  await expect(pay).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await expect(pay).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Выплатить" })).toBeVisible();
+});
+
+test("«Фото товара» выключено — в списке ни фото, ни значка", async () => {
+  await open("#/stock/products");
+  await expect(page.locator(".m-row .m-photo").first()).toBeVisible();
+  await open("#/settings/phone");
+  await page.getByRole("switch", { name: /Фото товара/ }).click();
+  await open("#/stock/products");
+  await expect(page.locator(".m-row").first()).toBeVisible();
+  await expect(page.locator(".m-row .m-photo")).toHaveCount(0);
+  await open("#/settings/phone");
+  await page.getByRole("switch", { name: /Фото товара/ }).click();
+});
+
+test("правка сотрудника: форма закрывает карточку, название — в шапке", async () => {
+  await open("#/staff/employees");
+  await page.locator(".m-rows .m-row").first().click();
+  await page.locator(".m-head").getByRole("button", { name: "Изменить" }).click();
+  await expect(page.getByRole("heading", { name: "Изменить сотрудника" }).first()).toBeVisible();
+  await expect(page.locator(".m-desk .uk-kpis")).toBeHidden();
+  await expect(page.locator(".m-head").getByRole("button", { name: "Изменить" })).toHaveCount(0);
+  await page.locator(".m-head").getByRole("button", { name: "Назад" }).click();
+  await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
 });
 
 test("поиск, уведомления и «Этот телефон»", async () => {
@@ -104,4 +204,109 @@ test("карточка сотрудника: разделы — лентой, н
   }
   await bar.getByRole("button", { name: "Основное" }).click();
   await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
+});
+
+test("длинный список рисуется порциями, «Назад» возвращает к той же строке (замечание 897)", async () => {
+  // Магазин на 900 товаров: ответ сервера тот же, строки размножены.
+  await page.route(/\/stock\/catalog(\?|$)/, async (route) => {
+    const r = await route.fetch();
+    const body = (await r.json()) as { rows: { id: string; name: string }[] };
+    const many = Array.from({ length: 900 }, (_, i) => {
+      const x = body.rows[i % body.rows.length];
+      return x && { ...x, id: i < body.rows.length ? x.id : `${x.id}-${i}`, name: `${x.name} № ${i}` };
+    });
+    await route.fulfill({ response: r, json: { ...body, rows: many } });
+  });
+  await open("#/stock/products");
+  const rows = page.locator(".m-rows .m-row");
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThan(200);
+  const box = page.locator(".m-scroll");
+  for (let i = 0; i < 4; i++) {
+    await box.evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await page.waitForTimeout(200);
+  }
+  const was = await rows.count();
+  expect(was).toBeGreaterThan(200);
+  await box.evaluate((e) => (e.scrollTop = 9_000));
+  await page.waitForTimeout(200);
+  const top = await box.evaluate((e) => e.scrollTop);
+  // Первая строка целиком на экране.
+  const at = await rows.evaluateAll((all) => all.findIndex((e) => e.getBoundingClientRect().top > 200));
+  const name = await rows.nth(at).locator("b").first().innerText();
+  await rows.nth(at).click();
+  await page.getByRole("button", { name: "Назад" }).click();
+  await expect(rows.nth(at)).toBeInViewport();
+  expect(await rows.nth(at).locator("b").first().innerText()).toBe(name);
+  expect(Math.abs((await box.evaluate((e) => e.scrollTop)) - top)).toBeLessThan(5);
+  // Открыли раздел заново — список с начала.
+  await open("#/home");
+  await open("#/stock/products");
+  await expect(rows.first()).toBeVisible();
+  expect(await box.evaluate((e) => e.scrollTop)).toBe(0);
+  await page.unrouteAll();
+  errors.splice(0); // карточки размноженных товаров на сервере нет
+});
+
+test("клавиатура телефона сама не открывается: курсор — только по касанию поля (замечание 950)", async () => {
+  const typing = () => page.evaluate(() => document.activeElement?.matches("input, textarea") ?? false);
+  for (const hash of ["stock/suppliers?new=1", "stock/places?new=place", "sales/orders?new=1", "staff/employees?new=1"]) {
+    await open(`#/${hash}`);
+    await expect(page.locator(".m-desk input").first(), hash).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await typing(), hash).toBe(false);
+  }
+  await page.locator(".m-desk input").first().click();
+  expect(await typing()).toBe(true);
+  await open("#/home");
+  // Поиск открывают, чтобы набирать: здесь курсор ставится сам.
+  await open("#/stock/products");
+  await page.getByRole("button", { name: "Поиск" }).click();
+  expect(await typing()).toBe(true);
+});
+
+test("«Все действия и правка» открывает эту же запись, а не список; суммы не налезают на названия (замечание 956)", async () => {
+  for (const list of ["stock/products", "stock/receipts", "stock/writeoffs", "stock/revaluations", "stock/suppliers", "sales/customers"]) {
+    await open(`#/${list}`);
+    await page.locator(".m-rows .m-row").last().click();
+    await page.getByRole("button", { name: "Действия" }).first().click();
+    await page.getByRole("button", { name: "Все действия и правка" }).click();
+    await expect(page.locator(".m-desk"), list).toBeVisible();
+    await page.waitForTimeout(700);
+    // В списке есть «Поиск» и лента разделов, в записи их нет.
+    await expect(page.locator(".m-head").getByRole("button", { name: "Поиск" }), list).toHaveCount(0);
+    await fits(page, `${list}: запись`);
+    const over = await page.evaluate(() =>
+      [...document.querySelectorAll(".uk-prow")].filter((r) => {
+        const value = r.querySelector(".uk-prow__value")?.getBoundingClientRect();
+        const name = r.querySelector(".uk-prow__name");
+        if (!value || !name) return false;
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        return [...text.getClientRects()].some((q) => q.right > value.left + 1 && q.bottom > value.top + 1 && q.top < value.bottom - 1);
+      }).length,
+    );
+    expect(over, list).toBe(0);
+  }
+});
+
+test("окно печати: кнопки на месте, даже когда настройки длиннее экрана (замечание 958)", async () => {
+  const size = page.viewportSize() ?? { width: 393, height: 727 };
+  await open("#/analytics/sellers");
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.getByRole("button", { name: "Действия" }).or(page.getByRole("button", { name: "Ещё", exact: true })).or(page.getByRole("button", { name: /Поделиться/ })).first().click();
+  const w = page.getByRole("dialog").last();
+  if (!(await w.locator(".uk-sh__foot").count())) await w.getByRole("button", { name: /Поделиться/ }).click();
+  const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Печать" });
+  await expect(print).toBeInViewport({ ratio: 1 });
+  await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await expect(print).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Отмена" }).last().click();
+  await page.setViewportSize(size);
+});
+
+test("окна отсчитываются от экрана и в прежних Safari: область экрана не меняет их отсчёт (замечание 960)", async () => {
+  await open("#/stock/suppliers?new=1");
+  const kinds = await page.evaluate(() => [".m-desk", "#root"].map((s) => getComputedStyle(document.querySelector(s) ?? document.body).containerType));
+  expect(kinds).toEqual(["normal", "inline-size"]);
 });

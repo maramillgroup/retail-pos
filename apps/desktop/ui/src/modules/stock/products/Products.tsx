@@ -2,16 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SizePills,
   DataTable,
-  FilterField,
   FoundLine,
   Pager,
   formatCount,
   formatMoney,
   formatPercentBp,
-  NumberField,
-  numberError,
-  parseMoney,
-  type NumberRules,
   plural,
   todayIso,
   sortRows,
@@ -20,10 +15,10 @@ import {
   dmy,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
-import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
+import { api, type CategoryView, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
-import { useFilters, valuesOf, type Option } from "../../../app/filters";
+import { useFilters } from "../../../app/filters";
 import { placeOfLabel } from "../../../app/scan";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS as SEASON_LIST, stockHref } from "../kinds";
@@ -31,6 +26,7 @@ import { useServerTotals } from "../totals";
 import { usePhotos } from "../receipt/photos";
 import { labelsOfSkus } from "../../print/model";
 import { PrintExport, listForm } from "../../print/PrintExport";
+import { NO_PRODUCT_FILTERS, pricesOk, productFilters, productQuery, type ProductFilters } from "./filters";
 import { tr, trForms } from "../../../i18n";
 
 /**
@@ -42,78 +38,8 @@ import { tr, trForms } from "../../../i18n";
 
 const LIST = "products";
 const FORMS: [string, string, string] = trForms("common.product_forms");
-const STOCK: [string, string][] = [
-  ["in", tr("products.in_stock")],
-  ["low", tr("products.running_out")],
-  ["out", tr("products.out_of_stock")],
-];
-const IDLE: [string, string][] = [
-  ["30", tr("products.idle_30")],
-  ["60", tr("products.idle_60")],
-  ["90", tr("products.idle_90")],
-];
 /** Сезон — одним словом везде: «Осень-весна», без «О/В» (замечание 71 к b1.6); список — общий для склада. */
 const SEASONS: [string, string, string][] = SEASON_LIST.map(([k, t]) => [k, t, t]);
-
-interface Filters {
-  stock: string;
-  /** `c:<id>` — категория со всеми типами, `t:<id>` — тип (ADR-0026 п. 1); несколько — через «;». */
-  category: string;
-  season: string;
-  /** Пол (замечание 309). */
-  gender: string;
-  size: string;
-  supplier: string;
-  priceFrom: string;
-  priceTo: string;
-  idle: string;
-}
-
-const EMPTY: Filters = { stock: "", category: "", season: "", gender: "", size: "", supplier: "", priceFrom: "", priceTo: "", idle: "" };
-
-/** Категории и типы хранятся вместе; серверу — отдельно. */
-const idsOf = (v: string, kind: "c:" | "t:") =>
-  valuesOf(v)
-    .filter((x) => x.startsWith(kind))
-    .map((x) => x.slice(2))
-    .join(";") || null;
-
-function toQuery(f: Filters, q: string): Partial<ProductFilter> {
-  return {
-    q: q.trim() || null,
-    stock: f.stock || null,
-    category_id: idsOf(f.category, "c:"),
-    type_id: idsOf(f.category, "t:"),
-    season: f.season || null,
-    gender: f.gender || null,
-    size: f.size || null,
-    supplier_id: f.supplier || null,
-    price_from: parseMoney(f.priceFrom),
-    price_to: parseMoney(f.priceTo),
-    idle_days: f.idle ? Number(f.idle) : null,
-  };
-}
-
-/** Цена в фильтре — с тиынами, без минуса. */
-const PRICE_RULES: NumberRules = { decimals: 2, min: 0, max: 100_000_000 };
-
-/** «от» больше «до» — под полями; неверное число — у самого поля. */
-function rangeError(f: Filters): string | null {
-  const e = priceError(f);
-  return e === tr("products.check_price") ? null : e;
-}
-
-/** Ошибка цены «от — до»: не число или «от» больше «до» (замечание 49 к b1.2); иначе пусто. */
-function priceError(f: Filters): string | null {
-  if ([f.priceFrom, f.priceTo].some((t) => numberError(t, PRICE_RULES))) return tr("products.check_price");
-  const from = parseMoney(f.priceFrom);
-  const to = parseMoney(f.priceTo);
-  return from !== null && to !== null && from > to ? tr("products.price_from_over_to") : null;
-}
-
-function pricesOk(f: Filters): boolean {
-  return priceError(f) === null;
-}
 
 type Units = Map<string, UnitView>;
 
@@ -128,20 +54,6 @@ function sizeText(label: string | null, qty: number): string {
 }
 
 /** Места: до трёх через запятую, дальше — «и ещё N» (ADR-0026 п. 2). */
-/**
- * Размеры для фильтра: сетка от самого маленького до самого большого размера товаров магазина — с полуразмерами,
- * даже если таких товаров пока нет (замечание 11 к b1.3); порядок — как в сетке.
- */
-function sizeChoices(seen: string[], scales: SizeScaleView[]): string[] {
-  const all = scales.flatMap((sc) => {
-    const labels = sc.values.map((v) => v.label);
-    const at = labels.flatMap((l, i) => (seen.includes(l) ? [i] : []));
-    // От самого маленького до самого большого размера магазина в этом ряду — со всеми полуразмерами между ними.
-    return at.length ? labels.slice(Math.min(...at), Math.max(...at) + 1) : [];
-  });
-  return [...new Set([...all, ...seen.filter((z) => !all.includes(z))])];
-}
-
 export function placesText(places: string[]): string {
   if (places.length === 0) return "—";
   return places.length > 3 ? tr("products.places_more", { places: places.slice(0, 3).join(", "), places2: places.length - 3 }) : places.join(", ");
@@ -167,7 +79,7 @@ function ProductCellView({ session, row, thumb }: { session: string; row: Produc
 export function Products({ env }: { env: StockEnv }) {
   const today = todayIso();
   const seeCost = can(env, "stock.products.view_cost");
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<ProductFilters>(LIST, NO_PRODUCT_FILTERS);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<ProductList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -218,7 +130,7 @@ export function Products({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
-      const d = await api.productList(session, toQuery(filters, q));
+      const d = await api.productList(session, productQuery(filters, q));
       setNone(d.count === 0 && (await api.productList(session, {})).count === 0);
       if (my !== loadSeq.current) return;
       setData(d);
@@ -282,70 +194,24 @@ export function Products({ env }: { env: StockEnv }) {
   const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.product_id));
-  const priceText = (f: Filters) => {
-    const from = parseMoney(f.priceFrom);
-    const to = parseMoney(f.priceTo);
-    if (from === null && to === null) return "";
-    return from !== null && to !== null ? `${formatMoney(from)} – ${formatMoney(to)}` : from !== null ? tr("products.from_value", { from: formatMoney(from) }) : tr("products.to_value", { to: formatMoney(to ?? 0) });
-  };
-  const bar = useFilters<Filters>({
+  const bar = useFilters<ProductFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: EMPTY,
+    none: NO_PRODUCT_FILTERS,
     forms: FORMS,
     count: data?.count ?? null,
-    countOf: async (f) => (await api.productList(session, toQuery(f, q))).count,
+    countOf: async (f) => (await api.productList(session, productQuery(f, q))).count,
     valid: pricesOk,
     columns: 4,
-    defs: [
-      { key: "stock", label: tr("products.availability"), at: "status", type: "many", options: STOCK },
-      { key: "idle", label: tr("products.no_sales"), at: "status", type: "one", options: IDLE, chip: (idle) => tr("products.no_sales_for", { idle }) },
-      {
-        key: "category",
-        label: tr("common.category"),
-        at: "goods",
-        type: "many",
-        options: categories
-          .filter((c) => c.types.length > 0)
-          .flatMap((c) => [[`c:${c.id}`, `${c.name} ${tr("products.dash_all")}`, c.name], ...c.types.map((t): Option => [`t:${t.id}`, t.name, c.name])] as Option[]),
-        chip: (text) => text.replaceAll(` ${tr("products.dash_all")}`, ""),
-      },
-      { key: "gender", label: tr("common.gender"), at: "goods", type: "many", options: GENDERS },
-      { key: "season", label: tr("common.season"), at: "goods", type: "many", options: SEASON_LIST },
-      { key: "size", label: tr("kit.size"), at: "goods", type: "sizes", options: sizeChoices(data?.sizes ?? [], scales).map((z) => [z, z]) },
-      { key: "supplier", label: tr("common.supplier"), at: "who", type: "many", options: suppliers.map((x) => [x.id, x.name]) },
-      {
-        key: "priceFrom",
-        label: tr("products.price_tenge"),
-        at: "money",
-        type: "own",
-        text: priceText,
-        none: { priceFrom: "", priceTo: "" },
-        render: (f, change) => (
-          <FilterField label={tr("products.price_tenge")}>
-            {(id) => (
-              <div className="uk-fp__pair uk-fp__pair--row">
-                {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
-                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.from")} aria-label={tr("products.price_from")} aria-invalid={rangeError(f) ? true : undefined} value={f.priceFrom} onChange={(v) => change({ priceFrom: v })} />
-                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.to_time")} aria-label={tr("products.price_to")} aria-invalid={rangeError(f) ? true : undefined} value={f.priceTo} onChange={(v) => change({ priceTo: v })} />
-                {/* Место под ошибку есть всегда — панель не раздвигается (замечание 208). */}
-                <span className="uk-field__error uk-fp__pair-err" role={rangeError(f) ? "alert" : undefined}>
-                  {rangeError(f) ?? ""}
-                </span>
-              </div>
-            )}
-          </FilterField>
-        ),
-      },
-    ],
+    defs: productFilters({ categories, sizes: data?.sizes ?? [], scales, suppliers }),
   });
   const filtered = bar.on || q.trim() !== "";
 
   const unitsText = (list: { unit_code: string; qty: number }[]) => list.map((u) => qtyText(units, u.qty, u.unit_code)).join(" · ");
   const foundRest = data ? [unitsText(data.qty), tr("common.for_total", { totalCost: formatMoney(data.amount) })].filter(Boolean) : [];
   // Итоги выбранного и «Итого» листа — с сервера, при тех же фильтрах (ТЗ §12.2; замечание 227).
-  const chosenTotals = useServerTotals(chosen.map((r) => r.product_id), (ids) => api.productTotals(session, toQuery(filters, q), ids), [filters, q]);
+  const chosenTotals = useServerTotals(chosen.map((r) => r.product_id), (ids) => api.productTotals(session, productQuery(filters, q), ids), [filters, q]);
   const sheetTotals = chosen.length ? chosenTotals : data;
   const selectedLine = chosen.length
     ? [String(chosen.length), chosenTotals ? unitsText(chosenTotals.qty) : "", chosenTotals ? tr("common.for_total", { totalCost: formatMoney(chosenTotals.amount) }) : ""].filter(Boolean)
@@ -411,7 +277,7 @@ export function Products({ env }: { env: StockEnv }) {
       onClear={filtered ? () => {
         setSearch("");
                       setQ("");
-                      setFilters(EMPTY);
+                      setFilters(NO_PRODUCT_FILTERS);
       } : undefined}
       after={
         <>

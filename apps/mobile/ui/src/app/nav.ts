@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * Переходы: адрес экрана — тот же `#/…`, что у программы для компьютера, поэтому ссылки из уведомлений, поиска и
- * событий ведут сюда без переделки. «Назад» телефона сначала закрывает открытый снизу лист, потом — экран.
+ * событий ведут сюда без переделки. «Назад» телефона сначала закрывает открытый снизу лист или окно, потом — экран.
  *
  * В каждой записи истории лежит её номер от начала раздела. Номера ещё нет — это переход вперёд, есть — «Назад».
  */
@@ -10,6 +10,8 @@ const layers: (() => void)[] = [];
 let current = "";
 let depth = 0;
 let fromStart = false;
+/** «Назад» нажала сама программа: документ удалён, форма сохранена — окно подтверждения её не держит. */
+let ownBack = false;
 
 const numberOf = (): number | null => (window.history.state as { n?: number } | null)?.n ?? null;
 
@@ -28,11 +30,20 @@ export function installNav() {
         top();
         return;
       }
+      // Открытое окно закрывается первым, как кнопкой Esc на компьютере: несохранённое оно спросит само. Номер прежний —
+      // экран сам заменил свой адрес (черновик удалён), это не «Назад».
+      if (n !== null && n !== depth && !ownBack && document.querySelector('[aria-modal="true"]')) {
+        e.stopImmediatePropagation();
+        window.history.pushState({ n: depth }, "", current || "#/");
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        return;
+      }
       if (n === null) {
         depth = fromStart ? 0 : depth + 1;
         window.history.replaceState({ n: depth }, "");
       } else depth = n;
       fromStart = false;
+      ownBack = false;
       current = window.location.hash;
     },
     true,
@@ -57,7 +68,10 @@ export function goRoot(href: string) {
 
 /** «Назад» в шапке: по истории, а если экран открыли сразу (уведомление, меню) — к его списку. */
 export function goBack(parent: string) {
-  if (depth > 0) return window.history.back();
+  if (depth > 0) {
+    ownBack = true;
+    return window.history.back();
+  }
   fromStart = true;
   window.location.replace(parent);
 }

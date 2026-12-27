@@ -1,16 +1,21 @@
 import "./i18n/words";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { pinBySystemKeyboard } from "@retail/ui-kit";
 import { installJournal } from "@desktop/app/journal";
 import { prefs } from "@desktop/app/prefs";
 import { App } from "./app/App";
 import { installNav } from "./app/nav";
-import { followKeyboard } from "./app/phone";
+import { followKeyboard, followTheme, quietFields, quietFocus } from "./app/phone";
 import "./style.css";
 
 installJournal(__APP_VERSION__);
 installNav();
 followKeyboard();
+followTheme();
+quietFields();
+quietFocus();
+pinBySystemKeyboard();
 
 // Без автозамены в полях: артикулы и штрихкоды — не слова.
 document.addEventListener("focusin", (e) => {

@@ -106,7 +106,7 @@ function Blocks({ h, period }: { h: HomeView; period: HomePeriod }) {
             {h.top.map((p) => (
               <Row
                 key={p.product_id}
-                row={{ title: p.name, sub: qtyText(units, p.sold, p.unit_code), value: formatMoney(p.revenue), icon: "stock", tag: { text: tr("m.left_n", { n: qtyText(units, p.left, p.unit_code) }), tone: p.left <= LOW ? "warn" : "mute" } }}
+                row={{ title: p.name, sub: qtyText(units, p.sold, p.unit_code), value: formatMoney(p.revenue), photo: null, tag: { text: tr("m.left_n", { n: qtyText(units, p.left, p.unit_code) }), tone: p.left <= LOW ? "warn" : "mute" } }}
                 onOpen={can("stock.products.view") ? () => go(stockHref("products", p.product_id)) : undefined}
               />
             ))}
@@ -119,7 +119,7 @@ function Blocks({ h, period }: { h: HomeView; period: HomePeriod }) {
           <div className="m-bleed">
             {h.events.map((e) => {
               const r = eventRow(e);
-              return <Row key={`${e.kind}${e.id}`} row={{ title: r.title, sub: [hhmm(e.at), r.sub].filter(Boolean).join(" · "), value: r.value && r.negative ? `−${r.value}` : r.value, icon: e.kind === "return" ? "undo" : e.kind === "sale" ? "sales" : e.kind.startsWith("shift") ? "pos" : "stock" }} onOpen={() => go(r.href)} />;
+              return <Row key={`${e.kind}${e.id}`} row={{ title: r.title, sub: [hhmm(e.at), r.sub].filter(Boolean).join(" · "), value: r.value && r.negative && !r.value.startsWith("−") ? `−${r.value}` : r.value, icon: e.kind === "return" ? "undo" : e.kind === "sale" ? "sales" : e.kind.startsWith("shift") ? "pos" : "stock" }} onOpen={() => go(r.href)} />;
             })}
           </div>
         </Block>

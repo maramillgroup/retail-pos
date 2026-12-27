@@ -55,12 +55,16 @@ test("приёмка по шагам: накладная, товар со ска
   await create("receipts", "Новая приёмка");
   await expect(step("Накладная")).toHaveAttribute("aria-current", "page");
   await fits(page, "накладная");
+  // Товар добавляют только на шаге «Товары» (замечание 843).
+  const adds = page.locator(".m-head").getByRole("button", { name: /^(Добавить товар|Сканировать)$/ });
+  await expect(adds).toHaveCount(0);
   await page.getByLabel("Комментарий").fill("с телефона");
-  await step("Товары").click();
+  await page.getByRole("button", { name: "Далее: Товары" }).click();
+  await expect(adds).toHaveCount(2);
   await expect(page.getByText("Товаров пока нет")).toBeVisible();
 
   await scan("2000000000015");
-  await page.getByRole("button", { name: /^Добавить в приёмку/ }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
   await expect(rows()).toHaveCount(1);
   await fits(page, "товары");
   await scan("2000000000015");
@@ -75,6 +79,8 @@ test("приёмка по шагам: накладная, товар со ска
   await expect(rows()).toHaveCount(1);
   await expect(page.getByText("Сохранено")).toBeVisible();
 
+  await step("Проверка").click();
+  await expect(adds).toHaveCount(0);
   await step("Накладная").click();
   await expect(page.getByLabel("Комментарий")).toHaveValue("с телефона");
   await step("История").click();
@@ -87,7 +93,7 @@ test("списание по шагам: товар со сканера, прич
   await step("Товары").click();
   await scan("2000000000015");
   await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
-  await page.getByRole("button", { name: /^Добавить в списание/ }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
   await expect(rows()).toHaveCount(1);
   await post();
 });
@@ -98,13 +104,15 @@ test("переоценка по шагам: новая цена, действи�
   await scan("2000000000015");
   await page.getByLabel("Новая цена").fill("31990");
   await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
-  await page.getByRole("button", { name: /^Добавить в переоценку/ }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
   await expect(rows()).toHaveCount(1);
   await expect(rows()).toContainText("31 990");
   await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: /Удалить/ })).toBeVisible();
   await page.goBack();
   await post();
+  // Переоценка закупку не меняет: такой строки у неё нет (замечание 832).
+  await expect(page.getByText("Сумма закупки")).toHaveCount(0);
 });
 
 test("инвентаризация: камера вместо сканера считает товар на месте, ответ виден под камерой", async () => {
@@ -144,7 +152,7 @@ test("инвентаризация: камера вместо сканера с�
   await expect(page.locator(".m-cam")).toContainText("+1");
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Место готово · 1/ })).toBeVisible();
-  await page.locator(".m-desk").getByRole("button", { name: "Ещё", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Отменить счёт" }).click();
+  await page.locator(".m-head").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Отменить счёт" }).click();
   await sign();
 });

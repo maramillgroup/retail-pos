@@ -1707,11 +1707,13 @@ name = "module-auth"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "contracts",
  "i18n",
  "module-core",
  "platform",
+ "ring",
  "serde",
  "serde_json",
  "sqlx",
@@ -2731,6 +2733,7 @@ name = "retail-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "calamine",
  "chrono",
  "contracts",
@@ -2760,6 +2763,7 @@ dependencies = [
  "module-sync",
  "platform",
  "postgresql_embedded",
+ "ring",
  "serde",
  "serde_json",
  "sqlx",

@@ -51,7 +51,10 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &PlaceFilter) -> AppResult<PlaceList> {
                 let fields = [Some(p.place.code.as_str()), p.place.description.as_deref()]
                     .into_iter()
                     .flatten();
-                platform::text::matches_label(&p.place.label_code, q) || platform::text::matches_words(fields, q)
+                platform::text::matches_label(&p.place.label_code, q)
+                    || platform::text::matches_words(fields.clone(), q)
+                    // Код места в русской раскладке: «в3-1» — «D3-1».
+                    || platform::text::other_layout(q).is_some_and(|q| platform::text::matches_words(fields, &q))
             });
             let zone_ok = f.zone_id.allows(&p.zone_id);
             let goods_ok = p.place.disabled

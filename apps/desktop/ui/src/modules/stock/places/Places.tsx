@@ -10,6 +10,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { PlacePanel, RackPanel } from "./PlacePanels";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
+import { NO_PLACE_FILTERS, placeFilters, placeQuery, type PlaceFilters } from "./filters";
 
 /**
  * Места хранения (макет Places, ТЗ 9.4, ADR-0016): поиск, фильтры «Зона», «Товар», «Инвентаризация»,
@@ -19,26 +20,9 @@ import { tr, trForms } from "../../../i18n";
 
 const FORMS: [string, string, string] = trForms("places.place_forms");
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
-const GOODS: [string, string][] = [
-  ["with", tr("places.with_goods")],
-  ["empty", tr("places.empty")],
-  // Убранные места: открыть и вернуть в работу (замечание 412).
-  ["unused", tr("places.unused")],
-];
-const COUNTED: [string, string][] = [
-  ["stale", tr("places.not_checked_30")],
-  ["never", tr("places.never")],
-];
 const LIST = "places";
 
-interface Filters {
-  zone: string;
-  goods: string;
-  counted: string;
-}
-const NONE: Filters = { zone: "", goods: "", counted: "" };
 
-const toQuery = (f: Filters, q: string) => ({ q: q.trim() || null, zone_id: f.zone || null, goods: f.goods || null, counted: f.counted || null });
 
 type Panel = { kind: "place"; row: PlaceRow | null; saved?: number } | { kind: "rack" } | null;
 
@@ -47,7 +31,7 @@ export function Places({ env }: { env: StockEnv }) {
   const envRef = useRef(env);
   envRef.current = env;
   const canEdit = can(env, "stock.places.manage");
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<PlaceFilters>(LIST, NO_PLACE_FILTERS);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<PlaceList | null>(null);
   const [zones, setZones] = useState<ZoneView[]>([]);
@@ -76,7 +60,7 @@ export function Places({ env }: { env: StockEnv }) {
     setError(null);
     try {
       const [d, z] = await Promise.all([
-        api.placeList(session, toQuery(filters, q)),
+        api.placeList(session, placeQuery(filters, q)),
         api.locations(session),
       ]);
       if (my !== loadSeq.current) return;
@@ -121,19 +105,15 @@ export function Places({ env }: { env: StockEnv }) {
   const chosen = rows.filter((r) => selected.has(r.place.id));
   // «Выбрано: 1 · 11 пар» (макет Places).
   const chosenQty = chosen.reduce((a, r) => a + r.qty, 0);
-  const bar = useFilters<Filters>({
+  const bar = useFilters<PlaceFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: NONE,
+    none: NO_PLACE_FILTERS,
     forms: FORMS,
     count: data?.count ?? null,
-    countOf: async (f) => (await api.placeList(session, toQuery(f, q))).count,
-    defs: [
-      { key: "goods", label: tr("places.goods_at_place"), at: "status", type: "many", options: GOODS },
-      { key: "counted", label: tr("common.inventory"), at: "status", type: "one", options: COUNTED },
-      { key: "zone", label: tr("places.zone"), at: "where", type: "many", options: zones.map((z) => [z.id, `${z.letter} — ${z.name}`]), chip: (zone) => tr("places.zone_named", { zone }) },
-    ],
+    countOf: async (f) => (await api.placeList(session, placeQuery(f, q))).count,
+    defs: placeFilters(zones),
   });
   const filtered = bar.on || q.trim() !== "";
   const sheetRows = chosen.length ? chosen : rows;

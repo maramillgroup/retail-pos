@@ -9,20 +9,11 @@ import { PrintExport, listForm } from "../print/PrintExport";
 import { EmployeePanel } from "./EmployeePanel";
 import { schemeText } from "./payModel";
 import { TempPin } from "./TempPin";
-import { NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, type StaffFilters } from "./model";
+import { NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, staffFilters, type StaffFilters } from "./model";
 import { tr, trForms } from "../../i18n";
 
 const LIST = "staff";
 const FORMS: [string, string, string] = trForms("staff.forms");
-const NOW: [string, string][] = [
-  ["on", tr("staff.on_shift")],
-  ["off", tr("staff.off_shift")],
-];
-const ACCESS: [string, string][] = [
-  ["open", tr("staff.access_open")],
-  ["closed", tr("staff.access_shut")],
-];
-
 const day = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : "—");
 
 /** Состав и порядок столбцов — ТЗ, решение от 23.12.2026 (столбцы списков); дата рождения — с правом на личные данные. */
@@ -102,11 +93,7 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
     forms: FORMS,
     count: data && rows.length,
     countOf: (f) => findStaff(all, search, f).length,
-    defs: [
-      { key: "now", label: tr("common.now"), at: "status", type: "one", options: NOW },
-      { key: "access", label: tr("settings.access"), at: "status", type: "one", options: ACCESS, chip: (text) => tr("staff.access_named", { access: text.toLowerCase() }) },
-      { key: "role", label: tr("common.role"), at: "who", type: "many", options: (data?.roles ?? []).map((r) => [r.id, r.name]) },
-    ],
+    defs: staffFilters(data?.roles ?? []),
   });
   const filtered = bar.on || search.trim() !== "";
   const onShift = rows.filter((e) => e.on_shift).length;

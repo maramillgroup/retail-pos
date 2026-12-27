@@ -1,41 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, DataTable, FoundLine, Icon, IconButton, ListScreen, Pager, StatusPill, ToolButton, dmy, formatDateTime, formatMoney, plural, sortRows, todayIso, periodDates } from "@retail/ui-kit";
+import { Button, DataTable, FoundLine, Icon, IconButton, ListScreen, Pager, StatusPill, ToolButton, dmy, formatDateTime, formatMoney, plural, sortRows, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type OrderRow } from "../../../api/client";
 import { useLink } from "../../../api/link";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useAnswered, useListState } from "../../../app/listState";
 import { useFilters } from "../../../app/filters";
 import { tr, trForms } from "../../../i18n";
+import { NO_ORDER_FILTERS, orderFilters, orderQuery, type OrderFilters } from "./filters";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { OrderPanel } from "./OrderPanel";
-import { CHANNELS, PAYMENTS, STATUSES, channelText, contactName, contactPhone, deliveryText, goodsText, orderHref, orderNo, ordersCount, paymentText, statusText, statusTone } from "./model";
-
-interface Filters {
-  period: string;
-  channel: string;
-  status: string;
-  paid: string;
-}
+import { PAYMENTS, STATUSES, channelText, contactName, contactPhone, deliveryText, goodsText, orderHref, orderNo, ordersCount, paymentText, statusText, statusTone } from "./model";
 
 const LIST = "sales.orders";
 const ORDER_FORMS: [string, string, string] = trForms("orders.forms");
 const NEW_FORMS: [string, string, string] = trForms("orders.new_forms");
-const NONE: Filters = { period: "", channel: "", status: "", paid: "" };
-const PAID: [string, string][] = [
-  ["yes", tr("orders.payment_paid")],
-  ["no", tr("orders.payment_unpaid")],
-  ["returned", tr("orders.with_return")],
-];
-
-function toQuery({ period, ...rest }: Filters, q: string) {
-  return { ...rest, ...periodDates(period, todayIso()), q: q.trim() };
-}
-
 /** «Продажи › Заказы онлайн» (макет Orders, ADR-0072): заказы по телефону и из соцсетей, товар отложен до выдачи. */
 export function Orders({ session, storeName, onLock }: { session: string; storeName: string; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const today = todayIso();
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<OrderFilters>(LIST, NO_ORDER_FILTERS);
   const [data, setData] = useState<OrderRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -53,7 +36,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .orders(session, toQuery(filters, search))
+        .orders(session, orderQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setData(r);
@@ -103,20 +86,15 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
   const chosen = rows.filter((o) => selected.has(o.id));
   const sheetRows = chosen.length ? chosen : rows;
   const fresh = rows.filter((o) => o.status === "new").length;
-  const bar = useFilters<Filters>({
+  const bar = useFilters<OrderFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: NONE,
+    none: NO_ORDER_FILTERS,
     forms: ORDER_FORMS,
     count: data && rows.length,
-    countOf: async (f) => (await api.orders(session, toQuery(f, search))).length,
-    defs: [
-      { key: "period", label: tr("common.period"), at: "period", type: "period" },
-      { key: "status", label: tr("orders.status"), at: "status", type: "many", options: STATUSES },
-      { key: "channel", label: tr("sales.channel"), at: "kind", type: "many", options: CHANNELS },
-      { key: "paid", label: tr("orders.payment"), at: "money", type: "many", options: PAID },
-    ],
+    countOf: async (f) => (await api.orders(session, orderQuery(f, search))).length,
+    defs: orderFilters(),
   });
   const filtered = bar.on || search.trim() !== "";
   const subtitle = chosen.length ? tr("orders.selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, ORDER_FORMS) }), ...bar.chips.map((c) => c.label)].join(" · ");

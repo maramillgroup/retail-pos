@@ -702,7 +702,6 @@ export function ProductPanel({
         aria-label={tr("receipt.factory_barcode_size", { s: s.label })}
         placeholder={tr("common.auto_created")}
         value={s.factory}
-        inputMode="numeric"
         aria-invalid={errs[`code:${s.key}`] ? true : undefined}
         onChange={(e) => {
           setSizes((all) => all.map((x) => (x.key === s.key ? { ...x, factory: e.target.value } : x)));

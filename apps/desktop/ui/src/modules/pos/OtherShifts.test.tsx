@@ -48,7 +48,7 @@ describe("смена открыта на другом компьютере (ADR-
     vi.spyOn(api, "posState").mockResolvedValue(now);
     const taken = show(state());
     fireEvent.click(screen.getByRole("button", { name: "Продолжить здесь" }));
-    expect(screen.getByText(/«Касса 1» был на связи в/)).toBeTruthy();
+    expect(screen.getByText(/«Касса 1» было на связи в/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Продолжить смену" }));
     expect(take).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Посчитайте наличные в кассе"), { target: { value: "50 000" } });
@@ -59,12 +59,12 @@ describe("смена открыта на другом компьютере (ADR-
   });
 
   it("отказ сервера виден в окне", async () => {
-    vi.spyOn(api, "takeShift").mockRejectedValue(new RequestError(409, "conflict", "Смену уже продолжили на компьютере «Склад»"));
+    vi.spyOn(api, "takeShift").mockRejectedValue(new RequestError(409, "conflict", "Смену уже продолжили на устройстве «Склад»"));
     const taken = show(state());
     fireEvent.click(screen.getByRole("button", { name: "Продолжить здесь" }));
     fireEvent.change(screen.getByLabelText("Посчитайте наличные в кассе"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Продолжить смену" }));
-    expect(await screen.findByText("Смену уже продолжили на компьютере «Склад»")).toBeTruthy();
+    expect(await screen.findByText("Смену уже продолжили на устройстве «Склад»")).toBeTruthy();
     expect(taken).not.toHaveBeenCalled();
   });
 

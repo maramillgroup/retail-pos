@@ -17,6 +17,7 @@ import {
   formatDateTime,
   plural,
   sortRows,
+  usePhone,
 } from "@retail/ui-kit";
 import { api, RequestError, type Me, type TicketList, type TicketRow, type TicketView } from "../../api/client";
 import { noText } from "../../app/docNumber";
@@ -307,7 +308,8 @@ function NewTicketPanel({ session, me, start, onSent, onClose }: { session: stri
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const files = useAttachments(session, setError);
-  const platform = detectPlatform(navigator.userAgent) === "macos" ? "macOS" : "Windows";
+  const phone = usePhone() !== null;
+  const platform = phone ? (/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Android") : detectPlatform(navigator.userAgent) === "macos" ? "macOS" : "Windows";
   const screen = cameFrom || tr("assistant.tickets");
   const send = async () => {
     setBusy(true);
@@ -346,7 +348,7 @@ function NewTicketPanel({ session, me, start, onSent, onClose }: { session: stri
           busy={busy}
           canSend={text.trim() !== "" && !files.loading}
           rows={6}
-          hint={files.loading ? tr("assistant.file_loading") : tr("assistant.drop_files")}
+          hint={files.loading ? tr("assistant.file_loading") : phone ? undefined : tr("assistant.drop_files")}
         >
           {tech && (
             <RemovableNote label={tr("assistant.no_tech")} onRemove={() => setTech(false)}>

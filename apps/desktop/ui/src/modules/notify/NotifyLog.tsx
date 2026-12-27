@@ -12,10 +12,8 @@ import {
   NotifyLevel,
   NotifyText,
   formatDateTime,
-  periodDates,
   plural,
   sortRows,
-  todayIso,
 } from "@retail/ui-kit";
 import { api, RequestError, type NotificationList, type NotificationView } from "../../api/client";
 import { useLink } from "../../api/link";
@@ -26,46 +24,13 @@ import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useViewer } from "../../app/security";
 import { objectHref } from "./notify";
 import { tr, trForms } from "../../i18n";
-
-/** Фильтры журнала (макет NotifyLog): период, статус, вид, раздел. Журнал хранится 90 дней — «Всё время» и есть 90. */
-interface Filters {
-  period: string;
-  section: string;
-  level: string;
-  status: string;
-  /** Одно событие и его название: журнал открыт из сводки. */
-  event: string;
-  eventName: string;
-}
+import { logFilters, logQuery, NO_LOG_FILTERS, type LogFilters } from "./logFilters";
 
 const LIST = "notify.log";
-const NONE: Filters = { period: "", section: "", level: "", status: "", event: "", eventName: "" };
-const KEPT_DAYS = 90;
-/** Весь журнал одним ответом: сортировка и страницы — на экране. */
-const LIMIT = 5000;
-
-function toQuery(f: Filters, q: string) {
-  const { from, to } = periodDates(f.period, todayIso());
-  return {
-    days: KEPT_DAYS,
-    from: from || null,
-    to: to || null,
-    section: f.section || null,
-    level: f.level || null,
-    event: f.event || null,
-    q: q.trim() || null,
-    limit: LIMIT,
-    ...(f.status ? { status: f.status } : {}),
-  };
-}
-const STATUSES: [string, string][] = [
-  ["unread", tr("kit.unread")],
-  ["read", tr("notify.read")],
-];
 const FORMS: [string, string, string] = trForms("notify.notification_forms");
 
 /** Адрес `#/notifications?event=…&name=…` — из сводки. */
-function fromHash(): Partial<Filters> | null {
+function fromHash(): Partial<LogFilters> | null {
   const p = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
   const event = p.get("event");
   return event ? { event, eventName: p.get("name") || event } : null;
@@ -82,7 +47,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   const link = useLink();
   const viewer = useViewer();
   const [linked] = useState(fromHash);
-  const { filters, setFilters, clearFilters, openLink, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE, linked);
+  const { filters, setFilters, clearFilters, openLink, search, setSearch, sort, setSort } = useListState<LogFilters>(LIST, NO_LOG_FILTERS, linked);
   // Сводку открыли прямо из журнала — отбор по её событию.
   useEffect(() => {
     const on = () => {
@@ -105,7 +70,7 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .notifications(session, toQuery(filters, search))
+        .notifications(session, logQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setList(r);
@@ -147,22 +112,15 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   // Сортировка — по всему списку, потом страница.
   const rows = sortRows(list?.items ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
-  const bar = useFilters<Filters>({
+  const bar = useFilters<LogFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: NONE,
+    none: NO_LOG_FILTERS,
     forms: FORMS,
     count: list && rows.length,
-    countOf: async (f) => (await api.notifications(session, toQuery(f, search))).items.length,
-    defs: [
-      { key: "period", label: tr("common.period"), at: "period", type: "period" },
-      { key: "status", label: tr("kit.status"), at: "status", type: "one", options: STATUSES },
-      { key: "level", label: tr("common.kind"), at: "kind", type: "many", options: NOTIFY_LEVELS },
-      { key: "section", label: tr("notify.section"), at: "kind", type: "many", options: NOTIFY_SECTIONS },
-      // Событие — только по ссылке из сводки.
-      { key: "event", label: tr("notify.notification"), at: "kind", type: "own", text: (f) => f.eventName || f.event, none: { event: "", eventName: "" } },
-    ],
+    countOf: async (f) => (await api.notifications(session, logQuery(f, search))).items.length,
+    defs: logFilters(),
   });
   const unread = rows.filter((n) => !n.read).length;
   const chosen = rows.filter((n) => selected.has(n.id));

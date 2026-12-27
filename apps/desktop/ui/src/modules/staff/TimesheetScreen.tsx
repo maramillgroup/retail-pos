@@ -19,7 +19,7 @@ interface Filters {
 const DEFAULTS: Filters = { month: "", role: "" };
 const FORMS: [string, string, string] = trForms("staff.forms");
 
-const COLUMNS: ListColumn<TimesheetRow>[] = [
+export const COLUMNS: ListColumn<TimesheetRow>[] = [
   { key: "name", title: tr("common.employee"), sortValue: (r) => r.name, text: (r) => r.name },
   { key: "role", title: tr("common.role"), off: true, sortValue: (r) => r.role_name, text: (r) => r.role_name },
   { key: "scheme", title: tr("pay.scheme_col"), wrap: true, text: (r) => schemeText(r.scheme) },

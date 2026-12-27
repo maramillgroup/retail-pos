@@ -8,14 +8,13 @@ import { useFilters } from "../../../app/filters";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { errorText, type StockEnv } from "../../stock/env";
 import { PromoPanel } from "./PromoPanel";
-import { PROMO_KINDS, STATUSES, appliesText, discountText, kindText, matches, periodText, statusText, statusTone, type PromoFilters } from "./model";
+import { NO_PROMO_FILTERS, STATUSES, appliesText, discountText, kindText, matches, periodText, promoFilters, statusText, statusTone, type PromoFilters } from "./model";
 import { tr, trForms } from "../../../i18n";
 
 const LIST = "sales.promos";
 const FORMS: [string, string, string] = trForms("promos.promo_forms");
 const GOODS: [string, string, string] = trForms("promos.goods_forms");
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
-const ALL: PromoFilters = { period: "", status: "", kind: "" };
 type Row = PromoRow & { sales: PromoSales | undefined };
 
 /**
@@ -27,7 +26,7 @@ export function Promos({ env }: { env: StockEnv }) {
   const envRef = useRef(env);
   envRef.current = env;
   const link = useLink();
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<PromoFilters>(LIST, ALL);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<PromoFilters>(LIST, NO_PROMO_FILTERS);
   const [data, setData] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
@@ -76,16 +75,11 @@ export function Promos({ env }: { env: StockEnv }) {
     filters,
     setFilters,
     clear: clearFilters,
-    none: ALL,
+    none: NO_PROMO_FILTERS,
     forms: FORMS,
     count: data && rows.length,
     countOf: (f) => (data ?? []).filter((r) => matches(r, f, search.trim())).length,
-    defs: [
-      // Сроки акций бывают и будущими.
-      { key: "period", label: tr("common.period"), at: "period", type: "period", future: true },
-      { key: "status", label: tr("promos.status"), at: "status", type: "many", options: STATUSES },
-      { key: "kind", label: tr("common.kind"), at: "kind", type: "many", options: PROMO_KINDS },
-    ],
+    defs: promoFilters(),
   });
   const filtered = bar.on || search.trim() !== "";
   const count = `${rows.length} ${plural(rows.length, FORMS)}`;

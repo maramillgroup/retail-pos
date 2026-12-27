@@ -16,7 +16,7 @@ describe("документ начат на другом компьютере (в
     const take = vi.spyOn(api, "takeDocument").mockResolvedValue(undefined);
     const taken = vi.fn();
     render(<Elsewhere env={env} id="d1" name="Склад" mayTake onTaken={taken} />);
-    expect(screen.getByText(/начат на компьютере «Склад»/)).toBeTruthy();
+    expect(screen.getByText(/начат на устройстве «Склад»/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Продолжить здесь" }));
     await waitFor(() => expect(taken).toHaveBeenCalledOnce());
     expect(take).toHaveBeenCalledWith("s", "d1");

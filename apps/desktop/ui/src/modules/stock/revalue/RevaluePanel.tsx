@@ -30,8 +30,7 @@ import {
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
-import { GENDERS, SEASONS } from "../kinds";
-import { reasonTitle } from "../pages/WriteoffList";
+import { GENDERS, SEASONS, reasonTitle } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
 import { exactGoods, goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";

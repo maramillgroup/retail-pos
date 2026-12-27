@@ -152,13 +152,16 @@ export function PrintExportDialog({
       // Лист A4 — постоянной ширины (560 px, альбомный — 680 px) плюс поля области; Excel прокручивается.
       const page = prevRef.current?.querySelector<HTMLElement>(".uk-a4");
       const need = page ? (page.classList.contains("uk-a4--land") ? 680 : 560) + 36 : 0;
+      // В узком окне половин нет (`display: contents`): ширина — всего окна (замечание 958).
+      const width = area.clientWidth || (box.current?.clientWidth ?? 0);
       setPrevZoom((z) => {
-        const next = need ? Math.min(1, area.clientWidth / need) : 1;
+        const next = need ? Math.min(1, width / need) : 1;
         return Math.abs(next - z) > 0.01 ? next : z;
       });
     };
     const ro = new ResizeObserver(() => fitRef.current());
     ro.observe(area);
+    if (box.current) ro.observe(box.current);
     return () => ro.disconnect();
   }, []);
   useLayoutEffect(() => fitRef.current());

@@ -1,28 +1,21 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, DataTable, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, PlusButton, dmy, formatMoney, plural, sortRows, todayIso, periodDates } from "@retail/ui-kit";
+import { Banner, Button, DataTable, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, PlusButton, dmy, formatMoney, plural, sortRows, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseDue, type ExpenseList, type ExpenseRow } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useAnswered, useKeptCard, useListState } from "../../app/listState";
+import { useAnswered, useKeptCard, useLinkedRow, useListState } from "../../app/listState";
 import { useFilters } from "../../app/filters";
 import { noText } from "../../app/docNumber";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { hashParam, stockHref } from "../stock/kinds";
 import { tr, trForms } from "../../i18n";
 import { ExpensePanel } from "./ExpensePanel";
-import { METHODS, methodText } from "./methods";
+import { expenseFilters, expenseQuery, NO_EXPENSE_FILTERS, type ExpenseFilters } from "./expenseFilters";
+import { methodText } from "./methods";
 import { monthTitle } from "./months";
 
-interface Filters {
-  period: string;
-  /** Месяц, в расходы которого входит, — по ссылке из «Прибыли». */
-  month: string;
-  category: string;
-  method: string;
-}
-
 const LIST = "money.expenses";
-const NONE: Filters = { period: "", month: "", category: "", method: "" };
+
 const EXPENSES: [string, string, string] = trForms("money.expense_forms");
 const SOURCES: Record<string, string> = {
   manual: tr("money.source_manual"),
@@ -34,10 +27,6 @@ const SOURCES: Record<string, string> = {
 /** Сумма расхода — с минусом (макет Money). */
 const spent = (n: number) => formatMoney(-n);
 const own = (r: ExpenseRow) => r.source === "manual" || r.source === "payroll";
-
-function toQuery({ period, ...rest }: Filters, q: string) {
-  return { ...rest, ...periodDates(period, todayIso()), q: q.trim() };
-}
 
 function sourceHref(r: ExpenseRow): string {
   if (r.source === "cash_out") return `#/money/shifts/${r.source_id ?? ""}`;
@@ -62,7 +51,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
     const [month, category] = [hashParam(hash, "month") ?? "", hashParam(hash, "category") ?? ""];
     return month || category ? { month, category } : null;
   });
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE, linked);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<ExpenseFilters>(LIST, NO_EXPENSE_FILTERS, linked);
   const [page, setPage] = useState(0);
   const [list, setList] = useState<ExpenseList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +60,9 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [panel, setPanel] = useState<{ id: string } | { due: ExpenseDue } | "new" | null>(null);
   useKeptCard(LIST, panel && panel !== "new" && "id" in panel ? panel.id : null, list?.rows, (r) => r.id, (r) => setPanel({ id: r.id }));
+  // Ссылка на расход (`?id=`): открывается и тогда, когда он вне выбранного периода, — окно загружает его само.
+  const [asked] = useState(() => hashParam(hash, "id"));
+  useLinkedRow(list && asked ? [asked] : undefined, (id) => id, (id) => setPanel({ id }));
   const reload = () => setTick((x) => x + 1);
   const failed = (e: unknown) => {
     if (e instanceof RequestError && e.status === 401) return onLock(null);
@@ -84,7 +76,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .expenses(session, toQuery(filters, search))
+        .expenses(session, expenseQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setList(r);
@@ -119,21 +111,15 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
   const sheetRows = chosen.length ? chosen : rows;
   const sum = (of: ExpenseRow[]) => of.reduce((n, r) => n + r.amount, 0);
   const count = (n: number) => `${n} ${plural(n, EXPENSES)}`;
-  const bar = useFilters<Filters>({
+  const bar = useFilters<ExpenseFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: NONE,
+    none: NO_EXPENSE_FILTERS,
     forms: EXPENSES,
     count: list && rows.length,
-    countOf: async (f) => (await api.expenses(session, toQuery(f, search))).rows.length,
-    defs: [
-      { key: "period", label: tr("common.period"), at: "period", type: "period" },
-      // Месяц, в расходы которого входит, — только по ссылке из «Прибыли».
-      { key: "month", label: tr("money.for_month"), at: "period", type: "own", text: (f) => (f.month ? monthTitle(f.month) : ""), none: { month: "" } },
-      { key: "category", label: tr("money.category"), at: "kind", type: "many", options: (list?.categories ?? []).map((c) => [c.id, c.name]) },
-      { key: "method", label: tr("money.paid_from"), at: "money", type: "many", options: METHODS },
-    ],
+    countOf: async (f) => (await api.expenses(session, expenseQuery(f, search))).rows.length,
+    defs: expenseFilters(list?.categories ?? []),
   });
   const filtered = Boolean(search.trim()) || bar.on;
   const subtitle = chosen.length ? tr("money.expenses_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, EXPENSES) }), ...bar.chips.map((c) => c.label)].join(" · ");

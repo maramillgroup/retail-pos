@@ -168,6 +168,11 @@ import type { SizeRange } from "./generated/SizeRange";
 import type { Suggestions } from "./generated/Suggestions";
 import type { ConfirmPerson } from "./generated/ConfirmPerson";
 import type { LockScreenUser } from "./generated/LockScreenUser";
+import type { FaceEnableRequest } from "./generated/FaceEnableRequest";
+import type { FaceLoginRequest } from "./generated/FaceLoginRequest";
+import type { FaceLoginStart } from "./generated/FaceLoginStart";
+import type { FaceStart } from "./generated/FaceStart";
+import type { FaceStatus } from "./generated/FaceStatus";
 import type { LoginResponse } from "./generated/LoginResponse";
 import type { Me } from "./generated/Me";
 import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
@@ -268,7 +273,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { FaceStatus, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -753,6 +758,13 @@ export const api = {
   loginPin: (device: string, userId: string, pin: string) =>
     request<LoginResponse>("POST", "/auth/login/pin", { device }, { user_id: userId, pin }),
   loginBadge: (device: string, code: string) => request<LoginResponse>("POST", "/auth/login/badge", { device }, { code }),
+  /** Вход на телефоне по Face ID (ADR-0096). */
+  faceLoginStart: (device: string) => request<FaceLoginStart>("POST", "/auth/login/face/start", { device }, {}),
+  faceLogin: (device: string, answer: FaceLoginRequest) => request<LoginResponse>("POST", "/auth/login/face", { device }, answer),
+  faceStatus: (session: string) => request<FaceStatus>("GET", "/auth/face", { session }),
+  faceStart: (session: string, pin: string) => request<FaceStart>("POST", "/auth/face/start", { session }, { pin }),
+  faceEnable: (session: string, key: FaceEnableRequest) => request<undefined>("POST", "/auth/face", { session }, key),
+  faceDisable: (session: string) => request<undefined>("POST", "/auth/face/off", { session }, {}),
   me: (session: string) => request<ServerMe>("GET", "/auth/me", { session }).then(withSecurity),
   /** Личные настройки вида сотрудника (ТЗ 6.2 `user_prefs`). */
   prefs: (session: string) => request<UserPref[]>("GET", "/core/prefs", { session }),

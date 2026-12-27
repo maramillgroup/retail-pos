@@ -9,6 +9,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { SupplierPanel } from "./SupplierPanel";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
+import { NO_SUPPLIER_FILTERS, supplierFilters, supplierQuery, type SupplierFilters } from "./filters";
 
 /**
  * Поставщики (макет Suppliers, ТЗ 9.4, ADR-0016): поиск, фильтры «Город» и «Приходы», «Найдено · закуп за
@@ -18,18 +19,9 @@ import { tr, trForms } from "../../../i18n";
 const FORMS: [string, string, string] = trForms("suppliers.forms");
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
 const DAYS: [string, string, string] = trForms("common.day_forms");
-const RECEIPTS: [string, string][] = [
-  ["year", tr("suppliers.had_year")],
-  ["none", tr("suppliers.none_year")],
-];
 const LIST = "suppliers";
 
-interface Filters {
-  city: string;
-  receipts: string;
-}
-const EMPTY: Filters = { city: "", receipts: "" };
-const toQuery = (f: Filters, q: string) => ({ q: q.trim() || null, city: f.city || null, receipts: f.receipts || null });
+
 
 export function Suppliers({ env }: { env: StockEnv }) {
   const session = env.session;
@@ -37,7 +29,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   envRef.current = env;
   const canEdit = can(env, "stock.suppliers.manage");
   const seeCost = can(env, "stock.products.view_cost");
-  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<SupplierFilters>(LIST, NO_SUPPLIER_FILTERS);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<SupplierList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +53,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
-      const d = await api.supplierList(session, toQuery(filters, q));
+      const d = await api.supplierList(session, supplierQuery(filters, q));
       if (my !== loadSeq.current) return;
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.supplier.id)).map((r) => r.supplier.id)));
@@ -114,18 +106,15 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.supplier.id));
-  const bar = useFilters<Filters>({
+  const bar = useFilters<SupplierFilters>({
     filters,
     setFilters,
     clear: clearFilters,
-    none: EMPTY,
+    none: NO_SUPPLIER_FILTERS,
     forms: FORMS,
     count: data?.count ?? null,
-    countOf: async (f) => (await api.supplierList(session, toQuery(f, q))).count,
-    defs: [
-      { key: "receipts", label: tr("common.receipts"), at: "status", type: "one", options: RECEIPTS, chip: (text) => tr("suppliers.receipts_named", { receipts: text.toLowerCase() }) },
-      { key: "city", label: tr("suppliers.city"), at: "where", type: "many", options: (data?.cities ?? []).map((c) => [c, c]) },
-    ],
+    countOf: async (f) => (await api.supplierList(session, supplierQuery(f, q))).count,
+    defs: supplierFilters(data?.cities ?? []),
   });
   const filtered = bar.on || q.trim() !== "";
   const sheetRows = chosen.length ? chosen : rows;
