@@ -32,6 +32,7 @@ page.on("pageerror", (e) => errs.push("скрипт: " + e.message));
 page.on("console", (m) => { if (m.type() === "error" && !/status of (40\d|41\d|42\d)/.test(m.text())) errs.push("консоль: " + m.text()); });
 page.on("response", (r) => { if (r.status() >= 500) errs.push(`сервер ${r.status()}: ${new URL(r.url()).pathname}`); });
 page.on("dialog", (d) => d.dismiss().catch(() => {}));
+page.on("filechooser", () => {});
 const cdp = MODE === "cdp" ? await page.context().newCDPSession(page) : null;
 async function size(w, h) {
   if (!cdp) return page.setViewportSize({ width: w ?? 1440, height: h ?? 900 });
@@ -158,7 +159,7 @@ async function react(it, inDialog, screen, sect) {
   if (it.off) return put(sect, screen, where, "неактивно, пока нельзя", true, "неактивно");
   if (it.file) return;
   if (DANGER.test(it.name) && !/^Поделиться/.test(it.name) && !args.all) return put(sect, screen, where, "действие выполняется", null, "нажимается отдельным сценарием");
-  if (MODE === "cdp" && isSet(screen) && /переключатель|вариант/.test(it.kind)) return put(sect, screen, where, "меняется и сохраняется", null, "общий магазин: отдельным сценарием");
+  if (MODE === "cdp" && isSet(screen) && (/переключатель|вариант/.test(it.kind) || await el.evaluate((e) => e.hasAttribute("aria-pressed")).catch(() => false))) return put(sect, screen, where, "меняется и сохраняется", null, "общий магазин: отдельным сценарием");
   const d0 = await dialogs(), s0 = await snap(), h0 = await page.evaluate(() => location.hash);
   const chosen = await el.evaluate((e) => e.getAttribute("aria-checked") === "true" && e.getAttribute("role") === "radio" || e.getAttribute("aria-current") || e.getAttribute("aria-selected") === "true" || e.getAttribute("aria-pressed") === "true" || (e.matches("a") && e.getAttribute("href") === location.hash)).catch(() => false);
   try { await el.scrollIntoViewIfNeeded(); if (it.kind === "переключатель") await el.click({ force: true, timeout: 3000 }); else await el.click({ timeout: 3000 }); }
