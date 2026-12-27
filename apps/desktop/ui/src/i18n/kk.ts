@@ -262,7 +262,7 @@ export const kk: Record<StringKey, string> = {
   "common.add_one_product": "Кемінде бір тауар қосыңыз",
   "common.delete_draft": "Нобайды жою",
   "common.unpost": "Өткізуді болдырмау",
-  "elsewhere.text": "Құжат «{name}» компьютерінде басталған.",
+  "elsewhere.text": "Құжат «{name}» құрылғысында басталған.",
   "elsewhere.hint": "Оны сонда өзгертуге болады. «Осында жалғастыру» оны осы компьютерге көшіреді, байланыс қажет.",
   "elsewhere.view_only": "Мұнда оны тек көруге болады.",
   "elsewhere.take": "Осында жалғастыру",

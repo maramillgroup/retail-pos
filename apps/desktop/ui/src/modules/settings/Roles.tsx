@@ -5,6 +5,7 @@ import {
   Dialog,
   ErrorBanner,
   HeadButton,
+  HeadIcon,
   AreaTabs,
   PickList,
   plural,
@@ -17,8 +18,6 @@ import {
   type SettingsArea,
   SettingsScreen,
   EmptyState,
-  Icon,
-  IconButton,
   Segmented,
   SettingLine,
   SettingsColumns,
@@ -513,14 +512,10 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
             {pages && !list && <SettingsName name={detail?.name} />}
             {/* Название «Владелец» меняет только владелец (замечание 566). */}
             {!list && (owner || !ownerRole) && (
-              <IconButton label={tr("settings.rename_role")} disabled={!detail} onClick={() => setRenaming(true)}>
-                <Icon name="pencil" />
-              </IconButton>
+              <HeadIcon icon="pencil" label={tr("settings.rename_role")} disabled={!detail} onClick={() => setRenaming(true)} />
             )}
             {!list && detail?.code === "custom" && (
-              <IconButton label={tr("settings.delete_role")} title={dirty ? tr("settings.save_role_first") : tr("settings.delete_role")} disabled={dirty} onClick={() => setDeleting(true)}>
-                <Icon name="trash" />
-              </IconButton>
+              <HeadIcon icon="trash" label={tr("settings.delete_role")} title={dirty ? tr("settings.save_role_first") : tr("settings.delete_role")} disabled={dirty} onClick={() => setDeleting(true)} />
             )}
             {(list || !pages) && (
               <HeadButton label={tr("settings.create_role")} onClick={() => (dirty ? setLeaveTo(NEW_ROLE) : setCreating(true))} />

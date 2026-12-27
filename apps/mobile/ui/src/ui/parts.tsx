@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "@retail/ui-kit";
 import { usePhotos } from "@desktop/modules/stock/receipt/photos";
@@ -22,8 +22,8 @@ export function Header({ title, sub, onMenu, onBack, children }: { title: string
   return (
     <header className="m-head">
       {onBack ? <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} /> : onMenu ? <IconBtn icon="burger" label={tr("m.menu")} onClick={onMenu} /> : null}
-      <h1 data-long={title.length > 18 || undefined} data-mid={title.length > 10 || undefined}>
-        <span>{title}</span>
+      <h1 data-long={title.length > 18 || undefined}>
+        <span style={{ "--word": Math.max(...title.split(/\s+/).map((w) => w.length)) } as CSSProperties}>{title}</span>
         {sub && <small>{sub}</small>}
       </h1>
       <div className="m-head__tools">{children}</div>

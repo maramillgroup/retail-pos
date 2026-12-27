@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeCamera, fits, login, opener, register, swipe, typePin, watch, readable, readSeed } from "./helpers";
+import { closeShift, fakeCamera, fits, login, opener, register, swipe, watch, readable, readSeed } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -163,22 +163,11 @@ test("возврат: чек находится по мере набора но�
 });
 
 test("закрытие смены: деньги сходятся, смена видна в «Деньги › Касса»", async () => {
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("button", { name: "Закрыть смену" }).click();
-  const w = win("Закрытие смены");
-  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
-  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
-  // Номера шагов видны у всех, а не только у текущего (замечание 830).
-  for (const n of await w.locator(".uk-rmk__steps i").all()) expect(await n.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(10);
-  for (let i = 0; i < 3; i++) {
-    await page.waitForTimeout(600);
-    await readable(page, `закрытие смены, шаг ${i + 1}`);
-    await w.getByRole("button", { name: "Далее" }).click();
-  }
-  await page.waitForTimeout(600);
-  await w.getByRole("button", { name: "Закрыть смену" }).click();
-  await win(/^Смена № .+ закрыта$/).getByRole("button", { name: "Готово" }).click();
-  if (await page.getByText("Смена закрыта", { exact: true }).count()) await typePin(page, readSeed().pin);
+  await closeShift(page, async (n) => {
+    // Номера шагов видны у всех, а не только у текущего (замечание 830).
+    for (const i of await win("Закрытие смены").locator(".uk-rmk__steps i").all()) expect(await i.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(10);
+    await readable(page, `закрытие смены, шаг ${n}`);
+  });
   await open("#/money/cash");
   await page.locator(".m-rows .m-row").first().click();
   await expect(page.getByText("Расхождение", { exact: true })).toBeVisible();
