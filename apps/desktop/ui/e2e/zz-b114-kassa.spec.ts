@@ -36,7 +36,7 @@ test.afterEach(async ({ page }, info) => {
   const login = await page.request.post(`${api}/auth/login/badge`, { headers: { "x-device-token": device ?? "" }, data: { code: seed.users["Дарья"].badge } });
   const headers = { authorization: `Bearer ${((await login.json()) as { session_token: string }).session_token}` };
   const state = (await (await page.request.get(`${api}/pos/state`, { headers })).json()) as { staff: { user_id: string }[] };
-  for (const p of state.staff) await page.request.post(`${api}/pos/staff/${p.user_id}/end`, { headers, data: {} });
+  for (const p of state.staff) await page.request.post(`${api}/pos/staff/${p.user_id}/end`, { headers, data: { confirmation: { by: "badge", code: seed.users["Дарья"].badge } } });
 });
 
 /** Новая смена: Дарья и Татьяна (бейджем). */
@@ -259,7 +259,12 @@ test("429: не на смене — касса предлагает «Начат
   await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
   const crew = page.getByRole("dialog", { name: "Состав смены" });
   await crew.locator(".uk-rmk__staff", { hasText: "Дарья" }).getByRole("button", { name: "Окончание работы" }).click();
-  await crew.getByRole("alertdialog").getByRole("button", { name: "Подтвердить" }).click();
+  // 900: со смены — только со своим кодом; чужой бейдж без права не снимает.
+  const end = page.getByRole("dialog", { name: /^Дарья.* заканчивает работу\?$/ });
+  await scanCode(page, seed.users["Татьяна"].badge);
+  await expect(end.getByRole("alert")).toContainText("Со смены сотрудник уходит сам");
+  await scanCode(page, seed.users["Дарья"].badge);
+  await expect(end).toHaveCount(0);
   await expect(crew.locator(".uk-rmk__staff")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(seller(page)).not.toContainText("Татьяна");

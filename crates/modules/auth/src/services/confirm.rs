@@ -63,9 +63,10 @@ pub async fn confirm(
 }
 
 /// Права действий, которые за вошедшего подтверждает другой сотрудник.
-const BY_ANY: [Permission; 7] = [
+const BY_ANY: [Permission; 8] = [
     Permission::PosSell,
     Permission::PosShiftOpenClose,
+    Permission::PosShiftStaffEnd,
     Permission::PosReturn,
     Permission::PosCashInOut,
     Permission::PosSellNoStock,
@@ -149,6 +150,34 @@ pub async fn confirm_by_owner(
         Ok(who)
     } else {
         Err(AppError::Validation(refusal.into()))
+    }
+}
+
+/// Действие над сотрудником `subject`: подтверждает он сам либо сотрудник с правом `permission` — своим PIN-кодом или
+/// бейджем, кто бы ни вошёл (ADR-0098). Без подтверждения нельзя никогда; подтвердил кто-то третий — отказ `refusal`.
+pub async fn confirm_by_self_or(
+    db: &Db,
+    ctx: &Ctx,
+    subject: Uuid,
+    permission: Permission,
+    confirmation: Option<&Confirmation>,
+    refusal: &str,
+) -> AppResult<Confirmer> {
+    let session_user = ctx.user()?;
+    let c = given(confirmation).ok_or(AppError::ConfirmRequired)?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let who = check(&mut tx, ctx, c, session_user, Utc::now()).await;
+    tx.commit().await?;
+    let who = who?;
+    if who.user_id == subject {
+        return Ok(who);
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let has = requires_pin(&mut tx, who.user_id, permission).await?;
+    tx.commit().await?;
+    match has {
+        Some(_) => Ok(who),
+        None => Err(AppError::Validation(refusal.into())),
     }
 }
 
