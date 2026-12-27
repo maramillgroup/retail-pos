@@ -195,7 +195,7 @@ test("493: сняли фильтр — до ответа сервера «Зак
   await enter(page);
   await go(page, "#/sales/orders");
   await page.getByRole("button", { name: /^Фильтры/ }).first().click();
-  await pick(page, "Статус", "Отменён");
+  await pick(page, "Статус", "Выдан");
   await page.getByRole("button", { name: /^Показать/ }).click();
   await expect(page.getByText(/^Ничего не найдено/)).toBeVisible();
   let answer = () => {};
@@ -205,7 +205,7 @@ test("493: сняли фильтр — до ответа сервера «Зак
     await route.continue();
   });
   const saved = page.waitForResponse((r) => r.url().endsWith("/core/prefs") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Убрать фильтр «Отменён»" }).click();
+  await page.getByRole("button", { name: "Убрать фильтр «Выдан»" }).click();
   await expect(page.getByLabel("Загружаем заказы")).toBeVisible();
   await expect(page.getByText("Заказов пока нет")).toHaveCount(0);
   await expect(page.getByText("0 заказов")).toHaveCount(0);

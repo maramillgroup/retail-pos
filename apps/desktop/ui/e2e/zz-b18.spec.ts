@@ -588,6 +588,11 @@ test("210: этикетки выбранных в списке товаров �
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
+  // Печатать есть что — у товара с остатком: без фильтров список показывает и закончившиеся.
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await pick(page, "Наличие", "В наличии");
+  await page.getByRole("button", { name: /^Показать/ }).click();
+  await expect(page.getByRole("button", { name: "Убрать фильтр «В наличии»" })).toBeVisible();
   const boxes = table.locator("tbody").getByRole("checkbox");
   await boxes.nth(0).check();
   await page.getByRole("button", { name: "Печать этикеток" }).click();
