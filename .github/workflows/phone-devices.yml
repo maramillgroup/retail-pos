@@ -27,12 +27,9 @@ env:
 
 jobs:
   build:
-    name: Сборка (${{ matrix.os }})
-    strategy:
-      matrix:
-        os: [ubuntu-22.04, macos-15]
-    runs-on: ${{ matrix.os }}
-    steps:
+    name: Сборка (Ubuntu)
+    runs-on: ubuntu-22.04
+    steps: &build
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -46,9 +43,14 @@ jobs:
       - run: tar czf build.tgz target/debug/retail-server apps/mobile/ui/dist
       - uses: actions/upload-artifact@v4
         with:
-          name: build-${{ matrix.os }}
+          name: build-${{ runner.os }}
           path: build.tgz
           retention-days: 2
+
+  build-mac:
+    name: Сборка (macOS)
+    runs-on: macos-15
+    steps: *build
 
   webkit:
     name: WebKit из Safari ${{ matrix.safari }}
@@ -71,7 +73,7 @@ jobs:
       - run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -v owner_password=owner -v app_password=app -f infra/db/roles.sql
       - uses: actions/download-artifact@v4
         with:
-          name: build-ubuntu-22.04
+          name: build-Linux
       - run: tar xzf build.tgz
       - uses: actions/setup-node@v4
         with:
@@ -96,9 +98,64 @@ jobs:
             apps/mobile/ui/looks-report/shots/
           retention-days: 7
 
+  emulator:
+    name: Chrome и клавиатура Android ${{ matrix.api }}
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-Linux
+      - run: tar xzf build.tgz
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4 && pnpm install --frozen-lockfile
+      - name: Сервер с демо-магазином
+        env:
+          PGPASSWORD: postgres
+          RETAIL_PHONE_DIR: ${{ github.workspace }}/apps/mobile/ui/dist
+        run: |
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -v owner_password=owner -v app_password=app -f infra/db/roles.sql
+          psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE retail_e2e OWNER retail_owner"
+          ./target/debug/retail-server migrate
+          ./target/debug/retail-server seed-demo owner@e2e.test --goods > "$RUNNER_TEMP/seed.txt"
+          nohup ./target/debug/retail-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
+      - name: Эмулятор Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          (yes || true) | sdkmanager --install "$IMAGE" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n phone -k "$IMAGE" -d pixel_5
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb root && sleep 3 && adb shell settings put global window_animation_scale 0
+      - run: node --experimental-strip-types looks/emulator.mjs looks-report/emulator
+        working-directory: apps/mobile/ui
+        env:
+          SEED_FILE: ${{ runner.temp }}/seed.txt
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: emulator-${{ matrix.api }}
+          path: apps/mobile/ui/looks-report/emulator/
+          retention-days: 7
+
   simulator:
     name: Safari в симуляторе (${{ matrix.os }})
-    needs: build
+    needs: build-mac
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -113,7 +170,7 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          name: build-macos-15
+          name: build-macOS
       - run: tar xzf build.tgz
       - name: PostgreSQL 16 и роли
         run: |
@@ -138,6 +195,8 @@ jobs:
         run: |
           xcrun simctl list devices available
           sudo safaridriver --enable
+          # Клавиатура телефона, а не компьютера.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl list -j devices available > "$RUNNER_TEMP/devices.json"
           node -e '
             const all = Object.entries(JSON.parse(require("fs").readFileSync(process.argv[1])).devices)

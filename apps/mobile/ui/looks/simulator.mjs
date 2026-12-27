@@ -4,6 +4,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { audit } from "./audit.ts";
+import { keyboardWalk } from "./keyboard.mjs";
 
 const [udid, version, dir] = process.argv.slice(2);
 mkdirSync(dir, { recursive: true });
@@ -72,6 +73,16 @@ try {
     const flaws = await run(`return (${audit.toString()})({ top: 0, bottom: 0, keyboard: false })`);
     for (const f of flaws) found.push({ ...f, screen, device: `iOS ${version}` });
   }
+  // Касса осталась открытой: клавиатура — отдельным проходом.
+  const full = await run("return innerHeight");
+  const phone = {
+    run,
+    shown: async () => (await run("return visualViewport.height")) < full - 150,
+    tap: async (css) => call("POST", `/session/${id}/element/${await element(css)}/click`, {}),
+    shot: async (name) => shot(name),
+  };
+  const keys = await keyboardWalk(phone);
+  writeFileSync(`${dir}/keyboard.json`, JSON.stringify(keys, null, 1));
   const size = await run("return [innerWidth, innerHeight, devicePixelRatio, CSS.supports('selector(:has(a))')]");
   writeFileSync(`${dir}/info.json`, JSON.stringify({ agent, size, version }, null, 1));
   console.log(agent, size, "находок:", found.length);
