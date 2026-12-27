@@ -2307,6 +2307,35 @@ async fn returns_and_last_pair_on_two_computers() {
     }
     assert_eq!(on_hand(&central.owner, &sku).await.0, -1);
     assert_eq!(told(&central, "stock.negative").await, 1);
+
+    // Замечание 840: продажу без остатка подтвердили PIN-кодом при связи — уведомление одно, от этой кассы; второй
+    // компьютер, получив обе продажи сразу или по одной, о «двух устройствах без связи» не сообщает.
+    for (article, apart) in [("ART-2", true), ("ART-3", false)] {
+        let before = told(&central, "stock.negative").await;
+        let r = receipt(&a.app, &a.auth, "Сапоги", article, 1).await;
+        let sku = r.body["lines"][0]["sku_id"].clone();
+        a.meet().await;
+        b.meet().await;
+        sell(&a, &sku, 1).await;
+        if apart {
+            a.meet().await;
+            b.meet().await;
+        }
+        let mut body = json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],
+            "payments": [{ "method": "card", "amount": 2_000_000, "cash_given": null }] });
+        let refused = post(&a.app, &a.auth, "/api/v1/pos/checks", body.clone()).await;
+        assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+        body["no_stock_confirmation"] = confirm()["confirmation"].clone();
+        let sold = post(&a.app, &a.auth, "/api/v1/pos/checks", body).await;
+        assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+        work(&[&a]).await;
+        a.meet().await;
+        b.meet().await;
+        work(&[&b]).await;
+        b.meet().await;
+        assert_eq!(on_hand(&b.db.owner, &sku).await.0, -1);
+        assert_eq!(told(&central, "stock.negative").await, before + 1, "{article}");
+    }
     central.drop().await;
     a.db.drop().await;
     b.db.drop().await;
