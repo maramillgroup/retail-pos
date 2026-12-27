@@ -150,13 +150,15 @@ export function placesText(places: string[]): string {
   return places.length > 3 ? tr("products.places_more", { places: places.slice(0, 3).join(", "), places2: places.length - 3 }) : places.join(", ");
 }
 
-function ProductCellView({ session, row }: { session: string; row: ProductRow }) {
-  const [photo] = usePhotos(session, [row.photo_file_id]);
+function ProductCellView({ session, row, thumb }: { session: string; row: ProductRow; thumb: boolean }) {
+  const [photo] = usePhotos(session, [thumb ? row.photo_file_id : null]);
   return (
     <span className="uk-pc">
-      <span className="uk-pc__thumb uk-prod-thumb" aria-hidden="true">
-        {photo && <img src={photo} alt="" />}
-      </span>
+      {thumb && (
+        <span className="uk-pc__thumb uk-prod-thumb" aria-hidden="true">
+          {photo && <img src={photo} alt="" />}
+        </span>
+      )}
       <span className="uk-pc__text">
         <span className="uk-pc__name">{row.name}</span>
         <span className="uk-pc__art">{row.product_type}</span>
@@ -268,7 +270,7 @@ export function Products({ env }: { env: StockEnv }) {
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: закупочная цена и наценка — с правом.
   const known: ListColumn<ProductRow>[] = useMemo(
     () => [
-      { key: "name", title: tr("kit.product"), wrap: true, minWidth: 160, sortValue: (r) => r.name, text: (r) => r.name, render: (r) => <ProductCellView session={session} row={r} /> },
+      { key: "name", photo: true, title: tr("kit.product"), wrap: true, minWidth: 160, sortValue: (r) => r.name, text: (r) => r.name, render: (r, thumb) => <ProductCellView session={session} row={r} thumb={thumb} /> },
       { key: "article", hideBelow: 1050, title: tr("common.article"), sortValue: (r) => r.article, text: (r) => r.article, render: (r) => <span className="uk-prod-muted">{r.article}</span> },
       { key: "factory", off: true, title: tr("common.factory_article"), sortValue: (r) => r.factory_article ?? "", text: (r) => r.factory_article ?? "—" },
       { key: "category", hideBelow: 1050, title: tr("common.category"), sortValue: (r) => r.category, text: (r) => r.category || "—" },

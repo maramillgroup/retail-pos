@@ -38,5 +38,5 @@ export function useReportColumns<T>(list: string, known: ListColumn<T>[], onChan
 export function reportSheet<T>(list: string, known: ListColumn<T>[], rows: T[]): PrintTable {
   const view = mergeView(prefs.listView(list), known.map((c) => c.key), known.filter((c) => c.off).map((c) => c.key));
   const shown = view.order.flatMap((k) => known.filter((c) => c.key === k && !view.hidden.includes(k)));
-  return sheetOf(shown, sortRows(rows, known as Parameters<typeof sortRows<T>>[1], sorts.get(list) ?? null));
+  return sheetOf(shown, sortRows(rows, known.map((c) => ({ ...c, render: c.text })), sorts.get(list) ?? null));
 }

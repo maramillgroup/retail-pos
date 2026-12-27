@@ -26,7 +26,9 @@ const ME_EVERY = 20_000;
 type Phase =
   | { kind: "register" }
   // Сервер на ПК ещё не связан с сервером учёта — начальная копия данных магазина (ADR-0044 п. 1).
-  | { kind: "link"; token: string; error: string | null }
+  // `fresh` — компьютер только что зарегистрировали: копия загружается, даже если база ПК осталась от прежней
+  // регистрации (замечание 836).
+  | { kind: "link"; token: string; error: string | null; fresh?: boolean }
   // `resume` — «Сменить пользователя»: «Отмена» возвращает в ту же сессию (замечание 186).
   | { kind: "lock"; reason: string | null; previous?: string | null; resume?: { session: string; me: Me } }
   | { kind: "loading"; session: string; pin: string | null }
@@ -49,14 +51,14 @@ export function App() {
     let live = true;
     void (async () => {
       try {
-        const st = await api.localStatus();
-        if (!st.linked) await api.localBootstrap(phase.token);
+        if (phase.fresh || !(await api.localStatus()).linked) await api.localBootstrap(phase.token);
         if (live) setPhase({ kind: "lock", reason: null, previous: prefs.lastUser() });
       } catch (e) {
         if (live)
           setPhase({
             kind: "link",
             token: phase.token,
+            fresh: phase.fresh,
             error: e instanceof RequestError && !e.offline ? e.message : tr("app.first_run_needs_link"),
           });
       }
@@ -169,7 +171,7 @@ export function App() {
           onRegistered={(token, storeName) => {
             prefs.saveDevice(token, storeName);
             setDevice(token);
-            setPhase(isLocalServer() ? { kind: "link", token, error: null } : { kind: "lock", reason: null });
+            setPhase(isLocalServer() ? { kind: "link", token, error: null, fresh: true } : { kind: "lock", reason: null });
           }}
         />
       );
@@ -192,7 +194,7 @@ export function App() {
       ) : (
         <div className="uk-center-screen">
           <main className="uk-scr-narrow">
-            <Banner kind="error" action={<Button onClick={() => setPhase({ kind: "link", token: phase.token, error: null })}>{tr("kit.retry")}</Button>}>
+            <Banner kind="error" action={<Button onClick={() => setPhase({ ...phase, error: null })}>{tr("kit.retry")}</Button>}>
               {phase.error}
             </Banner>
           </main>

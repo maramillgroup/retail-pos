@@ -829,6 +829,99 @@ async fn computer_blocks_restore_until_ready_then_reloads_data() {
     s.finish().await;
 }
 
+/// Замечание 836: отвязанный компьютер подключается к другому магазину и обратно. Прежние данные в базе ПК не остаются,
+/// а пока компьютер не отвязан или передал не всё, чужой магазин их не заменяет.
+#[tokio::test]
+async fn unlinked_computer_joins_another_shop() {
+    const OTHER: &str = "other@example.test";
+    let s = shop().await;
+    let other = seed::demo(&s.t.db, "Второй", OTHER, PASSWORD).await.unwrap().tenant_id;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream = format!("http://{}", listener.local_addr().unwrap());
+    let served = s.app.clone();
+    tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+    let register = async |email: &str| {
+        let body = json!({ "email": email, "password": PASSWORD, "device_name": "Mac", "platform": "macos", "app_version": "1" });
+        let r = call(&s.app, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await;
+        r.body["device_token"].as_str().unwrap().to_owned()
+    };
+    let p = pc(&upstream, &s.device).await;
+    let join = async |token: &str| {
+        let body = json!({ "upstream": upstream, "device_token": token });
+        call(&p.app, "POST", "/api/v1/sync/local/bootstrap", &[], Some(body)).await
+    };
+    let linked = async || local::status(&p.db.owner).await.unwrap().linked;
+    let same = async |tenant: Uuid| {
+        let (mine, server) = (all_rows(&p.db.owner, tenant).await, all_rows(&s.t.owner, tenant).await);
+        for t in [
+            "products",
+            "stock_balances",
+            "documents",
+            "users",
+            "roles",
+            "pos_checks",
+            "suppliers",
+        ] {
+            assert_eq!(mine[t], server[t], "{t}");
+        }
+    };
+    let tenants = async || -> Vec<Uuid> {
+        sqlx::query_scalar("SELECT id FROM tenants")
+            .fetch_all(&p.db.owner)
+            .await
+            .unwrap()
+    };
+
+    // Компьютер ещё работает в своём магазине.
+    let token = register(OTHER).await;
+    assert_eq!(join(&token).await.status, StatusCode::CONFLICT);
+    assert!(linked().await);
+    same(s.tenant).await;
+
+    let auth = login(&p.app, &s.device, s.owner, &s.pin).await;
+    let r = post(&p.app, &auth, "sync/local/unlink", s.confirm()).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    assert!(!linked().await);
+    // Отвязка записана в журнал действий уже после обмена: передать эту запись некому, и подключению она не мешает.
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM sync_log")
+        .fetch_one(&p.db.owner)
+        .await
+        .unwrap();
+    assert!(left > 0);
+    // А непереданное до отвязки — мешает: иначе оно пропало бы.
+    sqlx::query("UPDATE sync_log SET at = at - interval '1 hour'")
+        .execute(&p.db.owner)
+        .await
+        .unwrap();
+    assert_eq!(join(&token).await.status, StatusCode::CONFLICT);
+    sqlx::query("UPDATE sync_log SET at = at + interval '1 hour'")
+        .execute(&p.db.owner)
+        .await
+        .unwrap();
+    let r = join(&token).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert!(linked().await);
+    assert_eq!(tenants().await, [other]);
+    same(other).await;
+    let currencies = "SELECT count(*) FROM currencies";
+    let count = async |pool: &PgPool| sqlx::query_scalar::<_, i64>(currencies).fetch_one(pool).await.unwrap();
+    assert_eq!(count(&p.db.owner).await, count(&s.t.owner).await);
+
+    // Обратно — тем же путём; отвязка здесь только отмечена, как после «Отвязать».
+    sqlx::query("UPDATE devices SET revoked_at = now()")
+        .execute(&p.db.owner)
+        .await
+        .unwrap();
+    let back = register(EMAIL).await;
+    let r = join(&back).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(tenants().await, [s.tenant]);
+    same(s.tenant).await;
+    login(&p.app, &back, s.owner, &s.pin).await;
+    p.db.drop().await;
+    s.finish().await;
+}
+
 /// Одна ячейка файла Excel из выгрузки: строки листа по заголовкам.
 fn sheet(zip: &[u8], name: &str) -> Vec<HashMap<String, calamine::Data>> {
     use calamine::Reader;

@@ -251,6 +251,13 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   await expect(ask.getByLabel("PIN-код")).toHaveCount(0);
   await ask.getByRole("button", { name: "Отвязать", exact: true }).click();
   await expect(page.getByLabel("E-mail владельца")).toBeVisible();
+
+  // Замечание 836: в базе ПК осталась прежняя регистрация, и после новой программа снова показывала пустую форму.
+  await page.getByLabel("E-mail владельца").fill(seed.email);
+  await page.getByLabel("Пароль").fill(seed.password);
+  await page.getByLabel("Название компьютера").fill("Снова подключён");
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await expect(page.getByLabel("Сотрудник")).toBeVisible({ timeout: 60_000 });
   await program.close();
 });
 

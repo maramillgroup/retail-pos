@@ -9,7 +9,10 @@ import type { ListView } from "./prefs";
  */
 export interface ListColumn<T> extends Omit<Column<T>, "render"> {
   text: (row: T) => string;
-  render?: (row: T) => ReactNode;
+  /** `photo` — показывать ли миниатюру товара («Фото товара» в ⚙). */
+  render?: (row: T, photo: boolean) => ReactNode;
+  /** В столбце есть миниатюра товара — в ⚙ появляется «Фото товара». */
+  photo?: boolean;
   /** По умолчанию выключен. */
   off?: boolean;
   /** Число для Excel. */
@@ -47,8 +50,9 @@ export function useListColumns<T>(list: string, known: ListColumn<T>[], onChange
   };
   const ordered = view.order.flatMap((k) => known.filter((c) => c.key === k));
   const shown = ordered.filter((c) => !view.hidden.includes(c.key));
+  const photo = view.photo !== false;
   return {
-    columns: known.map((c) => ({ ...c, render: c.render ?? c.text })),
+    columns: known.map((c) => ({ ...c, render: (r: T) => (c.render ? c.render(r, photo) : c.text(r)) })),
     view,
     saveView,
     shown,
@@ -58,7 +62,8 @@ export function useListColumns<T>(list: string, known: ListColumn<T>[], onChange
         order={view.order}
         hidden={view.hidden}
         perPage={view.perPage}
-        onChange={(n) => saveView({ order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
+        photo={known.some((c) => c.photo) ? { shown: photo, onChange: (on) => saveView({ ...view, photo: on }) } : undefined}
+        onChange={(n) => saveView({ ...view, order: n.order, hidden: n.hidden, perPage: n.perPage ?? view.perPage })}
         onReset={() => saveView(null)}
       />
     ),
