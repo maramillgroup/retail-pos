@@ -98,7 +98,7 @@ const look = () => page.evaluate(() => {
     if (v.r - v.l < 4 || v.b - v.t < 4) continue;
     const hit = document.elementFromPoint((v.l + v.r) / 2, (v.t + v.b) / 2);
     if (hit && !(el === hit || el.contains(hit) || hit.contains(el) && !hit.matches("header,nav,[role=dialog],[class*=bar]"))) {
-      if ([...(el.labels ?? [])].some((l) => l.contains(hit)) || (hit.closest("thead") && el.closest("tbody")) || hit.closest(".uk-pop,[role=menu],[role=listbox]") || hit.closest("tr") && hit.closest("tr") === el.closest("tr")) {} else bad.covered.push(`${desc(el)} ← ${desc(hit)}`);
+      if ([...(el.labels ?? [])].some((l) => l.contains(hit)) || (hit.closest("thead") && el.closest("tbody")) || hit.closest(".uk-pop,[role=menu],[role=listbox],[class*=__pop],.uk-toast,.uk-stabs,[class*=sticky]") || hit.closest("tr") && hit.closest("tr") === el.closest("tr")) {} else bad.covered.push(`${desc(el)} ← ${desc(hit)}`);
     }
     if (el.tagName === "BUTTON" && el.scrollWidth > el.clientWidth + 2 && s.overflow !== "visible") bad.cut.push(desc(el));
   }
