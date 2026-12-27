@@ -2168,6 +2168,8 @@ body {
   max-width: none;
   height: 100%;
   border-radius: 0;
+  /* Прежний Safari, показывая поле, прокручивал и это окно: шапка уходила под вырез (замечание 959). */
+  overflow: clip;
 }
 .uk-sp-bg:not(.uk-sp-bg--win) > .uk-sp > .uk-sp__head {
   padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
