@@ -760,6 +760,19 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 /* Список ui-kit на месте бывших системных: во всю ширину поля (фильтры, панели, окна). */
 .uk-fp__field .uk-pick, .uk-fp__field .uk-pick__btn, .uk-sp__field .uk-pick, .uk-sp__field .uk-pick__btn, .uk-sh__field .uk-pick, .uk-sh__field .uk-pick__btn, .uk-cf__reason .uk-pick, .uk-cf__reason .uk-pick__btn, .uk-cm__row .uk-pick, .uk-cm__row .uk-pick__btn { width: 100%; min-width: 0; }
 .uk-pick__btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Несколько отметок в одном списке (ADR-0102). */
+.uk-many { max-width: 100%; }
+.uk-many .uk-pick__btn { min-width: 280px; max-width: 100%; }
+.uk-many .uk-pick__list { max-height: 320px; }
+.uk-many .uk-pick__opt { display: flex; align-items: center; gap: 12px; white-space: normal; }
+.uk-many .uk-pick__opt[aria-selected="true"] { background: transparent; color: var(--ink); font-weight: 500; }
+.uk-many .uk-pick__opt.uk-pick__opt--off { color: var(--muted); }
+.uk-many .uk-pick__opt:focus-visible { outline: none; background: var(--accent-soft); }
+.uk-many__check { flex: 0 0 20px; height: 20px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 25%; display: grid; place-items: center; }
+.uk-pick__opt[aria-selected="true"] > .uk-many__check { background: var(--accent); border-color: var(--accent); }
+.uk-pick__opt[aria-selected="true"] > .uk-many__check::after { content: ""; width: 5px; height: 10px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.uk-pick__opt--off > .uk-many__check { opacity: 0.55; }
+@media (hover: hover) { .uk-many .uk-pick__opt:not(.uk-pick__opt--off):hover { background: var(--accent-soft); } }
 /* Значок с подписью («Провести») на широком окне; уже 900 px — только значок (§8.2, §8.5; замечание 11 к b1.4). */
 .uk-tb--text { width: auto; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-3); font-size: var(--text-14); font-weight: 600; }
 @media (max-width: 900px) { .uk-tb--text { width: 44px; padding: 0; } .uk-tb__text { display: none; } }

@@ -15,10 +15,13 @@ export const NOTIFY_TYPES: [string, string, string][] = [
   ["info", tr("kit.info"), tr("kit.info_hint")],
 ];
 
+/** Категории в «Моих устройствах»: типы событий и сводки (ADR-0102). */
+export const NOTIFY_CATEGORIES: [string, string][] = [...["error", "warning", "control", "confirm", "info"].map((k): [string, string] => [k, NOTIFY_TYPES.find(([t]) => t === k)?.[1] ?? k]), ["digest", tr("kit.digests")]];
+
 export type SettingsArea = "sales" | "stock" | "staff" | "system";
 
 /** Крупные группы разделов — одни в «Ролях и правах» и в «Уведомлениях» (ADR-0086 п. 8). */
-const AREAS: [SettingsArea, string][] = [
+export const SETTINGS_AREAS: [SettingsArea, string][] = [
   ["sales", tr("kit.till_and_sales")],
   ["stock", tr("kit.stock")],
   ["staff", tr("kit.staff_and_money")],
@@ -30,7 +33,7 @@ export const notifyArea = (section: string): SettingsArea => (section === "pos" 
 
 /** Группы разделов — той же лентой с прокруткой влево и вправо, что и остальные вкладки. */
 export function AreaTabs({ label, value, onChange }: { label: string; value: SettingsArea; onChange: (a: SettingsArea) => void }) {
-  return <SectionTabs sub label={label} current={value} tabs={AREAS.map(([key, title]) => ({ key, label: title }))} onSelect={(key) => onChange(key as SettingsArea)} />;
+  return <SectionTabs sub label={label} current={value} tabs={SETTINGS_AREAS.map(([key, title]) => ({ key, label: title }))} onSelect={(key) => onChange(key as SettingsArea)} />;
 }
 
 /** Карточка типа: заголовок с цветной отметкой, пояснение и события. */
@@ -55,12 +58,12 @@ export function NotifyField({ label, children }: { label: string; children: Reac
   );
 }
 
-/** Выбор таблетками: одна (`radio`, периодичность) или несколько (места показа). */
-export function NotifyChips({ options, selected, radio, disabled, onPick }: { options: [string, string][]; selected: string[]; radio?: boolean; disabled?: boolean; onPick: (key: string) => void }) {
+/** Выбор таблетками: одна (`radio`, периодичность) или несколько (категории); `fixed` — отмечены всегда. */
+export function NotifyChips({ options, selected, fixed = [], radio, disabled, onPick }: { options: [string, string][]; selected: string[]; fixed?: string[]; radio?: boolean; disabled?: boolean; onPick: (key: string) => void }) {
   return (
     <span className="uk-nset-chips">
       {options.map(([k, label]) => (
-        <Pill key={k} radio={radio} disabled={disabled} selected={selected.includes(k)} onClick={() => onPick(k)}>
+        <Pill key={k} radio={radio} disabled={disabled || fixed.includes(k)} selected={fixed.includes(k) || selected.includes(k)} onClick={() => onPick(k)}>
           {label}
         </Pill>
       ))}

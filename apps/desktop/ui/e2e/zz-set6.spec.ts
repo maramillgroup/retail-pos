@@ -59,37 +59,31 @@ test("333, 334: «−5» — «Не меньше 0» у поля сразу и �
   await expect(page.getByText("Не меньше 0")).toBeVisible();
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await field.press("Enter");
-  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("От 20 000 ₸");
+  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("от 20 000 ₸");
   await field.press("Escape");
   await expect(field).toHaveValue("20 000");
 });
 
-test("335, 336: роли по порядку; порог сохраняется сразу и един для всех ролей, выключатель — у роли", async ({ page }) => {
+test("335, 336: «Кому» — роли по порядку; порог сохраняется сразу и един для всех получателей", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await enter(page);
   await notifySettings(page);
-  await page.getByRole("button", { name: "Роль", exact: true }).click();
-  const options = await page.getByRole("listbox", { name: "Роль" }).getByRole("option").allInnerTexts();
-  expect(options.slice(0, 3)).toEqual(["Владелец", "Управляющий", "Продавец"]);
+  await page.getByRole("button", { name: /^Кому:/ }).click();
+  const options = await page.getByRole("listbox", { name: "Кому" }).getByRole("option").allInnerTexts();
+  expect(options.slice(0, 3).map((t) => t.split(" ·")[0].trim())).toEqual(["Все", "Владелец", "Управляющий"]);
   await page.keyboard.press("Escape");
   const field = limit(page);
   await field.fill("25 000");
   await saving(page, () => field.press("Enter"));
-  await pick(page, "Роль", "Продавец");
-  await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Продавец");
-  // У продавца это событие выключено, у владельца — новый порог.
-  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("Выключено");
-  await pick(page, "Роль", "Владелец");
-  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("От 25 000 ₸");
-  if (!(await field.isVisible())) await page.getByRole("button", { name: /^Крупный возврат/ }).click();
+  await expect(page.getByRole("button", { name: /^Крупный возврат/ })).toContainText("от 25 000 ₸");
   await field.fill("20 000");
   await saving(page, () => field.press("Enter"));
 });
-
 test("337: тихие часы «25:99» — поле красное, ошибка у полей сразу", async ({ page }) => {
   await enter(page);
   await notifySettings(page);
-  await openSetting(page, "Тихие часы Telegram");
+  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name: "Мои устройства", exact: true }).click();
+  await openSetting(page, "Тихие часы");
   const from = page.getByRole("textbox", { name: "Тихие часы: с" });
   await from.fill("25:99");
   await expect(from).toHaveAttribute("aria-invalid", "true");

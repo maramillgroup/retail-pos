@@ -5,9 +5,11 @@
 //! той же транзакции, что и операция. На ПК без связи шину разбирает сервер ПК — уведомления уходят на сервер учёта
 //! обменом (ADR-0044 п. 1), а события outbox не копируются: второго уведомления на сервере не будет.
 
+mod devices;
 pub mod digest;
 mod module;
 mod operations;
+mod recipients;
 mod routes;
 pub mod services;
 mod settings;

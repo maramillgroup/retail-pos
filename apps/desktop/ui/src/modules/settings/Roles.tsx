@@ -7,6 +7,7 @@ import {
   HeadButton,
   HeadIcon,
   AreaTabs,
+  ManyList,
   PickList,
   plural,
   Select,
@@ -27,7 +28,7 @@ import {
   SettingsName,
   SettingsPages,
 } from "@retail/ui-kit";
-import { api, RequestError, type RoleDetail, type RoleSummary } from "../../api/client";
+import { api, RequestError, type NotifyScope, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useViewer } from "../../app/security";
 import { SettingsTabs } from "./tabs";
@@ -143,6 +144,9 @@ export function toggleRight(perms: RoleDetail["permissions"], on: Set<string>, c
 
 /** «Создать роль» поверх несохранённых прав — тот же вопрос, что и переход к другой роли. */
 const NEW_ROLE = "new";
+/** Право, у которого выбирают роли: уведомления каких ролей можно менять (ADR-0102). */
+const NOTIFY_RIGHT = "settings.notify";
+const sameScope = (a: NotifyScope, b: NotifyScope) => a.all === b.all && (a.all || [...a.roles].sort().join() === [...b.roles].sort().join());
 
 type Right = RoleDetail["permissions"][number];
 
@@ -193,6 +197,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
   /** Права с областью «свои» (замечание 31 к b1.6). */
   const [own, setOwn] = useState<Set<string>>(new Set());
   const [blocks, setBlocks] = useState<Set<string>>(new Set());
+  const [notify, setNotify] = useState<NotifyScope>({ all: true, roles: [] });
   /** Открытая группа разделов, не сбрасывается при смене роли. */
   const [tab, setTab] = useState<SettingsArea>("sales");
   const [error, setError] = useState<string | null>(null);
@@ -233,6 +238,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     setOn(new Set(d.permissions.filter((p) => p.granted).map((p) => p.code)));
     setOwn(new Set(d.permissions.filter((p) => p.granted && p.scoped && p.scope === "own").map((p) => p.code)));
     setBlocks(new Set(d.home_blocks));
+    setNotify(d.notify);
   }, []);
 
   // Роль открыта своим адресом.
@@ -274,7 +280,8 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     (name.trim() !== detail.name ||
       detail.permissions.some((p) => p.granted !== on.has(p.code) || (p.scoped && p.granted && (p.scope === "own") !== own.has(p.code))) ||
       detail.home_blocks.length !== blocks.size ||
-      detail.home_blocks.some((b) => !blocks.has(b)));
+      detail.home_blocks.some((b) => !blocks.has(b)) ||
+      (on.has(NOTIFY_RIGHT) && !sameScope(detail.notify, notify)));
   // Уход на другую вкладку настроек или в другой раздел — вопрос о несохранённом (замечание 6 к b1.4).
   useLeaveGuard(dirty);
 
@@ -288,6 +295,8 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     // Есть только на свои записи — и выдаётся только на свои.
     const right = detail.permissions.find((p) => p.code === code);
     if (right && n.has(code) && !mayAll(right)) setScope(code, "own");
+    // Выдаёт не больше, чем доверено самому (ADR-0081).
+    if (code === NOTIFY_RIGHT && n.has(code) && !right?.granted) setNotify(detail.notify_yours);
     // «Прибыль и маржа» на Главной и право её видеть — одно и то же.
     if (code === "home.profit" || !n.has("home.profit")) showProfit(n.has("home.profit"));
   };
@@ -317,6 +326,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       home_blocks: HOME_BLOCKS.map(([k]) => k).filter((k) => blocks.has(k)),
       confirmation: by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code },
       own: [...own].filter((c) => on.has(c)),
+      notify: on.has(NOTIFY_RIGHT) ? notify : null,
     });
     show(d);
     setSaving(false);
@@ -366,6 +376,36 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     }
     if (items.some((p) => p.code === "home.profit")) showProfit(n.has("home.profit"));
   };
+  const yours = detail?.notify_yours ?? notify;
+  const notifyText = notify.all ? tr("settings.notify_all_roles") : (roles ?? []).filter((r) => notify.roles.includes(r.role_id)).map((r) => r.name).join(", ") || tr("settings.notify_no_roles");
+  const pickNotify = (key: string) =>
+    setNotify((s) => {
+      if (key === "all") return s.all ? { all: false, roles: [] } : { all: true, roles: [] };
+      const now = s.all ? (roles ?? []).map((r) => r.role_id) : s.roles;
+      return { all: false, roles: now.includes(key) ? now.filter((r) => r !== key) : [...now, key] };
+    });
+  /** Для каких ролей менять уведомления: тот же список, что «Кому» в «Уведомлениях». */
+  const notifyRoles = (
+    <div className="uk-nset-field">
+      <span className="uk-nset-field__label">{tr("settings.notify_for_roles")}</span>
+      <ManyList
+        label={tr("settings.notify_for_roles")}
+        text={notifyText}
+        disabled={!rightsEditable}
+        options={[
+          { key: "all", label: tr("settings.notify_all_roles"), on: notify.all, why: yours.all ? undefined : tr("settings.right_not_yours").toLowerCase() },
+          ...(roles ?? []).map((r) => ({
+            key: r.role_id,
+            label: r.name,
+            group: tr("settings.roles"),
+            on: notify.all || notify.roles.includes(r.role_id),
+            why: yours.all || (!notify.all && yours.roles.includes(r.role_id)) ? undefined : tr("settings.right_not_yours").toLowerCase(),
+          })),
+        ]}
+        onPick={pickNotify}
+      />
+    </div>
+  );
   const right = (p: Right) => {
     const yes = on.has(p.code);
     const scope = own.has(p.code) ? "own" : "all";
@@ -375,9 +415,10 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
         : BY_OTHER.includes(p.code) && on.has("pos.sell")
           ? tr("settings.right_by_other")
           : tr("settings.right_off")
-      : [tr("settings.right_on"), p.scoped && (scope === "own" ? tr("settings.own") : tr("settings.all_word")), p.require_pin && tr("settings.right_pin")].filter(Boolean).join(" · ");
+      : [tr("settings.right_on"), p.scoped && (scope === "own" ? tr("settings.own") : tr("settings.all_word")), p.require_pin && tr("settings.right_pin"), p.code === NOTIFY_RIGHT && notifyText.toLowerCase()].filter(Boolean).join(" · ");
     return (
       <SettingLine key={p.code} name={capital(p.title)} summary={summary} on={yes} disabled={!rightsEditable || (locked(p) && !yes)} onSwitch={() => toggle(p.code)}>
+        {p.code === NOTIFY_RIGHT && yes && notifyRoles}
         {p.scoped && (
           <div className="uk-nset-field">
             <span className="uk-nset-field__label">{tr("settings.whose_data")}</span>

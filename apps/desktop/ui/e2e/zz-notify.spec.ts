@@ -153,20 +153,21 @@ test("уведомление «Смена закрыта с расхождени
   await expect(page).toHaveURL(/#\/notifications$/);
 });
 
-test("«Настройки › Уведомления»: роль, карточки типов, порог, периодичность, места показа, «Мои каналы»", async ({ page }) => {
+test("«Настройки › Уведомления»: «Кому», порог, когда, «Сводки», «Мои устройства» (ADR-0102)", async ({ page }) => {
   await enter(page);
   // ⚙ в центре уведомлений → «Настройки › Уведомления».
   await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).click();
   await page.getByRole("dialog", { name: "Центр уведомлений" }).getByRole("link", { name: /Настройки уведомлений/ }).click();
   await expect(page).toHaveURL(/#\/settings\/notify$/);
-  await expect(page.getByRole("button", { name: "Роль", exact: true })).toBeEnabled();
-  await pick(page, "Роль", "Управляющий");
+  const tab = (name: string) => page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name, exact: true }).click();
 
-  // Раздел «Касса»: карточки типов; ошибку у всех ролей сразу выключить нельзя — это проверяет сервер.
-  await expect(page.getByRole("region", { name: "Ошибки" })).toContainText("Расхождение при закрытии смены");
-  const control = page.getByRole("region", { name: "Контроль операций" });
+  // Типы — карточками; ошибку выключить нельзя.
+  const errors = page.getByRole("region", { name: "Ошибки" });
+  await expect(errors).toContainText("Расхождение при закрытии смены");
+  await expect(errors.getByRole("checkbox").first()).toBeDisabled();
+  const control = page.getByRole("region", { name: "Операции" });
   const event = control.getByRole("button", { name: /^Крупный возврат/ });
-  await expect(event).toContainText("От 20 000 ₸ · сразу");
+  await expect(event).toContainText("от 20 000 ₸ · сразу");
   await event.click();
   const limit = control.getByRole("textbox", { name: "Крупный возврат: сумма" });
   await limit.fill("тридцать");
@@ -174,8 +175,25 @@ test("«Настройки › Уведомления»: роль, карточ�
   await expect(control.getByText("Введите целое число")).toBeVisible();
   await limit.fill("30 000");
   await saving(page, () => limit.press("Enter"));
-  await saving(page, () => control.getByRole("radio", { name: "Раз в день" }).click());
-  await saving(page, () => control.getByRole("button", { name: "Компьютер", exact: true }).click());
+
+  // «Кому»: список остаётся открытым; сотрудник роли отмечен вместе с ней; последнего получателя не снять.
+  const whom = control.getByRole("button", { name: /^Кому:/ });
+  await whom.click();
+  const list = control.getByRole("listbox", { name: "Кому" });
+  const option = (name: string | RegExp) => list.getByRole("option", { name });
+  if ((await option(/^Все/).getAttribute("aria-selected")) === "true") await saving(page, () => option(/^Все/).click());
+  await saving(page, () => option(/^Все/).click());
+  await expect(whom).toHaveText("Все");
+  await saving(page, () => option(/^Все/).click());
+  await expect(whom).toHaveText("Владелец");
+  await expect(option(/^Дарья/)).toContainText("по роли");
+  await option("Владелец").click();
+  await expect(page.getByText(/Нужен хотя бы один получатель/)).toBeVisible();
+  await saving(page, () => option("Управляющий").click());
+  await expect(whom).toHaveText("Владелец, Управляющий");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+
   const reopen = async () => {
     await page.evaluate(() => {
       window.location.hash = "#/home";
@@ -184,43 +202,56 @@ test("«Настройки › Уведомления»: роль, карточ�
     await page.evaluate(() => {
       window.location.hash = "#/settings/notify";
     });
-    await pick(page, "Роль", "Управляющий");
   };
   await reopen();
-  await expect(event).toContainText("От 30 000 ₸ · раз в день");
-  await expect(event).toContainText("компьютер");
+  await expect(event).toContainText("Владелец, Управляющий · от 30 000 ₸ · сразу");
 
-  // Выключено — серым и закрыто, посмотреть настройку можно (замечание 583).
+  // Выключено — серым и закрыто; включили снова — настройка прежняя (замечание 583).
   const total = page.getByRole("checkbox", { name: "Крупный возврат" });
   await saving(page, () => total.click());
   await expect(event).toContainText("Выключено");
   await expect(event).toHaveAttribute("aria-expanded", "false");
   await saving(page, () => total.click());
-  await expect(event).toContainText("раз в день");
+  await expect(event).toContainText("Владелец, Управляющий");
 
-  // Вкладка раздела; время сводок — с ошибкой у поля.
-  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name: "Склад" }).click();
+  // «Сводки»: событие добавляется в «Раз в день» — и у самого события «Когда» то же.
+  await tab("Сводки");
   await expect(event).toHaveCount(0);
-  const digest = (await openSetting(page, "Раз в день", "Время сводок")).getByRole("textbox");
-  await expect(digest).toHaveValue("09:00");
-  await digest.fill("25:00");
+  const day = await openSetting(page, "Раз в день");
+  await day.getByRole("button", { name: /^Что входит:/ }).click();
+  const refund = day.getByRole("option", { name: "Крупный возврат" });
+  await saving(page, () => refund.click());
+  await expect(refund).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  const time = day.getByRole("textbox");
+  await expect(time).toHaveValue("09:00");
+  await time.fill("25:00");
   await expect(page.getByText("Время — от 00:00 до 23:59")).toBeVisible();
-  await digest.press("Escape");
+  await time.press("Escape");
+  await tab("Касса и продажи");
+  await expect(event).toContainText("раз в день");
+  await event.click();
+  await saving(page, () => control.getByRole("radio", { name: "Сразу" }).click());
 
-  // «Мои каналы»: тихие часы 22:00–08:00 по умолчанию; неверное время — ошибка у поля.
-  await openSetting(page, "Тихие часы Telegram");
-  await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
-  await expect(page.getByRole("textbox", { name: "Тихие часы: до" })).toHaveValue("08:00");
-  await page.getByRole("textbox", { name: "Тихие часы: с" }).fill("25:00");
-  await expect(page.getByText("Время — от 00:00 до 23:59")).toBeVisible();
-  await page.getByRole("textbox", { name: "Тихие часы: с" }).press("Escape");
-  await expect(page.getByRole("textbox", { name: "Тихие часы: с" })).toHaveValue("22:00");
+  // «Мои устройства»: категории — любые, кроме ошибок; своё — у каждого устройства.
+  await tab("Мои устройства");
+  const what = await openSetting(page, "Что приходит");
+  await expect(what).toContainText("Всё");
+  await expect(what.getByRole("button", { name: "Ошибки", exact: true })).toBeDisabled();
+  await saving(page, () => what.getByRole("button", { name: "Информация", exact: true }).click());
+  await expect(what).toContainText("Ошибки, Предупреждения, Операции, Подтверждения, Сводки");
+  await saving(page, () => page.getByRole("checkbox", { name: "Различные для моих устройств" }).click());
+  await reopen();
+  await tab("Мои устройства");
+  await expect(page.getByRole("checkbox", { name: "Различные для моих устройств" })).toBeChecked();
+  await expect(page.getByText("Ошибки, Предупреждения, Операции, Подтверждения, Сводки")).toBeVisible();
+  const again = await openSetting(page, "Что приходит");
+  await saving(page, () => again.getByRole("button", { name: "Информация", exact: true }).click());
+  await saving(page, () => page.getByRole("checkbox", { name: "Различные для моих устройств" }).click());
 
-  // Вернуть настройки — другие сценарии рассчитывают на значения по умолчанию.
-  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name: "Касса и продажи" }).click();
-  if (!(await limit.isVisible())) await event.click();
+  // Вернуть порог — другие сценарии рассчитывают на значение по умолчанию.
+  await tab("Касса и продажи");
+  await event.click();
   await limit.fill("20 000");
   await saving(page, () => limit.press("Enter"));
-  await saving(page, () => control.getByRole("radio", { name: "Сразу" }).click());
-  await saving(page, () => control.getByRole("button", { name: "Компьютер", exact: true }).click());
 });

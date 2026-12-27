@@ -38,17 +38,17 @@ describe("порог события в настройках уведомлени
   });
 });
 
-describe("итог настройки события (ADR-0084)", () => {
-  const e = { unit: "tiyn", threshold: 2_000_000, text: "20 000", freq: "now", freqs: ["now", "day", "week"], in_app: true, till: true, desktop: false, telegram: false };
-  it("порог, периодичность и места", () => {
-    expect(eventSummary(e, "₸")).toBe("От 20 000 ₸ · сразу · программа, касса");
-    expect(eventSummary({ ...e, unit: "minute_of_day", text: "21:30", threshold: 1290, till: false, telegram: true }, "₸")).toBe("В 21:30 · сразу · программа, Telegram");
-    expect(eventSummary({ ...e, unit: "", text: "", threshold: null, freq: "day", till: false }, "₸")).toBe("Раз в день · программа");
+describe("итог настройки события (ADR-0084, 0102)", () => {
+  const e = { unit: "tiyn", threshold: 2_000_000, text: "20 000", freq: "now", freqs: ["now", "day", "week"] };
+  it("кому, порог и когда", () => {
+    expect(eventSummary(e, "Все", "₸")).toBe("Все · от 20 000 ₸ · сразу");
+    expect(eventSummary({ ...e, unit: "minute_of_day", text: "21:30", threshold: 1290 }, "Владелец", "₸")).toBe("Владелец · в 21:30 · сразу");
+    expect(eventSummary({ ...e, unit: "", text: "", threshold: null, freq: "day" }, "Все", "₸")).toBe("Все · раз в день");
   });
   it("день рождения и выключенное", () => {
-    const b = { ...e, unit: "", text: "", threshold: null, freqs: ["lead", "now"], till: false };
-    expect(eventSummary(b, "₸")).toBe("В сам день · программа");
-    expect(eventSummary({ ...b, freq: "lead" }, "₸")).toBe("За 3 дня и в сам день · программа");
-    expect(eventSummary({ ...e, freq: "off" }, "₸")).toBe("Выключено");
+    const b = { ...e, unit: "", text: "", threshold: null, freqs: ["lead", "now"] };
+    expect(eventSummary(b, "Все", "₸")).toBe("Все · в сам день");
+    expect(eventSummary({ ...b, freq: "lead" }, "Все", "₸")).toBe("Все · за 3 дня и в сам день");
+    expect(eventSummary({ ...e, freq: "off" }, "Все", "₸")).toBe("Выключено");
   });
 });

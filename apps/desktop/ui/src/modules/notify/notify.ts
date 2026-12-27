@@ -5,7 +5,7 @@ import { tr } from "../../i18n";
 
 /** Журнал уведомлений — открывается из центра уведомлений и с Главной; в боковом меню его нет (ADR-0046 п. 6). */
 export const NOTIFY_LOG_HASH = "#/notifications";
-/** «Настройки › Уведомления» — у каждого сотрудника (своя роль, «Мои каналы»), даже без других настроек. */
+/** «Настройки › Уведомления» — у каждого сотрудника («Мои устройства»), даже без других настроек. */
 export const NOTIFY_SETTINGS_HASH = "#/settings/notify";
 /** «Настройки › Уведомления» с раскрытым событием. */
 export const notifySettingsHref = (event: string) => `${NOTIFY_SETTINGS_HASH}?event=${event}`;

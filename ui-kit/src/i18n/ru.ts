@@ -364,7 +364,7 @@ export const ru = {
   "kit.orders": "Заказы",
   "kit.till_and_sales": "Касса и продажи",
   "kit.staff_and_money": "Персонал и деньги",
-  "kit.control": "Контроль операций",
+  "kit.control": "Операции",
   "kit.confirmation": "Подтверждение",
   "kit.errors": "Ошибки",
   "kit.warnings": "Предупреждения",
@@ -375,6 +375,8 @@ export const ru = {
   "kit.info_hint": "Сведения, не требующие действий",
   "kit.confirmations_hint": "Сообщение сотруднику о проведённой им операции",
   "kit.till_notifications": "Уведомления кассы",
+  "kit.digests": "Сводки",
+  "kit.nothing_to_pick": "Выбирать нечего",
   "kit.event": "Событие",
 } as const;
 

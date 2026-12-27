@@ -21,7 +21,7 @@ title: string, sub: string, at: string, read: boolean,
  */
 object_kind: string, object_id: string | null, 
 /**
- * Показать системным уведомлением Windows / macOS, если программа свёрнута (каналы роли и «Мои каналы»).
+ * Показать системным уведомлением, если программа свёрнута: категория выбрана на этом устройстве.
  */
 desktop: boolean, 
 /**

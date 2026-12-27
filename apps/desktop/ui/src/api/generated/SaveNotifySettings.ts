@@ -7,4 +7,4 @@ import type { NotifyMineInput } from "./NotifyMineInput";
  * Правка в «Настройки › Уведомления»: присылается только изменённое, остальное остаётся как на сервере — с двух
  * компьютеров настройки друг друга не затирают (замечание 563). Порог события `null` — не менялся.
  */
-export type SaveNotifySettings = { role_id: string, events: Array<NotifyEventInput>, digest: NotifyDigest | null, mine: NotifyMineInput | null, };
+export type SaveNotifySettings = { events: Array<NotifyEventInput>, digest: NotifyDigest | null, mine: NotifyMineInput | null, };
