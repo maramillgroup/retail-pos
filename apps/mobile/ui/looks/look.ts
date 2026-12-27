@@ -18,6 +18,8 @@ export class Looker {
   private readonly devices: Device[];
   private readonly own: { width: number; height: number };
   private count = 0;
+  /** Что осматривалось последним — для разбора падения. */
+  at = "";
   /** Поля, уже осмотренные с клавиатурой: окно и подпись. */
   private readonly typed = new Set<string>();
 
@@ -38,10 +40,12 @@ export class Looker {
   async look(screen: string, keyboard = false) {
     const { page } = this;
     this.count++;
+    this.at = `${screen}: открытие`;
     await settle(page);
     for (const d of this.devices) {
       const kb = keyboard && d.height > d.width ? Math.round(d.height * (d.only === "iphone" ? 0.41 : 0.38)) : 0;
       if (keyboard && !kb) continue;
+      this.at = `${screen}: ${d.id}`;
       const [t, r, b, l] = d.safe ?? [0, 0, 0, 0];
       const ios = d.only === "iphone";
       // Android уменьшает страницу на клавиатуру, iPhone — только видимую часть (`followKeyboard`).
@@ -114,6 +118,7 @@ export class Looker {
     const { page } = this;
     const was = await page.evaluate(() => document.documentElement.dataset.theme ?? "");
     for (const theme of THEMES) {
+      this.at = `${screen}: тема ${theme}`;
       await page.evaluate((v) => (document.documentElement.dataset.theme = v), theme);
       this.add(await page.evaluate(contrast), screen, `тема ${theme}`);
       if (process.env.SHOTS === "themes") await this.shot(screen, theme);
