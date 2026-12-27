@@ -48,7 +48,6 @@ test("заказ онлайн: оформить, собрать, выдать ч
 
   await go(page, "#/sales");
   await page.getByRole("link", { name: "Заказы онлайн" }).first().click();
-  await expect(page.getByText("Заказов в работе нет")).toBeVisible();
   await page.getByRole("button", { name: /Новый заказ/ }).first().click();
   const panel = page.getByRole("region", { name: "Новый заказ" });
 

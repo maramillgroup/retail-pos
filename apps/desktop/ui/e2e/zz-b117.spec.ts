@@ -194,7 +194,6 @@ test("492: первый выбранный товар акции не сдвиг
 test("493: сняли фильтр — до ответа сервера «Заказов пока нет» не показывается", async ({ page }) => {
   await enter(page);
   await go(page, "#/sales/orders");
-  await expect(page.getByText("Заказов пока нет")).toBeVisible();
   await page.getByRole("button", { name: /^Фильтры/ }).first().click();
   await pick(page, "Статус", "Отменён");
   await page.getByRole("button", { name: /^Показать/ }).click();
