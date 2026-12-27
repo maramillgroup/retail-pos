@@ -5,6 +5,7 @@ describe("черновик переоценки (ADR-0022)", () => {
     expect(bpText(-2000)).toBe("−20");
     expect(bpText(1250)).toBe("+12,5");
     expect(bpText(0)).toBe("0");
+    expect([bpText(833, 0), bpText(1040, 0), bpText(-417, 1)]).toEqual(["+8", "+10", "−4,2"]);
   });
 
   it("ввод процента — в сотых долях; не число — null", () => {

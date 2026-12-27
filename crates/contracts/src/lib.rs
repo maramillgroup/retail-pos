@@ -10,6 +10,7 @@ pub mod customers;
 pub mod discounts;
 pub mod events;
 pub mod inventory;
+mod many;
 pub mod menu;
 pub mod money;
 pub mod notify;
@@ -23,4 +24,5 @@ pub mod staff;
 pub mod stock;
 pub mod sync;
 
+pub use many::Many;
 pub use permissions::{Grant, MATRIX, Permission, PermissionDef, RoleCode};

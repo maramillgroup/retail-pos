@@ -44,8 +44,9 @@ pub struct Filter<'a> {
     pub from: Option<NaiveDate>,
     pub to: Option<NaiveDate>,
     pub month: Option<NaiveDate>,
-    pub category: Option<Uuid>,
-    pub method: Option<&'a str>,
+    /// Пусто — любые.
+    pub categories: &'a [Uuid],
+    pub methods: &'a [String],
     pub q: Option<&'a str>,
     /// Списания — себестоимость товара: только с правом видеть закупочные цены (решение 112).
     pub writeoffs: bool,
@@ -85,8 +86,8 @@ pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppRe
          )
          SELECT * FROM a
          WHERE ($2::uuid IS NULL OR id = $2) AND ($3::date IS NULL OR date >= $3) AND ($4::date IS NULL OR date <= $4)
-           AND ($5::date IS NULL OR month = $5) AND ($6::uuid IS NULL OR category_id = $6)
-           AND ($7::text IS NULL OR method = $7)
+           AND ($5::date IS NULL OR month = $5) AND (cardinality($6::uuid[]) = 0 OR category_id = ANY($6))
+           AND (cardinality($7::text[]) = 0 OR method = ANY($7))
            AND ($8::text IS NULL OR app_match(concat_ws(' ', category, comment, supplier), '', $8))
          ORDER BY date DESC, at DESC, id",
     )
@@ -95,8 +96,8 @@ pub async fn rows(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppRe
     .bind(f.from)
     .bind(f.to)
     .bind(f.month)
-    .bind(f.category)
-    .bind(f.method)
+    .bind(f.categories)
+    .bind(f.methods)
     .bind(f.q)
     .bind(f.writeoffs)
     .bind(i18n::tr("doc-writeoff"))

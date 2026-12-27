@@ -490,24 +490,22 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
             None => Ok(None),
         }
     };
-    let status = opt(f.status.as_deref());
-    let source = opt(f.source.as_deref());
     let q = opt(f.q.as_deref());
     let filter = r::ListFilter {
         store_id: store,
         doc_type: t.code(),
         from: date(&f.from, i18n::tr("period-from"))?,
         to: date(&f.to, i18n::tr("period-to"))?,
-        status: status.as_deref(),
-        supplier_id: f.supplier_id,
+        status: f.status.as_slice(),
+        supplier_id: f.supplier_id.as_slice(),
         labels: match f.labels.as_deref() {
             Some("printed") => Some(true),
             Some("not_printed") => Some(false),
             _ => None,
         },
-        source: source.as_deref(),
-        author_id: f.author_id,
-        reason_id: f.reason_id,
+        source: f.source.as_slice(),
+        author_id: f.author_id.as_slice(),
+        reason_id: f.reason_id.as_slice(),
         number: q.as_deref().and_then(contracts::numbering::parse),
         // Запрос как набран: слова и номер разбирает `stock_list_match` (замечания 111–114 к b1.6).
         pattern: q.clone(),
@@ -1105,6 +1103,10 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
     } else {
         HashMap::new()
     };
+    let labels_printed_count = match (d.labels_printed_at, d.posted_at) {
+        (Some(_), Some(posted)) => r::labels_count(conn, id, posted).await?,
+        _ => 0,
+    };
     // Черновик списания: расчёт по партиям, остаток и поставщики по строкам (ADR-0018 п. 5, ADR-0019).
     let draft_writeoff = d.doc_type == DocType::Writeoff.code() && d.status == "draft";
     // Отложенное для заказов онлайн (замечание 708).
@@ -1255,6 +1257,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         unposted_at: d.unposted_at.map(|x| x.to_rfc3339()),
         unpost_reason: d.unpost_reason,
         labels_printed_at: d.labels_printed_at.map(|x| x.to_rfc3339()),
+        labels_printed_count,
         updated_at: d.updated_at.to_rfc3339(),
         author: author(d.author_first, d.author_last),
         version: d.version,

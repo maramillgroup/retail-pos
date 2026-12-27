@@ -2,34 +2,29 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatDateTime,
   formatDate,
-  SelectBox,
   Button,
   DataTable,
   dmy,
   DOC_STATUS,
   DocStatus,
-  FilterField,
-  FilterPanel,
   formatMoney,
   formatPercentBp,
   localDay,
   FoundLine,
   Pager,
-  parseDmy,
-  periodError,
-  PeriodField,
   plural,
   PlusButton,
   todayIso,
   sortRows,
   ListScreen,
-  filtersDiffer,
+  periodDates,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { loadRest } from "../../../api/portions";
-import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
+import { api, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
+import { useFilters } from "../../../app/filters";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, hashParam, itemNames, namesCell, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
@@ -38,70 +33,22 @@ import { chatHref } from "../../assistant/links";
 import { labelsOfDocs } from "../../print/model";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr } from "../../../i18n";
+import { NO_DOC_FILTERS, docFilters, docQuery, type DocFilters } from "./filters";
 
 /**
  * Список приходов (макет ReceiptList, ТЗ 9.4): строка инструментов, панель фильтров, таблетки, «Найдено ·
  * итоги» и «Выбрано», таблица (вся строка — ссылка), ⚙ столбцы, «Поделиться», «+ Новый приход».
- * Фильтры и итоги считает сервер; по умолчанию — текущий месяц.
+ * Фильтры и итоги считает сервер; по умолчанию — все документы.
  */
 
 const INFO = KINDS.receipts;
 const LIST = "receipts";
 const FORMS: [string, string, string] = INFO.forms;
 
-interface Filters {
-  from: string;
-  to: string;
-  supplier: string;
-  status: string;
-  labels: string;
-  source: string;
-  author: string;
-}
-
-const EMPTY: Filters = { from: "", to: "", supplier: "", status: "", labels: "", source: "", author: "" };
-
-/** Период по умолчанию — текущий месяц: с 1-го числа по сегодня. */
-export function defaultFilters(today: string): Filters {
-  return { ...EMPTY, from: `${today.slice(0, 8)}01`, to: today };
-}
-
-const STATUSES: [string, string][] = [
-  ["draft", tr("kit.draft")],
-  ["posted", DOC_STATUS.posted],
-];
-const LABELS: [string, string][] = [
-  ["printed", tr("pages.printed")],
-  ["not_printed", tr("pages.not_printed")],
-];
-const SOURCES: [string, string][] = [
-  ["manual", tr("pages.manual")],
-  ["excel", tr("common.from_excel")],
-  ["photo_ai", tr("pages.from_photo")],
-];
-const MONTHS = [tr("kit.month_1_cap"), tr("kit.month_2_cap"), tr("kit.month_3_cap"), tr("kit.month_4_cap"), tr("kit.month_5_cap"), tr("kit.month_6_cap"), tr("kit.month_7_cap"), tr("kit.month_8_cap"), tr("kit.month_9_cap"), tr("kit.month_10_cap"), tr("kit.month_11_cap"), tr("kit.month_12_cap")];
-
-// Даты «дд.мм.гггг» — общие из ui-kit (замечание 27 к b1.2: один разбор во всех полях).
-export { dmy, parseDmy } from "@retail/ui-kit";
-
-/** Таблетка периода: целый месяц (или месяц по сегодня) — «Ноябрь 2026», иначе даты. */
-export function periodLabel(from: string, to: string, today: string): string {
-  if (from && to && from.slice(0, 7) === to.slice(0, 7) && from.endsWith("-01")) {
-    const [y, m] = [Number(from.slice(0, 4)), Number(from.slice(5, 7))];
-    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    if (Number(to.slice(8, 10)) === last || to === today) return `${MONTHS[m - 1]} ${y}`;
-  }
-  // Один день («Вчера», «Сегодня») — одной датой (замечание 27).
-  if (from && to && from === to) return dmy(from);
-  if (from && to) return `${dmy(from)} – ${dmy(to)}`;
-  return from ? tr("common.since", { startedAt: dmy(from) }) : tr("pages.until", { to: dmy(to) });
-}
-
 /** Период на печати — всегда датами: «Период: 01.12.2026–18.12.2026» (замечание 120 к b1.6). */
-export function printPeriod(on: boolean, from: string, to: string): string {
-  if (!on || (!from && !to)) return tr("pages.for_all_time");
-  if (from && to) return tr("pages.period_range", { from: dmy(from), to: dmy(to) });
-  return from ? tr("pages.period_from", { from: dmy(from) }) : tr("pages.period_to", { to: dmy(to) });
+export function printPeriod(period: string): string {
+  const { from, to } = periodDates(period, todayIso());
+  return from && to ? tr("pages.period_range", { from: dmy(from), to: dmy(to) }) : tr("pages.for_all_time");
 }
 
 /** «20.11, 11:40» — дата и время создания в часовом поясе компьютера. */
@@ -110,42 +57,15 @@ export function shortDateTime(iso: string): string {
   return formatDateTime(iso);
 }
 
-function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
-  return {
-    from: f.from || null,
-    to: f.to || null,
-    supplier_id: f.supplier || null,
-    status: f.status || null,
-    labels: f.labels || null,
-    source: f.source || null,
-    author_id: f.author || null,
-    q: q.trim() || null,
-  };
-}
-
 export function ReceiptList({ env }: { env: StockEnv }) {
   const today = todayIso();
   // «Приходы этого поставщика ›» из карточки поставщика: фильтр по нему за всё время.
   const supplierLink = hashParam(window.location.hash, "supplier");
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(
-    LIST,
-    () => defaultFilters(today),
-    supplierLink ? { ...EMPTY, supplier: supplierLink } : null,
-    EMPTY,
-  );
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<DocFilters>(LIST, NO_DOC_FILTERS, supplierLink ? { supplier: supplierLink } : null);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const link = useLink();
-  const [panel, setPanel] = useState(false);
-  const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
-  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
-  useEffect(() => setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters }), [filters]);
-  const resetDraft = useMemo(() => {
-    const d = defaultFilters(today);
-    return { from: dmy(d.from), to: dmy(d.to), rest: d };
-  }, [today]);
-  const [draftCount, setDraftCount] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
@@ -191,7 +111,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       await whenDraftsDropped();
-      const ask = (offset: number) => api.documents(session, "receipts", { ...toQuery(filters, q), offset });
+      const ask = (offset: number) => api.documents(session, "receipts", { ...docQuery(filters, q), offset });
       const d = await ask(0);
       const none = d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0;
       // Ответ на прежний текст поиска («нетта…») не затирает ответ на текущий (замечание 26 к b1.2).
@@ -215,36 +135,6 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // «Показать N приходов»: число по фильтрам панели, пока их не применили.
-  const draftFilters = useMemo((): Filters | null => {
-    const from = parseDmy(draft.from);
-    const to = parseDmy(draft.to);
-    // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
-    return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
-  }, [draft, today]);
-  useEffect(() => {
-    if (!panel || !draftFilters) return;
-    let live = true;
-    const t = window.setTimeout(() => {
-      void api
-        .documents(env.session, "receipts", toQuery(draftFilters, q))
-        .then((d) => live && setDraftCount(d.count))
-        .catch(() => live && setDraftCount(null));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [panel, draftFilters, env.session, q]);
-
-  const openPanel = () => {
-    if (!panel) {
-      setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
-      setDraftCount(data?.count ?? null);
-    }
-    setPanel(!panel);
-  };
 
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: наценка — с правом на закуп.
   const known: ListColumn<DocumentSummary>[] = useMemo(
@@ -298,21 +188,17 @@ export function ReceiptList({ env }: { env: StockEnv }) {
   // Итоги выбранного и «Итого» листа — с сервера (ТЗ §12.2; замечание 227).
   const chosenTotals = useServerTotals(chosen.map((d) => d.id), (ids) => api.documentTotals(env.session, "receipts", ids));
   const sheetTotals = chosen.length ? chosenTotals : data ? listTotals(data) : null;
-  const periodOn = Boolean(filters.from || filters.to);
-  const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const authors = data?.authors ?? [];
-  const chips = [
-    ...(periodOn ? [{ key: "period", label: periodLabel(filters.from, filters.to, today), onRemove: () => setFilters({ ...filters, from: "", to: "" }) }] : []),
-    ...(filters.supplier
-      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? tr("common.supplier"), onRemove: () => setFilters({ ...filters, supplier: "" }) }]
-      : []),
-    ...(filters.status ? [{ key: "status", label: name(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
-    ...(filters.labels ? [{ key: "labels", label: tr("pages.labels_named", { labels: name(LABELS, filters.labels).toLowerCase() }), onRemove: () => setFilters({ ...filters, labels: "" }) }] : []),
-    ...(filters.source ? [{ key: "source", label: name(SOURCES, filters.source), onRemove: () => setFilters({ ...filters, source: "" }) }] : []),
-    ...(filters.author
-      ? [{ key: "author", label: authors.find((a) => a.id === filters.author)?.name ?? tr("pages.author"), onRemove: () => setFilters({ ...filters, author: "" }) }]
-      : []),
-  ];
+  const bar = useFilters<DocFilters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NO_DOC_FILTERS,
+    forms: FORMS,
+    count: data?.count ?? null,
+    countOf: async (f) => (await api.documents(session, "receipts", docQuery(f, q))).count,
+    defs: docFilters("receipts", { suppliers, authors }),
+  });
 
   /** «По фото накладной» — диалог с Помощником: он соберёт черновик прихода (ADR-0069). */
   const createByPhoto = async () => {
@@ -354,7 +240,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
   const sheetRows = chosen.length ? chosen : rows;
-  const subtitle = `${chosen.length ? tr("pages.selected_receipts") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  const subtitle = `${chosen.length ? tr("pages.selected_receipts") : printPeriod(filters.period)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
     i === 0
@@ -387,9 +273,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       ].filter(Boolean)
     : null;
 
-  // Только период по умолчанию — «Всего», как на вкладках без периода; изменили фильтры или ищут — «Найдено»
-  // (замечание 314).
-  const filtered = filtersDiffer(filters, defaultFilters(today)) || q.trim() !== "";
+  // Без фильтров и поиска — «Всего», иначе «Найдено» (замечание 314).
+  const filtered = bar.on || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);
 
   return (
@@ -400,9 +285,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         search: search,
         onSearch: setSearch,
         placeholder: tr("pages.receipt_search"),
-        filterCount: chips.length,
-        filtersOpen: panel,
-        onToggleFilters: openPanel,
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
@@ -418,42 +301,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             />
           ) : undefined,
       }}
-      filters={panel && (
-        <FilterPanel
-          onClose={openPanel}
-          onReset={() => setDraft(resetDraft)}
-          // «Сбросить» — только когда есть что сбрасывать (замечание 209).
-          canReset={filtersDiffer(draft, resetDraft)}
-          onShow={() => {
-            if (!draftFilters) return;
-            setFilters(draftFilters);
-            setPanel(false);
-          }}
-          showLabel={tr("common.show_count", { count: draftCount ?? data?.count ?? 0, count2: plural(draftCount ?? data?.count ?? 0, FORMS) })}
-        >
-          <FilterField label={tr("common.period")}>
-            {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
-          </FilterField>
-          <Choice
-            label={tr("common.supplier")}
-            all={tr("kit.all")}
-            value={draft.rest.supplier}
-            options={suppliers.map((s) => [s.id, s.name])}
-            onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, supplier: v } })}
-          />
-          <Choice label={tr("kit.status")} all={tr("kit.all")} value={draft.rest.status} options={STATUSES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, status: v } })} />
-          <Choice label={tr("common.labels")} all={tr("kit.all")} value={draft.rest.labels} options={LABELS} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, labels: v } })} />
-          <Choice label={tr("pages.input_method")} all={tr("kit.all")} value={draft.rest.source} options={SOURCES} onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, source: v } })} />
-          <Choice
-            label={tr("pages.author")}
-            all={tr("kit.all")}
-            value={draft.rest.author}
-            options={authors.map((a) => [a.id, a.name])}
-            onChange={(v) => setDraft({ ...draft, rest: { ...draft.rest, author: v } })}
-          />
-        </FilterPanel>
-      )}
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={data && totals && <FoundLine filtered={filtered} count={totals.count} rest={foundRest} selected={selectedLine} />}
       error={error}
       onRetry={() => void load()}
@@ -470,7 +319,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       onClear={filtered ? () => {
         setSearch("");
                       setQ("");
-                      setFilters(EMPTY);
+                      clearFilters();
       } : undefined}
       after={
         <>
@@ -542,22 +391,5 @@ export function ReceiptList({ env }: { env: StockEnv }) {
           />
       </div>
     </ListScreen>
-  );
-}
-
-export function Choice({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
-  return (
-    <FilterField label={label}>
-      {(id) => (
-        <SelectBox id={id} className="uk-fp__input" value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">{all}</option>
-          {options.map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-        </SelectBox>
-      )}
-    </FilterField>
   );
 }

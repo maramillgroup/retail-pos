@@ -189,3 +189,8 @@ export function docListTotals(
     rest: qty ? [tr("stock.posted_count", { qty, money: money ? (money.startsWith(",") ? money : ` ${money}`) : "" })] : [],
   };
 }
+
+/** Название причины из справочника — с заглавной буквы (ADR-0018 п. 2). */
+export function reasonTitle(name: string): string {
+  return name ? name[0].toUpperCase() + name.slice(1) : name;
+}

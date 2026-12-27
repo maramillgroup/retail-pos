@@ -70,14 +70,14 @@ test("5, 6: «Отвязать этот компьютер» — с PIN-кодо
   await expect(pin.getByRole("alert")).toHaveText("Введите текущий PIN-код — 4 цифры");
 });
 
-test("8: «Приёмки этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Месяц»", async ({ page }) => {
+test("8: «Приёмки этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Этот месяц»", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Приёмка");
-  // Свой вид: период «Месяц».
+  // Свой вид: период «Этот месяц».
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
-  await page.getByRole("button", { name: "Месяц", exact: true }).click();
+  await pick(page, "Период", "Этот месяц");
   await page.getByRole("button", { name: /^Показать/ }).click();
-  const periodChip = page.getByRole("button", { name: /^Убрать фильтр «[А-ЯЁ][а-яё]+ \d{4}»$/ });
+  const periodChip = page.getByRole("button", { name: "Убрать фильтр «Этот месяц»" });
   await expect(periodChip).toBeVisible();
   await stockTab(page, "Поставщики");
   await page.getByRole("table", { name: "Поставщики" }).getByRole("row").filter({ hasText: "Обувь Опт" }).first().click();

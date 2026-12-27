@@ -13,6 +13,8 @@ import {
   FilterChips,
   FilterField,
   FilterPanel,
+  PeriodPick,
+  PickList,
   FoundLine,
   ListToolbar,
   PageLead,
@@ -177,6 +179,7 @@ const LIST_ORDER = LIST_COLUMNS.map((c) => c.key);
 
 function ReceiptList() {
   const [filters, setFilters] = useState(false);
+  const [period, setPeriod] = useState("month");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [share, setShare] = useState(false);
   const [cols, setCols] = useState({ order: LIST_ORDER, hidden: [] as string[], perPage: 50 });
@@ -217,20 +220,12 @@ function ReceiptList() {
         }
       />
       {filters && (
-        <FilterPanel onReset={noop} onShow={() => setFilters(false)} showLabel="Показать 6 приёмок">
-          <FilterField label="Период">
-            {(id) => (
-              <div className="uk-fp__pair">
-                <input id={id} className="uk-fp__input" defaultValue="01.11.2026" aria-label="С" />
-                <input className="uk-fp__input" defaultValue="24.11.2026" aria-label="По" />
-              </div>
-            )}
-          </FilterField>
-          <Choice label="Поставщик" options={["Все", "[ПОСТАВЩИК 1]", "[ПОСТАВЩИК 2]"]} />
-          <Choice label="Статус" options={["Все", "Черновик", "Проведён"]} />
-          <Choice label="Этикетки" options={["Любые", "Напечатаны", "Не напечатаны"]} />
-          <Choice label="Как внесён" options={["Все", "Вручную", "Из Excel", "По фото (ИИ)"]} />
-          <Choice label="Автор" options={["Все", "Айгерим", "Дана", "Михаил"]} />
+        <FilterPanel found="6 приёмок" onReset={noop} onShow={() => setFilters(false)} showLabel="Показать 6 приёмок">
+          <FilterField label="Период">{(id) => <PeriodPick id={id} label="Период" value={period} today="2026-11-24" onChange={setPeriod} />}</FilterField>
+          <Choice label="Статус" options={["Черновик", "Проведён"]} />
+          <Choice label="Как внесён" options={["Вручную", "Из Excel", "По фото (ИИ)"]} />
+          <Choice label="Поставщик" options={["[ПОСТАВЩИК 1]", "[ПОСТАВЩИК 2]"]} />
+          <Choice label="Автор" options={["Айгерим", "Дана", "Михаил"]} />
         </FilterPanel>
       )}
       <FilterChips chips={[{ key: "period", label: "Ноябрь 2026", onRemove: noop }]} />
@@ -282,17 +277,8 @@ function ReceiptList() {
 }
 
 function Choice({ label, options }: { label: string; options: string[] }) {
-  return (
-    <FilterField label={label}>
-      {(id) => (
-        <select id={id} className="uk-fp__input">
-          {options.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
-      )}
-    </FilterField>
-  );
+  const [value, setValue] = useState("");
+  return <FilterField label={label}>{(id) => <PickList id={id} label={label} many value={value} options={[["", "Все"], ...options.map((o): [string, string] => [o, o])]} onChange={setValue} />}</FilterField>;
 }
 
 const LIST_HEAD = ["№", "Дата", "Типы товаров", "Кол-во", "Сумма закупа", "В ценах продажи", "Этикетки", "Статус"];

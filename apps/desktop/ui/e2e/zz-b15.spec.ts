@@ -88,15 +88,17 @@ test("15: виды и фильтры списков — только на сер
   await enter(page);
   await stockTab(page, "Переоценка");
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await pick(page, "Период", "Этот месяц");
+  const saved = page.waitForResponse((r) => r.url().endsWith("/core/prefs") && r.request().method() === "POST");
   await page.getByRole("button", { name: /^Показать/ }).click();
+  await saved;
   await stockTab(page, "Приёмка");
   expect(await page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith("retail.u.") || k.startsWith("retail.list.")))).toEqual([]);
   const api = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
   const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
   const login = await page.request.post(`${api}/auth/login/badge`, { headers: { "x-device-token": device ?? "" }, data: { code: seed.users["Дарья"].badge } });
   const session = ((await login.json()) as { session_token: string }).session_token;
-  const prefs = (await (await page.request.get(`${api}/core/prefs`, { headers: { authorization: `Bearer ${session}` } })).json()) as { key: string; value: { period?: string; filters?: Record<string, unknown> } }[];
-  const state = prefs.find((p) => p.key.startsWith("state.") && p.value.period);
-  expect(state?.value.period).toBeTruthy();
-  expect(state?.value.filters?.from).toBeUndefined();
+  const prefs = (await (await page.request.get(`${api}/core/prefs`, { headers: { authorization: `Bearer ${session}` } })).json()) as { key: string; value: { filters?: Record<string, unknown> } }[];
+  // Сохраняется сам срок, а не его даты: в январе «Этот месяц» — уже январь.
+  expect(prefs.filter((p) => p.key.startsWith("state.")).map((p) => p.value.filters?.period)).toContain("month");
 });

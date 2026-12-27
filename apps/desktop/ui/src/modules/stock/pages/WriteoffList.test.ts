@@ -1,4 +1,5 @@
-import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
+import { reasonTitle } from "../kinds";
+import { itemsCell, reasonCell } from "./WriteoffList";
 
 describe("список списаний (ADR-0018)", () => {
   it("причина — из справочника с заглавной; разные причины — «Разные»", () => {

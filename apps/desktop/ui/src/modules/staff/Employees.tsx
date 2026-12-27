@@ -1,48 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Banner,
-  Button,
-  DataTable,
-  FilterField,
-  FilterPanel,
-  FoundLine,
-  ListScreen,
-  Pager,
-  PlusButton,
-  SelectBox,
-  StatusPill,
-  dmy,
-  formatMoney,
-  formatPhone,
-  localDay,
-  plural,
-  sortRows,
-  todayIso,
-} from "@retail/ui-kit";
+import { Banner, Button, DataTable, FoundLine, ListScreen, Pager, PlusButton, StatusPill, dmy, formatMoney, formatPhone, localDay, plural, sortRows, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type Employee, type EmployeeList, type Me } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useListState } from "../../app/listState";
+import { useFilters } from "../../app/filters";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { EmployeePanel } from "./EmployeePanel";
 import { schemeText } from "./payModel";
 import { TempPin } from "./TempPin";
-import { ALL_STAFF, NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, type StaffFilters } from "./model";
+import { NO_FILTERS, canIssue, findStaff, fullName, loginText, nowText, staffFilters, type StaffFilters } from "./model";
 import { tr, trForms } from "../../i18n";
 
 const LIST = "staff";
 const FORMS: [string, string, string] = trForms("staff.forms");
-const NOW: [StaffFilters["now"], string][] = [
-  ["", tr("kit.all")],
-  ["on", tr("staff.on_shift")],
-  ["off", tr("staff.off_shift")],
-];
-const ACCESS: [StaffFilters["access"], string][] = [
-  ["open", tr("staff.access_open")],
-  ["closed", tr("staff.access_shut")],
-  ["all", tr("kit.all")],
-];
-
 const day = (iso: string | null) => (iso ? dmy(iso.slice(0, 10)) : "—");
 
 /** Состав и порядок столбцов — ТЗ, решение от 23.12.2026 (столбцы списков); дата рождения — с правом на личные данные. */
@@ -71,16 +42,12 @@ const COLUMNS: ListColumn<Employee>[] = [
 ];
 
 /**
- * «Персонал › Сотрудники» (макет People, ADR-0050): поиск по имени и телефону, фильтры «Роль», «Сейчас», «Доступ»,
- * ⚙, печать списка и бейджей, «Новый сотрудник». Закрытые скрыты фильтром «Доступ».
+ * «Персонал › Сотрудники» (макет People, ADR-0050): поиск по имени и телефону, фильтры «Сейчас», «Доступ», «Роль»,
+ * ⚙, печать списка и бейджей, «Новый сотрудник». Закрытые видны вместе со всеми, отбор — «Доступ».
  */
 export function Employees({ session, me, onLock }: { session: string; me: Me; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<StaffFilters>(LIST, () => NO_FILTERS, null, ALL_STAFF);
-  const [draft, setDraft] = useState<StaffFilters>(filters);
-  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
-  useEffect(() => setDraft(filters), [filters]);
-  const [open, setOpen] = useState(false);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<StaffFilters>(LIST, NO_FILTERS);
   const [data, setData] = useState<EmployeeList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
@@ -118,18 +85,19 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((e) => selected.has(e.user_id));
   const sheetRows = chosen.length ? chosen : rows;
-  const roleName = (id: string) => data?.roles.find((r) => r.id === id)?.name ?? "";
-  const chips = [
-    ...(filters.role ? [{ key: "role", label: roleName(filters.role), onRemove: () => setFilters({ ...filters, role: "" }) }] : []),
-    ...(filters.now ? [{ key: "now", label: NOW.find(([k]) => k === filters.now)?.[1] ?? "", onRemove: () => setFilters({ ...filters, now: "" }) }] : []),
-    ...(filters.access !== "open"
-      ? [{ key: "access", label: tr("staff.access_named", { access: (ACCESS.find(([k]) => k === filters.access)?.[1] ?? "").toLowerCase() }), onRemove: () => setFilters({ ...filters, access: "open" }) }]
-      : []),
-  ];
-  const filtered = chips.length > 0 || search.trim() !== "";
+  const bar = useFilters<StaffFilters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NO_FILTERS,
+    forms: FORMS,
+    count: data && rows.length,
+    countOf: (f) => findStaff(all, search, f).length,
+    defs: staffFilters(data?.roles ?? []),
+  });
+  const filtered = bar.on || search.trim() !== "";
   const onShift = rows.filter((e) => e.on_shift).length;
   const subtitle = chosen.length ? tr("staff.selected") : tr("common.whole_list", { count: rows.length, count2: plural(rows.length, FORMS) });
-  const draftCount = findStaff(all, search, draft).length;
   const canAdd = me.permissions.includes("staff.edit");
   const badgeOf = (e: Employee) => ({ id: e.user_id, name: fullName(e), position: e.position ?? e.role_name });
   const people = typeof print === "object" && print ? [print] : sheetRows.filter((e) => canIssue(me, e)).map(badgeOf);
@@ -143,67 +111,14 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
         search,
         onSearch: setSearch,
         placeholder: tr("staff.search"),
-        filterCount: chips.length,
-        filtersOpen: open,
-        onToggleFilters: () => {
-          if (!open) setDraft(filters);
-          setOpen(!open);
-        },
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setPrint("list"),
         shareCount: chosen.length || undefined,
         plus: canAdd ? <PlusButton label={add} items={[{ label: add, onClick: () => setAdding(true) }]} /> : undefined,
       }}
-      filters={
-        open && (
-          <FilterPanel
-            onClose={() => setOpen(false)}
-            onReset={() => setDraft(NO_FILTERS)}
-            canReset={JSON.stringify(draft) !== JSON.stringify(NO_FILTERS)}
-            onShow={() => {
-              setFilters(draft);
-              setOpen(false);
-            }}
-            showLabel={tr("common.show_count", { count: draftCount, count2: plural(draftCount, FORMS) })}
-          >
-            <FilterField label={tr("common.role")}>
-              {(id) => (
-                <SelectBox id={id} className="uk-fp__input" value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })}>
-                  <option value="">{tr("kit.all")}</option>
-                  {(data?.roles ?? []).map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </SelectBox>
-              )}
-            </FilterField>
-            <FilterField label={tr("common.now")}>
-              {(id) => (
-                <SelectBox id={id} className="uk-fp__input" value={draft.now} onChange={(e) => setDraft({ ...draft, now: e.target.value as StaffFilters["now"] })}>
-                  {NOW.map(([k, t]) => (
-                    <option key={k} value={k}>
-                      {t}
-                    </option>
-                  ))}
-                </SelectBox>
-              )}
-            </FilterField>
-            <FilterField label={tr("settings.access")}>
-              {(id) => (
-                <SelectBox id={id} className="uk-fp__input" value={draft.access} onChange={(e) => setDraft({ ...draft, access: e.target.value as StaffFilters["access"] })}>
-                  {ACCESS.map(([k, t]) => (
-                    <option key={k} value={k}>
-                      {t}
-                    </option>
-                  ))}
-                </SelectBox>
-              )}
-            </FilterField>
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={
         data && (
           <FoundLine
@@ -230,7 +145,7 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
       }
       onClear={() => {
         setSearch("");
-        setFilters(NO_FILTERS);
+        clearFilters();
       }}
       after={
         <>

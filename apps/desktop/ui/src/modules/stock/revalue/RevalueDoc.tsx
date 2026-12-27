@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
+  dmy,
   DocActions,
   SizePills,
   ColumnsMenu,
@@ -38,9 +39,7 @@ import { useUndoRemove } from "../undo";
 import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { deleteDraft, useDropEmptyDraft } from "../drafts";
-import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
-import { dmy } from "../pages/ReceiptList";
-import { reasonTitle } from "../pages/WriteoffList";
+import { KINDS, docTitle, numSuffix, hashParam, lineNote, reasonTitle, stockHref } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, historyNote, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
 import { PrintExport } from "../../print/PrintExport";
@@ -530,7 +529,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       {!draft && doc.posted_at && (
         <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
           {tr("revalue.posted_note")}{" "}
-          {doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
+          {doc.labels_printed_at && doc.labels_printed_count < doc.total_qty ? tr("revalue.labels_part", { printed: doc.labels_printed_count, total: doc.total_qty }) : doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
           {can(env, "stock.labels.print") ? <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels")}</Button> : tr("common.print_labels")}
         </DoneBanner>
       )}

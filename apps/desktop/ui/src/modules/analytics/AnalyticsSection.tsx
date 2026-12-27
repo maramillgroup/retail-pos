@@ -55,7 +55,7 @@ const KEYS = Object.keys(TABS) as (keyof AnalyticsReports)[];
 export function AnalyticsSection({ session, storeName, hash, permissions, onLock }: { session: string; storeName: string; hash: string; permissions: string[]; onLock: (reason: string | null) => void }) {
   const asked = hash.split("?")[0].split("/")[2];
   const tab = KEYS.find((k) => k === asked) ?? "overview";
-  const { filters, setFilters } = useListState<Filters>("analytics", () => DEFAULTS);
+  const { filters, setFilters } = useListState<Filters>("analytics", DEFAULTS);
   useCrumbs([{ label: tr("settings.analytics") }, { label: TABS[tab].title }]);
   if (!permissions.includes("analytics.view")) return <EmptyState text={tr("analytics.no_right")} />;
   return (

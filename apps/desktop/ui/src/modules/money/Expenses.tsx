@@ -1,27 +1,21 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, PeriodField, PickList, PlusButton, dmy, filtersDiffer, formatMoney, parseDmy, periodError, plural, quickPeriods, sortRows, todayIso } from "@retail/ui-kit";
+import { Banner, Button, DataTable, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, PlusButton, dmy, formatMoney, plural, sortRows, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseDue, type ExpenseList, type ExpenseRow } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useAnswered, useKeptCard, useLinkedRow, useListState } from "../../app/listState";
+import { useFilters } from "../../app/filters";
 import { noText } from "../../app/docNumber";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { hashParam, stockHref } from "../stock/kinds";
 import { tr, trForms } from "../../i18n";
 import { ExpensePanel } from "./ExpensePanel";
-import { METHODS, methodText } from "./methods";
+import { expenseFilters, expenseQuery, NO_EXPENSE_FILTERS, type ExpenseFilters } from "./expenseFilters";
+import { methodText } from "./methods";
 import { monthTitle } from "./months";
 
-interface Filters {
-  from: string;
-  to: string;
-  /** Месяц, в расходы которого входит, — по ссылке из «Прибыли». */
-  month: string;
-  category: string;
-  method: string;
-}
-
 const LIST = "money.expenses";
+
 const EXPENSES: [string, string, string] = trForms("money.expense_forms");
 const SOURCES: Record<string, string> = {
   manual: tr("money.source_manual"),
@@ -53,17 +47,12 @@ function documentText(r: ExpenseRow): string {
 export function Expenses({ session, storeName, hash, onLock }: { session: string; storeName: string; hash: string; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const today = todayIso();
-  const [, from, to] = quickPeriods(today)[3];
-  const defaults: Filters = { from, to, month: "", category: "", method: "" };
   const [linked] = useState(() => {
     const [month, category] = [hashParam(hash, "month") ?? "", hashParam(hash, "category") ?? ""];
-    return month || category ? { from: "", to: "", month, category } : null;
+    return month || category ? { month, category } : null;
   });
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaults, linked);
-  const dated = (f: Filters) => ({ ...f, from: dmy(f.from), to: dmy(f.to) });
-  const [draft, setDraft] = useState(dated(filters));
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<ExpenseFilters>(LIST, NO_EXPENSE_FILTERS, linked);
   const [page, setPage] = useState(0);
-  const [open, setOpen] = useState(false);
   const [list, setList] = useState<ExpenseList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [share, setShare] = useState(false);
@@ -81,14 +70,13 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
   };
   const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
-    setDraft(dated(filters));
     setPage(0);
   }, [filters, search]);
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .expenses(session, { ...filters, q: search.trim() })
+        .expenses(session, expenseQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setList(r);
@@ -104,15 +92,6 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, filters, search, tick, answered]);
 
-  const categories: [string, string][] = [["", tr("money.all_categories")], ...(list?.categories ?? []).map((c): [string, string] => [c.id, c.name])];
-  const methods: [string, string][] = [["", tr("money.any_method")], ...METHODS];
-  const periodText = filters.from && filters.to ? `${dmy(filters.from)} – ${dmy(filters.to)}` : filters.from ? tr("common.since", { startedAt: dmy(filters.from) }) : `${tr("common.to_time")} ${dmy(filters.to)}`;
-  const chips = [
-    ...(filters.from || filters.to ? [{ key: "period", label: periodText, onRemove: () => setFilters({ ...filters, from: "", to: "" }) }] : []),
-    ...(filters.month ? [{ key: "month", label: monthTitle(filters.month), onRemove: () => setFilters({ ...filters, month: "" }) }] : []),
-    ...(filters.category ? [{ key: "category", label: categories.find(([k]) => k === filters.category)?.[1] ?? tr("money.category"), onRemove: () => setFilters({ ...filters, category: "" }) }] : []),
-    ...(filters.method ? [{ key: "method", label: methodText(filters.method), onRemove: () => setFilters({ ...filters, method: "" }) }] : []),
-  ];
   const known: ListColumn<ExpenseRow>[] = [
     { key: "date", title: tr("common.date"), sortValue: (r) => r.date, text: (r) => dmy(r.date) },
     { key: "category", title: tr("money.category"), sortValue: (r) => r.category, text: (r) => r.category, render: (r) => <b>{r.category}</b> },
@@ -132,9 +111,18 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
   const sheetRows = chosen.length ? chosen : rows;
   const sum = (of: ExpenseRow[]) => of.reduce((n, r) => n + r.amount, 0);
   const count = (n: number) => `${n} ${plural(n, EXPENSES)}`;
-  const filtered = Boolean(search.trim()) || chips.length > 0;
-  const subtitle = chosen.length ? tr("money.expenses_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, EXPENSES) }), ...chips.map((c) => c.label)].join(" · ");
-  const badPeriod = periodError(draft.from, draft.to, today);
+  const bar = useFilters<ExpenseFilters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NO_EXPENSE_FILTERS,
+    forms: EXPENSES,
+    count: list && rows.length,
+    countOf: async (f) => (await api.expenses(session, expenseQuery(f, search))).rows.length,
+    defs: expenseFilters(list?.categories ?? []),
+  });
+  const filtered = Boolean(search.trim()) || bar.on;
+  const subtitle = chosen.length ? tr("money.expenses_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, EXPENSES) }), ...bar.chips.map((c) => c.label)].join(" · ");
   return (
     <ListScreen
       offline={link.offline}
@@ -176,38 +164,14 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
         search,
         onSearch: setSearch,
         placeholder: tr("money.expense_search"),
-        filterCount: chips.length,
-        filtersOpen: open,
-        onToggleFilters: () => {
-          if (!open) setDraft(dated(filters));
-          setOpen(!open);
-        },
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: <PlusButton label={tr("money.new_expense")} items={[{ label: tr("money.new_expense"), onClick: () => setPanel("new") }]} />,
       }}
-      filters={
-        open && (
-          <FilterPanel
-            columns={3}
-            onReset={() => setDraft(dated(defaults))}
-            canReset={filtersDiffer(draft, dated(defaults))}
-            onShow={() => {
-              if (badPeriod) return;
-              setFilters({ ...draft, from: parseDmy(draft.from) ?? "", to: parseDmy(draft.to) ?? "" });
-              setOpen(false);
-            }}
-            onClose={() => setOpen(false)}
-            showLabel={tr("common.show")}
-          >
-            <FilterField label={tr("money.category")}>{(id) => <PickList id={id} label={tr("money.category")} value={draft.category} options={categories} onChange={(category) => setDraft({ ...draft, category })} />}</FilterField>
-            <FilterField label={tr("money.paid_from")}>{(id) => <PickList id={id} label={tr("money.paid_from")} value={draft.method} options={methods} onChange={(method) => setDraft({ ...draft, method })} />}</FilterField>
-            <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={
         list && (
           <FoundLine
@@ -237,7 +201,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
       emptyText={tr("money.no_expenses_yet")}
       onClear={() => {
         setSearch("");
-        setFilters({ from: "", to: "", month: "", category: "", method: "" });
+        clearFilters();
       }}
       after={
         <>

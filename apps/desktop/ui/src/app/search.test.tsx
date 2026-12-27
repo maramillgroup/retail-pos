@@ -98,8 +98,8 @@ describe("общий поиск: разделы и настройки — по �
 });
 
 describe("список, открытый из общего поиска", () => {
-  const ALL = { from: "", to: "" };
-  const MONTH = { from: "2026-12-01", to: "2026-12-04" };
+  const ALL = { period: "", supplier: "" };
+  const MONTH = { period: "month", supplier: "" };
   const go = (hash: string) =>
     act(() => {
       window.history.replaceState(null, "", hash);
@@ -112,8 +112,11 @@ describe("список, открытый из общего поиска", () => 
 
   it("период и фильтры не прячут найденное и не запоминаются; очистили поиск — всё прежнее", () => {
     const save = vi.spyOn(prefs, "saveListState").mockImplementation(() => undefined);
-    const { result } = renderHook(() => useListState("receipts", () => MONTH, null, ALL));
-    act(() => result.current.setSearch("туфли"));
+    const { result } = renderHook(() => useListState("receipts", ALL));
+    act(() => {
+      result.current.setFilters(MONTH);
+      result.current.setSearch("туфли");
+    });
     save.mockClear();
     go("#/stock/receipts?q=%D0%BE%D0%B1%D1%83%D0%B2%D1%8C");
     expect([result.current.search, result.current.filters]).toEqual(["обувь", ALL]);
@@ -125,11 +128,36 @@ describe("список, открытый из общего поиска", () => 
 
   it("«Назад» на список без запроса возвращает его прежний поиск", () => {
     vi.spyOn(prefs, "saveListState").mockImplementation(() => undefined);
-    const { result } = renderHook(() => useListState("receipts", () => MONTH, null, ALL));
-    act(() => result.current.setSearch("туфли"));
+    const { result } = renderHook(() => useListState("receipts", ALL));
+    act(() => {
+      result.current.setFilters(MONTH);
+      result.current.setSearch("туфли");
+    });
     go("#/stock/receipts?q=1");
     go("#/stock/receipts");
     expect([result.current.search, result.current.filters]).toEqual(["туфли", MONTH]);
+  });
+
+  it("без выбора сотрудника фильтров нет; сохранённые до единой системы не берутся (ADR-0102)", () => {
+    vi.spyOn(prefs, "saveListState").mockImplementation(() => undefined);
+    const load = vi.spyOn(prefs, "listState").mockReturnValue({ filters: { from: "2026-12-01", supplier: "a" }, search: "туфли", period: "month" });
+    expect(renderHook(() => useListState("receipts", ALL)).result.current).toMatchObject({ filters: ALL, search: "туфли" });
+    load.mockReturnValue({ v: 2, filters: MONTH });
+    expect(renderHook(() => useListState("receipts", ALL)).result.current.filters).toEqual(MONTH);
+  });
+
+  it("по ссылке — только её фильтр; сняли — прежний вид, «Сбросить» — без фильтров", () => {
+    const save = vi.spyOn(prefs, "saveListState").mockImplementation(() => undefined);
+    vi.spyOn(prefs, "listState").mockReturnValue({ v: 2, filters: MONTH });
+    const open = () => renderHook(() => useListState("receipts", ALL, { supplier: "a" })).result;
+    const a = open();
+    expect(a.current.filters).toEqual({ period: "", supplier: "a" });
+    expect(save).not.toHaveBeenCalled();
+    act(() => a.current.setFilters({ ...a.current.filters, supplier: "" }));
+    expect(a.current.filters).toEqual(MONTH);
+    const b = open();
+    act(() => b.current.clearFilters());
+    expect(b.current.filters).toEqual(ALL);
   });
 
   it("карточка строки из адреса открывается один раз", () => {

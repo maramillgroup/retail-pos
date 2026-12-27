@@ -6,7 +6,7 @@ export type InventoryFilter = { from: string | null, to: string | null,
  */
 kind: string | null, 
 /**
- * `draft`, `counting`, `review`, `posted`.
+ * `draft`, `counting`, `review`, `posted`, `reviews` — проведена, но есть расхождения «На проверке».
  */
 status: string | null, 
 /**

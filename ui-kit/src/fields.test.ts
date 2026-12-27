@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { scrollToFirstError } from "./fields";
-import { QTY_RULES, moneyRules, numberError, numberText, parseMoneyField, parseNumber, percentRules, DEFAULT_NUMBERS } from "./number";
+import { QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, DEFAULT_NUMBERS } from "./number";
 
 const money = moneyRules(DEFAULT_NUMBERS);
 const whole = moneyRules({ ...DEFAULT_NUMBERS, tiyn: false });
 const pct = percentRules(DEFAULT_NUMBERS);
 
 describe("общее числовое поле (замечание 1 к b1.3)", () => {
+  it("подорожание «+8,33 %» — верное число, «+» у цены — нет (замечание 1015)", () => {
+    expect([numberError("+8,33", pct), numberError("+10", pct), parseNumber("+10", pct)]).toEqual([null, null, 10]);
+    expect([numberError("+", pct), numberError("1+0", pct), numberError("+10", money)]).not.toContain(null);
+    expect([numberField(8.33, 0), numberField(10.4, 0), numberField(8.35, 1), numberField(7.5)]).toEqual(["8", "10", "8,3", "7,5"]);
+  });
+
   it("пробелы разрядов при наборе, запятая и точка", () => {
     expect(numberText("12000")).toBe("12 000");
     expect(numberText("7500.5")).toBe("7 500,5");

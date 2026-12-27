@@ -24,10 +24,10 @@ const go = (page: Page, hash: string) =>
     window.location.hash = h;
   }, hash);
 
-test("814, 820: медленный компьютер — холст мельче, а логотип и название — точка в точку экрана", async ({ page }) => {
+test("814, 820: медленный компьютер — холст остаётся точка в точку экрана", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/");
-  const kinds = ["particles", "liquid", "ribbon", "flight", "flower", "neon", "curtain", "box", "pulse", "medal"];
+  const kinds = ["stroke", "firework", "lace", "ribbon", "flight", "flower", "neon", "curtain", "box", "pulse", "medal"];
   for (const kind of kinds) {
     const got = await page.evaluate((k) => {
       interface Scene {
@@ -44,18 +44,11 @@ test("814, 820: медленный компьютер — холст мельч�
       const before = cv.width;
       // Кадры по 100 мс: компьютер не успевает.
       for (let i = 0; i <= 33; i++) scene.draw(i / 10, 100);
-      const sharp = [...box.querySelectorAll<HTMLCanvasElement>(".boot__sharp")].map((c) => ({ dots: c.width / c.offsetWidth, opacity: getComputedStyle(c).opacity }));
       const after = cv.width;
       box.remove();
-      return { before, after, sharp };
+      return { before, after };
     }, kind);
-    expect(got.before, kind).toBe(1366);
-    expect(got.after, kind).toBeLessThan(1366);
-    expect(got.sharp, kind).toHaveLength(2);
-    for (const s of got.sharp) {
-      expect(s.dots, kind).toBeCloseTo(1, 1);
-      expect(s.opacity, kind).toBe("1");
-    }
+    expect(got, kind).toEqual({ before: 1366, after: 1366 });
   }
 });
 

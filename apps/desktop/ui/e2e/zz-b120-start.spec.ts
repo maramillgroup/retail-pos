@@ -10,10 +10,10 @@ interface Scenes {
   make: (cv: HTMLCanvasElement, kind: string, o: object, length: number) => Scene;
 }
 
-test("на чётком экране холст — точка в точку, задержки загрузки его не размывают; медленному компьютеру — мельче", async ({ page }) => {
+test("на чётком экране холст — точка в точку, задержки загрузки его не размывают; медленному компьютеру — точка на пиксель", async ({ page }) => {
   await page.setViewportSize({ width: 1368, height: 870 });
   await page.goto("/");
-  for (const kind of ["particles", "liquid", "ribbon", "flight", "flower", "neon", "curtain", "box", "pulse", "medal"]) {
+  for (const kind of ["stroke", "firework", "lace", "ribbon", "flight", "flower", "neon", "curtain", "box", "pulse", "medal"]) {
     const got = await page.evaluate((k) => {
       const scenes = (window as unknown as { retailScenes: Scenes }).retailScenes;
       const run = (gap: (i: number) => number) => {
@@ -26,13 +26,15 @@ test("на чётком экране холст — точка в точку, з
         const scene = scenes.make(cv, k, { name: "Демо-магазин", logo: null, font: { family: "Inter", weight: 800 } }, 3);
         for (let i = 0; i < 14; i++) scene.draw(i * 0.22, gap(i));
         const width = cv.width;
+        const sharp = [...box.querySelectorAll<HTMLCanvasElement>(".boot__sharp")].map((c) => Math.round(c.width / c.offsetWidth));
         box.remove();
-        return width;
+        return { width, sharp };
       };
       // Программа загружается: два кадра из семи задержались, остальные вовремя.
       return { loading: run((i) => (i % 7 < 2 ? 400 : 16)), slow: run(() => 60) };
     }, kind);
-    expect(got.loading, kind).toBe(1368 * 2);
-    expect(got.slow, kind).toBeLessThan(1368);
+    expect(got.loading, kind).toEqual({ width: 1368 * 2, sharp: [] });
+    // Мельче размера окна холст не бывает: иначе рисунок растягивается и виден квадратами (замечание к b1.20).
+    expect(got.slow, kind).toEqual({ width: 1368, sharp: [2, 2] });
   }
 });

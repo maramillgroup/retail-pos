@@ -204,7 +204,10 @@ export async function clickPost(page: Page) {
 export async function pick(scope: Locator | Page, label: string | RegExp, option: string | RegExp) {
   // Кнопка списка (aria-haspopup="listbox"), а не одноимённый заголовок столбца с сортировкой.
   await scope.getByRole("button", { name: label, exact: true }).and(scope.locator('[aria-haspopup="listbox"]')).click();
-  await scope.getByRole("listbox", { name: label }).getByRole("option", { name: option, exact: true }).click();
+  const list = scope.getByRole("listbox", { name: label });
+  await list.getByRole("option", { name: option, exact: true }).click();
+  // Список с выбором нескольких остаётся открытым (ADR-0102).
+  if ((await list.count()) && (await list.getAttribute("aria-multiselectable", { timeout: 1000 }).catch(() => null))) await list.page().keyboard.press("Escape");
 }
 
 /**

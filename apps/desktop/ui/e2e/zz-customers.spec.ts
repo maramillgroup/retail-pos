@@ -160,14 +160,14 @@ test("покупатель регистрируется по ссылке, на�
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: /^Фильтры/ }).click();
   await pick(page, "Покупки", "С покупками");
-  await page.getByRole("button", { name: "Показать", exact: true }).click();
+  await page.getByRole("button", { name: /^Показать \d/ }).click();
   await expect(table).toHaveCount(0);
   await page.getByRole("button", { name: /Покупки: с покупками/ }).click();
   await expect(table.locator("tbody tr")).toHaveCount(1);
   // «Срок без покупок»: только что зарегистрированного в отборе нет.
   await page.getByRole("button", { name: /^Фильтры/ }).click();
   await pick(page, "Срок без покупок", "1 год и дольше");
-  await page.getByRole("button", { name: "Показать", exact: true }).click();
+  await page.getByRole("button", { name: /^Показать \d/ }).click();
   await expect(table).toHaveCount(0);
   await page.getByRole("button", { name: /Срок без покупок: 1 год и дольше/ }).click();
   await table.getByRole("link", { name: `${last} Вера` }).click();

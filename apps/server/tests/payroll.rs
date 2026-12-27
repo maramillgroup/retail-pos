@@ -776,10 +776,7 @@ async fn shared_sales_split_equally() {
         [(7_200_000, 3), (2_400_000, 2)]
     );
     assert_eq!(of(owner)["revenue"]["value"], 0);
-    let mine = x
-        .get(&format!("/api/v1/pos/receipts?days=0&seller={manager}"))
-        .await
-        .body;
+    let mine = x.get(&format!("/api/v1/pos/receipts?seller={manager}")).await.body;
     assert_eq!(mine["rows"].as_array().unwrap().len(), 3);
 
     // Исправили табель: 3-го управляющий болел — день продавца. Чек «за месяц» всё ещё пополам: 5-го он работал.

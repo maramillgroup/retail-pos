@@ -1,4 +1,4 @@
-// Настоящая встроенная клавиатура (симулятор iPhone, эмулятор Android): что открывает её само и что она закрывает.
+// Настоящая встроенная клавиатура (эмулятор Android): что открывает её само и что она закрывает.
 // `phone` — { run(тело функции, ...аргументы), tap(css) — нажатие пальцем, shown() — открыта ли, shot(имя) }.
 import { audit } from "./audit.ts";
 
@@ -81,6 +81,11 @@ export async function keyboardWalk(phone) {
         const v = await phone.run("const v = visualViewport; const a = document.activeElement; return { inner: innerHeight, height: v.height, top: v.offsetTop, scroll: scrollY, focus: a?.dataset.kb ?? `${a?.tagName}.${a?.className}`, mode: a?.inputMode }");
         if (!open) {
           note(screen, "клавиатура не открылась", `поле «${name}», курсор: ${v.focus}, ${v.mode}`);
+          continue;
+        }
+        // Нажатие попало не в то поле — выводы о поле были бы чужими.
+        if (v.focus !== String(i)) {
+          note(screen, "курсор не в том поле", `«${name}»: ${v.focus}`);
           continue;
         }
         heights.add(`${v.inner}/${Math.round(v.height)}/${Math.round(v.top)}/${Math.round(v.scroll)}`);
