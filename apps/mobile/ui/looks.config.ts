@@ -7,7 +7,7 @@ const phone = { deviceScaleFactor: process.env.SHOTS ? 2 : 1 };
 // Готовый Chromium среды — путём из переменной: WebKit там нет.
 const chrome = process.env.PW_CHROMIUM;
 const engines: [string, PlaywrightTestOptions["use"]][] = [["android", { ...devices["Pixel 7"], ...phone, launchOptions: chrome ? { executablePath: chrome } : {} }]];
-if (!chrome) engines.push(["iphone", { ...devices["iPhone 15"], ...phone }]);
+if (!chrome) engines.push(["iphone", { ...(devices["iPhone 15"] ?? devices["iPhone 14"]), ...phone }]);
 
 export default defineConfig({
   testDir: "looks",

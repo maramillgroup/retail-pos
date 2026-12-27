@@ -244,6 +244,16 @@ export function audit(opts: { bottom: number; top: number; keyboard: boolean }):
     if (b.bottom > H - opts.bottom + (opts.keyboard ? 1 : opts.bottom ? 12 : 1)) add(opts.bottom ? "под нижней полосой" : "ниже экрана и не прокручивается", e, b.bottom - H + opts.bottom);
   }
 
+  // Закреплённые внизу кнопки стоят у самого края: под ними не выглядывает прокрученное.
+  for (const e of all) {
+    if (css(e).position !== "sticky" || css(e).bottom === "auto") continue;
+    let box = e.parentElement;
+    while (box && !["auto", "scroll"].includes(css(box).overflowY)) box = box.parentElement;
+    if (!box || box.scrollHeight - box.clientHeight - box.scrollTop < 8) continue;
+    const gap = box.getBoundingClientRect().bottom - e.getBoundingClientRect().bottom;
+    if (gap > 4 && gap < 60) add("под закреплёнными кнопками видно содержимое", e, gap);
+  }
+
   // Подсказка внутри поля помещается целиком.
   const pen = document.createElement("canvas").getContext("2d");
   for (const f of all) {
