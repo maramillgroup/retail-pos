@@ -46,31 +46,41 @@ export async function keyboardWalk(phone) {
   };
   const heights = new Set();
   let n = 0;
+  /** Клавиатура выезжает и прячется не сразу: ждём нужного до `ms`. */
+  const until = async (want, ms) => {
+    for (const end = Date.now() + ms; Date.now() < end; await wait(250)) if ((await want()) === true) return true;
+    return false;
+  };
+  const hide = async () => {
+    await phone.run("document.activeElement?.blur()");
+    if (!(await until(async () => !(await phone.shown()), 5000))) await phone.back?.();
+    await wait(300);
+  };
   for (const [hash, ...buttons] of PLACES) {
     const screen = [hash, ...buttons].join(" › ");
     try {
-      await phone.run("document.activeElement?.blur(); location.hash = '#/home'");
-      await wait(500);
+      await hide();
+      await phone.run("location.hash = '#/home'");
+      await wait(1000);
       await phone.run("location.hash = '#/' + arguments[0]", hash);
-      await wait(1500);
-      if (await phone.shown()) note(screen, "клавиатура открылась сама", "при открытии экрана");
+      if (await until(phone.shown, 3000)) note(screen, "клавиатура открылась сама", "при открытии экрана");
       for (const b of buttons) {
-        if (!(await phone.run(BUTTON, b))) throw new Error(`нет кнопки «${b}»`);
+        if (!(await until(() => phone.run(BUTTON, b), 8000))) throw new Error(`нет кнопки «${b}»: ${await phone.run("return location.hash + ' ' + [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.innerText.trim()).join(', ').slice(0, 300)")}`);
         await phone.tap("[data-kbtn]");
-        await wait(1200);
-        if (await phone.shown()) note(screen, "клавиатура открылась сама", `после «${b}»`);
+        if (await until(phone.shown, 3000)) note(screen, "клавиатура открылась сама", `после «${b}»`);
       }
       const names = await phone.run(FIELDS);
       for (const [i, name] of names.entries()) {
-        await phone.run("document.activeElement?.blur()");
-        await wait(600);
+        await hide();
         if (!(await phone.run("const f = document.querySelector(`[data-kb='${arguments[0]}']`); f?.scrollIntoView({ block: 'center' }); return Boolean(f)", i))) continue;
         await wait(150);
         await phone.tap(`[data-kb="${i}"]`);
-        await wait(1100);
-        const v = await phone.run("const v = visualViewport; return { inner: innerHeight, height: v.height, top: v.offsetTop, scroll: scrollY, focus: document.activeElement?.dataset.kb }");
-        if (!(await phone.shown())) {
-          note(screen, "клавиатура не открылась", `поле «${name}», курсор: ${v.focus ?? "нет"}`);
+        const open = await until(phone.shown, 4000);
+        // Окно успевает подвинуться за клавиатурой.
+        await wait(700);
+        const v = await phone.run("const v = visualViewport; const a = document.activeElement; return { inner: innerHeight, height: v.height, top: v.offsetTop, scroll: scrollY, focus: a?.dataset.kb ?? `${a?.tagName}.${a?.className}`, mode: a?.inputMode }");
+        if (!open) {
+          note(screen, "клавиатура не открылась", `поле «${name}», курсор: ${v.focus}, ${v.mode}`);
           continue;
         }
         heights.add(`${v.inner}/${Math.round(v.height)}/${Math.round(v.top)}/${Math.round(v.scroll)}`);
