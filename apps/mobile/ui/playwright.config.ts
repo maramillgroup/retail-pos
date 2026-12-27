@@ -14,7 +14,8 @@ export default defineConfig({
   maxFailures: process.env.CI ? 10 : 0,
   timeout: 90_000,
   reporter: [["list"], ["html", { open: "never" }]],
-  use: { contextOptions: { reducedMotion: "reduce" }, baseURL: `${URL}/`, actionTimeout: 7_000, trace: "retain-on-failure", screenshot: "only-on-failure", locale: "ru-RU", timezoneId: "Asia/Almaty" },
+  // Строка нового уведомления лежит поверх экрана 7 секунд (Shell.tsx): нажатие ждёт дольше, пока она уйдёт.
+  use: { contextOptions: { reducedMotion: "reduce" }, baseURL: `${URL}/`, actionTimeout: 12_000, trace: "retain-on-failure", screenshot: "only-on-failure", locale: "ru-RU", timezoneId: "Asia/Almaty" },
   // Android — Chromium, iPhone — WebKit. Готовый Chromium среды — путём из переменной: WebKit там нет.
   projects: process.env.PW_CHROMIUM
     ? [{ name: "android", use: { ...devices["Pixel 7"], launchOptions: { executablePath: process.env.PW_CHROMIUM } } }]
