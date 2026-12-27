@@ -541,6 +541,8 @@ const Expense = card<ExpenseView>(
   (env, id) => api.expense(env.session, id),
   ({ row: e, locked, history }) => ({
     kind: tr("m.expense"),
+    // Списание и изъятие правят там, где они созданы.
+    full: e.source === "manual" || e.source === "payroll",
     title: e.category,
     top: (
       <div className="m-price">

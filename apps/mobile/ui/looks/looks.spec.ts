@@ -88,6 +88,16 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
     }
     if (n) await chips.first().click();
     await tools(at, `${name} › ${p}: карточка`);
+    // Та же запись целиком — экран компьютера в телефонном виде (замечание 956).
+    const more = page.getByRole("button", { name: "Действия" }).first();
+    if (!(await more.count())) continue;
+    await more.click();
+    const full = page.getByRole("button", { name: "Все действия и правка" });
+    if (await full.count()) {
+      await full.click();
+      await page.waitForTimeout(700);
+      await see.look(`${name} › ${p}: все действия`);
+    } else await closeAll(page);
   }
 }
 

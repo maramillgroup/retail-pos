@@ -40,6 +40,9 @@ export interface CardProps {
  * Карточка или проведённый документ: вкладки по разделам, вверху печать, остальное — в «⋯». Описание карточки даёт
  * `model`, вид у всех один.
  */
+/** Эти записи компьютер открывает адресом `#/stock/receipts/<номер>`, остальные — `?id=`. */
+const BY_PATH = /^#\/(stock\/(products|receipts|writeoffs|revaluations)|sales\/customers|money\/shifts)$/;
+
 export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => Promise<T>, model: (data: T, env: Env, reload: () => void) => CardModel) {
   return function Card({ id, parent, query }: CardProps) {
     const env = useEnv();
@@ -57,6 +60,8 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
       );
     const m = model(data, env, reload);
     const current = m.sections.find((s) => s.key === tab) ?? m.sections[0];
+    // Смена на компьютере — `#/money/shifts/<номер>`.
+    const own = parent === "#/money/cash" ? "#/money/shifts" : parent;
     const actions: ActionItem[] = [
       ...(m.actions ?? []),
       {
@@ -69,7 +74,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
             () => env.toast(tr("kit.share_failed")),
           ),
       },
-      ...(m.full === false ? [] : [{ key: "full", label: tr("m.full"), icon: "pencil" as const, run: () => go(`${parent}${parent.includes("?") ? "&" : "?"}id=${id}&full=1`) }]),
+      ...(m.full === false ? [] : [{ key: "full", label: tr("m.full"), icon: "pencil" as const, run: () => go(BY_PATH.test(own) ? `${own}/${id}?full=1` : `${parent}${parent.includes("?") ? "&" : "?"}id=${id}&full=1`) }]),
     ];
     return (
       <>

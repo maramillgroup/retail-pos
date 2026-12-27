@@ -264,3 +264,28 @@ test("клавиатура телефона сама не открывается
   await page.getByRole("button", { name: "Поиск" }).click();
   expect(await typing()).toBe(true);
 });
+
+test("«Все действия и правка» открывает эту же запись, а не список; суммы не налезают на названия (замечание 956)", async () => {
+  for (const list of ["stock/products", "stock/receipts", "stock/writeoffs", "stock/revaluations", "stock/suppliers", "sales/customers"]) {
+    await open(`#/${list}`);
+    await page.locator(".m-rows .m-row").last().click();
+    await page.getByRole("button", { name: "Действия" }).first().click();
+    await page.getByRole("button", { name: "Все действия и правка" }).click();
+    await expect(page.locator(".m-desk"), list).toBeVisible();
+    await page.waitForTimeout(700);
+    // В списке есть «Поиск» и лента разделов, в записи их нет.
+    await expect(page.locator(".m-head").getByRole("button", { name: "Поиск" }), list).toHaveCount(0);
+    await fits(page, `${list}: запись`);
+    const over = await page.evaluate(() =>
+      [...document.querySelectorAll(".uk-prow")].filter((r) => {
+        const value = r.querySelector(".uk-prow__value")?.getBoundingClientRect();
+        const name = r.querySelector(".uk-prow__name");
+        if (!value || !name) return false;
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        return [...text.getClientRects()].some((q) => q.right > value.left + 1 && q.bottom > value.top + 1 && q.top < value.bottom - 1);
+      }).length,
+    );
+    expect(over, list).toBe(0);
+  }
+});

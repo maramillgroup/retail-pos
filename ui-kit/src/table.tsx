@@ -165,6 +165,7 @@ function PhoneTable<T>({ caption, columns, rows, rowKey, sort, rowHref, onRowCli
           const name = main.render(r);
           const side = value?.render(r);
           const mark = status?.render(r);
+          const action = act?.render(r);
           const facts = more.map((c) => ({ c, v: c.render(r) })).filter((f) => !blank(f.v));
           return (
             <li key={k} className="uk-prow" data-tone={rowTone?.(r)} data-selected={selected?.has(k) || undefined}>
@@ -194,7 +195,7 @@ function PhoneTable<T>({ caption, columns, rows, rowKey, sort, rowHref, onRowCli
                 </div>
               )}
               {!blank(mark) && <div className="uk-prow__mark">{mark}</div>}
-              {act && <div className="uk-prow__act">{act.render(r)}</div>}
+              {!blank(action) && <div className="uk-prow__act">{action}</div>}
             </li>
           );
         })}
