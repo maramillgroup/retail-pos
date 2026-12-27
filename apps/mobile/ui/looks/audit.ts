@@ -131,6 +131,7 @@ export function audit(opts: { bottom: number; top: number; keyboard: boolean }):
   const contentBox = (e: HTMLElement) => {
     const box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
     const put = (q: DOMRect) => {
+      if (!q.width && !q.height) return; // Скрытый значок места не занимает.
       box.l = Math.min(box.l, q.left);
       box.t = Math.min(box.t, q.top);
       box.r = Math.max(box.r, q.right);

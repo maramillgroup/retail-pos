@@ -247,6 +247,7 @@ pin-too-simple = Слишком простой PIN-код: не использу
 ## auth/routes/mod.rs
 
 device-unlink-owner-only = Отвязать компьютер может только владелец — его PIN-кодом
+pin-free-owner-only = Включить проверку без PIN-кодов может только владелец — его PIN-кодом
 
 ## auth/confirm.rs
 
@@ -606,7 +607,7 @@ notify-return-twice = Товар вернули дважды: { $name }
 notify-return-twice-text = Чек № { $no }: продано { $sold }, возвращено { $back }
 notify-price-conflict = Цену изменили на двух устройствах: { $name }
 notify-price-conflict-text = Действует последняя: { $now }. Другая: { $other }
-notify-after-sync = Осталось: { $qty }. Товар продали на двух компьютерах без связи
+notify-after-sync = Осталось: { $qty }. Товар продали на двух устройствах, пока не было связи
 comment = Комментарий
 supplier-doc-no = № накладной поставщика
 supplier-doc-date = Дата накладной

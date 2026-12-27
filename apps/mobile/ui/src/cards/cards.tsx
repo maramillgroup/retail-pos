@@ -373,7 +373,7 @@ const Shift = card<ShiftDetail>(
             />
           ),
         },
-        { key: "cash", title: tr("m.cash_moves"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={d.cash.map((m, i) => ({ key: `${m.at}${i}`, row: { title: m.what, sub: dots([hhmm(m.at), m.who, m.to, m.reason]), value: formatMoney(m.amount, !m.balance) } }))} /> },
+        { key: "cash", title: tr("m.cash_moves"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={d.cash.map((m, i) => ({ key: `${m.at}${i}`, row: { title: m.what, sub: dots([m.to ? `${hhmm(m.at)}–${hhmm(m.to)}` : hhmm(m.at), m.who, m.reason]), value: formatMoney(m.amount, !m.balance) } }))} /> },
         {
           key: "checks",
           title: tr("sales.checks"),
@@ -541,6 +541,8 @@ const Expense = card<ExpenseView>(
   (env, id) => api.expense(env.session, id),
   ({ row: e, locked, history }) => ({
     kind: tr("m.expense"),
+    // Списание и изъятие правят там, где они созданы.
+    full: e.source === "manual" || e.source === "payroll",
     title: e.category,
     top: (
       <div className="m-price">

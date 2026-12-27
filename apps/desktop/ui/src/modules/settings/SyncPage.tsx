@@ -12,6 +12,7 @@ import { SettingsTabs } from "./tabs";
  */
 function TestTools({ session }: { session: string }) {
   const [test, setTest] = useState<OfflineTest | null>(null);
+  const [ask, setAsk] = useState(false);
   const { offline } = useLink();
   useEffect(() => {
     api.offlineTest().then(setTest, () => undefined);
@@ -35,7 +36,33 @@ function TestTools({ session }: { session: string }) {
         on={test.on}
         onSave={(on) => run(() => (on ? api.startOfflineTest(session) : api.stopOfflineTest()), (t) => void recheckLink(t.on))}
       />
-      <SettingSwitch name={tr("settings.pin_free")} hint={tr("settings.pin_free_hint")} on={test.pin_free} onSave={(on) => run(() => api.setPinFree(session, on), (t) => setPinFree(t.pin_free))} />
+      <SettingSwitch
+        name={tr("settings.pin_free")}
+        hint={tr("settings.pin_free_hint")}
+        on={test.pin_free}
+        onSave={async (on) => {
+          if (!on) return run(() => api.stopPinFree(session), (t) => setPinFree(t.pin_free));
+          setAsk(true);
+          return null;
+        }}
+      />
+      {ask && (
+        <ConfirmDialog
+          anyone
+          right="owner"
+          variant="pin"
+          title={tr("settings.pin_free_question")}
+          text={tr("settings.pin_free_text")}
+          okLabel={tr("settings.pin_free_on")}
+          onConfirm={async (by) => {
+            const next = await api.startPinFree(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+            setAsk(false);
+            setTest(next);
+            setPinFree(next.pin_free);
+          }}
+          onClose={() => setAsk(false)}
+        />
+      )}
     </SettingsGroup>
   );
 }

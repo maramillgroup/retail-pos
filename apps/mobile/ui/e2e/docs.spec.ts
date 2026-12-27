@@ -64,7 +64,7 @@ test("приёмка по шагам: накладная, товар со ска
   await expect(page.getByText("Товаров пока нет")).toBeVisible();
 
   await scan("2000000000015");
-  await page.getByRole("button", { name: /^Добавить в приёмку/ }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
   await expect(rows()).toHaveCount(1);
   await fits(page, "товары");
   await scan("2000000000015");
@@ -93,7 +93,7 @@ test("списание по шагам: товар со сканера, прич
   await step("Товары").click();
   await scan("2000000000015");
   await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
-  await page.getByRole("button", { name: /^Добавить в списание/ }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
   await expect(rows()).toHaveCount(1);
   await post();
 });
@@ -104,7 +104,7 @@ test("переоценка по шагам: новая цена, действи�
   await scan("2000000000015");
   await page.getByLabel("Новая цена").fill("31990");
   await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
-  await page.getByRole("button", { name: /^Добавить в переоценку/ }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
   await expect(rows()).toHaveCount(1);
   await expect(rows()).toContainText("31 990");
   await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();

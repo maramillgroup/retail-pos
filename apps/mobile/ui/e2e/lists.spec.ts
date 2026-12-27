@@ -205,3 +205,102 @@ test("карточка сотрудника: разделы — лентой, н
   await bar.getByRole("button", { name: "Основное" }).click();
   await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
 });
+
+test("длинный список рисуется порциями, «Назад» возвращает к той же строке (замечание 897)", async () => {
+  // Магазин на 900 товаров: ответ сервера тот же, строки размножены.
+  await page.route(/\/stock\/catalog(\?|$)/, async (route) => {
+    const r = await route.fetch();
+    const body = (await r.json()) as { rows: { id: string; name: string }[] };
+    const many = Array.from({ length: 900 }, (_, i) => {
+      const x = body.rows[i % body.rows.length];
+      return x && { ...x, id: i < body.rows.length ? x.id : `${x.id}-${i}`, name: `${x.name} № ${i}` };
+    });
+    await route.fulfill({ response: r, json: { ...body, rows: many } });
+  });
+  await open("#/stock/products");
+  const rows = page.locator(".m-rows .m-row");
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThan(200);
+  const box = page.locator(".m-scroll");
+  for (let i = 0; i < 4; i++) {
+    await box.evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await page.waitForTimeout(200);
+  }
+  const was = await rows.count();
+  expect(was).toBeGreaterThan(200);
+  await box.evaluate((e) => (e.scrollTop = 9_000));
+  await page.waitForTimeout(200);
+  const top = await box.evaluate((e) => e.scrollTop);
+  // Первая строка целиком на экране.
+  const at = await rows.evaluateAll((all) => all.findIndex((e) => e.getBoundingClientRect().top > 200));
+  const name = await rows.nth(at).locator("b").first().innerText();
+  await rows.nth(at).click();
+  await page.getByRole("button", { name: "Назад" }).click();
+  await expect(rows.nth(at)).toBeInViewport();
+  expect(await rows.nth(at).locator("b").first().innerText()).toBe(name);
+  expect(Math.abs((await box.evaluate((e) => e.scrollTop)) - top)).toBeLessThan(5);
+  // Открыли раздел заново — список с начала.
+  await open("#/home");
+  await open("#/stock/products");
+  await expect(rows.first()).toBeVisible();
+  expect(await box.evaluate((e) => e.scrollTop)).toBe(0);
+  await page.unrouteAll();
+  errors.splice(0); // карточки размноженных товаров на сервере нет
+});
+
+test("клавиатура телефона сама не открывается: курсор — только по касанию поля (замечание 950)", async () => {
+  const typing = () => page.evaluate(() => document.activeElement?.matches("input, textarea") ?? false);
+  for (const hash of ["stock/suppliers?new=1", "stock/places?new=place", "sales/orders?new=1", "staff/employees?new=1"]) {
+    await open(`#/${hash}`);
+    await expect(page.locator(".m-desk input").first(), hash).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await typing(), hash).toBe(false);
+  }
+  await page.locator(".m-desk input").first().click();
+  expect(await typing()).toBe(true);
+  await open("#/home");
+  // Поиск открывают, чтобы набирать: здесь курсор ставится сам.
+  await open("#/stock/products");
+  await page.getByRole("button", { name: "Поиск" }).click();
+  expect(await typing()).toBe(true);
+});
+
+test("«Все действия и правка» открывает эту же запись, а не список; суммы не налезают на названия (замечание 956)", async () => {
+  for (const list of ["stock/products", "stock/receipts", "stock/writeoffs", "stock/revaluations", "stock/suppliers", "sales/customers"]) {
+    await open(`#/${list}`);
+    await page.locator(".m-rows .m-row").last().click();
+    await page.getByRole("button", { name: "Действия" }).first().click();
+    await page.getByRole("button", { name: "Все действия и правка" }).click();
+    await expect(page.locator(".m-desk"), list).toBeVisible();
+    await page.waitForTimeout(700);
+    // В списке есть «Поиск» и лента разделов, в записи их нет.
+    await expect(page.locator(".m-head").getByRole("button", { name: "Поиск" }), list).toHaveCount(0);
+    await fits(page, `${list}: запись`);
+    const over = await page.evaluate(() =>
+      [...document.querySelectorAll(".uk-prow")].filter((r) => {
+        const value = r.querySelector(".uk-prow__value")?.getBoundingClientRect();
+        const name = r.querySelector(".uk-prow__name");
+        if (!value || !name) return false;
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        return [...text.getClientRects()].some((q) => q.right > value.left + 1 && q.bottom > value.top + 1 && q.top < value.bottom - 1);
+      }).length,
+    );
+    expect(over, list).toBe(0);
+  }
+});
+
+test("окно печати: кнопки на месте, даже когда настройки длиннее экрана (замечание 958)", async () => {
+  const size = page.viewportSize() ?? { width: 393, height: 727 };
+  await open("#/analytics/sellers");
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.getByRole("button", { name: "Действия" }).or(page.getByRole("button", { name: "Ещё", exact: true })).or(page.getByRole("button", { name: /Поделиться/ })).first().click();
+  const w = page.getByRole("dialog").last();
+  if (!(await w.locator(".uk-sh__foot").count())) await w.getByRole("button", { name: /Поделиться/ }).click();
+  const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Печать" });
+  await expect(print).toBeInViewport({ ratio: 1 });
+  await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await expect(print).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Отмена" }).last().click();
+  await page.setViewportSize(size);
+});

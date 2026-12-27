@@ -66,7 +66,10 @@ export class Looker {
       await page.evaluate(() => document.querySelectorAll(".m-chips [aria-current], .m-chips [aria-selected=true]").forEach((e) => e.scrollIntoView({ block: "nearest", inline: "center" })));
       await frame(page);
       // Телефон сам прокручивает к полю, в которое набирают.
-      if (kb) await page.evaluate(() => document.activeElement?.matches("input, textarea") && document.activeElement.scrollIntoView({ block: "nearest" }));
+      if (kb) {
+        await page.evaluate(() => document.activeElement?.matches("input, textarea") && document.activeElement.scrollIntoView({ block: "nearest" }));
+        await frame(page); // список подсказок едет за полем
+      }
       const flaws = await page.evaluate(audit, { top: t, bottom: kb && ios ? kb : kb ? 0 : b, keyboard: kb > 0 });
       this.add(flaws, screen + (kb ? " (клавиатура)" : ""), d.id);
       if (process.env.SHOTS) await this.shot(screen + (kb ? " клавиатура" : ""), d.id);

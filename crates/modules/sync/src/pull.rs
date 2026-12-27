@@ -34,6 +34,7 @@ pub async fn pull_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     };
     let started = chrono::Utc::now();
     let mut before: HashMap<Uuid, i32> = HashMap::new();
+    let mut moves: Vec<Uuid> = Vec::new();
     let schema: String = sqlx::query_scalar(SCHEMA).fetch_one(owner).await?;
     let epoch = local::epoch(owner).await?;
     let mut total = 0;
@@ -60,10 +61,16 @@ pub async fn pull_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
         let p = up.pull(cursor, epoch).await?;
         total += p.rows.len();
         remember(owner, &p.rows, &mut before).await?;
+        moves.extend(
+            p.rows
+                .iter()
+                .filter(|r| r.tbl == "stock_moves")
+                .filter_map(|r| id_of(r, "id")),
+        );
         apply(owner, p.rows, Some(p.cursor)).await?;
         cursor = p.cursor;
         if !p.more {
-            went_negative(owner, &before).await?;
+            went_negative(owner, &before, &moves).await?;
             sqlx::query("UPDATE sync_state SET pulled_at = $1 WHERE id = 1")
                 .bind(started)
                 .execute(owner)
@@ -73,12 +80,16 @@ pub async fn pull_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
     }
 }
 
+fn id_of(r: &PulledRow, column: &str) -> Option<Uuid> {
+    r.row.as_ref()?.get(column)?.as_str()?.parse().ok()
+}
+
 /// Остатки вариантов до приёма.
 async fn remember(owner: &PgPool, rows: &[PulledRow], before: &mut HashMap<Uuid, i32>) -> AppResult<()> {
     let skus: Vec<Uuid> = rows
         .iter()
         .filter(|r| r.tbl == "stock_moves")
-        .filter_map(|r| r.row.as_ref()?.get("sku_id")?.as_str()?.parse().ok())
+        .filter_map(|r| id_of(r, "sku_id"))
         .filter(|s| !before.contains_key(s))
         .collect();
     if skus.is_empty() {
@@ -92,17 +103,23 @@ async fn remember(owner: &PgPool, rows: &[PulledRow], before: &mut HashMap<Uuid,
     Ok(())
 }
 
-/// Остаток ушёл в минус от чужих продаж: последнюю пару продали на двух компьютерах (ТЗ §3.3).
-async fn went_negative(owner: &PgPool, before: &HashMap<Uuid, i32>) -> AppResult<()> {
+/// Остаток ушёл в минус от чужих продаж: последнюю пару продали на двух компьютерах (ТЗ §3.3). Продажа без остатка,
+/// которую подтвердили PIN-кодом, не в счёт: о ней уже сообщил компьютер, где её провели (замечание 840).
+async fn went_negative(owner: &PgPool, before: &HashMap<Uuid, i32>, moves: &[Uuid]) -> AppResult<()> {
     let skus: Vec<Uuid> = before.iter().filter(|(_, q)| **q >= 0).map(|(s, _)| *s).collect();
     if skus.is_empty() {
         return Ok(());
     }
-    let gone: Vec<(Uuid, Uuid)> =
-        sqlx::query_as("SELECT tenant_id, sku_id FROM stock_balances WHERE sku_id = ANY($1) AND qty < 0")
-            .bind(&skus)
-            .fetch_all(owner)
-            .await?;
+    let gone: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT b.tenant_id, b.sku_id FROM stock_balances b WHERE b.sku_id = ANY($1) AND b.qty - coalesce((
+             SELECT sum(m.qty) FROM stock_moves m JOIN pos_check_lines l ON l.id = m.source_line_id
+             WHERE m.id = ANY($2) AND m.sku_id = b.sku_id AND m.source_type = 'pos_sale'
+               AND l.no_stock_approved_by IS NOT NULL), 0) < 0",
+    )
+    .bind(&skus)
+    .bind(moves)
+    .fetch_all(owner)
+    .await?;
     let mut conn = owner.acquire().await?;
     for (tenant, sku) in gone {
         let about = serde_json::json!({ "sku_id": sku });

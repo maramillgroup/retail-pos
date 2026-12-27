@@ -53,7 +53,8 @@ async function go(page: Page, hash: string) {
 
 test("форма приёмки: такой заводской артикул уже есть — добавить к карточке с набранным количеством или новая карточка", async ({ page }) => {
   const call = await enter(page);
-  const factory = `FA ${Date.now() % 1_000_000} (B-7)`;
+  // Не «FA»: с цифрами номера это читается как код места зоны A («A8»), и поиск по месту в тесте 821 находил два товара.
+  const factory = `FB ${Date.now() % 1_000_000} (B-7)`;
   const g = await goods(call, factory);
   expect(g.article).toMatch(/^\d+$/);
   const d = await call<{ id: string }>("POST", "/stock/receipts", { doc_date: today(), lines: [] });

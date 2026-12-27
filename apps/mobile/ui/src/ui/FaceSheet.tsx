@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PIN_FREE, PIN_LENGTH, usePinFree } from "@retail/ui-kit";
+import { PIN_FREE, PIN_LENGTH, PinEntry, usePinFree } from "@retail/ui-kit";
 import { api } from "@desktop/api/client";
 import { failText, useEnv } from "../app/env";
 import { FaceRefused, faceEnable, faceText } from "../app/face";
 import { tr } from "../i18n";
-import { PinDots, PinPad } from "./Pin";
 import { Btn, Failed, Sheet } from "./parts";
 
 /** Включить вход по Face ID: свой PIN-код (`known` — только что введён при входе), затем подтверждение телефона. */
@@ -50,6 +49,7 @@ export function FaceSheet({ known, onDone, onClose }: { known: string | null; on
     }
   };
   const type = (v: string) => {
+    if (busy) return;
     setPin(v);
     setError(null);
     if (v.length === PIN_LENGTH) void start(v);
@@ -60,8 +60,7 @@ export function FaceSheet({ known, onDone, onClose }: { known: string | null; on
       {error && <Failed text={error} />}
       {challenge === null && (given === null || error !== null) ? (
         <>
-          <PinDots value={pin} bad={error !== null} />
-          <PinPad value={pin} onChange={type} disabled={busy} />
+          <PinEntry place="dialog" autoFocus value={pin} invalid={error !== null} onChange={type} />
         </>
       ) : (
         <>

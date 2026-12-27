@@ -19,7 +19,7 @@ export function Rows({ rows, empty }: { rows: { key: string; row: RowView; href?
       </Block>
     );
   return (
-    <div className="m-rows">
+    <div className="m-rows" data-wrap>
       {rows.map((r) => (
         <Row key={r.key} row={r.row} onOpen={r.onOpen ?? (r.href ? () => go(r.href ?? "") : undefined)} />
       ))}

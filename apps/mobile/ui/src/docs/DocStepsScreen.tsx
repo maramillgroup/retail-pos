@@ -61,7 +61,7 @@ export function DocStepsScreen(d: DocSteps) {
         (d.rows.length === 0 ? (
           <Empty icon="stock" title={tr("m.no_goods")} text={d.editable ? tr("m.no_goods_hint") : undefined} />
         ) : (
-          <div className="m-rows">
+          <div className="m-rows" data-wrap>
             {d.rows.map((r) => (
               <Goods key={r.key} row={r} onActions={() => setOpen(r)} />
             ))}
@@ -92,7 +92,7 @@ export function DocStepsScreen(d: DocSteps) {
         </>
       )}
       {step === "history" && (
-        <div className="m-rows">
+        <div className="m-rows" data-wrap>
           {(d.history ?? []).map((h, i) => (
             <Row key={`${h.at}${i}`} row={historyRow(h)} />
           ))}
