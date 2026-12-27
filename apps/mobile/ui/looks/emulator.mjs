@@ -43,11 +43,23 @@ const run = (body, ...args) => page.evaluate(([b, a]) => new Function(b)(...a), 
 
 /** Где на экране начинается страница (под строкой состояния и адресом): пробное нажатие в пустое место. */
 const origin = async () => {
-  await run("window.at = null; const on = (e) => { window.at = [e.clientX, e.clientY]; e.preventDefault(); e.stopPropagation(); }; for (const k of ['pointerdown', 'click']) addEventListener(k, k === 'click' ? (e) => { e.preventDefault(); e.stopPropagation(); } : on, { capture: true, once: true })");
-  sh("input tap 200 1000");
-  for (let i = 0; i < 20 && !(await run("return window.at")); i++) await wait(250);
-  const at = await run("return window.at.map((v) => v * devicePixelRatio)");
-  return [Math.round(200 - at[0]), Math.round(1000 - at[1])];
+  await run("window.at = null; for (const k of ['pointerdown', 'pointerup', 'click']) addEventListener(k, (e) => { if (window.at && window.done) return; e.preventDefault(); e.stopPropagation(); window.at = [e.clientX, e.clientY]; window.done = k === 'click'; }, { capture: true })");
+  // Первое нажатие может забрать сам Chrome — подсказка или «Сохранить пароль?» поверх страницы.
+  for (let n = 0; n < 6; n++) {
+    sh("input tap 200 900");
+    for (let i = 0; i < 12 && !(await run("return window.at")); i++) await wait(250);
+    const at = await run("return window.at?.map((v) => v * devicePixelRatio) ?? null");
+    if (at) {
+      await wait(500);
+      await run("window.done = true");
+      return [Math.round(200 - at[0]), Math.round(900 - at[1])];
+    }
+    console.log("нажатие не дошло до страницы:", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").trim());
+    sh("input keyevent 111");
+    await wait(1000);
+  }
+  writeFileSync(`${dir}/oshibka.png`, adb("exec-out", "screencap", "-p"));
+  throw new Error("нажатия не доходят до страницы");
 };
 let from = [0, 0];
 const phone = {
