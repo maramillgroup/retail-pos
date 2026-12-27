@@ -865,7 +865,7 @@ async fn categories_checks_and_search() {
     assert_eq!(words["rows"].as_array().map(Vec::len), Some(1), "{words}");
     let none = x.get("/api/v1/money/expenses?method=bank").await.body;
     assert_eq!(none["rows"].as_array().map(Vec::len), Some(0));
-    // Несколько значений сразу (ADR-0100).
+    // Несколько значений сразу (ADR-0101).
     let own = x.get("/api/v1/money/expenses?method=own").await.body;
     let two = x.get("/api/v1/money/expenses?method=own%3Bbank").await.body;
     assert!(own["rows"].as_array().is_some_and(|r| !r.is_empty()), "{own}");

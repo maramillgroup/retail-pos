@@ -57,8 +57,8 @@ test("акция: создать, этикетка, касса сама даёт
 
   const panel = page.getByRole("region", { name: "Новая акция" });
   // Шесть видов, слова «тенге» нет нигде.
-  await panel.getByRole("button", { name: "Тип", exact: true }).click();
-  await expect(panel.getByRole("listbox", { name: "Тип" }).getByRole("option")).toHaveText(["Скидка в процентах", "Скидка суммой", "Новая цена", "Скидка на второй товар", "Скидка от суммы чека", "День рождения"]);
+  await panel.getByRole("button", { name: "Вид", exact: true }).click();
+  await expect(panel.getByRole("listbox", { name: "Вид" }).getByRole("option")).toHaveText(["Скидка в процентах", "Скидка суммой", "Новая цена", "Скидка на второй товар", "Скидка от суммы чека", "День рождения"]);
   await page.keyboard.press("Escape");
   await expect(panel).not.toContainText(/тенге/i);
 
@@ -173,7 +173,7 @@ test("акции: шесть видов создаются с экрана, за
     await go(page, "#/sales/promos");
     await page.locator(".uk-scr-page").getByRole("button", { name: /^\+? ?Новая акция$/ }).first().click();
     const panel = page.getByRole("region", { name: "Новая акция" });
-    await pick(panel, "Тип", kind);
+    await pick(panel, "Вид", kind);
     await panel.getByLabel("Название").fill(`Проверка: ${kind}`);
     for (const [label, value] of fields) await panel.getByRole("textbox", { name: label }).fill(value);
     await panel.getByRole("textbox", { name: "Период с" }).fill(start);
@@ -195,8 +195,7 @@ test("акции: шесть видов создаются с экрана, за
   await go(page, "#/sales/promos");
   // Поиск первого сценария список запомнил — убрать.
   await page.getByRole("searchbox").first().fill("");
-  await expect(page.getByText("Ничего не найдено")).toBeVisible();
-  await page.getByRole("button", { name: "Убрать фильтр «Действуют и запланированы»" }).click();
+  // Без выбора сотрудника видны и завершённые (ADR-0101).
   await expect(page.getByRole("table", { name: "Акции" }).locator("tbody tr").filter({ hasText: "Проверка: " })).toHaveCount(kinds.length);
 
   await page.setViewportSize({ width: 640, height: 900 });

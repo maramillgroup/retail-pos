@@ -124,15 +124,14 @@ test("339, 340, 341, 343, 357: журнал — без строки-поясне
   // Сортировка по дате — щелчком по заголовку.
   await page.getByRole("table", { name: "Все уведомления" }).getByRole("button", { name: /^Дата и время/ }).click();
   await expect(page.getByRole("table", { name: "Все уведомления" }).getByRole("columnheader", { name: /Дата и время/ })).toHaveAttribute("aria-sort", /ascending|descending/);
-  // Период: «Вчера» и свой период по календарю.
+  // Период: готовые сроки списком, свои даты — календарём (ADR-0101).
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   const panel = page.locator("#filters");
   await panel.getByRole("button", { name: "Период", exact: true }).click();
   const opts = await page.getByRole("listbox", { name: "Период" }).getByRole("option").allInnerTexts();
-  expect(opts).toEqual(["Сегодня", "Вчера", "7 дней", "30 дней", "90 дней", "Свой период"]);
-  await page.getByRole("listbox", { name: "Период" }).getByRole("option", { name: "Свой период" }).click();
-  await expect(panel.getByLabel("Период с")).toBeVisible();
-  await expect(panel.getByLabel("Период по")).toBeVisible();
+  expect(opts).toEqual(["Всё время", "Сегодня", "Вчера", "7 дней", "30 дней", "90 дней", "Этот месяц", "Прошлый месяц"]);
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "Выбрать даты" })).toBeVisible();
   await panel.getByRole("button", { name: /^Показать/ }).click();
   // 341: пусто по поиску — «Ничего не найдено»; одно состояние на любой период.
   await page.getByPlaceholder("Поиск по тексту уведомления").fill("нет такого уведомления");

@@ -1,18 +1,18 @@
 import { dmy, formatDateTime, formatMoney, numberField, taxIdError, type NumberRules, type NumberSettings } from "@retail/ui-kit";
 import type { Employee, EmployeeEvent, Me } from "../../api/client";
+import { valuesOf } from "../../app/filters";
 import { tr } from "../../i18n";
 
 export interface StaffFilters {
-  /** Роль (id) или пусто — все. */
+  /** Роли (id) через «;» или пусто — все. */
   role: string;
-  now: "" | "on" | "off";
-  access: "open" | "closed" | "all";
+  /** `on` — на смене, `off` — нет. */
+  now: string;
+  /** `open` — доступ открыт, `closed` — закрыт. */
+  access: string;
 }
 
-export const NO_FILTERS: StaffFilters = { role: "", now: "", access: "open" };
-
-/** Все, и с закрытым доступом, — переход из общего поиска. */
-export const ALL_STAFF: StaffFilters = { ...NO_FILTERS, access: "all" };
+export const NO_FILTERS: StaffFilters = { role: "", now: "", access: "" };
 
 /** Причины закрытия доступа: код сервера и подпись; своя причина — «Другое». */
 export const CLOSE_REASONS: [string, string][] = [
@@ -52,9 +52,9 @@ export function findStaff(rows: Employee[], q: string, f: StaffFilters): Employe
   return rows.filter(
     (e) =>
       (!text || fullName(e).toLowerCase().includes(text) || (tail !== "" && (digits(e.phone).includes(tail) || digits(e.whatsapp).includes(tail)))) &&
-      (!f.role || e.role_id === f.role) &&
+      (!f.role || valuesOf(f.role).includes(e.role_id)) &&
       (!f.now || e.on_shift === (f.now === "on")) &&
-      (f.access === "all" || (e.closed_at !== null) === (f.access === "closed")),
+      (!f.access || (e.closed_at !== null) === (f.access === "closed")),
   );
 }
 

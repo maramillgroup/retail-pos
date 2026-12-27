@@ -2809,7 +2809,7 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
         names(&list(&format!("?type_id={}", boots_type.as_str().unwrap())).await),
         ["Ботильоны замша"]
     );
-    // Несколько значений сразу (ADR-0100): наличие, сезон, категория или тип.
+    // Несколько значений сразу (ADR-0101): наличие, сезон, категория или тип.
     assert_eq!(names(&list("?stock=low%3Bout").await), ["Кроссовки текстиль"]);
     assert_eq!(names(&list("?season=summer%3Bdemi").await).len(), 2);
     assert_eq!(

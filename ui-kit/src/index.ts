@@ -19,6 +19,7 @@ export { latinText } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
 export { TopBarSearch, type SearchRow, type SearchSection } from "./topsearch";
+export { PeriodPick, RangeCalendar, periodDates, periodOf, periodTerms, periodText, type PeriodValue } from "./period-pick";
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople } from "./confirm";

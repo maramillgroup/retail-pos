@@ -1,27 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  SelectBox,
-  Button,
-  DataTable,
-  ListScreen,
-  FoundLine,
-  FilterField,
-  FilterPanel,
-  Pager,
-  PlusButton,
-  formatMoney,
-  formatPercentBp,
-  formatPhone,
-  plural,
-  todayIso,
-  sortRows,
-} from "@retail/ui-kit";
+import { Button, DataTable, ListScreen, FoundLine, Pager, PlusButton, formatMoney, formatPercentBp, formatPhone, plural, todayIso, sortRows, dmy } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type SupplierList, type SupplierRow, type SupplierView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useKeptCard, useLinkedRow, useListState } from "../../../app/listState";
+import { useFilters } from "../../../app/filters";
 import { can, errorText, type StockEnv } from "../env";
-import { dmy } from "../pages/ReceiptList";
 import { SupplierPanel } from "./SupplierPanel";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
@@ -45,6 +29,7 @@ interface Filters {
   receipts: string;
 }
 const EMPTY: Filters = { city: "", receipts: "" };
+const toQuery = (f: Filters, q: string) => ({ q: q.trim() || null, city: f.city || null, receipts: f.receipts || null });
 
 export function Suppliers({ env }: { env: StockEnv }) {
   const session = env.session;
@@ -52,13 +37,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
   envRef.current = env;
   const canEdit = can(env, "stock.suppliers.manage");
   const seeCost = can(env, "stock.products.view_cost");
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => EMPTY, null, EMPTY);
-  const [draft, setDraft] = useState<Filters>(filters);
-  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
-  useEffect(() => setDraft(filters), [filters]);
-  const [panelOpen, setPanelOpen] = useState(false);
-  // «Показать N поставщиков» — как в других списках (замечание 71 к b1.2).
-  const [draftCount, setDraftCount] = useState<number | null>(null);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<SupplierList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +61,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
-      const d = await api.supplierList(session, { q: q.trim() || null, city: filters.city || null, receipts: filters.receipts || null });
+      const d = await api.supplierList(session, toQuery(filters, q));
       if (my !== loadSeq.current) return;
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.supplier.id)).map((r) => r.supplier.id)));
@@ -97,21 +76,6 @@ export function Suppliers({ env }: { env: StockEnv }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    if (!panelOpen) return;
-    let live = true;
-    const t = window.setTimeout(() => {
-      void api
-        .supplierList(session, { q: q.trim() || null, city: draft.city || null, receipts: draft.receipts || null })
-        .then((d) => live && setDraftCount(d.rows.length))
-        .catch(() => live && setDraftCount(null));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [panelOpen, draft, session, q]);
 
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: закуп — с правом.
   const known: ListColumn<SupplierRow>[] = [
@@ -150,11 +114,20 @@ export function Suppliers({ env }: { env: StockEnv }) {
   const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.supplier.id));
-  const chips = [
-    ...(filters.city ? [{ key: "city", label: filters.city, onRemove: () => setFilters({ ...filters, city: "" }) }] : []),
-    ...(filters.receipts ? [{ key: "receipts", label: tr("suppliers.receipts_named", { receipts: RECEIPTS.find(([k]) => k === filters.receipts)?.[1].toLowerCase() ?? "" }), onRemove: () => setFilters({ ...filters, receipts: "" }) }] : []),
-  ];
-  const filtered = chips.length > 0 || q.trim() !== "";
+  const bar = useFilters<Filters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: EMPTY,
+    forms: FORMS,
+    count: data?.count ?? null,
+    countOf: async (f) => (await api.supplierList(session, toQuery(f, q))).count,
+    defs: [
+      { key: "receipts", label: tr("common.receipts"), at: "status", type: "one", options: RECEIPTS, chip: (text) => tr("suppliers.receipts_named", { receipts: text.toLowerCase() }) },
+      { key: "city", label: tr("suppliers.city"), at: "where", type: "many", options: (data?.cities ?? []).map((c) => [c, c]) },
+    ],
+  });
+  const filtered = bar.on || q.trim() !== "";
   const sheetRows = chosen.length ? chosen : rows;
   const subtitle = chosen.length ? tr("suppliers.selected") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
 
@@ -166,55 +139,14 @@ export function Suppliers({ env }: { env: StockEnv }) {
         search,
         onSearch: setSearch,
         placeholder: tr("suppliers.search"),
-        filterCount: chips.length,
-        filtersOpen: panelOpen,
-        onToggleFilters: () => {
-          if (!panelOpen) setDraft(filters);
-          setPanelOpen(!panelOpen);
-        },
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: canEdit ? <PlusButton label={tr("suppliers.new")} items={[{ label: tr("suppliers.new"), onClick: () => setCard("new") }]} /> : undefined,
       }}
-      filters={
-        panelOpen && (
-          <FilterPanel
-            onClose={() => setPanelOpen(false)}
-            onReset={() => setDraft({ city: "", receipts: "" })}
-            canReset={Boolean(draft.city || draft.receipts)}
-            onShow={() => {
-              setFilters(draft);
-              setPanelOpen(false);
-            }}
-            showLabel={tr("common.show_count", { count: draftCount ?? data?.rows.length ?? 0, count2: plural(draftCount ?? data?.rows.length ?? 0, FORMS) })}
-          >
-            <FilterField label={tr("suppliers.city")}>
-              {(id) => (
-                <SelectBox id={id} className="uk-fp__input" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
-                  <option value="">{tr("kit.all")}</option>
-                  {(data?.cities ?? []).map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </SelectBox>
-              )}
-            </FilterField>
-            <FilterField label={tr("common.receipts")}>
-              {(id) => (
-                <SelectBox id={id} className="uk-fp__input" value={draft.receipts} onChange={(e) => setDraft({ ...draft, receipts: e.target.value })}>
-                  <option value="">{tr("common.any_plural")}</option>
-                  {RECEIPTS.map(([v, t]) => (
-                    <option key={v} value={v}>
-                      {t}
-                    </option>
-                  ))}
-                </SelectBox>
-              )}
-            </FilterField>
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={
         data && (
           <FoundLine
@@ -242,7 +174,7 @@ export function Suppliers({ env }: { env: StockEnv }) {
       onClear={() => {
         setSearch("");
         setQ("");
-        setFilters({ city: "", receipts: "" });
+        clearFilters();
       }}
       after={
         <>

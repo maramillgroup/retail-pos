@@ -108,6 +108,7 @@ export const ru = {
   "common.shift": "Смена",
   "common.time": "Время",
   "common.return_suffix": "‑В",
+  "common.kind": "Вид",
   "common.type": "Тип",
   "common.return": "Возврат",
   "common.sale": "Продажа",

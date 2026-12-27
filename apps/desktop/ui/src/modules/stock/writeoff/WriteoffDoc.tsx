@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+  dmy,
   DocActions,
   SizePills,
   ColumnsMenu,
@@ -39,7 +40,6 @@ import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref } from "../kinds";
-import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";

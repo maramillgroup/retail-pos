@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   SizePills,
-  SelectBox,
   DataTable,
   FilterField,
-  FilterPanel,
   FoundLine,
   Pager,
   formatCount,
@@ -19,18 +17,17 @@ import {
   sortRows,
   ListScreen,
   Button,
-  Pill,
-  filtersDiffer,
+  dmy,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type CategoryView, type ProductFilter, type ProductList, type ProductRow, type SupplierView, type UnitView, type SizeScaleView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
+import { useFilters, valuesOf, type Option } from "../../../app/filters";
 import { placeOfLabel } from "../../../app/scan";
 import { can, errorText, type StockEnv } from "../env";
 import { GENDERS, SEASONS as SEASON_LIST, stockHref } from "../kinds";
 import { useServerTotals } from "../totals";
-import { Choice, dmy } from "../pages/ReceiptList";
 import { usePhotos } from "../receipt/photos";
 import { labelsOfSkus } from "../../print/model";
 import { PrintExport, listForm } from "../../print/PrintExport";
@@ -60,11 +57,11 @@ const SEASONS: [string, string, string][] = SEASON_LIST.map(([k, t]) => [k, t, t
 
 interface Filters {
   stock: string;
-  /** `c:<id>` — категория со всеми типами, `t:<id>` — тип (ADR-0026 п. 1). */
+  /** `c:<id>` — категория со всеми типами, `t:<id>` — тип (ADR-0026 п. 1); несколько — через «;». */
   category: string;
   season: string;
   /** Пол (замечание 309). */
-  gender?: string;
+  gender: string;
   size: string;
   supplier: string;
   priceFrom: string;
@@ -73,15 +70,20 @@ interface Filters {
 }
 
 const EMPTY: Filters = { stock: "", category: "", season: "", gender: "", size: "", supplier: "", priceFrom: "", priceTo: "", idle: "" };
-/** По умолчанию — «В наличии», как в макете. */
-const DEFAULT: Filters = { ...EMPTY, stock: "in" };
+
+/** Категории и типы хранятся вместе; серверу — отдельно. */
+const idsOf = (v: string, kind: "c:" | "t:") =>
+  valuesOf(v)
+    .filter((x) => x.startsWith(kind))
+    .map((x) => x.slice(2))
+    .join(";") || null;
 
 function toQuery(f: Filters, q: string): Partial<ProductFilter> {
   return {
     q: q.trim() || null,
     stock: f.stock || null,
-    category_id: f.category.startsWith("c:") ? f.category.slice(2) : null,
-    type_id: f.category.startsWith("t:") ? f.category.slice(2) : null,
+    category_id: idsOf(f.category, "c:"),
+    type_id: idsOf(f.category, "t:"),
     season: f.season || null,
     gender: f.gender || null,
     size: f.size || null,
@@ -111,11 +113,6 @@ function priceError(f: Filters): string | null {
 
 function pricesOk(f: Filters): boolean {
   return priceError(f) === null;
-}
-
-/** Выбранные размеры: «37;38» — несколько сразу (замечание 49 к b1.2). */
-function sizesOf(v: string): string[] {
-  return v.split(";").filter(Boolean);
 }
 
 type Units = Map<string, UnitView>;
@@ -170,12 +167,7 @@ function ProductCellView({ session, row, thumb }: { session: string; row: Produc
 export function Products({ env }: { env: StockEnv }) {
   const today = todayIso();
   const seeCost = can(env, "stock.products.view_cost");
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULT, null, EMPTY);
-  const [draft, setDraft] = useState<Filters>(filters);
-  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
-  useEffect(() => setDraft(filters), [filters]);
-  const [draftCount, setDraftCount] = useState<number | null>(null);
-  const [panel, setPanel] = useState(false);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<ProductList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -243,30 +235,6 @@ export function Products({ env }: { env: StockEnv }) {
     void load();
   }, [load]);
 
-  // «Показать N товаров»: число по фильтрам панели, пока их не применили.
-  useEffect(() => {
-    if (!panel || !pricesOk(draft)) return;
-    let live = true;
-    const t = window.setTimeout(() => {
-      void api
-        .productList(session, toQuery(draft, q))
-        .then((d) => live && setDraftCount(d.count))
-        .catch(() => live && setDraftCount(null));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [panel, draft, session, q]);
-
-  const openPanel = () => {
-    if (!panel) {
-      setDraft(filters);
-      setDraftCount(data?.count ?? null);
-    }
-    setPanel(!panel);
-  };
-
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: закупочная цена и наценка — с правом.
   const known: ListColumn<ProductRow>[] = useMemo(
     () => [
@@ -314,32 +282,65 @@ export function Products({ env }: { env: StockEnv }) {
   const rows = sortRows(data?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.product_id));
-  const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
-  const categoryName = (v: string) => {
-    const id = v.slice(2);
-    if (v.startsWith("c:")) return categories.find((c) => c.id === id)?.name ?? tr("common.category");
-    return categories.flatMap((c) => c.types).find((t) => t.id === id)?.name ?? tr("common.type");
-  };
-  const priceChip = () => {
-    const from = parseMoney(filters.priceFrom);
-    const to = parseMoney(filters.priceTo);
+  const priceText = (f: Filters) => {
+    const from = parseMoney(f.priceFrom);
+    const to = parseMoney(f.priceTo);
+    if (from === null && to === null) return "";
     return from !== null && to !== null ? `${formatMoney(from)} – ${formatMoney(to)}` : from !== null ? tr("products.from_value", { from: formatMoney(from) }) : tr("products.to_value", { to: formatMoney(to ?? 0) });
   };
-  const chips = [
-    ...(filters.stock ? [{ key: "stock", label: name(STOCK, filters.stock), onRemove: () => setFilters({ ...filters, stock: "" }) }] : []),
-    ...(filters.category ? [{ key: "category", label: categoryName(filters.category), onRemove: () => setFilters({ ...filters, category: "" }) }] : []),
-    ...(filters.gender ? [{ key: "gender", label: GENDERS.find(([k]) => k === filters.gender)?.[1] ?? "", onRemove: () => setFilters({ ...filters, gender: "" }) }] : []),
-    ...(filters.season ? [{ key: "season", label: SEASONS.find(([k]) => k === filters.season)?.[1] ?? "", onRemove: () => setFilters({ ...filters, season: "" }) }] : []),
-    ...(filters.size ? [{ key: "size", label: `${sizesOf(filters.size).length > 1 ? tr("common.sizes") : tr("kit.size")} ${sizesOf(filters.size).join(", ")}`, onRemove: () => setFilters({ ...filters, size: "" }) }] : []),
-    ...(filters.supplier
-      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? tr("common.supplier"), onRemove: () => setFilters({ ...filters, supplier: "" }) }]
-      : []),
-    ...(parseMoney(filters.priceFrom) !== null || parseMoney(filters.priceTo) !== null
-      ? [{ key: "price", label: priceChip(), onRemove: () => setFilters({ ...filters, priceFrom: "", priceTo: "" }) }]
-      : []),
-    ...(filters.idle ? [{ key: "idle", label: tr("products.no_sales_for", { idle: name(IDLE, filters.idle) }), onRemove: () => setFilters({ ...filters, idle: "" }) }] : []),
-  ];
-  const filtered = chips.length > 0 || q.trim() !== "";
+  const bar = useFilters<Filters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: EMPTY,
+    forms: FORMS,
+    count: data?.count ?? null,
+    countOf: async (f) => (await api.productList(session, toQuery(f, q))).count,
+    valid: pricesOk,
+    columns: 4,
+    defs: [
+      { key: "stock", label: tr("products.availability"), at: "status", type: "many", options: STOCK },
+      { key: "idle", label: tr("products.no_sales"), at: "status", type: "one", options: IDLE, chip: (idle) => tr("products.no_sales_for", { idle }) },
+      {
+        key: "category",
+        label: tr("common.category"),
+        at: "goods",
+        type: "many",
+        options: categories
+          .filter((c) => c.types.length > 0)
+          .flatMap((c) => [[`c:${c.id}`, `${c.name} ${tr("products.dash_all")}`, c.name], ...c.types.map((t): Option => [`t:${t.id}`, t.name, c.name])] as Option[]),
+        chip: (text) => text.replaceAll(` ${tr("products.dash_all")}`, ""),
+      },
+      { key: "gender", label: tr("common.gender"), at: "goods", type: "many", options: GENDERS },
+      { key: "season", label: tr("common.season"), at: "goods", type: "many", options: SEASON_LIST },
+      { key: "size", label: tr("kit.size"), at: "goods", type: "sizes", options: sizeChoices(data?.sizes ?? [], scales).map((z) => [z, z]) },
+      { key: "supplier", label: tr("common.supplier"), at: "who", type: "many", options: suppliers.map((x) => [x.id, x.name]) },
+      {
+        key: "priceFrom",
+        label: tr("products.price_tenge"),
+        at: "money",
+        type: "own",
+        text: priceText,
+        none: { priceFrom: "", priceTo: "" },
+        render: (f, change) => (
+          <FilterField label={tr("products.price_tenge")}>
+            {(id) => (
+              <div className="uk-fp__pair uk-fp__pair--row">
+                {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
+                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.from")} aria-label={tr("products.price_from")} aria-invalid={rangeError(f) ? true : undefined} value={f.priceFrom} onChange={(v) => change({ priceFrom: v })} />
+                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.to_time")} aria-label={tr("products.price_to")} aria-invalid={rangeError(f) ? true : undefined} value={f.priceTo} onChange={(v) => change({ priceTo: v })} />
+                {/* Место под ошибку есть всегда — панель не раздвигается (замечание 208). */}
+                <span className="uk-field__error uk-fp__pair-err" role={rangeError(f) ? "alert" : undefined}>
+                  {rangeError(f) ?? ""}
+                </span>
+              </div>
+            )}
+          </FilterField>
+        ),
+      },
+    ],
+  });
+  const filtered = bar.on || q.trim() !== "";
 
   const unitsText = (list: { unit_code: string; qty: number }[]) => list.map((u) => qtyText(units, u.qty, u.unit_code)).join(" · ");
   const foundRest = data ? [unitsText(data.qty), tr("common.for_total", { totalCost: formatMoney(data.amount) })].filter(Boolean) : [];
@@ -352,7 +353,7 @@ export function Products({ env }: { env: StockEnv }) {
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
   const sheetRows = chosen.length ? chosen : rows;
-  const subtitle = chosen.length ? tr("products.selected") : tr("products.whole_list_stock", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS), stock: filters.stock ? ` · ${name(STOCK, filters.stock)}` : "" });
+  const subtitle = chosen.length ? tr("products.selected") : tr("products.whole_list_stock", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS), stock: bar.chips.map((c) => ` · ${c.label}`).join("") });
 
   // Этикетки выбранных — по остатку, на каждую единицу (ADR-0049).
   const labelSkus = chosen.flatMap((r) => r.sizes.filter((z) => z.qty > 0).map((z) => z.sku_id));
@@ -370,85 +371,13 @@ export function Products({ env }: { env: StockEnv }) {
         // Метка места — товары с этого места (замечание 821).
         onScan: (code) => setSearch(placeOfLabel(code)),
         placeholder: tr("products.search"),
-        filterCount: chips.length,
-        filtersOpen: panel,
-        onToggleFilters: openPanel,
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare("table"),
         shareCount: chosen.length || undefined,
       }}
-      filters={panel && (
-        <FilterPanel
-          onClose={openPanel}
-          columns={4}
-          onReset={() => setDraft(EMPTY)}
-          canReset={filtersDiffer(draft, EMPTY)}
-          onShow={() => {
-            if (!pricesOk(draft)) return;
-            setFilters(draft);
-            setPanel(false);
-          }}
-          // Кнопка не меняется — ошибка у полей цены (замечание 81 к b1.6).
-          showLabel={tr("common.show_count", { count: draftCount ?? data?.count ?? 0, count2: plural(draftCount ?? data?.count ?? 0, FORMS) })}
-        >
-          <Choice label={tr("products.availability")} all={tr("kit.all")} value={draft.stock} options={STOCK} onChange={(v) => setDraft({ ...draft, stock: v })} />
-          <FilterField label={tr("common.category")}>
-            {(id) => (
-              <SelectBox id={id} className="uk-fp__input" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
-                <option value="">{tr("kit.all")}</option>
-                {categories
-                  .filter((c) => c.types.length > 0)
-                  .map((c) => (
-                    <optgroup key={c.id} label={c.name}>
-                      <option value={`c:${c.id}`}>{c.name} {tr("products.dash_all")}</option>
-                      {c.types.map((t) => (
-                        <option key={t.id} value={`t:${t.id}`}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-              </SelectBox>
-            )}
-          </FilterField>
-          <Choice label={tr("common.gender")} all={tr("kit.all")} value={draft.gender ?? ""} options={GENDERS} onChange={(v) => setDraft({ ...draft, gender: v })} />
-          <Choice label={tr("common.season")} all={tr("kit.all")} value={draft.season} options={SEASONS.map(([k, t]) => [k, t])} onChange={(v) => setDraft({ ...draft, season: v })} />
-          <FilterField label={tr("kit.size")}>
-            {() => (
-              <div className="uk-prod-size-pick" role="group" aria-label={tr("common.sizes")}>
-                {sizeChoices(data?.sizes ?? [], scales).map((z) => {
-                  const on = sizesOf(draft.size).includes(z);
-                  return (
-                    <Pill
-                      key={z}
-                      selected={on}
-                      onClick={() => setDraft({ ...draft, size: (on ? sizesOf(draft.size).filter((x) => x !== z) : [...sizesOf(draft.size), z]).join(";") })}
-                    >
-                      {z}
-                    </Pill>
-                  );
-                })}
-              </div>
-            )}
-          </FilterField>
-          <Choice label={tr("common.supplier")} all={tr("kit.all")} value={draft.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setDraft({ ...draft, supplier: v })} />
-          <FilterField label={tr("products.price_tenge")}>
-            {(id) => (
-              <div className="uk-fp__pair uk-fp__pair--row">
-                {/* Общее числовое поле: ошибка — у того поля, где она есть (замечание 12 к b1.3). */}
-                <NumberField id={id} className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.from")} aria-label={tr("products.price_from")} aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceFrom} onChange={(v) => setDraft({ ...draft, priceFrom: v })} />
-                <NumberField className="uk-fp__input" rules={PRICE_RULES} placeholder={tr("common.to_time")} aria-label={tr("products.price_to")} aria-invalid={rangeError(draft) ? true : undefined} value={draft.priceTo} onChange={(v) => setDraft({ ...draft, priceTo: v })} />
-                {/* Место под ошибку есть всегда — панель не раздвигается (замечание 208). */}
-                <span className="uk-field__error uk-fp__pair-err" role={rangeError(draft) ? "alert" : undefined}>
-                  {rangeError(draft) ?? ""}
-                </span>
-              </div>
-            )}
-          </FilterField>
-          <Choice label={tr("products.no_sales")} all={tr("kit.all")} value={draft.idle} options={IDLE} onChange={(v) => setDraft({ ...draft, idle: v })} />
-        </FilterPanel>
-      )}
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={data && (
         <FoundLine
           filtered={filtered}

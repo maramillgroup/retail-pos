@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+  dmy,
   DocActions,
   formatDateTime,
   SizePills,
@@ -56,7 +57,6 @@ import { useUndoRemove } from "../undo";
 import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
-import { dmy } from "../pages/ReceiptList";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
 import { ProductPanel, type ExistingLine, type PanelMode } from "./ProductPanel";

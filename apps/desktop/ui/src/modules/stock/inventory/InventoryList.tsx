@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, DataTable, FilterField, FilterPanel, FoundLine, ListScreen, Pager, PeriodField, PlusButton, StatusPill, dmy, filtersDiffer, localDay, parseDmy, periodError, plural, sortRows, todayIso } from "@retail/ui-kit";
+import { Button, DataTable, FoundLine, ListScreen, Pager, PlusButton, StatusPill, dmy, localDay, plural, sortRows, todayIso, periodDates } from "@retail/ui-kit";
 import { api, type InventoryFilter, type InventoryList as Data, type InventoryRow } from "../../../api/client";
 import { useLink } from "../../../api/link";
 import { noText } from "../../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
-import { threeMonths, useListState } from "../../../app/listState";
+import { useFilters } from "../../../app/filters";
+import { useListState } from "../../../app/listState";
 import { tr } from "../../../i18n";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { can, errorText, type StockEnv } from "../env";
 import { docNo, stockHref, unitsText } from "../kinds";
-import { Choice, periodLabel, printPeriod, shortDateTime } from "../pages/ReceiptList";
+import { printPeriod, shortDateTime } from "../pages/ReceiptList";
 import { NewInventory } from "./NewInventory";
 import { INVENTORY_FORMS, KIND_TEXT, STATUS_PILL, STATUS_TEXT, rowStatus, signedMoney, useUnits } from "./text";
 
 /**
- * Список инвентаризаций (макет Inventory, ТЗ «столбцы списков», ADR-0052): фильтры «Период · Вид · Статус ·
- * Расхождения · Место · Кто проводил», по умолчанию — три месяца; «недостача за период» считает сервер.
+ * Список инвентаризаций (макет Inventory, ТЗ «столбцы списков», ADR-0052): фильтры «Период · Статус · Вид ·
+ * Расхождения · Автор · Место», «недостача за период» считает сервер.
  */
 const LIST = "inventory";
 
 interface Filters {
-  from: string;
-  to: string;
+  period: string;
   kind: string;
   status: string;
   diff: string;
@@ -29,17 +29,15 @@ interface Filters {
   user: string;
 }
 
-const EMPTY: Filters = { from: "", to: "", kind: "", status: "", diff: "", place: "", user: "" };
-const defaultFilters = (today: string): Filters => ({ ...EMPTY, ...threeMonths(today) });
+const EMPTY: Filters = { period: "", kind: "", status: "", diff: "", place: "", user: "" };
 
 const KINDS: [string, string][] = [
   ["full", KIND_TEXT.full],
   ["partial", KIND_TEXT.partial],
 ];
 const STATUSES: [string, string][] = ["counting", "review", "posted", "draft"].map((s) => [s, STATUS_TEXT[s]]);
-/** «На проверке» — не статус документа на сервере, а проведённая с нерешёнными расхождениями: отбирается из проведённых. */
-const ON_REVIEW = "reviews";
-const REVIEW_STATUS: [string, string] = [ON_REVIEW, tr("inventory.reviews")];
+/** «На проверке» — проведённая с нерешёнными расхождениями. */
+const REVIEW_STATUS: [string, string] = ["reviews", tr("inventory.reviews")];
 const DIFFS: [string, string][] = [
   ["shortage", tr("inventory.has_shortage")],
   ["surplus", tr("inventory.has_surplus")],
@@ -48,11 +46,12 @@ const DIFFS: [string, string][] = [
 ];
 
 function toQuery(f: Filters, q: string): Partial<InventoryFilter> {
+  const { from, to } = periodDates(f.period, todayIso());
   return {
-    from: f.from || null,
-    to: f.to || null,
+    from: from || null,
+    to: to || null,
     kind: f.kind || null,
-    status: (f.status === ON_REVIEW ? "posted" : f.status) || null,
+    status: f.status || null,
     diff: f.diff || null,
     location_id: f.place || null,
     user_id: f.user || null,
@@ -60,33 +59,16 @@ function toQuery(f: Filters, q: string): Partial<InventoryFilter> {
   };
 }
 
-async function fetchList(session: string, f: Filters, q: string): Promise<Data> {
-  const d = await api.inventories(session, toQuery(f, q));
-  if (f.status !== ON_REVIEW) return d;
-  const rows = d.rows.filter((r) => r.reviews_open > 0);
-  // Недостачу за период сервер посчитал по всем проведённым — к этому отбору она не относится.
-  return { ...d, rows, count: rows.length, shortage: null };
-}
-
 export function InventoryList({ env }: { env: StockEnv }) {
   const { session } = env;
   const today = todayIso();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today), null, EMPTY);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, EMPTY);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<Data | null>(null);
   // Инвентаризаций нет совсем (а не только по фильтру) — другое пустое состояние (ТЗ 8.6).
   const [none, setNone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const link = useLink();
-  const [panel, setPanel] = useState(false);
-  const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
-  // Окно фильтров показывает то, что применено (замечание 381).
-  useEffect(() => setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters }), [filters]);
-  const resetDraft = useMemo(() => {
-    const d = defaultFilters(today);
-    return { from: dmy(d.from), to: dmy(d.to), rest: d };
-  }, [today]);
-  const [draftCount, setDraftCount] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
@@ -108,7 +90,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
     const my = ++loadSeq.current;
     setError(null);
     try {
-      const d = await fetchList(session, filters, q);
+      const d = await api.inventories(session, toQuery(filters, q));
       const nothing = d.count === 0 && (await api.inventories(session)).count === 0;
       if (my !== loadSeq.current) return;
       setNone(nothing);
@@ -124,35 +106,6 @@ export function InventoryList({ env }: { env: StockEnv }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // «Показать N инвентаризаций»: число по фильтрам панели, пока их не применили.
-  const draftFilters = useMemo((): Filters | null => {
-    const from = parseDmy(draft.from);
-    const to = parseDmy(draft.to);
-    return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
-  }, [draft, today]);
-  useEffect(() => {
-    if (!panel || !draftFilters) return;
-    let live = true;
-    const t = window.setTimeout(() => {
-      void fetchList(session, draftFilters, q)
-        .then((d) => live && setDraftCount(d.count))
-        .catch(() => live && setDraftCount(null));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [panel, draftFilters, session, q]);
-
-  const openPanel = () => {
-    if (!panel) {
-      setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
-      setDraftCount(data?.count ?? null);
-    }
-    setPanel(!panel);
-  };
-  const setRest = (p: Partial<Filters>) => setDraft({ ...draft, rest: { ...draft.rest, ...p } });
 
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»; суммы — тому, кто проводит и видит закупочные цены.
   const known: ListColumn<InventoryRow>[] = useMemo(
@@ -182,33 +135,28 @@ export function InventoryList({ env }: { env: StockEnv }) {
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
   const count = (n: number) => `${n} ${plural(n, INVENTORY_FORMS)}`;
-  const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
-  const places: [string, string][] = (data?.places ?? []).map((p) => [p.id, p.code]);
-  const authors: [string, string][] = (data?.authors ?? []).map((a) => [a.id, a.name]);
-  const periodOn = Boolean(filters.from || filters.to);
-  const standard = defaultFilters(today);
-  const chip = (key: keyof Filters, label: string) => (filters[key] ? [{ key, label, onRemove: () => setFilters({ ...filters, [key]: "" }) }] : []);
-  const chips = [
-    ...(periodOn
-      ? [
-          {
-            key: "period",
-            label: filters.from === standard.from && filters.to === standard.to ? tr("inventory.three_months") : periodLabel(filters.from, filters.to, today),
-            onRemove: () => setFilters({ ...filters, from: "", to: "" }),
-          },
-        ]
-      : []),
-    ...chip("kind", name(KINDS, filters.kind)),
-    ...chip("status", name([...STATUSES, REVIEW_STATUS], filters.status)),
-    ...chip("diff", name(DIFFS, filters.diff)),
-    ...chip("place", tr("inventory.place_named", { place: places.length ? name(places, filters.place) : "" })),
-    ...chip("user", authors.length ? name(authors, filters.user) : tr("inventory.who")),
-  ];
-  const filtered = filtersDiffer(filters, standard) || q.trim() !== "";
+  const bar = useFilters<Filters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: EMPTY,
+    forms: INVENTORY_FORMS,
+    count: data?.count ?? null,
+    countOf: async (f) => (await api.inventories(session, toQuery(f, q))).count,
+    defs: [
+      { key: "period", label: tr("common.period"), at: "period", type: "period" },
+      { key: "status", label: tr("kit.status"), at: "status", type: "many", options: starts ? [...STATUSES, REVIEW_STATUS] : STATUSES },
+      { key: "kind", label: tr("common.kind"), at: "kind", type: "one", options: KINDS },
+      ...(starts ? [{ key: "diff" as const, label: tr("inventory.diffs"), at: "kind" as const, type: "many" as const, options: DIFFS }] : []),
+      { key: "user", label: tr("pages.author"), at: "who", type: "many", options: (data?.authors ?? []).map((a) => [a.id, a.name]) },
+      { key: "place", label: tr("common.place"), at: "where", type: "many", options: (data?.places ?? []).map((p) => [p.id, p.code]), chip: (place) => tr("inventory.place_named", { place }) },
+    ],
+  });
+  const filtered = bar.on || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);
 
   const sheetRows = chosen.length ? chosen : rows;
-  const subtitle = `${chosen.length ? tr("inventory.selected") : printPeriod(periodOn, filters.from, filters.to)} · ${count(sheetRows.length)}`;
+  const subtitle = `${chosen.length ? tr("inventory.selected") : printPeriod(filters.period)} · ${count(sheetRows.length)}`;
   // «Итого» считает сервер — только по всему списку.
   const total = !chosen.length && data?.shortage != null ? shown.map((c, i) => (i === 0 ? tr("kit.total") : c.key === "shortage" ? signedMoney(data.shortage) : "")) : undefined;
 
@@ -219,37 +167,14 @@ export function InventoryList({ env }: { env: StockEnv }) {
         search,
         onSearch: setSearch,
         placeholder: tr("inventory.search"),
-        filterCount: chips.length,
-        filtersOpen: panel,
-        onToggleFilters: openPanel,
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: starts ? <PlusButton label={tr("inventory.new")} items={[{ label: tr("inventory.new"), onClick: () => setCreating(true) }]} /> : undefined,
       }}
-      filters={
-        panel && (
-          <FilterPanel
-            onClose={openPanel}
-            onReset={() => setDraft(resetDraft)}
-            canReset={filtersDiffer(draft, resetDraft)}
-            onShow={() => {
-              if (!draftFilters) return;
-              setFilters(draftFilters);
-              setPanel(false);
-            }}
-            showLabel={tr("common.show_count", { count: draftCount ?? data?.count ?? 0, count2: plural(draftCount ?? data?.count ?? 0, INVENTORY_FORMS) })}
-          >
-            <FilterField label={tr("common.period")}>{() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}</FilterField>
-            <Choice label={tr("inventory.kind")} all={tr("kit.all")} value={draft.rest.kind} options={KINDS} onChange={(v) => setRest({ kind: v })} />
-            <Choice label={tr("kit.status")} all={tr("kit.all")} value={draft.rest.status} options={starts ? [...STATUSES, REVIEW_STATUS] : STATUSES} onChange={(v) => setRest({ status: v })} />
-            {starts && <Choice label={tr("inventory.diffs")} all={tr("inventory.any_diff")} value={draft.rest.diff} options={DIFFS} onChange={(v) => setRest({ diff: v })} />}
-            <Choice label={tr("common.place")} all={tr("inventory.any_place")} value={draft.rest.place} options={places} onChange={(v) => setRest({ place: v })} />
-            <Choice label={tr("inventory.who")} all={tr("kit.all")} value={draft.rest.user} options={authors} onChange={(v) => setRest({ user: v })} />
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={
         data && (
           <FoundLine
@@ -279,7 +204,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
           ? () => {
               setSearch("");
               setQ("");
-              setFilters(EMPTY);
+              clearFilters();
             }
           : undefined
       }

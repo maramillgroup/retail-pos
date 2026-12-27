@@ -107,6 +107,7 @@ export const kk: Record<StringKey, string> = {
   "common.shift": "Ауысым",
   "common.time": "Уақыты",
   "common.return_suffix": "‑Қ",
+  "common.kind": "Түрі",
   "common.type": "Түрі",
   "common.return": "Қайтару",
   "common.sale": "Сату",

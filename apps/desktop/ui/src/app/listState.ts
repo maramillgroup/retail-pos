@@ -1,41 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { quickPeriods, todayIso, type SortState } from "@retail/ui-kit";
+import { type SortState } from "@retail/ui-kit";
 import { hashParam } from "../modules/stock/kinds";
 import { setHashQuietly } from "./nav";
 import { prefs } from "./prefs";
 
 interface Saved<F> {
+  /** Вид фильтров. Сохранённые до ADR-0101 (без него) не берутся: там период и отбор по умолчанию выбрал не сотрудник. */
+  v: typeof FILTERS_V;
   filters: F;
   search: string;
   sort: SortState | null;
-  /** Быстрый период («Месяц», «Неделя»…) — хранится видом, даты считаются заново в день открытия (замечание 28 к b1.2). */
-  period?: string;
 }
-
-/** «3 месяца» — период списка инвентаризаций по умолчанию (макет Inventory): этот месяц и два прошлых. */
-export function threeMonths(today: string): { from: string; to: string } {
-  const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 3, 1));
-  return { from: d.toISOString().slice(0, 10), to: today };
-}
-
-/** Периоды, которые хранятся видом: быстрые и «3 месяца». */
-function periods(today: string): [string, string, string][] {
-  const m = threeMonths(today);
-  return [...quickPeriods(today), ["3m", m.from, m.to]];
-}
-
-type Dated = { from?: unknown; to?: unknown };
-
-/** Вид периода, если даты совпадают с быстрым периодом на сегодня. */
-function periodKind(f: Dated, today: string): string | null {
-  return periods(today).find(([, from, to]) => f.from === from && f.to === to)?.[0] ?? null;
-}
-
-/** Даты быстрого периода на сегодня — поверх сохранённых. */
-function withPeriod<F extends object>(f: F, kind: string | undefined, today: string): F {
-  const p = kind ? periods(today).find(([label]) => label === kind) : undefined;
-  return p && "from" in f && "to" in f ? { ...f, from: p[1], to: p[2] } : f;
-}
+const FILTERS_V = 2;
 
 /** Параметр адреса `#/stock/products?q=…`; пустой — как отсутствующий. */
 const linkParam = (name: string): string | null => hashParam(window.location.hash, name)?.trim() || null;
@@ -125,18 +101,19 @@ export function useLinkedNew(ready: boolean, open: () => void) {
 
 /**
  * Состояние списка, которое запоминается для сотрудника (решение заказчика, ADR-0031 п. 10): фильтры (и период),
- * поиск и сортировка — как столбцы ⚙, в том числе после перезапуска. `initial` — только при самом первом заходе
- * (период «текущий месяц»); `override` — переход по ссылке («Приходы этого поставщика ›») задаёт фильтры поверх.
+ * поиск и сортировка — как столбцы ⚙, в том числе после перезапуска. `none` — без фильтров: так список открывается,
+ * пока сотрудник ничего не выбрал (ADR-0101). `override` — переход по ссылке («Приёмки этого поставщика ›») задаёт
+ * фильтры поверх.
  *
- * `wide` — фильтры «показать всё» для перехода из общего поиска (`?q=…`, ТЗ §9.10): найденное не должно прятаться за
- * запомненным периодом. Такой вид временный и не сохраняется; очистили поиск — фильтры снова прежние.
+ * Переход из общего поиска (`?q=…`, ТЗ §9.10) — без фильтров: найденное не должно прятаться за запомненным отбором.
+ * Такой вид временный и не сохраняется; очистили поиск — фильтры снова прежние.
  */
-export function useListState<F extends object>(list: string, initial: () => F, override?: Partial<F> | null, wide?: F) {
+export function useListState<F extends object>(list: string, none: F, override?: Partial<F> | null) {
   const [saved] = useState(() => prefs.listState<Saved<F>>(list));
   // Сохранённый вид списка — без фильтра из ссылки.
-  const base = useRef<F>(saved?.filters ? withPeriod({ ...initial(), ...saved.filters }, saved.period, todayIso()) : initial());
-  const found = useRef(wide ? linkParam("q") : null);
-  const [filters, setFilters] = useState<F>(() => (wide && found.current ? wide : override ? { ...base.current, ...override } : base.current));
+  const base = useRef<F>(saved?.filters && saved.v === FILTERS_V ? { ...none, ...saved.filters } : none);
+  const found = useRef(linkParam("q"));
+  const [filters, setFilters] = useState<F>(() => (found.current ? none : override ? { ...none, ...override } : base.current));
   const baseSearch = useRef(typeof saved?.search === "string" ? saved.search : "");
   const [search, setSearch] = useState<string>(() => found.current ?? baseSearch.current);
   const [sort, setSort] = useState<SortState | null>(() => saved?.sort ?? null);
@@ -145,17 +122,16 @@ export function useListState<F extends object>(list: string, initial: () => F, o
   const link = useRef(override ?? null);
   // Список уже открыт, а в общем поиске выбрали его же с другим запросом — или вернулись «Назад».
   useEffect(() => {
-    if (!wide) return;
     const on = () => {
       const q = linkParam("q");
       if (q === null && found.current === null) return;
       found.current = q;
-      setFilters(q === null ? base.current : wide);
+      setFilters(q === null ? base.current : none);
       setSearch(q ?? baseSearch.current);
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
-    // `wide` — постоянный набор фильтров списка.
+    // `none` — постоянный набор списка.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -175,12 +151,23 @@ export function useListState<F extends object>(list: string, initial: () => F, o
       setFilters(base.current);
       return;
     }
-    // Быстрый период хранится только видом («Месяц»), без дат — в январе это будет январь (замечание 15 к b1.4).
     base.current = filters;
     baseSearch.current = search;
-    const period = periodKind(filters as Dated, todayIso()) ?? undefined;
-    const kept = period ? (Object.fromEntries(Object.entries(filters).filter(([k]) => k !== "from" && k !== "to")) as F) : filters;
-    prefs.saveListState(list, { filters: kept, search, sort, period } satisfies Saved<F>);
+    prefs.saveListState(list, { v: FILTERS_V, filters, search, sort } satisfies Saved<F>);
   }, [list, filters, search, sort]);
-  return { filters, setFilters, search, setSearch, sort, setSort };
+  /** Снять все фильтры, и сохранённые: вид по ссылке после этого к прежнему отбору не возвращается. */
+  const clearFilters = useCallback(() => {
+    base.current = none;
+    link.current = null;
+    setFilters(none);
+    // `none` — постоянный набор списка.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** Ссылка на уже открытый список: её фильтры поверх, вид временный. */
+  const openLink = useCallback((part: Partial<F>) => {
+    link.current = part;
+    setFilters({ ...none, ...part });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { filters, setFilters, clearFilters, openLink, search, setSearch, sort, setSort };
 }

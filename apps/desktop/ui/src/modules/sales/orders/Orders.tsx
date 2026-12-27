@@ -1,68 +1,41 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Button,
-  DataTable,
-  FilterField,
-  FilterPanel,
-  FoundLine,
-  Icon,
-  IconButton,
-  ListScreen,
-  Pager,
-  PeriodField,
-  PickList,
-  StatusPill,
-  ToolButton,
-  dmy,
-  filtersDiffer,
-  formatDateTime,
-  formatMoney,
-  parseDmy,
-  periodError,
-  plural,
-  sortRows,
-  todayIso,
-} from "@retail/ui-kit";
+import { Button, DataTable, FoundLine, Icon, IconButton, ListScreen, Pager, StatusPill, ToolButton, dmy, formatDateTime, formatMoney, plural, sortRows, todayIso, periodDates } from "@retail/ui-kit";
 import { api, RequestError, type OrderRow } from "../../../api/client";
 import { useLink } from "../../../api/link";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useAnswered, useListState } from "../../../app/listState";
+import { useFilters } from "../../../app/filters";
 import { tr, trForms } from "../../../i18n";
 import { PrintExport, listForm } from "../../print/PrintExport";
-import { periodLabel } from "../../stock/pages/ReceiptList";
 import { OrderPanel } from "./OrderPanel";
 import { CHANNELS, PAYMENTS, STATUSES, channelText, contactName, contactPhone, deliveryText, goodsText, orderHref, orderNo, ordersCount, paymentText, statusText, statusTone } from "./model";
 
 interface Filters {
-  from: string;
-  to: string;
+  period: string;
   channel: string;
   status: string;
   paid: string;
 }
-type Choice = "channel" | "status" | "paid";
 
 const LIST = "sales.orders";
 const ORDER_FORMS: [string, string, string] = trForms("orders.forms");
 const NEW_FORMS: [string, string, string] = trForms("orders.new_forms");
-const NONE: Filters = { from: "", to: "", channel: "", status: "", paid: "" };
-/** Первый заход — то, что ещё в работе (макет Orders: «Статус: активные»). */
-const ACTIVE: Filters = { ...NONE, status: "active" };
-
-const CHOICES: { key: Choice; label: string; options: [string, string][] }[] = [
-  { key: "status", label: tr("orders.status"), options: [["", tr("orders.any")], ["active", tr("orders.active")], ...STATUSES] },
-  { key: "channel", label: tr("sales.channel"), options: [["", tr("orders.any")], ...CHANNELS] },
-  { key: "paid", label: tr("orders.payment"), options: [["", tr("customers.whatever")], ["yes", tr("orders.payment_paid")], ["no", tr("orders.payment_unpaid")], ["returned", tr("orders.with_return")]] },
+const NONE: Filters = { period: "", channel: "", status: "", paid: "" };
+const PAID: [string, string][] = [
+  ["yes", tr("orders.payment_paid")],
+  ["no", tr("orders.payment_unpaid")],
+  ["returned", tr("orders.with_return")],
 ];
+
+function toQuery({ period, ...rest }: Filters, q: string) {
+  return { ...rest, ...periodDates(period, todayIso()), q: q.trim() };
+}
 
 /** «Продажи › Заказы онлайн» (макет Orders, ADR-0072): заказы по телефону и из соцсетей, товар отложен до выдачи. */
 export function Orders({ session, storeName, onLock }: { session: string; storeName: string; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const today = todayIso();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => ACTIVE, null, NONE);
-  const shownDraft = (f: Filters): Filters => ({ ...f, from: dmy(f.from), to: dmy(f.to) });
-  const [draft, setDraft] = useState<Filters>(() => shownDraft(filters));
-  const [open, setOpen] = useState(false);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE);
   const [data, setData] = useState<OrderRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -74,14 +47,13 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
   lock.current = onLock;
   const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
-    setDraft(shownDraft(filters));
     setPage(0);
   }, [filters, search]);
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .orders(session, { ...filters, q: search.trim() })
+        .orders(session, toQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setData(r);
@@ -131,19 +103,23 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
   const chosen = rows.filter((o) => selected.has(o.id));
   const sheetRows = chosen.length ? chosen : rows;
   const fresh = rows.filter((o) => o.status === "new").length;
-  const chips = [
-    ...(filters.from || filters.to ? [{ key: "period", label: periodLabel(filters.from, filters.to, today), onRemove: () => setFilters({ ...filters, from: "", to: "" }) }] : []),
-    ...CHOICES.flatMap(({ key, label, options }) =>
-      filters[key] ? [{ key, label: `${label}: ${(options.find(([v]) => v === filters[key])?.[1] ?? "").toLowerCase()}`, onRemove: () => setFilters({ ...filters, [key]: "" }) }] : [],
-    ),
-  ];
-  const filtered = chips.length > 0 || search.trim() !== "";
-  // Первый заход: «Ничего не найдено» сбивает с толку, когда в работе просто ничего нет.
-  const onlyActive = filters.status === "active" && chips.length === 1 && search.trim() === "";
-  const subtitle = chosen.length ? tr("orders.selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, ORDER_FORMS) }), ...chips.map((c) => c.label)].join(" · ");
-  const from = parseDmy(draft.from);
-  const to = parseDmy(draft.to);
-  const ready = from !== null && to !== null && !periodError(draft.from, draft.to, today);
+  const bar = useFilters<Filters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NONE,
+    forms: ORDER_FORMS,
+    count: data && rows.length,
+    countOf: async (f) => (await api.orders(session, toQuery(f, search))).length,
+    defs: [
+      { key: "period", label: tr("common.period"), at: "period", type: "period" },
+      { key: "status", label: tr("orders.status"), at: "status", type: "many", options: STATUSES },
+      { key: "channel", label: tr("sales.channel"), at: "kind", type: "many", options: CHANNELS },
+      { key: "paid", label: tr("orders.payment"), at: "money", type: "many", options: PAID },
+    ],
+  });
+  const filtered = bar.on || search.trim() !== "";
+  const subtitle = chosen.length ? tr("orders.selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, ORDER_FORMS) }), ...bar.chips.map((c) => c.label)].join(" · ");
   const title = tr("sales.online_orders");
 
   return (
@@ -154,40 +130,14 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
         search,
         onSearch: setSearch,
         placeholder: tr("orders.search"),
-        filterCount: chips.length,
-        filtersOpen: open,
-        onToggleFilters: () => {
-          if (!open) setDraft(shownDraft(filters));
-          setOpen(!open);
-        },
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: <ToolButton icon="plus" kind="primary" label={tr("orders.new")} popup="dialog" onClick={() => setAdding(true)} />,
       }}
-      filters={
-        open && (
-          <FilterPanel
-            onClose={() => setOpen(false)}
-            onReset={() => setDraft(NONE)}
-            canReset={filtersDiffer(draft, NONE)}
-            onShow={() => {
-              if (!ready) return;
-              setFilters({ ...draft, from, to });
-              setOpen(false);
-            }}
-            showLabel={tr("common.show")}
-          >
-            <FilterField label={tr("common.period")}>{() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}</FilterField>
-            {CHOICES.map(({ key, label, options }) => (
-              <FilterField key={key} label={label}>
-                {(id) => <PickList id={id} label={label} value={draft[key]} options={options} onChange={(v) => setDraft({ ...draft, [key]: v })} />}
-              </FilterField>
-            ))}
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={
         data && (
           <FoundLine
@@ -209,8 +159,8 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
       stale={stale}
       loadingLabel={tr("orders.loading")}
       empty={rows.length === 0}
-      filtered={filtered && !onlyActive}
-      emptyText={tr(onlyActive ? "orders.none_active" : "orders.none_yet")}
+      filtered={filtered}
+      emptyText={tr("orders.none_yet")}
       emptyAction={
         <Button variant="primary" onClick={() => setAdding(true)}>
           {tr("orders.new")}
@@ -218,7 +168,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
       }
       onClear={() => {
         setSearch("");
-        setFilters(NONE);
+        clearFilters();
       }}
       after={
         <>

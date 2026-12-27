@@ -568,14 +568,18 @@ export function FilterPanel({
   showLabel,
   columns = 3,
   onClose,
+  found,
 }: {
   children: ReactNode;
+  /** «24 товара» — сколько найдётся с выбранными фильтрами; ещё не посчитано — пусто. */
+  found?: string | null;
   onReset: () => void;
   /** Есть что сбрасывать — иначе «Сбросить» нет (замечание 209). */
   canReset?: boolean;
   onShow: () => void;
   /** Esc закрывает панель (ТЗ 8.8), если не открыто окно поверх и фокус не в раскрытом списке. */
   onClose?: () => void;
+  /** Полная подпись «Показать 24 товара» — для чтения с экрана; на кнопке — «Показать». */
   showLabel: string;
   /** Полей в ряд на широком экране: 3 (по умолчанию) или 4 (макет Products). */
   columns?: 3 | 4;
@@ -599,17 +603,22 @@ export function FilterPanel({
   });
   return (
     <div className="uk-fp" id="filters" ref={box}>
-      <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>
-      <div className="uk-fp__actions">
+      <div className="uk-fp__head">
+        <p className="uk-fp__title">
+          {tr("kit.filters")}
+          <small role="status">{found ? tr("kit.found_count", { found }) : ""}</small>
+        </p>
         {canReset && (
           <Button variant="text" onClick={onReset}>
             {tr("kit.reset")}
           </Button>
         )}
-        <Button variant="primary" disabled={invalid} title={invalid ? tr("kit.fix_field") : undefined} onClick={onShow}>
-          {showLabel}
+        <Button variant="primary" aria-label={showLabel} disabled={invalid} title={invalid ? tr("kit.fix_field") : undefined} onClick={onShow}>
+          <Icon name="check" size={18} strokeWidth={2.4} />
+          {tr("kit.show")}
         </Button>
       </div>
+      <div className={columns === 4 ? "uk-fp__grid uk-fp__grid--4" : "uk-fp__grid"}>{children}</div>
     </div>
   );
 }

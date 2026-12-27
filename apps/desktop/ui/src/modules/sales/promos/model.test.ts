@@ -21,7 +21,7 @@ const row = (p: Partial<PromoRow>): PromoRow => ({
   ...p,
 });
 const plain = (s: string) => s.replace(/\s/g, " ");
-const none = { status: "", kind: "", from: "", to: "" };
+const none = { period: "", status: "", kind: "" };
 
 describe("акции: тексты и фильтры списка", () => {
   it("скидка — в процентах, суммой или новой ценой", () => {
@@ -38,16 +38,18 @@ describe("акции: тексты и фильтры списка", () => {
     expect(plain(appliesText(row({ kind: "check_sum", check_from: 3_000_000, all_products: true }), n))).toBe("Чек от 30 000 ₸");
   });
 
-  it("«Действуют и запланированы» скрывает только завершённые", () => {
-    const live = { ...none, status: "live" };
+  it("статусов и видов можно выбрать несколько", () => {
+    const live = { ...none, status: "active;permanent;planned" };
     expect(["active", "permanent", "planned", "finished"].filter((status) => matches(row({ status }), live, ""))).toEqual(["active", "permanent", "planned"]);
+    expect(matches(row({ kind: "percent" }), { ...none, kind: "amount;percent" }, "")).toBe(true);
+    expect(matches(row({ kind: "birthday" }), { ...none, kind: "amount;percent" }, "")).toBe(false);
   });
 
   it("период: акция действует хотя бы один его день, постоянная — всегда после начала", () => {
-    expect(matches(row({}), { ...none, from: "2026-11-30", to: "2026-12-31" }, "")).toBe(true);
-    expect(matches(row({}), { ...none, from: "2026-12-01", to: "" }, "")).toBe(false);
-    expect(matches(row({}), { ...none, from: "", to: "2026-10-31" }, "")).toBe(false);
-    expect(matches(row({ ends_on: null }), { ...none, from: "2027-05-01", to: "" }, "")).toBe(true);
+    expect(matches(row({}), { ...none, period: "2026-11-30..2026-12-31" }, "")).toBe(true);
+    expect(matches(row({}), { ...none, period: "month" }, "", "2026-12-04")).toBe(false);
+    expect(matches(row({}), { ...none, period: "last_month" }, "", "2026-11-04")).toBe(false);
+    expect(matches(row({ ends_on: null }), { ...none, period: "today" }, "", "2027-05-01")).toBe(true);
   });
 
   it("поиск — по словам названия", () => {
