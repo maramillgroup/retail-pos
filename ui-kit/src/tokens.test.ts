@@ -109,6 +109,8 @@ const PAIRS: [string, string][] = [
   ["muted", "field"],
   ["ink", "fill"],
   ["ink-2", "fill"],
+  // «Ctrl K» и варианты переключателя (замечание 1004).
+  ["ink-2", "seg"],
   ["accent-soft-ink", "accent-soft"],
   ["tooltip-ink", "tooltip-bg"],
   ["paper-ink", "paper"],

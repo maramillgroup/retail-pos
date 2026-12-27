@@ -833,6 +833,7 @@ sale-inventory-running = Идёт инвентаризация № { $n } — п
 ## search
 
 search-check = Чек
+search-order = Заказ
 search-receipt-former = Приход
 search-inventory = Инвентаризация
 

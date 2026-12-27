@@ -15,4 +15,8 @@ kind: string | null, seller: string | null,
 /**
  * `cash` / `card` / `mixed`.
  */
-pay: string | null, q: string | null, };
+pay: string | null, q: string | null, 
+/**
+ * Сколько строк уже получено: список приходит порциями, новые сверху (замечание 1012).
+ */
+offset: number | null, };

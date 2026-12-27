@@ -731,13 +731,14 @@ export const api = {
     return request<ShiftList>("GET", `/pos/shifts${qs ? `?${qs}` : ""}`, { session });
   },
   /** «Продажи › Чеки» (замечания 274 / 324). */
-  receipts: (session: string, q: { days?: number | null; kind?: string | null; seller?: string | null; pay?: string | null; q?: string | null } = {}) => {
+  receipts: (session: string, q: { days?: number | null; kind?: string | null; seller?: string | null; pay?: string | null; q?: string | null; offset?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.days) p.set("days", String(q.days));
     if (q.kind) p.set("kind", q.kind);
     if (q.seller) p.set("seller", q.seller);
     if (q.pay) p.set("pay", q.pay);
     if (q.q) p.set("q", q.q);
+    if (q.offset) p.set("offset", String(q.offset));
     const qs = p.toString();
     return request<ReceiptList>("GET", `/pos/receipts${qs ? `?${qs}` : ""}`, { session });
   },

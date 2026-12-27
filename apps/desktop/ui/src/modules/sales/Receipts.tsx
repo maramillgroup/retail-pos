@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, ListScreen, Pager, PickList, StatusPill, formatMoney, plural, sortRows, dmy, todayIso, formatDateTime, filtersDiffer } from "@retail/ui-kit";
+import { loadRest } from "../../api/portions";
 import { api, RequestError, type ReceiptList, type ReceiptRow } from "../../api/client";
 import { useLink } from "../../api/link";
 import { noText } from "../../app/docNumber";
@@ -86,19 +87,25 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
-      api
-        .receipts(session, {
+      const ask = (offset: number) =>
+        api.receipts(session, {
           days: Number(filters.days) || null,
           kind: filters.kind || null,
           seller: filters.seller || null,
           pay: filters.pay || null,
           q: search.trim() || null,
-        })
+          offset,
+        });
+      const show = (r: ReceiptList) => {
+        if (live) setList(r);
+        return live;
+      };
+      ask(0)
         .then((r) => {
-          if (!live) return;
-          setList(r);
+          if (!show(r)) return;
           answered();
           setError(null);
+          return loadRest(r, ask, show);
         })
         .catch((e: unknown) => {
           if (!live) return;
@@ -203,7 +210,7 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
         list && (
           <FoundLine
             filtered={Boolean(search.trim()) || chips.length > 0}
-            count={`${rows.length} ${plural(rows.length, CHECKS)}`}
+            count={`${list.count} ${plural(list.count, CHECKS)}`}
             rest={[tr("sales.sales_total", { salesTotal: formatMoney(list.sales_total) }), tr("sales.returns_total", { returnsTotal: formatMoney(list.returns_total) })]}
             selected={chosen.length ? [String(chosen.length), signedMoney(total)] : null}
             actions={
@@ -227,7 +234,9 @@ export function Receipts({ session, storeName, profit, onLock }: { session: stri
         setFilters({ ...DEFAULTS, days: "0" });
       }}
       after={
-        share && (
+        // В печать и файл уходит весь список: окно ждёт последнюю порцию.
+        share &&
+        list && (chosen.length > 0 || list.rows.length >= list.count) && (
           <PrintExport
             session={session}
             storeName={storeName}

@@ -334,6 +334,8 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-rmk:not([data-mode="return"]) .uk-rmk__pay { background: var(--accent); color: var(--on-accent); }
 /* Сообщение кассы — сверху, чтобы не закрывать кнопки окон. */
 .uk-rmk__toast { top: 14px; bottom: auto; }
+/* В полосе кассы строка уведомления — сообщение встаёт под полосой, а не поверх неё (замечание 1005). */
+.uk-rmk:has(.uk-rmk__alert) .uk-rmk__toast { top: 72px; pointer-events: none; }
 
 .uk-ds .uk-table[data-fixed] th:not(:first-child):not(:last-child) { padding-inline: 4px 8px; letter-spacing: -0.01em; }
 

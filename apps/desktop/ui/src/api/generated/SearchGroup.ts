@@ -4,7 +4,7 @@ import type { SearchMore } from "./SearchMore";
 
 export type SearchGroup = { 
 /**
- * `products`, `checks`, `documents`, `suppliers`, `places`, `customers`, `staff`.
+ * `products`, `checks`, `orders`, `documents`, `suppliers`, `places`, `customers`, `staff`.
  */
 kind: string, hits: Array<SearchHit>, 
 /**

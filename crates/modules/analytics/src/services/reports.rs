@@ -240,16 +240,8 @@ pub async fn goods(db: &Db, ctx: &Ctx, q: &AnalyticsQuery) -> AppResult<GoodsRep
 
 pub async fn stock(db: &Db, ctx: &Ctx, q: &AnalyticsQuery) -> AppResult<StockReport> {
     let x = scope(ctx, q)?;
-    // Количество и цены продажи — ровно итоги «Склад › Товары».
-    let list = module_stock::services::products::list(
-        db,
-        ctx,
-        &ProductFilter {
-            stock: Some("in".into()),
-            ..Default::default()
-        },
-    )
-    .await?;
+    // Количество и цены продажи — ровно итоги «Склад › Товары»: проданное без остатка вычитается (замечание 1006).
+    let list = module_stock::services::products::list(db, ctx, &ProductFilter::default()).await?;
     let qty: i64 = list.qty.iter().map(|u| i64::from(u.qty)).sum();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let w = window(&mut tx, q).await?;
