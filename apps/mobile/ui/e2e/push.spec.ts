@@ -1,10 +1,12 @@
-import { expect, test, type BrowserContext, type Page, type Worker } from "@playwright/test";
+import { chromium, expect, test, type Browser, type BrowserContext, type Page, type Worker } from "@playwright/test";
 import { fits, login, opener, readSeed, register, typePin, watch } from "./helpers";
 
 // Уведомления на заблокированный экран (ADR-0104). Службы Google в проверке нет: адрес выдаёт подмена (такого имени нет, сервер туда не достучится), само сообщение
 // приходит от браузера — дальше всё настоящее: `sw.js`, уведомление системы, переход по нажатию.
 test.describe.configure({ mode: "serial" });
 test.skip(({ browserName }) => browserName !== "chromium", "в WebKit для проверок нет службы уведомлений");
+// Урезанный Chromium, в котором идут остальные проверки, всегда отвечает, что уведомления запрещены, — здесь полный.
+let full: Browser | undefined;
 let context: BrowserContext;
 let page: Page;
 let errors: string[] = [];
@@ -13,8 +15,10 @@ let worker: Worker;
 
 const row = () => page.getByRole("checkbox", { name: /На заблокированном экране/ });
 
-test.beforeAll(async ({ browser }) => {
-  context = await browser.newContext({ permissions: ["notifications"] });
+test.beforeAll(async () => {
+  const { launchOptions, contextOptions, ...use } = test.info().project.use;
+  full = await chromium.launch(launchOptions?.executablePath ? launchOptions : { channel: "chromium" });
+  context = await full.newContext({ ...contextOptions, ...use, permissions: ["notifications"] });
   await context.addInitScript(() => {
     if (!("PushManager" in window)) return;
     let now: PushSubscription | null = null;
@@ -39,7 +43,7 @@ test.beforeAll(async ({ browser }) => {
   await register(page, "Уведомления на телефоне");
   await login(page);
 });
-test.afterAll(() => context.close());
+test.afterAll(() => full?.close());
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 
 /** Сообщение от службы уведомлений. */
