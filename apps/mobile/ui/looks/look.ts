@@ -71,6 +71,7 @@ export class Looker {
         await frame(page); // список подсказок едет за полем
       }
       const flaws = await page.evaluate(audit, { top: t, bottom: kb && ios ? kb : kb ? 0 : b, keyboard: kb > 0 });
+      if (flaws.some((f) => f.rule.startsWith("поле закрыто элементом"))) console.log(`закрыто: ${screen}, ${d.id}\n${await page.evaluate(layers)}`);
       this.add(flaws, screen + (kb ? " (клавиатура)" : ""), d.id);
       if (process.env.SHOTS) await this.shot(screen + (kb ? " клавиатура" : ""), d.id);
       if (d.font) await enlarge(page, null);
@@ -217,4 +218,20 @@ export async function fakeSafeArea(page: Page) {
     // Строка нового события поверх экрана появляется когда угодно — осматривается отдельно.
     await route.fulfill({ response: res, body: `${body}.m-toast:not([data-look]){visibility:hidden}` });
   });
+}
+
+/** Поле закрыто чужим элементом: слои в этой точке и рамки предков обоих — причину видно по журналу. */
+function layers() {
+  const f = document.activeElement;
+  if (!f) return "";
+  const box = (e: Element) => {
+    const b = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    return `${e.tagName.toLowerCase()}.${[...e.classList].join(".")} [${[b.left, b.top, b.right, b.bottom].map(Math.round).join(" ")}] прокрутка ${Math.round(e.scrollTop)}/${e.scrollHeight - e.clientHeight} ${s.position} ${s.overflowY} z${s.zIndex} ${s.transform === "none" ? "" : "transform"} ${s.pointerEvents} ${s.visibility}`;
+  };
+  const up = (e: Element | null): string[] => (e ? [box(e), ...up(e.parentElement)] : []);
+  const b = f.getBoundingClientRect();
+  const at = [b.left + b.width / 2, b.top + b.height / 2] as const;
+  const stack = document.elementsFromPoint(...at);
+  return [`окно ${innerWidth}x${innerHeight}, страница ${scrollX} ${scrollY}, точка ${at.map(Math.round).join(" ")}`, "сверху вниз:", ...stack.slice(0, 8).map(box), "поле и предки:", ...up(f), "закрывает и предки:", ...up(stack[0] ?? null)].join("\n");
 }
