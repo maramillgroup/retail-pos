@@ -247,6 +247,7 @@ pin-too-simple = PIN-код тым қарапайым: бірдей немесе
 ## auth/routes/mod.rs
 
 device-unlink-owner-only = Компьютерді тек иесі өз PIN-кодымен ажырата алады
+pin-free-owner-only = PIN-кодсыз тексеруді тек иесі өз PIN-кодымен қоса алады
 
 ## auth/confirm.rs
 
@@ -602,7 +603,7 @@ notify-return-twice = Тауар екі рет қайтарылды: { $name }
 notify-return-twice-text = № { $no } чек: сатылғаны { $sold }, қайтарылғаны { $back }
 notify-price-conflict = Баға екі құрылғыда өзгертілді: { $name }
 notify-price-conflict-text = Соңғысы қолданылады: { $now }. Басқасы: { $other }
-notify-after-sync = Қалғаны: { $qty }. Тауар байланыссыз екі компьютерде сатылды
+notify-after-sync = Қалғаны: { $qty }. Тауар байланыс болмаған кезде екі құрылғыда сатылды
 comment = Түсініктеме
 supplier-doc-no = Жеткізушінің жүкқұжат №
 supplier-doc-date = Жүкқұжат күні

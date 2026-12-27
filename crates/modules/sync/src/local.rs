@@ -1071,14 +1071,18 @@ async fn offline_test_stop(Extension(st): Extension<Arc<LocalState>>) -> AppResu
     Ok(offline_test_of(&st.net))
 }
 
-/// «Проверка без PIN-кодов» (ADR-0079): включает только владелец; включение и выключение — в журнале действий.
+/// «Проверка без PIN-кодов» (ADR-0079): включает только владелец и своим PIN-кодом, даже если он уже вошёл (замечание
+/// 837); выключить можно без кода. Включение и выключение — в журнале действий.
 async fn pin_free_start(
     State(s): State<AppState>,
     Extension(st): Extension<Arc<LocalState>>,
     ctx: Ctx,
+    Json(req): Json<contracts::api::DeleteRoleRequest>,
 ) -> AppResult<Json<OfflineTest>> {
     owner_only(&s, &ctx).await?;
-    pin_free_set(&s, &st, &ctx, true).await
+    let who =
+        module_auth::confirm_by_owner(&s.db, &ctx, req.confirmation.as_ref(), i18n::tr("pin-free-owner-only")).await?;
+    pin_free_set(&s, &st, &ctx, true, who.by).await
 }
 
 async fn pin_free_stop(
@@ -1086,10 +1090,16 @@ async fn pin_free_stop(
     Extension(st): Extension<Arc<LocalState>>,
     ctx: Ctx,
 ) -> AppResult<Json<OfflineTest>> {
-    pin_free_set(&s, &st, &ctx, false).await
+    pin_free_set(&s, &st, &ctx, false, audit::Confirmed::None).await
 }
 
-async fn pin_free_set(s: &AppState, st: &LocalState, ctx: &Ctx, on: bool) -> AppResult<Json<OfflineTest>> {
+async fn pin_free_set(
+    s: &AppState,
+    st: &LocalState,
+    ctx: &Ctx,
+    on: bool,
+    by: audit::Confirmed,
+) -> AppResult<Json<OfflineTest>> {
     if st.net.is_pin_free() != on {
         let device = ctx.device()?.device_id;
         let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
@@ -1102,7 +1112,7 @@ async fn pin_free_set(s: &AppState, st: &LocalState, ctx: &Ctx, on: bool) -> App
                 entity: "devices",
                 entity_id: device,
                 action: audit::Action::Update,
-                confirmed_by: audit::Confirmed::None,
+                confirmed_by: by,
                 diff: Some(serde_json::json!({ "pin_free": on })),
                 comment: Some(if on {
                     i18n::tr("pin-free-on")

@@ -221,7 +221,16 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   await login(page, "Дарья С. — Владелец", "4821");
   await openSync(page);
   const free = page.getByRole("checkbox", { name: "Проверка без PIN-кодов" });
+  // Замечание 837: владелец уже вошёл, но включение подтверждает его PIN-код.
   await free.click();
+  const turnOn = page.getByRole("dialog", { name: /^Включить проверку без PIN-кодов/ });
+  await turnOn.getByLabel("PIN-код").fill("0000");
+  await turnOn.getByRole("button", { name: "Включить", exact: true }).click();
+  await expect(turnOn.getByText(/Неверный PIN/)).toBeVisible();
+  await expect(free).not.toBeChecked();
+  await turnOn.getByLabel("PIN-код").fill("4821");
+  await turnOn.getByRole("button", { name: "Включить", exact: true }).click();
+  await expect(turnOn).toHaveCount(0);
   await expect(free).toBeChecked();
 
   // Перезапуск: на входе поля PIN-кода нет, у управляющего прежние права — переключателей проверки он не видит.
