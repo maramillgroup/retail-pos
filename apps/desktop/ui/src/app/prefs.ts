@@ -255,6 +255,8 @@ export interface ListView {
   order: string[];
   hidden: string[];
   perPage: number;
+  /** «Фото товара» в ⚙: `false` — без миниатюры в столбце «Товар»; нет значения — с ней. */
+  photo?: boolean;
 }
 
 /** Режимы бокового меню (ТЗ 8.1): полное → значки → скрытое → полное. */

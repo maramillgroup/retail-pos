@@ -131,13 +131,15 @@ export function StatTiles({ label, items }: { label: string; items: { label: str
   );
 }
 
-/** Ячейка «Товар»: миниатюра 40 × 40, название, «арт. 3801». */
-export function ProductCell({ name, article, photo }: { name: string; article: string; photo?: string | null }) {
+/** Ячейка «Товар»: миниатюра 40 × 40, название, «арт. 3801». `thumb={false}` — без миниатюры и её места («Фото товара» в ⚙ выключено). */
+export function ProductCell({ name, article, photo, thumb = true }: { name: string; article: string; photo?: string | null; thumb?: boolean }) {
   return (
     <span className="uk-pc">
-      <span className="uk-pc__thumb" aria-hidden="true">
-        {photo && <img src={photo} alt="" />}
-      </span>
+      {thumb && (
+        <span className="uk-pc__thumb" aria-hidden="true">
+          {photo && <img src={photo} alt="" />}
+        </span>
+      )}
       <span className="uk-pc__text">
         <span className="uk-pc__name">{name}</span>
         <span className="uk-pc__art">{tr("kit.article_abbr")} {article}</span>
