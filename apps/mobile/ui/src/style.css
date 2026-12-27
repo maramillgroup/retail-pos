@@ -2305,3 +2305,10 @@ body {
 :is(.m-app, .m-veil) .m-btn[data-kind="soft"] {
   color: var(--ink);
 }
+/* Закреплённые кнопки окна кассы — у самого края: под ними не выглядывает прокрученное (замечание 899) */
+.m-pos .uk-rmk__modal:has(> .uk-rmk__actions:last-child) {
+  padding-bottom: 0;
+}
+.m-pos .uk-rmk__modal > .uk-rmk__actions:last-child {
+  margin-bottom: 0;
+}
