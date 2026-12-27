@@ -370,6 +370,7 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
 }
 
 /// «Окончание работы» сотрудника на смене: подтверждает он сам, другого снимает сотрудник с правом (ADR-0098).
+/// Последний уходит только вместе с закрытием смены (замечание 903).
 pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid, input: &StaffInput) -> AppResult<PosState> {
     let who = module_auth::confirm_by_self_or(
         db,
@@ -384,6 +385,12 @@ pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid, input: &StaffInput) ->
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
+    // Двое уходят одновременно — второй ждёт первого и узнаёт, что он последний.
+    r::lock_shift(&mut tx, shift.id).await?;
+    let on = r::staff(&mut tx, shift.id).await?;
+    if on.iter().all(|s| s.user_id == user_id) && !on.is_empty() {
+        return Err(AppError::Validation(i18n::tr("staff-end-last").into()));
+    }
     leave_shift(&mut tx, ctx, shift.id, user_id, now, &who).await?;
     let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
     tx.commit().await?;
