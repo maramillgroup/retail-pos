@@ -259,7 +259,8 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   const ask = page.getByRole("dialog", { name: /^Отвязать этот компьютер/ });
   await expect(ask.getByLabel("PIN-код")).toHaveCount(0);
   await ask.getByRole("button", { name: "Отвязать", exact: true }).click();
-  await expect(page.getByLabel("E-mail владельца")).toBeVisible();
+  // Перед отвязкой — полный обмен с сервером: сразу после запуска он дольше обычных 5 с, как и при регистрации.
+  await expect(page.getByLabel("E-mail владельца")).toBeVisible({ timeout: 60_000 });
 
   // Замечание 836: в базе ПК осталась прежняя регистрация, и после новой программа снова показывала пустую форму.
   await page.getByLabel("E-mail владельца").fill(seed.email);
