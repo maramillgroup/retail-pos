@@ -378,12 +378,14 @@ pub struct RoleHead {
     pub code: String,
     pub name: String,
     pub home_blocks: Vec<String>,
+    /// Уведомления каких ролей можно менять; пусто — всех (ADR-0103).
+    pub notify_roles: Option<Vec<Uuid>>,
 }
 
 pub async fn role_head(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<RoleHead>> {
     Ok(sqlx::query_as!(
         RoleHead,
-        "SELECT id, code, name, home_blocks FROM roles WHERE id = $1",
+        "SELECT id, code, name, home_blocks, notify_roles FROM roles WHERE id = $1",
         id
     )
     .fetch_optional(conn)
@@ -426,6 +428,13 @@ pub async fn set_role_home_blocks(
     )
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+pub async fn set_role_notify(conn: &mut PgConnection, role_id: Uuid, roles: Option<&[Uuid]>) -> AppResult<()> {
+    sqlx::query!("UPDATE roles SET notify_roles = $2 WHERE id = $1", role_id, roles)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

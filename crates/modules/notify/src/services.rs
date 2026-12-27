@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
+use chrono::Timelike;
 use contracts::events::{
     CASH_MOVED, DEVICE_REGISTERED, EXPENSE_CREATED, ORDER_CANCELLED, PRICE_CHANGED, RIGHTS_CHANGED, SALARY_PAID,
     SHIFT_OPENED, STOCK_DOCUMENT_POSTED, STOCK_DOCUMENT_UNPOSTED,
 };
 use contracts::notify::{
-    self as reg, Audience, EventDef, Freq, NotificationList, NotificationQuery, NotificationView, Places, Rule,
+    self as reg, Audience, EventDef, Freq, Level, NotificationList, NotificationQuery, NotificationView,
 };
 use module_core::outbox::Handler;
 use platform::{AppError, AppResult, Ctx, Db};
@@ -15,7 +16,7 @@ use serde_json::Value;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-use crate::{digest, operations};
+use crate::{devices, digest, operations, recipients};
 
 /// Событие шины: смена закрыта (модуль pos).
 const SHIFT_CLOSED: &str = "pos.shift.closed";
@@ -172,82 +173,50 @@ pub(crate) struct New<'a> {
 #[derive(FromRow)]
 struct Recipient {
     user_id: Uuid,
-    code: String,
+    role_id: Uuid,
     rights: Vec<String>,
-    freq: Option<String>,
-    in_app: Option<bool>,
-    till: Option<bool>,
-    desktop: Option<bool>,
-    telegram: Option<bool>,
-    my_desktop: Option<bool>,
+    telegram_levels: Option<Vec<String>>,
 }
 
-impl Recipient {
-    /// Настройка события у роли: сохранённая или по реестру.
-    fn rule(&self, def: &EventDef) -> Rule {
-        let saved = self.freq.as_deref().and_then(Freq::parse).map(|freq| Rule {
-            freq,
-            places: Places {
-                app: self.in_app.unwrap_or(false),
-                till: self.till.unwrap_or(false) && def.till,
-                desktop: self.desktop.unwrap_or(false),
-                telegram: self.telegram.unwrap_or(false),
-            },
-        });
-        let mut rule = saved.unwrap_or_else(|| def.rule(&self.code));
-        rule.places.desktop &= self.my_desktop.unwrap_or(true);
-        rule
-    }
-}
-
-/// Создать уведомление каждому получателю: сразу или в сводку — по настройке его роли.
+/// Создать уведомление каждому получателю: сразу или в сводку — по настройке события. Что из этого покажет устройство,
+/// решает оно само (`list`): в центре уведомлений есть всё.
 pub(crate) async fn add(conn: &mut PgConnection, n: &New<'_>) -> AppResult<usize> {
+    let setup = recipients::load(&mut *conn).await?.of(n.def);
+    if setup.freq == Freq::Off || (n.ahead && setup.freq != Freq::Lead) {
+        return Ok(0);
+    }
+    let due = match setup.freq {
+        Freq::Day | Freq::Week => Some(digest::clock(&mut *conn).await?.next(setup.freq == Freq::Week)),
+        _ => None,
+    };
+    let category = if due.is_some() { reg::DIGEST } else { n.def.level.code() };
     let rows: Vec<Recipient> = sqlx::query_as(
-        "SELECT u.id AS user_id, r.code,
-                ARRAY(SELECT p.permission FROM role_permissions p WHERE p.role_id = r.id) AS rights, e.freq, e.in_app, e.till, e.desktop, e.telegram, p.desktop AS my_desktop
-         FROM users u JOIN roles r ON r.id = u.role_id
-         LEFT JOIN notify_rules e ON e.role_id = r.id AND e.event = $1
-         LEFT JOIN notify_user_prefs p ON p.user_id = u.id
+        "SELECT u.id AS user_id, u.role_id,
+                ARRAY(SELECT p.permission FROM role_permissions p WHERE p.role_id = u.role_id) AS rights, p.telegram_levels
+         FROM users u LEFT JOIN notify_user_prefs p ON p.user_id = u.id
          WHERE u.access_closed_at IS NULL",
     )
-    .bind(n.def.code)
     .fetch_all(&mut *conn)
     .await?;
-    let mut clock = None;
     let mut added = 0;
     for r in rows {
-        let mine = n.def.audience != Audience::Requester || n.requester == Some(r.user_id);
-        let mut rule = r.rule(n.def);
-        if n.near.is_some_and(|u| u != r.user_id) {
-            rule.places = Places {
-                app: rule.places.app,
-                ..Places::default()
-            };
-        }
-        if !mine
-            || !n.def.for_rights(&r.rights)
-            || n.skip == Some(r.user_id)
-            || rule.freq == Freq::Off
-            || !rule.places.any()
-        {
-            continue;
-        }
-        if n.ahead && rule.freq != Freq::Lead {
-            continue;
-        }
-        let due = match rule.freq {
-            Freq::Day | Freq::Week => {
-                if clock.is_none() {
-                    clock = Some(digest::clock(conn).await?);
-                }
-                clock.as_ref().map(|c| c.next(rule.freq == Freq::Week))
-            }
-            _ => None,
+        let mine = match n.def.audience {
+            Audience::Requester => n.requester == Some(r.user_id),
+            Audience::Roles => setup.includes(r.role_id, r.user_id),
         };
+        if !mine || !n.def.for_rights(&r.rights) || n.skip == Some(r.user_id) {
+            continue;
+        }
+        let near = n.near.is_none_or(|u| u == r.user_id);
+        let telegram = r
+            .telegram_levels
+            .unwrap_or_else(devices::telegram_default)
+            .iter()
+            .any(|l| l == category);
         let done = sqlx::query(
             "INSERT INTO notifications (id, tenant_id, store_id, user_id, event, section, level, title, sub, object_kind,
                                         object_id, source, in_app, till, desktop, telegram, due, read_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true, $13, $14, $15, $16,
                      CASE WHEN $7 = 'confirm' THEN now() END)
              ON CONFLICT (source, user_id) DO NOTHING",
         )
@@ -263,10 +232,9 @@ pub(crate) async fn add(conn: &mut PgConnection, n: &New<'_>) -> AppResult<usize
         .bind(n.object.0)
         .bind(n.object.1)
         .bind(n.source)
-        .bind(rule.places.app)
-        .bind(rule.places.till)
-        .bind(rule.places.desktop)
-        .bind(rule.places.telegram)
+        .bind(setup.till && near)
+        .bind(near)
+        .bind(telegram && near)
         .bind(due)
         .execute(&mut *conn)
         .await?;
@@ -447,6 +415,7 @@ struct Row {
     in_app: bool,
     till: bool,
     store: Option<String>,
+    wanted: bool,
 }
 
 /// Больше уведомлений за 90 дней журнал не показывает.
@@ -472,12 +441,20 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     );
     let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let device = devices::load(&mut tx, user, ctx.device_id).await?.device;
+    let offset = module_core::settings::tenant_offset(&mut tx).await?;
+    let local = chrono::Utc::now().with_timezone(&offset);
+    let quiet = devices::quiet(
+        &device,
+        i32::try_from(local.num_seconds_from_midnight() / 60).unwrap_or(0),
+    );
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT n.id, n.event, n.section, n.level, n.title, n.sub, n.at, n.read_at, n.object_kind, n.object_id,
-                n.desktop, n.in_app, n.till, st.name AS store
+                n.desktop, n.in_app, n.till, st.name AS store,
+                CASE n.object_kind WHEN 'digest' THEN 'digest' ELSE n.level END = ANY($14) AS wanted
          FROM notifications n LEFT JOIN stores st ON st.id = n.store_id
          WHERE n.user_id = $1 AND n.due IS NULL AND n.at > now() - make_interval(days => $2)
-           AND CASE WHEN $11 THEN (n.in_app OR n.till OR n.desktop)
+           AND CASE WHEN $11 THEN (n.till OR CASE n.object_kind WHEN 'digest' THEN 'digest' ELSE n.level END = ANY($14))
                                   AND (n.read_at IS NULL OR (n.level = 'confirm' AND n.at > now() - interval '2 minutes'))
                     WHEN $12 THEN n.till ELSE n.in_app END
            AND (NOT $3 OR n.read_at IS NULL)
@@ -503,6 +480,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(q.news)
     .bind(q.till)
     .bind(q.event.as_deref())
+    .bind(&device.levels)
     .fetch_all(&mut *tx)
     .await?;
     let (unread, unread_till): (i64, i64) = sqlx::query_as(
@@ -523,22 +501,24 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
                 id: r.id,
                 event: r.event,
                 section: r.section,
-                level: r.level,
                 title: r.title,
                 sub: r.sub,
                 at: r.at.to_rfc3339(),
                 read: r.read_at.is_some(),
                 object_kind: r.object_kind,
                 object_id: r.object_id,
-                desktop: r.desktop,
-                in_app: r.in_app,
+                desktop: r.desktop && r.wanted && (!quiet || r.level == Level::Error.code()),
+                // Новое показывается строкой, только если категория выбрана на этом устройстве.
+                in_app: r.in_app && (r.wanted || !q.news),
                 till: r.till,
                 store: r.store.unwrap_or_default(),
+                level: r.level,
             })
             .collect(),
         unread,
         unread_till,
         many_stores: stores > 1,
+        sound: device.sound && !quiet,
     })
 }
 

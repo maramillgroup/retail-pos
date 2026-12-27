@@ -283,7 +283,7 @@ test("416, ADR-0084: «Настройки › Уведомления» от 640 
   await go(page, "#/settings/notify");
   const event = page.getByRole("button", { name: /^Крупный возврат/ });
   await event.click();
-  const places = page.getByRole("group", { name: "Где показывать" });
+  const places = page.getByRole("group", { name: "Когда" });
   await expect(places).toBeVisible();
   for (const width of [640, 760, 960, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -294,7 +294,7 @@ test("416, ADR-0084: «Настройки › Уведомления» от 640 
       const at = `${width} px, ${scale} %`;
       expect((await box(event)).width, at).toBeGreaterThan(200);
       for (const c of await page.locator(".uk-nset-cols").getByRole("checkbox").all()) expect((await box(c)).right, at).toBeLessThanOrEqual(width);
-      for (const b of await places.getByRole("button").all()) expect((await box(b)).right, at).toBeLessThanOrEqual(width);
+      for (const b of await places.getByRole("radio").all()) expect((await box(b)).right, at).toBeLessThanOrEqual(width);
     }
   }
 });

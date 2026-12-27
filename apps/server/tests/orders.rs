@@ -675,19 +675,27 @@ async fn shortage_goes_to_the_later_order() {
             "orders.waiting"
         ]
     );
-    let seller_role: Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE code = 'seller'")
-        .fetch_one(&shop.t.owner)
-        .await
-        .unwrap();
-    let set = shop
-        .get(&format!("/api/v1/notify/settings?role_id={seller_role}"))
-        .await;
-    let gets = |code: &str| {
-        let list = set["events"].as_array().unwrap();
-        list.iter().find(|e| e["code"] == code).unwrap()["freq"].clone()
-    };
-    assert_eq!((gets("orders.new"), gets("orders.short")), (json!("now"), json!("now")));
-    assert_eq!(gets("promos.new"), json!("off"));
+    let set = shop.get("/api/v1/notify/settings").await;
+    let list = set["events"].as_array().unwrap();
+    let event = |code: &str| list.iter().find(|e| e["code"] == code).unwrap().clone();
+    let seller_role = json!(
+        set["roles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == "Продавец")
+            .unwrap()["id"]
+    );
+    for code in ["orders.new", "orders.short"] {
+        let e = event(code);
+        let gets = e["everyone"] == true || e["roles"].as_array().unwrap().contains(&seller_role);
+        assert!(gets && e["freq"] == "now", "{e}");
+    }
+    let promo = event("promos.new");
+    assert!(
+        promo["everyone"] == false && !promo["roles"].as_array().unwrap().contains(&seller_role),
+        "{promo}"
+    );
     shop.t.drop().await;
 }
 

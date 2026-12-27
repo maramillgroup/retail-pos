@@ -227,7 +227,7 @@ pub struct NotificationView {
     /// Куда ведёт нажатие: вид объекта (`shift`, `product`, `employee`…) и его id.
     pub object_kind: String,
     pub object_id: Option<Uuid>,
-    /// Показать системным уведомлением Windows / macOS, если программа свёрнута (каналы роли и «Мои каналы»).
+    /// Показать системным уведомлением, если программа свёрнута: категория выбрана на этом устройстве.
     pub desktop: bool,
     /// Показывать в программе и в кассе.
     pub in_app: bool,
@@ -246,6 +246,9 @@ pub struct NotificationList {
     pub unread_till: i64,
     /// Магазинов у компании больше одного — в строке показывается магазин.
     pub many_stores: bool,
+    /// Звук о новом: включён на этом устройстве, и сейчас не тихие часы.
+    #[serde(default)]
+    pub sound: bool,
 }
 
 /// Отбор центра уведомлений и журнала.
@@ -280,7 +283,7 @@ pub struct NotificationQuery {
     pub limit: Option<i32>,
 }
 
-/// Событие в «Настройки › Уведомления» для выбранной роли.
+/// Событие в «Настройки › Уведомления»: одно на магазин, получатели — внутри (ADR-0103).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NotifyEventSetting {
@@ -296,15 +299,18 @@ pub struct NotifyEventSetting {
     pub freq: String,
     /// Периодичность на выбор, без `off`.
     pub freqs: Vec<String>,
-    pub in_app: bool,
     pub till: bool,
     /// Можно показывать в кассе.
     pub till_allowed: bool,
-    /// У роли нет права на раздел события: оно ей не приходит (замечание 706).
-    #[serde(default)]
-    pub closed: bool,
-    pub desktop: bool,
-    pub telegram: bool,
+    /// Получает только тот, кто провёл операцию или запросил: «Кому» не выбирается.
+    pub personal: bool,
+    /// Всем, у кого есть право на раздел события, — и ролям, созданным позже.
+    pub everyone: bool,
+    pub roles: Vec<Uuid>,
+    /// Отдельные сотрудники сверх ролей.
+    pub users: Vec<Uuid>,
+    /// Вошедший может менять событие: все его получатели — из ролей, которые ему доверены.
+    pub editable: bool,
 }
 
 /// Время сводок — одно на магазин.
@@ -326,22 +332,63 @@ impl Default for NotifyDigest {
     }
 }
 
+/// Роль в списке «Кому» и её сотрудники.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NotifyRoleOption {
     pub id: Uuid,
     pub name: String,
+    pub users: Vec<NotifyUserOption>,
+    /// События, на раздел которых у роли нет права: они ей не приходят (замечание 706).
+    pub closed: Vec<String>,
+    /// Вошедший может добавлять и убирать эту роль и её сотрудников.
+    pub allowed: bool,
 }
 
-/// «Мои каналы» — личные, от роли не зависят.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyUserOption {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// Что и когда приходит на устройство: категории, звук, тихие часы (минуты от начала суток).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyDevice {
+    /// Категории `CATEGORIES`; «Ошибки» приходят всегда.
+    pub levels: Vec<String>,
+    pub sound: bool,
+    pub quiet_from: i32,
+    pub quiet_to: i32,
+}
+
+impl Default for NotifyDevice {
+    fn default() -> Self {
+        NotifyDevice {
+            levels: CATEGORIES.iter().map(|c| (*c).to_owned()).collect(),
+            sound: true,
+            quiet_from: 22 * 60,
+            quiet_to: 8 * 60,
+        }
+    }
+}
+
+/// Категории в «Моих устройствах»: типы событий и сводки.
+pub const CATEGORIES: [&str; 6] = ["error", "warning", "control", "confirm", "info", DIGEST];
+/// Категория сводок.
+pub const DIGEST: &str = "digest";
+
+/// «Мои устройства» — личные, от роли не зависят.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NotifyMine {
-    /// Системные уведомления Windows и macOS.
-    pub desktop: bool,
-    /// Тихие часы Telegram: минуты от начала суток.
-    pub quiet_from: i32,
-    pub quiet_to: i32,
+    /// «Различные для моих устройств»: у каждого устройства свои настройки, меняются только на нём самом.
+    pub differ: bool,
+    /// Настройки устройства, с которого смотрят; `differ` выключен — общие.
+    pub device: NotifyDevice,
+    /// Категории, которые уходят в Telegram.
+    pub telegram_levels: Vec<String>,
     /// Telegram привязан — имя в Telegram; `None` — не подключён.
     pub telegram: Option<String>,
     /// Бот Telegram сервера («@имя_бота»); `None` — Telegram на сервере не настроен.
@@ -360,19 +407,14 @@ pub struct TelegramCode {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NotifySettings {
-    pub roles: Vec<NotifyRoleOption>,
-    pub role_id: Uuid,
-    /// Есть право «Настройки уведомлений»: выбор роли, пороги и время сводок.
+    /// Есть право «Настройки уведомлений». Без него событий и ролей в ответе нет — только «Мои устройства».
     pub can_manage: bool,
+    /// Право — на все роли: можно выбрать «Все» и менять время сводок.
+    pub whole: bool,
+    pub roles: Vec<NotifyRoleOption>,
     pub events: Vec<NotifyEventSetting>,
     pub digest: NotifyDigest,
     pub mine: NotifyMine,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct NotifySettingsQuery {
-    pub role_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -382,26 +424,26 @@ pub struct NotifyEventInput {
     #[ts(type = "number | null")]
     pub threshold: Option<i64>,
     pub freq: String,
-    pub in_app: bool,
     pub till: bool,
-    pub desktop: bool,
-    pub telegram: bool,
+    pub everyone: bool,
+    pub roles: Vec<Uuid>,
+    pub users: Vec<Uuid>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+/// Правка «Моих устройств»: `null` — не менялось.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NotifyMineInput {
-    pub desktop: bool,
-    pub quiet_from: i32,
-    pub quiet_to: i32,
+    pub differ: Option<bool>,
+    pub device: Option<NotifyDevice>,
+    pub telegram_levels: Option<Vec<String>>,
 }
 
 /// Правка в «Настройки › Уведомления»: присылается только изменённое, остальное остаётся как на сервере — с двух
 /// компьютеров настройки друг друга не затирают (замечание 563). Порог события `null` — не менялся.
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SaveNotifySettings {
-    pub role_id: Uuid,
     #[serde(default)]
     pub events: Vec<NotifyEventInput>,
     pub digest: Option<NotifyDigest>,

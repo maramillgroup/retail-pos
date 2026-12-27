@@ -89,15 +89,24 @@ test("роль: список ролей, группы прав, правка с 
   await expect(right).toBeChecked({ checked: !was });
 });
 
-test("уведомления: роль, её события; ссылка из «Связи» открывает нужное событие", async () => {
+test("уведомления: разделы, «Кому», сводки, «Мои устройства»; ссылка из «Связи» открывает нужное событие", async () => {
   await open("#/settings/notify");
-  await expect(entries()).toHaveText(["Владелец", "Управляющий", "Продавец", "Мои каналы", "Время сводок"]);
-  await enter("Мои каналы");
+  await expect(entries()).toHaveText(["Касса и продажи", "Склад", "Персонал и финансы", "Система", "Сводки", "Мои устройства"]);
+  await enter("Сводки");
+  await expect(page.locator(".uk-set-group")).toHaveCount(1);
+  await back();
+  await enter("Мои устройства");
   await expect(page.locator(".uk-set-group")).toHaveCount(1);
   await expect(entries()).toHaveCount(0);
   await back();
-  await enter("Управляющий");
+  await enter("Касса и продажи");
+  await title("Касса и продажи");
   await expect(page.locator(".uk-nset-type").first()).toBeVisible();
+  await page.getByRole("button", { name: /^Крупный возврат/ }).click();
+  await page.getByRole("button", { name: /^Кому:/ }).click();
+  await expect(page.getByRole("option", { name: "Управляющий" })).toBeVisible();
+  await fits(page, "«Кому»");
+  await page.keyboard.press("Escape");
   await open("#/settings/notify?event=staff.wrong_pin");
   await expect(page.getByRole("button", { name: /^Неверный PIN.код/ })).toHaveAttribute("aria-expanded", "true");
   await back();

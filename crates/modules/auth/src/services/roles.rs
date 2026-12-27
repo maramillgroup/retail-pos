@@ -1,5 +1,6 @@
 //! Встроенные роли и права по умолчанию (ТЗ 5.1–5.3).
 
+use contracts::api::NotifyScope;
 use contracts::{MATRIX, Permission, PermissionDef, RoleCode};
 use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
@@ -75,6 +76,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
     let grants = repo::role_grants_full(&mut tx, role_id).await?;
     let confirms = super::security::switched(&mut tx).await?;
     let limited = !super::authz::is_owner(&mut tx, ctx.user()?).await?;
+    let notify_yours = notify_scope(&mut tx, ctx).await?;
     tx.commit().await?;
     let editable = head.code != RoleCode::Owner.as_str();
     Ok(contracts::api::RoleDetail {
@@ -102,7 +104,25 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
             })
             .collect(),
         editable,
+        notify: NotifyScope::saved(head.notify_roles),
+        notify_yours,
     })
+}
+
+/// Уведомления каких ролей меняет сам вошедший (ADR-0103).
+async fn notify_scope(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<NotifyScope> {
+    let user = ctx.user()?;
+    if super::authz::is_owner(&mut *conn, user).await? {
+        return Ok(NotifyScope::default());
+    }
+    if !ctx.granted.has(Permission::SettingsNotify) {
+        return Ok(NotifyScope::saved(Some(Vec::new())));
+    }
+    let saved = match repo::user_role(&mut *conn, user).await? {
+        Some(role) => repo::role_head(conn, role).await?.and_then(|r| r.notify_roles),
+        None => Some(Vec::new()),
+    };
+    Ok(NotifyScope::saved(saved))
 }
 
 /// Что может выдать не-владелец: право на все записи, только на свои или никак (ADR-0081, вопрос 230).
@@ -193,13 +213,17 @@ pub async fn create_role(
     if repo::role_name_taken(&mut tx, name, None).await? {
         return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
     }
-    let (blocks, grants) = match req.copy_from {
+    let (blocks, grants, notify) = match req.copy_from {
         Some(src) => {
             let head = repo::role_head(&mut tx, src).await?.ok_or(AppError::NotFound)?;
             within_own(&mut tx, ctx, src).await?;
-            (head.home_blocks, repo::role_grants_full(&mut tx, src).await?)
+            // Копия не шире своих прав: чужие роли из неё уходят.
+            let own = notify_scope(&mut tx, ctx).await?;
+            let copied = NotifyScope::saved(head.notify_roles);
+            let notify = if copied.within(&own) { copied } else { own };
+            (head.home_blocks, repo::role_grants_full(&mut tx, src).await?, notify)
         }
-        None => (Vec::new(), Vec::new()),
+        None => (Vec::new(), Vec::new(), NotifyScope::default()),
     };
     let id = Uuid::now_v7();
     if let Err(e) = sqlx::query!(
@@ -219,6 +243,9 @@ pub async fn create_role(
     for (code, scope, pin) in grants.iter().filter(|(c, _, _)| !owner_only(c)) {
         repo::insert_role_permission(&mut tx, ctx.tenant_id, id, code, scope, *pin).await?;
     }
+    if !notify.all {
+        repo::set_role_notify(&mut tx, id, Some(&notify.roles)).await?;
+    }
     audit::record(
         &mut tx,
         audit::Entry {
@@ -234,7 +261,7 @@ pub async fn create_role(
         },
     )
     .await?;
-    let about = serde_json::json!({ "role_id": id, "user_id": by, "created": true });
+    let about = serde_json::json!({ "role_id": id, "user_id": by, "created": true, "copy_from": req.copy_from });
     module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
     tx.commit().await?;
     detail(db, ctx, id).await
@@ -291,6 +318,25 @@ pub async fn save_role(
             } else {
                 i18n::t!("role-right-needs", right = w.title(), needs = need.def().title())
             }));
+        }
+    }
+    let notify_was = NotifyScope::saved(head.notify_roles.clone());
+    let notify = req
+        .notify
+        .as_ref()
+        .filter(|n| head.code != RoleCode::Owner.as_str() && **n != notify_was);
+    if let Some(n) = notify {
+        let own = notify_scope(&mut tx, ctx).await?;
+        // Роли, которых у вошедшего нет, остаются как были (ADR-0081, вопрос 230).
+        let added = NotifyScope {
+            all: n.all,
+            roles: n.roles.iter().copied().filter(|r| !notify_was.has(*r)).collect(),
+        };
+        if !notify_was.all && !added.within(&own) {
+            return Err(AppError::Validation(i18n::tr("role-notify-beyond").into()));
+        }
+        if !n.all && n.roles.is_empty() && wanted.iter().any(|w| w.permission == Permission::SettingsNotify) {
+            return Err(AppError::Validation(i18n::tr("role-notify-empty").into()));
         }
     }
     let home_blocks: Vec<String> = req
@@ -362,6 +408,9 @@ pub async fn save_role(
         repo::insert_role_permission(&mut tx, ctx.tenant_id, role_id, code, &scope, pin).await?;
     }
     repo::set_role_home_blocks(&mut tx, role_id, &home_blocks, by).await?;
+    if let Some(n) = notify {
+        repo::set_role_notify(&mut tx, role_id, (!n.all).then_some(n.roles.as_slice())).await?;
+    }
     let added: Vec<&str> = wanted
         .iter()
         .map(|w| w.permission.code())
@@ -404,6 +453,7 @@ pub async fn save_role(
                 "narrowed": narrowed,
                 "widened": widened,
                 "home_blocks": [head.home_blocks, home_blocks],
+                "notify": notify.map(|n| [&notify_was, n]),
             })),
             comment: None,
         },

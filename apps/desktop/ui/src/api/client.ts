@@ -116,6 +116,11 @@ import type { NotificationList } from "./generated/NotificationList";
 import type { NotificationView } from "./generated/NotificationView";
 import type { NotifyEventSetting } from "./generated/NotifyEventSetting";
 import type { NotifySettings } from "./generated/NotifySettings";
+import type { NotifyDevice } from "./generated/NotifyDevice";
+import type { NotifyDigest } from "./generated/NotifyDigest";
+import type { NotifyMine } from "./generated/NotifyMine";
+import type { NotifyRoleOption } from "./generated/NotifyRoleOption";
+import type { NotifyScope } from "./generated/NotifyScope";
 import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
 import type { TelegramCode } from "./generated/TelegramCode";
 import type { ReceiptList } from "./generated/ReceiptList";
@@ -391,6 +396,11 @@ export type {
   NotificationView,
   NotifyEventSetting,
   NotifySettings,
+  NotifyDevice,
+  NotifyDigest,
+  NotifyMine,
+  NotifyRoleOption,
+  NotifyScope,
   SaveNotifySettings,
   TelegramCode,
   ReceiptList,
@@ -685,10 +695,9 @@ export const api = {
   },
   readNotification: (session: string, id: string) => request<undefined>("POST", `/notify/notifications/${id}/read`, { session }, {}),
   readAllNotifications: (session: string, section: string | null = null, till = false) => request<undefined>("POST", "/notify/read-all", { session }, { section, till }),
-  /** «Настройки › Уведомления»: своя роль или выбранная (с правом «Настройки уведомлений»). */
-  notifySettings: (session: string, roleId: string | null = null) =>
-    request<NotifySettings>("GET", `/notify/settings${roleId ? `?role_id=${encodeURIComponent(roleId)}` : ""}`, { session }),
-  saveNotifySettings: (session: string, body: Partial<SaveNotifySettings> & Pick<SaveNotifySettings, "role_id">) => request<NotifySettings>("POST", "/notify/settings", { session }, body),
+  /** «Настройки › Уведомления»: события магазина — с правом «Настройки уведомлений», «Мои устройства» — у каждого. */
+  notifySettings: (session: string) => request<NotifySettings>("GET", "/notify/settings", { session }),
+  saveNotifySettings: (session: string, body: SaveNotifySettings) => request<NotifySettings>("POST", "/notify/settings", { session }, body),
   /** Telegram: одноразовый код привязки для бота (10 минут) и «Отвязать». */
   telegramCode: (session: string) => request<TelegramCode>("POST", "/notify/telegram/code", { session }, {}),
   telegramUnlink: (session: string) => request<undefined>("POST", "/notify/telegram/unlink", { session }, {}),

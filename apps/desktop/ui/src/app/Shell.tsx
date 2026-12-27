@@ -44,6 +44,7 @@ import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SaveNoteHost } from "../modules/settings/saveNote";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
+import { chime } from "./chime";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
 import { AnalyticsSection } from "../modules/analytics/AnalyticsSection";
 import { Home } from "../modules/analytics/Home";
@@ -426,7 +427,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
           const shown = added.filter((n) => n.in_app);
           if (inTill.current) setTillNews((q) => tillQueue(q, added, r.items, r.items.length >= NEWS_LIMIT));
           else if (shown.length > 0) setFresh({ list: { ...r, items: shown }, more: shown.length - 1 });
-          // Программа свёрнута — системное уведомление Windows / macOS, если включено у роли и в «Моих каналах».
+          if (r.sound && (inTill.current ? added.some((n) => n.till) : shown.length > 0)) chime();
+          // Программа свёрнута — системное уведомление Windows / macOS, если категория выбрана в «Моих устройствах».
           void osNews.current(added, r.items);
         })
         .catch(() => undefined);
