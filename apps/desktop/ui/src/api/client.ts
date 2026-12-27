@@ -739,7 +739,7 @@ export const api = {
   },
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
-  /** «Деньги › Касса» — смены (замечания 274 / 324). */
+  /** «Финансы › Касса» — смены (замечания 274 / 324). */
   shifts: (session: string, q: Partial<ShiftQuery> = {}) => {
     const p = new URLSearchParams();
     if (q.from) p.set("from", q.from);
