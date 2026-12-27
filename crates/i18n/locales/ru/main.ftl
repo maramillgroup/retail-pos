@@ -247,6 +247,7 @@ pin-too-simple = Слишком простой PIN-код: не использу
 ## auth/routes/mod.rs
 
 device-unlink-owner-only = Отвязать компьютер может только владелец — его PIN-кодом
+pin-free-owner-only = Включить проверку без PIN-кодов может только владелец — его PIN-кодом
 
 ## auth/confirm.rs
 

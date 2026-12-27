@@ -247,6 +247,7 @@ pin-too-simple = PIN-код тым қарапайым: бірдей немесе
 ## auth/routes/mod.rs
 
 device-unlink-owner-only = Компьютерді тек иесі өз PIN-кодымен ажырата алады
+pin-free-owner-only = PIN-кодсыз тексеруді тек иесі өз PIN-кодымен қоса алады
 
 ## auth/confirm.rs
 

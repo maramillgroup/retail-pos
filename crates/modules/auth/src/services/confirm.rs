@@ -133,6 +133,25 @@ pub async fn confirm_by_any(
     Ok(who)
 }
 
+/// Подтверждение владельцем — его PIN-кодом или бейджем, даже если он уже вошёл. Подтвердил другой сотрудник — отказ с
+/// текстом `refusal`.
+pub async fn confirm_by_owner(
+    db: &Db,
+    ctx: &Ctx,
+    confirmation: Option<&Confirmation>,
+    refusal: &str,
+) -> AppResult<Confirmer> {
+    let who = confirm_by_any(db, ctx, Permission::SettingsCompany, confirmation, Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let owner = super::authz::is_owner(&mut tx, who.user_id).await?;
+    tx.commit().await?;
+    if owner {
+        Ok(who)
+    } else {
+        Err(AppError::Validation(refusal.into()))
+    }
+}
+
 /// Проверка PIN (с учётом паузы после неверных) или бейджа. Результат — кто подтвердил.
 /// Внешняя ошибка — только сбой БД; отказ — во внутреннем результате, чтобы вызывающий
 /// зафиксировал счётчик неверных PIN.

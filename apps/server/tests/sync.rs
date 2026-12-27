@@ -965,11 +965,13 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
         post(app, auth, "/api/v1/pos/approvals", body).await
     };
 
-    // Рабочий сервер: включить нельзя, чужой код не проходит.
+    let by = |who: Uuid, pin: &str| json!({ "confirmation": { "by": "pin", "pin": pin, "user_id": who } });
+
+    // Рабочий сервер: включить нельзя и с верным кодом владельца, чужой код не проходит.
     ping(&net).await.unwrap();
     let owner = auth_of(&login(&lapp, o, PIN).await);
     assert_eq!(
-        post(&lapp, &owner, start, json!({})).await.status,
+        post(&lapp, &owner, start, by(o.user_id, PIN)).await.status,
         StatusCode::FORBIDDEN
     );
     assert_ne!(login(&lapp, o, "0000").await.status, StatusCode::OK);
@@ -988,7 +990,20 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(post(&lapp, "", start, json!({})).await.status, StatusCode::UNAUTHORIZED);
-    let on = post(&lapp, &owner, start, json!({})).await;
+    // Замечание 837: владелец уже вошёл, но без его PIN-кода прямой запрос не проходит — ни пустой, ни с неверным кодом,
+    // ни с кодом управляющего.
+    let none = post(&lapp, &owner, start, json!({})).await;
+    assert_eq!(none.body["code"], json!("confirm_required"), "{:?}", none.body);
+    for wrong in [
+        by(o.user_id, ""),
+        by(o.user_id, "0000"),
+        by(m.user_id, &m.temporary_pin),
+    ] {
+        let r = post(&lapp, &owner, start, wrong).await;
+        assert!(!r.status.is_success(), "{:?}", r.body);
+    }
+    assert!(!net.is_pin_free());
+    let on = post(&lapp, &owner, start, by(o.user_id, PIN)).await;
     assert_eq!(
         on.body,
         json!({ "available": true, "on": false, "pin_free": true }),
@@ -1060,9 +1075,15 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
             .await
             .unwrap();
     assert_eq!(marks, [true, false]);
+    let confirmed: Vec<String> =
+        sqlx::query_scalar("SELECT confirmed_by::text FROM audit_log WHERE diff ? 'pin_free' ORDER BY at, id")
+            .fetch_all(&local_db.owner)
+            .await
+            .unwrap();
+    assert_eq!(confirmed, ["pin", "none"]);
 
     // Сервер перестал быть сервером разработки — выключается при первой же проверке связи.
-    post(&lapp, &owner, start, json!({})).await;
+    post(&lapp, &owner, start, by(o.user_id, PIN)).await;
     assert!(net.is_pin_free());
     net.set_closed(false).unwrap();
     dev.store(false, Ordering::SeqCst);
