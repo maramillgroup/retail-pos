@@ -823,6 +823,7 @@ sale-inventory-running = № { $n } түгендеу жүріп жатыр — �
 ## search
 
 search-check = Чек
+search-order = Тапсырыс
 search-receipt-former = Кіріс
 search-inventory = Түгендеу
 

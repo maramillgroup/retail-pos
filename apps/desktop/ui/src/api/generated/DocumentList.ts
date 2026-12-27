@@ -6,7 +6,15 @@ import type { QtyByUnit } from "./QtyByUnit";
 /**
  * Список документов с итогами по найденному: «Найдено: 6 приходов · 64 пары · сумма закупа 1 051 000 ₸».
  */
-export type DocumentList = { rows: Array<DocumentSummary>, count: number, 
+export type DocumentList = { 
+/**
+ * Очередная порция; остальные — запросом с `offset`.
+ */
+rows: Array<DocumentSummary>, 
+/**
+ * Найдено всего; итоги ниже — по всем найденным.
+ */
+count: number, 
 /**
  * Количество — только проведённых (замечание 121 к b1.6).
  */

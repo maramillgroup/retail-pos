@@ -842,6 +842,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     try {
       await api.createCheck(env.session, checkInput([], true));
       reset();
+      // Следующий чек — снова «Наличные», как после оплаты (замечания 422 и 1003).
+      setPay("cash");
       await refresh();
       setModal(null);
       setToast(tr("pos.check_held"));

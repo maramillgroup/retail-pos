@@ -55,7 +55,7 @@ import { can, errorText, type StockEnv } from "../env";
 import { Elsewhere } from "../Elsewhere";
 import { useUndoRemove } from "../undo";
 import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
-import { useDropEmptyDraft } from "../drafts";
+import { deleteDraft, useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
@@ -513,7 +513,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const remove = async () => {
-    await api.deleteDocument(env.session, "receipts", id);
+    await deleteDraft(env.session, "receipts", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     replaceHash(stockHref("receipts"));
     showNotice(tr("receipt.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));

@@ -830,3 +830,28 @@ async fn finished_order_leaves_no_unread_notifications() {
     assert_eq!(waiting().await, 0);
     shop.t.drop().await;
 }
+
+/// 1009: общий поиск находит заказ по номеру, слову «заказ», имени и телефону получателя.
+#[tokio::test]
+async fn search_finds_the_order() {
+    let shop = Shop::new().await;
+    let o = shop.order(json!([item(&shop.boots, 1)])).await;
+    let number = o["order"]["number"].as_i64().unwrap().to_string();
+    for q in [
+        number.as_str(),
+        "заказ",
+        &format!("заказ {number}"),
+        "айжан",
+        "701 123 45",
+    ] {
+        let q: String = q.bytes().map(|b| format!("%{b:02X}")).collect();
+        let r = shop.get(&format!("/api/v1/search?q={q}")).await;
+        let groups = r["groups"].as_array().unwrap();
+        let hit = &groups
+            .iter()
+            .find(|g| g["kind"] == "orders")
+            .unwrap_or_else(|| panic!("{q}: {r}"))["hits"][0];
+        assert_eq!((&hit["id"], &hit["status"]), (&o["order"]["id"], &json!("new")), "{r}");
+    }
+    shop.t.drop().await;
+}

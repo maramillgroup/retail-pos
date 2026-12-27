@@ -1271,6 +1271,148 @@ async fn removal_code_covers_held_checks_and_return_knows_the_till() {
     t.drop().await;
 }
 
+/// 1012: чеков и приёмок больше одной порции — суммы и число по всем, строки догружаются без пропусков и повторов.
+#[tokio::test]
+async fn long_lists_come_in_portions_with_full_totals() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, _, _) = receipt(&app, &owner).await;
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let sale = json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku37, "qty": 1 }],
+        "payments": [{ "method": "cash", "amount": 2_400_000, "cash_given": null }] });
+    let sold = post(&app, &owner, "/api/v1/pos/checks", sale).await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+
+    // Ещё 600 чеков раньше: каждый третий — картой; и 520 приёмок в черновиках.
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    sqlx::query(
+        "WITH n AS (SELECT c.*, i, gen_random_uuid() AS new_id FROM pos_checks c, generate_series(1, 600) i),
+              c AS (INSERT INTO pos_checks (id, tenant_id, store_id, shift_id, device_id, kind, number, at, status, cashier_id,
+                                            seller_id, subtotal, discount_total, total, currency)
+                    SELECT new_id, tenant_id, store_id, shift_id, device_id, kind, number + i, at - i * interval '1 minute',
+                           status, cashier_id, seller_id, 100000, 1000, 99000, currency FROM n)
+         INSERT INTO pos_check_payments (id, tenant_id, check_id, method, amount)
+         SELECT gen_random_uuid(), tenant_id, new_id, CASE WHEN i % 3 = 0 THEN 'card' ELSE 'cash' END, 99000 FROM n",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO documents (id, tenant_id, store_id, doc_type, number, doc_date, status, currency, created_by)
+         SELECT gen_random_uuid(), tenant_id, store_id, doc_type, number + i, doc_date - i, 'draft', currency, created_by
+         FROM documents, generate_series(1, 520) i WHERE doc_type = 'receipt'",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let int = |v: &Value, key: &str| v[key].as_i64().unwrap();
+    let path = "/api/v1/pos/receipts";
+    let first = get(&app, &owner, path).await.body;
+    assert_eq!(
+        ["count", "sales_count", "returns_count", "sales_total", "discount_total"].map(|k| int(&first, k)),
+        [601, 601, 0, 2_400_000 + 600 * 99_000, 600 * 1_000]
+    );
+    let rest = get(&app, &owner, &format!("{path}?offset=500")).await.body;
+    let ids = |v: &Value| -> Vec<Uuid> { v["rows"].as_array().unwrap().iter().map(|r| id(&r["id"])).collect() };
+    assert_eq!((ids(&first).len(), ids(&rest).len()), (500, 101));
+    let all: std::collections::HashSet<Uuid> = ids(&first).into_iter().chain(ids(&rest)).collect();
+    assert_eq!(all.len(), 601);
+    // Способ оплаты отбирается по всем чекам, а не среди последних.
+    let card = get(&app, &owner, &format!("{path}?pay=card")).await.body;
+    assert_eq!(
+        (int(&card, "count"), int(&card, "sales_total"), ids(&card).len()),
+        (200, 200 * 99_000, 200)
+    );
+
+    let path = "/api/v1/stock/receipts";
+    let first = get(&app, &owner, path).await.body;
+    let rest = get(&app, &owner, &format!("{path}?offset=500")).await.body;
+    assert_eq!((int(&first, "count"), int(&rest, "count")), (521, 521));
+    assert_eq!((ids(&first).len(), ids(&rest).len()), (500, 21));
+    assert!(ids(&rest).iter().all(|x| !ids(&first).contains(x)));
+    t.drop().await;
+}
+
+/// 1002: подтверждение ручной скидки выключено — скидка записывается и чек проходит.
+#[tokio::test]
+async fn discount_without_confirmation_when_it_is_off() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, _, _) = receipt(&app, &owner).await;
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    let off = json!({ "switch": { "discount": false } });
+    let saved = post(&app, &owner, "/api/v1/auth/security", off).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+
+    let check = Uuid::now_v7();
+    let ok = post(
+        &app,
+        &owner,
+        "/api/v1/pos/approvals",
+        json!({ "check_id": check, "kind": "discount", "lines": [{ "sku_id": sku37, "qty": 1, "discount": 400_000 }], "confirmation": pin("") }),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    let paid = post(
+        &app,
+        &owner,
+        "/api/v1/pos/checks",
+        json!({ "id": check, "lines": [{ "sku_id": sku37, "qty": 1, "discount": 400_000 }],
+            "payments": [{ "method": "card", "amount": 2_000_000, "cash_given": null }] }),
+    )
+    .await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    t.drop().await;
+}
+
+/// 1008: открыты смены двух компьютеров — «В кассе наличными» показывает кассу этого, как в «Расходах».
+#[tokio::test]
+async fn cash_in_till_is_of_this_computer() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let opened = post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 700_000 }),
+    )
+    .await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    // Второй компьютер открыл смену позже.
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    sqlx::query(
+        "WITH d AS (INSERT INTO devices SELECT (jsonb_populate_record(d, jsonb_build_object(
+                        'id', gen_random_uuid(), 'receipt_series', 'ZZ', 'number', 77))).* FROM devices d LIMIT 1 RETURNING id)
+         INSERT INTO shifts (id, tenant_id, store_id, device_id, number, opened_at, opened_by, cash_start, status)
+         SELECT gen_random_uuid(), tenant_id, store_id, d.id, number + 1, opened_at + interval '1 minute', opened_by, 100, 'open'
+         FROM shifts, d",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let list = get(&app, &owner, "/api/v1/pos/shifts").await.body;
+    assert_eq!(list["rows"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        (list["cash_now"].as_i64(), list["current"]["id"].clone()),
+        (Some(700_000), opened.body["shift"]["id"].clone())
+    );
+    t.drop().await;
+}
+
 /// 900 (ADR-0098): со смены каждый уходит сам, своим PIN-кодом или бейджем, кто бы ни вошёл; другого снимает только
 /// сотрудник с правом и своим кодом. Без кода — никогда.
 #[tokio::test]
