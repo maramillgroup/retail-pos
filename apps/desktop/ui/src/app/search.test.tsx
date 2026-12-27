@@ -136,7 +136,7 @@ describe("список, открытый из общего поиска", () => 
     expect([result.current.search, result.current.filters]).toEqual(["туфли", MONTH]);
   });
 
-  it("без выбора сотрудника фильтров нет; сохранённые до единой системы не берутся (ADR-0101)", () => {
+  it("без выбора сотрудника фильтров нет; сохранённые до единой системы не берутся (ADR-0102)", () => {
     vi.spyOn(prefs, "saveListState").mockImplementation(() => undefined);
     const load = vi.spyOn(prefs, "listState").mockReturnValue({ filters: { from: "2026-12-01", supplier: "a" }, search: "туфли", period: "month" });
     expect(renderHook(() => useListState("receipts", ALL)).result.current).toMatchObject({ filters: ALL, search: "туфли" });

@@ -5,7 +5,7 @@ import { tr } from "../../i18n";
 import { METHODS } from "./methods";
 import { monthTitle } from "./months";
 
-/** Фильтры «Расходов» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Расходов» — одни на компьютере и на телефоне (ADR-0102). */
 export interface ExpenseFilters {
   period: string;
   /** Месяц, в расходы которого входит, — по ссылке из «Прибыли». */

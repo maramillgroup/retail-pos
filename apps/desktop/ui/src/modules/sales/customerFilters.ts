@@ -3,7 +3,7 @@ import type { CustomerScale } from "../../api/client";
 import type { FilterDef, Option } from "../../app/filters";
 import { tr } from "../../i18n";
 
-/** Фильтры «Покупателей» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Покупателей» — одни на компьютере и на телефоне (ADR-0102). */
 export interface CustomerFilters {
   /** Дата регистрации. */
   period: string;

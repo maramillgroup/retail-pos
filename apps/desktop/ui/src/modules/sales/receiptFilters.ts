@@ -3,7 +3,7 @@ import type { StaffPerson } from "../../api/client";
 import type { FilterDef, Option } from "../../app/filters";
 import { tr } from "../../i18n";
 
-/** Фильтры «Чеков» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Чеков» — одни на компьютере и на телефоне (ADR-0102). */
 export interface ReceiptFilters {
   period: string;
   kind: string;

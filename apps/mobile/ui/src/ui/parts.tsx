@@ -27,9 +27,15 @@ export function Header({ title, sub, onMenu, onBack, children }: { title: string
     if (!el || !box) return;
     const fit = () => {
       el.style.fontSize = "";
-      if (el.scrollWidth <= el.clientWidth) return;
-      const size = parseFloat(getComputedStyle(el).fontSize);
-      el.style.fontSize = `${Math.max(9, Math.floor((size * el.clientWidth * 10) / el.scrollWidth) / 10)}px`;
+      // Ширина самих букв: `scrollWidth` прежний Safari округляет и отдаёт меньше. Второй проход — на остаток.
+      const word = document.createRange();
+      word.selectNodeContents(el);
+      for (let pass = 0; pass < 2; pass++) {
+        const need = Math.max(el.scrollWidth, word.getBoundingClientRect().width);
+        if (need <= el.clientWidth) return;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        el.style.fontSize = `${Math.max(9, Math.floor((size * el.clientWidth * 10) / need) / 10)}px`;
+      }
     };
     fit();
     const seen = new ResizeObserver(fit);
@@ -259,7 +265,7 @@ export function Sheet({ title, sub, onClose, hold, side, children }: { title?: s
   );
 }
 
-/** Страница поверх экрана: шапка стоит на месте, двигается только содержимое — и при открытой клавиатуре (ADR-0101). */
+/** Страница поверх экрана: шапка стоит на месте, двигается только содержимое — и при открытой клавиатуре (ADR-0102). */
 export function Page({ title, sub, onBack, tools, children }: { title: string; sub?: string; onBack: () => void; tools?: ReactNode; children: ReactNode }) {
   useBackLayer(onBack);
   return createPortal(

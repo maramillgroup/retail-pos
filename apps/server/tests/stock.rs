@@ -1241,7 +1241,7 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     assert_eq!(list(format!("?supplier_id={other}")).await["count"], 0);
     // Причина — если есть хотя бы в одной строке.
     assert_eq!(list(format!("?reason_id={}", reasons[1])).await["count"], 1);
-    // Несколько значений сразу — подходит любое (ADR-0101).
+    // Несколько значений сразу — подходит любое (ADR-0102).
     assert_eq!(list(format!("?supplier_id={other}%3B{supplier}")).await["count"], 1);
     assert_eq!(
         list(format!("?reason_id={}%3B{}", reasons[0], reasons[1])).await["count"],
@@ -2817,7 +2817,7 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
         names(&list(&format!("?type_id={}", boots_type.as_str().unwrap())).await),
         ["Ботильоны замша"]
     );
-    // Несколько значений сразу (ADR-0101): наличие, сезон, категория или тип.
+    // Несколько значений сразу (ADR-0102): наличие, сезон, категория или тип.
     assert_eq!(names(&list("?stock=low%3Bout").await), ["Кроссовки текстиль"]);
     assert_eq!(names(&list("?season=summer%3Bdemi").await).len(), 2);
     assert_eq!(

@@ -18,7 +18,7 @@ const DEFS: FilterDef<F>[] = [
 ];
 const labels = (f: Partial<F>) => filterTexts(DEFS, { ...NONE, ...f }).map((c) => c.label);
 
-describe("фильтры списков — одна система (ADR-0101)", () => {
+describe("фильтры списков — одна система (ADR-0102)", () => {
   it("таблетки: один порядок, до двух названий, дальше — число", () => {
     expect(labels({})).toEqual([]);
     expect(labels({ price: "100", who: "b;a", status: "draft", period: "month" })).toEqual(["Этот месяц", "Черновик", "Борис, Анна", "от 100"]);

@@ -4,7 +4,7 @@ import { valuesOf, type FilterDef, type Option } from "../../../app/filters";
 import { tr } from "../../../i18n";
 import { GENDERS, SEASONS } from "../kinds";
 
-/** Фильтры «Товаров» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Товаров» — одни на компьютере и на телефоне (ADR-0102). */
 
 const STOCK: [string, string][] = [
   ["in", tr("products.in_stock")],

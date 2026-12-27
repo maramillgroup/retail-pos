@@ -43,8 +43,24 @@ async function closeAll(page: Page) {
   }
 }
 
+/** Страницы внутри «Фильтров»: варианты каждого поля и свои даты. */
+async function filterPages({ page, see }: { page: Page; see: Looker }) {
+  const w = page.getByRole("dialog", { name: "Фильтры" });
+  const fields = w.locator(".m-select, .m-period .m-ib");
+  const n = await fields.count();
+  for (let i = 0; i < n; i++) {
+    const field = (await fields.nth(i).locator("small").count()) ? await fields.nth(i).locator("small").innerText() : "свои даты";
+    await fields.nth(i).click();
+    if (!seenFields.has(field)) await see.look(`Фильтры › ${field}`);
+    seenFields.add(field);
+    await page.getByRole("dialog").last().getByRole("button", { name: "Назад" }).click();
+  }
+}
+const seenFields = new Set<string>();
+
 /** Значки шапки: каждый открывает окно, лист или форму. */
-async function tools({ page, see }: { page: Page; see: Looker }, screen: string) {
+async function tools(at0: { page: Page; see: Looker }, screen: string) {
+  const { page, see } = at0;
   const names = await page.locator(".m-head__tools button:not(:disabled)").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") ?? ""));
   const at = page.url();
   for (const name of names) {
@@ -52,6 +68,7 @@ async function tools({ page, see }: { page: Page; see: Looker }, screen: string)
     await page.locator(".m-head__tools").getByRole("button", { name, exact: true }).first().click();
     await page.waitForTimeout(150);
     if (page.url() !== at || (await dialogs(page).count())) await see.look(`${screen} › ${name}`);
+    if (name === "Фильтры") await filterPages(at0);
     await closeAll(page);
     // Правка открывается на той же странице — экран открывается заново.
     await opener(page)("#/home");
@@ -281,6 +298,22 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   for (const name of ["Действия со сменой"]) {
     await page.getByRole("button", { name }).click();
     await see.look(`Касса: ${name}`);
+    await closeAll(page);
+  }
+  for (const [item, name] of [
+    ["Состав смены", "Состав смены"],
+    ["Отчёт о смене", "Отчёт о смене"],
+  ] as const) {
+    await page.getByRole("button", { name: "Действия со сменой" }).click();
+    await page.getByRole("dialog").last().getByRole("button", { name: item }).click();
+    await page.waitForTimeout(300);
+    await see.look(`Касса: ${name}`);
+    if (item === "Состав смены") {
+      await page.getByRole("dialog").last().getByRole("button", { name: "Окончание работы" }).first().click();
+      await page.waitForTimeout(300);
+      await see.look("Касса: Окончание работы");
+      await page.keyboard.press("Escape");
+    }
     await closeAll(page);
   }
   await page.locator(".m-item").first().click();

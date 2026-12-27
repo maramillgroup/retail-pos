@@ -2,7 +2,7 @@ import { NOTIFY_LEVELS, NOTIFY_SECTIONS, periodDates, todayIso } from "@retail/u
 import type { FilterDef } from "../../app/filters";
 import { tr } from "../../i18n";
 
-/** Фильтры журнала — одни на компьютере и на телефоне (ADR-0101; макет NotifyLog): период, статус, вид, раздел. Журнал хранится 90 дней — «Всё время» и есть 90. */
+/** Фильтры журнала — одни на компьютере и на телефоне (ADR-0102; макет NotifyLog): период, статус, вид, раздел. Журнал хранится 90 дней — «Всё время» и есть 90. */
 export interface LogFilters {
   period: string;
   section: string;

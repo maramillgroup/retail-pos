@@ -5,7 +5,7 @@ import { PickList } from "./picklist";
 
 const TODAY = "2026-12-27";
 
-describe("период фильтра (ADR-0101)", () => {
+describe("период фильтра (ADR-0102)", () => {
   it("готовый срок хранится кодом, даты — от сегодняшнего дня", () => {
     expect(periodDates("", TODAY)).toEqual({ from: "", to: "" });
     expect(periodDates("yesterday", "2027-01-01")).toEqual({ from: "2026-12-31", to: "2026-12-31" });

@@ -1,4 +1,4 @@
--- Фильтры списка документов: несколько значений сразу (ADR-0101). Пустой список — без фильтра.
+-- Фильтры списка документов: несколько значений сразу (ADR-0102). Пустой список — без фильтра.
 DROP FUNCTION stock_list_match(uuid, text, date, date, text, uuid, boolean, text, uuid, uuid, text, integer, boolean);
 CREATE FUNCTION stock_list_match(
     p_store uuid, p_type text, p_from date, p_to date, p_status text[], p_supplier uuid[], p_labels boolean,

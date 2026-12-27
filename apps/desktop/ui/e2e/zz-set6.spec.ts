@@ -124,7 +124,7 @@ test("339, 340, 341, 343, 357: журнал — без строки-поясне
   // Сортировка по дате — щелчком по заголовку.
   await page.getByRole("table", { name: "Все уведомления" }).getByRole("button", { name: /^Дата и время/ }).click();
   await expect(page.getByRole("table", { name: "Все уведомления" }).getByRole("columnheader", { name: /Дата и время/ })).toHaveAttribute("aria-sort", /ascending|descending/);
-  // Период: готовые сроки списком, свои даты — календарём (ADR-0101).
+  // Период: готовые сроки списком, свои даты — календарём (ADR-0102).
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   const panel = page.locator("#filters");
   await panel.getByRole("button", { name: "Период", exact: true }).click();

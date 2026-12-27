@@ -7,7 +7,7 @@ import { IconBtn, Page } from "./parts";
 const TILES = 4;
 const TILES_TEXT = 44;
 
-/** «Сбросить» и зелёная галочка в шапке страницы: видны всегда, и при открытой клавиатуре (ADR-0101). */
+/** «Сбросить» и зелёная галочка в шапке страницы: видны всегда, и при открытой клавиатуре (ADR-0102). */
 function Apply({ label, onReset, onDone, disabled }: { label: string; onReset?: () => void; onDone: () => void; disabled?: boolean }) {
   return (
     <>

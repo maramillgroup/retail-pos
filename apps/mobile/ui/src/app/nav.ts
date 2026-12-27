@@ -24,7 +24,8 @@ export function installNav() {
     (e) => {
       const n = numberOf();
       const top = layers.at(-1);
-      if (n !== null && top) {
+      // Камера из списка — сама и экран, и окно: её крестик ведёт «Назад», и удерживать его нельзя (замечание 902).
+      if (n !== null && top && !ownBack) {
         e.stopImmediatePropagation();
         window.history.pushState({ n: depth }, "", current || "#/");
         top();

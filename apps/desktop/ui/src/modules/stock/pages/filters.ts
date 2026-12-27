@@ -4,7 +4,7 @@ import type { FilterDef } from "../../../app/filters";
 import { tr } from "../../../i18n";
 import { reasonTitle } from "../kinds";
 
-/** Фильтры «Приёмки», «Списания» и «Переоценки» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Приёмки», «Списания» и «Переоценки» — одни на компьютере и на телефоне (ADR-0102). */
 export interface DocFilters {
   period: string;
   status: string;

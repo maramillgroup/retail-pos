@@ -2,7 +2,7 @@ import type { ZoneView } from "../../../api/client";
 import type { FilterDef } from "../../../app/filters";
 import { tr } from "../../../i18n";
 
-/** Фильтры «Мест хранения» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Мест хранения» — одни на компьютере и на телефоне (ADR-0102). */
 export interface PlaceFilters {
   zone: string;
   goods: string;

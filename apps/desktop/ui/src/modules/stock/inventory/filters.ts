@@ -4,7 +4,7 @@ import type { FilterDef } from "../../../app/filters";
 import { tr } from "../../../i18n";
 import { KIND_TEXT, STATUS_TEXT } from "./text";
 
-/** Фильтры «Инвентаризации» — одни на компьютере и на телефоне (ADR-0101); `starts` — вправе проводить: видит расхождения. */
+/** Фильтры «Инвентаризации» — одни на компьютере и на телефоне (ADR-0102); `starts` — вправе проводить: видит расхождения. */
 
 export interface InventoryFilters {
   period: string;

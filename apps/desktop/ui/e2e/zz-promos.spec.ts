@@ -195,7 +195,7 @@ test("акции: шесть видов создаются с экрана, за
   await go(page, "#/sales/promos");
   // Поиск первого сценария список запомнил — убрать.
   await page.getByRole("searchbox").first().fill("");
-  // Без выбора сотрудника видны и завершённые (ADR-0101).
+  // Без выбора сотрудника видны и завершённые (ADR-0102).
   await expect(page.getByRole("table", { name: "Акции" }).locator("tbody tr").filter({ hasText: "Проверка: " })).toHaveCount(kinds.length);
 
   await page.setViewportSize({ width: 640, height: 900 });

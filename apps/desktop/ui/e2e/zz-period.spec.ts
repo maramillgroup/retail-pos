@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** Период в фильтрах списков (ADR-0101): готовые сроки и календарь своих дат — неверную дату ввести нельзя. */
+/** Период в фильтрах списков (ADR-0102): готовые сроки и календарь своих дат — неверную дату ввести нельзя. */
 const seed = readSeed();
 
 test("период в фильтрах приёмок", async ({ page }) => {

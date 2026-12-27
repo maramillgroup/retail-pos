@@ -69,7 +69,8 @@ test("приёмка по шагам: накладная, товар со ска
   await fits(page, "товары");
   await scan("2000000000015");
   await expect(page.locator(".m-cam")).toContainText("в приёмке 2");
-  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  // Крестик в документе и на шаге «Товары» закрывает камеру (замечание 902).
+  await page.locator(".m-cam").getByRole("button", { name: "Закрыть" }).click();
   await expect(rows()).toContainText("× 2");
 
   await swipe(page, rows().first(), -200);
@@ -140,9 +141,9 @@ test("инвентаризация: камера вместо сканера с�
   await expect(page.getByRole("dialog", { name: "Начать частичную инвентаризацию?" })).toBeVisible();
   await sign();
   const place = page.getByRole("button", { name: "Выбрать место из списка" });
-  await expect(place.or(page.getByRole("button", { name: "Ввести PIN-код" })).first()).toBeVisible();
+  await expect(place.or(page.getByRole("button", { name: /^Ввести PIN.код$/ })).first()).toBeVisible();
   if (!(await place.count())) {
-    await page.getByRole("button", { name: "Ввести PIN-код" }).click();
+    await page.getByRole("button", { name: /^Ввести PIN.код$/ }).click();
     await sign();
   }
   await place.click();

@@ -3,7 +3,7 @@ import type { FilterDef } from "../../../app/filters";
 import { tr } from "../../../i18n";
 import { CHANNELS, STATUSES } from "./model";
 
-/** Фильтры «Заказов онлайн» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Заказов онлайн» — одни на компьютере и на телефоне (ADR-0102). */
 export interface OrderFilters {
   period: string;
   channel: string;

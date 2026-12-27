@@ -1,7 +1,7 @@
 import type { FilterDef } from "../../../app/filters";
 import { tr } from "../../../i18n";
 
-/** Фильтры «Поставщиков» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Поставщиков» — одни на компьютере и на телефоне (ADR-0102). */
 export interface SupplierFilters {
   city: string;
   receipts: string;

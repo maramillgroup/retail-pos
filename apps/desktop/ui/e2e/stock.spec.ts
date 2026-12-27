@@ -1238,7 +1238,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     const table = page.getByRole("table", { name: "Товары" });
     const found = page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
 
-    // Без выбора сотрудника фильтров нет: видны и проданные (ADR-0101).
+    // Без выбора сотрудника фильтров нет: видны и проданные (ADR-0102).
     await expect(page.getByRole("button", { name: /^Убрать фильтр/ })).toHaveCount(0);
     await expect(found).toContainText(/^(Найдено|Всего): \d+ товар(а|ов)? · \d+ па(ра|ры|р) · на [\d\u00a0 ]+₸$/);
     // Строка открывает карточку товара (ADR-0027).

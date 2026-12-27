@@ -2,7 +2,7 @@ import { periodDates, todayIso } from "@retail/ui-kit";
 import type { FilterDef } from "../../app/filters";
 import { tr } from "../../i18n";
 
-/** Фильтры «Смен» — одни на компьютере и на телефоне (ADR-0101). */
+/** Фильтры «Смен» — одни на компьютере и на телефоне (ADR-0102). */
 export interface ShiftFilters {
   /** Когда смена открыта. */
   period: string;

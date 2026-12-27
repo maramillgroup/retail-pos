@@ -12,7 +12,7 @@ import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, PickSheet, t
 import { RowBody, Swipe, type RowView, type SwipeAction } from "../ui/Row";
 import { PrintRows, type PrintJob } from "./PrintRows";
 
-/** Значения фильтров; пусто — фильтра нет, несколько — через «;» (ADR-0101). */
+/** Значения фильтров; пусто — фильтра нет, несколько — через «;» (ADR-0102). */
 export type Filters = Record<string, string>;
 
 export interface SortDef<R> {
@@ -21,7 +21,7 @@ export interface SortDef<R> {
   by: (a: R, b: R) => number;
 }
 
-/** «Фильтры» списка — те же поля и правила, что на компьютере (ADR-0101). */
+/** «Фильтры» списка — те же поля и правила, что на компьютере (ADR-0102). */
 export interface ListFilter<D, F extends { [K in keyof F]: string }> {
   /** Без фильтров: так список открывается, пока сотрудник ничего не выбрал. */
   none: F;

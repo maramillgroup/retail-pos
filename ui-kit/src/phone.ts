@@ -11,7 +11,7 @@ export interface PhoneKit {
   slot: HTMLElement | null;
   Tool: ComponentType<{ icon: IconName; label: string; badge?: number; onClick: () => void }>;
   Sheet: ComponentType<{ title: string; onClose: () => void; children: ReactNode }>;
-  /** Страница «Фильтры» с закреплённой шапкой; `onReset` нет — сбрасывать нечего (ADR-0101). */
+  /** Страница «Фильтры» с закреплённой шапкой; `onReset` нет — сбрасывать нечего (ADR-0102). */
   Filters: ComponentType<{ found?: string | null; onReset?: () => void; onShow: () => void; invalid: boolean; showLabel: string; onClose: () => void; children: ReactNode }>;
   /** Поле фильтра: мало вариантов — плитками, много — страницей выбора; несколько значений — через «;». */
   Choice: ComponentType<{ label: string; value: string; options: readonly (readonly [string, string, string?])[]; many?: boolean; empty?: string; onChange: (v: string) => void }>;

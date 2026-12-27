@@ -380,7 +380,7 @@ async fn shift_sale_return_cash_and_close() {
     let profit: i64 = rows.iter().filter_map(|r| r["profit"].as_i64()).sum();
     let only_returns = get(&app, &owner, "/api/v1/pos/receipts?kind=return").await;
     assert_eq!(only_returns.body["rows"].as_array().unwrap().len(), 1);
-    // Несколько видов сразу — как без фильтра (ADR-0101).
+    // Несколько видов сразу — как без фильтра (ADR-0102).
     let both = get(&app, &owner, "/api/v1/pos/receipts?kind=sale%3Breturn").await;
     assert_eq!(both.body["count"].as_i64(), Some(4));
     // Период — дни чеков по часам магазина, обе границы входят.
