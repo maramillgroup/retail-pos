@@ -90,7 +90,6 @@ body {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  overflow-wrap: anywhere;
 }
 .m-head h1 small {
   display: block;
@@ -995,16 +994,6 @@ body {
   font-weight: 500;
   text-align: center;
 }
-.m-sheet .m-pad {
-  grid-template-columns: repeat(3, 66px);
-  gap: 8px 24px;
-}
-.m-veil .m-sheet .m-pad button {
-  width: 66px;
-  height: 66px;
-  background: var(--key);
-  font-size: 24px;
-}
 :is(.m-app, .m-veil) .m-pad button[data-plain] {
   background: none;
   color: var(--accent-ink);
@@ -1102,6 +1091,11 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding: 14px;
+}
+.m-price .m-tag {
+  flex: 0 1 auto;
+  white-space: normal;
+  text-align: center;
 }
 .m-price b {
   font-size: 30px;
@@ -1490,6 +1484,10 @@ body {
 .m-app,
 .m-veil,
 .uk-scrim,
+.uk-sp-bg,
+.uk-cf-bg,
+.uk-sh-bg,
+.uk-pv-bg,
 .m-pos .uk-rmk__scrim {
   top: var(--view-top, 0);
   bottom: var(--view-bottom, 0);
@@ -2094,13 +2092,6 @@ body {
 .m-desk .uk-card-tabs[data-section] :is(.uk-card-flds, .uk-card-flds__note, dl) {
   padding-inline: 0;
 }
-/* Самое длинное слово названия помещается в шапку целиком: сколько бы значков ни стояло справа, буквы мельче, а не перенос */
-.m-head h1 {
-  container-type: inline-size;
-}
-.m-head h1 > span {
-  font-size: clamp(12px, calc(100cqi / (var(--word, 1) * 0.64)), 1em);
-}
 /* Невысокий экран: поле над главной кнопкой прокручивается вместе с окном, на месте остаётся только сама кнопка */
 @media (max-height: 700px) {
   .m-pos .uk-rmk__modal > .uk-rmk__actions:has(input) {
@@ -2138,7 +2129,8 @@ body {
     width: 38px;
   }
   .m-head .m-ib[data-accent] {
-    height: 38px;
+    width: 40px;
+    height: 40px;
   }
   .m-desk .uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end {
     flex-wrap: wrap;
@@ -2171,4 +2163,145 @@ body {
 :is(.m-app, .m-veil) .uk-dialog__actions > .uk-btn {
   flex: 1 0 auto;
   max-width: 100%;
+}
+/* Карточка строки документа и «Добавить товар» — во весь экран: шапка под вырезом телефона, кнопки над клавиатурой
+   (замечания 873–875). */
+.uk-sp-bg:not(.uk-sp-bg--win) {
+  padding: 0;
+}
+.uk-sp-bg:not(.uk-sp-bg--win) > .uk-sp {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  border-radius: 0;
+}
+.uk-sp-bg:not(.uk-sp-bg--win) > .uk-sp > .uk-sp__head {
+  padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
+}
+.uk-sp-bg > .uk-sp > .uk-sp__body {
+  padding-inline: 14px;
+}
+.uk-sp-bg > .uk-sp > .uk-sp__foot {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
+}
+.uk-sp-bg > .uk-sp > .uk-sp__foot > :is(.uk-sp__foot-start, .uk-sp__foot-end):not(:empty) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.uk-sp-bg .uk-sp__foot-end {
+  flex-wrap: wrap;
+}
+.uk-sp-bg .uk-sp__foot-end > .uk-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+/* Клавиатура открыта: полоса внизу экрана уже за ней, отступ под неё не нужен */
+.uk-photos__main:empty {
+  display: none;
+}
+/* Окно кассы на невысоком экране: поле встаёт над кнопками, а не под них (замечание 876) */
+.m-pos .uk-rmk__modal :is(input, textarea, .uk-pick__btn) {
+  scroll-margin-block: 90px 190px;
+}
+.m-pos .uk-rmk__modal > .uk-rmk__actions {
+  z-index: 3;
+}
+@media (max-height: 520px) {
+  .m-pos .uk-rmk__modal > .uk-rmk__actions {
+    position: static;
+  }
+}
+/* Промежутки в окнах кассы: подпись, поле и кнопки не впритык (замечание 891) */
+.m-pos .uk-rmk__modal > .uk-rmk__actions {
+  padding-top: 10px;
+}
+.m-pos .uk-rmk__modal-head {
+  flex-wrap: wrap;
+}
+.m-pos .uk-rmk__modal[data-center] .uk-rmk__modal-head h2 {
+  font-size: 22px;
+}
+.m-pos .uk-rmk__modal-head > button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.uk-rmk__steps button,
+.uk-rmk__steps [aria-current] {
+  padding: 4px;
+}
+.uk-rmk__steps button[aria-current] {
+  padding: 4px 12px;
+}
+/* Переключатель, который не помещается, — в две строки, слова не вылезают за край (замечание 877) */
+:is(.m-app, .m-veil, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg) .uk-seg2 {
+  flex-wrap: wrap;
+  border-radius: 26px;
+}
+:is(.m-app, .m-veil, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg) .uk-seg2__opt {
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding: 4px 10px;
+  color: var(--ink-2);
+}
+:is(.m-app, .m-veil, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg) .uk-seg2__opt[aria-checked="true"] {
+  color: var(--on-accent);
+}
+/* Строки карточки и истории — целиком, без обрезания (замечание 885) */
+.m-rows[data-wrap] .m-row__b > span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.uk-sh__titles span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.uk-sh__doc svg {
+  width: 26px;
+  height: 26px;
+}
+.uk-sh__prev-title {
+  color: var(--ink-2);
+}
+/* Крупный шрифт телефона: надпись кнопки переходит на вторую строку, а не за край (замечание 883) */
+:is(.m-app, .m-veil, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg) :is(.uk-btn, .uk-rmk__btn) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.m-desk .uk-kb__row :is(b, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Под палец — не меньше 40 (замечание 888): «+ Новый поставщик» — под своим полем */
+.uk-remnote button {
+  min-width: 40px;
+  min-height: 40px;
+}
+.uk-page .uk-sp__with-act > .uk-btn--text {
+  position: static;
+  height: auto;
+  min-height: 40px;
+  font-size: 15px;
+}
+/* Фильтры экранов с компьютера: кнопки во всю ширину, как в остальных списках (замечание 890) */
+.m-sheet .uk-fp__actions > * {
+  flex: 1 1 auto;
+}
+/* PIN-код в окнах: кружки как на входе; касание открывает клавиатуру телефона (замечание 981) */
+.uk-pin-input {
+  min-width: 220px;
+  min-height: 56px;
+}
+.uk-pin-dots {
+  gap: 18px;
+}
+.uk-pin-dot {
+  width: 18px;
+  height: 18px;
+}
+:is(.m-app, .m-veil) .m-btn[data-kind="soft"] {
+  color: var(--ink);
 }

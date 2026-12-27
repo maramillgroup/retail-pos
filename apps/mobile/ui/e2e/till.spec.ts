@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, fakeCamera, fits, login, opener, register, swipe, watch, readable, readSeed } from "./helpers";
+import { closeShift, confirmPin, fakeCamera, fits, login, opener, register, swipe, watch, readable } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -9,10 +9,10 @@ const win = (name: string | RegExp) => page.getByRole("dialog", { name });
 const money = (t: string) => Number(t.replace(/[^\d]/g, ""));
 const due = async () => money(await page.locator(".m-pay b").innerText());
 
-/** PIN-код в окне кассы: показать цифры и набрать. */
+/** PIN-код в окне кассы: своих цифр нет, набирают клавиатурой телефона (замечание 981). */
 async function sign(ok: string) {
   const w = page.getByRole("dialog").last();
-  await w.locator("input").last().fill(readSeed().pin);
+  await confirmPin(page);
   await w.getByRole("button", { name: ok, exact: true }).click();
 }
 

@@ -104,3 +104,25 @@ export function quietFields() {
   document.addEventListener("pointerdown", quiet, true);
   document.addEventListener("focusin", quiet, true);
 }
+
+const TEXT = 'textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="button"], [type="submit"], [type="range"], [type="color"])';
+
+/**
+ * Клавиатура телефона открывается только по касанию поля (замечание 982). Экраны компьютера сами ставят курсор в первое
+ * поле окна: на телефоне это поднимает клавиатуру на пол-экрана. Курсор ставится сам, где кроме набора делать нечего:
+ * PIN-код без других полей в окне и поиск, открытый своим значком (`data-keyboard`), — и при переходе между полями
+ * одной формы, когда клавиатура уже открыта. Касание и «Далее» на клавиатуре сюда не попадают: их ведёт сам браузер.
+ */
+export function quietFocus() {
+  const native = HTMLElement.prototype.focus;
+  const around = (e: Element) => e.closest('[role="dialog"], [role="alertdialog"], form') ?? document.body;
+  HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+    if (!this.matches(TEXT) || this.matches("[data-keyboard]")) return native.call(this, options);
+    const box = around(this);
+    if (this.matches('[data-scan="badge"]') && [...box.querySelectorAll(TEXT)].every((e) => e.matches('[data-scan="badge"]'))) return native.call(this, options);
+    const now = document.activeElement;
+    if (!(now instanceof HTMLElement) || !now.matches(TEXT)) return;
+    if (around(now) === box && box !== document.body) native.call(this, options);
+    else now.blur();
+  };
+}

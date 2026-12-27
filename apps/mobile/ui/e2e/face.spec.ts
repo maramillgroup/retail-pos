@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fits, login, readSeed, register, typePin, watch } from "./helpers";
+import { confirmPin, fits, login, readSeed, register, watch } from "./helpers";
 
 // Ключи телефона не действуют на адресах из цифр: страница открывается по имени.
 const HOME = (process.env.PHONE_URL ?? "http://127.0.0.1:8080/phone").replace("127.0.0.1", "localhost");
@@ -48,9 +48,9 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await line.click();
   await expect(line).not.toBeChecked();
   await line.click();
-  await typePin(page, readSeed().pin === "0000" ? "1111" : "0000");
+  await confirmPin(page, readSeed().pin === "0000" ? "1111" : "0000");
   await expect(sheet.getByRole("alert")).toContainText("Неверный PIN-код");
-  await typePin(page, readSeed().pin);
+  await confirmPin(page);
   await sheet.getByRole("button", { name: "Включить" }).click();
   await expect(line).toBeChecked();
   expect(errors).toEqual([]);

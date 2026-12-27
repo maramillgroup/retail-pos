@@ -23,8 +23,18 @@ export async function register(page: Page, name = "Телефон продавц
   await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
 }
 
+/** Вход: круглые цифры на экране. */
 export async function typePin(page: Page, pin: string) {
   for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
+}
+
+/** Окно подтверждения: своих цифр в нём нет (замечание 981), курсор в поле, набирают клавиатурой телефона. */
+export async function confirmPin(page: Page, pin = readSeed().pin) {
+  const field = page.getByRole("textbox", { name: "PIN-код" });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("inputmode", "numeric");
+  await expect(page.getByRole("button", { name: /Показать цифры|Скрыть цифры|^Цифра / })).toHaveCount(0);
+  await page.keyboard.type(pin);
 }
 
 export async function login(page: Page) {

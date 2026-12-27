@@ -13,7 +13,7 @@ export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, 
 export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRows, FeedList, HeatMap, ReportBar, ShareBars, SizeTiles, type Bar, type FeedItem, type HeatCell, type ShareItem } from "./charts";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinPush, setPinFree, usePinFree } from "./pin";
+export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinBySystemKeyboard, pinPush, setPinFree, usePinFree } from "./pin";
 export { ScanBuffer, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
 export { latinText, otherLayout } from "./i18n/layout";
 export { SuggestInput } from "./suggest";

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "@retail/ui-kit";
 import { usePhotos } from "@desktop/modules/stock/receipt/photos";
@@ -19,11 +19,28 @@ export function IconBtn({ icon, label, onClick, accent, badge, disabled }: { ico
 
 /** Шапка экрана: меню или «Назад», название, значки действий. */
 export function Header({ title, sub, onMenu, onBack, children }: { title: string; sub?: string; onMenu?: () => void; onBack?: () => void; children?: ReactNode }) {
+  // Самое длинное слово помещается целиком: сколько бы значков ни стояло справа и какой бы крупный шрифт ни был в телефоне.
+  const text = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = text.current;
+    const box = el?.parentElement;
+    if (!el || !box) return;
+    const fit = () => {
+      el.style.fontSize = "";
+      if (el.scrollWidth <= el.clientWidth) return;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      el.style.fontSize = `${Math.max(9, Math.floor((size * el.clientWidth * 10) / el.scrollWidth) / 10)}px`;
+    };
+    fit();
+    const seen = new ResizeObserver(fit);
+    seen.observe(box);
+    return () => seen.disconnect();
+  }, [title]);
   return (
     <header className="m-head">
       {onBack ? <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} /> : onMenu ? <IconBtn icon="burger" label={tr("m.menu")} onClick={onMenu} /> : null}
       <h1 data-long={title.length > 18 || undefined}>
-        <span style={{ "--word": Math.max(...title.split(/\s+/).map((w) => w.length)) } as CSSProperties}>{title}</span>
+        <span ref={text}>{title}</span>
         {sub && <small>{sub}</small>}
       </h1>
       <div className="m-head__tools">{children}</div>

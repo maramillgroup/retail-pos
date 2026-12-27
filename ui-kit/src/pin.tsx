@@ -35,6 +35,11 @@ export function pinPush(pin: string, digit: string): string {
 let padInDialogs = false;
 let savePad: (on: boolean) => void = () => undefined;
 const padListeners = new Set<() => void>();
+/** Своих цифр в окнах нет — набирают клавиатурой устройства (телефон, замечание 981). */
+let systemKeyboard = false;
+export function pinBySystemKeyboard() {
+  systemKeyboard = true;
+}
 /** При запуске программы: сохранённый выбор и куда его записывать. */
 export function initPinPad(on: boolean, save: (on: boolean) => void) {
   padInDialogs = on;
@@ -98,6 +103,8 @@ function PadToggle({ open, disabled, onToggle }: { open: boolean; disabled?: boo
  */
 export function PinKeys({ value, onChange, disabled, children }: { value: string; onChange: (v: string) => void; disabled?: boolean; children?: ReactNode }) {
   const open = usePadInDialogs();
+  // У телефона своя цифровая клавиатура: второй под ней не бывает (замечание 981).
+  if (systemKeyboard) return children ? <div className="uk-pin-keys">{children}</div> : null;
   return (
     <div className="uk-pin-keys">
       {children}
@@ -111,7 +118,8 @@ export function PinKeys({ value, onChange, disabled, children }: { value: string
  * PIN-код — один вид на всё приложение (ADR-0059, ADR-0077; замечания 23, 159, 352, 447, 449): четыре кружка без рамки,
  * набор с клавиатуры, Enter — `onSubmit` или кнопка формы. Под кружками — круглые цифры и надпись «Показать цифры» /
  * «Скрыть цифры», которая их открывает и закрывает. На входе (`place="entry"`) они открыты, в остальных местах (`place="dialog"`)
- * закрыты, пока на этом компьютере их не откроют. Других полей для PIN-кода нет.
+ * закрыты, пока на этом компьютере их не откроют. Других полей для PIN-кода нет. На телефоне своих цифр нет: касание
+ * кружков открывает клавиатуру телефона (замечание 981).
  *
  * Не поле пароля: система и браузер не подставляют сохранённое. Скан бейджа при курсоре в поле забирает `useScanner`
  * (`data-scan="badge"`).
@@ -128,7 +136,7 @@ export function PinEntry({
   autoFocus,
   inputRef,
   onReject,
-  keys = true,
+  keys: ownKeys = true,
   invalid = false,
 }: {
   place: "entry" | "dialog";
@@ -149,6 +157,7 @@ export function PinEntry({
   /** PIN-код не подошёл: пустые кружки красные, пока не начали набирать снова. */
   invalid?: boolean;
 }) {
+  const keys = ownKeys && !systemKeyboard;
   const [entryPad, setEntryPad] = useState(true);
   const dialogPad = usePadInDialogs();
   const open = keys && (place === "entry" ? entryPad : dialogPad);

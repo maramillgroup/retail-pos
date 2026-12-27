@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, PeriodField, dmy, fold, otherLayout, parseDmy, periodError, todayIso, type IconName } from "@retail/ui-kit";
 import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
@@ -73,6 +73,12 @@ interface Saved {
   sort: string;
 }
 
+/** Строк за раз; следующие — когда до конца остаётся полтора экрана. */
+const PORTION = 60;
+
+/** Где остановились в списке, открыв карточку: «Назад» возвращает к той же строке и тому же поиску. */
+const LEFT = new Map<string, { top: number; shown: number; q: string }>();
+
 export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: { def: ListDef<D, R>; title: string; chips?: ReactNode; onMenu?: () => void; onBack?: () => void; q0?: string; preset?: Filters }) {
   const env = useEnv();
   const start = useMemo<Saved>(() => {
@@ -80,9 +86,10 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     return { f: preset ?? saved?.f ?? def.initial?.() ?? {}, sort: saved?.sort ?? def.sorts?.[0]?.key ?? "" };
   }, [def, preset]);
   const [state, setState] = useState(start);
-  const [q, setQ] = useState(q0);
-  const [asked, setAsked] = useState(q0);
-  const [search, setSearch] = useState(q0 !== "");
+  const [back] = useState(() => (preset || q0 ? undefined : LEFT.get(def.key)));
+  const [q, setQ] = useState(back?.q ?? q0);
+  const [asked, setAsked] = useState(q.trim());
+  const [search, setSearch] = useState(q !== "");
   const [panel, setPanel] = useState<"filter" | "sort" | "menu" | "plus" | "picked" | null>(null);
   const [row, setRow] = useState<R | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
@@ -122,6 +129,30 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     return by ? [...list].sort(by) : list;
   }, [data, def, asked, state]);
 
+  // Строки — порциями: у магазина их тысячи, а слабый телефон рисует все сразу больше десяти секунд.
+  const [shown, setShown] = useState(back?.shown ?? PORTION);
+  const box = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const of = useRef([asked, state]);
+  useEffect(() => {
+    if (of.current[0] === asked && of.current[1] === state) return;
+    of.current = [asked, state];
+    setShown(PORTION);
+  }, [asked, state]);
+  const ready = data !== null;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    LEFT.delete(def.key);
+    if (back && box.current) box.current.scrollTop = back.top;
+  }, [ready, back, def]);
+  const rest = rows.length > shown;
+  useEffect(() => {
+    if (!rest || !tail.current) return;
+    const seen = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setShown((n) => n + PORTION), { root: box.current, rootMargin: "1500px 0px" });
+    seen.observe(tail.current);
+    return () => seen.disconnect();
+  }, [rest, shown]);
+
   const filters = def.filters ?? [];
   const today = todayIso();
   const on = filters.flatMap((d) => {
@@ -145,8 +176,9 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
   const open = (r: R) => {
     if (def.onTap?.(r, env, reload)) return;
     const href = def.href?.(r);
-    if (href) go(href);
-    else setRow(r);
+    if (!href) return setRow(r);
+    LEFT.set(def.key, { top: box.current?.scrollTop ?? 0, shown, q });
+    go(href);
   };
   const plus = def.plus?.(env) ?? [];
   const menu: ActionItem[] = [
@@ -174,7 +206,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         <header className="m-head">
           <label className="m-search">
             <Icon name="search" size={20} />
-            <input type="search" autoFocus aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" autoFocus data-keyboard aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <IconBtn
             icon="close"
@@ -196,7 +228,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         </Header>
       )}
       {!picked && chips}
-      <div className="m-scroll" data-look={look} data-stale={stale || undefined}>
+      <div ref={box} className="m-scroll" data-look={look} data-stale={stale || undefined}>
         {on.length > 0 && (
           <div className="m-active">
             {on.map((c) => (
@@ -226,7 +258,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         )}
         {data && def.top?.(data, env, reload)}
         <div className="m-rows">
-          {rows.map((r) => {
+          {rows.slice(0, shown).map((r) => {
             const id = def.id(r);
             const v = def.view(r, env);
             const g = def.group?.(r) ?? "";
@@ -262,6 +294,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
               </div>
             );
           })}
+          {rest && <div ref={tail} />}
         </div>
       </div>
 
