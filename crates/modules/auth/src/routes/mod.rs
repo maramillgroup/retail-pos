@@ -2,19 +2,20 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, CreateRoleRequest, DeleteRoleRequest, LockScreenUser,
-    LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail,
-    RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
+    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, CreateRoleRequest, DeleteRoleRequest, FaceEnableRequest,
+    FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me,
+    PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary,
+    SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
 use uuid::Uuid;
 
-use crate::services::{login, roles as role_service};
+use crate::services::{face, login, roles as role_service};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -28,6 +29,12 @@ pub fn routes() -> Routes {
         .get("/confirmers", Access::Session, confirmers)
         .post("/login/pin", Access::Device, login_pin)
         .post("/login/badge", Access::Device, login_badge)
+        .post("/login/face/start", Access::Device, face_login_start)
+        .post("/login/face", Access::Device, face_login)
+        .get("/face", Access::Session, face_status)
+        .post("/face/start", Access::Session, face_start)
+        .post("/face", Access::Session, face_enable)
+        .post("/face/off", Access::Session, face_disable)
         .get("/me", Access::Session, me)
         .post("/pin/change", Access::Session, change_pin)
         .get("/roles", Access::Permission(Permission::SettingsRoles), roles)
@@ -116,6 +123,46 @@ async fn login_badge(
     Ok(Json(
         login::login_badge(&s.db, &s.sessions, &ctx, &req.code, Utc::now()).await?,
     ))
+}
+
+async fn face_login_start(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<FaceLoginStart>> {
+    Ok(Json(face::login_start(&s.db, &ctx, Utc::now()).await?))
+}
+
+async fn face_login(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<FaceLoginRequest>,
+) -> AppResult<Json<LoginResponse>> {
+    Ok(Json(face::login(&s.db, &s.sessions, &ctx, &req, Utc::now()).await?))
+}
+
+async fn face_status(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<FaceStatus>> {
+    Ok(Json(face::status(&s.db, &ctx).await?))
+}
+
+async fn face_start(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<FaceStartRequest>,
+) -> AppResult<Json<FaceStart>> {
+    Ok(Json(face::start(&s.db, &ctx, &req, Utc::now()).await?))
+}
+
+async fn face_enable(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    headers: HeaderMap,
+    Json(req): Json<FaceEnableRequest>,
+) -> AppResult<StatusCode> {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    face::enable(&s.db, &ctx, host, &req, Utc::now()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn face_disable(State(s): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
+    face::disable(&s.db, &ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn me(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Me>> {

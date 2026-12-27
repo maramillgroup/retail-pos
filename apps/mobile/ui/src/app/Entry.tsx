@@ -4,7 +4,9 @@ import { api, RequestError, type LockScreenUser, type LoginResponse } from "@des
 import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
 import { PinDots, PinPad } from "../ui/Pin";
-import { Btn, Failed, Field, initial } from "../ui/parts";
+import { Btn, Failed, Field, IconBtn, initial } from "../ui/parts";
+import { FaceRefused, faceLogin, faceText, useFaceAvailable } from "./face";
+import { useBackLayer } from "./nav";
 import { phonePlatform } from "./phone";
 
 /** Логотип магазина в круге или первая буква его названия. */
@@ -56,8 +58,18 @@ export function Register({ onRegistered }: { onRegistered: (token: string, store
   );
 }
 
+/** Передумали менять сотрудника: стрелка сверху слева и «Назад» самого телефона. */
+function BackToWork({ onBack }: { onBack: () => void }) {
+  useBackLayer(onBack);
+  return (
+    <span className="m-entry__back">
+      <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} />
+    </span>
+  );
+}
+
 /** Вход: сотрудник из ленты и PIN-код, или бейдж — камерой либо сканером (ТЗ 8.8). Четвёртая цифра входит сама. */
-export function Login({ device, storeName, logo, reason, previous, onLogin, onRevoked }: { device: string; storeName: string; logo: string | null; reason: string | null; previous: string | null; onLogin: (r: LoginResponse, pin: string | null) => void; onRevoked: () => void }) {
+export function Login({ device, storeName, logo, reason, previous, onLogin, onRevoked, onBack }: { device: string; storeName: string; logo: string | null; reason: string | null; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void; onRevoked: () => void; onBack?: () => void }) {
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [who, setWho] = useState<string | null>(previous);
@@ -66,6 +78,10 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
   const [scan, setScan] = useState(false);
   const busy = useRef(false);
   const free = usePinFree();
+  const face = useFaceAvailable();
+  // Нажали Face ID, а он не включён: после входа по PIN-коду программа предложит включить.
+  const wantFace = useRef(false);
+  const [note, setNote] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setFailed(null);
@@ -92,7 +108,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     busy.current = true;
     setError(null);
     try {
-      onLogin(await go(), typed);
+      onLogin(await go(), typed, wantFace.current);
     } catch (e) {
       setPin("");
       if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
@@ -104,6 +120,24 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
   };
   const badge = (code: string) => void enter(() => api.loginBadge(device, code), null);
   useScanner(badge, !scan);
+  const byFace = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setPin("");
+    setError(null);
+    setNote(null);
+    try {
+      const r = await faceLogin(device);
+      if (r) return onLogin(r, null, false);
+      wantFace.current = true;
+      setNote(faceText.notYet());
+    } catch (e) {
+      if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
+      else setError(e instanceof RequestError && e.offline ? tr("m.no_link") : tr(e instanceof FaceRefused ? "m.face_refused" : "m.face_failed"));
+    } finally {
+      busy.current = false;
+    }
+  };
   const type = (v: string) => {
     if (!who) return setError(tr("m.pick_first"));
     setPin(v);
@@ -115,6 +149,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     <div className="m-app">
       <div className="m-scroll">
         <main className="m-entry">
+          {onBack && <BackToWork onBack={onBack} />}
           <div className="m-entry__top">
             <Logo name={storeName} logo={logo} />
             <h1>{storeName}</h1>
@@ -144,20 +179,29 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
           )}
           <div>
             <PinDots value={pin} bad={error !== null && !pin} />
-            {error && <Failed text={error} />}
+            {error ? <Failed text={error} /> : note && <p className="m-note" role="status">{note}</p>}
           </div>
           {free ? (
-            <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
-              {tr("kit.enter")}
-            </Btn>
+            <>
+              <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
+                {tr("kit.enter")}
+              </Btn>
+              {face && <Btn icon="face" onClick={() => void byFace()}>{faceText.enter()}</Btn>}
+            </>
           ) : (
             <PinPad
               value={pin}
               onChange={type}
               corner={
-                <button type="button" data-plain aria-label={tr("app.scan_your_badge")} onClick={() => setScan(true)}>
-                  <Icon name="barcode" size={28} />
-                </button>
+                face ? (
+                  <button type="button" data-plain aria-label={faceText.enter()} onClick={() => void byFace()}>
+                    <Icon name="face" size={30} />
+                  </button>
+                ) : (
+                  <button type="button" data-plain aria-label={tr("app.scan_your_badge")} onClick={() => setScan(true)}>
+                    <Icon name="barcode" size={28} />
+                  </button>
+                )
               }
             />
           )}

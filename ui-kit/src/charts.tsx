@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ToolButton } from "./list";
+import { usePhone } from "./phone";
 import { tr } from "./i18n";
 
 /**
@@ -41,6 +43,21 @@ export function ChartNote({ children }: { children: ReactNode }) {
 
 /** Строка отчёта: пояснение слева, «Фильтры» и «Поделиться» справа (макет Analytics — без поиска). */
 export function ReportBar({ lead, filterCount, filtersOpen, onToggleFilters, onShare, children }: { lead: ReactNode; filterCount?: number; filtersOpen?: boolean; onToggleFilters?: () => void; onShare?: () => void; children?: ReactNode }) {
+  const phone = usePhone();
+  if (phone)
+    return (
+      <>
+        {phone.slot &&
+          createPortal(
+            <>
+              {onToggleFilters && <phone.Tool icon="filter" label={tr("kit.filters")} badge={filterCount} onClick={onToggleFilters} />}
+              {onShare && <phone.Tool icon="share" label={tr("kit.share_all")} onClick={onShare} />}
+            </>,
+            phone.slot,
+          )}
+        {children}
+      </>
+    );
   return (
     <div className="uk-rbar">
       <p className="uk-lead">{lead}</p>

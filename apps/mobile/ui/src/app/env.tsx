@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { RequestError, type Me } from "@desktop/api/client";
 import type { Units } from "@desktop/modules/stock/kinds";
 import { tr } from "../i18n";
@@ -10,6 +10,8 @@ export interface Env {
   onLock: (reason: string | null) => void;
   toast: (text: string) => void;
   can: (right: string) => boolean;
+  /** Окно поверх экрана: форма или подтверждение. */
+  show: (window: (close: () => void) => ReactNode) => void;
   /** Единицы: «пара», «шт.» — для количеств словами. */
   units: Units;
 }
