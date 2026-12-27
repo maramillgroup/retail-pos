@@ -497,6 +497,48 @@ pub struct RoleDetail {
     pub permissions: Vec<RolePermissionView>,
     /// Права можно менять: у роли «Владелец» все права, их не снять (ТЗ 5.1).
     pub editable: bool,
+    /// Уведомления каких ролей меняет сотрудник с правом «Настройки уведомлений» (ADR-0103).
+    #[serde(default)]
+    pub notify: NotifyScope,
+    /// Что из этого может выдать сам вошедший.
+    #[serde(default)]
+    pub notify_yours: NotifyScope,
+}
+
+/// Роли, уведомления которых можно менять: все или выбранные.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NotifyScope {
+    pub all: bool,
+    pub roles: Vec<Uuid>,
+}
+
+impl Default for NotifyScope {
+    fn default() -> Self {
+        NotifyScope {
+            all: true,
+            roles: Vec::new(),
+        }
+    }
+}
+
+impl NotifyScope {
+    /// Как хранится у роли: пусто — все роли.
+    pub fn saved(roles: Option<Vec<Uuid>>) -> Self {
+        NotifyScope {
+            all: roles.is_none(),
+            roles: roles.unwrap_or_default(),
+        }
+    }
+
+    pub fn has(&self, role: Uuid) -> bool {
+        self.all || self.roles.contains(&role)
+    }
+
+    /// Не шире, чем `other`.
+    pub fn within(&self, other: &NotifyScope) -> bool {
+        other.all || (!self.all && self.roles.iter().all(|r| other.has(*r)))
+    }
 }
 
 /// Новая роль (Настройки › Роли и права): права и блоки Главной — из выбранной роли или пустые (ТЗ 5.1).
@@ -518,6 +560,9 @@ pub struct SaveRoleRequest {
     pub confirmation: Option<Confirmation>,
     #[serde(default)]
     pub own: Vec<String>,
+    /// Уведомления каких ролей можно менять; `null` — не менялось.
+    #[serde(default)]
+    pub notify: Option<NotifyScope>,
 }
 
 /// «Удалить роль»: только своя роль магазина без сотрудников; подтверждение PIN-кодом или бейджем сотрудника сессии.

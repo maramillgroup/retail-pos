@@ -73,12 +73,13 @@ export function LinkCards({ session }: { session: string }) {
   const minutes = event?.threshold ?? 60;
   const choose = async (v: string): Promise<string | null> => {
     if (!notify || !event) return null;
-    const { code, freq, in_app, till, desktop, telegram } = event;
+    const { code, freq, till, everyone, roles, users } = event;
     try {
       setNotify(
         await api.saveNotifySettings(session, {
-          role_id: notify.role_id,
-          events: [{ code, freq, in_app, till, desktop, telegram, threshold: Number(v) }],
+          events: [{ code, freq, till, everyone, roles, users, threshold: Number(v) }],
+          digest: null,
+          mine: null,
         }),
       );
       note(tr("settings.saved"));
@@ -111,7 +112,7 @@ export function LinkCards({ session }: { session: string }) {
           <SettingPick
             name={tr("settings.warn_offline")}
             value={String(minutes)}
-            disabled={!notify?.can_manage}
+            disabled={!event.editable}
             options={[...new Set([...OFFLINE_AFTER, minutes])].sort((a, b) => a - b).map((m): SettingOption => [String(m), period(m)])}
             hint={tr("settings.warn_offline_hint")}
             onSave={choose}

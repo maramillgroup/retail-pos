@@ -82,23 +82,6 @@ export function thresholdInput(unit: string, text: string): string {
   return /^\d+$/.test(digits) ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, " ") : text;
 }
 
-/** Места показа по порядку на экране. */
-export const PLACES = ["in_app", "till", "desktop", "telegram"] as const;
-export type Place = (typeof PLACES)[number];
-
-export function placeLabel(p: Place): string {
-  switch (p) {
-    case "in_app":
-      return tr("notify.place_app");
-    case "till":
-      return tr("notify.place_till");
-    case "desktop":
-      return tr("notify.place_computer");
-    case "telegram":
-      return "Telegram";
-  }
-}
-
 /** Периодичность; у дней рождения «сразу» — в сам день. */
 export function freqLabel(freq: string, freqs: string[]): string {
   switch (freq) {
@@ -148,13 +131,11 @@ export function thresholdWord(unit: string): string {
   }
 }
 
-type Summed = Pick<NotifyEventSetting, "unit" | "threshold" | "freq" | "freqs" | Place> & { text: string };
+type Summed = Pick<NotifyEventSetting, "unit" | "threshold" | "freq" | "freqs"> & { text: string };
 
-/** Итог настройки события: «От 20 000 ₸ · сразу · программа, касса» или «Выключено». */
-export function eventSummary(e: Summed, currency: string): string {
+/** Итог настройки события: «Владелец, Управляющий · от 20 000 ₸ · сразу» или «Выключено». */
+export function eventSummary(e: Summed, who: string, currency: string): string {
   if (e.freq === "off") return tr("notify.off");
   const limit = e.unit ? [thresholdWord(e.unit), e.text, thresholdUnit(e.unit, e.threshold, currency)].filter(Boolean).join(" ") : "";
-  const places = PLACES.filter((p) => e[p]).map((p) => (p === "telegram" ? placeLabel(p) : placeLabel(p).toLowerCase()));
-  const text = [limit, freqLabel(e.freq, e.freqs).toLowerCase(), places.join(", ")].filter(Boolean).join(" · ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return [who, limit, freqLabel(e.freq, e.freqs).toLowerCase()].filter(Boolean).join(" · ");
 }

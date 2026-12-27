@@ -1,267 +1,296 @@
-//! «Настройки › Уведомления» (ADR-0046 п. 7, ADR-0084): периодичность и место показа — по ролям, пороги и время
-//! сводок — одни на магазин, «Мои каналы» — личные. Без права «Настройки уведомлений» своя роль видна, но не меняется
-//! (замечание 565).
+//! «Настройки › Уведомления» (ADR-0103): события, получатели и время сводок — одни на магазин, меняет их право
+//! «Настройки уведомлений» в пределах доверенных ролей; «Мои устройства» — личные, у каждого вошедшего.
 
 use contracts::Permission;
+use contracts::api::NotifyScope;
 use contracts::notify::{
-    self as reg, EventDef, Freq, Level, NotifyEventInput, NotifyEventSetting, NotifyMine, NotifyRoleOption,
-    NotifySettings, Places, Rule, SaveNotifySettings,
+    self as reg, Audience, EventDef, Freq, Level, NotifyEventInput, NotifyEventSetting, NotifyMine, NotifyRoleOption,
+    NotifySettings, NotifyUserOption, SaveNotifySettings,
 };
 use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
-use crate::digest;
+use crate::recipients::Setup;
+use crate::{devices, digest, recipients};
 
 #[derive(FromRow)]
-struct Saved {
-    event: String,
-    freq: String,
-    in_app: bool,
-    till: bool,
-    desktop: bool,
-    telegram: bool,
+struct Role {
+    id: Uuid,
+    name: String,
+    rights: Vec<String>,
 }
 
-impl Saved {
-    fn rule(&self) -> Option<Rule> {
-        Some(Rule {
-            freq: Freq::parse(&self.freq)?,
-            places: Places {
-                app: self.in_app,
-                till: self.till,
-                desktop: self.desktop,
-                telegram: self.telegram,
-            },
+#[derive(FromRow)]
+struct Person {
+    id: Uuid,
+    role_id: Uuid,
+    name: String,
+}
+
+/// Роли магазина с работающими сотрудниками — список «Кому».
+struct Staff {
+    roles: Vec<Role>,
+    people: Vec<Person>,
+    scope: NotifyScope,
+}
+
+impl Staff {
+    async fn load(conn: &mut PgConnection, user: Uuid) -> AppResult<Staff> {
+        let trusted: Option<Vec<Uuid>> = sqlx::query_scalar(
+            "SELECT CASE WHEN r.code <> 'owner' THEN r.notify_roles END FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1",
+        )
+        .bind(user)
+        .fetch_one(&mut *conn)
+        .await?;
+        Ok(Staff {
+            // Владелец, Управляющий, Продавец, затем свои роли (замечание 338).
+            roles: sqlx::query_as(
+                "SELECT id, name, ARRAY(SELECT p.permission FROM role_permissions p WHERE p.role_id = roles.id) AS rights
+                 FROM roles
+                 ORDER BY CASE code WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'seller' THEN 2 ELSE 3 END, created_at, name",
+            )
+            .fetch_all(&mut *conn)
+            .await?,
+            people: sqlx::query_as(
+                "SELECT id, role_id, first_name || coalesce(' ' || left(nullif(last_name, ''), 1) || '.', '') AS name
+                 FROM users WHERE access_closed_at IS NULL ORDER BY created_at, name",
+            )
+            .fetch_all(&mut *conn)
+            .await?,
+            scope: NotifyScope::saved(trusted),
         })
     }
-}
 
-#[derive(FromRow)]
-struct Mine {
-    desktop: bool,
-    quiet_from: i32,
-    quiet_to: i32,
-}
+    fn gets(&self, def: &EventDef, role: Uuid) -> bool {
+        self.roles.iter().any(|r| r.id == role && def.for_rights(&r.rights))
+    }
 
-/// Роль, которую сотрудник может настраивать: любая — с правом, иначе только своя.
-async fn role_for(conn: &mut PgConnection, ctx: &Ctx, user: Uuid, asked: Option<Uuid>) -> AppResult<(Uuid, String)> {
-    let (own_id, own_code): (Uuid, String) =
-        sqlx::query_as("SELECT r.id, r.code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1")
-            .bind(user)
-            .fetch_one(&mut *conn)
-            .await?;
-    match asked {
-        Some(id) if id != own_id => {
-            if !ctx.granted.has(Permission::SettingsNotify) {
-                return Err(AppError::Forbidden);
-            }
-            let code: Option<String> = sqlx::query_scalar("SELECT code FROM roles WHERE id = $1")
-                .bind(id)
-                .fetch_optional(&mut *conn)
-                .await?;
-            Ok((id, code.ok_or(AppError::NotFound)?))
+    fn role_of(&self, user: Uuid) -> Option<Uuid> {
+        self.people.iter().find(|p| p.id == user).map(|p| p.role_id)
+    }
+
+    /// Без удалённых ролей и сотрудников с закрытым доступом.
+    fn live(&self, s: Setup) -> Setup {
+        Setup {
+            roles: s
+                .roles
+                .into_iter()
+                .filter(|r| self.roles.iter().any(|x| x.id == *r))
+                .collect(),
+            users: s.users.into_iter().filter(|u| self.role_of(*u).is_some()).collect(),
+            ..s
         }
-        _ => Ok((own_id, own_code)),
+    }
+
+    fn trusted_user(&self, user: Uuid) -> bool {
+        self.role_of(user).is_some_and(|r| self.scope.has(r))
+    }
+
+    /// Все получатели события — из ролей, доверенных вошедшему.
+    fn covers(&self, def: &EventDef, s: &Setup) -> bool {
+        self.scope.all
+            || (def.audience == Audience::Roles
+                && !s.everyone
+                && s.roles.iter().all(|r| self.scope.has(*r))
+                && s.users.iter().all(|u| self.trusted_user(*u)))
+    }
+
+    /// Есть работающий сотрудник, которому событие придёт.
+    fn someone(&self, def: &EventDef, s: &Setup) -> bool {
+        self.people
+            .iter()
+            .any(|p| s.includes(p.role_id, p.id) && self.gets(def, p.role_id))
     }
 }
 
-async fn role_rights(conn: &mut PgConnection, role: Uuid) -> AppResult<Vec<String>> {
-    Ok(
-        sqlx::query_scalar("SELECT permission FROM role_permissions WHERE role_id = $1")
-            .bind(role)
-            .fetch_all(conn)
-            .await?,
-    )
-}
-
-/// Настройки уведомлений для роли (своей — без права «Настройки уведомлений»).
-pub async fn get(db: &Db, ctx: &Ctx, role: Option<Uuid>) -> AppResult<NotifySettings> {
+/// Настройки уведомлений: события и роли — с правом, «Мои устройства» — любому.
+pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<NotifySettings> {
     let user = ctx.user()?;
     let can_manage = ctx.granted.has(Permission::SettingsNotify);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let (role_id, role_code) = role_for(&mut tx, ctx, user, role).await?;
-    let roles: Vec<(Uuid, String)> = if can_manage {
-        // Владелец, Управляющий, Продавец, затем свои роли (замечание 338).
-        sqlx::query_as(
-            "SELECT id, name FROM roles
-             ORDER BY CASE code WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'seller' THEN 2 ELSE 3 END, created_at, name",
-        )
-            .fetch_all(&mut *tx)
-            .await?
-    } else {
-        sqlx::query_as("SELECT id, name FROM roles WHERE id = $1")
-            .bind(role_id)
-            .fetch_all(&mut *tx)
-            .await?
-    };
-    let rules: Vec<Saved> =
-        sqlx::query_as("SELECT event, freq, in_app, till, desktop, telegram FROM notify_rules WHERE role_id = $1")
-            .bind(role_id)
-            .fetch_all(&mut *tx)
-            .await?;
-    let rights = role_rights(&mut tx, role_id).await?;
-    let limits: Vec<(String, Option<i64>)> = sqlx::query_as("SELECT event, threshold FROM notify_events")
-        .fetch_all(&mut *tx)
-        .await?;
+    let staff = Staff::load(&mut tx, user).await?;
+    let setups = recipients::load(&mut tx).await?;
     let digest = digest::saved(&mut tx).await?;
-    let mine: Option<Mine> =
-        sqlx::query_as("SELECT desktop, quiet_from, quiet_to FROM notify_user_prefs WHERE user_id = $1")
-            .bind(user)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let mine = devices::load(&mut tx, user, ctx.device_id).await?;
     let telegram: Option<String> = sqlx::query_scalar("SELECT name FROM notify_telegram WHERE user_id = $1")
         .bind(user)
         .fetch_optional(&mut *tx)
         .await?;
     tx.commit().await?;
-    let events = reg::EVENTS
-        .iter()
-        .filter(|def| def.listed())
+    let listed = || reg::EVENTS.iter().filter(|def| can_manage && def.listed());
+    let events = listed()
         .map(|def| {
-            let rule = rules
-                .iter()
-                .find(|x| x.event == def.code)
-                .and_then(Saved::rule)
-                .unwrap_or_else(|| def.rule(&role_code));
-            let limit = limits.iter().find(|(e, _)| e == def.code).and_then(|(_, t)| *t);
+            let s = staff.live(setups.of(def));
             NotifyEventSetting {
                 code: def.code.into(),
                 section: def.section.code().into(),
                 level: def.level.code().into(),
                 name: def.name().into(),
                 unit: def.threshold_unit.into(),
-                threshold: def.threshold.map(|d| limit.unwrap_or(d)),
-                freq: rule.freq.code().into(),
+                threshold: def.threshold.map(|d| s.threshold.unwrap_or(d)),
+                freq: s.freq.code().into(),
                 freqs: def.freqs().iter().map(|f| f.code().into()).collect(),
-                in_app: rule.places.app,
-                till: rule.places.till && def.till,
+                till: s.till,
                 till_allowed: def.till,
-                closed: !def.for_rights(&rights),
-                desktop: rule.places.desktop,
-                telegram: rule.places.telegram,
+                personal: def.audience == Audience::Requester,
+                editable: staff.covers(def, &s),
+                everyone: s.everyone,
+                roles: s.roles,
+                users: s.users,
             }
         })
         .collect();
+    let roles = staff
+        .roles
+        .iter()
+        .filter(|_| can_manage)
+        .map(|r| NotifyRoleOption {
+            id: r.id,
+            name: r.name.clone(),
+            users: staff
+                .people
+                .iter()
+                .filter(|p| p.role_id == r.id)
+                .map(|p| NotifyUserOption {
+                    id: p.id,
+                    name: p.name.clone(),
+                })
+                .collect(),
+            closed: listed()
+                .filter(|d| !d.for_rights(&r.rights))
+                .map(|d| d.code.into())
+                .collect(),
+            allowed: staff.scope.has(r.id),
+        })
+        .collect();
     Ok(NotifySettings {
-        roles: roles
-            .into_iter()
-            .map(|(id, name)| NotifyRoleOption { id, name })
-            .collect(),
-        role_id,
         can_manage,
+        whole: can_manage && staff.scope.all,
+        roles,
         events,
         digest,
         mine: NotifyMine {
-            desktop: mine.as_ref().is_none_or(|m| m.desktop),
-            quiet_from: mine.as_ref().map_or(22 * 60, |m| m.quiet_from),
-            quiet_to: mine.as_ref().map_or(8 * 60, |m| m.quiet_to),
+            differ: mine.differ,
+            device: mine.device,
+            telegram_levels: mine.telegram_levels,
             telegram,
             bot: crate::telegram::bot_name(),
         },
     })
 }
 
-/// Настройка события из окна: периодичность и места — только те, что событию разрешены.
-fn rule_of(def: &EventDef, e: &NotifyEventInput) -> AppResult<Rule> {
-    let bad = || AppError::Validation(i18n::t!("event-bad-freq", event = def.name()));
-    let freq = Freq::parse(&e.freq).ok_or_else(bad)?;
-    if freq != Freq::Off && !def.freqs().contains(&freq) {
-        return Err(bad());
-    }
-    let places = Places {
-        app: e.in_app,
-        till: e.till && def.till,
-        desktop: e.desktop,
-        telegram: e.telegram,
+/// Настройка события из окна, проверенная: периодичность, порог, получатели и предел вошедшего.
+fn setup_of(staff: &Staff, def: &EventDef, was: &Setup, e: &NotifyEventInput) -> AppResult<Setup> {
+    let refuse = |key: &str| {
+        AppError::Validation(match key {
+            "event-bad-freq" => i18n::t!("event-bad-freq", event = def.name()),
+            "event-error-off" => i18n::t!("event-error-off", event = def.name()),
+            "event-no-recipient" => i18n::t!("event-no-recipient", event = def.name()),
+            "event-other-roles" => i18n::t!("event-other-roles", event = def.name()),
+            _ => i18n::t!("event-bad-threshold", event = def.name()),
+        })
     };
-    if !places.any() {
-        return Err(AppError::Validation(i18n::t!("event-no-place", event = def.name())));
+    let freq = Freq::parse(&e.freq)
+        .filter(|f| *f == Freq::Off || def.freqs().contains(f))
+        .ok_or_else(|| refuse("event-bad-freq"))?;
+    if let Some(t) = e.threshold
+        && (def.threshold.is_none() || t < 0 || (def.threshold_unit == "minute_of_day" && t >= 24 * 60))
+    {
+        return Err(refuse("event-bad-threshold"));
     }
-    Ok(Rule { freq, places })
-}
-
-/// Об ошибке должен узнать хотя бы кто-то: у последней роли её не выключить.
-async fn someone_else(conn: &mut PgConnection, def: &EventDef, role: Uuid) -> AppResult<bool> {
-    let others: Vec<(String, Option<String>, Vec<String>)> = sqlx::query_as(
-        "SELECT r.code, e.freq, ARRAY(SELECT p.permission FROM role_permissions p WHERE p.role_id = r.id) FROM roles r LEFT JOIN notify_rules e ON e.role_id = r.id AND e.event = $1
-         WHERE r.id <> $2 AND EXISTS (SELECT 1 FROM users u WHERE u.role_id = r.id AND u.access_closed_at IS NULL)",
-    )
-    .bind(def.code)
-    .bind(role)
-    .fetch_all(conn)
-    .await?;
-    Ok(others.iter().any(|(code, freq, rights)| {
-        let on = match freq {
-            Some(f) => f != Freq::Off.code(),
-            None => def.rule(code).freq != Freq::Off,
+    let mut now = Setup {
+        freq,
+        till: e.till && def.till,
+        everyone: e.everyone,
+        roles: if e.everyone { Vec::new() } else { e.roles.clone() },
+        users: if e.everyone { Vec::new() } else { e.users.clone() },
+        // Значение по умолчанию не записывается: оно может измениться в следующей версии.
+        threshold: e
+            .threshold
+            .map_or(was.threshold, |t| (def.threshold != Some(t)).then_some(t)),
+    };
+    if def.audience == Audience::Requester {
+        (now.everyone, now.roles, now.users) = (was.everyone, was.roles.clone(), was.users.clone());
+    }
+    now = staff.live(now);
+    now.roles.sort_unstable();
+    now.roles.dedup();
+    now.users.sort_unstable();
+    now.users.dedup();
+    // Не все роли доверены: чужих не добавить и не убрать, а остальное — только пока чужих среди получателей нет.
+    if !staff.scope.all {
+        let moved = |a: &[Uuid], b: &[Uuid], ok: &dyn Fn(Uuid) -> bool| {
+            a.iter()
+                .filter(|x| !b.contains(x))
+                .chain(b.iter().filter(|x| !a.contains(x)))
+                .all(|x| ok(*x))
         };
-        on && def.for_rights(rights)
-    }))
+        let recipients = now.everyone == was.everyone
+            && moved(&now.roles, &was.roles, &|r| staff.scope.has(r))
+            && moved(&now.users, &was.users, &|u| staff.trusted_user(u));
+        let same = (now.freq, now.till, now.threshold) == (was.freq, was.till, was.threshold);
+        if !recipients || !(same || staff.covers(def, was)) {
+            return Err(refuse("event-other-roles"));
+        }
+    }
+    // Об ошибке должен узнать хотя бы кто-то.
+    if def.level == Level::Error && (freq == Freq::Off || !staff.someone(def, &now)) {
+        return Err(refuse("event-error-off"));
+    }
+    if freq != Freq::Off && !now.everyone && now.roles.is_empty() && now.users.is_empty() {
+        return Err(refuse("event-no-recipient"));
+    }
+    Ok(now)
 }
 
-/// Сохранить изменённое: настройки роли, пороги и время сводок (с правом), «Мои каналы».
+/// Сохранить изменённое: события и время сводок (с правом), «Мои устройства».
 pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<NotifySettings> {
     let user = ctx.user()?;
-    let can_manage = ctx.granted.has(Permission::SettingsNotify);
-    // Уведомления роли — общие для всех её сотрудников: без права меняются только «Мои каналы» (замечание 565).
-    if !can_manage && (!req.events.is_empty() || req.digest.is_some()) {
+    // Уведомления магазина — общие: без права меняются только «Мои устройства» (замечание 565).
+    if !ctx.granted.has(Permission::SettingsNotify) && (!req.events.is_empty() || req.digest.is_some()) {
         return Err(AppError::Forbidden);
     }
-    let day = 0..24 * 60;
-    if let Some(m) = &req.mine
-        && (!day.contains(&m.quiet_from) || !day.contains(&m.quiet_to))
-    {
-        return Err(AppError::Validation(i18n::tr("quiet-hours-format").into()));
-    }
     if let Some(d) = &req.digest
-        && (!day.contains(&d.minute) || !(1..=7).contains(&d.weekday))
+        && (!(0..24 * 60).contains(&d.minute) || !(1..=7).contains(&d.weekday))
     {
         return Err(AppError::Validation(i18n::tr("digest-bad-time").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let (role_id, _) = role_for(&mut tx, ctx, user, Some(req.role_id)).await?;
+    let staff = Staff::load(&mut tx, user).await?;
+    if req.digest.is_some() && !staff.scope.all {
+        return Err(AppError::Forbidden);
+    }
+    let setups = recipients::load(&mut tx).await?;
+    let mut changes = Vec::new();
     for e in &req.events {
-        let def = reg::event(&e.code).ok_or_else(|| AppError::Validation(i18n::t!("event-unknown", code = e.code)))?;
-        let rule = rule_of(def, e)?;
-        if rule.freq == Freq::Off && def.level == Level::Error && !someone_else(&mut tx, def, role_id).await? {
-            return Err(AppError::Validation(i18n::t!("event-error-off", event = def.name())));
-        }
-        if let Some(t) = e.threshold {
-            if def.threshold.is_none() || t < 0 || (def.threshold_unit == "minute_of_day" && t >= 24 * 60) {
-                return Err(AppError::Validation(i18n::t!(
-                    "event-bad-threshold",
-                    event = def.name()
-                )));
-            }
-            // Значение по умолчанию не записывается: оно может измениться в следующей версии.
-            sqlx::query(
-                "INSERT INTO notify_events (tenant_id, event, threshold) VALUES ($1, $2, $3)
-                 ON CONFLICT (tenant_id, event) DO UPDATE SET threshold = EXCLUDED.threshold",
-            )
-            .bind(ctx.tenant_id)
-            .bind(def.code)
-            .bind(e.threshold.filter(|t| def.threshold != Some(*t)))
-            .execute(&mut *tx)
-            .await?;
-        }
+        let def = reg::event(&e.code)
+            .filter(|d| d.listed())
+            .ok_or_else(|| AppError::Validation(i18n::t!("event-unknown", code = e.code)))?;
+        let was = staff.live(setups.of(def));
+        let now = setup_of(&staff, def, &was, e)?;
         sqlx::query(
-            "INSERT INTO notify_rules (tenant_id, role_id, event, freq, in_app, till, desktop, telegram)
+            "INSERT INTO notify_events (tenant_id, event, threshold, freq, till, everyone, roles, users)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             ON CONFLICT (role_id, event) DO UPDATE SET freq = EXCLUDED.freq, in_app = EXCLUDED.in_app,
-                 till = EXCLUDED.till, desktop = EXCLUDED.desktop, telegram = EXCLUDED.telegram",
+             ON CONFLICT (tenant_id, event) DO UPDATE SET threshold = EXCLUDED.threshold, freq = EXCLUDED.freq,
+                 till = EXCLUDED.till, everyone = EXCLUDED.everyone, roles = EXCLUDED.roles, users = EXCLUDED.users",
         )
         .bind(ctx.tenant_id)
-        .bind(role_id)
         .bind(def.code)
-        .bind(rule.freq.code())
-        .bind(rule.places.app)
-        .bind(rule.places.till)
-        .bind(rule.places.desktop)
-        .bind(rule.places.telegram)
+        .bind(now.threshold)
+        .bind(now.freq.code())
+        .bind(now.till)
+        .bind(now.everyone)
+        .bind(&now.roles)
+        .bind(&now.users)
         .execute(&mut *tx)
         .await?;
+        changes.push(
+            serde_json::json!({ "event": def.code, "freq": [was.freq.code(), now.freq.code()],
+            "threshold": [was.threshold, now.threshold], "everyone": [was.everyone, now.everyone],
+            "roles": [was.roles, now.roles], "users": [was.users, now.users] }),
+        );
     }
     if let Some(d) = &req.digest {
         sqlx::query(
@@ -276,18 +305,7 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
         digest::reschedule(&mut tx).await?;
     }
     if let Some(m) = &req.mine {
-        sqlx::query(
-            "INSERT INTO notify_user_prefs (user_id, tenant_id, desktop, quiet_from, quiet_to) VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (user_id) DO UPDATE SET desktop = EXCLUDED.desktop, quiet_from = EXCLUDED.quiet_from,
-                 quiet_to = EXCLUDED.quiet_to, updated_at = now()",
-        )
-        .bind(user)
-        .bind(ctx.tenant_id)
-        .bind(m.desktop)
-        .bind(m.quiet_from)
-        .bind(m.quiet_to)
-        .execute(&mut *tx)
-        .await?;
+        devices::save(&mut tx, ctx.tenant_id, user, ctx.device_id, m).await?;
     }
     audit::record(
         &mut tx,
@@ -296,14 +314,14 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
             user_id: Some(user),
             device_id: ctx.device_id,
             entity: "notify_settings",
-            entity_id: role_id,
+            entity_id: user,
             action: Action::Update,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "events": req.events.len(), "shared": can_manage })),
+            diff: Some(serde_json::json!({ "events": changes, "digest": req.digest, "mine": req.mine })),
             comment: None,
         },
     )
     .await?;
     tx.commit().await?;
-    get(db, ctx, Some(role_id)).await
+    get(db, ctx).await
 }

@@ -1911,6 +1911,13 @@ body {
 .m-desk .uk-nset-bar {
   padding: 8px 14px 12px;
 }
+.m-desk .uk-nset-field:has(> .uk-many) {
+  justify-items: stretch;
+}
+.m-desk .uk-many,
+.m-desk .uk-many .uk-pick__btn {
+  width: 100%;
+}
 .m-desk .uk-nset-bar:empty,
 .m-desk .uk-nset-bar:not(:has(*)) {
   display: none;

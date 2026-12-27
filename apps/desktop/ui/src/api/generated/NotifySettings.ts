@@ -4,8 +4,12 @@ import type { NotifyEventSetting } from "./NotifyEventSetting";
 import type { NotifyMine } from "./NotifyMine";
 import type { NotifyRoleOption } from "./NotifyRoleOption";
 
-export type NotifySettings = { roles: Array<NotifyRoleOption>, role_id: string, 
+export type NotifySettings = { 
 /**
- * Есть право «Настройки уведомлений»: выбор роли, пороги и время сводок.
+ * Есть право «Настройки уведомлений». Без него событий и ролей в ответе нет — только «Мои устройства».
  */
-can_manage: boolean, events: Array<NotifyEventSetting>, digest: NotifyDigest, mine: NotifyMine, };
+can_manage: boolean, 
+/**
+ * Право — на все роли: можно выбрать «Все» и менять время сводок.
+ */
+whole: boolean, roles: Array<NotifyRoleOption>, events: Array<NotifyEventSetting>, digest: NotifyDigest, mine: NotifyMine, };

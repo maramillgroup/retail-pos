@@ -3,9 +3,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use contracts::notify::{
-    NotificationList, NotificationQuery, NotifySettings, NotifySettingsQuery, SaveNotifySettings, TelegramCode,
-};
+use contracts::notify::{NotificationList, NotificationQuery, NotifySettings, SaveNotifySettings, TelegramCode};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -65,13 +63,9 @@ async fn client_event(State(st): State<AppState>, ctx: Ctx, Json(b): Json<Client
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// «Настройки › Уведомления»: без права «Настройки уведомлений» — только своя роль (проверка в сервисе).
-async fn settings(
-    State(st): State<AppState>,
-    ctx: Ctx,
-    Query(q): Query<NotifySettingsQuery>,
-) -> AppResult<Json<NotifySettings>> {
-    Ok(Json(settings::get(&st.db, &ctx, q.role_id).await?))
+/// «Настройки › Уведомления»: без права «Настройки уведомлений» — только «Мои устройства» (проверка в сервисе).
+async fn settings(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<NotifySettings>> {
+    Ok(Json(settings::get(&st.db, &ctx).await?))
 }
 
 async fn save_settings(

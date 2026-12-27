@@ -7,6 +7,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::recipients;
 use crate::services::{New, add, money_text, qty_text, threshold, uuid_of};
 
 /// Имя с инициалом фамилии: «Дарья С.» (замечание 353).
@@ -550,6 +551,9 @@ pub(crate) async fn rights(conn: &mut PgConnection, payload: &Value) -> AppResul
     let Some((tenant, role)) = found else {
         return Ok(());
     };
+    if let Some(from) = uuid_of(payload, "copy_from") {
+        recipients::copy_role(conn, id, from).await?;
+    }
     let title = if created {
         i18n::t!("notify-role-new", role = role)
     } else {

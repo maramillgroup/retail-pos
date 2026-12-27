@@ -375,7 +375,7 @@ export const kk: Record<KitKey, string> = {
   "kit.orders": "Тапсырыстар",
   "kit.till_and_sales": "Касса және сату",
   "kit.staff_and_money": "Персонал және ақша",
-  "kit.control": "Операцияларды бақылау",
+  "kit.control": "Операциялар",
   "kit.confirmation": "Растау",
   "kit.errors": "Қателер",
   "kit.warnings": "Ескертулер",
@@ -386,5 +386,7 @@ export const kk: Record<KitKey, string> = {
   "kit.info_hint": "Әрекетті қажет етпейтін мәліметтер",
   "kit.confirmations_hint": "Қызметкерге өзі өткізген операция туралы хабар",
   "kit.till_notifications": "Касса хабарламалары",
+  "kit.digests": "Жиынтықтар",
+  "kit.nothing_to_pick": "Таңдайтын ештеңе жоқ",
   "kit.event": "Оқиға",
 };

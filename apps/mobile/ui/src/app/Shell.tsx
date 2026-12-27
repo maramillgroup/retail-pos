@@ -9,6 +9,7 @@ import { applyLook, prefs } from "@desktop/app/prefs";
 import { ActorContext } from "@desktop/app/security";
 import { scanOpensCard } from "@desktop/app/scan";
 import { defaultSection } from "@desktop/app/sections";
+import { chime } from "@desktop/app/chime";
 import { NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
 import { SaveNoteHost } from "@desktop/modules/settings/saveNote";
 import { useUnits } from "@desktop/modules/stock/inventory/text";
@@ -123,6 +124,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
         const inTill = window.location.hash.startsWith("#/pos");
         const show = added.find((n) => (inTill ? n.till : n.in_app));
         if (show) setFresh(show);
+        if (show && r.sound) chime();
         void os.current(added, r.items);
       })
       .catch(() => undefined);

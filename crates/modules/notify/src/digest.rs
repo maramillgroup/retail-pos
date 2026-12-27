@@ -1,12 +1,13 @@
 //! Сводки «раз в день» и «раз в неделю», дни рождения и сроки ежемесячных расходов (ADR-0084).
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, Utc};
-use contracts::notify::{self as reg, NotifyDigest};
+use contracts::notify::{self as reg, Freq, NotifyDigest};
 use platform::{AppResult, Db};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
 use crate::operations::names;
+use crate::recipients;
 use crate::services::{New, add, money_text};
 
 /// Сводку собирает сервер. Сервер на ПК ждёт столько минут: при связи сводка успевает прийти готовой.
@@ -41,16 +42,18 @@ pub(crate) async fn clock(conn: &mut PgConnection) -> AppResult<Clock> {
 /// Время сводок сменили — накопленное придёт уже в новое время (замечание 578).
 pub(crate) async fn reschedule(conn: &mut PgConnection) -> AppResult<()> {
     let clock = clock(&mut *conn).await?;
-    sqlx::query(
-        "UPDATE notifications n SET due = CASE WHEN EXISTS (
-                SELECT 1 FROM users u JOIN notify_rules r ON r.role_id = u.role_id
-                WHERE u.id = n.user_id AND r.event = n.event AND r.freq = 'week') THEN $2 ELSE $1 END
-         WHERE n.due > now()",
-    )
-    .bind(clock.next(false))
-    .bind(clock.next(true))
-    .execute(conn)
-    .await?;
+    let setups = recipients::load(&mut *conn).await?;
+    let weekly: Vec<&str> = reg::EVENTS
+        .iter()
+        .filter(|def| setups.of(def).freq == Freq::Week)
+        .map(|def| def.code)
+        .collect();
+    sqlx::query("UPDATE notifications SET due = CASE WHEN event = ANY($3) THEN $2 ELSE $1 END WHERE due > now()")
+        .bind(clock.next(false))
+        .bind(clock.next(true))
+        .bind(weekly)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, code, name, home_blocks FROM roles WHERE id = $1",
+  "query": "SELECT id, code, name, home_blocks, notify_roles FROM roles WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,11 @@
         "ordinal": 3,
         "name": "home_blocks",
         "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "notify_roles",
+        "type_info": "UuidArray"
       }
     ],
     "parameters": {
@@ -33,8 +38,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "1b1517c3a0fafe0d6f71ba016ea1f649cdba4e640bf6091653ab6b7d70bea319"
+  "hash": "c5417ebb0af1575cd53309a5be32ff2c9002a3349b504831068afcb1b7e2225d"
 }
