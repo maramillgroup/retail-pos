@@ -28,15 +28,18 @@ const go = (page: Page, hash: string) =>
     window.location.hash = h;
   }, hash);
 
-/** Сценарий упал посреди смены — снять сотрудников со смены, иначе они не смогут открыть её в следующих сценариях. */
+/** Сценарий упал посреди смены — закрыть её, иначе они не смогут открыть её в следующих сценариях. */
 test.afterEach(async ({ page }, info) => {
   if (info.status === info.expectedStatus) return;
   const api = `${(process.env.VITE_API_BASE ?? "http://127.0.0.1:8080").replace(/\/$/, "")}/api/v1`;
   const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
   const login = await page.request.post(`${api}/auth/login/badge`, { headers: { "x-device-token": device ?? "" }, data: { code: seed.users["Дарья"].badge } });
   const headers = { authorization: `Bearer ${((await login.json()) as { session_token: string }).session_token}` };
-  const state = (await (await page.request.get(`${api}/pos/state`, { headers })).json()) as { staff: { user_id: string }[] };
-  for (const p of state.staff) await page.request.post(`${api}/pos/staff/${p.user_id}/end`, { headers, data: { confirmation: { by: "badge", code: seed.users["Дарья"].badge } } });
+  const state = (await (await page.request.get(`${api}/pos/state`, { headers })).json()) as { shift: unknown };
+  if (!state.shift) return;
+  const { cash_expected: cash } = (await (await page.request.get(`${api}/pos/shifts/current/report`, { headers })).json()) as { cash_expected: number };
+  const data = { cash_counted: cash, cash_next: 0, diff_reason_id: null, diff_comment: null, z_sum: null, z_number: null, drop_held: true, confirmation: { by: "badge", code: seed.users["Дарья"].badge } };
+  await page.request.post(`${api}/pos/shifts/current/close`, { headers, data });
 });
 
 /** Новая смена: Дарья и Татьяна (бейджем). */
@@ -285,6 +288,27 @@ test("429: не на смене — касса предлагает «Начат
   await expect(start).toHaveCount(0);
   // Набранный до этого чек — в «Отложенных».
   await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
+  await closeShift(page);
+});
+
+test("903: «Окончание работы» последнего на смене ведёт к закрытию смены, без него он не уходит", async ({ page }) => {
+  await enter(page);
+  await openShift(page);
+  const crew = page.getByRole("dialog", { name: "Состав смены" });
+  const ends = (who: string) => crew.locator(".uk-rmk__staff", { hasText: who }).getByRole("button", { name: "Окончание работы" }).click();
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
+  await ends("Татьяна");
+  await scanCode(page, seed.users["Татьяна"].badge);
+  await expect(crew.locator(".uk-rmk__staff")).toHaveCount(1);
+  await ends("Дарья");
+  const closing = page.getByRole("dialog", { name: "Закрытие смены" });
+  await expect(closing).toContainText("уходит со смены последним");
+  // Передумали — сотрудник остаётся на смене.
+  await page.keyboard.press("Escape");
+  await expect(closing).toHaveCount(0);
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
+  await expect(crew.locator(".uk-rmk__staff", { hasText: "Дарья" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await closeShift(page);
 });
 
