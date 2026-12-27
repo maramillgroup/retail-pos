@@ -1,31 +1,20 @@
 import { useEffect, useState } from "react";
-import { DataTable, FilterField, FilterPanel, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, PickList, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, todayIso } from "@retail/ui-kit";
+import { DataTable, FoundLine, Icon, IconButton, KpiCards, ListScreen, Pager, StatusPill, formatDateTime, formatMoney, plural, sortRows, dmy, todayIso } from "@retail/ui-kit";
 import { api, RequestError, type ShiftList, type ShiftRowView } from "../../api/client";
 import { useLink } from "../../api/link";
 import { noText } from "../../app/docNumber";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
-import { useListState } from "../../app/listState";
+import { useAnswered, useListState } from "../../app/listState";
+import { useFilters } from "../../app/filters";
 import { hhmm } from "../pos/time";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { tr, trForms } from "../../i18n";
+import { NO_SHIFT_FILTERS, shiftFilters, shiftQuery } from "./shiftFilters";
 
 const LIST = "money.shifts";
-/** Текущий месяц хранится видом, без даты: в январе это будет январь (ADR-0031). */
-const NOW = "now";
 const SHIFTS: [string, string, string] = trForms("money.shift_forms");
 export const MONTHS = [tr("money.month_1"), tr("money.month_2"), tr("money.month_3"), tr("money.month_4"), tr("money.month_5"), tr("money.month_6"), tr("money.month_7"), tr("money.month_8"), tr("money.month_9"), tr("money.month_10"), tr("money.month_11"), tr("money.month_12")];
 export const MONTHS_IN = [tr("money.in_month_1"), tr("money.in_month_2"), tr("money.in_month_3"), tr("money.in_month_4"), tr("money.in_month_5"), tr("money.in_month_6"), tr("money.in_month_7"), tr("money.in_month_8"), tr("money.in_month_9"), tr("money.in_month_10"), tr("money.in_month_11"), tr("money.in_month_12")];
-
-/** Последние 12 месяцев: «2026-12» → «Декабрь 2026». */
-function monthOptions(now = new Date()): [string, string][] {
-  const out: [string, string][] = [];
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const name = MONTHS[d.getMonth()];
-    out.push([`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, `${name[0].toUpperCase()}${name.slice(1)} ${d.getFullYear()}`]);
-  }
-  return out;
-}
 
 const diffMoney = (n: number) => `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n))}`;
 /** Ноль в столбце «Возвраты», «Скидки» — «—» (макет Shifts). */
@@ -36,39 +25,33 @@ const hm = (iso: string) => formatDateTime(iso).split(", ")[1] ?? "";
 const closedAt = (s: ShiftRowView) => (s.closed_at ? hhmm(s.closed_at, new Date(s.opened_at)) : null);
 
 /**
- * «Деньги › Касса» (макет Shifts; замечания 274 / 324): плашки «Сейчас», «В кассе наличными», «Смен в месяце», поиск
- * по дате и продавцу, «Фильтры» (Месяц), таблица смен; строка открывает смену (макет ShiftView). Действия с кассой —
- * в «Кассе». Месяц, поиск и сортировка запоминаются для сотрудника; прибыль — столбцом ⚙ с правом.
+ * «Деньги › Касса» (макет Shifts; замечания 274 / 324): плашки «Сейчас», «В кассе наличными», «Смен за период», поиск
+ * по дате и продавцу, «Фильтры» (Период), таблица смен; строка открывает смену (макет ShiftView). Действия с кассой —
+ * в «Кассе». Период, поиск и сортировка запоминаются для сотрудника; прибыль — столбцом ⚙ с правом.
  */
 export function Shifts({ session, storeName, profit, onLock }: { session: string; storeName: string; profit: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const months = monthOptions();
-  const current = months[0][0];
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<{ month: string }>(LIST, () => ({ month: NOW }));
-  const month = filters.month === NOW ? current : filters.month;
-  const setMonth = (m: string) => setFilters({ month: m === current ? NOW : m });
-  const [draft, setDraft] = useState(month);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState(LIST, NO_SHIFT_FILTERS);
   const [page, setPage] = useState(0);
-  const [open, setOpen] = useState(false);
   const [list, setList] = useState<ShiftList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [share, setShare] = useState(false);
   const [tick, setTick] = useState(0);
   // ⚙ столбцов, сортировка и выбор строк — как в «Товарах» (замечание 370).
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  // Окно фильтров показывает то, что применено (замечание 381).
+  const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
-    setDraft(month);
     setPage(0);
-  }, [month, search]);
+  }, [filters, search]);
   useEffect(() => {
     let live = true;
     const t = window.setTimeout(() => {
       api
-        .shifts(session, { month: month || null, q: search.trim() || null })
+        .shifts(session, shiftQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setList(r);
+          answered();
           setError(null);
         })
         .catch((e: unknown) => {
@@ -82,9 +65,7 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, month, search, tick]);
-  const monthName = month ? months.find(([k]) => k === month)?.[1] ?? month : "";
-  const chips = month ? [{ key: "month", label: monthName, onRemove: () => setMonth("") }] : [];
+  }, [session, filters, search, tick, answered]);
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»; пустое значение везде «—» (замечание 369).
   const known: ListColumn<ShiftRowView>[] = [
     { key: "no", title: "№", sortValue: (s) => s.number, text: (s) => `№ ${noText(s.number)}`, render: (s) => <b>{`№ ${noText(s.number)}`}</b> },
@@ -115,9 +96,21 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
   // Сортировка — по всему списку, потом страница.
   const rows = sortRows(list?.rows ?? [], columns, sort);
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
+  const bar = useFilters({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NO_SHIFT_FILTERS,
+    forms: SHIFTS,
+    showForms: trForms("money.shift_show_forms"),
+    count: list && rows.length,
+    countOf: async (f) => (await api.shifts(session, shiftQuery(f, search))).rows.length,
+    defs: shiftFilters(),
+  });
+  const filtered = Boolean(search.trim()) || bar.on;
   const chosen = rows.filter((r) => selected.has(r.id));
   const sheetRows = chosen.length ? chosen : rows;
-  const subtitle = chosen.length ? tr("money.shifts_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, SHIFTS) }), ...chips.map((c) => c.label)].join(" · ");
+  const subtitle = chosen.length ? tr("money.shifts_selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, SHIFTS) }), ...bar.chips.map((c) => c.label)].join(" · ");
   const sum = (of: (s: ShiftRowView) => number) => sheetRows.reduce((n, s) => n + of(s), 0);
   const totals: Record<string, string> = {
     rev: formatMoney(sum((s) => s.revenue)),
@@ -130,7 +123,6 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
     z: formatMoney(sum((s) => s.z_sum ?? 0)),
   };
   const now = list?.current;
-  const mIdx = Number(month.slice(5, 7)) - 1;
   return (
     <ListScreen
       offline={link.offline}
@@ -146,7 +138,7 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
                 sub: now ? tr("money.since_opened", { openedAt: hhmm(now.opened_at), closedAt: now.staff.length ? ` · ${now.staff.join(", ")}` : "" }) : tr("money.opens_in_pos"),
               },
               { label: tr("money.cash_in_till"), value: list.cash_now === null ? "—" : formatMoney(list.cash_now), sub: tr("money.by_program_data") },
-              { label: month && mIdx >= 0 ? tr("money.shifts_in_month", { mIdx: MONTHS_IN[mIdx] }) : tr("money.shifts_total"), value: String(list.month_count), sub: tr("money.with_difference", { monthDiff: list.month_diff }) },
+              { label: filters.period ? tr("money.shifts_in_period") : tr("money.shifts_total"), value: String(list.period_count), sub: tr("money.with_difference", { monthDiff: list.period_diff }) },
             ]}
           />
         )
@@ -155,38 +147,17 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
         search,
         onSearch: setSearch,
         placeholder: tr("money.shift_search"),
-        filterCount: chips.length,
-        filtersOpen: open,
-        onToggleFilters: () => {
-          if (!open) setDraft(month);
-          setOpen(!open);
-        },
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
       }}
-      filters={
-        open && (
-          <FilterPanel
-            columns={3}
-            onReset={() => setDraft(current)}
-            canReset={draft !== current}
-            onShow={() => {
-              setMonth(draft);
-              setOpen(false);
-            }}
-            onClose={() => setOpen(false)}
-            showLabel={tr("common.show")}
-          >
-            <FilterField label={tr("kit.month")}>{(id) => <PickList id={id} label={tr("kit.month")} value={draft} options={[["", tr("money.all_months")], ...months]} onChange={setDraft} />}</FilterField>
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={
         list && (
           <FoundLine
-            filtered={Boolean(search.trim()) || chips.length > 0}
+            filtered={filtered}
             count={`${rows.length} ${plural(rows.length, SHIFTS)}`}
             rest={[tr("money.revenue_sum", { revenue: formatMoney(list.revenue) })]}
             selected={chosen.length ? [String(chosen.length), tr("money.revenue_sum", { revenue: formatMoney(chosen.reduce((n, r) => n + r.revenue, 0)) })] : null}
@@ -201,13 +172,14 @@ export function Shifts({ session, storeName, profit, onLock }: { session: string
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={list === null}
+      stale={stale}
       loadingLabel={tr("money.shifts_loading")}
       empty={rows.length === 0}
-      filtered={Boolean(search.trim()) || chips.length > 0}
+      filtered={filtered}
       emptyText={tr("money.no_shifts_yet")}
       onClear={() => {
         setSearch("");
-        setMonth("");
+        clearFilters();
       }}
       after={
         share && (

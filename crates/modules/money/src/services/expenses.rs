@@ -78,8 +78,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &ExpenseQuery) -> AppResult<ExpenseList
             .filter(|s| !s.is_empty())
             .map(parse_month)
             .transpose()?,
-        category: q.category,
-        method: q.method.as_deref().filter(|m| matches!(*m, "cash" | "own" | "bank")),
+        categories: q.category.as_slice(),
+        methods: q.method.as_slice(),
         q: q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()),
         writeoffs: ctx.granted.has(Permission::StockProductsViewCost),
     };

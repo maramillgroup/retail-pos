@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
+
 use crate::api::Confirmation;
 
 /// Отбор списка расходов: период по дате расхода или один месяц учёта (`month`, из «Прибыли»).
@@ -14,9 +16,13 @@ pub struct ExpenseQuery {
     pub from: Option<String>,
     pub to: Option<String>,
     pub month: Option<String>,
-    pub category: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub category: Many<Uuid>,
     /// `cash` / `own` / `bank`.
-    pub method: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub method: Many<String>,
     pub q: Option<String>,
 }
 

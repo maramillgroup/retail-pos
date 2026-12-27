@@ -1,10 +1,11 @@
 import { useMemo } from "react";
-import { NOTIFY_LEVELS, NOTIFY_SECTIONS, type IconName } from "@retail/ui-kit";
+import type { IconName } from "@retail/ui-kit";
 import { api, type NotificationList, type NotificationView } from "@desktop/api/client";
+import { NO_LOG_FILTERS, logFilters, logQuery, type LogFilters } from "@desktop/modules/notify/logFilters";
 import { objectHref, toItem } from "@desktop/modules/notify/notify";
 import { go, goBack } from "../app/nav";
 import { ListScreen, type ListDef } from "../lists/ListScreen";
-import { tr } from "../i18n";
+import { tr, trForms } from "../i18n";
 import type { Tone } from "../ui/parts";
 
 const TONES: Record<string, Tone> = { error: "bad", warning: "warn", control: "info", confirm: "ok", info: "mute" };
@@ -12,11 +13,11 @@ const ICONS: Record<string, IconName> = { sales: "sales", stock: "stock", money:
 
 /** Журнал уведомлений: сдвиг вправо — «Прочитано», нажатие открывает то, о чём уведомление. */
 export function Notifications({ onRead }: { onRead: () => void }) {
-  const def = useMemo<ListDef<NotificationList, NotificationView>>(
+  const def = useMemo<ListDef<NotificationList, NotificationView, LogFilters>>(
     () => ({
       key: "notifications",
       icon: "bell",
-      load: (env, f, q) => api.notifications(env.session, { limit: 200, q, status: f.status ?? null, section: f.section ?? null, level: f.level ?? null, from: f.from ?? null, to: f.to ?? null }),
+      load: (env, f, q) => api.notifications(env.session, logQuery(f, q)),
       rows: (d) => d.items,
       id: (n) => n.id,
       group: (n) => toItem(n, false).group,
@@ -24,12 +25,7 @@ export function Notifications({ onRead }: { onRead: () => void }) {
         const item = toItem(n, false, undefined, env.me);
         return { title: item.title, sub: [item.time, item.sub].filter(Boolean).join(" · "), icon: ICONS[n.section] ?? "bell", iconTone: TONES[n.level], unread: !n.read };
       },
-      filters: [
-        { key: "period", label: tr("home.period"), period: true },
-        { key: "status", label: tr("kit.status"), options: () => [["unread", tr("kit.unread")], ["read", tr("m.read")]] },
-        { key: "section", label: tr("m.section"), options: () => NOTIFY_SECTIONS.map(([k, t]): [string, string] => [k, t]) },
-        { key: "level", label: tr("m.level"), options: () => NOTIFY_LEVELS },
-      ],
+      filter: { none: NO_LOG_FILTERS, forms: trForms("notify.notification_forms"), fields: logFilters },
       left: (n, env, reload) => [
         {
           key: "read",

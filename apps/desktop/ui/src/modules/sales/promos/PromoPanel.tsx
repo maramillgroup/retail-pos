@@ -260,10 +260,10 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
         {(id) => <CountedInput id={id} value={f.name} maxLength={80} placeholder={tr("promos.name_example")} onChange={(v) => set({ name: v })} />}
       </PanelRow>
       {promo ? (
-        <PanelValue label={tr("common.type")} value={kindText(f.kind)} />
+        <PanelValue label={tr("common.kind")} value={kindText(f.kind)} />
       ) : (
-        <PanelRow label={tr("common.type")}>
-          {(id) => <PickList id={id} label={tr("common.type")} value={f.kind} options={PROMO_KINDS} onChange={(v) => set({ kind: v as PromoKind, percent: "", money: "" })} />}
+        <PanelRow label={tr("common.kind")}>
+          {(id) => <PickList id={id} label={tr("common.kind")} value={f.kind} options={PROMO_KINDS} onChange={(v) => set({ kind: v as PromoKind, percent: "", money: "" })} />}
         </PanelRow>
       )}
       {f.kind === "amount" && money(tr("promos.amount_each"), "money", tr("promos.amount_hint"))}

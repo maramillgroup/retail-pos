@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
+
 /// Состояние раздела для вошедшего сотрудника.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -210,9 +212,15 @@ pub struct KbVote {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct TicketFilter {
-    pub kind: Option<String>,
-    pub status: Option<String>,
-    pub author_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub kind: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub status: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub author_id: Many<Uuid>,
     pub q: Option<String>,
 }
 

@@ -3,7 +3,7 @@ import type { IconName } from "./icons";
 import type { MoreItem } from "./list";
 
 /**
- * Телефон (ADR-0097): детали экрана рисует он сам — значки в своей шапке, фильтры и меню листом снизу, таблицы
+ * Телефон (ADR-0097): детали экрана рисует он сам — значки в своей шапке, фильтры отдельной страницей, меню листом снизу, таблицы
  * строками. Экран передаёт то же, что и на компьютере.
  */
 export interface PhoneKit {
@@ -11,6 +11,11 @@ export interface PhoneKit {
   slot: HTMLElement | null;
   Tool: ComponentType<{ icon: IconName; label: string; badge?: number; onClick: () => void }>;
   Sheet: ComponentType<{ title: string; onClose: () => void; children: ReactNode }>;
+  /** Страница «Фильтры» с закреплённой шапкой; `onReset` нет — сбрасывать нечего (ADR-0102). */
+  Filters: ComponentType<{ found?: string | null; onReset?: () => void; onShow: () => void; invalid: boolean; showLabel: string; onClose: () => void; children: ReactNode }>;
+  /** Поле фильтра: мало вариантов — плитками, много — страницей выбора; несколько значений — через «;». */
+  Choice: ComponentType<{ label: string; value: string; options: readonly (readonly [string, string, string?])[]; many?: boolean; empty?: string; onChange: (v: string) => void }>;
+  Period: ComponentType<{ label: string; value: string; today: string; future?: boolean; onChange: (v: string) => void }>;
   Menu: ComponentType<{ title: string; items: MoreItem[]; onClose: () => void }>;
 }
 

@@ -36,6 +36,10 @@ test("10, 55, 264: убрали последнюю таблетку фильтр
   await stockTab(page, "Приёмка");
   const table = page.getByRole("table", { name: "Приёмки" });
   await expect(table).toBeVisible();
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await pick(page, "Период", "Этот месяц");
+  await pick(page, "Статус", "Проведён");
+  await page.getByRole("button", { name: /^Показать/ }).click();
   const chips = page.getByRole("button", { name: /^Убрать фильтр/ });
   await expect(chips.first()).toBeVisible();
   for (let n = await chips.count(); n > 0; n--) await chips.first().click();

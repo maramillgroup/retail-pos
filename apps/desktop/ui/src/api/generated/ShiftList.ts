@@ -11,6 +11,6 @@ current: ShiftRowView | null,
  */
 cash_now: number | null, 
 /**
- * Смен за выбранный месяц и из них с расхождением.
+ * Смен за выбранный период и из них с расхождением — без учёта поиска.
  */
-month_count: number, month_diff: number, };
+period_count: number, period_diff: number, };

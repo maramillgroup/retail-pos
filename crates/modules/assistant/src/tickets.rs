@@ -87,9 +87,9 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &TicketFilter) -> AppResult<TicketList>
     let q = f.q.as_deref().unwrap_or_default().trim().trim_start_matches('№').trim();
     let rows: Vec<TicketRow> = visible
         .iter()
-        .filter(|r| f.kind.as_ref().is_none_or(|k| *k == r.kind))
-        .filter(|r| f.status.as_ref().is_none_or(|s| *s == r.status))
-        .filter(|r| f.author_id.is_none_or(|a| a == r.user_id))
+        .filter(|r| f.kind.allows(&r.kind))
+        .filter(|r| f.status.allows(&r.status))
+        .filter(|r| f.author_id.allows(&r.user_id))
         .filter(|r| {
             let number = numbering::text(r.number);
             numbering::parse(q).is_some_and(|n| numbering::matches(r.number, n))

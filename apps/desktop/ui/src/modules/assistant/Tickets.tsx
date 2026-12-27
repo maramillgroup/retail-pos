@@ -4,12 +4,9 @@ import {
   DataTable,
   DocSection,
   ErrorBanner,
-  FilterField,
-  FilterPanel,
   FoundLine,
   ListScreen,
   Pager,
-  PickList,
   PlusButton,
   RemovableNote,
   ScreenLoading,
@@ -17,7 +14,6 @@ import {
   SidePanel,
   StatusPill,
   TicketMessage,
-  filtersDiffer,
   formatDateTime,
   plural,
   sortRows,
@@ -29,6 +25,7 @@ import { useCrumbs } from "../../app/crumbs";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useAnswered, useListState } from "../../app/listState";
+import { useFilters, type Option } from "../../app/filters";
 import { replaceHash } from "../../app/nav";
 import { detectPlatform } from "../../app/prefs";
 import { useAttachments, useFileTiles } from "./attach";
@@ -43,7 +40,8 @@ interface Filters {
 }
 
 const LIST = "assistant.tickets";
-const DEFAULTS: Filters = { kind: "", status: "", author: "" };
+const NONE: Filters = { kind: "", status: "", author: "" };
+const toQuery = (f: Filters, q: string) => ({ kind: f.kind || null, status: f.status || null, author_id: f.author || null, q: q.trim() || null });
 type Kind = "question" | "bug" | "idea";
 const KINDS: [Kind, string][] = [
   ["question", tr("assistant.kind_question")],
@@ -70,9 +68,7 @@ function Status({ row }: { row: TicketRow }) {
  */
 export function Tickets({ session, me, id, onLock }: { session: string; me: Me; id: string | null; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => DEFAULTS, null, DEFAULTS);
-  const [draft, setDraft] = useState<Filters>(filters);
-  const [open, setOpen] = useState(false);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, NONE);
   const [page, setPage] = useState(0);
   const [list, setList] = useState<TicketList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,14 +77,13 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
   const [fresh, setFresh] = useState<string | null>(() => takeHanded("ticket"));
   const { stale, answered } = useAnswered(filters, search);
   useEffect(() => {
-    setDraft(filters);
     setPage(0);
   }, [filters, search]);
   useEffect(() => {
     let live = true;
     const load = () =>
       void api
-        .tickets(session, { kind: filters.kind || null, status: filters.status || null, author_id: filters.author || null, q: search.trim() || null })
+        .tickets(session, toQuery(filters, search))
         .then((r) => {
           if (!live) return;
           setList(r);
@@ -106,17 +101,10 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
       window.clearTimeout(t);
     };
   }, [session, filters, search, tick, onLock, answered]);
-  const authors: [string, string][] = (list?.authors ?? []).map((a) => [a.id, a.name]);
-  const any: [string, string] = ["", tr("kit.all")];
-  const chips = [
-    ...(filters.kind ? [{ key: "kind", label: name(KINDS, filters.kind), onRemove: () => setFilters({ ...filters, kind: "" }) }] : []),
-    ...(filters.status ? [{ key: "status", label: name(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
-    ...(filters.author ? [{ key: "author", label: name(authors, filters.author), onRemove: () => setFilters({ ...filters, author: "" }) }] : []),
-  ];
   const known: ListColumn<TicketRow>[] = [
     { key: "no", title: "№", sortValue: (r) => r.number, text: (r) => noText(r.number), render: (r) => <b>{noText(r.number)}</b> },
     { key: "subject", title: tr("assistant.subject"), wrap: true, sortValue: (r) => r.subject, text: (r) => r.subject },
-    { key: "kind", title: tr("common.type"), hideBelow: 640, text: (r) => name(KINDS, r.kind) },
+    { key: "kind", title: tr("common.kind"), hideBelow: 640, text: (r) => name(KINDS, r.kind) },
     { key: "author", title: tr("pages.author"), hideBelow: 760, sortValue: (r) => r.author, text: (r) => r.author },
     {
       key: "status",
@@ -133,7 +121,21 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
   ];
   const { columns, view, saveView, menu } = useListColumns(LIST, known, () => setPage(0));
   const rows = sortRows(list?.rows ?? [], columns, sort);
-  const filtered = Boolean(search.trim()) || chips.length > 0;
+  const bar = useFilters<Filters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NONE,
+    forms: FORMS,
+    count: list && rows.length,
+    countOf: async (f) => (await api.tickets(session, toQuery(f, search))).rows.length,
+    defs: [
+      { key: "status", label: tr("assistant.status"), at: "status", type: "many", options: STATUSES },
+      { key: "kind", label: tr("common.kind"), at: "kind", type: "many", options: KINDS },
+      ...(list?.all ? [{ key: "author" as const, label: tr("pages.author"), at: "who" as const, type: "many" as const, options: list.authors.map((a): Option => [a.id, a.name]) }] : []),
+    ],
+  });
+  const filtered = Boolean(search.trim()) || bar.on;
   const form = fresh !== null && (
     <NewTicketPanel
       session={session}
@@ -162,35 +164,12 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
         search,
         onSearch: setSearch,
         placeholder: tr("assistant.tickets_search"),
-        filterCount: chips.length,
-        filtersOpen: open,
-        onToggleFilters: () => {
-          if (!open) setDraft(filters);
-          setOpen(!open);
-        },
+        ...bar.toolbar,
         columns: menu,
         plus: <PlusButton label={tr("assistant.new_ticket")} items={[{ label: tr("assistant.new_ticket"), onClick: () => setFresh("") }]} />,
       }}
-      filters={
-        open && (
-          <FilterPanel
-            columns={3}
-            onReset={() => setDraft(DEFAULTS)}
-            canReset={filtersDiffer(draft, DEFAULTS)}
-            onShow={() => {
-              setFilters(draft);
-              setOpen(false);
-            }}
-            onClose={() => setOpen(false)}
-            showLabel={tr("common.show")}
-          >
-            <FilterField label={tr("common.type")}>{(f) => <PickList id={f} label={tr("common.type")} value={draft.kind} options={[any, ...KINDS]} onChange={(v) => setDraft({ ...draft, kind: v })} />}</FilterField>
-            <FilterField label={tr("assistant.status")}>{(f) => <PickList id={f} label={tr("assistant.status")} value={draft.status} options={[any, ...STATUSES]} onChange={(v) => setDraft({ ...draft, status: v })} />}</FilterField>
-            {list?.all && <FilterField label={tr("pages.author")}>{(f) => <PickList id={f} label={tr("pages.author")} value={draft.author} options={[any, ...authors]} onChange={(v) => setDraft({ ...draft, author: v })} />}</FilterField>}
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={list && <FoundLine filtered={filtered} count={`${rows.length} ${plural(rows.length, FORMS)}`} rest={[]} selected={null} />}
       error={error}
       onRetry={() => setTick((n) => n + 1)}
@@ -202,7 +181,7 @@ export function Tickets({ session, me, id, onLock }: { session: string; me: Me; 
       emptyText={tr("assistant.no_tickets")}
       onClear={() => {
         setSearch("");
-        setFilters(DEFAULTS);
+        clearFilters();
       }}
       after={form}
     >

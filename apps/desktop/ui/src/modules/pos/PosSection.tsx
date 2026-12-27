@@ -2035,7 +2035,7 @@ function HistoryDialog({ env, pos, onOpen, onClose }: { env: PosEnv; pos: PosSta
   const cols: Column<CheckSummary>[] = [
     { key: "time", title: tr("common.time"), render: (c) => hhmm(c.at) },
     { key: "no", title: tr("kit.check"), render: (c) => <b>№ {checkNo(c.kind, c.number)}</b> },
-    { key: "type", title: tr("common.type"), render: (c) => <StatusPill kind={c.kind === "return" ? "warn" : "ok"}>{c.kind === "return" ? tr("common.return") : tr("common.sale")}</StatusPill> },
+    { key: "type", title: tr("common.kind"), render: (c) => <StatusPill kind={c.kind === "return" ? "warn" : "ok"}>{c.kind === "return" ? tr("common.return") : tr("common.sale")}</StatusPill> },
     { key: "items", title: tr("pos.positions"), align: "right", render: (c) => String(c.items) },
     { key: "pay", title: tr("common.payment"), render: (c) => PAY_TEXT[c.pay] ?? "—" },
     { key: "sum", title: tr("kit.sum"), align: "right", render: (c) => <b>{c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)}</b> },

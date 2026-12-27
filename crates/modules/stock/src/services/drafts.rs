@@ -490,24 +490,22 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
             None => Ok(None),
         }
     };
-    let status = opt(f.status.as_deref());
-    let source = opt(f.source.as_deref());
     let q = opt(f.q.as_deref());
     let filter = r::ListFilter {
         store_id: store,
         doc_type: t.code(),
         from: date(&f.from, i18n::tr("period-from"))?,
         to: date(&f.to, i18n::tr("period-to"))?,
-        status: status.as_deref(),
-        supplier_id: f.supplier_id,
+        status: f.status.as_slice(),
+        supplier_id: f.supplier_id.as_slice(),
         labels: match f.labels.as_deref() {
             Some("printed") => Some(true),
             Some("not_printed") => Some(false),
             _ => None,
         },
-        source: source.as_deref(),
-        author_id: f.author_id,
-        reason_id: f.reason_id,
+        source: f.source.as_slice(),
+        author_id: f.author_id.as_slice(),
+        reason_id: f.reason_id.as_slice(),
         number: q.as_deref().and_then(contracts::numbering::parse),
         // Запрос как набран: слова и номер разбирает `stock_list_match` (замечания 111–114 к b1.6).
         pattern: q.clone(),

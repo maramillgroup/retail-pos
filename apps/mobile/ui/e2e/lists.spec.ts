@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fits, login, opener, register, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -112,27 +112,90 @@ test("сдвинута только одна строка: другая, про�
   await expect(opened).toHaveCount(0);
 });
 
-test("фильтры: даты — «дд.мм.гггг», календарь помещается целиком", async () => {
+/** Найдено по надписи в шапке фильтров: «Найдено: 24 товара». */
+const foundOf = async (w: Locator) => Number(/\d+/.exec((await w.locator(".m-head small").innerText()).replace(/\s/g, ""))?.[0]);
+
+test("фильтры: период готовым сроком и своими днями, «Сбросить» снимает всё", async () => {
   await open("#/stock/receipts");
-  await page.getByRole("button", { name: "Фильтры" }).click();
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   const w = page.getByRole("dialog", { name: "Фильтры" });
-  const from = w.getByRole("textbox").first();
-  await from.fill("");
-  await from.pressSequentially("01122026");
-  await expect(from).toHaveValue("01.12.2026");
-  await expect(from).not.toHaveAttribute("aria-invalid", "true");
-  await w.getByRole("button", { name: /алендар/ }).first().click();
-  const cal = page.locator(".uk-cal");
-  await expect(cal).toBeVisible();
-  const out = await cal.evaluate((el) => {
-    const c = el.getBoundingClientRect();
-    return [...el.querySelectorAll("button, span")].filter((x) => x.getBoundingClientRect().right > c.right + 1 || c.right > window.innerWidth || c.left < 0).length;
-  });
-  expect(out).toBe(0);
-  await page.keyboard.press("Escape");
-  await w.getByRole("button", { name: "Показать" }).click();
-  await expect(page.getByRole("button", { name: /Декабрь 2026/ })).toBeVisible();
+  await expect(w.getByRole("button", { name: /^Период/ })).toContainText("Всё время");
+  await expect(w.getByRole("button", { name: "Сбросить" })).toBeDisabled();
+  const all = await foundOf(w);
+  await w.getByRole("button", { name: /^Период/ }).click();
+  await page.getByRole("dialog", { name: "Период" }).getByRole("radio", { name: "30 дней" }).click();
+  await expect(w.getByRole("button", { name: /^Период/ })).toContainText("30 дней");
+  await w.getByRole("button", { name: /даты/i }).click();
+  const days = page.getByRole("dialog", { name: "Период" });
+  await fits(page, "календарь фильтра");
+  await days.getByRole("button", { name: "Весь месяц" }).click();
+  await days.getByRole("button", { name: "Готово" }).click();
+  await expect(w.getByRole("button", { name: /^Период/ })).toContainText(/[А-Я][а-я]+ 20\d\d/);
+  await w.getByRole("button", { name: /^Показать/ }).click();
+  await expect(w).toHaveCount(0);
+  // Выбор остаётся и при переходе в другой раздел.
+  await open("#/money/expenses");
+  await open("#/stock/receipts");
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await expect(w.getByRole("button", { name: /^Период/ })).toContainText(/[А-Я][а-я]+ 20\d\d/);
+  await w.getByRole("button", { name: "Сбросить" }).click();
+  await expect(w.getByRole("button", { name: /^Период/ })).toContainText("Всё время");
+  await expect.poll(() => foundOf(w)).toBe(all);
+  await w.getByRole("button", { name: /^Показать/ }).click();
 });
+
+test("фильтры: несколько значений, «Назад» ничего не меняет", async () => {
+  await open("#/stock/products");
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  const w = page.getByRole("dialog", { name: "Фильтры" });
+  const all = await foundOf(w);
+  const category = w.getByRole("button", { name: /^Категория/ });
+  const pick = async (n: number) => {
+    await category.click();
+    const list = page.getByRole("dialog", { name: "Категория" });
+    await list.getByRole("checkbox").nth(n).click();
+    await expect(list.getByRole("checkbox").nth(n)).toHaveAttribute("aria-checked", "true");
+    await list.getByRole("button", { name: "Готово" }).click();
+  };
+  await pick(3);
+  await expect.poll(() => foundOf(w)).toBeLessThan(all);
+  const one = await foundOf(w);
+  await pick(9);
+  await expect.poll(() => foundOf(w)).toBeGreaterThan(one);
+  await w.getByRole("button", { name: "Назад" }).click();
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await expect(category).toContainText("Все");
+  await expect.poll(() => foundOf(w)).toBe(all);
+  await w.getByRole("button", { name: "Назад" }).click();
+});
+
+for (const [name, below] of [["Android", 0], ["iPhone", 330]] as const)
+  test(`фильтры: шапка с галочкой видна при открытой клавиатуре — ${name}`, async () => {
+    const own = page.viewportSize() ?? { width: 393, height: 852 };
+    await open("#/stock/products");
+    await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+    const w = page.getByRole("dialog", { name: "Фильтры" });
+    const to = w.getByRole("textbox").last();
+    await to.scrollIntoViewIfNeeded();
+    await to.click();
+    // Android уменьшает страницу на высоту клавиатуры, iPhone — только видимую часть.
+    if (!below) await page.setViewportSize({ width: own.width, height: own.height - 330 });
+    const keyboard = await page.addStyleTag({ content: `:root{--view-bottom:${below}px !important}` });
+    await to.fill("50000");
+    await to.scrollIntoViewIfNeeded();
+    const seen = own.height - 330;
+    for (const el of [w.getByRole("button", { name: "Назад" }), w.getByRole("button", { name: "Сбросить" }), w.getByRole("button", { name: /^Показать/ }), to]) {
+      const b = await el.boundingBox();
+      expect(b && b.y >= 0 && b.y + b.height <= seen + 1, JSON.stringify(b)).toBe(true);
+    }
+    await w.getByRole("button", { name: /^Показать/ }).click();
+    await expect(w).toHaveCount(0);
+    await page.setViewportSize(own);
+    await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+    await w.getByRole("button", { name: "Сбросить" }).click();
+    await w.getByRole("button", { name: /^Показать/ }).click();
+    await keyboard.evaluate((el: Element) => el.remove());
+  });
 
 test("«Табель и зарплата»: месяц строками, в карточке — расчёт, табель и выплаты", async () => {
   await open("#/staff/timesheet");
