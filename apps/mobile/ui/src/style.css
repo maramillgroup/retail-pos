@@ -2367,3 +2367,10 @@ body {
 .m-desk .uk-page > .uk-sp > .uk-sp__body + :not(.uk-sp__foot) {
   margin-top: 12px;
 }
+/* Окно печати: высота — по видимой части экрана, без полос телефона (замечание 958) */
+.uk-sh-bg {
+  padding: calc(env(safe-area-inset-top) + 12px) 12px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 12px);
+}
+.uk-sh {
+  height: 100%;
+}

@@ -289,3 +289,18 @@ test("«Все действия и правка» открывает эту же
     expect(over, list).toBe(0);
   }
 });
+
+test("окно печати: кнопки на месте, даже когда настройки длиннее экрана (замечание 958)", async () => {
+  const size = page.viewportSize() ?? { width: 393, height: 727 };
+  await open("#/analytics/sellers");
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.getByRole("button", { name: "Действия" }).or(page.getByRole("button", { name: "Ещё", exact: true })).or(page.getByRole("button", { name: /Поделиться/ })).first().click();
+  const w = page.getByRole("dialog").last();
+  if (!(await w.locator(".uk-sh__foot").count())) await w.getByRole("button", { name: /Поделиться/ }).click();
+  const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Печать" });
+  await expect(print).toBeInViewport({ ratio: 1 });
+  await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await expect(print).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Отмена" }).last().click();
+  await page.setViewportSize(size);
+});
