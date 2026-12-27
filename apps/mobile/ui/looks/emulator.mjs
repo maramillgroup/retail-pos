@@ -41,19 +41,19 @@ if (!page) {
 }
 const run = (body, ...args) => page.evaluate(([b, a]) => new Function(b)(...a), [body, args]);
 
-/** Где на экране начинается страница: под строкой состояния и адресом. */
-const origin = () => {
-  sh("uiautomator dump /sdcard/ui.xml");
-  const m = /class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]/.exec(sh("cat /sdcard/ui.xml"));
-  return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+/** Где на экране начинается страница (под строкой состояния и адресом): пробное нажатие в пустое место. */
+const origin = async () => {
+  await run("window.at = null; const on = (e) => { window.at = [e.clientX, e.clientY]; e.preventDefault(); e.stopPropagation(); }; for (const k of ['pointerdown', 'click']) addEventListener(k, k === 'click' ? (e) => { e.preventDefault(); e.stopPropagation(); } : on, { capture: true, once: true })");
+  sh("input tap 200 1000");
+  for (let i = 0; i < 20 && !(await run("return window.at")); i++) await wait(250);
+  const at = await run("return window.at.map((v) => v * devicePixelRatio)");
+  return [Math.round(200 - at[0]), Math.round(1000 - at[1])];
 };
-let from = null;
+let from = [0, 0];
 const phone = {
   run,
   shown: async () => /mInputShown=true/.test(sh("dumpsys input_method | grep mInputShown")),
   tap: async (css) => {
-    // Строка адреса сворачивается при прокрутке — начало страницы каждый раз своё.
-    from = origin();
     const p = await run("const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [(r.left + Math.min(r.width / 2, 60)) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio]", css);
     sh(`input tap ${Math.round(from[0] + p[0])} ${Math.round(from[1] + p[1])}`);
   },
@@ -67,7 +67,7 @@ await page.getByRole("button", { name: "Подключить телефон" }).
 await page.getByRole("button", { name: /Дарья/ }).click();
 for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
 await page.getByRole("button", { name: "Меню" }).waitFor();
-console.log(await run("return navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight + ' ' + devicePixelRatio"), "клавиатура:", sh("settings get secure default_input_method").trim(), "начало страницы:", (from = origin()));
+console.log(await run("return navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight + ' ' + devicePixelRatio"), "клавиатура:", sh("settings get secure default_input_method").trim(), "начало страницы:", (from = await origin()));
 const found = await keyboardWalk(phone);
 writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 1));
 await browser.close();

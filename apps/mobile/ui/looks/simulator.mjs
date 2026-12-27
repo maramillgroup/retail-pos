@@ -16,7 +16,7 @@ const driver = spawn("safaridriver", ["-p", String(PORT)], { stdio: "inherit" })
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function call(method, path, body) {
-  const res = await fetch(`http://127.0.0.1:${PORT}${path}`, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(180_000) });
+  const res = await fetch(`http://localhost:${PORT}${path}`, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(300_000) });
   const { value } = await res.json();
   if (!res.ok) throw new Error(`${path}: ${JSON.stringify(value).slice(0, 400)}`);
   return value;
@@ -40,7 +40,7 @@ const click = (text) => run("const b=[...document.querySelectorAll('button')].fi
 const SCREENS = ["home", "stock/products", "stock/receipts", "stock/writeoffs", "stock/inventory", "stock/places", "stock/revaluations", "stock/suppliers", "sales/checks", "sales/customers", "sales/promos", "sales/orders", "money/cash", "money/expenses", "analytics/overview", "staff/employees", "staff/timesheet", "assistant/kb", "settings", "notifications", "settings/look", "sales/promos?new=1", "stock/receipts?new=1", "pos"];
 const found = [];
 try {
-  await wait(1500);
+  for (let i = 0; i < 60 && !(await call("GET", "/status").catch(() => null)); i++) await wait(1000);
   const s = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid, "safari:platformVersion": version } } });
   id = s.sessionId;
   await call("POST", `/session/${id}/url`, { url: "http://127.0.0.1:8080/phone/" });

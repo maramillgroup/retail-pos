@@ -83,6 +83,11 @@ export async function keyboardWalk(phone) {
           note(screen, "клавиатура не открылась", `поле «${name}», курсор: ${v.focus}, ${v.mode}`);
           continue;
         }
+        // Нажатие попало не в то поле — выводы о поле были бы чужими.
+        if (v.focus !== String(i)) {
+          note(screen, "курсор не в том поле", `«${name}»: ${v.focus}`);
+          continue;
+        }
         heights.add(`${v.inner}/${Math.round(v.height)}/${Math.round(v.top)}/${Math.round(v.scroll)}`);
         const bottom = Math.max(0, v.inner - v.height - v.top);
         const flaws = await phone.run(`return (${audit.toString()})({ top: arguments[0], bottom: arguments[1], keyboard: true })`, v.top, bottom);

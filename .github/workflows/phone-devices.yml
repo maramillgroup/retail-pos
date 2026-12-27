@@ -213,8 +213,10 @@ jobs:
               .filter(([k, v]) => /iOS-/.test(k) && v.length)
               .map(([k, v]) => [k.match(/iOS-(.*)/)[1].replace(/-/g, "."), v.filter((d) => /iPhone/.test(d.name))])
               .sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true }));
-            const pick = (v) => [v.find((d) => /SE|16e|17e/.test(d.name)), v.find((d) => /iPhone \d+( Pro)?$/.test(d.name))].filter(Boolean);
-            for (const [ver, v] of [all[0], all.at(-1)].filter((x, i, l) => l.indexOf(x) === i)) for (const d of pick(v)) console.log([d.udid, ver, d.name.replace(/ /g, "_")].join(" "));
+            const [old, last] = [all[0], all.at(-1)];
+            const small = old[1].find((d) => /SE|16e|17e/.test(d.name)) ?? old[1][0];
+            const usual = last[1].find((d) => /iPhone \d+( Pro)?$/.test(d.name)) ?? last[1][0];
+            for (const [ver, d] of [[old[0], small], [last[0], usual]]) console.log([d.udid, ver, d.name.replace(/ /g, "_")].join(" "));
           ' "$RUNNER_TEMP/devices.json" | tee "$RUNNER_TEMP/pick.txt"
           bad=0
           while read -r udid ver name <&3; do
