@@ -43,7 +43,7 @@ const EVENTS: Record<string, StringKey> = {
   erase: "customers.event_erase",
   expired: "customers.event_expired",
 };
-const CONFIRMED: Record<string, StringKey | KitKey> = { pin: "kit.pin", badge: "receipt.badge" };
+const CONFIRMED: Record<string, StringKey | KitKey> = { pin: "kit.pin", badge: "receipt.badge", face: "kit.face" };
 
 /** Строка «Истории»: журнал хранит только названия полей, без значений — личных данных в нём нет. */
 export function customerEvent(h: CustomerEvent): { action: string; author: string; confirmed: string; note: string } {

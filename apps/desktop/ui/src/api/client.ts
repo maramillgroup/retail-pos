@@ -176,6 +176,7 @@ import type { ConfirmPerson } from "./generated/ConfirmPerson";
 import type { LockScreenUser } from "./generated/LockScreenUser";
 import type { FaceEnableRequest } from "./generated/FaceEnableRequest";
 import type { FaceLoginRequest } from "./generated/FaceLoginRequest";
+import type { FaceConfirm } from "./generated/FaceConfirm";
 import type { FaceLoginStart } from "./generated/FaceLoginStart";
 import type { FaceStart } from "./generated/FaceStart";
 import type { FaceStatus } from "./generated/FaceStatus";
@@ -777,6 +778,9 @@ export const api = {
   faceStatus: (session: string) => request<FaceStatus>("GET", "/auth/face", { session }),
   faceStart: (session: string, pin: string) => request<FaceStart>("POST", "/auth/face/start", { session }, { pin }),
   faceEnable: (session: string, key: FaceEnableRequest) => request<undefined>("POST", "/auth/face", { session }, key),
+  /** Подтверждение операции по Face ID: ответ телефона меняется на код (ADR-0096). */
+  faceConfirmStart: (session: string) => request<FaceLoginStart>("POST", "/auth/confirm/face/start", { session }, {}),
+  faceConfirm: (session: string, answer: FaceLoginRequest) => request<FaceConfirm>("POST", "/auth/confirm/face", { session }, answer),
   faceDisable: (session: string) => request<undefined>("POST", "/auth/face/off", { session }, {}),
   me: (session: string) => request<ServerMe>("GET", "/auth/me", { session }).then(withSecurity),
   /** Личные настройки вида сотрудника (ТЗ 6.2 `user_prefs`). */

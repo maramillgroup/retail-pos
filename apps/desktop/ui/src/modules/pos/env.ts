@@ -22,5 +22,5 @@ export function errText(env: PosEnv, e: unknown, fallback: string): string | nul
 }
 
 export function confirmation(by: ConfirmBy): Confirmation {
-  return by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code };
+  return by;
 }

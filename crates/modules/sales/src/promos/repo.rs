@@ -197,7 +197,8 @@ pub struct EventDb {
 
 pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<EventDb>> {
     Ok(sqlx::query_as(
-        "SELECT a.at, coalesce(a.diff->>'event', a.action) AS event, a.confirmed_by, a.diff->'fields' AS fields,
+        "SELECT a.at, coalesce(a.diff->>'event', a.action) AS event,
+                CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS confirmed_by, a.diff->'fields' AS fields,
                 u.first_name, u.last_name
          FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
          WHERE a.entity = 'promotions' AND a.entity_id = $1 ORDER BY a.at DESC",

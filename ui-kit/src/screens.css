@@ -346,6 +346,8 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-cf__text { font-size: var(--text-14); color: var(--ink-2); line-height: 1.5; }
 .uk-cf__pinbox { display: flex; flex-direction: column; gap: var(--space-2); align-items: center; }
 .uk-cf__hint { font-size: var(--text-14); color: var(--ink-2); }
+.uk-cf__face { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 48px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--neutral-soft); color: var(--ink); font: inherit; font-size: var(--text-16); font-weight: 600; cursor: pointer; }
+.uk-cf__face:disabled { opacity: 0.5; cursor: default; }
 .uk-cf__reason { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; text-align: left; }
 .uk-cf__label { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-cf__input { min-height: 44px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); color: var(--ink); }

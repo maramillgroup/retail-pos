@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { FaceConfirm } from "@retail/ui-kit";
 import { api, type LoginResponse } from "@desktop/api/client";
 import { tr } from "../i18n";
 import { phonePlatform } from "./phone";
 
 /**
- * Вход по Face ID или отпечатку (ADR-0096). Лицо сверяет сам телефон; серверу уходит только подпись одноразового
+ * Вход и подтверждение операций по Face ID или отпечатку (ADR-0096). Лицо сверяет сам телефон; серверу уходит только подпись одноразового
  * задания ключом, который телефон хранит у себя.
  */
 
@@ -17,6 +18,7 @@ export const faceText = {
   title: () => tr(apple() ? "m.face_title" : "m.face_title_any"),
   enter: () => tr(apple() ? "m.face_enter" : "m.face_enter_any"),
   notYet: () => tr(apple() ? "m.face_not_yet" : "m.face_not_yet_any"),
+  confirm: () => tr(apple() ? "m.face_confirm" : "m.face_confirm_any"),
   noKey: () => tr(apple() ? "m.face_no_key" : "m.face_no_key_any"),
 };
 
@@ -39,16 +41,58 @@ export function useFaceAvailable(): boolean {
 /** Телефон не подтвердил: отменили, не узнал, ключа нет. */
 export class FaceRefused extends Error {}
 
-/** Вход; `null` — на этом телефоне Face ID ещё не включали. */
-export async function faceLogin(device: string): Promise<LoginResponse | null> {
-  const { challenge, credential_id } = await api.faceLoginStart(device);
-  if (credential_id === null) return null;
+/** Ответ телефона на задание сервера. */
+async function answer({ challenge, credential_id }: { challenge: string; credential_id: string | null }) {
+  if (credential_id === null) throw new FaceRefused();
   const key = await navigator.credentials
     .get({ publicKey: { challenge: bytes(challenge), allowCredentials: [{ type: "public-key", id: bytes(credential_id), transports: ["internal"] }], userVerification: "required", timeout: 60_000 } })
     .catch(() => null);
   if (!(key instanceof PublicKeyCredential)) throw new FaceRefused();
   const r = key.response as AuthenticatorAssertionResponse;
-  return api.faceLogin(device, { authenticator_data: text(r.authenticatorData), client_data: text(r.clientDataJSON), signature: text(r.signature) });
+  return { authenticator_data: text(r.authenticatorData), client_data: text(r.clientDataJSON), signature: text(r.signature) };
+}
+
+/** Вход; `null` — на этом телефоне Face ID ещё не включали. */
+export async function faceLogin(device: string): Promise<LoginResponse | null> {
+  const start = await api.faceLoginStart(device);
+  return start.credential_id === null ? null : api.faceLogin(device, await answer(start));
+}
+
+const CHANGED = "retail:face";
+/** Face ID включили или выключили — кнопка в окнах подтверждения появляется или пропадает сразу. */
+export const faceChanged = () => window.dispatchEvent(new Event(CHANGED));
+
+/** Подтверждение операций: `null` — телефон не узнаёт владельца или Face ID на нём не включён. */
+export function useFaceConfirm(session: string | null): FaceConfirm | null {
+  const can = useFaceAvailable();
+  const [user, setUser] = useState<string | null>(null);
+  useEffect(() => {
+    if (!can || !session) return;
+    let live = true;
+    const load = () => void api.faceStatus(session).then((s) => live && setUser(s.user_id), () => undefined);
+    load();
+    window.addEventListener(CHANGED, load);
+    return () => {
+      live = false;
+      window.removeEventListener(CHANGED, load);
+    };
+  }, [can, session]);
+  return useMemo(
+    () =>
+      user && session
+        ? {
+            user,
+            label: faceText.confirm(),
+            ask: async () => {
+              const signed = await answer(await api.faceConfirmStart(session)).catch((e: unknown) => {
+                throw e instanceof FaceRefused ? new FaceRefused(tr("m.face_not_confirmed")) : e;
+              });
+              return (await api.faceConfirm(session, signed)).code;
+            },
+          }
+        : null,
+    [user, session],
+  );
 }
 
 /** Создать ключ на телефоне и передать серверу его открытую часть. Вызывать прямо из нажатия: иначе Safari откажет. */
@@ -72,4 +116,5 @@ export async function faceEnable(session: string, challenge: string, person: { n
   const open = r.getPublicKey();
   if (!open) throw new FaceRefused();
   await api.faceEnable(session, { credential_id: text(key.rawId), public_key: text(open), client_data: text(r.clientDataJSON) });
+  faceChanged();
 }

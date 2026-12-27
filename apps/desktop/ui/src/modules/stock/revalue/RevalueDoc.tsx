@@ -401,7 +401,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     setNote(lineNote("revaluations", "removed", name));
   };
 
-  const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });
+  const confirmation = (by: ConfirmBy) => by;
 
   const post = async (by: ConfirmBy) => {
     await flush();
@@ -619,6 +619,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     return (
       <Steps.Draft
         editable={editable}
+        kind="revaluations"
         headStep={tr("common.date")}
         head={editable ? <DocHeadPanel live title={title} head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }} onSave={saveHead} /> : null}
         summary={metaText}

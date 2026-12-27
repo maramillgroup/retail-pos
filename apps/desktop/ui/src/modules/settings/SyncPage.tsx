@@ -55,7 +55,7 @@ function TestTools({ session }: { session: string }) {
           text={tr("settings.pin_free_text")}
           okLabel={tr("settings.pin_free_on")}
           onConfirm={async (by) => {
-            const next = await api.startPinFree(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+            const next = await api.startPinFree(session, by);
             setAsk(false);
             setTest(next);
             setPinFree(next.pin_free);
@@ -90,7 +90,7 @@ function ThisComputer({ session, storeName, onUnlink }: { session: string; store
           text={tr("settings.unlink_computer_text", { storeName })}
           okLabel={tr("common.unlink")}
           onConfirm={async (by) => {
-            await api.unlinkDeviceByOwner(session, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+            await api.unlinkDeviceByOwner(session, by);
             onUnlink();
           }}
           onClose={() => setAsk(false)}

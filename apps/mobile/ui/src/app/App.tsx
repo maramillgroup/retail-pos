@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { FaceConfirmContext } from "@retail/ui-kit";
 import { api, CHANGED_EVENT, RequestError, type LoginResponse, type Me } from "@desktop/api/client";
 import { RESTORED_EVENT, useReconnect } from "@desktop/api/link";
 import { useBrand } from "@desktop/app/brand";
@@ -12,6 +13,7 @@ import { tr } from "../i18n";
 import { FaceSheet } from "../ui/FaceSheet";
 import { Failed, Loading } from "../ui/parts";
 import { Login, Register } from "./Entry";
+import { useFaceConfirm } from "./face";
 import { goRoot } from "./nav";
 import { phonePrefs } from "./phone";
 import { Shell } from "./Shell";
@@ -32,6 +34,8 @@ type Phase =
 export function App() {
   const [device, setDevice] = useState<string | null>(() => prefs.deviceToken());
   const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null, previous: prefs.lastUser() } : { kind: "register" }));
+
+  const faceConfirm = useFaceConfirm(phase.kind === "shell" ? phase.session : null);
 
   const lock = useCallback((reason: string | null) => setPhase((p) => (p.kind === "register" ? p : { kind: "lock", reason, previous: p.kind === "shell" ? p.me.user_id : prefs.lastUser() })), []);
   // «Сменить сотрудника»: пока не вошёл другой, «Назад» возвращает прежнего туда, где он был (замечание 844). После
@@ -152,9 +156,11 @@ export function App() {
     case "shell":
       return (
         <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
-          <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
-            {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
-          </Shell>
+          <FaceConfirmContext.Provider value={faceConfirm}>
+            <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
+              {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
+            </Shell>
+          </FaceConfirmContext.Provider>
         </ConfirmStaff>
       );
   }

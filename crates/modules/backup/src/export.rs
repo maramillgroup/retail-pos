@@ -488,7 +488,8 @@ const BOOKS: &[Book] = &[
             ("comment", Text),
         ],
         sql: "SELECT ARRAY[to_char(a.at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'),
-                     trim(concat(u.last_name, ' ', u.first_name)), a.entity, a.action, a.confirmed_by, a.comment]
+                     trim(concat(u.last_name, ' ', u.first_name)), a.entity, a.action,
+                     CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END, a.comment]
               FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.at, a.id",
     },
 ];

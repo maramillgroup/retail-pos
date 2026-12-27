@@ -164,6 +164,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
     });
     return {
       kind: info.title,
+      photos: kind,
       title: `№ ${noText(d.number)}`,
       top: (
         <div className="m-price">
@@ -311,6 +312,7 @@ const Check = card<CheckView>(
     return {
       kind: ret ? tr("common.return") : tr("kit.check"),
       title: receiptNo(c.kind, c.number),
+      photos: "check",
       full: false,
       share: dots([`${ret ? tr("common.return") : tr("kit.check")} ${receiptNo(c.kind, c.number)}`, formatDateTime(c.at), c.lines.map((l) => dots([l.name, l.size_label])).join("; "), money(c.total)]),
       top: (
@@ -514,6 +516,7 @@ const Place = card<{ row: PlaceRow; goods: PlaceGoods[] }>(
   },
   ({ row, goods }) => ({
     kind: row.zone_name,
+    photos: "place",
     title: row.place.code,
     sections: [
       { key: "goods", title: tr("m.goods_n", { n: goods.length }), bare: true, body: <Rows empty={tr("places.empty")} rows={goods.map((g) => ({ key: g.product_id, row: { title: g.name, sub: dots([g.article, g.sizes.join(", ")]), tag: { text: pairs(g.qty), tone: "mute" as const }, photo: null }, href: `#/stock/products/${g.product_id}` }))} /> },

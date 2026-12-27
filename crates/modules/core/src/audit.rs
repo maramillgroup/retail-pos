@@ -37,6 +37,9 @@ impl Action {
 pub enum Confirmed {
     Badge,
     Pin,
+    /// Face ID или отпечаток на телефоне (ADR-0096). В таблицах — `pin`: другого значения не примет база компьютера
+    /// с прежней версией программы; в журнале его отличает пометка `face` в подробностях.
+    Face,
     None,
 }
 
@@ -44,7 +47,7 @@ impl Confirmed {
     pub fn as_str(self) -> &'static str {
         match self {
             Confirmed::Badge => "badge",
-            Confirmed::Pin => "pin",
+            Confirmed::Pin | Confirmed::Face => "pin",
             Confirmed::None => "none",
         }
     }
@@ -63,7 +66,13 @@ pub struct Entry<'a> {
 }
 
 /// Пишет запись в журнал в той же транзакции, что и само действие.
-pub async fn record(conn: &mut PgConnection, e: Entry<'_>) -> AppResult<()> {
+pub async fn record(conn: &mut PgConnection, mut e: Entry<'_>) -> AppResult<()> {
+    if e.confirmed_by == Confirmed::Face {
+        let diff = e.diff.get_or_insert_with(|| serde_json::json!({}));
+        if let Some(fields) = diff.as_object_mut() {
+            fields.insert("face".into(), true.into());
+        }
+    }
     sqlx::query!(
         r#"INSERT INTO audit_log (id, tenant_id, user_id, device_id, entity, entity_id, action, confirmed_by, diff, comment)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)"#,
