@@ -7,6 +7,7 @@ import { ForcedPinChange } from "@desktop/app/ChangePin";
 import { ConfirmStaff } from "@desktop/app/ConfirmStaff";
 import { prefs } from "@desktop/app/prefs";
 import { useIdleLock } from "@desktop/app/useIdleLock";
+import { forgetPush } from "@desktop/modules/notify/push";
 import { dropHeld } from "@desktop/modules/pos/autoHold";
 import { tr } from "../i18n";
 import { FaceSheet } from "../ui/FaceSheet";
@@ -42,6 +43,7 @@ export function App() {
   const change = useCallback(() => setPhase((p) => (p.kind === "shell" ? { kind: "lock", reason: null, previous: p.me.user_id, back: { session: p.session, me: p.me } } : p)), []);
   const unlinked = useCallback(() => {
     prefs.forgetDevice();
+    void forgetPush().catch(() => undefined);
     dropHeld();
     setDevice(null);
     setPhase({ kind: "register" });

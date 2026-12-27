@@ -118,6 +118,12 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<NotifySettings> {
         .bind(user)
         .fetch_optional(&mut *tx)
         .await?;
+    let push_here: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM notify_push WHERE user_id = $1 AND device_id = $2)")
+            .bind(user)
+            .bind(ctx.device_id)
+            .fetch_one(&mut *tx)
+            .await?;
     tx.commit().await?;
     let listed = || reg::EVENTS.iter().filter(|def| can_manage && def.listed());
     let events = listed()
@@ -177,6 +183,8 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<NotifySettings> {
             telegram_levels: mine.telegram_levels,
             telegram,
             bot: crate::telegram::bot_name(),
+            push_key: crate::push::public_key(),
+            push_here,
         },
     })
 }

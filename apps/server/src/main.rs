@@ -8,6 +8,7 @@
 //!   retail-server ai-config show              — настройки ИИ: службы, модели, адреса, пределы (ключей в них нет)
 //!   retail-server ai-config set <задача> '<json>' — изменить настройки ИИ; действует со следующего вопроса
 //!   retail-server support-code                — код, которым чат поддержки в Telegram привязывается к обращениям
+//!   retail-server push-key                    — новый ключ для уведомлений на телефон (`RETAIL_PUSH_KEY`, ADR-0104)
 //!   retail-server seed-demo-notify            — демо-уведомления всех разделов и уровней в демо-магазинах (замечание 342)
 
 use std::path::Path;
@@ -31,9 +32,10 @@ async fn main() {
         Some("seed-demo-notify") => seed_demo_notify().await,
         Some("ai-config") => ai_config(&args).await,
         Some("support-code") => support_code().await,
+        Some("push-key") => module_notify::push::new_key().map(|key| println!("RETAIL_PUSH_KEY={key}")),
         _ => Err(AppError::Config(
             "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods] | seed-demo-notify | \
-             ai-config show | ai-config set <chat|receipt|speech|limits> '<json>' | support-code"
+             ai-config show | ai-config set <chat|receipt|speech|limits> '<json>' | support-code | push-key"
                 .into(),
         )),
     };
@@ -57,6 +59,10 @@ async fn serve() -> AppResult<()> {
     if let Some(tg) = module_notify::telegram::Telegram::from_env() {
         module_notify::telegram::start(db.clone(), tg.clone(), Some(module_assistant::support::hook()));
         module_assistant::support::spawn(db.clone(), tg);
+    }
+    // Уведомления на заблокированный экран телефона — только с ключом сервера (ADR-0104).
+    if let Some(push) = module_notify::push::Push::from_env() {
+        module_notify::push::start(db.clone(), push);
     }
     let state = state(db, sessions);
     let backups = module_backup::Backups::from_env(&state.sessions)?;

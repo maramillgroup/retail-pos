@@ -89,6 +89,7 @@
 | `notify_user_prefs` | «Мои устройства»: общие категории, звук, тихие часы, категории Telegram | копируется |
 | `notify_user_devices` | «Мои устройства»: своё у устройства | копируется |
 | `notify_telegram`, `notify_telegram_codes`, `notify_telegram_sent` | привязка Telegram, коды, что отправлено | только сервер учёта |
+| `notify_push`, `notify_push_sent` | телефоны с уведомлениями на заблокированном экране, что отправлено (ADR-0104) | только сервер учёта |
 
 ## Права
 
@@ -99,7 +100,7 @@
 ## Маршруты `/api/v1/notify`
 
 `GET /notifications`, `POST /notifications/{id}/read`, `POST /read-all`, `POST /client-events`, `GET|POST /settings`,
-`POST /telegram/code`, `POST /telegram/unlink`.
+`POST /telegram/code`, `POST /telegram/unlink`, `POST /push`, `POST /push/off`.
 
 ## Telegram
 
