@@ -4,7 +4,7 @@ import { ManyList } from "./manylist";
 
 afterEach(cleanup);
 
-describe("список с несколькими отметками (ADR-0102)", () => {
+describe("список с несколькими отметками (ADR-0103)", () => {
   const options = [
     { key: "all", label: "Все", on: false },
     { key: "r1", label: "Владелец", group: "Роли", on: true },

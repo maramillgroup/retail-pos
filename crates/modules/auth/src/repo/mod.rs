@@ -378,7 +378,7 @@ pub struct RoleHead {
     pub code: String,
     pub name: String,
     pub home_blocks: Vec<String>,
-    /// Уведомления каких ролей можно менять; пусто — всех (ADR-0102).
+    /// Уведомления каких ролей можно менять; пусто — всех (ADR-0103).
     pub notify_roles: Option<Vec<Uuid>>,
 }
 

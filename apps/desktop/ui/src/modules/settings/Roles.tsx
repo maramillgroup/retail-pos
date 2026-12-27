@@ -144,7 +144,7 @@ export function toggleRight(perms: RoleDetail["permissions"], on: Set<string>, c
 
 /** «Создать роль» поверх несохранённых прав — тот же вопрос, что и переход к другой роли. */
 const NEW_ROLE = "new";
-/** Право, у которого выбирают роли: уведомления каких ролей можно менять (ADR-0102). */
+/** Право, у которого выбирают роли: уведомления каких ролей можно менять (ADR-0103). */
 const NOTIFY_RIGHT = "settings.notify";
 const sameScope = (a: NotifyScope, b: NotifyScope) => a.all === b.all && (a.all || [...a.roles].sort().join() === [...b.roles].sort().join());
 

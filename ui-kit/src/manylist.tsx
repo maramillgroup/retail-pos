@@ -12,7 +12,7 @@ export interface ManyOption {
 }
 
 /**
- * Список выбора, в котором отмечается несколько пунктов (ADR-0102): вид тот же, что у `PickList`, но нажатие ставит или
+ * Список выбора, в котором отмечается несколько пунктов (ADR-0103): вид тот же, что у `PickList`, но нажатие ставит или
  * снимает отметку, а список остаётся открытым. ↑↓ — по пунктам, пробел и Enter — отметить, Esc и щелчок мимо — закрыть.
  */
 export function ManyList({ label, text, options, disabled, onPick }: { label: string; text: string; options: ManyOption[]; disabled?: boolean; onPick: (key: string) => void }) {

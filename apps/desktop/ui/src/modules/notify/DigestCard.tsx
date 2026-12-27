@@ -7,7 +7,7 @@ const DAYS = ["1", "2", "3", "4", "5", "6", "7"].map((d): [string, string] => [d
 const timeError = (v: string) => (parseTime(v) === null ? tr("notify.time_range_error") : null);
 
 /**
- * «Сводки» (ADR-0102): время и что в них входит. Состав — та же периодичность события («Раз в день», «Раз в неделю»),
+ * «Сводки» (ADR-0103): время и что в них входит. Состав — та же периодичность события («Раз в день», «Раз в неделю»),
  * только списком: отметили — событие приходит сводкой, сняли — снова сразу.
  */
 export function DigestCard({ data, onTime, onEvent }: { data: NotifySettings; onTime: (d: NotifyDigest) => Promise<string | null>; onEvent: (code: string, freq: string) => void }) {

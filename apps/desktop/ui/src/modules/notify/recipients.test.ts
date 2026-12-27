@@ -7,7 +7,7 @@ const roles = [role("o", "Владелец", ["Дарья"]), role("m", "Упр�
 const e = { code: "pos.refund", level: "control", freq: "now", personal: false, everyone: false, roles: ["o"], users: [] as string[] };
 const find = (list: ReturnType<typeof whoOptions>, key: string) => list.find((o) => o.key === key);
 
-describe("«Кому» (ADR-0102)", () => {
+describe("«Кому» (ADR-0103)", () => {
   it("строка: все, до двух имён, дальше — «и ещё»", () => {
     expect(whoText({ ...e, everyone: true, roles: [] }, roles)).toBe("Все");
     expect(whoText({ ...e, users: ["Асель"] }, roles)).toBe("Владелец, Асель");

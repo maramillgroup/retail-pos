@@ -29,7 +29,7 @@ function Categories({ label, hint, levels, onSave }: { label: string; hint: stri
 }
 
 /**
- * «Мои устройства» (ADR-0102) — личное, от роли не зависит: что приходит, звук, тихие часы и Telegram. «Различные для
+ * «Мои устройства» (ADR-0103) — личное, от роли не зависит: что приходит, звук, тихие часы и Telegram. «Различные для
  * моих устройств» выключен — одинаково везде; включён — у каждого свои, и меняются они только на самом устройстве.
  */
 export function MyDevices({ session, mine, flat, onSave, onChanged }: { session: string; mine: NotifyMine; flat?: boolean; onSave: (p: Partial<NotifyMine>) => Promise<string | null>; onChanged: () => Promise<string | null> }) {

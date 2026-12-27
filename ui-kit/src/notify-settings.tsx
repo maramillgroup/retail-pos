@@ -15,7 +15,7 @@ export const NOTIFY_TYPES: [string, string, string][] = [
   ["info", tr("kit.info"), tr("kit.info_hint")],
 ];
 
-/** Категории в «Моих устройствах»: типы событий и сводки (ADR-0102). */
+/** Категории в «Моих устройствах»: типы событий и сводки (ADR-0103). */
 export const NOTIFY_CATEGORIES: [string, string][] = [...["error", "warning", "control", "confirm", "info"].map((k): [string, string] => [k, NOTIFY_TYPES.find(([t]) => t === k)?.[1] ?? k]), ["digest", tr("kit.digests")]];
 
 export type SettingsArea = "sales" | "stock" | "staff" | "system";

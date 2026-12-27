@@ -11,7 +11,7 @@ export type RoleDetail = { role_id: string, code: string, name: string, home_blo
  */
 editable: boolean, 
 /**
- * Уведомления каких ролей меняет сотрудник с правом «Настройки уведомлений» (ADR-0102).
+ * Уведомления каких ролей меняет сотрудник с правом «Настройки уведомлений» (ADR-0103).
  */
 notify: NotifyScope, 
 /**

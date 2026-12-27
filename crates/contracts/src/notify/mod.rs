@@ -277,7 +277,7 @@ pub struct NotificationQuery {
     pub limit: Option<i32>,
 }
 
-/// Событие в «Настройки › Уведомления»: одно на магазин, получатели — внутри (ADR-0102).
+/// Событие в «Настройки › Уведомления»: одно на магазин, получатели — внутри (ADR-0103).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct NotifyEventSetting {

@@ -1,4 +1,4 @@
-//! «Мои устройства» (ADR-0102): что приходит сотруднику на устройство, звук, тихие часы и категории Telegram.
+//! «Мои устройства» (ADR-0103): что приходит сотруднику на устройство, звук, тихие часы и категории Telegram.
 
 use contracts::notify::{CATEGORIES, Level, NotifyDevice, NotifyMineInput};
 use platform::{AppError, AppResult};

@@ -109,7 +109,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
     })
 }
 
-/// Уведомления каких ролей меняет сам вошедший (ADR-0102).
+/// Уведомления каких ролей меняет сам вошедший (ADR-0103).
 async fn notify_scope(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<NotifyScope> {
     let user = ctx.user()?;
     if super::authz::is_owner(&mut *conn, user).await? {
