@@ -19,7 +19,8 @@ function group(id: string, title: string, run: Step, enter = true) {
       await run({ page, see, open: opener(page) });
     } catch (e) {
       // До упавшего шага экраны осмотрены: их находки не теряются.
-      console.log(id, page.url(), (await page.locator("body").innerText()).slice(0, 500));
+      console.log(id, see.at, String(e).slice(0, 600));
+      console.log(await page.locator("body").innerText({ timeout: 2_000 }).then((t) => `${page.url()} ${t.slice(0, 500)}`, () => "страница не отвечает"));
       see.save();
       throw e;
     }
