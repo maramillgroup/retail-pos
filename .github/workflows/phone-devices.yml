@@ -199,7 +199,7 @@ jobs:
           ./target/debug/retail-server seed-demo owner@e2e.test --goods > "$RUNNER_TEMP/seed.txt"
           nohup ./target/debug/retail-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/core/health && break; sleep 1; done
-      - name: Самая старая и самая новая iOS образа, узкий и обычный iPhone
+      - name: iPhone в симуляторе
         env:
           SEED_FILE: ${{ runner.temp }}/seed.txt
         run: |
@@ -216,14 +216,18 @@ jobs:
             const [old, last] = [all[0], all.at(-1)];
             const small = old[1].find((d) => /SE|16e|17e/.test(d.name)) ?? old[1][0];
             const usual = last[1].find((d) => /iPhone \d+( Pro)?$/.test(d.name)) ?? last[1][0];
-            for (const [ver, d] of [[old[0], small], [last[0], usual]]) console.log([d.udid, ver, d.name.replace(/ /g, "_")].join(" "));
-          ' "$RUNNER_TEMP/devices.json" | tee "$RUNNER_TEMP/pick.txt"
+            const pick = process.argv[2] === "macos-15" ? [old[0], small] : [last[0], usual];
+            for (const [ver, d] of [pick]) console.log([d.udid, ver, d.name.replace(/ /g, "_")].join(" "));
+          ' "$RUNNER_TEMP/devices.json" "${{ matrix.os }}" | tee "$RUNNER_TEMP/pick.txt"
           bad=0
           open -a Simulator
           while read -r udid ver name <&3; do
             echo "::group::$name iOS $ver"
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
+            # Драйвер ждёт уже запущенный Safari недолго: на медленной машине первый запуск — заранее.
+            for _ in 1 2 3 4 5 6; do xcrun simctl openurl "$udid" http://127.0.0.1:8080/phone/ && break; sleep 10; done
+            sleep 45
             (cd apps/mobile/ui && node --experimental-strip-types looks/simulator.mjs "$udid" "$ver" "looks-report/simulator/$name-$ver") || bad=1
             xcrun simctl shutdown "$udid" || true
             echo "::endgroup::"
