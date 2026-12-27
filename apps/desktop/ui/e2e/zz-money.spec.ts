@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { editPage, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** «Деньги»: расходы и «Прибыль» (ADR-0067). Проверки действиями, без снимков (ADR-0030). */
+/** «Финансы»: расходы и «Прибыль» (ADR-0067). Проверки действиями, без снимков (ADR-0030). */
 const seed = readSeed();
 
 async function enter(page: Page) {
@@ -26,7 +26,7 @@ const go = (page: Page, hash: string) =>
 async function openExpenses(page: Page) {
   await go(page, "#/money");
   await page.getByRole("link", { name: "Расходы", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Деньги" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Финансы" })).toBeVisible();
 }
 
 test("расход: ошибки у полей, запись, исправление с историей, удаление; «Прибыль» ведёт в расходы статьи", async ({ page }) => {

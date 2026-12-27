@@ -2551,7 +2551,7 @@ function CloseDialog({
   onClose: () => void;
   onClosed: () => void;
 }) {
-  // «Деньги › Касса» продавцу не видна: Z-отчёт допишет тот, у кого она есть (замечание 635).
+  // «Финансы › Касса» продавцу не видна: Z-отчёт допишет тот, у кого она есть (замечание 635).
   const seesTill = env.me.permissions.includes("money.cash.view");
   const [rep, setRep] = useState<ShiftReport | null>(null);
   const [counted, setCounted] = useState("");

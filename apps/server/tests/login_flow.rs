@@ -168,7 +168,7 @@ async fn owner_registers_device_then_logs_in_by_pin_and_must_change_temporary_pi
             "Главная",
             "Продажи",
             "Склад",
-            "Деньги",
+            "Финансы",
             "Аналитика",
             "Персонал",
             "Помощник",

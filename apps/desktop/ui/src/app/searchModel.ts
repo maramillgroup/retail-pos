@@ -204,6 +204,9 @@ const ANALYTICS: [string, string][] = [
   ["sellers", tr("analytics.tab_sellers")],
 ];
 
+/** Прежнее название раздела: по нему ищут и дальше (ADR-0100). */
+const SECTION_WORDS: Partial<Record<Me["menu"][number]["section"], string>> = { money: tr("search.words_money") };
+
 /** Разделы, вкладки и настройки, которые сотруднику доступны; вкладок «скоро» нет. */
 export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
   const can = (p: string) => me.permissions.includes(p);
@@ -211,7 +214,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
   const settings = tr("settings.settings");
   const tabs = settingsTabs(me.permissions).filter((t) => t.href);
   return [
-    ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section })),
+    ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section, words: SECTION_WORDS[m.section] })),
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),
     ...(name("sales") && can("sales.receipts.view") ? [{ title: tr("sales.checks"), path: name("sales"), href: "#/sales", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.orders.manage") ? [{ title: tr("sales.online_orders"), path: name("sales"), href: "#/sales/orders", icon: "sales" as const }] : []),

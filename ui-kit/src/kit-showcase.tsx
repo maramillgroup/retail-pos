@@ -1194,7 +1194,7 @@ function PosDemo() {
           <PosLabel>Причина</PosLabel>
           <PickList label="Причина" value="r" options={[["r", "Размен"]]} onChange={() => undefined} />
           <PosField label="Примечание" size={44} placeholder="необязательно" />
-          <PosNote small>Изъятие на зарплату, оплату поставщику или доставку записывается в Деньги › Расходы.</PosNote>
+          <PosNote small>Изъятие на зарплату, оплату поставщику или доставку записывается в Финансы › Расходы.</PosNote>
           <PosButton kind="go" onClick={close}>
             Провести
           </PosButton>
@@ -1211,7 +1211,7 @@ function PosDemo() {
           <PosRow label="Расхождение" value="−500 ₸ недостача" strong />
           <PosField label="Оставить на размен на завтра" strong size={48} defaultValue="20 000" />
           <PosField label="Z-отчёт внешней кассы: сумма" strong size={48} />
-          <PosAsk text="Z-отчёт внешней кассы не введён. Закрыть смену без него? Его можно дописать в «Деньги › Смены»." okLabel="Закрыть без Z-отчёта" onYes={close} onNo={close} />
+          <PosAsk text="Z-отчёт внешней кассы не введён. Закрыть смену без него? Его можно дописать в «Финансы › Смены»." okLabel="Закрыть без Z-отчёта" onYes={close} onNo={close} />
           <PosButton kind="close" onClick={close}>
             Закрыть смену
           </PosButton>

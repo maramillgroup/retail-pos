@@ -466,9 +466,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await pair(page, "WriteoffDoc", "06-confirm-post");
     await dialog.getByLabel("PIN-код").fill("4821");
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    // Проведённое списание по макету WriteoffDone (ADR-0020, ADR-0067): со ссылкой на «Деньги › Расходы».
+    // Проведённое списание по макету WriteoffDone (ADR-0020, ADR-0067): со ссылкой на «Финансы › Расходы».
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
-    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены" })).toHaveText(/^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Остатки уменьшены, сумма записана в Деньги › Расходы\.$/);
+    await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены" })).toHaveText(/^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Остатки уменьшены, сумма записана в Финансы › Расходы\.$/);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
     await expect(page.getByRole("button", { name: "Добавить товар" })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText("1 фото");

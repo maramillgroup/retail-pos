@@ -123,7 +123,7 @@ mod tests {
                 Section::Assistant
             ]
         );
-        assert_eq!(Section::Money.title(), "Деньги");
+        assert_eq!(Section::Money.title(), "Финансы");
     }
 
     #[test]

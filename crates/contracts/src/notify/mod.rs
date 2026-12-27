@@ -19,7 +19,7 @@ pub enum Section {
     Pos,
     Orders,
     Stock,
-    /// Персонал и деньги.
+    /// Персонал и финансы.
     Staff,
     System,
 }

@@ -37,7 +37,7 @@ const CHECKS: [string, string, string] = trForms("common.check_forms");
 
 /**
  * Смена (макет ShiftView): шапка, «Открыла / Закрыла», итоги плашками, «Наличные за смену», «Чеки смены». Сюда ведёт
- * уведомление «Смена закрыта с расхождением» (ADR-0046) и строка списка «Деньги › Касса» (замечания 274 / 324).
+ * уведомление «Смена закрыта с расхождением» (ADR-0046) и строка списка «Финансы › Касса» (замечания 274 / 324).
  */
 export function ShiftScreen({ session, storeName, id, checks, onLock }: { session: string; storeName: string; id: string; /** Есть право на чеки: строка чека открывает его. */ checks: boolean; onLock: (reason: string | null) => void }) {
   const [d, setD] = useState<ShiftDetail | null>(null);

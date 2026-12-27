@@ -143,7 +143,7 @@ test("618, 633: код «Удаление товара из чека» — и н
   }
 });
 
-test("635, 620: продавцу о Z-отчёте — без «Деньги › Касса»; после другого сотрудника «Назад» не ведёт на его экраны", async ({ page }) => {
+test("635, 620: продавцу о Z-отчёте — без «Финансы › Касса»; после другого сотрудника «Назад» не ведёт на его экраны", async ({ page }) => {
   await enter(page);
   await login(page, "Дарья С. — Владелец", "4821");
   await page.evaluate(() => {
@@ -164,7 +164,7 @@ test("635, 620: продавцу о Z-отчёте — без «Деньги ›
     await page.waitForTimeout(500);
   }
   await expect(close.getByText("Z-отчёт внешней кассы не введён. Его допишет владелец или управляющий")).toBeVisible();
-  await expect(close.getByText(/Деньги › Касса/)).toHaveCount(0);
+  await expect(close.getByText(/Финансы › Касса/)).toHaveCount(0);
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   await expect(page.getByText("Z-отчёт не введён. Его допишет владелец или управляющий")).toBeVisible();
 });

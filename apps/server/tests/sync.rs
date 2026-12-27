@@ -1172,7 +1172,7 @@ async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
     local_db.drop().await;
 }
 
-/// «Деньги» без связи (ADR-0067): расход из кассы, доставка к приёмке, исправление, удаление и повтор — на ПК; после
+/// «Финансы» без связи (ADR-0067): расход из кассы, доставка к приёмке, исправление, удаление и повтор — на ПК; после
 /// обмена на сервере то же до тиына. Месяц закрывается только при связи и когда всё передано.
 #[tokio::test]
 async fn offline_expenses_reach_the_server_and_month_closes_only_online() {

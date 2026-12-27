@@ -159,8 +159,8 @@ group("entry", "подключение, вход, меню, главная, по
 group("stock-a", "Склад: товары, приёмки, списания", (at) => section(at, "Склад", "stock", ["products", "receipts", "writeoffs"]));
 group("stock-b", "Склад: переоценки, инвентаризация, места, поставщики", (at) => section(at, "Склад", "stock", ["revaluations", "inventory", "places", "suppliers"]));
 group("sales", "Продажи", (at) => section(at, "Продажи", "sales", ["checks", "promos", "customers", "orders"]));
-group("money", "Деньги, аналитика", async (at) => {
-  await section(at, "Деньги", "money", ["cash", "expenses", "profit"]);
+group("money", "Финансы, аналитика", async (at) => {
+  await section(at, "Финансы", "money", ["cash", "expenses", "profit"]);
   await section(at, "Аналитика", "analytics", ["overview", "goods", "stock", "sizes", "sellers"]);
 });
 group("staff", "Персонал, помощник", async (at) => {

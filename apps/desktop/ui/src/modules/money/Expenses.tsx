@@ -41,7 +41,7 @@ function documentText(r: ExpenseRow): string {
 }
 
 /**
- * «Деньги › Расходы» (макет Money, ТЗ §9.5; ADR-0067): записанные расходы, изъятия из кассы под статью и списания одним
+ * «Финансы › Расходы» (макет Money, ТЗ §9.5; ADR-0067): записанные расходы, изъятия из кассы под статью и списания одним
  * списком; «Ежемесячный расход» — повторяющиеся расходы; строка открывает расход или документ, где он создан.
  */
 export function Expenses({ session, storeName, hash, onLock }: { session: string; storeName: string; hash: string; onLock: (reason: string | null) => void }) {

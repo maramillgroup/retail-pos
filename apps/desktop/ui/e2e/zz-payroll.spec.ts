@@ -107,7 +107,7 @@ test("схема, день табеля, премия, выплата расхо
   await confirm(page, /^Отменить: Аванс за .*3\s210\s₸\?$/, "Отменить запись");
   await expect(slip).not.toContainText("−3 210 ₸");
   await go(page, "#/money/expenses");
-  await expect(page.getByRole("group", { name: "Деньги" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Финансы" })).toBeVisible();
   await expect(expense).toHaveCount(0);
 });
 

@@ -178,7 +178,7 @@ test("возврат: чек находится по мере набора но�
   await expect(w).toHaveCount(0);
 });
 
-test("закрытие смены: деньги сходятся, смена видна в «Деньги › Касса»", async () => {
+test("закрытие смены: деньги сходятся, смена видна в «Финансы › Касса»", async () => {
   await closeShift(page, async (n) => {
     // Номера шагов видны у всех, а не только у текущего (замечание 830).
     for (const i of await win("Закрытие смены").locator(".uk-rmk__steps i").all()) expect(await i.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(10);

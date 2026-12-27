@@ -375,7 +375,7 @@ export const kk: Record<KitKey, string> = {
   "kit.commission_member": "Комиссия мүшесі ____________ / ____________",
   "kit.orders": "Тапсырыстар",
   "kit.till_and_sales": "Касса және сату",
-  "kit.staff_and_money": "Персонал және ақша",
+  "kit.staff_and_money": "Персонал және қаржы",
   "kit.control": "Операциялар",
   "kit.confirmation": "Растау",
   "kit.errors": "Қателер",

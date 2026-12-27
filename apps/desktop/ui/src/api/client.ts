@@ -705,7 +705,7 @@ export const api = {
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
   clientNotify: (session: string, event: "system.printer" | "system.export_ready" | "system.pc_server", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
-  /** «Деньги › Расходы» (ТЗ §9.5; ADR-0067). */
+  /** «Финансы › Расходы» (ТЗ §9.5; ADR-0067). */
   expenses: (session: string, q: { from?: string; to?: string; month?: string; category?: string; method?: string; q?: string } = {}) => {
     const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
     const qs = p.toString();
@@ -723,7 +723,7 @@ export const api = {
   addExpenseCategory: (session: string, name: string) => request<ExpenseCategory[]>("POST", "/money/expense-categories", { session }, { name }),
   hideExpenseCategory: (session: string, id: string, hidden: boolean) =>
     request<ExpenseCategory[]>("POST", `/money/expense-categories/${id}`, { session }, { hidden }),
-  /** «Деньги › Прибыль»; `period` — «ГГГГ-ММ», `quarter`, `year`. */
+  /** «Финансы › Прибыль»; `period` — «ГГГГ-ММ», `quarter`, `year`. */
   profit: (session: string, period: string, compare: string) =>
     request<ProfitReport>("GET", `/money/profit?${new URLSearchParams({ period, compare }).toString()}`, { session }),
   closeMonth: (session: string, month: string, confirmation: Confirmation) =>
@@ -739,7 +739,7 @@ export const api = {
   },
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
-  /** «Деньги › Касса» — смены (замечания 274 / 324). */
+  /** «Финансы › Касса» — смены (замечания 274 / 324). */
   shifts: (session: string, q: Partial<ShiftQuery> = {}) => {
     const p = new URLSearchParams();
     if (q.from) p.set("from", q.from);

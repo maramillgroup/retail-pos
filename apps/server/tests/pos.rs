@@ -357,7 +357,7 @@ async fn shift_sale_return_cash_and_close() {
     let goods = get(&app, &owner, "/api/v1/stock/catalog").await;
     assert_eq!(goods.body["rows"][0]["sold_30"].as_i64(), Some(3), "{:?}", goods.body);
 
-    // 274 / 324: «Продажи › Чеки» — продажи и возвраты за сегодня, отбор по типу, номеру и товару; «Деньги › Касса» —
+    // 274 / 324: «Продажи › Чеки» — продажи и возвраты за сегодня, отбор по типу, номеру и товару; «Финансы › Касса» —
     // смена с выручкой и наличными за вычетом возвратов.
     let list = get(&app, &owner, "/api/v1/pos/receipts").await;
     assert_eq!(list.status, StatusCode::OK, "{:?}", list.body);

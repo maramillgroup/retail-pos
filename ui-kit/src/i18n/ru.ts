@@ -376,7 +376,7 @@ export const ru = {
   "kit.commission_member": "Член комиссии ____________ / ____________",
   "kit.orders": "Заказы",
   "kit.till_and_sales": "Касса и продажи",
-  "kit.staff_and_money": "Персонал и деньги",
+  "kit.staff_and_money": "Персонал и финансы",
   "kit.control": "Операции",
   "kit.confirmation": "Подтверждение",
   "kit.errors": "Ошибки",

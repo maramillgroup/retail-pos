@@ -259,7 +259,7 @@ async fn shop_is_restored_exactly_and_numbers_do_not_go_back() {
     let photo = call_raw(&s.app, "POST", "/api/v1/core/files", &s.auth, "image/png", PNG.to_vec()).await;
     assert_eq!(photo.status, StatusCode::OK, "{:?}", photo.body);
 
-    // «Деньги»: доставка к приёмке — и расход, и его доля в партиях.
+    // «Финансы»: доставка к приёмке — и расход, и его доля в партиях.
     let list = get(&s.app, &s.auth, "money/expenses").await.body;
     let delivery = list["categories"]
         .as_array()
