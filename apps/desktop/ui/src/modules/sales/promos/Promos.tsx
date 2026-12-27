@@ -1,52 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Button,
-  DataTable,
-  DateField,
-  FilterField,
-  FilterPanel,
-  FoundLine,
-  ListScreen,
-  Pager,
-  PickList,
-  PlusButton,
-  StatusPill,
-  dateError,
-  dmy,
-  filtersDiffer,
-  formatMoney,
-  parseDmy,
-  plural,
-  sortRows,
-  todayIso,
-} from "@retail/ui-kit";
+import { Button, DataTable, FoundLine, ListScreen, Pager, PlusButton, StatusPill, dmy, formatMoney, plural, sortRows, todayIso } from "@retail/ui-kit";
 import { api, type PromoRow, type PromoSales } from "../../../api/client";
 import { useLink } from "../../../api/link";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useListState } from "../../../app/listState";
+import { useFilters } from "../../../app/filters";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { errorText, type StockEnv } from "../../stock/env";
 import { PromoPanel } from "./PromoPanel";
-import { PROMO_KINDS, STATUSES, appliesText, discountText, kindText, matches, periodText, statusText, statusTone, type PromoFilters } from "./model";
+import { NO_PROMO_FILTERS, STATUSES, appliesText, discountText, kindText, matches, periodText, promoFilters, statusText, statusTone, type PromoFilters } from "./model";
 import { tr, trForms } from "../../../i18n";
 
 const LIST = "sales.promos";
 const FORMS: [string, string, string] = trForms("promos.promo_forms");
 const GOODS: [string, string, string] = trForms("promos.goods_forms");
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
-const ALL: PromoFilters = { status: "", kind: "", from: "", to: "" };
-/** Первый заход — «Действуют и запланированы» (макет Promos), дальше выбор сотрудника. */
-const DEFAULTS: PromoFilters = { ...ALL, status: "live" };
-const STATUS_OPTIONS: [string, string][] = [["", tr("kit.all")], ["live", tr("promos.live")], ...STATUSES];
-const KIND_OPTIONS: [string, string][] = [["", tr("common.any")], ...PROMO_KINDS];
-
 type Row = PromoRow & { sales: PromoSales | undefined };
 
-/** Дата фильтра: в поле — «дд.мм.гггг», применяется — «гггг-мм-дд». */
-const shown = (iso: string) => (iso ? dmy(iso) : "");
-
 /**
- * «Продажи › Акции» (макет Promos; ТЗ §9.3, ADR-0065): список с фильтрами «Статус», «Тип», «Период», «+ Новая акция».
+ * «Продажи › Акции» (макет Promos; ТЗ §9.3, ADR-0065): список с фильтрами «Период», «Статус», «Вид», «+ Новая акция».
  * Продажи по акции — от кассы, за вычетом возвратов.
  */
 export function Promos({ env }: { env: StockEnv }) {
@@ -54,21 +26,14 @@ export function Promos({ env }: { env: StockEnv }) {
   const envRef = useRef(env);
   envRef.current = env;
   const link = useLink();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<PromoFilters>(LIST, () => DEFAULTS, null, ALL);
-  const toDraft = (f: PromoFilters) => ({ ...f, from: shown(f.from), to: shown(f.to) });
-  const [draft, setDraft] = useState(toDraft(filters));
-  const [open, setOpen] = useState(false);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<PromoFilters>(LIST, NO_PROMO_FILTERS);
   const [data, setData] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [share, setShare] = useState(false);
   const [creating, setCreating] = useState(false);
-  // Окно фильтров показывает то, что применено (замечание 381).
-  useEffect(() => {
-    setDraft(toDraft(filters));
-    setPage(0);
-  }, [filters, search]);
+  useEffect(() => setPage(0), [filters, search]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -88,7 +53,7 @@ export function Promos({ env }: { env: StockEnv }) {
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков».
   const known: ListColumn<Row>[] = [
     { key: "name", title: tr("promos.promo"), sortValue: (r) => r.name, text: (r) => r.name, render: (r) => <b>{r.name}</b> },
-    { key: "kind", hideBelow: 760, title: tr("common.type"), wrap: true, sortValue: (r) => kindText(r.kind), text: (r) => kindText(r.kind) },
+    { key: "kind", hideBelow: 760, title: tr("common.kind"), wrap: true, sortValue: (r) => kindText(r.kind), text: (r) => kindText(r.kind) },
     { key: "disc", title: tr("kit.discount"), text: discountText },
     { key: "what", hideBelow: 900, title: tr("promos.applies_to"), wrap: true, text: (r) => appliesText(r, goods) },
     { key: "period", hideBelow: 640, title: tr("common.period"), sortValue: (r) => r.starts_on, text: periodText },
@@ -106,21 +71,19 @@ export function Promos({ env }: { env: StockEnv }) {
   const pageRows = rows.slice(page * view.perPage, (page + 1) * view.perPage);
   const chosen = rows.filter((r) => selected.has(r.id));
   const sheetRows = chosen.length ? chosen : rows;
-  const chips = [
-    ...(filters.status ? [{ key: "status", label: STATUS_OPTIONS.find(([k]) => k === filters.status)?.[1] ?? "", onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
-    ...(filters.kind ? [{ key: "kind", label: KIND_OPTIONS.find(([k]) => k === filters.kind)?.[1] ?? "", onRemove: () => setFilters({ ...filters, kind: "" }) }] : []),
-    ...(filters.from || filters.to
-      ? [{ key: "period", label: [filters.from && tr("promos.since", { date: dmy(filters.from) }), filters.to && tr("promos.until", { date: dmy(filters.to) })].filter(Boolean).join(" "), onRemove: () => setFilters({ ...filters, from: "", to: "" }) }]
-      : []),
-  ];
-  const filtered = chips.length > 0 || search.trim() !== "";
+  const bar = useFilters<PromoFilters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NO_PROMO_FILTERS,
+    forms: FORMS,
+    count: data && rows.length,
+    countOf: (f) => (data ?? []).filter((r) => matches(r, f, search.trim())).length,
+    defs: promoFilters(),
+  });
+  const filtered = bar.on || search.trim() !== "";
   const count = `${rows.length} ${plural(rows.length, FORMS)}`;
-  const subtitle = chosen.length ? tr("promos.selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, FORMS) }), ...chips.map((c) => c.label)].join(" · ");
-  const iso = (v: string) => (v.trim() ? parseDmy(v) : "");
-  const from = iso(draft.from);
-  const to = iso(draft.to);
-  const datesBad = from === null || to === null || Boolean(from && to && from > to);
-  const draftCount = datesBad ? 0 : (data ?? []).filter((r) => matches(r, { ...draft, from, to }, search.trim())).length;
+  const subtitle = chosen.length ? tr("promos.selected") : [tr("common.whole_list", { count: rows.length, count2: plural(rows.length, FORMS) }), ...bar.chips.map((c) => c.label)].join(" · ");
   const plus = () => setCreating(true);
 
   return (
@@ -131,45 +94,21 @@ export function Promos({ env }: { env: StockEnv }) {
         search,
         onSearch: setSearch,
         placeholder: tr("promos.search"),
-        filterCount: chips.length,
-        filtersOpen: open,
-        onToggleFilters: () => {
-          if (!open) setDraft(toDraft(filters));
-          setOpen(!open);
-        },
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: <PlusButton label={tr("promos.new")} items={[{ label: tr("promos.new"), onClick: plus }]} />,
       }}
-      filters={
-        open && (
-          <FilterPanel
-            onReset={() => setDraft(toDraft(DEFAULTS))}
-            canReset={filtersDiffer(draft, toDraft(DEFAULTS))}
-            onShow={() => {
-              if (datesBad) return;
-              setFilters({ ...draft, from, to });
-              setOpen(false);
-            }}
-            onClose={() => setOpen(false)}
-            showLabel={tr("common.show_count", { count: draftCount, count2: plural(draftCount, FORMS) })}
-          >
-            <FilterField label={tr("promos.status")}>{(id) => <PickList id={id} label={tr("promos.status")} value={draft.status} options={STATUS_OPTIONS} onChange={(v) => setDraft({ ...draft, status: v })} />}</FilterField>
-            <FilterField label={tr("common.type")}>{(id) => <PickList id={id} label={tr("common.type")} value={draft.kind} options={KIND_OPTIONS} onChange={(v) => setDraft({ ...draft, kind: v })} />}</FilterField>
-            <FilterField label={tr("kit.period_from")}>{(id) => <DateField id={id} value={draft.from} invalid={Boolean(dateError(draft.from)) && draft.from !== ""} onChange={(v) => setDraft((d) => ({ ...d, from: v }))} />}</FilterField>
-            <FilterField label={tr("kit.period_to")}>{(id) => <DateField id={id} value={draft.to} invalid={datesBad && draft.to !== ""} onChange={(v) => setDraft((d) => ({ ...d, to: v }))} />}</FilterField>
-          </FilterPanel>
-        )
-      }
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={data && <FoundLine filtered={filtered} count={count} rest={[]} selected={chosen.length ? [String(chosen.length)] : null} />}
       error={error}
       onRetry={() => void load()}
       loading={data === null}
       loadingLabel={tr("promos.loading")}
       empty={rows.length === 0}
-      // Акций ещё не создавали — «Акций пока нет», а не «Ничего не найдено» из-за фильтра по умолчанию.
+      // Акций ещё не создавали — «Акций пока нет», а не «Ничего не найдено».
       filtered={filtered && (data?.length ?? 0) > 0}
       emptyText={tr("promos.none_yet")}
       emptyAction={
@@ -179,7 +118,7 @@ export function Promos({ env }: { env: StockEnv }) {
       }
       onClear={() => {
         setSearch("");
-        setFilters(ALL);
+        clearFilters();
       }}
       after={
         <>

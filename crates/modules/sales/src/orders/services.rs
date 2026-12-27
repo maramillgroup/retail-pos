@@ -80,21 +80,16 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &OrderQuery) -> AppResult<Vec<OrderRow>
     let rows = repo::orders(&mut tx, store, None, from, to).await?;
     tx.commit().await?;
     let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
-    let (text, channel, status, paid) = (set(&q.q), set(&q.channel), set(&q.status), set(&q.paid));
+    let text = set(&q.q);
     Ok(rows
         .iter()
         .map(row)
         .filter(|r| {
             text.as_deref().is_none_or(|t| fits(t, r))
-                && channel.as_deref().is_none_or(|c| r.channel == c)
-                && status.as_deref().is_none_or(|s| {
-                    if s == "active" {
-                        is_active(&r.status)
-                    } else {
-                        r.status == s
-                    }
-                })
-                && paid.as_deref().is_none_or(|p| match p {
+                && q.channel.allows(&r.channel)
+                && q.status
+                    .any(|s| *s == r.status || (s == "active" && is_active(&r.status)))
+                && q.paid.any(|p| match p.as_str() {
                     "yes" => matches!(r.payment.as_str(), "paid" | "part_returned"),
                     "returned" => r.payment.ends_with("returned"),
                     _ => r.payment == "unpaid",

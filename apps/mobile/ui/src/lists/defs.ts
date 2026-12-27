@@ -1,32 +1,40 @@
-import { DOC_STATUS, dmy, fold, formatMoney, formatPhone, parseMoney, plural, todayIso } from "@retail/ui-kit";
-import { api, type Customer, type CustomerList, type DocKind, type DocumentList, type DocumentSummary, type Employee, type EmployeeList, type ExpenseList, type ExpenseRow, type InventoryList, type InventoryRow, type OrderRow, type PlaceList, type PlaceRow, type ProductList, type ProductRow, type PromoRow, type ReceiptList, type ReceiptRow, type References, type ShiftList, type ShiftRowView, type SupplierList, type SupplierRow, type SupplierView } from "@desktop/api/client";
+import { DOC_STATUS, dmy, fold, formatMoney, formatPhone, plural, todayIso } from "@retail/ui-kit";
+import { api, type Customer, type CustomerList, type DocKind, type DocumentList, type DocumentSummary, type Employee, type EmployeeList, type ExpenseList, type ExpenseRow, type InventoryList, type InventoryRow, type OrderRow, type PlaceList, type PlaceRow, type ProductList, type ProductRow, type PromoRow, type ReceiptList, type ReceiptRow, type References, type ShiftList, type ShiftRowView, type SupplierList, type SupplierRow, type SupplierView, type ZoneView } from "@desktop/api/client";
 import { loadRest, type Portion } from "@desktop/api/portions";
 import { noText } from "@desktop/app/docNumber";
-import { MONTHS } from "@desktop/modules/money/Shifts";
-import { METHODS, methodText } from "@desktop/modules/money/methods";
+import { NO_EXPENSE_FILTERS, expenseFilters, expenseQuery, type ExpenseFilters } from "@desktop/modules/money/expenseFilters";
+import { methodText } from "@desktop/modules/money/methods";
+import { NO_SHIFT_FILTERS, shiftFilters, shiftQuery, type ShiftFilters } from "@desktop/modules/money/shiftFilters";
 import { labelsOfDocs, labelsOfSkus } from "@desktop/modules/print/model";
-import { customerName } from "@desktop/modules/sales/customerModel";
+import { NO_CUSTOMER_FILTERS, customerFilters, customerQuery, type CustomerFilters } from "@desktop/modules/sales/customerFilters";
+import { CUSTOMER_FORMS, customerName } from "@desktop/modules/sales/customerModel";
+import { NO_RECEIPT_FILTERS, receiptFilters, receiptQuery, type ReceiptFilters } from "@desktop/modules/sales/receiptFilters";
 import { receiptNo, receiptTime } from "@desktop/modules/sales/Receipts";
+import { NO_ORDER_FILTERS, orderFilters, orderQuery, type OrderFilters } from "@desktop/modules/sales/orders/filters";
 import * as orders from "@desktop/modules/sales/orders/model";
 import * as promos from "@desktop/modules/sales/promos/model";
-import { findStaff, fullName, nowText } from "@desktop/modules/staff/model";
+import { NO_FILTERS, findStaff, fullName, nowText, staffFilters, type StaffFilters } from "@desktop/modules/staff/model";
 import { openDraftOf } from "@desktop/modules/stock/drafts";
-import { KIND_TEXT, STATUS_PILL, rowStatus, STATUS_TEXT as INV_STATUS } from "@desktop/modules/stock/inventory/text";
-import { GENDERS, KINDS, SEASONS, namesCell, qtyText, unitsText } from "@desktop/modules/stock/kinds";
-import { reasonCell, reasonTitle } from "@desktop/modules/stock/pages/WriteoffList";
+import { NO_INVENTORY_FILTERS, inventoryFilters, inventoryQuery, type InventoryFilters } from "@desktop/modules/stock/inventory/filters";
+import { INVENTORY_FORMS, KIND_TEXT, STATUS_PILL, rowStatus } from "@desktop/modules/stock/inventory/text";
+import { KINDS, namesCell, qtyText, unitsText } from "@desktop/modules/stock/kinds";
+import { reasonCell } from "@desktop/modules/stock/pages/WriteoffList";
+import { NO_DOC_FILTERS, docFilters, docQuery, type DocFilters } from "@desktop/modules/stock/pages/filters";
+import { NO_PLACE_FILTERS, placeFilters, placeQuery, type PlaceFilters } from "@desktop/modules/stock/places/filters";
+import { NO_PRODUCT_FILTERS, pricesOk, productFilters, productQuery, type ProductFilters } from "@desktop/modules/stock/products/filters";
+import { NO_SUPPLIER_FILTERS, supplierFilters, supplierQuery, type SupplierFilters } from "@desktop/modules/stock/suppliers/filters";
 import { failText, type Env } from "../app/env";
 import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
 import type { ActionItem, Tone } from "../ui/parts";
 import { payroll } from "../staff/payroll";
-import type { Filters, ListDef } from "./ListScreen";
+import type { ListDef } from "./ListScreen";
 
 /** Списки программы: что загрузить и как показать строку. Права, отбор и суммы — на сервере, те же, что на компьютере. */
 
 const dots = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 const PAIRS = trForms("common.pair_forms");
 const pairs = (n: number) => `${n} ${plural(n, PAIRS)}`;
-const pairsList = (list: { id: string; name: string }[] | undefined) => (list ?? []).map((x): [string, string] => [x.id, x.name]);
 
 /** Список целиком: сервер отдаёт длинный порциями (замечание 1012). */
 const whole = async <L extends Portion>(ask: (offset: number) => Promise<L>) => loadRest(await ask(0), ask, () => true);
@@ -46,12 +54,6 @@ function once<T>(load: (session: string) => Promise<T>) {
 const suppliersOf = once((s) => api.suppliers(s).catch((): SupplierView[] => []));
 const refsOf = once((s) => api.references(s));
 
-const thisMonth = (): Filters => ({ from: `${todayIso().slice(0, 8)}01`, to: todayIso() });
-const period = { key: "period", label: tr("common.period"), period: true };
-const DOC: [string, string][] = [
-  ["draft", tr("kit.draft")],
-  ["posted", DOC_STATUS.posted],
-];
 const say = (env: Env, e: unknown, text: string) => {
   const t = failText(env, e, text);
   if (t) env.toast(t);
@@ -62,28 +64,12 @@ const byDate = { key: "", label: tr("m.new_first"), by: () => 0 };
 
 /* Товары */
 type Goods = { list: ProductList; refs: References; suppliers: SupplierView[] };
-const products: ListDef<Goods, ProductRow> = {
+const products: ListDef<Goods, ProductRow, ProductFilters> = {
   key: "products",
   photos: "products",
   icon: "stock",
   load: async (env, f, q) => {
-    const [list, refs, suppliers] = await Promise.all([
-      api.productList(env.session, {
-        q: q || null,
-        stock: f.stock || null,
-        category_id: f.category?.startsWith("c:") ? f.category.slice(2) : null,
-        type_id: f.category?.startsWith("t:") ? f.category.slice(2) : null,
-        season: f.season || null,
-        gender: f.gender || null,
-        size: f.size || null,
-        supplier_id: f.supplier || null,
-        price_from: parseMoney(f.priceFrom ?? ""),
-        price_to: parseMoney(f.priceTo ?? ""),
-        idle_days: f.idle ? Number(f.idle) : null,
-      }),
-      refsOf(env.session),
-      suppliersOf(env.session),
-    ]);
+    const [list, refs, suppliers] = await Promise.all([api.productList(env.session, productQuery(f, q)), refsOf(env.session), suppliersOf(env.session)]);
     return { list, refs, suppliers };
   },
   rows: (d) => d.list.rows,
@@ -96,18 +82,13 @@ const products: ListDef<Goods, ProductRow> = {
     photo: p.photo_file_id,
   }),
   href: (p) => `#/stock/products/${p.product_id}`,
-  initial: () => ({ stock: "in" }),
-  filters: [
-    { key: "stock", label: tr("products.availability"), options: () => [["in", tr("products.in_stock")], ["low", tr("products.running_out")], ["out", tr("products.out_of_stock")]] },
-    { key: "category", label: tr("common.category"), options: (d) => (d?.refs.categories ?? []).flatMap((c): [string, string][] => [[`c:${c.id}`, c.name], ...c.types.map((t): [string, string] => [`t:${t.id}`, `${c.name} · ${t.name}`])]) },
-    { key: "gender", label: tr("common.gender"), options: () => GENDERS },
-    { key: "season", label: tr("common.season"), options: () => SEASONS },
-    { key: "size", label: tr("kit.size"), options: (d) => (d?.list.sizes ?? []).map((s): [string, string] => [s, s]) },
-    { key: "supplier", label: tr("common.supplier"), options: (d) => pairsList(d?.suppliers) },
-    { key: "priceFrom", label: tr("m.price_from"), money: true },
-    { key: "priceTo", label: tr("m.price_to"), money: true },
-    { key: "idle", label: tr("products.no_sales"), options: () => [["30", tr("products.idle_30")], ["60", tr("products.idle_60")], ["90", tr("products.idle_90")]] },
-  ],
+  filter: {
+    none: NO_PRODUCT_FILTERS,
+    forms: trForms("common.product_forms"),
+    valid: pricesOk,
+    fields: (d) => productFilters({ categories: d?.refs.categories ?? [], sizes: d?.list.sizes ?? [], scales: d?.refs.size_scales ?? [], suppliers: d?.suppliers ?? [] }),
+    count: async (env, f, q) => (await api.productList(env.session, productQuery(f, q))).count,
+  },
   sorts: [
     { key: "", label: tr("m.by_name"), by: (a, b) => byText(a.name, b.name) },
     { key: "price", label: tr("m.price_up"), by: (a, b) => a.price - b.price },
@@ -137,15 +118,15 @@ async function newDocument(env: Env, kind: DocKind) {
   }
 }
 
-function documents(kind: DocKind): ListDef<Docs, DocumentSummary> {
+function documents(kind: DocKind): ListDef<Docs, DocumentSummary, DocFilters> {
   const info = KINDS[kind];
   const money = (d: DocumentSummary) => (kind === "receipts" ? (d.total_cost ?? d.total_sale) : kind === "revaluations" ? (d.total_sale_new ?? d.total_sale) - d.total_sale : (d.total_cost ?? d.total_sale));
-  const def: ListDef<Docs, DocumentSummary> = {
+  const def: ListDef<Docs, DocumentSummary, DocFilters> = {
     key: kind,
     icon: "stock",
     load: async (env, f, q) => {
       const [list, refs, suppliers] = await Promise.all([
-        whole((offset) => api.documents(env.session, kind, { q: q || null, from: f.from || null, to: f.to || null, status: f.status || null, supplier_id: f.supplier || null, author_id: f.author || null, labels: f.labels || null, source: f.source || null, reason_id: f.reason || null, photos: f.photos || null, offset })),
+        whole((offset) => api.documents(env.session, kind, { ...docQuery(f, q), offset })),
         refsOf(env.session),
         suppliersOf(env.session),
       ]);
@@ -161,21 +142,12 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary> {
       icon: kind === "receipts" ? "stock" : kind === "writeoffs" ? "trash" : "tag",
     }),
     href: (d) => `#/stock/${kind}/${d.id}`,
-    initial: thisMonth,
-    filters: [
-      period,
-      { key: "status", label: tr("kit.status"), options: () => DOC },
-      ...(kind === "receipts" ? [] : [{ key: "reason", label: tr("kit.reason"), options: (d: Docs | null) => (d?.refs.reasons ?? []).filter((r) => r.operation === info.docType).map((r): [string, string] => [r.id, reasonTitle(r.name)]) }]),
-      { key: "supplier", label: tr("common.supplier"), options: (d) => pairsList(d?.suppliers) },
-      { key: "author", label: tr("pages.author"), options: (d) => pairsList(d?.list.authors) },
-      ...(kind === "receipts"
-        ? [
-            { key: "labels", label: tr("common.labels"), options: (): [string, string][] => [["printed", tr("pages.printed")], ["not_printed", tr("pages.not_printed")]] },
-            { key: "source", label: tr("pages.input_method"), options: (): [string, string][] => [["manual", tr("pages.manual")], ["excel", tr("common.from_excel")], ["photo_ai", tr("pages.from_photo")]] },
-          ]
-        : []),
-      ...(kind === "writeoffs" ? [{ key: "photos", label: tr("pages.with_photo"), options: (): [string, string][] => [["with", tr("pages.with_photo")], ["without", tr("pages.without_photo")]] }] : []),
-    ],
+    filter: {
+      none: NO_DOC_FILTERS,
+      forms: info.forms,
+      fields: (d) => docFilters(kind, { reasons: d?.refs.reasons.filter((r) => r.operation === info.docType), suppliers: d?.suppliers ?? [], authors: d?.list.authors ?? [] }),
+      count: async (env, f, q) => (await api.documents(env.session, kind, docQuery(f, q))).count,
+    },
     sorts: [byDate, { key: "old", label: tr("m.old_first"), by: (a, b) => byText(a.created_at, b.created_at) }, { key: "sum", label: tr("m.sum_down"), by: (a, b) => Math.abs(money(b)) - Math.abs(money(a)) }],
     printable: (d) => d.status === "posted",
     print: (rows, env) => {
@@ -188,11 +160,10 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary> {
 }
 
 /* Инвентаризация */
-const inventory: ListDef<InventoryList, InventoryRow> = {
+const inventory: ListDef<InventoryList, InventoryRow, InventoryFilters> = {
   key: "inventory",
   icon: "checkCircle",
-  load: (env, f, q) =>
-    api.inventories(env.session, { q: q || null, from: f.from || null, to: f.to || null, kind: f.kind || null, status: (f.status === "reviews" ? "posted" : f.status) || null, diff: f.diff || null, location_id: f.place || null, user_id: f.user || null }),
+  load: (env, f, q) => api.inventories(env.session, inventoryQuery(f, q)),
   rows: (d) => d.rows,
   id: (r) => r.id,
   view: (r, env) => ({
@@ -203,23 +174,20 @@ const inventory: ListDef<InventoryList, InventoryRow> = {
     icon: "checkCircle",
   }),
   href: (r) => `#/stock/inventory/${r.id}`,
-  filters: [
-    period,
-    { key: "kind", label: tr("inventory.kind"), options: () => [["full", KIND_TEXT.full ?? ""], ["partial", KIND_TEXT.partial ?? ""]] },
-    { key: "status", label: tr("kit.status"), options: () => [...["counting", "review", "posted", "draft"].map((s): [string, string] => [s, INV_STATUS[s] ?? s]), ["reviews", tr("inventory.reviews")]] },
-    { key: "diff", label: tr("inventory.diffs"), options: () => [["shortage", tr("inventory.has_shortage")], ["surplus", tr("inventory.has_surplus")], ["regrade", tr("inventory.has_regrade")], ["none", tr("inventory.no_diffs")]] },
-    { key: "place", label: tr("common.place"), options: (d) => (d?.places ?? []).map((p): [string, string] => [p.id, p.code]) },
-    { key: "user", label: tr("inventory.who"), options: (d) => pairsList(d?.authors) },
-  ],
+  filter: { none: NO_INVENTORY_FILTERS, forms: INVENTORY_FORMS, fields: (d, env) => inventoryFilters({ authors: d?.authors ?? [], places: d?.places ?? [] }, env.can("stock.inventory.post")) },
   sorts: [byDate, { key: "old", label: tr("m.old_first"), by: (a, b) => byText(a.created_at, b.created_at) }],
   plus: (env) => (env.can("stock.inventory.post") ? [create("new", tr("inventory.start"), () => go("#/stock/inventory?new=1"))] : []),
 };
 
 /* Места хранения */
-const places: ListDef<PlaceList, PlaceRow> = {
+type Places = PlaceList & { zones: ZoneView[] };
+const places: ListDef<Places, PlaceRow, PlaceFilters> = {
   key: "places",
   icon: "stock",
-  load: (env, f, q) => api.placeList(env.session, { q: q || null, zone_id: f.zone || null, goods: f.goods || null, counted: f.counted || null }),
+  load: async (env, f, q) => {
+    const [list, zones] = await Promise.all([api.placeList(env.session, placeQuery(f, q)), api.locations(env.session)]);
+    return { ...list, zones };
+  },
   rows: (d) => d.rows,
   id: (r) => r.place.id,
   group: (r) => r.zone_name,
@@ -231,19 +199,15 @@ const places: ListDef<PlaceList, PlaceRow> = {
     icon: "stock",
   }),
   href: (r) => `#/stock/places/${r.place.id}`,
-  filters: [
-    { key: "zone", label: tr("places.zone"), options: (d) => [...new Map((d?.rows ?? []).map((r): [string, string] => [r.zone_id, r.zone_name]))] },
-    { key: "goods", label: tr("places.goods_at_place"), options: () => [["with", tr("places.with_goods")], ["empty", tr("places.empty")], ["unused", tr("places.unused")]] },
-    { key: "counted", label: tr("common.inventory"), options: () => [["stale", tr("places.not_checked_30")], ["never", tr("places.never")]] },
-  ],
+  filter: { none: NO_PLACE_FILTERS, forms: trForms("places.place_forms"), fields: (d) => placeFilters(d?.zones ?? []) },
   plus: (env) => (env.can("stock.places.manage") ? [create("rack", tr("m.new_rack"), () => go("#/stock/places?new=rack")), create("place", tr("m.new_place"), () => go("#/stock/places?new=place"))] : []),
 };
 
 /* Поставщики */
-const suppliers: ListDef<SupplierList, SupplierRow> = {
+const suppliers: ListDef<SupplierList, SupplierRow, SupplierFilters> = {
   key: "suppliers",
   icon: "user",
-  load: (env, f, q) => api.supplierList(env.session, { q: q || null, city: f.city || null, receipts: f.receipts || null }),
+  load: (env, f, q) => api.supplierList(env.session, supplierQuery(f, q)),
   rows: (d) => d.rows,
   id: (r) => r.supplier.id,
   view: (r) => ({
@@ -254,10 +218,7 @@ const suppliers: ListDef<SupplierList, SupplierRow> = {
     person: true,
   }),
   href: (r) => `#/stock/suppliers/${r.supplier.id}`,
-  filters: [
-    { key: "city", label: tr("suppliers.city"), options: (d) => (d?.cities ?? []).map((c): [string, string] => [c, c]) },
-    { key: "receipts", label: tr("common.receipts"), options: () => [["year", tr("suppliers.had_year")], ["none", tr("suppliers.none_year")]] },
-  ],
+  filter: { none: NO_SUPPLIER_FILTERS, forms: trForms("suppliers.forms"), fields: (d) => supplierFilters(d?.cities ?? []) },
   sorts: [
     { key: "", label: tr("m.by_name"), by: (a, b) => byText(a.supplier.name, b.supplier.name) },
     { key: "cost", label: tr("m.sum_down"), by: (a, b) => (b.year_cost ?? 0) - (a.year_cost ?? 0) },
@@ -267,10 +228,10 @@ const suppliers: ListDef<SupplierList, SupplierRow> = {
 
 /* Чеки */
 const PAY: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") };
-const checks: ListDef<ReceiptList, ReceiptRow> = {
+const checks: ListDef<ReceiptList, ReceiptRow, ReceiptFilters> = {
   key: "checks",
   icon: "sales",
-  load: (env, f, q) => whole((offset) => api.receipts(env.session, { days: f.days ? Number(f.days) : 0, kind: f.kind || null, seller: f.seller || null, pay: f.pay || null, q: q || null, offset })),
+  load: (env, f, q) => whole((offset) => api.receipts(env.session, { ...receiptQuery(f, q), offset })),
   rows: (d) => d.rows,
   id: (r) => r.id,
   view: (r) => ({
@@ -281,38 +242,35 @@ const checks: ListDef<ReceiptList, ReceiptRow> = {
     icon: r.kind === "return" ? "undo" : "sales",
   }),
   href: (r) => `#/sales/checks/${r.id}`,
-  initial: () => ({ days: "30" }),
-  filters: [
-    { key: "days", label: tr("common.period"), options: () => [["1", tr("kit.today")], ["2", tr("sales.last_2_days")], ["7", tr("common.days_7")], ["30", tr("common.days_30")], ["90", tr("common.days_90")]] },
-    { key: "kind", label: tr("common.type"), options: () => [["sale", tr("common.sales")], ["return", tr("common.returns")]] },
-    { key: "seller", label: tr("common.seller"), options: (d) => (d?.sellers ?? []).map((s): [string, string] => [s.user_id, s.name]) },
-    { key: "pay", label: tr("common.payment"), options: () => Object.entries(PAY) },
-  ],
+  filter: {
+    none: NO_RECEIPT_FILTERS,
+    forms: trForms("common.check_forms"),
+    fields: (d) => receiptFilters(d?.sellers ?? []),
+    count: async (env, f, q) => (await api.receipts(env.session, receiptQuery(f, q))).count,
+  },
   sorts: [byDate, { key: "old", label: tr("m.old_first"), by: (a, b) => byText(a.at, b.at) }, { key: "sum", label: tr("m.sum_down"), by: (a, b) => b.total - a.total }],
 };
 
 /* Акции */
-const promoList: ListDef<PromoRow[], PromoRow> = {
+const promoList: ListDef<PromoRow[], PromoRow, promos.PromoFilters> = {
   key: "promos",
   icon: "percent",
   load: (env) => api.promos(env.session),
   rows: (d) => d,
   id: (p) => p.id,
   match: (p, q) => fold(p.name).includes(q),
-  keep: (p, f) => promos.matches(p, { status: f.status ?? "", kind: f.kind ?? "", from: f.from ?? "", to: f.to ?? "" }, ""),
+  keep: (p, f) => promos.matches(p, f, ""),
   view: (p) => ({ title: p.name, sub: dots([promos.kindText(p.kind), promos.periodText(p)]), value: promos.discountText(p), tag: { text: promos.statusText(p.status), tone: promos.statusTone(p.status) }, icon: "percent" }),
   href: (p) => `#/sales/promos/${p.id}`,
-  initial: () => ({ status: "live" }),
-  filters: [period, { key: "status", label: tr("promos.status"), options: () => [["live", tr("promos.live")], ...promos.STATUSES] }, { key: "kind", label: tr("common.type"), options: () => promos.PROMO_KINDS.map(([k, t]): [string, string] => [k, t]) }],
+  filter: { none: promos.NO_PROMO_FILTERS, forms: trForms("promos.promo_forms"), fields: promos.promoFilters },
   plus: () => [create("new", tr("m.new_promo"), () => go("#/sales/promos?new=1"))],
 };
 
 /* Покупатели */
-const customers: ListDef<CustomerList, Customer> = {
+const customers: ListDef<CustomerList, Customer, CustomerFilters> = {
   key: "customers",
   icon: "user",
-  load: (env, f, q) =>
-    api.customers(env.session, { q: q || null, from: f.from || null, to: f.to || null, birthday: f.birthday || null, purchases: f.purchases || null, idle_months: f.idle ? Number(f.idle) : null, birthday_discount: f.discount || null, marketing: f.marketing || null, size: f.size || null }),
+  load: (env, f, q) => api.customers(env.session, customerQuery(f, q)),
   rows: (d) => d.rows,
   id: (c) => c.id,
   view: (c) => ({
@@ -323,14 +281,7 @@ const customers: ListDef<CustomerList, Customer> = {
     person: true,
   }),
   href: (c) => `#/sales/customers/${c.id}`,
-  filters: [
-    period,
-    { key: "birthday", label: tr("customers.birthday"), options: () => [["week", tr("customers.next_7_days")], ["month", tr("customers.this_month")]] },
-    { key: "purchases", label: tr("customers.purchases_list"), options: () => [["yes", tr("customers.has_purchases")], ["no", tr("customers.no_purchases")]] },
-    { key: "idle", label: tr("customers.idle"), options: () => [["6", tr("customers.idle_6")], ["12", tr("customers.idle_12")], ["24", tr("customers.idle_24")], ["36", tr("customers.idle_36")]] },
-    { key: "discount", label: tr("customers.birthday_discount"), options: () => [["yes", tr("customers.received_this_year")], ["no", tr("customers.not_received_this_year")]] },
-    { key: "marketing", label: tr("customers.mailing"), options: () => [["yes", tr("customers.agreed")], ["no", tr("customers.not_agreed")]] },
-  ],
+  filter: { none: NO_CUSTOMER_FILTERS, forms: CUSTOMER_FORMS, fields: (d) => customerFilters(d?.scales ?? []) },
   sorts: [
     { key: "", label: tr("m.by_name"), by: (a, b) => byText(customerName(a), customerName(b)) },
     { key: "sum", label: tr("m.sum_down"), by: (a, b) => b.total - a.total },
@@ -340,10 +291,10 @@ const customers: ListDef<CustomerList, Customer> = {
 };
 
 /* Заказы онлайн */
-const orderList: ListDef<OrderRow[], OrderRow> = {
+const orderList: ListDef<OrderRow[], OrderRow, OrderFilters> = {
   key: "orders",
   icon: "sales",
-  load: (env, f, q) => api.orders(env.session, { q: q || null, from: f.from || null, to: f.to || null, status: f.status || null, channel: f.channel || null, paid: f.paid || null }),
+  load: (env, f, q) => api.orders(env.session, orderQuery(f, q)),
   rows: (d) => d,
   id: (o) => o.id,
   view: (o) => ({
@@ -354,34 +305,16 @@ const orderList: ListDef<OrderRow[], OrderRow> = {
     icon: "sales",
   }),
   href: (o) => `#/sales/orders/${o.id}`,
-  initial: () => ({ status: "active" }),
-  filters: [
-    period,
-    { key: "status", label: tr("orders.status"), options: () => [["active", tr("orders.active")], ...orders.STATUSES] },
-    { key: "channel", label: tr("sales.channel"), options: () => orders.CHANNELS },
-    { key: "paid", label: tr("orders.payment"), options: () => [["yes", tr("orders.payment_paid")], ["no", tr("orders.payment_unpaid")], ["returned", tr("orders.with_return")]] },
-  ],
+  filter: { none: NO_ORDER_FILTERS, forms: trForms("orders.forms"), fields: orderFilters },
   sorts: [byDate, { key: "sum", label: tr("m.sum_down"), by: (a, b) => b.total - a.total }],
   plus: () => [create("new", tr("orders.new"), () => go("#/sales/orders?new=1"))],
 };
 
 /* Смены */
-const monthName = (m: string) => {
-  const name = MONTHS[Number(m.slice(5)) - 1] ?? "";
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${m.slice(0, 4)}`;
-};
-const lastMonths = (): [string, string][] => {
-  const now = new Date();
-  return Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    return [m, monthName(m)];
-  });
-};
-const shifts: ListDef<ShiftList, ShiftRowView> = {
+const shifts: ListDef<ShiftList, ShiftRowView, ShiftFilters> = {
   key: "shifts",
   icon: "pos",
-  load: (env, f, q) => api.shifts(env.session, { month: f.month || null, q: q || null }),
+  load: (env, f, q) => api.shifts(env.session, shiftQuery(f, q)),
   rows: (d) => d.rows,
   id: (s) => s.id,
   view: (s) => ({
@@ -392,48 +325,42 @@ const shifts: ListDef<ShiftList, ShiftRowView> = {
     icon: "pos",
   }),
   href: (s) => `#/money/shifts/${s.id}`,
-  initial: () => ({ month: todayIso().slice(0, 7) }),
-  filters: [{ key: "month", label: tr("m.month"), options: lastMonths }],
+  filter: { none: NO_SHIFT_FILTERS, forms: trForms("money.shift_forms"), fields: shiftFilters },
   sorts: [byDate, { key: "sum", label: tr("m.sum_down"), by: (a, b) => b.revenue - a.revenue }],
 };
 
 /* Расходы */
-const expenses: ListDef<ExpenseList, ExpenseRow> = {
+const expenses: ListDef<ExpenseList, ExpenseRow, ExpenseFilters> = {
   key: "expenses",
   icon: "money",
-  load: (env, f, q) => api.expenses(env.session, { from: f.from, to: f.to, category: f.category, method: f.method, q }),
+  load: (env, f, q) => api.expenses(env.session, expenseQuery(f, q)),
   rows: (d) => d.rows,
   id: (e) => e.id,
   view: (e) => ({ title: e.category, sub: dots([dmy(e.date).slice(0, 5), e.comment, e.author]), value: formatMoney(-e.amount), tag: e.method ? { text: methodText(e.method), tone: "mute" } : undefined, icon: "money" }),
   href: (e) => `#/money/expenses/${e.id}`,
-  initial: thisMonth,
-  filters: [period, { key: "category", label: tr("money.category"), options: (d) => pairsList(d?.categories) }, { key: "method", label: tr("money.paid_from"), options: () => METHODS }],
+  filter: { none: NO_EXPENSE_FILTERS, forms: trForms("money.expense_forms"), fields: (d) => expenseFilters(d?.categories ?? []) },
   sorts: [byDate, { key: "sum", label: tr("m.sum_down"), by: (a, b) => b.amount - a.amount }],
   plus: () => [create("new", tr("m.new_expense"), () => go("#/money/expenses?new=1"))],
 };
 
 /* Сотрудники */
-const employees: ListDef<EmployeeList, Employee> = {
+const employees: ListDef<EmployeeList, Employee, StaffFilters> = {
   key: "employees",
   icon: "staff",
   load: (env) => api.employees(env.session),
   rows: (d) => d.rows,
   id: (e) => e.user_id,
-  match: (e, q) => fold(fullName(e)).includes(q) || findStaff([e], q, { role: "", now: "", access: "all" }).length > 0,
-  keep: (e, f) => findStaff([e], "", { role: f.role ?? "", now: (f.now ?? "") as "" | "on" | "off", access: f.access === "closed" || f.access === "all" ? f.access : "open" }).length > 0,
+  match: (e, q) => fold(fullName(e)).includes(q) || findStaff([e], q, NO_FILTERS).length > 0,
+  keep: (e, f) => findStaff([e], "", f).length > 0,
   view: (e) => ({ title: fullName(e), sub: dots([e.phone && formatPhone(e.phone), e.position]), value: e.role_name, tag: { text: nowText(e), tone: e.closed_at ? "bad" : e.on_shift ? "ok" : "mute" }, person: true }),
   href: (e) => `#/staff/employees/${e.user_id}`,
-  filters: [
-    { key: "role", label: tr("common.role"), options: (d) => pairsList(d?.roles) },
-    { key: "now", label: tr("common.now"), options: () => [["on", tr("staff.on_shift")], ["off", tr("staff.off_shift")]] },
-    { key: "access", label: tr("settings.access"), options: () => [["closed", tr("staff.access_closed")], ["all", tr("m.with_closed")]] },
-  ],
+  filter: { none: NO_FILTERS, forms: trForms("staff.forms"), fields: (d) => staffFilters(d?.roles ?? []) },
   plus: (env) => (env.can("staff.edit") ? [create("new", tr("m.new_employee"), () => go("#/staff/employees?new=1"))] : []),
 };
 
 /** Ключ — «раздел/подраздел», как в адресе. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const LISTS: Record<string, ListDef<any, any> | undefined> = {
+export const LISTS: Record<string, ListDef<any, any, any> | undefined> = {
   "stock/products": products,
   "stock/receipts": documents("receipts"),
   "stock/writeoffs": documents("writeoffs"),

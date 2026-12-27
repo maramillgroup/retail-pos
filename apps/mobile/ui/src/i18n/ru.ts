@@ -35,7 +35,6 @@ export const ru = {
   "m.scan": "Сканировать",
   "m.sort": "Порядок",
   "m.sort_by": "Порядок: {name}",
-  "m.show_list": "Показать",
   "m.select": "Выбрать",
   "m.selected": "Выбрано: {n}",
   "m.actions": "Действия",
@@ -50,6 +49,7 @@ export const ru = {
   "m.scan_to_check": "Товары в чек",
   "m.scan_aim": "Наведите камеру на штрихкод",
   "m.scan_each": "Каждая отсканированная коробка сразу попадает в чек",
+  "m.can_pick_many": "Можно выбрать несколько",
   "m.scan_done": "Готово",
   "m.scan_done_sum": "Готово · {qty} на {sum}",
   "m.step_goods": "Товары",
@@ -207,8 +207,6 @@ export const ru = {
   "m.payment_delay": "Отсрочка платежа",
   "m.posted_at": "Проведено",
   "m.price_down": "Цена по убыванию",
-  "m.price_from": "Цена от",
-  "m.price_to": "Цена до",
   "m.price_up": "Цена по возрастанию",
   "m.purchases": "Закупки",
   "m.purchases_n": "Покупок: {n}",
@@ -234,7 +232,6 @@ export const ru = {
   "m.supplier_doc": "Документ поставщика",
   "m.totals": "Итоги",
   "m.traits": "Характеристики",
-  "m.with_closed": "С закрытым доступом",
   "m.year_cost": "Закуплено за 12 месяцев",
 } as const;
 

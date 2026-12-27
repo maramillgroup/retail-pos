@@ -113,15 +113,17 @@ fn places_text(d: &Doc, spots: &[Spot], counted: &HashSet<Uuid>) -> String {
     calc::places_text(&codes)
 }
 
+/// «На проверке» — не статус документа, а проведённая с нерешёнными расхождениями.
+const ON_REVIEW: &str = "reviews";
+
 pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<InventoryList> {
     let store = ctx.device()?.store_id;
     let date = |v: &Option<String>, what| opt(v.as_deref()).map(|s| parse_date(&s, what)).transpose();
     let filter = r::Filter {
         from: date(&f.from, i18n::tr("period-from"))?,
         to: date(&f.to, i18n::tr("period-to"))?,
-        kind: f.kind.as_deref().filter(|s| !s.is_empty()),
-        status: f.status.as_deref().filter(|s| !s.is_empty()),
-        user_id: f.user_id,
+        kinds: f.kind.as_slice(),
+        users: f.user_id.as_slice(),
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let found = r::list(&mut tx, store, &filter).await?;
@@ -152,7 +154,11 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
         let mine: Vec<&Count> = done.iter().filter(|c| c.document_id == d.id).collect();
         let going: Vec<&Count> = open.iter().filter(|c| c.document_id == d.id).collect();
         let places: HashSet<Uuid> = mine.iter().chain(&going).map(|c| c.location_id).collect();
-        if f.location_id.is_some_and(|l| !places.contains(&l)) {
+        if !f.location_id.any(|l| places.contains(l)) {
+            continue;
+        }
+        let reviews_open = reviews.iter().filter(|x| x.document_id == d.id).count();
+        if !f.status.any(|s| *s == d.status || (s == ON_REVIEW && reviews_open > 0)) {
             continue;
         }
         // Отклонённое расхождением не считается: ни в суммах, ни в фильтре.
@@ -161,11 +167,10 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
             .filter(|x| x.document_id == d.id && !x.rejected)
             .collect();
         let has = |kind: &str| res.iter().any(|x| x.kind == kind);
-        let fits = match f.diff.as_deref() {
-            Some("none") => d.status == "posted" && !res.iter().any(|x| x.kind != "moved"),
-            Some(kind) if !kind.is_empty() => has(kind),
-            _ => true,
-        };
+        let fits = f.diff.any(|kind| match kind.as_str() {
+            "none" => d.status == "posted" && !res.iter().any(|x| x.kind != "moved"),
+            kind => has(kind),
+        });
         let text = places_text(d, &spots, &places);
         let who = person(&d.first_name, &d.last_name);
         if !fits {
@@ -215,7 +220,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
                     .filter(|x| x.kind == "regrade" && x.qty_diff > 0)
                     .map(|x| (x.unit_code.clone(), x.qty_diff)),
             ),
-            reviews_open: len32(reviews.iter().filter(|x| x.document_id == d.id).count()),
+            reviews_open: len32(reviews_open),
             author: who,
             comment: d.comment.clone(),
         });

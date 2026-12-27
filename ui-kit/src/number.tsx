@@ -68,9 +68,10 @@ export function numberText(raw: string): string {
 
 /** Ошибка у поля или `null`; пустое поле — не ошибка (обязательность проверяет форма). */
 export function numberError(text: string, rules: NumberRules): string | null {
-  const t = text.replace(/[\s\u00a0]/g, "");
+  // Подорожание показывается с «+»: «+8,33 %» — верное число (замечание 1015).
+  const t = text.replace(/[\s\u00a0]/g, "").replace(rules.signed ? /^\+(?=\d)/ : /^$/, "");
   if (!t) return null;
-  if (!ALLOWED.test(text)) return rules.decimals > 0 ? tr("kit.num_one_sep") : tr("kit.num_digits");
+  if (!ALLOWED.test(t)) return rules.decimals > 0 ? tr("kit.num_one_sep") : tr("kit.num_digits");
   const norm = t.replace(/\./g, ",").replace(/-/g, "−");
   const minus = norm.startsWith("−");
   const body = minus ? norm.slice(1) : norm;
@@ -108,7 +109,7 @@ export function parseMoneyField(text: string, rules: NumberRules): number | null
 /** Число → текст поля: 12345.5 → «12 345,5». */
 export function numberField(v: number | null, decimals = 2): string {
   if (v === null) return "";
-  const fixed = Number.isInteger(v) ? String(v) : v.toFixed(decimals).replace(/0+$/, "").replace(/\.$/, "");
+  const fixed = Number.isInteger(v) ? String(v) : v.toFixed(decimals).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
   return numberText(fixed);
 }
 

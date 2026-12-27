@@ -1100,6 +1100,8 @@ async fn support_answers_a_ticket_from_telegram() {
     assert_eq!(get(&w.app, &seller, "tickets").await.body["count"], 1);
     assert_eq!(get(&w.app, &w.owner, "tickets?status=resolved").await.body["count"], 1);
     assert_eq!(get(&w.app, &w.owner, "tickets").await.body["count"], 2);
+    let kinds = get(&w.app, &w.owner, "tickets?status=resolved%3Bnew").await;
+    assert_eq!(kinds.body["count"], 2, "{:?}", kinds.body);
     w.t.drop().await;
 }
 

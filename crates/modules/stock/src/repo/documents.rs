@@ -424,18 +424,18 @@ pub struct SummaryRow {
     pub comment: Option<String>,
 }
 
-/// Фильтры списка; `None` — без фильтра.
+/// Фильтры списка; `None` и пустой список — без фильтра.
 pub struct ListFilter<'a> {
     pub store_id: Uuid,
     pub doc_type: &'a str,
     pub from: Option<NaiveDate>,
     pub to: Option<NaiveDate>,
-    pub status: Option<&'a str>,
-    pub supplier_id: Option<Uuid>,
+    pub status: &'a [String],
+    pub supplier_id: &'a [Uuid],
     pub labels: Option<bool>,
-    pub source: Option<&'a str>,
-    pub author_id: Option<Uuid>,
-    pub reason_id: Option<Uuid>,
+    pub source: &'a [String],
+    pub author_id: &'a [Uuid],
+    pub reason_id: &'a [Uuid],
     /// Шаблон ILIKE (`%текст%`) и номер, если ввели число.
     pub pattern: Option<String>,
     pub number: Option<i32>,
@@ -754,6 +754,18 @@ pub async fn set_labels_printed(conn: &mut PgConnection, id: Uuid, at: DateTime<
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Сколько этикеток документа напечатано с этого времени — по журналу аудита.
+pub async fn labels_count(conn: &mut PgConnection, id: Uuid, since: DateTime<Utc>) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(sum((diff->>'labels')::bigint), 0)::bigint FROM audit_log
+         WHERE entity = 'documents' AND entity_id = $1 AND action = 'print' AND at >= $2",
+    )
+    .bind(id)
+    .bind(since)
+    .fetch_one(conn)
+    .await?)
 }
 
 pub struct HistoryRow {

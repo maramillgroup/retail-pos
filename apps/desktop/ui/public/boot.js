@@ -34,7 +34,7 @@
 
   /** Проигрывает запуск в `box`; появление закончилось — `data-played` и событие `boot:played`. */
   async function play(box, { name, logo, animation, font, wait }) {
-    const kind = retailScenes.has(animation) ? animation : "particles";
+    const kind = retailScenes.has(animation) ? animation : "stroke";
     const face = Object.hasOwn(FONTS, font) ? font : "inter";
     const [family, weight, scale] = FONTS[face];
     box.replaceChildren();

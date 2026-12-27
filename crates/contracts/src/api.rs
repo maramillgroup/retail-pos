@@ -624,17 +624,8 @@ pub struct StoreLook {
 }
 
 /// Анимации и шрифты запуска; вид каждого — `public/boot-scenes.js` и `boot.js` интерфейса.
-pub const START_ANIMATIONS: [&str; 10] = [
-    "particles",
-    "liquid",
-    "ribbon",
-    "flight",
-    "flower",
-    "neon",
-    "curtain",
-    "box",
-    "pulse",
-    "medal",
+pub const START_ANIMATIONS: [&str; 11] = [
+    "stroke", "firework", "lace", "ribbon", "flight", "flower", "neon", "curtain", "box", "pulse", "medal",
 ];
 pub const NAME_FONTS: [&str; 9] = [
     "inter",

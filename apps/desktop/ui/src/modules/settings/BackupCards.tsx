@@ -167,7 +167,7 @@ export function BackupCards({ session, canRestore, onRestored }: { session: stri
             {error}
           </Banner>
         )}
-        {canRestore && list && (
+        {canRestore && (list || !error) && (
           <>
             <SettingLine name={tr("settings.new_copy")} summary={tr("settings.new_copy_text")}>
               <span className="uk-set-acts">
@@ -187,7 +187,8 @@ export function BackupCards({ session, canRestore, onRestored }: { session: stri
           </>
         )}
         {!list ? (
-          !error && <Skeleton />
+          // Место под копии занято сразу: список, который пришёл позже, не сдвигает строки ниже под курсором (замечание 1016).
+          !error && Array.from({ length: SHOWN }, (_, i) => <SettingLine key={i} name={"\u00a0"} summary={<Skeleton width="45%" />} />)
         ) : list.items.length === 0 ? (
           <EmptyState text={tr("settings.no_copies")} />
         ) : (

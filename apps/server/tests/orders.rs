@@ -756,6 +756,10 @@ async fn list_search_filters_and_rights() {
         ("", vec![2, 1]),
         ("status=active", vec![2]),
         ("status=cancelled", vec![1]),
+        // Несколько значений сразу (ADR-0102).
+        ("status=new%3Bcancelled", vec![2, 1]),
+        ("status=assembled%3Bcancelled", vec![1]),
+        ("paid=yes%3Bno", vec![2, 1]),
         ("channel=whatsapp", vec![2]),
         ("paid=no", vec![1]),
         ("q=1", vec![1]),

@@ -44,17 +44,17 @@ describe("Сотрудники (ADR-0050)", () => {
     expect([hoursText(570), hoursText(600), hoursText(0)]).toEqual(["9,5", "10", "0"]);
   });
 
-  it("поиск по имени и телефону; закрытые скрыты фильтром «Доступ»", () => {
+  it("поиск по имени и телефону; без фильтров видны все, отбор — «Доступ», «Сейчас», «Роль»", () => {
     const rows = [person({}), person({ user_id: "u2", first_name: "Татьяна", last_name: null, phone: "+77775550011", on_shift: true }), person({ user_id: "u3", first_name: "Ержан", closed_at: "2026-12-01T00:00:00Z" })];
     const ids = (q: string, f = {}) => findStaff(rows, q, { ...NO_FILTERS, ...f }).map((e) => e.user_id);
-    expect(ids("")).toEqual(["u1", "u2"]);
+    expect(ids("")).toEqual(["u1", "u2", "u3"]);
+    expect(ids("", { access: "open" })).toEqual(["u1", "u2"]);
     expect(ids("", { access: "closed" })).toEqual(["u3"]);
-    expect(ids("", { access: "all" })).toEqual(["u1", "u2", "u3"]);
     expect(ids("айгерим омар")).toEqual(["u1"]);
-    expect(ids("8 701 123")).toEqual(["u1"]);
+    expect(ids("8 701 123", { access: "open" })).toEqual(["u1"]);
     expect(ids("+7 777")).toEqual(["u2"]);
     expect(ids("", { now: "on" })).toEqual(["u2"]);
-    expect(ids("", { now: "off" })).toEqual(["u1"]);
+    expect(ids("", { now: "off", access: "open" })).toEqual(["u1"]);
     expect(ids("", { role: "r-other" })).toEqual([]);
   });
 

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
 use crate::api::Confirmation;
 
 /// Касса сейчас: открытая смена этого компьютера или её нет; размен с прошлой смены — подстановкой.
@@ -671,17 +672,24 @@ pub struct ShiftDetail {
     pub checks: Vec<CheckSummary>,
 }
 
-/// Отбор «Продажи › Чеки» (макет Trade): период, тип, продавец, оплата, поиск по номеру, товару, штрихкоду чека.
+/// Отбор «Продажи › Чеки» (макет Trade): период, вид, продавец, оплата, поиск по номеру, товару, штрихкоду чека.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ReceiptQuery {
-    /// За сколько дней: 1 — сегодня, 2 — последние 2 дня, 7, 30, 90; нет — все.
-    pub days: Option<i32>,
+    /// Период, `ГГГГ-ММ-ДД`; нет — всё время.
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// `sale` / `return`; нет — продажи и возвраты.
-    pub kind: Option<String>,
-    pub seller: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub kind: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub seller: Many<Uuid>,
     /// `cash` / `card` / `mixed`.
-    pub pay: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub pay: Many<String>,
     pub q: Option<String>,
     /// Сколько строк уже получено: список приходит порциями, новые сверху (замечание 1012).
     pub offset: Option<i32>,
@@ -734,11 +742,12 @@ pub struct ReceiptList {
     pub sellers: Vec<StaffPerson>,
 }
 
-/// Отбор «Деньги › Касса» (макет Shifts): месяц «2026-12» или все, поиск по дате и продавцу.
+/// Отбор «Деньги › Касса» (макет Shifts): период, в который смена открыта, `ГГГГ-ММ-ДД`, поиск по дате и продавцу.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ShiftQuery {
-    pub month: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub q: Option<String>,
 }
 
@@ -789,7 +798,7 @@ pub struct ShiftList {
     /// В кассе наличными по программе — у открытой смены.
     #[ts(type = "number | null")]
     pub cash_now: Option<i64>,
-    /// Смен за выбранный месяц и из них с расхождением.
-    pub month_count: i32,
-    pub month_diff: i32,
+    /// Смен за выбранный период и из них с расхождением — без учёта поиска.
+    pub period_count: i32,
+    pub period_diff: i32,
 }

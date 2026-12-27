@@ -67,17 +67,11 @@ test("182: места хранения — количество с единиц�
   for (const t of await table.locator(`tbody tr td:nth-child(${i + 1})`).allInnerTexts()) expect(t.trim()).toMatch(/^\d+ (пара|пары|пар)$/);
 });
 
-test("167: в фильтре периода будущая дата — ошибка, в календаре дни после сегодня серые", async ({ page }) => {
+test("167: в календаре периода дни после сегодняшнего выбрать нельзя", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Приёмка");
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
-  const to = page.getByLabel("Период по");
-  await to.fill("25.12.2099");
-  await expect(page.getByRole("alert").filter({ hasText: "Дата позже сегодняшней" })).toBeVisible();
-  await expect(to).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByRole("button", { name: /^Показать/ })).toBeDisabled();
-  await page.getByRole("button", { name: "Неделя" }).click();
-  await page.getByRole("button", { name: "Календарь: по" }).click();
+  await page.getByRole("button", { name: "Выбрать даты" }).click();
   const days = page.locator(".uk-cal__day");
   const today = await page.locator('.uk-cal__day[aria-current="date"]').count();
   expect(today).toBe(1);
@@ -594,6 +588,11 @@ test("210: этикетки выбранных в списке товаров �
   await enter(page);
   await stockTab(page, "Товары");
   const table = page.getByRole("table", { name: "Товары" });
+  // Печатать есть что — у товара с остатком: без фильтров список показывает и закончившиеся.
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await pick(page, "Наличие", "В наличии");
+  await page.getByRole("button", { name: /^Показать/ }).click();
+  await expect(page.getByRole("button", { name: "Убрать фильтр «В наличии»" })).toBeVisible();
   const boxes = table.locator("tbody").getByRole("checkbox");
   await boxes.nth(0).check();
   await page.getByRole("button", { name: "Печать этикеток" }).click();

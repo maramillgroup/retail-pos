@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  dmy,
   DocActions,
   SizePills,
   ColumnsMenu,
@@ -29,7 +30,6 @@ import { GENDERS, KIND_BY_TYPE, SEASONS, hashParam, stockHref } from "../kinds";
 import { useStoredView } from "../receipt/ReceiptDoc";
 import { DIFF_TEXT, sizePair } from "../inventory/text";
 import { usePhotos } from "../receipt/photos";
-import { dmy } from "../pages/ReceiptList";
 import { PrintExport } from "../../print/PrintExport";
 import { labelsOfSkus } from "../../print/model";
 import { goodsArticles } from "../goods";

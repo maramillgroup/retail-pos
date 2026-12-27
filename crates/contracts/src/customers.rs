@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
+
 use crate::api::Confirmation;
 
 /// Размеры по шкалам: номер шкалы → значение («37», «M»).
@@ -66,7 +68,9 @@ pub struct CustomerQuery {
     /// `yes` — согласен на рассылку, `no` — не согласен.
     pub marketing: Option<String>,
     /// Размер по любой шкале.
-    pub size: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub size: Many<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

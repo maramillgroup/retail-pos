@@ -30,8 +30,7 @@ import {
 import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
 import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
-import { GENDERS, SEASONS } from "../kinds";
-import { reasonTitle } from "../pages/WriteoffList";
+import { GENDERS, SEASONS, reasonTitle } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
 import { exactGoods, goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";
@@ -67,10 +66,9 @@ export type RevaluePanelMode =
   /** Проведённая переоценка — только просмотр (макет RevalueDone 04-row-panel). */
   | { kind: "view"; group: RevalueGroup };
 
-/** Процент изменения для метки и поля: −2000 → «−20», 1250 → «+12,5». */
-export function bpText(bp: number): string {
-  const v = Math.abs(bp) / 100;
-  const n = Number.isInteger(v) ? String(v) : String(v).replace(".", ",");
+/** Процент изменения для метки и поля: −2000 → «−20», 1250 → «+12,5»; знаков после запятой — по настройке магазина. */
+export function bpText(bp: number, decimals = 2): string {
+  const n = numberField(Math.abs(bp) / 100, decimals);
   return bp < 0 ? `−${n}` : bp > 0 ? `+${n}` : "0";
 }
 
@@ -183,7 +181,9 @@ export function RevaluePanel({
 
 
   const oldPrice = edit?.sale_price ?? product?.sale_price ?? 0;
-  const mr = moneyRules(useNumbers());
+  const numbers = useNumbers();
+  const mr = moneyRules(numbers);
+  const percentDecimals = numbers.percent_decimals;
   const newPrice = parseMoneyField(price, mr);
 
   // Сумма ↔ процент: второе поле пересчитывает сервер, сумма — до целых тенге (ADR-0022 п. 3).
@@ -216,7 +216,7 @@ export function RevaluePanel({
           if (!live) return;
           setError(null);
           if (typing === "pct") setPrice(priceField(r.new_price));
-          else setPct(r.change_bp === null ? "" : bpText(r.change_bp));
+          else setPct(r.change_bp === null ? "" : bpText(r.change_bp, percentDecimals));
         })
         .catch((e) => {
           if (!live) return;

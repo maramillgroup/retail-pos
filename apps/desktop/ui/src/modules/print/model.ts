@@ -88,3 +88,6 @@ export function docParts(head: string[], rows: string[][], lines: { product_id: 
     ...(photos.size ? [{ key: "photos", label: tr("print.goods_photos"), title: tr("print.goods_photos"), photos: [...photos.values()] }] : []),
   ];
 }
+
+/** Сообщение после печати сразу на выбранный принтер; через системное окно печати — без него. */
+export const sentText = (printer: string | null | undefined): string | null => (printer ? tr("print.sent", { printer }) : null);

@@ -47,25 +47,24 @@ pub async fn doc(conn: &mut PgConnection, id: Uuid, lock: bool) -> AppResult<Opt
 pub struct Filter<'a> {
     pub from: Option<NaiveDate>,
     pub to: Option<NaiveDate>,
-    pub kind: Option<&'a str>,
-    pub status: Option<&'a str>,
-    pub user_id: Option<Uuid>,
+    /// Пусто — любые.
+    pub kinds: &'a [String],
+    pub users: &'a [Uuid],
 }
 
 pub async fn list(conn: &mut PgConnection, store: Uuid, f: &Filter<'_>) -> AppResult<Vec<Doc>> {
     Ok(sqlx::query_as(&format!(
         "{DOC} AND d.store_id = $1 AND ($2::date IS NULL OR d.doc_date >= $2) AND ($3::date IS NULL OR d.doc_date <= $3)
-           AND ($4::text IS NULL OR d.inventory_kind = $4) AND ($5::text IS NULL OR d.status = $5)
-           AND ($6::uuid IS NULL OR d.created_by = $6
-                OR EXISTS (SELECT 1 FROM inventory_counts c WHERE c.document_id = d.id AND c.counted_by = $6))
+           AND (cardinality($4::text[]) = 0 OR d.inventory_kind = ANY($4))
+           AND (cardinality($5::uuid[]) = 0 OR d.created_by = ANY($5)
+                OR EXISTS (SELECT 1 FROM inventory_counts c WHERE c.document_id = d.id AND c.counted_by = ANY($5)))
          ORDER BY d.created_at DESC, d.number DESC"
     ))
     .bind(store)
     .bind(f.from)
     .bind(f.to)
-    .bind(f.kind)
-    .bind(f.status)
-    .bind(f.user_id)
+    .bind(f.kinds)
+    .bind(f.users)
     .fetch_all(conn)
     .await?)
 }

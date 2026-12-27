@@ -79,7 +79,7 @@ export function Screen(p: ScreenProps): ReactNode {
   const def = LISTS[own];
   if (!id && def) {
     // Ссылка с отбором: «Приёмки этого поставщика».
-    const preset = Object.fromEntries([...route.query].filter(([k]) => def.filters?.some((f) => f.key === k)));
+    const preset = Object.fromEntries([...route.query].filter(([k]) => def.filter && k in def.filter.none));
     return (
       <ListScreen
         key={`${own}?${route.query.toString()}`}

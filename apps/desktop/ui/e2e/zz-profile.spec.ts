@@ -204,11 +204,11 @@ test("анимация и шрифт запуска: образец меняет
   await go(page, "#/settings/company");
   const card = page.getByRole("region", { name: "Запуск программы" });
   const animations = card.getByRole("radiogroup", { name: "Анимация" });
-  await expect(animations.getByRole("radio")).toHaveCount(10);
+  await expect(animations.getByRole("radio")).toHaveCount(11);
   await expect(card.getByRole("radiogroup", { name: "Шрифт названия" }).getByRole("radio")).toHaveCount(9);
   // У каждой анимации и каждого шрифта из списка есть свой вид: сервер, программа и заставка знают одни и те же коды.
   const sample = card.getByRole("img", { name: "Образец запуска" }).locator(".boot");
-  for (const [title, code] of [["Частицы", "particles"], ["Жидкость", "liquid"], ["Шёлковая лента", "ribbon"], ["Полёт сквозь буквы", "flight"], ["Цветок", "flower"], ["Неоновая вывеска", "neon"], ["Цветные шторы", "curtain"], ["Коробка", "box"], ["Пульсация", "pulse"], ["Медаль", "medal"]]) {
+  for (const [title, code] of [["Росчерк", "stroke"], ["Фейерверк", "firework"], ["Кружево", "lace"], ["Шёлковая лента", "ribbon"], ["Полёт сквозь буквы", "flight"], ["Цветок", "flower"], ["Неоновая вывеска", "neon"], ["Цветные шторы", "curtain"], ["Коробка", "box"], ["Пульсация", "pulse"], ["Медаль", "medal"]]) {
     const radio = animations.getByRole("radio", { name: title, exact: true });
     if ((await radio.getAttribute("aria-checked")) !== "true") await saving(page, () => radio.click());
     await expect(sample).toHaveClass(new RegExp(`boot--${code}( |$)`));
@@ -237,5 +237,5 @@ test("анимация и шрифт запуска: образец меняет
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator("#boot")).toHaveClass(/boot--medal boot--font-lobster/);
   const api = await apiAs(page, seed.users["Дарья"].badge);
-  await api("POST", "/core/company/look", { animation: "particles", font: "inter" });
+  await api("POST", "/core/company/look", { animation: "stroke", font: "inter" });
 });

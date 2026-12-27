@@ -1,5 +1,6 @@
-import { dmy, formatMoney, numberField } from "@retail/ui-kit";
+import { dmy, formatMoney, numberField, periodDates, todayIso } from "@retail/ui-kit";
 import type { PromoKind, PromoRow } from "../../../api/client";
+import { valuesOf, type FilterDef } from "../../../app/filters";
 import { tr } from "../../../i18n";
 
 export const PROMO_KINDS: [PromoKind, string][] = [
@@ -48,19 +49,28 @@ export function appliesText(p: Pick<PromoRow, "kind" | "check_from" | "window_da
 export const periodText = (p: Pick<PromoRow, "starts_on" | "ends_on">) => (p.ends_on ? `${dmy(p.starts_on)} — ${dmy(p.ends_on)}` : tr("promos.since", { date: dmy(p.starts_on) }));
 
 export interface PromoFilters {
-  /** `live` — действуют и запланированы. */
+  period: string;
+  /** Несколько — через «;». */
   status: string;
   kind: string;
-  from: string;
-  to: string;
 }
 
+export const NO_PROMO_FILTERS: PromoFilters = { period: "", status: "", kind: "" };
+
+export const promoFilters = (): FilterDef<PromoFilters>[] => [
+  // Сроки акций бывают и будущими.
+  { key: "period", label: tr("common.period"), at: "period", type: "period", future: true },
+  { key: "status", label: tr("promos.status"), at: "status", type: "many", options: STATUSES },
+  { key: "kind", label: tr("common.kind"), at: "kind", type: "many", options: PROMO_KINDS },
+];
+
 /** Акция подходит под фильтры: период — акция действует хотя бы один его день. */
-export function matches(p: PromoRow, f: PromoFilters, q: string): boolean {
-  if (f.status === "live" ? p.status === "finished" : f.status !== "" && p.status !== f.status) return false;
-  if (f.kind && p.kind !== f.kind) return false;
-  if (f.to && p.starts_on > f.to) return false;
-  if (f.from && p.ends_on !== null && p.ends_on < f.from) return false;
+export function matches(p: PromoRow, f: PromoFilters, q: string, today = todayIso()): boolean {
+  if (f.status && !valuesOf(f.status).includes(p.status)) return false;
+  if (f.kind && !valuesOf(f.kind).includes(p.kind)) return false;
+  const { from, to } = periodDates(f.period, today);
+  if (to && p.starts_on > to) return false;
+  if (from && p.ends_on !== null && p.ends_on < from) return false;
   const name = p.name.toLowerCase();
   return q
     .toLowerCase()

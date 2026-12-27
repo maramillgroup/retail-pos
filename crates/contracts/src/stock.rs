@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
+
 use crate::api::Confirmation;
 
 /// Строка документа в запросе сохранения черновика. Какие поля нужны — зависит от вида документа:
@@ -220,6 +222,9 @@ pub struct DocumentView {
     /// Документ начат на другом компьютере — его название: менять и проводить там или «Продолжить здесь» (вопрос 129).
     pub elsewhere: Option<String>,
     pub labels_printed_at: Option<String>,
+    /// Сколько этикеток напечатано после проведения — «Напечатано этикеток: 1 из 4» (замечание 1019).
+    #[ts(type = "number")]
+    pub labels_printed_count: i64,
     /// Последнее сохранение — «Сохранено · 17:52».
     pub updated_at: String,
     pub author: String,
@@ -432,14 +437,24 @@ pub struct DocumentFilter {
     pub from: Option<String>,
     pub to: Option<String>,
     /// `draft` / `posted`.
-    pub status: Option<String>,
-    pub supplier_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub status: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub supplier_id: Many<Uuid>,
     /// `printed` / `not_printed`.
     pub labels: Option<String>,
     /// `manual` / `excel` / `photo_ai`.
-    pub source: Option<String>,
-    pub author_id: Option<Uuid>,
-    pub reason_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub source: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub author_id: Many<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub reason_id: Many<Uuid>,
     /// Списание: `with` — с фото дефекта, `without` — без фото.
     pub photos: Option<String>,
     /// Номер, поставщик, товар, артикул, причина, комментарий.
@@ -510,7 +525,9 @@ pub struct AttributeInput {
 pub struct SupplierFilter {
     /// Название, БИН, контакт, телефон.
     pub q: Option<String>,
-    pub city: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub city: Many<String>,
     /// `year` — были приходы за 12 месяцев, `none` — не было.
     pub receipts: Option<String>,
 }
@@ -551,11 +568,17 @@ pub struct SupplierList {
 pub struct PlaceFilter {
     /// Код места или описание.
     pub q: Option<String>,
-    pub zone_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub zone_id: Many<Uuid>,
     /// `with` — с товаром, `empty` — пустые, `unused` — убранные из работы (без него их нет в списке).
-    pub goods: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub goods: Many<String>,
     /// `stale` — не проверялись больше 30 дней, `never` — ни разу.
-    pub counted: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub counted: Many<String>,
 }
 
 /// Строка списка мест: место, зона и что на нём лежит (остаток товара, у которого это место).
@@ -602,18 +625,32 @@ pub struct ProductFilter {
     /// Название, артикул или штрихкод любого размера.
     pub q: Option<String>,
     /// `in` — в наличии (по умолчанию в интерфейсе), `low` — заканчивается (1–2), `out` — нет в наличии.
-    pub stock: Option<String>,
-    /// Категория — все её типы; тип — только он (ADR-0026 п. 1).
-    pub category_id: Option<Uuid>,
-    pub type_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub stock: Many<String>,
+    /// Категория — все её типы; тип — только он (ADR-0026 п. 1); выбраны и те и другие — подходит любое.
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub category_id: Many<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub type_id: Many<Uuid>,
     /// `winter` / `demi` / `summer` / `all`.
-    pub season: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub season: Many<String>,
     /// Пол: `female` / `male` / `unisex` / `kids` (замечание 309).
-    pub gender: Option<String>,
-    /// Размеры через «;», например «37;38» — товары, где есть любой из них; количество и сумма — только по ним
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub gender: Many<String>,
+    /// «37;38» — товары, где есть любой из них; количество и сумма — только по ним
     /// (замечание 49 к b1.2).
-    pub size: Option<String>,
-    pub supplier_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub size: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub supplier_id: Many<Uuid>,
     /// Цена продажи от и до, в тиынах.
     #[ts(type = "number | null")]
     pub price_from: Option<i64>,

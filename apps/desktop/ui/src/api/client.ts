@@ -26,6 +26,8 @@ import type { OrderPick } from "./generated/OrderPick";
 import type { OrderQuery } from "./generated/OrderQuery";
 import type { OrderQuote } from "./generated/OrderQuote";
 import type { OrderQuoteInput } from "./generated/OrderQuoteInput";
+import type { ReceiptQuery } from "./generated/ReceiptQuery";
+import type { ShiftQuery } from "./generated/ShiftQuery";
 import type { OrderRow } from "./generated/OrderRow";
 import type { OrderStatusInput } from "./generated/OrderStatusInput";
 import type { OrderView } from "./generated/OrderView";
@@ -729,17 +731,19 @@ export const api = {
   /** Смена целиком (макет ShiftView). */
   shiftDetail: (session: string, id: string) => request<ShiftDetail>("GET", `/pos/shifts/${id}`, { session }),
   /** «Деньги › Касса» — смены (замечания 274 / 324). */
-  shifts: (session: string, q: { month?: string | null; q?: string | null } = {}) => {
+  shifts: (session: string, q: Partial<ShiftQuery> = {}) => {
     const p = new URLSearchParams();
-    if (q.month) p.set("month", q.month);
+    if (q.from) p.set("from", q.from);
+    if (q.to) p.set("to", q.to);
     if (q.q) p.set("q", q.q);
     const qs = p.toString();
     return request<ShiftList>("GET", `/pos/shifts${qs ? `?${qs}` : ""}`, { session });
   },
   /** «Продажи › Чеки» (замечания 274 / 324). */
-  receipts: (session: string, q: { days?: number | null; kind?: string | null; seller?: string | null; pay?: string | null; q?: string | null; offset?: number } = {}) => {
+  receipts: (session: string, q: Partial<ReceiptQuery> = {}) => {
     const p = new URLSearchParams();
-    if (q.days) p.set("days", String(q.days));
+    if (q.from) p.set("from", q.from);
+    if (q.to) p.set("to", q.to);
     if (q.kind) p.set("kind", q.kind);
     if (q.seller) p.set("seller", q.seller);
     if (q.pay) p.set("pay", q.pay);

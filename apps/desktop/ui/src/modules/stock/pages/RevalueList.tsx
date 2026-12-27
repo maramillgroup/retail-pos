@@ -5,41 +5,39 @@ import {
   DataTable,
   DOC_STATUS,
   DocStatus,
-  FilterField,
-  FilterPanel,
   formatMoney,
   localDay,
   signedPercentBp,
   FoundLine,
   Pager,
-  periodError,
-  PeriodField,
   plural,
   PlusButton,
   todayIso,
   sortRows,
   ListScreen,
-  filtersDiffer,
+  dmy,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { loadRest } from "../../../api/portions";
-import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
+import { api, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
+import { useFilters } from "../../../app/filters";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
 import { KINDS, docNo, numSuffix, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
-import { Choice, dmy, parseDmy, periodLabel, printPeriod } from "./ReceiptList";
-import { itemsCell, reasonCell, reasonTitle } from "./WriteoffList";
+import { printPeriod } from "./ReceiptList";
+import { itemsCell, reasonCell } from "./WriteoffList";
 import { labelsOfDocs } from "../../print/model";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
+import { NO_DOC_FILTERS, docFilters, docQuery, type DocFilters } from "./filters";
 
 /**
- * Список переоценок (макет RevalueList, ТЗ 9.4, ADR-0021): строка инструментов, фильтры «Период · Причина ·
- * Поставщик · Статус · Автор», таблетки, «Найдено · пар · изменение в ценах продажи» и «Выбрано», таблица,
- * ⚙ столбцы, «Поделиться», «+ Новая переоценка». Фильтры и итоги считает сервер; по умолчанию — текущий месяц.
+ * Список переоценок (макет RevalueList, ТЗ 9.4, ADR-0021): строка инструментов, фильтры «Период · Статус · Причина ·
+ * Поставщик · Автор», таблетки, «Найдено · пар · изменение в ценах продажи» и «Выбрано», таблица,
+ * ⚙ столбцы, «Поделиться», «+ Новая переоценка». Фильтры и итоги считает сервер; по умолчанию — все документы.
  */
 
 const INFO = KINDS.revaluations;
@@ -48,25 +46,6 @@ const FORMS: [string, string, string] = INFO.forms;
 /** «Показать 1 переоценку». */
 const SHOW_FORMS: [string, string, string] = trForms("pages.revalue_show_forms");
 
-interface Filters {
-  from: string;
-  to: string;
-  reason: string;
-  supplier: string;
-  status: string;
-  author: string;
-}
-
-const EMPTY: Filters = { from: "", to: "", reason: "", supplier: "", status: "", author: "" };
-
-function defaultFilters(today: string): Filters {
-  return { ...EMPTY, from: `${today.slice(0, 8)}01`, to: today };
-}
-
-const STATUSES: [string, string][] = [
-  ["draft", tr("kit.draft")],
-  ["posted", DOC_STATUS.posted],
-];
 /** Изменение в ценах продажи со знаком: «+8 000 ₸», «−18 400 ₸». */
 export function signed(v: number): string {
   return formatMoney(v, true);
@@ -77,34 +56,13 @@ function change(d: Pick<DocumentSummary, "total_sale" | "total_sale_new">): numb
   return (d.total_sale_new ?? d.total_sale) - d.total_sale;
 }
 
-function toQuery(f: Filters, q: string): Partial<DocumentFilter> {
-  return {
-    from: f.from || null,
-    to: f.to || null,
-    reason_id: f.reason || null,
-    supplier_id: f.supplier || null,
-    status: f.status || null,
-    author_id: f.author || null,
-    q: q.trim() || null,
-  };
-}
-
 export function RevalueList({ env }: { env: StockEnv }) {
   const today = todayIso();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => defaultFilters(today), null, EMPTY);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<DocFilters>(LIST, NO_DOC_FILTERS);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<DocumentList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const link = useLink();
-  const [panel, setPanel] = useState(false);
-  const [draft, setDraft] = useState({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
-  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
-  useEffect(() => setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters }), [filters]);
-  const resetDraft = useMemo(() => {
-    const d = defaultFilters(today);
-    return { from: dmy(d.from), to: dmy(d.to), rest: d };
-  }, [today]);
-  const [draftCount, setDraftCount] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const [share, setShare] = useState(false);
@@ -150,7 +108,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       await whenDraftsDropped();
-      const ask = (offset: number) => api.documents(session, LIST, { ...toQuery(filters, q), offset });
+      const ask = (offset: number) => api.documents(session, LIST, { ...docQuery(filters, q), offset });
       const d = await ask(0);
       const none = d.count === 0 && (await api.documents(session, LIST, { from: null, to: null })).count === 0;
       if (my !== loadSeq.current) return;
@@ -173,36 +131,6 @@ export function RevalueList({ env }: { env: StockEnv }) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  // «Показать N переоценок»: число по фильтрам панели, пока их не применили.
-  const draftFilters = useMemo((): Filters | null => {
-    const from = parseDmy(draft.from);
-    const to = parseDmy(draft.to);
-    // Неверная дата или «с» позже «по» — фильтр не применяется (ошибка — у полей, ADR-0031 п. 8).
-    return from === null || to === null || periodError(draft.from, draft.to, today) ? null : { ...draft.rest, from, to };
-  }, [draft, today]);
-  useEffect(() => {
-    if (!panel || !draftFilters) return;
-    let live = true;
-    const t = window.setTimeout(() => {
-      void api
-        .documents(env.session, LIST, toQuery(draftFilters, q))
-        .then((d) => live && setDraftCount(d.count))
-        .catch(() => live && setDraftCount(null));
-    }, 250);
-    return () => {
-      live = false;
-      window.clearTimeout(t);
-    };
-  }, [panel, draftFilters, env.session, q]);
-
-  const openPanel = () => {
-    if (!panel) {
-      setDraft({ from: dmy(filters.from), to: dmy(filters.to), rest: filters });
-      setDraftCount(data?.count ?? null);
-    }
-    setPanel(!panel);
-  };
 
   // Состав и порядок — ТЗ, решение 23.12.2026 «столбцы списков»: включены первые семь.
   const known: ListColumn<DocumentSummary>[] = useMemo(
@@ -257,22 +185,18 @@ export function RevalueList({ env }: { env: StockEnv }) {
   // Итоги выбранного и «Итого» листа — с сервера (ТЗ §12.2; замечание 227).
   const chosenTotals = useServerTotals(chosen.map((d) => d.id), (ids) => api.documentTotals(env.session, "revaluations", ids));
   const sheetTotals = chosen.length ? chosenTotals : data ? listTotals(data) : null;
-  const periodOn = Boolean(filters.from || filters.to);
-  const name = (list: [string, string][], v: string) => list.find(([k]) => k === v)?.[1] ?? v;
   const authors = data?.authors ?? [];
-  const chips = [
-    ...(periodOn ? [{ key: "period", label: periodLabel(filters.from, filters.to, today), onRemove: () => setFilters({ ...filters, from: "", to: "" }) }] : []),
-    ...(filters.reason
-      ? [{ key: "reason", label: reasonTitle(reasons.find((r) => r.id === filters.reason)?.name ?? tr("kit.reason")), onRemove: () => setFilters({ ...filters, reason: "" }) }]
-      : []),
-    ...(filters.supplier
-      ? [{ key: "supplier", label: suppliers.find((s) => s.id === filters.supplier)?.name ?? tr("common.supplier"), onRemove: () => setFilters({ ...filters, supplier: "" }) }]
-      : []),
-    ...(filters.status ? [{ key: "status", label: name(STATUSES, filters.status), onRemove: () => setFilters({ ...filters, status: "" }) }] : []),
-    ...(filters.author
-      ? [{ key: "author", label: authors.find((a) => a.id === filters.author)?.name ?? tr("pages.author"), onRemove: () => setFilters({ ...filters, author: "" }) }]
-      : []),
-  ];
+  const bar = useFilters<DocFilters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NO_DOC_FILTERS,
+    forms: FORMS,
+    showForms: SHOW_FORMS,
+    count: data?.count ?? null,
+    countOf: async (f) => (await api.documents(session, LIST, docQuery(f, q))).count,
+    defs: docFilters(LIST, { reasons, suppliers, authors }),
+  });
 
   const create = async () => {
     setCreating(true);
@@ -299,7 +223,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
 
   // Лист для печати и Excel: видимые столбцы в порядке ⚙, выбранные строки или весь список.
   const sheetRows = chosen.length ? chosen : rows;
-  const subtitle = `${chosen.length ? tr("pages.selected_revaluations") : printPeriod(periodOn, filters.from, filters.to)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
+  const subtitle = `${chosen.length ? tr("pages.selected_revaluations") : printPeriod(filters.period)} · ${sheetRows.length} ${plural(sheetRows.length, FORMS)}`;
   // Итого — по проведённым; черновики — отдельной строкой (замечания 120, 121 к b1.6). Цифры — с сервера (227).
   const sheetTotal = shown.map((c, i) =>
     i === 0 ? tr("kit.total") : !sheetTotals ? "" : c.key === "qty" ? unitsText(units, sheetTotals.qty) : c.key === "change" ? signed(sheetTotals.total_change) : "",
@@ -314,11 +238,9 @@ export function RevalueList({ env }: { env: StockEnv }) {
   const foundRest = totals?.rest ?? [];
   const selectedLine = chosen.length ? [String(chosen.length), chosenTotals ? unitsText(units, chosenTotals.all_qty) : "", chosenTotals ? signed(chosenTotals.all_change) : ""].filter(Boolean) : null;
 
-  // Только период по умолчанию — «Всего», как на вкладках без периода; изменили фильтры или ищут — «Найдено»
-  // (замечание 314).
-  const filtered = filtersDiffer(filters, defaultFilters(today)) || q.trim() !== "";
+  // Без фильтров и поиска — «Всего», иначе «Найдено» (замечание 314).
+  const filtered = bar.on || q.trim() !== "";
   const tableTop = useRef<HTMLDivElement>(null);
-  const setRest = (p: Partial<Filters>) => setDraft({ ...draft, rest: { ...draft.rest, ...p } });
 
   return (
     <ListScreen
@@ -328,37 +250,14 @@ export function RevalueList({ env }: { env: StockEnv }) {
         search: search,
         onSearch: setSearch,
         placeholder: tr("pages.revalue_search"),
-        filterCount: chips.length,
-        filtersOpen: panel,
-        onToggleFilters: openPanel,
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setShare(true),
         shareCount: chosen.length || undefined,
         plus: can(env, INFO.draft) && !creating ? <PlusButton label={INFO.newLabel} items={[{ label: INFO.newLabel, onClick: () => void create() }]} /> : undefined,
       }}
-      filters={panel && (
-        <FilterPanel
-          onClose={openPanel}
-          onReset={() => setDraft(resetDraft)}
-          // «Сбросить» — только когда есть что сбрасывать (замечание 209).
-          canReset={filtersDiffer(draft, resetDraft)}
-          onShow={() => {
-            if (!draftFilters) return;
-            setFilters(draftFilters);
-            setPanel(false);
-          }}
-          showLabel={tr("common.show_count", { count: draftCount ?? data?.count ?? 0, count2: plural(draftCount ?? data?.count ?? 0, SHOW_FORMS) })}
-        >
-          <FilterField label={tr("common.period")}>
-            {() => <PeriodField from={draft.from} to={draft.to} today={today} onChange={(p) => setDraft({ ...draft, ...p })} />}
-          </FilterField>
-          <Choice label={tr("kit.reason")} all={tr("kit.all")} value={draft.rest.reason} options={reasons.map((r) => [r.id, reasonTitle(r.name)])} onChange={(v) => setRest({ reason: v })} />
-          <Choice label={tr("common.supplier")} all={tr("kit.all")} value={draft.rest.supplier} options={suppliers.map((s) => [s.id, s.name])} onChange={(v) => setRest({ supplier: v })} />
-          <Choice label={tr("kit.status")} all={tr("kit.all")} value={draft.rest.status} options={STATUSES} onChange={(v) => setRest({ status: v })} />
-          <Choice label={tr("pages.author")} all={tr("kit.all")} value={draft.rest.author} options={authors.map((a) => [a.id, a.name])} onChange={(v) => setRest({ author: v })} />
-        </FilterPanel>
-      )}
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={data && totals && <FoundLine filtered={filtered} count={totals.count} rest={foundRest} selected={selectedLine} />}
       error={error}
       onRetry={() => void load()}
@@ -375,7 +274,7 @@ export function RevalueList({ env }: { env: StockEnv }) {
       onClear={filtered ? () => {
         setSearch("");
                       setQ("");
-                      setFilters(EMPTY);
+                      clearFilters();
       } : undefined}
       after={
         <>

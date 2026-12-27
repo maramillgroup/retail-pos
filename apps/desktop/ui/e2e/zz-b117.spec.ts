@@ -194,7 +194,10 @@ test("492: первый выбранный товар акции не сдвиг
 test("493: сняли фильтр — до ответа сервера «Заказов пока нет» не показывается", async ({ page }) => {
   await enter(page);
   await go(page, "#/sales/orders");
-  await expect(page.getByText("Заказов в работе нет")).toBeVisible();
+  await page.getByRole("button", { name: /^Фильтры/ }).first().click();
+  await pick(page, "Статус", "Выдан");
+  await page.getByRole("button", { name: /^Показать/ }).click();
+  await expect(page.getByText(/^Ничего не найдено/)).toBeVisible();
   let answer = () => {};
   const wait = new Promise<void>((done) => (answer = done));
   await page.route(/\/sales\/orders\?/, async (route) => {
@@ -202,7 +205,7 @@ test("493: сняли фильтр — до ответа сервера «Зак
     await route.continue();
   });
   const saved = page.waitForResponse((r) => r.url().endsWith("/core/prefs") && r.request().method() === "POST");
-  await page.getByRole("button", { name: /Статус: активные/ }).click();
+  await page.getByRole("button", { name: "Убрать фильтр «Выдан»" }).click();
   await expect(page.getByLabel("Загружаем заказы")).toBeVisible();
   await expect(page.getByText("Заказов пока нет")).toHaveCount(0);
   await expect(page.getByText("0 заказов")).toHaveCount(0);
@@ -322,7 +325,7 @@ test("общие продажи: касса не спрашивает прода
     await page.getByRole("button", { name: /^Оплатить / }).click();
     await page.getByRole("dialog", { name: /^Оплата картой · / }).getByRole("button", { name: "Провести оплату" }).click();
     await page.getByRole("button", { name: "Готово" }).click();
-    const list = await call<{ rows: { id: string; seller: string }[] }>("GET", "/pos/receipts?days=1&q=ZK-80");
+    const list = await call<{ rows: { id: string; seller: string }[] }>("GET", "/pos/receipts?q=ZK-80");
     expect(list.rows[0].seller).toBe("Общая продажа");
     // Владелец на смене, но в делении не участвует.
     await go(page, `#/sales/checks/${list.rows[0].id}`);

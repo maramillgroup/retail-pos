@@ -488,18 +488,18 @@ test("425, 426, 427: скидку можно изменить и убрать; �
   await expect(fields.locator(".uk-card-scr__field", { hasText: "Изъято при закрытии" })).toContainText(/3\s000\s₸ · Дарья С\./);
 });
 
-test("381: «Чеки» — сначала «30 дней», сброс меняет и поле периода, выбор запоминается", async ({ page }) => {
+test("381: «Чеки» — сначала всё время, сброс меняет и поле периода, выбор запоминается", async ({ page }) => {
   await enter(page);
   await go(page, "#/sales");
   const search = page.getByPlaceholder("Найти чек: номер, товар или скан штрихкода");
   await search.fill("такого товара нет");
-  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await page.getByRole("button", { name: "Очистить поиск" }).click();
   const filters = page.getByRole("button", { name: /^Фильтры/ }).first();
   await filters.click();
   const period = page.getByRole("button", { name: "Период", exact: true });
   await expect(period).toContainText("Всё время");
   await pick(page, "Период", "30 дней");
-  await page.getByRole("button", { name: "Показать", exact: true }).click();
+  await page.getByRole("button", { name: /^Показать \d/ }).click();
   await go(page, "#/home");
   await go(page, "#/sales");
   await filters.click();

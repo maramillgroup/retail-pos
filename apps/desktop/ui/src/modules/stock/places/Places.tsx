@@ -1,30 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  SelectBox,
-  Button,
-  DataTable,
-  FilterField,
-  FilterPanel,
-  FoundLine,
-  Pager,
-  PlusButton,
-  formatMoney,
-  plural,
-  todayIso,
-  sortRows,
-  ListScreen,
-  filtersDiffer,
-} from "@retail/ui-kit";
+import { Button, DataTable, FoundLine, Pager, PlusButton, formatMoney, plural, todayIso, sortRows, ListScreen, dmy } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { api, type PlaceList, type PlaceRow, type ZoneView } from "../../../api/client";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { useKeptCard, useLinkedNew, useLinkedRow, useListState } from "../../../app/listState";
+import { useFilters } from "../../../app/filters";
 import { placeOfLabel } from "../../../app/scan";
 import { can, errorText, type StockEnv } from "../env";
-import { dmy } from "../pages/ReceiptList";
 import { PlacePanel, RackPanel } from "./PlacePanels";
 import { PrintExport, listForm } from "../../print/PrintExport";
 import { tr, trForms } from "../../../i18n";
+import { NO_PLACE_FILTERS, placeFilters, placeQuery, type PlaceFilters } from "./filters";
 
 /**
  * Места хранения (макет Places, ТЗ 9.4, ADR-0016): поиск, фильтры «Зона», «Товар», «Инвентаризация»,
@@ -34,24 +20,9 @@ import { tr, trForms } from "../../../i18n";
 
 const FORMS: [string, string, string] = trForms("places.place_forms");
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
-const GOODS: [string, string][] = [
-  ["with", tr("places.with_goods")],
-  ["empty", tr("places.empty")],
-  // Убранные места: открыть и вернуть в работу (замечание 412).
-  ["unused", tr("places.unused")],
-];
-const COUNTED: [string, string][] = [
-  ["stale", tr("places.not_checked_30")],
-  ["never", tr("places.never")],
-];
 const LIST = "places";
 
-interface Filters {
-  zone: string;
-  goods: string;
-  counted: string;
-}
-const NONE: Filters = { zone: "", goods: "", counted: "" };
+
 
 type Panel = { kind: "place"; row: PlaceRow | null; saved?: number } | { kind: "rack" } | null;
 
@@ -60,11 +31,7 @@ export function Places({ env }: { env: StockEnv }) {
   const envRef = useRef(env);
   envRef.current = env;
   const canEdit = can(env, "stock.places.manage");
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>(LIST, () => NONE, null, NONE);
-  const [draft, setDraft] = useState<Filters>(filters);
-  // Окно фильтров показывает то, что применено: сброс и снятие таблетки меняют и его (замечание 381).
-  useEffect(() => setDraft(filters), [filters]);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const { filters, setFilters, clearFilters, search, setSearch, sort, setSort } = useListState<PlaceFilters>(LIST, NO_PLACE_FILTERS);
   const [q, setQ] = useState(search);
   const [data, setData] = useState<PlaceList | null>(null);
   const [zones, setZones] = useState<ZoneView[]>([]);
@@ -93,7 +60,7 @@ export function Places({ env }: { env: StockEnv }) {
     setError(null);
     try {
       const [d, z] = await Promise.all([
-        api.placeList(session, { q: q.trim() || null, zone_id: filters.zone || null, goods: filters.goods || null, counted: filters.counted || null }),
+        api.placeList(session, placeQuery(filters, q)),
         api.locations(session),
       ]);
       if (my !== loadSeq.current) return;
@@ -138,16 +105,17 @@ export function Places({ env }: { env: StockEnv }) {
   const chosen = rows.filter((r) => selected.has(r.place.id));
   // «Выбрано: 1 · 11 пар» (макет Places).
   const chosenQty = chosen.reduce((a, r) => a + r.qty, 0);
-  const zoneName = (id: string) => {
-    const z = zones.find((x) => x.id === id);
-    return z ? `${z.letter} — ${z.name}` : "";
-  };
-  const chips = [
-    ...(filters.zone ? [{ key: "zone", label: tr("places.zone_named", { zone: zoneName(filters.zone) }), onRemove: () => setFilters({ ...filters, zone: "" }) }] : []),
-    ...(filters.goods ? [{ key: "goods", label: GOODS.find(([k]) => k === filters.goods)?.[1] ?? "", onRemove: () => setFilters({ ...filters, goods: "" }) }] : []),
-    ...(filters.counted ? [{ key: "counted", label: COUNTED.find(([k]) => k === filters.counted)?.[1] ?? "", onRemove: () => setFilters({ ...filters, counted: "" }) }] : []),
-  ];
-  const filtered = chips.length > 0 || q.trim() !== "";
+  const bar = useFilters<PlaceFilters>({
+    filters,
+    setFilters,
+    clear: clearFilters,
+    none: NO_PLACE_FILTERS,
+    forms: FORMS,
+    count: data?.count ?? null,
+    countOf: async (f) => (await api.placeList(session, placeQuery(f, q))).count,
+    defs: placeFilters(zones),
+  });
+  const filtered = bar.on || q.trim() !== "";
   const sheetRows = chosen.length ? chosen : rows;
   const subtitle = chosen.length ? tr("places.selected_places") : tr("common.whole_list", { count: data?.count ?? 0, count2: plural(data?.count ?? 0, FORMS) });
 
@@ -160,12 +128,7 @@ export function Places({ env }: { env: StockEnv }) {
         onSearch: setSearch,
         onScan: (code) => setSearch(placeOfLabel(code)),
         placeholder: tr("places.search"),
-        filterCount: chips.length,
-        filtersOpen: filtersOpen,
-        onToggleFilters: () => {
-          if (!filtersOpen) setDraft(filters);
-          setFiltersOpen(!filtersOpen);
-        },
+        ...bar.toolbar,
         columns: menu,
         onShare: () => setPrint({}),
         shareCount: chosen.length || undefined,
@@ -179,56 +142,8 @@ export function Places({ env }: { env: StockEnv }) {
             />
           ) : undefined,
       }}
-      filters={filtersOpen && (
-        <FilterPanel
-          onClose={() => setFiltersOpen(false)}
-          onReset={() => setDraft(NONE)}
-          canReset={filtersDiffer(draft, NONE)}
-          onShow={() => {
-            setFilters(draft);
-            setFiltersOpen(false);
-          }}
-          showLabel={tr("common.show")}
-        >
-          <FilterField label={tr("places.zone")}>
-            {(id) => (
-              <SelectBox id={id} className="uk-fp__input" value={draft.zone} onChange={(e) => setDraft({ ...draft, zone: e.target.value })}>
-                <option value="">{tr("kit.all")}</option>
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.letter} — {z.name}
-                  </option>
-                ))}
-              </SelectBox>
-            )}
-          </FilterField>
-          <FilterField label={tr("places.goods_at_place")}>
-            {(id) => (
-              <SelectBox id={id} className="uk-fp__input" value={draft.goods} onChange={(e) => setDraft({ ...draft, goods: e.target.value })}>
-                <option value="">{tr("common.any_plural")}</option>
-                {GOODS.map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </SelectBox>
-            )}
-          </FilterField>
-          <FilterField label={tr("common.inventory")}>
-            {(id) => (
-              <SelectBox id={id} className="uk-fp__input" value={draft.counted} onChange={(e) => setDraft({ ...draft, counted: e.target.value })}>
-                <option value="">{tr("common.any")}</option>
-                {COUNTED.map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </SelectBox>
-            )}
-          </FilterField>
-        </FilterPanel>
-      )}
-      chips={chips}
+      filters={bar.panel}
+      chips={bar.chips}
       found={data && (
         <FoundLine filtered={filtered} count={`${data.count} ${plural(data.count, trForms("places.place_forms"))}`} rest={[tr("places.with_goods_count", { withGoods: data.with_goods }), tr("places.empty_count", { empty: data.empty })]} selected={chosen.length ? [String(chosen.length), ...(chosenQty ? [`${chosenQty} ${plural(chosenQty, PAIRS)}`] : [])] : null} />
       )}
@@ -256,7 +171,7 @@ export function Places({ env }: { env: StockEnv }) {
       onClear={() => {
         setSearch("");
                     setQ("");
-                    setFilters(NONE);
+                    clearFilters();
       }}
       after={
         <>

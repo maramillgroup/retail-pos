@@ -193,7 +193,7 @@ pub async fn goods(db: &Db, ctx: &Ctx, q: &AnalyticsQuery) -> AppResult<GoodsRep
         .collect();
 
     let filter = ProductFilter {
-        stock: Some("in".into()),
+        stock: ["in".to_owned()].into_iter().collect(),
         idle_days: Some(IDLE_DAYS),
         ..Default::default()
     };

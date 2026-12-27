@@ -35,7 +35,7 @@ export const COLUMNS: ListColumn<TimesheetRow>[] = [
  */
 export function TimesheetScreen({ session, me, onLock }: { session: string; me: Me; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>("staff.timesheet", () => DEFAULTS);
+  const { filters, setFilters, search, setSearch, sort, setSort } = useListState<Filters>("staff.timesheet", DEFAULTS);
   const [draft, setDraft] = useState(filters);
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Timesheet | null>(null);

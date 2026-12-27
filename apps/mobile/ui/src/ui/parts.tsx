@@ -265,6 +265,22 @@ export function Sheet({ title, sub, onClose, hold, side, children }: { title?: s
   );
 }
 
+/** Страница поверх экрана: шапка стоит на месте, двигается только содержимое — и при открытой клавиатуре (ADR-0102). */
+export function Page({ title, sub, onBack, tools, children }: { title: string; sub?: string; onBack: () => void; tools?: ReactNode; children: ReactNode }) {
+  useBackLayer(onBack);
+  return createPortal(
+    <div className="m-veil" data-page="">
+      <div className="m-page" role="dialog" aria-modal="true" aria-label={title}>
+        <Header title={title} sub={sub} onBack={onBack}>
+          {tools}
+        </Header>
+        <div className="m-scroll">{children}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export interface PickOption {
   key: string;
   label: string;
