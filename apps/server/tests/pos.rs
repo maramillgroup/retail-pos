@@ -858,7 +858,13 @@ async fn approvals_held_check_and_cashier_on_shift() {
     assert_eq!(balance(&t, &s, sku37).await, -1);
 
     // 429: владелец закончил работу — чек не проводит, но набранное отложить может; отметился — продаёт.
-    let end = post(&app, &owner, &format!("/api/v1/pos/staff/{}/end", o.user_id), json!({})).await;
+    let end = post(
+        &app,
+        &owner,
+        &format!("/api/v1/pos/staff/{}/end", o.user_id),
+        json!({ "confirmation": pin(PIN) }),
+    )
+    .await;
     assert_eq!(end.status, StatusCode::OK, "{:?}", end.body);
     let c = Uuid::now_v7();
     let off = post(&app, &owner, "/api/v1/pos/checks", check(c, sku38, 1, 0, false)).await;
@@ -903,7 +909,7 @@ async fn approvals_held_check_and_cashier_on_shift() {
         &app,
         &owner,
         &format!("/api/v1/pos/staff/{}/end", sel.user_id),
-        json!({}),
+        json!({ "confirmation": pin(PIN) }),
     )
     .await;
     assert_eq!(end.status, StatusCode::OK, "{:?}", end.body);
@@ -1403,6 +1409,81 @@ async fn cash_in_till_is_of_this_computer() {
     assert_eq!(
         (list["cash_now"].as_i64(), list["current"]["id"].clone()),
         (Some(700_000), opened.body["shift"]["id"].clone())
+    );
+    t.drop().await;
+}
+
+/// 900 (ADR-0098): со смены каждый уходит сам, своим PIN-кодом или бейджем, кто бы ни вошёл; другого снимает только
+/// сотрудник с правом и своим кодом. Без кода — никогда.
+#[tokio::test]
+async fn everyone_leaves_the_shift_with_own_code() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let (o, sel) = (user(&s, RoleCode::Owner), user(&s, RoleCode::Seller));
+    sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (_, seller) = sign_in(&app, EMAIL, PASSWORD, sel.user_id, &sel.temporary_pin, SELLER_PIN).await;
+    let by = |user: Uuid, code: &str| json!({ "confirmation": { "by": "pin", "user_id": user, "pin": code } });
+    let badge = |code: &str| json!({ "confirmation": { "by": "badge", "code": code } });
+    let end = async |who: Uuid, body: Value| post(&app, &seller, &format!("/api/v1/pos/staff/{who}/end"), body).await;
+
+    // Касса продавца: на смене оба, вошёл продавец.
+    let open = post(&app, &seller, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let join = async |body: Value| {
+        let r = post(&app, &seller, "/api/v1/pos/staff", body).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    join(by(o.user_id, PIN)).await;
+
+    // Владельца продавец не снимет: без кода, своим кодом, своим бейджем, чужим кодом наугад.
+    assert_eq!(
+        end(o.user_id, by(o.user_id, "")).await.status,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    for body in [by(sel.user_id, SELLER_PIN), badge(&sel.badge)] {
+        let r = end(o.user_id, body).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+        assert!(
+            r.body["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("Со смены сотрудник уходит сам"),
+            "{:?}",
+            r.body
+        );
+    }
+    assert_eq!(
+        end(o.user_id, by(o.user_id, "0000")).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let st = get(&app, &seller, "/api/v1/pos/state").await;
+    assert_eq!(st.body["staff"].as_array().map(Vec::len), Some(2));
+
+    // Сам — своим кодом, хотя вошёл другой; продавца снимает владелец своим кодом.
+    let own = end(o.user_id, by(o.user_id, PIN)).await;
+    assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
+    let other = end(sel.user_id, by(o.user_id, PIN)).await;
+    assert_eq!(other.status, StatusCode::OK, "{:?}", other.body);
+    assert_eq!(other.body["staff"].as_array().map(Vec::len), Some(0));
+    // Продавец — сам, бейджем.
+    join(by(sel.user_id, SELLER_PIN)).await;
+    let own = end(sel.user_id, badge(&sel.badge)).await;
+    assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
+
+    // В журнале — кто снял и чем подтвердил.
+    let log: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT diff ->> 'user_id', diff ->> 'ended_by', confirmed_by::text FROM audit_log
+         WHERE entity = 'shift_staff' AND diff ? 'ended' ORDER BY at",
+    )
+    .fetch_all(&t.owner)
+    .await
+    .unwrap();
+    let (o, sel) = (o.user_id.to_string(), sel.user_id.to_string());
+    let line = |a: &str, b: &str, c: &str| (a.to_owned(), b.to_owned(), c.to_owned());
+    assert_eq!(
+        log,
+        [line(&o, &o, "pin"), line(&sel, &o, "pin"), line(&sel, &sel, "badge")]
     );
     t.drop().await;
 }

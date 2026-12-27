@@ -2819,10 +2819,24 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
   );
 }
 
-/** Состав смены (макет RMK, окно 520 px): строки с «Окончание работы» и вопросом, бейдж или PIN — начало работы. */
+/** Состав смены (макет RMK, окно 520 px): строки с «Окончание работы» — с PIN-кодом или бейджем (ADR-0098), бейдж или PIN — начало работы. */
 function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState; setPos: (p: PosState) => void; onClose: () => void }) {
   const [leave, setLeave] = useState<{ id: string; name: string } | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  if (leave)
+    return (
+      <PosConfirm
+        right="pos.shift.staff_end"
+        self={leave.id}
+        title={tr("pos.end_work_question", { leave: leave.name })}
+        text={tr("pos.end_work_hint")}
+        okLabel={tr("pos.end_work_ok")}
+        onConfirm={async (by) => {
+          setPos(await api.endStaff(env.session, leave.id, confirmation(by)));
+          setLeave(null);
+        }}
+        onClose={() => setLeave(null)}
+      />
+    );
   return (
     <PosModal title={tr("pos.shift_crew")} width={520} onClose={onClose}>
       {pos.staff.map((s) => (
@@ -2837,22 +2851,6 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
           }
         />
       ))}
-      {leave && (
-        <PosAsk
-          text={tr("pos.end_work_question", { leave: leave.name })}
-          onNo={() => setLeave(null)}
-          onYes={() =>
-            void api
-              .endStaff(env.session, leave.id)
-              .then((p) => {
-                setPos(p);
-                setLeave(null);
-              })
-              .catch((e: unknown) => setErr(errText(env, e, tr("pos.failed"))))
-          }
-        />
-      )}
-      <PosError>{err}</PosError>
       <PosNote>{tr("pos.start_work_hint")}</PosNote>
       <BadgeField skip={pos.staff.filter((s) => !s.stale).map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
       <PosNote small>{tr("pos.timesheet_hint")}</PosNote>

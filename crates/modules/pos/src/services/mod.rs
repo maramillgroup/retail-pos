@@ -346,7 +346,7 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
         {
             return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
         }
-        leave_shift(&mut tx, ctx, shift.id, who.user_id, now).await?;
+        leave_shift(&mut tx, ctx, shift.id, who.user_id, now, &who).await?;
     }
     if r::busy_elsewhere(&mut tx, who.user_id, device).await?
         && !links::cut_off(&mut tx, ctx.device()?.store_id).await?
@@ -369,13 +369,22 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
     Ok(s)
 }
 
-/// «Окончание работы» сотрудника на смене.
-pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<PosState> {
+/// «Окончание работы» сотрудника на смене: подтверждает он сам, другого снимает сотрудник с правом (ADR-0098).
+pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid, input: &StaffInput) -> AppResult<PosState> {
+    let who = module_auth::confirm_by_self_or(
+        db,
+        ctx,
+        user_id,
+        Permission::PosShiftStaffEnd,
+        Some(&input.confirmation),
+        i18n::tr("staff-end-not-self"),
+    )
+    .await?;
     let now = Utc::now();
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
-    leave_shift(&mut tx, ctx, shift.id, user_id, now).await?;
+    leave_shift(&mut tx, ctx, shift.id, user_id, now, &who).await?;
     let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
     tx.commit().await?;
     Ok(s)
@@ -387,6 +396,7 @@ async fn leave_shift(
     shift: Uuid,
     user_id: Uuid,
     at: chrono::DateTime<Utc>,
+    who: &module_auth::Confirmer,
 ) -> AppResult<()> {
     if r::end_staff(conn, shift, Some(user_id), at).await? == 0 {
         return Err(AppError::Validation(i18n::tr("seller-not-on").into()));
@@ -397,8 +407,8 @@ async fn leave_shift(
         "shift_staff",
         shift,
         Action::Update,
-        Confirmed::None,
-        serde_json::json!({ "user_id": user_id, "ended": true }),
+        who.by,
+        serde_json::json!({ "user_id": user_id, "ended": true, "ended_by": who.user_id }),
     )
     .await
 }
