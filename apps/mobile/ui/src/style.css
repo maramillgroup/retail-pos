@@ -30,8 +30,8 @@ body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-.m-app :is(button, input, textarea),
-.m-veil :is(button, input, textarea) {
+/* Сброс — без веса (:where): классы кнопок ui-kit сильнее его при любом порядке стилей (замечание 827). */
+:where(.m-app, .m-veil) :where(button, input, textarea) {
   font: inherit;
   color: inherit;
 }
@@ -40,8 +40,7 @@ body {
   user-select: text;
   -webkit-user-select: text;
 }
-:is(.m-app, .m-veil) button[class^="m-"],
-:is(.m-app, .m-veil) :is(.m-chips, .m-seg, .m-pad, .m-who, .m-active, .m-swipe__side, .m-sizes, .m-qty) button {
+:where(.m-app, .m-veil) :where(button[class^="m-"], :is(.m-chips, .m-seg, .m-pad, .m-who, .m-active, .m-swipe__side, .m-sizes, .m-qty) button) {
   border: 0;
   margin: 0;
   cursor: pointer;
@@ -186,6 +185,14 @@ body {
   background: none;
   font-size: 16px;
   color: var(--ink);
+}
+/* Рамка фокуса — у всего поля: у ввода внутри она обрезалась (замечание 829). */
+:is(.m-app, .m-veil) .m-search input:focus-visible {
+  outline: 0;
+}
+.m-search:has(input:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 .m-search input::-webkit-search-cancel-button {
   display: none;
@@ -1439,6 +1446,7 @@ body {
   flex-direction: column;
 }
 .m-search--till {
+  flex: none;
   margin: 0;
 }
 .m-box[data-tone="bad"] {
@@ -1587,7 +1595,16 @@ body {
 .m-steps__saved {
   padding: 14px;
 }
+/* Название формы — уже в шапке телефона (замечание 835); для чтения с экрана остаётся. */
+.m-desk .uk-page > .uk-sp > .uk-sp__head .uk-sp__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .m-steps__total {
+  padding: 4px 14px;
   background: var(--surface);
 }
 .m-head__slot {

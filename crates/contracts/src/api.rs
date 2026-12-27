@@ -87,6 +87,53 @@ pub struct BadgeLoginRequest {
     pub code: String,
 }
 
+/// Face ID на этом телефоне (ADR-0096): чей включён; пусто — ничей.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FaceStatus {
+    pub user_id: Option<Uuid>,
+    pub display_name: Option<String>,
+}
+
+/// Включить Face ID: свой PIN-код.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FaceStartRequest {
+    pub pin: String,
+}
+
+/// Одноразовое задание телефону. Здесь и ниже двоичные значения — base64url без `=`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FaceStart {
+    pub challenge: String,
+}
+
+/// Ключ, который создал телефон: открытая часть — в виде SPKI.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FaceEnableRequest {
+    pub credential_id: String,
+    pub public_key: String,
+    pub client_data: String,
+}
+
+/// Начало входа; `credential_id` пуст — Face ID на телефоне не включён.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FaceLoginStart {
+    pub challenge: String,
+    pub credential_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FaceLoginRequest {
+    pub authenticator_data: String,
+    pub client_data: String,
+    pub signature: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LoginResponse {

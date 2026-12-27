@@ -144,13 +144,22 @@ pub async fn login_pin(
         return Err(AppError::WrongPin);
     }
     if ctx.pin_free {
-        return finish_login(tx, keys, device, user.id, false, Confirmed::None, now).await;
+        return finish_login(tx, keys, device, user.id, false, (Confirmed::None, None), now).await;
     }
     if let Err(e) = pin_attempt(&mut tx, device.tenant_id, Some(device.device_id), &user, entered, now).await? {
         tx.commit().await?;
         return Err(e);
     }
-    finish_login(tx, keys, device, user.id, user.pin_temporary, Confirmed::Pin, now).await
+    finish_login(
+        tx,
+        keys,
+        device,
+        user.id,
+        user.pin_temporary,
+        (Confirmed::Pin, None),
+        now,
+    )
+    .await
 }
 
 /// Проверка введённого PIN со счётчиком ошибок: после 5 неверных — пауза 5 минут (ТЗ 4.3).
@@ -234,16 +243,17 @@ pub async fn login_badge(
         return Err(AppError::Unauthorized);
     }
     let change = user.pin_temporary && !ctx.pin_free;
-    finish_login(tx, keys, device, user.id, change, Confirmed::Badge, now).await
+    finish_login(tx, keys, device, user.id, change, (Confirmed::Badge, None), now).await
 }
 
-async fn finish_login(
+/// Сессия и запись в журнал: чем вошёл и пояснение.
+pub(super) async fn finish_login(
     mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
     keys: &SessionKeys,
     device: DeviceCtx,
     user_id: Uuid,
     pin_temporary: bool,
-    confirmed_by: Confirmed,
+    (confirmed_by, comment): (Confirmed, Option<&str>),
     now: DateTime<Utc>,
 ) -> AppResult<LoginResponse> {
     audit::record(
@@ -257,7 +267,7 @@ async fn finish_login(
             action: Action::Login,
             confirmed_by,
             diff: None,
-            comment: None,
+            comment,
         },
     )
     .await?;

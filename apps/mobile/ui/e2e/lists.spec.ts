@@ -51,8 +51,24 @@ test("«+»: форма новой записи открывается и зак
     await expect(page.locator(".m-head h1"), at).toHaveText(title);
     await expect(page.locator(".m-desk").getByRole("textbox").first(), at).toBeVisible();
     await fits(page, at);
+    // Название — один раз, в шапке (замечание 835).
+    const twice = page.locator(".uk-page > .uk-sp > .uk-sp__head .uk-sp__title");
+    if (await twice.count()) expect.soft((await twice.first().boundingBox())?.width, at).toBeLessThanOrEqual(1);
     expect.soft(errors.splice(0), at).toEqual([]);
   }
+});
+
+test("расход: месяц — словом", async () => {
+  await open("#/money/expenses");
+  const row = page.locator(".m-rows .m-row").first();
+  if (!(await row.count())) {
+    await open("#/money/expenses?new=1");
+    await page.getByLabel(/^Сумма/).first().fill("5000");
+    await page.getByRole("button", { name: /^(Записать|Добавить|Сохранить)/ }).last().click();
+    await open("#/money/expenses");
+  }
+  await row.click();
+  await expect(page.locator(".m-facts", { hasText: "Месяц" })).toContainText(/[А-Я][а-я]+ 20\d\d/);
 });
 
 test("строка списка: сдвиг влево — действия, долгое нажатие — выделение", async () => {

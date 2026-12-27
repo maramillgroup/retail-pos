@@ -105,6 +105,8 @@ test("переоценка по шагам: новая цена, действи�
   await expect(page.getByRole("dialog").getByRole("button", { name: /Удалить/ })).toBeVisible();
   await page.goBack();
   await post();
+  // Переоценка закупку не меняет: такой строки у неё нет (замечание 832).
+  await expect(page.getByText("Сумма закупки")).toHaveCount(0);
 });
 
 test("инвентаризация: камера вместо сканера считает товар на месте, ответ виден под камерой", async () => {

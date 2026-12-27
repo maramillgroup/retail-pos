@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, type ComponentType } from "react";
 import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, openWhatsApp, plural, todayIso } from "@retail/ui-kit";
 import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
 import { noText } from "@desktop/app/docNumber";
+import { monthTitle } from "@desktop/modules/money/months";
 import { methodText } from "@desktop/modules/money/methods";
 import { CheckTape, promoText } from "@desktop/modules/pos/CheckTape";
 import { useReceiptLook } from "@desktop/modules/pos/receiptLook";
@@ -204,7 +205,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
                 [tr("common.supplier"), d.supplier_name],
                 [tr("m.supplier_doc"), dots([d.supplier_doc_no && `№ ${d.supplier_doc_no}`, d.supplier_doc_date && dmy(d.supplier_doc_date)])],
                 [tr("kit.qty"), unitsText(env.units, d.qty_units)],
-                d.total_cost === null ? null : [tr("m.cost_sum"), formatMoney(d.total_cost)],
+                d.total_cost === null || d.total_sale_new !== null ? null : [tr("m.cost_sum"), formatMoney(d.total_cost)],
                 [tr("m.sale_sum"), formatMoney(d.total_sale)],
                 d.total_sale_new === null ? null : [tr("m.sale_sum_new"), formatMoney(d.total_sale_new)],
                 d.markup_bp === null ? null : [tr("m.markup"), formatPercentBp(d.markup_bp)],
@@ -577,7 +578,7 @@ const Expense = card<ExpenseView>(
           <Facts
             items={facts([
               [tr("money.paid_from"), e.method && methodText(e.method)],
-              [tr("m.month"), e.month],
+              [tr("m.month"), monthTitle(e.month)],
               [tr("common.receipt"), e.receipt && `№ ${noText(e.receipt.number)}`],
               [tr("pages.author"), e.author],
               [tr("common.comment"), e.comment],

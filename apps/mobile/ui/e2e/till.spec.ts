@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeCamera, fits, login, opener, register, swipe, typePin, watch, readSeed } from "./helpers";
+import { fakeCamera, fits, login, opener, register, swipe, typePin, watch, readable, readSeed } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -38,6 +38,8 @@ test("своя смена: открывается на телефоне с ра�
   await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
   await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
   await fits(page, "пустой чек");
+  // Поле поиска не сжимается (замечание 829).
+  expect((await page.locator(".m-search--till").boundingBox())?.height).toBe(48);
 });
 
 test("продажа наличными: поиск, количество, сдача", async () => {
@@ -53,6 +55,7 @@ test("продажа наличными: поиск, количество, сд�
   await pay.getByRole("button", { name: "Провести оплату" }).waitFor();
   await pay.getByLabel("Получено от покупателя").fill(String((one * 2) + 5000));
   await expect(pay.locator(".uk-rmk__total, [class*=total]").last()).toContainText("5 000");
+  await readable(page, "оплата");
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   await expect(win(/^Чек № .+ проведён$/)).toBeVisible();
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
@@ -142,8 +145,11 @@ test("закрытие смены: деньги сходятся, смена в�
   const w = win("Закрытие смены");
   const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  // Номера шагов видны у всех, а не только у текущего (замечание 830).
+  for (const n of await w.locator(".uk-rmk__steps i").all()) expect(await n.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(10);
   for (let i = 0; i < 3; i++) {
     await page.waitForTimeout(600);
+    await readable(page, `закрытие смены, шаг ${i + 1}`);
     await w.getByRole("button", { name: "Далее" }).click();
   }
   await page.waitForTimeout(600);

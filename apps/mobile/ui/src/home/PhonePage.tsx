@@ -1,12 +1,14 @@
-import { useState, type ReactNode } from "react";
-import { api } from "@desktop/api/client";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, type FaceStatus } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { ProfilePanel } from "@desktop/app/Profile";
-import { useEnv } from "../app/env";
+import { failText, useEnv } from "../app/env";
+import { faceText, useFaceAvailable } from "../app/face";
 import { go, goBack, goRoot } from "../app/nav";
 import { phonePrefs, savePhonePrefs } from "../app/phone";
 import { tabsOf } from "../app/sections";
 import { tr } from "../i18n";
+import { FaceSheet } from "../ui/FaceSheet";
 import { PinSheet } from "../ui/Pin";
 import { Block, Chips, Header, IconBtn, Line, PickSheet, Seg, Switch } from "../ui/parts";
 
@@ -14,8 +16,24 @@ import { Block, Chips, Header, IconBtn, Line, PickSheet, Seg, Switch } from "../
 export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?: () => void }) {
   const env = useEnv();
   const [p, setP] = useState(phonePrefs);
-  const [open, setOpen] = useState<"start" | "unlink" | "profile" | null>(null);
+  const [open, setOpen] = useState<"start" | "unlink" | "profile" | "face" | null>(null);
   const save = (x: Partial<typeof p>) => setP(savePhonePrefs(x));
+  const canFace = useFaceAvailable();
+  const [face, setFace] = useState<FaceStatus | null>(null);
+  const { session, toast } = env;
+  const loadFace = () => void api.faceStatus(session).then(setFace, () => undefined);
+  useEffect(() => void api.faceStatus(session).then(setFace, () => undefined), [session]);
+  const mine = face?.user_id === env.me.user_id;
+  const switchFace = async (on: boolean) => {
+    if (on) return setOpen("face");
+    try {
+      await api.faceDisable(session);
+      loadFace();
+    } catch (e) {
+      const text = failText(env, e, tr("kit.do_failed"));
+      if (text) toast(text);
+    }
+  };
   const tabs = tabsOf(env.me, "settings");
   const starts = env.me.menu.map((m) => ({ key: m.section as string, label: m.title }));
   const start = starts.find((s) => s.key === p.start)?.label ?? tr("m.home");
@@ -35,6 +53,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
         </Block>
         <Block label={env.me.display_name}>
           <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => setOpen("profile")} />
+          {canFace && face && <Switch label={faceText.title()} sub={face.display_name && !mine ? tr("m.face_other", { name: face.display_name }) : undefined} on={mine} onChange={(on) => void switchFace(on)} />}
           <Line title={tr("common.appearance")} onClick={() => go("#/settings/look")} />
         </Block>
         <Block title={tr("m.about")}>
@@ -63,6 +82,16 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
           onConfirm={async (by) => {
             await api.unlinkDeviceByOwner(env.session, by);
             onUnlink();
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === "face" && (
+        <FaceSheet
+          known={null}
+          onDone={() => {
+            setOpen(null);
+            loadFace();
           }}
           onClose={() => setOpen(null)}
         />

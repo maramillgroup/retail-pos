@@ -46,8 +46,50 @@ export async function swipe(page: Page, row: ReturnType<Page["locator"]>, by: nu
   await page.mouse.up();
 }
 
+/** Надпись на кнопке видна: контраст с фоном не ниже 3 (замечание 827 — тёмный текст на тёмной кнопке). */
+export async function readable(page: Page, where: string) {
+  const bad = await page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const rgba = (color: string): number[] => {
+      if (!ctx) return [0, 0, 0, 0];
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    };
+    const light = (c: number[]) => {
+      const [r = 0, g = 0, b = 0] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    /** Ближайший непрозрачный фон; полупрозрачный или картинка — проверить нельзя. */
+    const back = (el: Element | null): number[] | null => {
+      for (let e = el; e; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        if (s.backgroundImage !== "none") return null;
+        const c = rgba(s.backgroundColor);
+        if (c[3] === 255) return c;
+        if ((c[3] ?? 0) > 0) return null;
+      }
+      return null;
+    };
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("button:not(:disabled), .m-toast")) {
+      const r = el.getBoundingClientRect();
+      const shown = el.innerText?.trim();
+      const bg = shown && r.width > 0 && r.height > 0 ? back(el) : null;
+      if (!bg) continue;
+      const [a, b] = [light(rgba(getComputedStyle(el).color)), light(bg)];
+      const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (contrast < 3) out.push(`не видна надпись «${shown}»: ${contrast.toFixed(1)}`);
+    }
+    return out;
+  });
+  expect.soft(bad, where).toEqual([]);
+}
+
 /** Экран помещается по ширине, а всё, что нажимают, — не мельче пальца. */
 export async function fits(page: Page, where: string) {
+  await readable(page, where);
   const bad = await page.evaluate(() => {
     const out: string[] = [];
     const wide = document.documentElement.clientWidth;

@@ -8,7 +8,6 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
   ru: {
     "elsewhere.text": "Документ начат на устройстве «{name}».",
     "elsewhere.hint": "Менять его можно там. «Продолжить здесь» перенесёт его на этот телефон.",
-    "pos.takes_shift": "Смена № {no} открыта на устройстве «{name}»",
     "settings.look_hint": "Только для вас, на любом устройстве. Печать всегда чёрным на белом",
     "settings.this_computer": "Подключение телефона",
     "settings.computer_linked": "Подключить снова можно по e-mail и паролю владельца",
@@ -30,7 +29,6 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
   kk: {
     "elsewhere.text": "Құжат «{name}» құрылғысында басталған.",
     "elsewhere.hint": "Оны сонда өзгертуге болады. «Осында жалғастыру» оны осы телефонға ауыстырады.",
-    "pos.takes_shift": "№ {no} ауысым «{name}» құрылғысында ашық",
     "settings.look_hint": "Тек сіз үшін, кез келген құрылғыда. Басып шығару әрқашан ақ-қара",
     "settings.this_computer": "Телефонды қосу",
     "settings.computer_linked": "Иесінің e-mail мен құпиясөзі арқылы қайта қосуға болады",

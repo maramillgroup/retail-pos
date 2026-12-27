@@ -62,6 +62,19 @@ pub async fn confirm(
     Ok(who.by)
 }
 
+/// Свой PIN-код для изменения собственного входа (Face ID, ADR-0096): нужен всегда, права роли ни при чём.
+pub(super) async fn own_pin(db: &Db, ctx: &Ctx, pin: &str, now: DateTime<Utc>) -> AppResult<()> {
+    let user_id = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let own = Confirmation::Pin {
+        pin: pin.to_owned(),
+        user_id: Some(user_id),
+    };
+    let who = check(&mut tx, ctx, &own, user_id, now).await;
+    tx.commit().await?;
+    who.map(|_| ())
+}
+
 /// Права действий, которые за вошедшего подтверждает другой сотрудник.
 const BY_ANY: [Permission; 7] = [
     Permission::PosSell,

@@ -8,6 +8,7 @@ import { prefs } from "@desktop/app/prefs";
 import { useIdleLock } from "@desktop/app/useIdleLock";
 import { dropHeld } from "@desktop/modules/pos/autoHold";
 import { tr } from "../i18n";
+import { FaceSheet } from "../ui/FaceSheet";
 import { Failed, Loading } from "../ui/parts";
 import { Login, Register } from "./Entry";
 import { goRoot } from "./nav";
@@ -56,7 +57,15 @@ export function App() {
     },
     [lock],
   );
-  const onLogin = useCallback((r: LoginResponse, pin: string | null) => void loadMe(r.session_token, pin), [loadMe]);
+  // Нажали Face ID до того, как его включили: PIN-код помнится до ответа на предложение включить.
+  const [face, setFace] = useState<{ pin: string | null } | null>(null);
+  const onLogin = useCallback(
+    (r: LoginResponse, pin: string | null, wantFace: boolean) => {
+      setFace(wantFace ? { pin: r.must_change_pin ? null : pin } : null);
+      void loadMe(r.session_token, pin);
+    },
+    [loadMe],
+  );
 
   const shell = phase.kind === "shell" ? phase : null;
   const session = shell?.session ?? null;
@@ -137,7 +146,9 @@ export function App() {
     case "shell":
       return (
         <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
-          <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onUnlink={unlinked} onMe={onMe} />
+          <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onUnlink={unlinked} onMe={onMe}>
+            {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
+          </Shell>
         </ConfirmStaff>
       );
   }
