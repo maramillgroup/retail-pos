@@ -41,31 +41,31 @@ if (!page) {
 }
 const run = (body, ...args) => page.evaluate(([b, a]) => new Function(b)(...a), [body, args]);
 
-/** Где на экране начинается страница (под строкой состояния и адресом): пробное нажатие в пустое место. */
-const origin = async () => {
-  await run("window.at = null; for (const k of ['pointerdown', 'pointerup', 'click']) addEventListener(k, (e) => { if (window.at && window.done) return; e.preventDefault(); e.stopPropagation(); window.at = [e.clientX, e.clientY]; window.done = k === 'click'; }, { capture: true })");
-  // Первое нажатие может забрать сам Chrome — подсказка или «Сохранить пароль?» поверх страницы.
-  for (let n = 0; n < 6; n++) {
-    sh("input tap 200 900");
-    for (let i = 0; i < 12 && !(await run("return window.at")); i++) await wait(250);
-    const at = await run("return window.at?.map((v) => v * devicePixelRatio) ?? null");
-    if (at) {
-      await wait(500);
-      await run("window.done = true");
-      return [Math.round(200 - at[0]), Math.round(900 - at[1])];
-    }
-    console.log("нажатие не дошло до страницы:", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").trim());
-    sh("input keyevent 111");
+/** Всё, что сейчас на экране телефона, глазами самой Android: подсказки Chrome поверх страницы видны тоже. */
+const nodes = async () => {
+  for (let n = 0; n < 5; n++) {
+    const xml = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; cat /sdcard/ui.xml 2>/dev/null || true");
+    if (xml.includes("<node"))
+      return [...xml.matchAll(/<node [^>]*>/g)].map(([t]) => {
+        const get = (k) => new RegExp(` ${k}="([^"]*)"`).exec(t)?.[1] ?? "";
+        return { type: get("class"), id: get("resource-id"), text: get("text") || get("content-desc"), at: get("bounds").match(/\d+/g).map(Number) };
+      });
     await wait(1000);
   }
-  writeFileSync(`${dir}/oshibka.png`, adb("exec-out", "screencap", "-p"));
-  throw new Error("нажатия не доходят до страницы");
+  return [];
+};
+/** Где на экране начинается страница — под строкой состояния и адресом. */
+const origin = async () => {
+  const web = (await nodes()).find((n) => n.type === "android.webkit.WebView");
+  return web ? web.at.slice(0, 2) : from;
 };
 let from = [0, 0];
 const phone = {
   run,
   shown: async () => /mInputShown=true/.test(sh("dumpsys input_method | grep mInputShown")),
   tap: async (css) => {
+    // Строка адреса прячется и появляется — начало страницы каждый раз своё.
+    from = await origin();
     const p = await run("const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [(r.left + Math.min(r.width / 2, 60)) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio]", css);
     sh(`input tap ${Math.round(from[0] + p[0])} ${Math.round(from[1] + p[1])}`);
   },
@@ -80,6 +80,7 @@ await page.getByRole("button", { name: /Дарья/ }).click();
 for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
 await page.getByRole("button", { name: "Меню" }).waitFor();
 console.log(await run("return navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight + ' ' + devicePixelRatio"), "клавиатура:", sh("settings get secure default_input_method").trim(), "начало страницы:", (from = await origin()));
+for (const n of await nodes()) if (n.id.startsWith("com.android.chrome") || n.type.endsWith("WebView")) console.log("на экране:", n.type.split(".").at(-1), n.id.split("/").at(-1), n.text.slice(0, 60), n.at.join(","));
 const found = await keyboardWalk(phone);
 writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 1));
 await browser.close();
