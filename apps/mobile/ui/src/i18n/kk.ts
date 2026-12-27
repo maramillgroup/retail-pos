@@ -41,7 +41,7 @@ export const kk: Record<MobileKey, string> = {
   "m.load_failed": "Жүктеу мүмкін болмады",
   "m.copied": "Көшірілді",
   "m.full": "Барлық әрекеттер және түзету",
-  "m.search_hint": "Тауар, чек, құжат",
+  "m.search_hint": "Тауар, чек",
   "m.search_start": "Екі таңбадан бастап енгізіңіз немесе штрихкодты сканерлеңіз",
   "m.recent": "Соңғы сұраулар",
   "m.scan_title": "Сканерлеу",

@@ -205,3 +205,62 @@ test("карточка сотрудника: разделы — лентой, н
   await bar.getByRole("button", { name: "Основное" }).click();
   await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
 });
+
+test("длинный список рисуется порциями, «Назад» возвращает к той же строке (замечание 897)", async () => {
+  // Магазин на 900 товаров: ответ сервера тот же, строки размножены.
+  await page.route(/\/stock\/catalog(\?|$)/, async (route) => {
+    const r = await route.fetch();
+    const body = (await r.json()) as { rows: { id: string; name: string }[] };
+    const many = Array.from({ length: 900 }, (_, i) => {
+      const x = body.rows[i % body.rows.length];
+      return x && { ...x, id: i < body.rows.length ? x.id : `${x.id}-${i}`, name: `${x.name} № ${i}` };
+    });
+    await route.fulfill({ response: r, json: { ...body, rows: many } });
+  });
+  await open("#/stock/products");
+  const rows = page.locator(".m-rows .m-row");
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThan(200);
+  const box = page.locator(".m-scroll");
+  for (let i = 0; i < 4; i++) {
+    await box.evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await page.waitForTimeout(200);
+  }
+  const was = await rows.count();
+  expect(was).toBeGreaterThan(200);
+  await box.evaluate((e) => (e.scrollTop = 9_000));
+  await page.waitForTimeout(200);
+  const top = await box.evaluate((e) => e.scrollTop);
+  // Первая строка целиком на экране.
+  const at = await rows.evaluateAll((all) => all.findIndex((e) => e.getBoundingClientRect().top > 200));
+  const name = await rows.nth(at).locator("b").first().innerText();
+  await rows.nth(at).click();
+  await page.getByRole("button", { name: "Назад" }).click();
+  await expect(rows.nth(at)).toBeInViewport();
+  expect(await rows.nth(at).locator("b").first().innerText()).toBe(name);
+  expect(Math.abs((await box.evaluate((e) => e.scrollTop)) - top)).toBeLessThan(5);
+  // Открыли раздел заново — список с начала.
+  await open("#/home");
+  await open("#/stock/products");
+  await expect(rows.first()).toBeVisible();
+  expect(await box.evaluate((e) => e.scrollTop)).toBe(0);
+  await page.unrouteAll();
+  errors.splice(0); // карточки размноженных товаров на сервере нет
+});
+
+test("клавиатура телефона сама не открывается: курсор — только по касанию поля (замечание 950)", async () => {
+  const typing = () => page.evaluate(() => document.activeElement?.matches("input, textarea") ?? false);
+  for (const hash of ["stock/suppliers?new=1", "stock/places?new=place", "sales/orders?new=1", "staff/employees?new=1"]) {
+    await open(`#/${hash}`);
+    await expect(page.locator(".m-desk input").first(), hash).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await typing(), hash).toBe(false);
+  }
+  await page.locator(".m-desk input").first().click();
+  expect(await typing()).toBe(true);
+  await open("#/home");
+  // Поиск открывают, чтобы набирать: здесь курсор ставится сам.
+  await open("#/stock/products");
+  await page.getByRole("button", { name: "Поиск" }).click();
+  expect(await typing()).toBe(true);
+});

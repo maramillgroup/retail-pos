@@ -776,7 +776,7 @@ body {
   max-height: calc(100% - env(safe-area-inset-top) - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 10px 16px calc(env(safe-area-inset-bottom) + 18px);
+  padding: 10px 16px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 18px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1465,12 +1465,12 @@ body {
   max-height: calc(100% - env(safe-area-inset-top) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px);
+  padding: 18px 16px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 18px);
   border-radius: 30px 30px 0 0;
 }
 .m-pos .uk-rmk__modal > .uk-rmk__actions {
-  margin: 0 -16px calc(-18px - env(safe-area-inset-bottom));
-  padding: 8px 16px calc(env(safe-area-inset-bottom) + 18px);
+  margin: 0 -16px;
+  padding: 8px 16px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 18px);
   border-radius: 0;
 }
 .m-pos .uk-rmk__pad {
@@ -2092,12 +2092,6 @@ body {
 .m-desk .uk-card-tabs[data-section] :is(.uk-card-flds, .uk-card-flds__note, dl) {
   padding-inline: 0;
 }
-/* Невысокий экран: поле над главной кнопкой прокручивается вместе с окном, на месте остаётся только сама кнопка */
-@media (max-height: 700px) {
-  .m-pos .uk-rmk__modal > .uk-rmk__actions:has(input) {
-    position: static;
-  }
-}
 /* Выбор товаров акции — строками, как остальные списки */
 .m-desk .uk-promo-goods {
   max-height: none;
@@ -2184,7 +2178,7 @@ body {
 .uk-sp-bg > .uk-sp > .uk-sp__foot {
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
+  padding: 10px 14px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 10px);
 }
 .uk-sp-bg > .uk-sp > .uk-sp__foot > :is(.uk-sp__foot-start, .uk-sp__foot-end):not(:empty) {
   flex: 1 1 100%;
@@ -2198,13 +2192,12 @@ body {
   min-width: 0;
   max-width: 100%;
 }
-/* Клавиатура открыта: полоса внизу экрана уже за ней, отступ под неё не нужен */
 .uk-photos__main:empty {
   display: none;
 }
 /* Окно кассы на невысоком экране: поле встаёт над кнопками, а не под них (замечание 876) */
 .m-pos .uk-rmk__modal :is(input, textarea, .uk-pick__btn) {
-  scroll-margin-block: 90px 190px;
+  scroll-margin-block: 90px 110px;
 }
 .m-pos .uk-rmk__modal > .uk-rmk__actions {
   z-index: 3;
@@ -2218,11 +2211,8 @@ body {
 .m-pos .uk-rmk__modal > .uk-rmk__actions {
   padding-top: 10px;
 }
-.m-pos .uk-rmk__modal-head {
-  flex-wrap: wrap;
-}
 .m-pos .uk-rmk__modal[data-center] .uk-rmk__modal-head h2 {
-  font-size: 22px;
+  font-size: 20px;
 }
 .m-pos .uk-rmk__modal-head > button {
   min-height: 44px;
@@ -2233,7 +2223,7 @@ body {
   padding: 4px;
 }
 .uk-rmk__steps button[aria-current] {
-  padding: 4px 12px;
+  padding: 4px 18px 4px 4px;
 }
 /* Переключатель, который не помещается, — в две строки, слова не вылезают за край (замечание 877) */
 :is(.m-app, .m-veil, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg) .uk-seg2 {
@@ -2290,7 +2280,7 @@ body {
 .m-sheet .uk-fp__actions > * {
   flex: 1 1 auto;
 }
-/* PIN-код в окнах: кружки как на входе; касание открывает клавиатуру телефона (замечание 981) */
+/* PIN-код в окнах: кружки как на входе; касание открывает клавиатуру телефона (замечание 951) */
 .uk-pin-input {
   min-width: 220px;
   min-height: 56px;
@@ -2302,13 +2292,52 @@ body {
   width: 18px;
   height: 18px;
 }
-:is(.m-app, .m-veil) .m-btn[data-kind="soft"] {
+:is(.m-app, .m-veil) .m-btn[data-kind="plain"] {
   color: var(--ink);
 }
 /* Закреплённые кнопки окна кассы — у самого края: под ними не выглядывает прокрученное (замечание 899) */
 .m-pos .uk-rmk__modal:has(> .uk-rmk__actions:last-child) {
   padding-bottom: 0;
 }
-.m-pos .uk-rmk__modal > .uk-rmk__actions:last-child {
-  margin-bottom: 0;
+/* Поле и кнопка одним блоком («Наличные в кассе», «Открыть смену») — друг под другом и вместе с окном прокручиваются */
+.m-pos .uk-rmk__modal > .uk-rmk__actions:has(input) {
+  position: static;
+  flex-direction: column;
+  align-items: stretch;
+}
+.m-pos .uk-rmk__modal > .uk-rmk__actions:has(input) > * {
+  flex: none;
+  width: 100%;
+}
+/* Пустая строка ошибки места не занимает: промежутки между полями одинаковые (замечание 891) */
+.m-pos .uk-rmk__modal .uk-rmk__err:empty {
+  display: none;
+}
+/* Кнопки формы — поровну и без значков: надпись помещается в одну строку */
+.m-desk .uk-sp__foot-end > .uk-btn {
+  flex: 1 1 0;
+  padding-inline: 10px;
+}
+.m-desk .uk-sp__foot-end > .uk-btn > svg {
+  display: none;
+}
+/* Два варианта рядом, а не друг под другом */
+.m-pos .uk-rmk__choice {
+  flex-flow: row wrap;
+}
+.m-pos .uk-rmk__choice button {
+  flex: 1 1 40%;
+}
+/* «Чек проведён» и узкий экран: пока набирают, кнопки не закреплены, иначе места для поля не остаётся (замечание 952) */
+.m-pos .uk-rmk__modal:has(:is(input, textarea):focus) > .uk-rmk__actions:has(> :nth-child(3)) {
+  position: static;
+}
+@media (max-width: 340px) {
+  .m-pos .uk-rmk__modal:has(:is(input, textarea):focus) > .uk-rmk__actions {
+    position: static;
+  }
+}
+/* Шаг документа: поля от края — как во всех формах (замечание 892) */
+.m-desk .m-block .uk-page > .uk-sp > .uk-sp__body {
+  padding: 0;
 }

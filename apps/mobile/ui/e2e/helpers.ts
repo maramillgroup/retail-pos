@@ -28,7 +28,7 @@ export async function typePin(page: Page, pin: string) {
   for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
 }
 
-/** Окно подтверждения: своих цифр в нём нет (замечание 981), курсор в поле, набирают клавиатурой телефона. */
+/** Окно подтверждения: своих цифр в нём нет (замечание 951), курсор в поле, набирают клавиатурой телефона. */
 export async function confirmPin(page: Page, pin = readSeed().pin) {
   const field = page.getByRole("textbox", { name: "PIN-код" });
   await expect(field).toBeFocused();

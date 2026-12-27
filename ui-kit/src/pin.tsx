@@ -35,7 +35,7 @@ export function pinPush(pin: string, digit: string): string {
 let padInDialogs = false;
 let savePad: (on: boolean) => void = () => undefined;
 const padListeners = new Set<() => void>();
-/** Своих цифр в окнах нет — набирают клавиатурой устройства (телефон, замечание 981). */
+/** Своих цифр в окнах нет — набирают клавиатурой устройства (телефон, замечание 951). */
 let systemKeyboard = false;
 export function pinBySystemKeyboard() {
   systemKeyboard = true;
@@ -103,7 +103,7 @@ function PadToggle({ open, disabled, onToggle }: { open: boolean; disabled?: boo
  */
 export function PinKeys({ value, onChange, disabled, children }: { value: string; onChange: (v: string) => void; disabled?: boolean; children?: ReactNode }) {
   const open = usePadInDialogs();
-  // У телефона своя цифровая клавиатура: второй под ней не бывает (замечание 981).
+  // У телефона своя цифровая клавиатура: второй под ней не бывает (замечание 951).
   if (systemKeyboard) return children ? <div className="uk-pin-keys">{children}</div> : null;
   return (
     <div className="uk-pin-keys">
@@ -119,7 +119,7 @@ export function PinKeys({ value, onChange, disabled, children }: { value: string
  * набор с клавиатуры, Enter — `onSubmit` или кнопка формы. Под кружками — круглые цифры и надпись «Показать цифры» /
  * «Скрыть цифры», которая их открывает и закрывает. На входе (`place="entry"`) они открыты, в остальных местах (`place="dialog"`)
  * закрыты, пока на этом компьютере их не откроют. Других полей для PIN-кода нет. На телефоне своих цифр нет: касание
- * кружков открывает клавиатуру телефона (замечание 981).
+ * кружков открывает клавиатуру телефона (замечание 951).
  *
  * Не поле пароля: система и браузер не подставляют сохранённое. Скан бейджа при курсоре в поле забирает `useScanner`
  * (`data-scan="badge"`).

@@ -9,7 +9,7 @@ const win = (name: string | RegExp) => page.getByRole("dialog", { name });
 const money = (t: string) => Number(t.replace(/[^\d]/g, ""));
 const due = async () => money(await page.locator(".m-pay b").innerText());
 
-/** PIN-код в окне кассы: своих цифр нет, набирают клавиатурой телефона (замечание 981). */
+/** PIN-код в окне кассы: своих цифр нет, набирают клавиатурой телефона (замечание 951). */
 async function sign(ok: string) {
   const w = page.getByRole("dialog").last();
   await confirmPin(page);
