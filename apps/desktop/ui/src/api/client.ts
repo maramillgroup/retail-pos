@@ -852,7 +852,7 @@ export const api = {
   checkByCode: (session: string, code: string) => request<CheckView>("GET", `/pos/checks/by-code/${encodeURIComponent(code)}`, { session }),
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
   addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
-  endStaff: (session: string, userId: string) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, {}),
+  endStaff: (session: string, userId: string, confirmation: Confirmation) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, { confirmation }),
   quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean; order_id?: string | null } = {}) =>
     request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false, order_id: pay.order_id ?? null }),
   /** Акции (ТЗ §9.3; ADR-0065); продажи по акциям — касса. */

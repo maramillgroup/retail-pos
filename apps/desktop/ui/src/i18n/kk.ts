@@ -799,6 +799,8 @@ export const kk: Record<StringKey, string> = {
   "pos.not_fiscal": "Фискалды құжат емес",
   "pos.end_work": "Жұмысты аяқтау",
   "pos.end_work_question": "{leave} жұмысты аяқтай ма?",
+  "pos.end_work_hint": "Қызметкердің өзі растайды. Басқаны құқығы бар қызметкер шығарады.",
+  "pos.end_work_ok": "Жұмысты аяқтау",
   "pos.stale_marks": "Ауысымдағы белгі өткен күннен: {names}. Бүгінгі ортақ сатуда үлес болуы үшін қайта белгілену керек.",
   "pos.mark_again": "Қайта белгілену",
   "pos.stale_since": "өткен күнгі белгі, {at}",

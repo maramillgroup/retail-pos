@@ -23,6 +23,7 @@ ADR-0038). Склад — через публичный API `module-stock` (`ser
 | Маршрут | Право |
 | --- | --- |
 | `GET /state`, `POST /quote`, `POST /approvals`, `POST /checks`, `GET /checks`, `GET /checks/{id}`, `POST /checks/{id}/delete-held`, `POST /staff`, `POST /staff/{user}/end` | `pos.sell` |
+| `POST /staff/{user}/end` — другого сотрудника: подтверждает тот, у кого есть право (ADR-0098) | `pos.shift.staff_end` (PIN) |
 | `POST /shifts/open`, `GET /shifts/current/report`, `POST /shifts/current/close` | `pos.shift.open_close` |
 | `POST /returns` | `pos.return` (PIN) |
 | `GET /cash-ops/payees` | `pos.cash_in_out` |

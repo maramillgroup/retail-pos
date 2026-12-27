@@ -310,6 +310,23 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: "u2" }, "");
   });
 
+  it("снять со смены: подтверждает сам сотрудник, он выбран сразу, или тот, у кого есть право (замечание 900)", () => {
+    const people = [
+      { id: "u1", label: "Татьяна — Продавец", rights: ["pos.sell"] },
+      { id: "u2", label: "Дана — Продавец", rights: ["pos.sell"] },
+      { id: "u3", label: "Марина — Управляющий", rights: ["pos.sell", "pos.shift.staff_end"] },
+    ];
+    render(
+      <ConfirmPeopleContext.Provider value={{ people, me: "u1", refresh: () => {} }}>
+        <ConfirmDialog anyone right="pos.shift.staff_end" self="u2" title="Дана заканчивает работу?" okLabel="Завершить работу" onConfirm={vi.fn()} onClose={() => {}} />
+      </ConfirmPeopleContext.Provider>,
+    );
+    const who = screen.getByRole("button", { name: "Сотрудник" });
+    expect(who.textContent).toContain("Дана");
+    fireEvent.click(who);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Дана — Продавец", "Марина — Управляющий"]);
+  });
+
   it("подпись «Выберите» — не пункт списка причин (замечание 616)", () => {
     render(<ConfirmDialog title="Отменить?" okLabel="Да" reasonLabel="Причина" reasons={["ошибка в цене"]} onConfirm={vi.fn()} onClose={() => {}} />);
     const box = screen.getByRole("button", { name: "Причина" });
