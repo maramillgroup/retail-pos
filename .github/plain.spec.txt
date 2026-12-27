@@ -1,0 +1,30 @@
+import { expect, test } from "@playwright/test";
+
+// Падает ли страница сама, без имитации клавиатуры и вырезов.
+for (let n = 0; n < 4; n++) {
+  test(`вход ${n}: просто открыть заново`, async ({ page }) => {
+    for (let i = 0; i < 8; i++) {
+      await page.goto("./");
+      await page.waitForTimeout(700);
+      console.log(n, i, (await page.locator("body").innerText()).split("\n")[0]);
+    }
+  });
+  test(`подключение ${n}: просто открыть заново`, async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.getItem("looks") ?? (localStorage.clear(), sessionStorage.setItem("looks", "1")));
+    for (let i = 0; i < 8; i++) {
+      await page.goto("./");
+      await expect(page.getByRole("heading", { name: "Подключение телефона" })).toBeVisible();
+      await page.getByLabel("Название телефона").focus();
+      await page.waitForTimeout(300);
+    }
+  });
+  test(`клавиатура ${n}: видимая часть меньше`, async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.getItem("looks") ?? (localStorage.clear(), sessionStorage.setItem("looks", "1")));
+    for (let i = 0; i < 4; i++) {
+      await page.goto("./");
+      await page.getByLabel("Название телефона").focus();
+      await page.evaluate(() => (document.head.appendChild(document.createElement("style")).textContent = ":root{--view-bottom:273px !important}"));
+      await page.waitForTimeout(300);
+    }
+  });
+}

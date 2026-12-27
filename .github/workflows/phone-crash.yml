@@ -2,7 +2,7 @@ name: Временно — падение страницы в прежних Saf
 on:
   push:
     branches: [claude/project-thread-buodo7]
-    paths: [.github/workflows/phone-crash.yml]
+    paths: [.github/workflows/phone-crash.yml, .github/plain.spec.txt]
 
 permissions:
   contents: read
@@ -19,14 +19,14 @@ env:
 
 jobs:
   crash:
-    name: ${{ matrix.safari }} container ${{ matrix.at }}
+    name: ${{ matrix.safari }} вариант ${{ matrix.at }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         safari: ["17.4", "18.0"]
-        at: ["#root", "body", "html", "none"]
+        at: [plain, app, layout, app-all, layout-all]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/postgres
@@ -45,10 +45,19 @@ jobs:
       - run: pnpm --filter @retail/mobile-ui exec playwright install --with-deps webkit
       - name: Повторы
         run: |
-          grep -o '#root{[^}]*}' apps/mobile/ui/dist/assets/*.css
-          sed -i 's/#root{container-type:inline-size}/${{ matrix.at }}{container-type:inline-size}/' apps/mobile/ui/dist/assets/*.css
-          grep -c '${{ matrix.at }}{container-type:inline-size}' apps/mobile/ui/dist/assets/*.css
-          sed -i 's/--project="$1"/--project="$1" -g "подключение, вход" --repeat-each 12/' apps/mobile/ui/looks/ci.sh
+          node -e '
+            const fs = require("fs"), dir = "apps/mobile/ui/dist/assets/";
+            const css = { plain: "#root{container-type:inline-size}", app: ".m-app{container-type:inline-size}.m-app :is(.m-veil,.uk-scrim,.uk-sp-bg,.uk-cf-bg,.uk-sh-bg,.uk-pv-bg,.uk-rmk__scrim){top:0!important;bottom:0!important}", layout: ".m-app{container-type:inline-size;contain:layout}.m-app :is(.m-veil,.uk-scrim,.uk-sp-bg,.uk-cf-bg,.uk-sh-bg,.uk-pv-bg,.uk-rmk__scrim){top:0!important;bottom:0!important}" }[process.argv[1].split("-")[0]];
+            for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".css"))) {
+              const s = fs.readFileSync(dir + f, "utf8");
+              if (s.includes("#root{container-type:inline-size}")) console.log("вариант в", f), fs.writeFileSync(dir + f, s.replace("#root{container-type:inline-size}", css));
+            }
+          ' "${{ matrix.at }}"
+          case "${{ matrix.at }}" in
+            *-all) ;;
+            plain) cp .github/plain.spec.txt apps/mobile/ui/looks/looks.spec.ts;;
+            *) sed -i 's/--project="$1"/--project="$1" -g "подключение, вход" --repeat-each 8/' apps/mobile/ui/looks/ci.sh;;
+          esac
           apps/mobile/ui/looks/ci.sh iphone || true
         env:
           RETAIL_PHONE_DIR: ${{ github.workspace }}/apps/mobile/ui/dist
