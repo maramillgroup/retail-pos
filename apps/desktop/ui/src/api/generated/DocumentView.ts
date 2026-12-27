@@ -24,6 +24,10 @@ markup_bp: number | null, posted_at: string | null, unposted_at: string | null, 
  */
 elsewhere: string | null, labels_printed_at: string | null, 
 /**
+ * Сколько этикеток напечатано после проведения — «Напечатано этикеток: 1 из 4» (замечание 1019).
+ */
+labels_printed_count: number, 
+/**
  * Последнее сохранение — «Сохранено · 17:52».
  */
 updated_at: string, author: string, version: number, 
