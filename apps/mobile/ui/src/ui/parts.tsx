@@ -34,7 +34,13 @@ export function Header({ title, sub, onMenu, onBack, children }: { title: string
     fit();
     const seen = new ResizeObserver(fit);
     seen.observe(box);
-    return () => seen.disconnect();
+    // Шрифт программы пришёл позже первого показа: слово стало шире, а полоса — нет (замечание 961).
+    let live = true;
+    void document.fonts.ready.then(() => live && fit());
+    return () => {
+      live = false;
+      seen.disconnect();
+    };
   }, [title]);
   return (
     <header className="m-head">
