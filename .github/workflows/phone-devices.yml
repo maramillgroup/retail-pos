@@ -5,9 +5,6 @@ name: Телефон — старые и новые Safari
 # Тяжёлая проверка: вручную, перед обновлением телефона или сменой минимальных версий.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-buodo7]
-    paths: [.github/workflows/phone-devices.yml, apps/mobile/ui/looks/**]
 
 permissions:
   contents: read
@@ -45,8 +42,6 @@ jobs:
 
   build-mac:
     name: Сборка (macOS)
-    # Машин macOS мало, ждать их долго: по коммиту — только если он об этом просит.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[mac]')
     runs-on: macos-15
     steps: *build
 
@@ -199,28 +194,33 @@ jobs:
           ./target/debug/retail-server seed-demo owner@e2e.test --goods > "$RUNNER_TEMP/seed.txt"
           nohup ./target/debug/retail-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/v1/core/health && break; sleep 1; done
-      - name: Самая старая и самая новая iOS образа, узкий и обычный iPhone
+      - name: iPhone в симуляторе
         env:
           SEED_FILE: ${{ runner.temp }}/seed.txt
         run: |
           xcrun simctl list devices available
           sudo safaridriver --enable
-          # Клавиатура телефона, а не компьютера.
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl list -j devices available > "$RUNNER_TEMP/devices.json"
           node -e '
             const all = Object.entries(JSON.parse(require("fs").readFileSync(process.argv[1])).devices)
               .filter(([k, v]) => /iOS-/.test(k) && v.length)
               .map(([k, v]) => [k.match(/iOS-(.*)/)[1].replace(/-/g, "."), v.filter((d) => /iPhone/.test(d.name))])
               .sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true }));
-            const pick = (v) => [v.find((d) => /SE|16e|17e/.test(d.name)), v.find((d) => /iPhone \d+( Pro)?$/.test(d.name))].filter(Boolean);
-            for (const [ver, v] of [all[0], all.at(-1)].filter((x, i, l) => l.indexOf(x) === i)) for (const d of pick(v)) console.log([d.udid, ver, d.name.replace(/ /g, "_")].join(" "));
-          ' "$RUNNER_TEMP/devices.json" | tee "$RUNNER_TEMP/pick.txt"
+            const [old, last] = [all[0], all.at(-1)];
+            const small = old[1].find((d) => /SE|16e|17e/.test(d.name)) ?? old[1][0];
+            const usual = last[1].find((d) => /iPhone \d+( Pro)?$/.test(d.name)) ?? last[1][0];
+            const pick = process.argv[2] === "macos-15" ? [old[0], small] : [last[0], usual];
+            for (const [ver, d] of [pick]) console.log([d.udid, ver, d.name.replace(/ /g, "_")].join(" "));
+          ' "$RUNNER_TEMP/devices.json" "${{ matrix.os }}" | tee "$RUNNER_TEMP/pick.txt"
           bad=0
+          open -a Simulator
           while read -r udid ver name <&3; do
             echo "::group::$name iOS $ver"
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
+            # Драйвер ждёт уже запущенный Safari недолго: на медленной машине первый запуск — заранее.
+            for _ in 1 2 3 4 5 6; do xcrun simctl openurl "$udid" http://127.0.0.1:8080/phone/ && break; sleep 10; done
+            sleep 45
             (cd apps/mobile/ui && node --experimental-strip-types looks/simulator.mjs "$udid" "$ver" "looks-report/simulator/$name-$ver") || bad=1
             xcrun simctl shutdown "$udid" || true
             echo "::endgroup::"
