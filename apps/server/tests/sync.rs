@@ -965,11 +965,13 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
         post(app, auth, "/api/v1/pos/approvals", body).await
     };
 
-    // Рабочий сервер: включить нельзя, чужой код не проходит.
+    let by = |who: Uuid, pin: &str| json!({ "confirmation": { "by": "pin", "pin": pin, "user_id": who } });
+
+    // Рабочий сервер: включить нельзя и с верным кодом владельца, чужой код не проходит.
     ping(&net).await.unwrap();
     let owner = auth_of(&login(&lapp, o, PIN).await);
     assert_eq!(
-        post(&lapp, &owner, start, json!({})).await.status,
+        post(&lapp, &owner, start, by(o.user_id, PIN)).await.status,
         StatusCode::FORBIDDEN
     );
     assert_ne!(login(&lapp, o, "0000").await.status, StatusCode::OK);
@@ -988,7 +990,20 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(post(&lapp, "", start, json!({})).await.status, StatusCode::UNAUTHORIZED);
-    let on = post(&lapp, &owner, start, json!({})).await;
+    // Замечание 837: владелец уже вошёл, но без его PIN-кода прямой запрос не проходит — ни пустой, ни с неверным кодом,
+    // ни с кодом управляющего.
+    let none = post(&lapp, &owner, start, json!({})).await;
+    assert_eq!(none.body["code"], json!("confirm_required"), "{:?}", none.body);
+    for wrong in [
+        by(o.user_id, ""),
+        by(o.user_id, "0000"),
+        by(m.user_id, &m.temporary_pin),
+    ] {
+        let r = post(&lapp, &owner, start, wrong).await;
+        assert!(!r.status.is_success(), "{:?}", r.body);
+    }
+    assert!(!net.is_pin_free());
+    let on = post(&lapp, &owner, start, by(o.user_id, PIN)).await;
     assert_eq!(
         on.body,
         json!({ "available": true, "on": false, "pin_free": true }),
@@ -1060,9 +1075,15 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
             .await
             .unwrap();
     assert_eq!(marks, [true, false]);
+    let confirmed: Vec<String> =
+        sqlx::query_scalar("SELECT confirmed_by::text FROM audit_log WHERE diff ? 'pin_free' ORDER BY at, id")
+            .fetch_all(&local_db.owner)
+            .await
+            .unwrap();
+    assert_eq!(confirmed, ["pin", "none"]);
 
     // Сервер перестал быть сервером разработки — выключается при первой же проверке связи.
-    post(&lapp, &owner, start, json!({})).await;
+    post(&lapp, &owner, start, by(o.user_id, PIN)).await;
     assert!(net.is_pin_free());
     net.set_closed(false).unwrap();
     dev.store(false, Ordering::SeqCst);
@@ -2286,6 +2307,35 @@ async fn returns_and_last_pair_on_two_computers() {
     }
     assert_eq!(on_hand(&central.owner, &sku).await.0, -1);
     assert_eq!(told(&central, "stock.negative").await, 1);
+
+    // Замечание 840: продажу без остатка подтвердили PIN-кодом при связи — уведомление одно, от этой кассы; второй
+    // компьютер, получив обе продажи сразу или по одной, о «двух устройствах без связи» не сообщает.
+    for (article, apart) in [("ART-2", true), ("ART-3", false)] {
+        let before = told(&central, "stock.negative").await;
+        let r = receipt(&a.app, &a.auth, "Сапоги", article, 1).await;
+        let sku = r.body["lines"][0]["sku_id"].clone();
+        a.meet().await;
+        b.meet().await;
+        sell(&a, &sku, 1).await;
+        if apart {
+            a.meet().await;
+            b.meet().await;
+        }
+        let mut body = json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],
+            "payments": [{ "method": "card", "amount": 2_000_000, "cash_given": null }] });
+        let refused = post(&a.app, &a.auth, "/api/v1/pos/checks", body.clone()).await;
+        assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+        body["no_stock_confirmation"] = confirm()["confirmation"].clone();
+        let sold = post(&a.app, &a.auth, "/api/v1/pos/checks", body).await;
+        assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+        work(&[&a]).await;
+        a.meet().await;
+        b.meet().await;
+        work(&[&b]).await;
+        b.meet().await;
+        assert_eq!(on_hand(&b.db.owner, &sku).await.0, -1);
+        assert_eq!(told(&central, "stock.negative").await, before + 1, "{article}");
+    }
     central.drop().await;
     a.db.drop().await;
     b.db.drop().await;

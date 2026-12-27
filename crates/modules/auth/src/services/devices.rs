@@ -1,6 +1,5 @@
 //! «Отвязать этот компьютер»: кто может и когда.
 
-use contracts::Permission;
 use contracts::api::DeleteRoleRequest;
 use platform::{AppError, AppResult, Ctx, Db};
 
@@ -17,20 +16,6 @@ pub async fn confirm_unlink(db: &Db, ctx: &Ctx, req: &DeleteRoleRequest) -> AppR
     if open {
         return Err(AppError::Validation(i18n::tr("device-unlink-shift").into()));
     }
-    let who = super::confirm::confirm_by_any(
-        db,
-        ctx,
-        Permission::SettingsCompany,
-        req.confirmation.as_ref(),
-        chrono::Utc::now(),
-    )
-    .await?;
-    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let owner = super::authz::is_owner(&mut tx, who.user_id).await?;
-    tx.commit().await?;
-    if owner {
-        Ok(())
-    } else {
-        Err(AppError::Validation(i18n::tr("device-unlink-owner-only").into()))
-    }
+    super::confirm::confirm_by_owner(db, ctx, req.confirmation.as_ref(), i18n::tr("device-unlink-owner-only")).await?;
+    Ok(())
 }
