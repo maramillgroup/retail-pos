@@ -5,9 +5,6 @@ name: Телефон — старые и новые Safari
 # Тяжёлая проверка: вручную, перед обновлением телефона или сменой минимальных версий.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-buodo7]
-    paths: [.github/workflows/phone-devices.yml, apps/mobile/ui/**, ui-kit/**]
 
 permissions:
   contents: read
@@ -45,8 +42,6 @@ jobs:
 
   build-mac:
     name: Сборка (macOS)
-    # Машин macOS мало, ждать их долго: по коммиту — только если он об этом просит.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[mac]')
     runs-on: macos-15
     steps: *build
 
@@ -205,8 +200,6 @@ jobs:
         run: |
           xcrun simctl list devices available
           sudo safaridriver --enable
-          # Клавиатура телефона, а не компьютера.
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl list -j devices available > "$RUNNER_TEMP/devices.json"
           node -e '
             const all = Object.entries(JSON.parse(require("fs").readFileSync(process.argv[1])).devices)
