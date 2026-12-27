@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
+
 use crate::{Permission, RoleCode};
 
 mod events;
@@ -264,8 +266,12 @@ pub struct NotificationQuery {
     pub till: bool,
     /// Статус в журнале: `unread` / `read`.
     pub status: Option<String>,
-    pub section: Option<String>,
-    pub level: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub section: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub level: Many<String>,
     /// Одно событие: журнал, открытый из сводки (замечание 570).
     pub event: Option<String>,
     pub q: Option<String>,

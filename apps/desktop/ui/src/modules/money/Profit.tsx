@@ -29,7 +29,7 @@ const payrollNote = (left: string | null, month: string) => (left === null ? "" 
 
 export function Profit({ session, storeName, canClose, onLock }: { session: string; storeName: string; canClose: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
-  const { filters, setFilters, search, setSearch } = useListState<Filters>("money.profit", () => DEFAULTS);
+  const { filters, setFilters, search, setSearch } = useListState<Filters>("money.profit", DEFAULTS);
   const [draft, setDraft] = useState(filters);
   const [open, setOpen] = useState(false);
   const [report, setReport] = useState<ProfitReport | null>(null);

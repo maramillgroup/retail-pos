@@ -132,7 +132,7 @@ test("уведомление «Смена закрыта с расхождени
   await expect(page).toHaveURL(/#\/notifications$/);
   const table = page.getByRole("table", { name: "Все уведомления" });
   await expect(table.getByRole("row", { name: new RegExp(`Смена № ${no} закрыта с излишком`) })).toBeVisible();
-  await expect(page.getByText("За 30 дней")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Убрать фильтр/ })).toHaveCount(0);
   await page.getByPlaceholder("Поиск по тексту уведомления").fill("нет такого уведомления");
   await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
   await page.getByPlaceholder("Поиск по тексту уведомления").fill(`Смена № ${no}`);

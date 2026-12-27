@@ -418,10 +418,13 @@ struct Row {
     wanted: bool,
 }
 
+/// Больше уведомлений за 90 дней журнал не показывает.
+const MAX_LIST: i32 = 5000;
+
 /// Уведомления вошедшего сотрудника — центр уведомлений и журнал.
 pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<NotificationList> {
     let user = ctx.user()?;
-    let limit = i64::from(q.limit.unwrap_or(50).clamp(1, 500));
+    let limit = i64::from(q.limit.unwrap_or(50).clamp(1, MAX_LIST));
     let days = i32::max(q.days.unwrap_or(90), 1);
     let date = |v: &Option<String>, what: &str| -> AppResult<Option<chrono::NaiveDate>> {
         v.as_deref()
@@ -455,8 +458,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
                                   AND (n.read_at IS NULL OR (n.level = 'confirm' AND n.at > now() - interval '2 minutes'))
                     WHEN $12 THEN n.till ELSE n.in_app END
            AND (NOT $3 OR n.read_at IS NULL)
-           AND ($4::text IS NULL OR n.section = $4)
-           AND ($5::text IS NULL OR n.level = $5)
+           AND (cardinality($4::text[]) = 0 OR n.section = ANY($4))
+           AND (cardinality($5::text[]) = 0 OR n.level = ANY($5))
            AND ($13::text IS NULL OR n.event = $13)
            AND ($6::text IS NULL OR app_match(concat_ws(' ', n.title, n.sub), '', $6))
            AND ($8::text IS NULL OR ($8 = 'unread') = (n.read_at IS NULL))
@@ -467,8 +470,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(user)
     .bind(days)
     .bind(q.unread)
-    .bind(q.section.as_deref())
-    .bind(q.level.as_deref())
+    .bind(q.section.as_slice())
+    .bind(q.level.as_slice())
     .bind(text)
     .bind(limit)
     .bind(q.status.as_deref())

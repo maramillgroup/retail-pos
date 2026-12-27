@@ -359,7 +359,7 @@ async fn shift_sale_return_cash_and_close() {
 
     // 274 / 324: «Продажи › Чеки» — продажи и возвраты за сегодня, отбор по типу, номеру и товару; «Деньги › Касса» —
     // смена с выручкой и наличными за вычетом возвратов.
-    let list = get(&app, &owner, "/api/v1/pos/receipts?days=1").await;
+    let list = get(&app, &owner, "/api/v1/pos/receipts").await;
     assert_eq!(list.status, StatusCode::OK, "{:?}", list.body);
     let rows = list.body["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 4, "{rows:?}");
@@ -378,8 +378,42 @@ async fn shift_sale_return_cash_and_close() {
         .filter_map(|r| r["discount"].as_i64())
         .sum();
     let profit: i64 = rows.iter().filter_map(|r| r["profit"].as_i64()).sum();
-    let only_returns = get(&app, &owner, "/api/v1/pos/receipts?days=1&kind=return").await;
+    let only_returns = get(&app, &owner, "/api/v1/pos/receipts?kind=return").await;
     assert_eq!(only_returns.body["rows"].as_array().unwrap().len(), 1);
+    // Несколько видов сразу — как без фильтра (ADR-0102).
+    let both = get(&app, &owner, "/api/v1/pos/receipts?kind=sale%3Breturn").await;
+    assert_eq!(both.body["count"].as_i64(), Some(4));
+    // Период — дни чеков по часам магазина, обе границы входят.
+    let day: chrono::NaiveDate = sqlx::query_scalar(
+        "SELECT (max(c.at) AT TIME ZONE t.timezone)::date FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id GROUP BY t.id",
+    )
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    let before = day.pred_opt().unwrap();
+    let after = day.succ_opt().unwrap();
+    for (query, n) in [
+        (format!("from={day}"), 4),
+        (format!("from={after}"), 0),
+        (format!("to={before}"), 0),
+        (format!("to={after}"), 4),
+    ] {
+        let found = get(&app, &owner, &format!("/api/v1/pos/receipts?{query}")).await;
+        assert_eq!(found.body["count"].as_i64(), Some(n), "чеки: {query}");
+    }
+    let bad = get(&app, &owner, "/api/v1/pos/receipts?from=01.12.2026").await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+    for (query, n) in [(format!("from={after}"), 0), (format!("to={after}"), 1)] {
+        let found = get(&app, &owner, &format!("/api/v1/pos/shifts?{query}")).await;
+        assert_eq!(
+            (
+                found.body["period_count"].as_i64(),
+                found.body["rows"].as_array().map(Vec::len)
+            ),
+            (Some(i64::try_from(n).unwrap()), Some(n)),
+            "смены: {query}"
+        );
+    }
     let by_no = get(&app, &owner, "/api/v1/pos/receipts?q=1&kind=sale").await;
     assert_eq!(by_no.body["rows"].as_array().unwrap().len(), 1, "{:?}", by_no.body);
     let by_name = get(&app, &owner, "/api/v1/pos/receipts?q=%D0%B7%D0%B0%D0%BC%D1%88%D0%B0").await;
@@ -421,7 +455,7 @@ async fn shift_sale_return_cash_and_close() {
         (Some(of_sales), Some(profit))
     );
     assert_eq!(shifts.body["current"], Value::Null);
-    assert_eq!(shifts.body["month_count"].as_i64(), Some(1));
+    assert_eq!(shifts.body["period_count"].as_i64(), Some(1));
     let events: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE event = 'pos.check.created'")
         .fetch_one(&t.owner)
         .await
@@ -646,13 +680,13 @@ async fn mockup_staff_pay_column_linked_returns_percent_and_other() {
 
     // Прибыль чеков и смен — только с правом «прибыль»: продавцу сервер её не отдаёт.
     let (_, seller) = sign_in(&app, EMAIL, PASSWORD, sel.user_id, &sel.temporary_pin, SELLER_PIN).await;
-    let mine = get(&app, &seller, "/api/v1/pos/receipts?days=1").await;
+    let mine = get(&app, &seller, "/api/v1/pos/receipts").await;
     if mine.status == StatusCode::OK {
         for r in mine.body["rows"].as_array().unwrap() {
             assert_eq!(r["profit"], Value::Null, "{r:?}");
         }
     }
-    let full = get(&app, &owner, "/api/v1/pos/receipts?days=1").await;
+    let full = get(&app, &owner, "/api/v1/pos/receipts").await;
     assert_eq!(
         full.body["rows"][0]["profit"].as_i64(),
         Some(4_800_000 - 2 * 1_200_000),

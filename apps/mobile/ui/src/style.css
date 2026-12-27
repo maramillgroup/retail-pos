@@ -833,6 +833,94 @@ body {
     opacity: 0.4;
   }
 }
+/* Страница поверх экрана: шапка стоит, двигается содержимое (ADR-0102) */
+.m-veil[data-page] {
+  align-items: stretch;
+  background: none;
+}
+.m-page {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  animation: m-page 0.2s ease-out;
+}
+@keyframes m-page {
+  from {
+    transform: translateX(40px);
+    opacity: 0.4;
+  }
+}
+.m-page .m-ib[data-accent]:disabled {
+  opacity: 0.45;
+}
+:is(.m-app, .m-veil) .m-reset {
+  min-height: 44px;
+  padding: 0 10px;
+  background: none;
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.m-filters {
+  padding: 10px 14px 0;
+}
+.m-filters .uk-fp__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.m-filters .uk-fp__label {
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.m-filters .m-select,
+.m-filters .uk-fp__input,
+.m-filters .uk-pill:not([aria-pressed="true"]) {
+  background: var(--surface);
+}
+.m-filters .uk-fp__input {
+  min-height: 52px;
+  border-radius: 16px;
+  padding: 0 14px;
+}
+.m-filters .uk-pill {
+  min-height: 44px;
+}
+.m-pick > .m-line > svg:last-child {
+  color: var(--accent-ink);
+}
+.m-period {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.m-period .m-ib {
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  border-radius: 16px;
+}
+.m-period .m-ib:not([data-accent]) {
+  background: var(--surface);
+}
+.uk-cal.m-cal {
+  position: static;
+  width: auto;
+  margin: 10px 14px;
+  border: 0;
+  border-radius: 22px;
+  box-shadow: none;
+}
+.m-cal .uk-cal__day {
+  height: 46px;
+}
+.m-cal .uk-cal__month {
+  min-height: 50px;
+}
 .m-brand {
   display: flex;
   align-items: center;
@@ -1806,13 +1894,6 @@ body {
 .m-block__act {
   margin-top: 14px;
 }
-.m-panel .uk-fp {
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
 .m-head__slot .uk-tb {
   width: 44px;
   height: 44px;
@@ -2086,9 +2167,6 @@ body {
 .m-desk .uk-stabs:has(~ .uk-kb, ~ .uk-kb-art, ~ * .uk-kb, ~ * .uk-kb-art) {
   display: none;
 }
-.m-sheet .uk-fp__grid {
-  grid-template-columns: 1fr;
-}
 .m-entry__back {
   position: absolute;
   z-index: 1;
@@ -2297,10 +2375,6 @@ body {
   height: auto;
   min-height: 40px;
   font-size: 15px;
-}
-/* Фильтры экранов с компьютера: кнопки во всю ширину, как в остальных списках (замечание 890) */
-.m-sheet .uk-fp__actions > * {
-  flex: 1 1 auto;
 }
 /* PIN-код в окнах: кружки как на входе; касание открывает клавиатуру телефона (замечание 951) */
 .uk-pin-input {

@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { fold } from "./format";
+import { Icon } from "./icons";
 import { boxInWindow } from "./place";
 import { tr } from "./i18n";
 
@@ -21,6 +22,7 @@ export function PickList({
   id: buttonId,
   invalid,
   off,
+  many = false,
 }: {
   label: string;
   value: string;
@@ -38,6 +40,8 @@ export function PickList({
   invalid?: boolean;
   /** Пункты, которые выбрать нельзя: значение → почему. Видны серыми с пояснением (замечание 90 к b1.6). */
   off?: Record<string, string>;
+  /** Можно отметить несколько: `value` — значения через «;», пункт со значением `""` снимает все. Список не закрывается. */
+  many?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -52,7 +56,10 @@ export function PickList({
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const typed = useRef({ text: "", at: 0 });
-  const current = options.find(([v]) => v === value);
+  const chosen = many ? value.split(";").filter(Boolean) : [value];
+  const picked = options.filter(([v]) => chosen.includes(v));
+  const text = many && chosen.length > 2 ? tr("kit.chosen_count", { count: chosen.length }) : picked.map(([, t]) => t).join(", ") || (options.find(([v]) => v === value)?.[1] ?? placeholder);
+  const marked = (v: string) => (many && v === "" ? chosen.length === 0 : chosen.includes(v));
   const withSearch = search ?? options.length > 8;
   const shown = useMemo(() => {
     const f = fold(q.trim());
@@ -61,9 +68,9 @@ export function PickList({
 
   const show = () => {
     // Ничего не выбрано и подсказать нечего — ни один пункт не подсвечен, иначе он кажется выбранным (замечание 529).
-    const chosen = options.findIndex(([v]) => v === value);
+    const at = options.findIndex(([v]) => marked(v));
     setQ("");
-    setActive(chosen >= 0 && (value || !anchor) ? chosen : options.findIndex(([v]) => v === anchor));
+    setActive(at >= 0 && (value || !anchor) ? at : options.findIndex(([v]) => v === anchor));
     // На Mac щелчок мышью не ставит курсор на кнопку, и стрелки с Enter уходили мимо списка (замечание 519).
     if (!withSearch) btn.current?.focus();
     const r = btn.current && boxInWindow(btn.current);
@@ -84,6 +91,13 @@ export function PickList({
   const pick = (i: number) => {
     const o = shown[i];
     if (o && off?.[o[0]]) return;
+    if (o && many) {
+      setActive(i);
+      if (!o[0]) return onChange("");
+      const next = marked(o[0]) ? chosen.filter((v) => v !== o[0]) : options.map(([v]) => v).filter((v) => v === o[0] || chosen.includes(v));
+      // Отмечено всё — то же, что «Все».
+      return onChange(next.length === options.filter(([v]) => v).length ? "" : next.join(";"));
+    }
     if (o) onChange(o[0]);
     close();
   };
@@ -186,7 +200,7 @@ export function PickList({
         onClick={() => (open ? close() : show())}
         onKeyDown={onKey}
       >
-        {current ? current[1] : placeholder}
+        {text}
       </button>
       {open && (
         // Щелчок в списке не доходит до <label> вокруг поля: иначе метка «нажимала» кнопку и список открывался снова
@@ -211,7 +225,7 @@ export function PickList({
               onKeyDown={onKey}
             />
           )}
-          <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label}>
+          <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label} aria-multiselectable={many || undefined}>
             {shown.length === 0 && <li className="uk-pick__none">{tr("kit.nothing_found")}</li>}
             {shown.map(([v, t, g], i) => [
               g && g !== shown[i - 1]?.[2] ? (
@@ -223,7 +237,7 @@ export function PickList({
                 key={v}
                 data-i={i}
                 role="option"
-                aria-selected={v === value}
+                aria-selected={marked(v)}
                 aria-disabled={off?.[v] ? true : undefined}
                 title={off?.[v]}
                 className={`uk-pick__opt${i === active ? " uk-pick__opt--active" : ""}${off?.[v] ? " uk-pick__opt--off" : ""}`}
@@ -231,7 +245,8 @@ export function PickList({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(i)}
               >
-                {t}
+                <span className="uk-pick__text">{t}</span>
+                {marked(v) && <Icon name="check" size={16} strokeWidth={2.4} />}
                 {off?.[v] && <small className="uk-pick__why"> · {off[v]}</small>}
               </li>,
             ])}

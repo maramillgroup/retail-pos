@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  dmy,
   ConfirmDialog,
   CountedInput,
   DataTable,
@@ -21,7 +22,6 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentSummary, type SupplierInput, type SupplierRow, type SupplierView } from "../../../api/client";
 import { docNo, stockHref } from "../kinds";
-import { dmy } from "../pages/ReceiptList";
 import { tr } from "../../../i18n";
 import { COMPANY_FORMS } from "../../../i18n/data";
 

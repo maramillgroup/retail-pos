@@ -114,12 +114,13 @@ test("819: открытие смены в невысоком окне — вид
   }
 });
 
-test("821: код или метка места — товары с этого места: список товаров, касса, новый заказ", async ({ page }) => {
+test("821, 1024: код или метка места — товары с этого места в списке товаров и новом заказе, на кассе — «это метка места»", async ({ page }) => {
   const call = await enter(page);
   const mark = String(Date.now() % 1_000_000);
-  const zones = await call<{ id: string; locations: { rack: number }[] }[]>("GET", "/catalog/locations");
-  const rack = Math.max(0, ...zones[0].locations.map((l) => l.rack)) + 1;
-  const place = await call<{ id: string; code: string }>("POST", "/catalog/locations", { zone_id: zones[0].id, rack, shelf: null, description: null });
+  type Zone = { id: string; locations?: { rack: number }[] };
+  const zone = (await call<Zone[]>("GET", "/catalog/locations"))[0] ?? (await call<Zone>("POST", "/catalog/locations/zones", { letter: "A", name: "Торговый зал" }));
+  const rack = Math.max(0, ...(zone.locations ?? []).map((l) => l.rack)) + 1;
+  const place = await call<{ id: string; code: string }>("POST", "/catalog/locations", { zone_id: zone.id, rack, shelf: null, description: null });
   const mine = `Мюли ${mark}`;
   await receiveShoe(call, mine, "38", `ZM-${mark}`, place.id);
   await receiveShoe(call, `Слипоны ${mark}`, "38", `ZS-${mark}`);
@@ -154,8 +155,20 @@ test("821: код или метка места — товары с этого м
   await go(page, "#/home");
   await go(page, "#/pos");
   await expect(page.getByLabel("Сканер или поиск товара")).toBeFocused();
+  // Касса: место хранения — не товар, ни сканом, ни набором.
+  const till = page.getByLabel("Сканер или поиск товара");
+  const says = page.getByText(`L${place.code} — это метка места хранения, а не штрихкод товара`);
+  const goods = page.getByRole("button", { name: new RegExp(`^${mine}`) });
   await scanCode(page, `L${place.code}`);
-  await expect(found.getByRole("button", { name: new RegExp(`^${mine}`) })).toHaveCount(1);
+  await expect(says).toBeVisible();
+  await expect(goods).toHaveCount(0);
+  await till.fill(`L${place.code}`);
+  await expect(says).toBeVisible();
+  await till.fill(place.code);
+  await expect(page.getByRole("status", { name: "Ничего не найдено" })).toBeVisible();
+  await expect(goods).toHaveCount(0);
+  await till.fill(mine);
+  await expect(goods).toHaveCount(1);
   await page.keyboard.press("Escape");
   await closeShift(page);
 });

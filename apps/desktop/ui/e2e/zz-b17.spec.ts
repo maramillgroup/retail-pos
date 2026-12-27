@@ -28,8 +28,7 @@ test("66, 96, 109, 107: «Всего» без поиска, «Найдено» �
   await enter(page);
   await expect(page.locator(".uk-tsearch__kbd")).toHaveText(/^(⌘K|Ctrl K)$/);
   await stockTab(page, "Товары");
-  // У товаров по умолчанию фильтр «В наличии» — это «Найдено»; без фильтров и поиска — «Всего». Поиск и фильтры
-  // сотрудника хранятся на сервере и могли остаться от прошлых тестов.
+  // Без фильтров и поиска — «Всего». Поиск и фильтры сотрудника хранятся на сервере и могли остаться от прошлых тестов.
   await page.getByPlaceholder("Поиск: название, артикул или скан штрихкода").fill("");
   for (let i = 0; i < 5 && (await page.getByRole("button", { name: /^Убрать фильтр/ }).count()); i++) await page.getByRole("button", { name: /^Убрать фильтр/ }).first().click();
   await expect(found(page)).toContainText(/^Всего: \d+ товар/);

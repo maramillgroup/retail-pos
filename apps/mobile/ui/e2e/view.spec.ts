@@ -34,10 +34,10 @@ for (const at of LISTS)
     const filters = page.getByRole("button", { name: "Фильтры", exact: true });
     if (await filters.count()) {
       await filters.click();
-      await expect(page.getByRole("button", { name: "Показать", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Показать/ })).toBeVisible();
       await page.waitForTimeout(400);
       await fits(page, `${at}, фильтры`);
-      await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).first().click();
+      await page.getByRole("dialog").getByRole("button", { name: "Назад", exact: true }).first().click();
     }
     if (at === "notifications" || !(await page.locator(".m-swipe").count())) return;
     await page.locator(".m-swipe").first().click();

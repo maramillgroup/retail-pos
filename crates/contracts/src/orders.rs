@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
+
 /// Откуда пришёл заказ. `site` заводит только интернет-магазин (этап 2).
 pub const CHANNELS: &[&str] = &["phone", "whatsapp", "instagram", "kaspi", "other"];
 pub const DELIVERIES: &[&str] = &["pickup", "courier", "post"];
@@ -54,11 +56,17 @@ pub struct OrderQuery {
     pub q: Option<String>,
     pub from: Option<String>,
     pub to: Option<String>,
-    pub channel: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub channel: Many<String>,
     /// Код статуса или `active` — ещё не выданные и не отменённые.
-    pub status: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub status: Many<String>,
     /// `yes` / `no` / `returned` — был возврат, полный или частичный.
-    pub paid: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub paid: Many<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

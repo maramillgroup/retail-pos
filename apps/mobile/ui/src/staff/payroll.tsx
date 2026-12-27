@@ -70,14 +70,18 @@ interface PayRow {
 export const payroll: ListDef<Timesheet, PayRow> = {
   key: "timesheet",
   icon: "staff",
-  load: (env, f) => api.timesheet(env.session, f.month ?? ""),
+  load: (env, f) => api.timesheet(env.session, f.month || thisMonth()),
   rows: (sheet) => sheet.rows.map((r) => ({ r, sheet })),
   id: ({ r }) => r.user_id,
   match: ({ r }, q) => r.name.toLowerCase().includes(q),
   view: ({ r }) => view(r),
   href: ({ r, sheet }) => `#/staff/timesheet/${r.user_id}?month=${sheet.month}`,
-  filters: [{ key: "month", label: tr("pay.month"), options: () => monthChoices(thisMonth(), 23) }],
-  initial: () => ({ month: thisMonth() }),
+  filter: {
+    none: { month: "" },
+    forms: trForms("staff.forms"),
+    // Без выбора — текущий месяц.
+    fields: () => [{ key: "month", label: tr("pay.month"), at: "period", type: "one", empty: monthTitle(thisMonth()), options: monthChoices(thisMonth(), 23).slice(1) }],
+  },
   sorts: [
     { key: "", label: tr("m.by_name"), by: (a, b) => a.r.name.localeCompare(b.r.name, "ru") },
     { key: "due", label: tr("m.sum_down"), by: (a, b) => b.r.due - a.r.due },

@@ -3418,7 +3418,7 @@ async fn checks_that_come_after_closing_are_counted_in_their_shift() {
     assert_eq!(held, 0);
     let list = read(&b, "/api/v1/pos/shifts").await;
     assert_eq!(
-        (&list["rows"][0]["cash_diff"], &list["month_diff"]),
+        (&list["rows"][0]["cash_diff"], &list["period_diff"]),
         (&json!(0), &json!(0))
     );
     let id = list["rows"][0]["id"].as_str().unwrap();

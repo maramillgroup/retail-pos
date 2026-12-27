@@ -303,7 +303,7 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<PromoView> {
 /// Товары акции: выбранные или, если на все товары, — те, что есть в наличии.
 async fn goods_of(db: &Db, ctx: &Ctx, all: bool, products: &[Uuid]) -> AppResult<Vec<ProductRow>> {
     let filter = ProductFilter {
-        stock: all.then(|| "in".to_owned()),
+        stock: all.then(|| "in".to_owned()).into_iter().collect(),
         ..ProductFilter::default()
     };
     let wanted: HashSet<Uuid> = products.iter().copied().collect();

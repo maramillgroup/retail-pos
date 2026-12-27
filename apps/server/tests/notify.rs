@@ -1182,9 +1182,13 @@ async fn control_events_reach_the_owner() {
     assert_eq!(below.len(), 1, "{items:?}");
     assert!(!below[0]["sub"].as_str().unwrap().contains('₸'), "{below:?}");
     assert!(of(&unread(&app, &manager).await.1, "pos.below_cost").is_empty());
-    let all = get(&app, &owner, "/api/v1/notify/notifications?section=system")
-        .await
-        .body;
+    let all = get(
+        &app,
+        &owner,
+        "/api/v1/notify/notifications?section=system%3Bpos&limit=5000",
+    )
+    .await
+    .body;
     assert_eq!(
         of(all["items"].as_array().unwrap(), "system.device").len(),
         1,

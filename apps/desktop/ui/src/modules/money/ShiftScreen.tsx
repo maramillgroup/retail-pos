@@ -76,7 +76,7 @@ export function ShiftScreen({ session, storeName, id, checks, onLock }: { sessio
   const checkCols: Column<CheckSummary>[] = [
     { key: "at", title: tr("common.time"), render: (c) => hm(c.at) },
     { key: "no", title: tr("kit.check"), render: (c) => `№ ${noText(c.number)}${c.kind === "return" ? tr("common.return_suffix") : ""}` },
-    { key: "kind", title: tr("common.type"), render: (c) => (c.kind === "return" ? tr("common.return") : tr("common.sale")) },
+    { key: "kind", title: tr("common.kind"), render: (c) => (c.kind === "return" ? tr("common.return") : tr("common.sale")) },
     { key: "seller", title: tr("common.seller"), render: (c) => c.seller ?? "—" },
     { key: "pay", title: tr("common.payment"), render: (c) => ({ cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") })[c.pay] ?? "—" },
     { key: "sum", title: tr("kit.sum"), align: "right", render: (c) => (c.kind === "return" ? `−${formatMoney(c.total)}` : formatMoney(c.total)) },
