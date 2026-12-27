@@ -18,6 +18,8 @@ export class Looker {
   private readonly devices: Device[];
   private readonly own: { width: number; height: number };
   private count = 0;
+  /** Поля, уже осмотренные с клавиатурой: окно и подпись. */
+  private readonly typed = new Set<string>();
 
   readonly page: Page;
   private readonly group: string;
@@ -68,7 +70,44 @@ export class Looker {
     }
     await page.setViewportSize(this.own);
     await page.evaluate(() => document.getElementById("test-keyboard")?.remove());
-    if (!keyboard) await this.themes(screen);
+    if (keyboard) return;
+    await this.themes(screen);
+    await this.keyboards(screen);
+  }
+
+  /** Клавиатура: сама не открывается, кроме «Поиска» в шапке; открытая у каждого поля — ничего не закрывает. */
+  private async keyboards(screen: string) {
+    const { page } = this;
+    const { self, fields } = await page.evaluate(() => {
+      const kind = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), textarea';
+      const label = (f: HTMLInputElement | HTMLTextAreaElement) => (f.labels?.[0]?.innerText ?? f.getAttribute("aria-label") ?? f.placeholder).trim().split("\n")[0] ?? "";
+      const windows = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')];
+      const top = windows.at(-1);
+      const now = document.activeElement;
+      const typing = (now instanceof HTMLInputElement || now instanceof HTMLTextAreaElement) && now.matches(kind) && now.inputMode !== "none" && !now.readOnly;
+      const self = typing && now.dataset.self !== undefined && !now.closest(".m-search") ? label(now) : null;
+      document.querySelectorAll("[data-look-field]").forEach((e) => e.removeAttribute("data-look-field"));
+      const fields = [...(top ?? document).querySelectorAll<HTMLInputElement>(kind)]
+        .filter((f) => !f.disabled && !f.readOnly && f.inputMode !== "none" && f.getClientRects().length > 0 && !f.closest(".uk-a4, .uk-theme-sample"))
+        .map((f, i) => {
+          f.dataset.lookField = String(i);
+          return { i, label: label(f), where: (top?.getAttribute("aria-label") ?? top?.querySelector("h1, h2")?.textContent ?? "").replace(/\d+/g, "") };
+        });
+      return { self, fields };
+    });
+    if (self !== null) this.found.push({ rule: "клавиатура открывается сама", what: `поле «${self}»`, by: 0, screen, device: "все" });
+    const page0 = screen.replace(/:.*/, "");
+    for (const f of fields) {
+      const key = `${f.where || page0} ${f.label}`;
+      if (this.typed.has(key)) continue;
+      this.typed.add(key);
+      const field = page.locator(`[data-look-field="${f.i}"]`);
+      if (!(await field.count())) continue;
+      await field.focus();
+      await page.waitForTimeout(100);
+      await this.look(`${screen}, поле «${f.label}»`, true);
+    }
+    if (fields.length) await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
   }
 
   private async themes(screen: string) {
@@ -142,6 +181,19 @@ const enlarge = (page: Page, k: number | null) =>
       e.style.fontSize = `${(sizes[i] ?? 16) * k}px`;
     });
   }, k);
+
+/** Помечает поля, курсор в которые ставит программа, а не палец: на телефоне это открывает клавиатуру. */
+export async function watchFocus(page: Page) {
+  await page.addInitScript(() => {
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "focus")?.value as (this: HTMLElement, o?: FocusOptions) => void;
+    HTMLElement.prototype.focus = function (this: HTMLElement, o?: FocusOptions) {
+      this.dataset.self = "";
+      own.call(this, o);
+    };
+    document.addEventListener("focusout", (e) => e.target instanceof HTMLElement && delete e.target.dataset.self, true);
+    document.addEventListener("pointerdown", (e) => e.target instanceof HTMLElement && delete e.target.dataset.self, true);
+  });
+}
 
 /** Вырез и нижняя полоса: браузер без экрана их не знает, поэтому `env(…)` в стилях заменяется значением проверки. */
 export async function fakeSafeArea(page: Page) {

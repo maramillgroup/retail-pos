@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { login, opener, readSeed, register, swipe, typePin } from "../e2e/helpers";
-import { fakeSafeArea, Looker } from "./look";
+import { fakeSafeArea, Looker, watchFocus } from "./look";
 
 // Каждый экран, окно и форма телефона — на наборе телефонов и во всех темах. Группы независимы: у каждой свой телефон.
 type Step = (at: { page: Page; see: Looker; open: (hash: string) => Promise<void> }) => Promise<void>;
@@ -8,6 +8,7 @@ type Step = (at: { page: Page; see: Looker; open: (hash: string) => Promise<void
 function group(id: string, title: string, run: Step, enter = true) {
   test(title, async ({ page }) => {
     await fakeSafeArea(page);
+    await watchFocus(page);
     const see = new Looker(page, id, test.info().project.name);
     try {
       if (enter) {
@@ -89,19 +90,10 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
   }
 }
 
-/** Форма: сверху донизу, выпадающие списки, ввод с клавиатурой. */
+/** Форма: сверху донизу; ввод с клавиатурой — в `look`. */
 async function form({ page, see }: Parameters<Step>[0], name: string) {
   await page.waitForTimeout(300);
   await see.look(name);
-  const inputs = page.locator(".m-desk, .m-veil, [role=dialog]").locator('input:not([type=checkbox]):not([type=radio]):not([type=file]):visible, textarea:visible');
-  const n = await inputs.count();
-  for (const i of [...new Set([0, n - 1])].filter((i) => i >= 0)) {
-    const f = inputs.nth(i);
-    if (!(await f.count()) || !(await f.isEnabled())) continue;
-    await f.focus();
-    await see.look(`${name}, поле ${i + 1}`, true);
-  }
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
 group("entry", "подключение, вход, меню, главная, поиск, уведомления", async (at) => {
