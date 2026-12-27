@@ -277,6 +277,9 @@ export function audit(opts: { bottom: number; top: number; keyboard: boolean }):
         const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
         if (hit && hit !== f && !f.contains(hit) && !hit.contains(f)) add(`поле закрыто элементом ${name(hit)}`, f, 0);
       }
+      // Окно подтверждения: кнопки видны вместе с клавиатурой (замечание 965).
+      const last = f.closest(".uk-cf")?.querySelector(".uk-cf__actions");
+      if (last && last.getBoundingClientRect().bottom > low + 1) add("кнопки окна закрыты клавиатурой", last, last.getBoundingClientRect().bottom - low);
     }
   }
   return out;

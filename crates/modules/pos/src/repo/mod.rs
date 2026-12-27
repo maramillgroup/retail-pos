@@ -956,7 +956,8 @@ pub struct EventRow {
 /// «История» чека: проведение, № фискального чека, печать копий — из журнала действий.
 pub async fn history(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<EventRow>> {
     Ok(sqlx::query_as(
-        "SELECT a.at, a.action, a.confirmed_by, a.diff->>'kind' AS kind, a.diff->>'fiscal_number' AS fiscal_number,
+        "SELECT a.at, a.action, CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS confirmed_by,
+                a.diff->>'kind' AS kind, a.diff->>'fiscal_number' AS fiscal_number,
                 u.first_name, u.last_name
          FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
          WHERE a.entity = 'pos_checks' AND a.entity_id = $1

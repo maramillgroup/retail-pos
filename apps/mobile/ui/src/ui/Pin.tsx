@@ -1,8 +1,9 @@
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { ConfirmPeopleContext, Icon, PIN_LENGTH, PinEntry, pinPush, useScanner, type ConfirmBy } from "@retail/ui-kit";
+import { ConfirmPeopleContext, FaceButton, FaceConfirmContext, Icon, PIN_LENGTH, PinEntry, pinPush, useScanner, type ConfirmBy } from "@retail/ui-kit";
 import type { Confirmation } from "@desktop/api/client";
 import { RIGHT, needsPin, type ConfirmGroup } from "@desktop/app/security";
 import { failText, useEnv } from "../app/env";
+import { FaceRefused } from "../app/face";
 import { tr } from "../i18n";
 import { Btn, Failed, PickSheet, Sheet } from "./parts";
 
@@ -45,11 +46,9 @@ export function PinPad({ value, onChange, disabled, corner }: { value: string; o
   );
 }
 
-const toConfirmation = (by: ConfirmBy): Confirmation => (by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
-
 /**
- * Подтверждение PIN-кодом или бейджем: четвёртая цифра подтверждает сама. Подтвердить может любой, у кого есть право
- * (`right`); выбран вошедший, а права у него нет — первый, у кого оно есть.
+ * Подтверждение PIN-кодом, бейджем или Face ID (кнопка — когда подтверждает его владелец): четвёртая цифра подтверждает сама. Подтвердить может любой, у кого есть право
+ * (`right`); выбран вошедший, а права у него нет — владелец Face ID этого телефона, иначе первый, у кого оно есть.
  */
 export function PinSheet({ title, text, right, onConfirm, onClose }: { title: string; text?: string; right?: string; onConfirm: (by: Confirmation) => Promise<void>; onClose: () => void }) {
   const env = useEnv();
@@ -57,19 +56,20 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
   const people = (ctx?.people ?? []).filter((p) => !right || !p.rights || p.rights.includes(right));
   const [picked, setPicked] = useState<string | null>(null);
   const [choose, setChoose] = useState(false);
-  const who = people.find((p) => p.id === (picked ?? ctx?.me)) ?? people[0];
+  const face = useContext(FaceConfirmContext);
+  const who = people.find((p) => p.id === (picked ?? ctx?.me)) ?? people.find((p) => p.id === face?.user) ?? people[0];
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const send = async (by: ConfirmBy) => {
+  const send = async (by: ConfirmBy | (() => Promise<ConfirmBy>)) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      await onConfirm(toConfirmation(by));
+      await onConfirm(typeof by === "function" ? await by() : by);
     } catch (e) {
       setPin("");
-      setError(failText(env, e, tr("kit.do_failed")));
+      setError(e instanceof FaceRefused ? e.message : failText(env, e, tr("kit.do_failed")));
       setBusy(false);
     }
   };
@@ -91,6 +91,7 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
         </button>
       )}
       <PinEntry place="dialog" autoFocus value={pin} invalid={error !== null} onChange={type} />
+      <FaceButton who={who?.id} disabled={busy} onAsk={(ask) => void send(ask)} />
       {error && <Failed text={error} />}
       {choose && (
         <PickSheet

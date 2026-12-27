@@ -190,7 +190,7 @@ pub struct EventRow {
 pub async fn events(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<EventRow>> {
     Ok(sqlx::query_as(
         "SELECT a.at, CASE WHEN u.id IS NOT NULL THEN concat_ws(' ', u.first_name, u.last_name) END AS author,
-                a.confirmed_by, a.diff
+                CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS confirmed_by, a.diff
          FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
          WHERE a.entity = 'customers' AND a.entity_id = $1 AND jsonb_exists(a.diff, 'event')
          ORDER BY a.at DESC, a.id DESC LIMIT 1000",

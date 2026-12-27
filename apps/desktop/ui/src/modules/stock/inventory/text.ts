@@ -113,7 +113,7 @@ export function countNote(units: Units, old: InventoryView, next: InventoryView)
 /** Ключ строки сверки: размер может быть и в зачёте, и в недостаче. */
 export const diffKey = (r: Pick<InventoryDiff, "kind" | "sku_id" | "pair_sku_id">) => `${r.kind}-${r.sku_id}-${r.pair_sku_id ?? ""}`;
 
-export const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });
+export const confirmation = (by: ConfirmBy) => by;
 
 /** Единицы магазина — для «14 пар»; не загрузились — количество с кодом единицы. */
 export function useUnits(session: string): Units {

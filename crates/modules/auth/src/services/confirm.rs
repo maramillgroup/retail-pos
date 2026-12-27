@@ -235,6 +235,15 @@ async fn check(
                 user_id: id,
             })
         }
+        Confirmation::Face { code } => {
+            let id = super::face::confirmed(conn, ctx, code, session_user, now)
+                .await?
+                .ok_or_else(|| AppError::Validation(i18n::tr("face-confirm-failed").into()))?;
+            Ok(Confirmer {
+                by: Confirmed::Face,
+                user_id: id,
+            })
+        }
         Confirmation::Badge { code } => {
             let id = repo::user_by_active_badge(conn, &code.trim().to_ascii_uppercase())
                 .await?

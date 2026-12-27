@@ -152,7 +152,7 @@ export const ACTION_TEXT: Record<string, string> = {
   delete: tr("receipt.act_delete"),
   print: tr("common.print_labels"),
 };
-export const CONFIRM_TEXT: Record<string, string> = { pin: tr("kit.pin"), badge: tr("receipt.badge"), none: "—" };
+export const CONFIRM_TEXT: Record<string, string> = { pin: tr("kit.pin"), badge: tr("receipt.badge"), face: "Face ID", none: "—" };
 
 /**
  * «Сохранено · 17:52» — время последнего сохранения в часовом поясе компьютера; не сегодня — с датой
@@ -464,7 +464,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setNote(lineNote("receipts", "changed", p.name, qtyText([{ unit_code: p.unit_code ?? "pair", qty: p.sizes.reduce((a, s) => a + s.qty, 0) }])));
   };
 
-  const confirmation = (by: ConfirmBy) => (by.by === "pin" ? { by: "pin" as const, pin: by.pin, user_id: by.user_id } : { by: "badge" as const, code: by.code });
+  const confirmation = (by: ConfirmBy) => by;
 
   /** «Проверено» — подсветка снимается, строки не меняются (ADR-0069). */
   const checked = async (skus: string[]) => {
@@ -765,6 +765,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     return (
       <Steps.Draft
         editable={editable}
+        kind="receipts"
         headStep={tr("receipt.step_invoice")}
         head={editable && refs ? <HeadPanel live session={session} title={title} head={head} suppliers={suppliers} canCreateSupplier={can(env, "stock.suppliers.manage")} onSupplierCreated={supplierCreated} onSave={saveHead} /> : null}
         summary={subtitle}

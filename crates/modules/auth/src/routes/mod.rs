@@ -6,10 +6,10 @@ use axum::http::{HeaderMap, StatusCode, header};
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, CreateRoleRequest, DeleteRoleRequest, FaceEnableRequest,
-    FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me,
-    PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail, RoleSummary,
-    SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
+    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, CreateRoleRequest, DeleteRoleRequest, FaceConfirm,
+    FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus, LockScreenUser,
+    LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail,
+    RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -35,6 +35,8 @@ pub fn routes() -> Routes {
         .post("/face/start", Access::Session, face_start)
         .post("/face", Access::Session, face_enable)
         .post("/face/off", Access::Session, face_disable)
+        .post("/confirm/face/start", Access::Session, face_confirm_start)
+        .post("/confirm/face", Access::Session, face_confirm)
         .get("/me", Access::Session, me)
         .post("/pin/change", Access::Session, change_pin)
         .get("/roles", Access::Permission(Permission::SettingsRoles), roles)
@@ -163,6 +165,18 @@ async fn face_enable(
 async fn face_disable(State(s): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
     face::disable(&s.db, &ctx).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn face_confirm_start(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<FaceLoginStart>> {
+    Ok(Json(face::confirm_start(&s.db, &ctx, Utc::now()).await?))
+}
+
+async fn face_confirm(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<FaceLoginRequest>,
+) -> AppResult<Json<FaceConfirm>> {
+    Ok(Json(face::confirm(&s.db, &ctx, &req, Utc::now()).await?))
 }
 
 async fn me(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Me>> {
