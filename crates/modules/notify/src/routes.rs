@@ -3,13 +3,15 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use contracts::notify::{NotificationList, NotificationQuery, NotifySettings, SaveNotifySettings, TelegramCode};
+use contracts::notify::{
+    NotificationList, NotificationQuery, NotifySettings, PushInput, SaveNotifySettings, TelegramCode,
+};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::services as s;
-use crate::{settings, telegram};
+use crate::{push, settings, telegram};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -21,6 +23,8 @@ pub fn routes() -> Routes {
         .post("/settings", Access::Session, save_settings)
         .post("/telegram/code", Access::Session, telegram_code)
         .post("/telegram/unlink", Access::Session, telegram_unlink)
+        .post("/push", Access::Session, push_on)
+        .post("/push/off", Access::Session, push_off)
 }
 
 async fn list(
@@ -83,5 +87,16 @@ async fn telegram_code(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<T
 
 async fn telegram_unlink(State(st): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
     telegram::unlink(&st.db, &ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Уведомления на заблокированный экран этого телефона (ADR-0104).
+async fn push_on(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) -> AppResult<StatusCode> {
+    push::subscribe(&st.db, &ctx, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn push_off(State(st): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
+    push::unsubscribe(&st.db, &ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }

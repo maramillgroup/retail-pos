@@ -11,13 +11,15 @@ import { scanOpensCard } from "@desktop/app/scan";
 import { defaultSection } from "@desktop/app/sections";
 import { chime } from "@desktop/app/chime";
 import { NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
+import { renewPush } from "@desktop/modules/notify/push";
 import { SaveNoteHost } from "@desktop/modules/settings/saveNote";
 import { useUnits } from "@desktop/modules/stock/inventory/text";
 import { tr } from "../i18n";
 import { Loading, Sheet } from "../ui/parts";
 import { Logo } from "./Entry";
 import { EnvContext, type Env } from "./env";
-import { go, goRoot, parseRoute, useHash } from "./nav";
+import { go, goRoot, parseRoute, replaceRoot, useHash } from "./nav";
+import { OPEN_SECTION, onPushTap, pushTarget } from "./push";
 import { Screen } from "./Screen";
 
 export interface ShellProps {
@@ -150,6 +152,21 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
     const t = window.setTimeout(() => setFresh(null), 7000);
     return () => window.clearTimeout(t);
   }, [fresh]);
+
+  // Уведомление с заблокированного экрана (ADR-0104): нажатие открывает объект. Программа была закрыта — адрес ждал входа.
+  const tapped = useCallback(
+    (hash: string) => {
+      const { href, id } = pushTarget(hash, me);
+      if (id) void api.readNotification(session, id).finally(refreshNews);
+      return href;
+    },
+    [me, session, refreshNews],
+  );
+  useEffect(() => {
+    if (route.section === OPEN_SECTION) replaceRoot(tapped(hash));
+  }, [route.section, hash, tapped]);
+  useEffect(() => onPushTap((hash) => confirmLeave(() => goRoot(tapped(hash)))), [tapped]);
+  useEffect(() => void renewPush(session, me.user_id).catch(() => undefined), [session, me.user_id]);
 
   // Сканер по Bluetooth: код товара открывает карточку, как на компьютере.
   useScanner(

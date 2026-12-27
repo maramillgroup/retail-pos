@@ -67,6 +67,12 @@ export function goRoot(href: string) {
   window.location.hash = href;
 }
 
+/** Адрес — только переход к другому экрану: сам в истории не остаётся. */
+export function replaceRoot(href: string) {
+  fromStart = true;
+  window.location.replace(href);
+}
+
 /** «Назад» в шапке: по истории, а если экран открыли сразу (уведомление, меню) — к его списку. */
 export function goBack(parent: string) {
   if (depth > 0) {

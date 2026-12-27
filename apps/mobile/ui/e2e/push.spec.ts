@@ -1,0 +1,124 @@
+import { chromium, expect, test, type Browser, type BrowserContext, type Page, type Worker } from "@playwright/test";
+import { fits, login, opener, readSeed, register, typePin, watch } from "./helpers";
+
+// Уведомления на заблокированный экран (ADR-0104). Службы Google в проверке нет: адрес выдаёт подмена (такого имени нет, сервер туда не достучится), само сообщение
+// приходит от браузера — дальше всё настоящее: `sw.js`, уведомление системы, переход по нажатию.
+test.describe.configure({ mode: "serial" });
+test.skip(({ browserName }) => browserName !== "chromium", "в WebKit для проверок нет службы уведомлений");
+// Урезанный Chromium, в котором идут остальные проверки, всегда отвечает, что уведомления запрещены, — здесь полный.
+let full: Browser | undefined;
+let context: BrowserContext;
+let page: Page;
+let errors: string[] = [];
+let open: (hash: string) => Promise<void>;
+let worker: Worker;
+
+const row = () => page.getByRole("checkbox", { name: /На заблокированном экране/ });
+
+test.beforeAll(async () => {
+  const { launchOptions, contextOptions, ...use } = test.info().project.use;
+  full = await chromium.launch(launchOptions?.executablePath ? launchOptions : { channel: "chromium" });
+  context = await full.newContext({ ...contextOptions, ...use, permissions: ["notifications"] });
+  await context.addInitScript(() => {
+    if (!("PushManager" in window)) return;
+    let now: PushSubscription | null = null;
+    const b = (t: string) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
+    PushManager.prototype.getSubscription = () => Promise.resolve(now);
+    PushManager.prototype.subscribe = (o) => {
+      now = {
+        endpoint: `https://${"x".repeat(64)}.notify.windows.com/phone`,
+        options: { applicationServerKey: (o?.applicationServerKey as Uint8Array).buffer, userVisibleOnly: true },
+        getKey: (k: string) => b(k === "auth" ? "BTBZMqHH6r4Tts7J_aSIgg" : "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"),
+        unsubscribe: () => {
+          now = null;
+          return Promise.resolve(true);
+        },
+      } as unknown as PushSubscription;
+      return Promise.resolve(now);
+    };
+  });
+  page = await context.newPage();
+  errors = watch(page);
+  open = opener(page);
+  await register(page, "Уведомления на телефоне");
+  await login(page);
+});
+test.afterAll(() => full?.close());
+test.afterEach(() => expect(errors.splice(0)).toEqual([]));
+
+/** Сообщение от службы уведомлений. */
+async function push(data: Record<string, unknown>) {
+  const cdp = await context.newCDPSession(page);
+  const scope = page.url().replace(/#.*/, "");
+  const registration = new Promise<string>((done) => {
+    cdp.on("ServiceWorker.workerRegistrationUpdated", (e: { registrations: { registrationId: string; scopeURL: string }[] }) => {
+      const r = e.registrations.find((x) => x.scopeURL === scope);
+      if (r) done(r.registrationId);
+    });
+  });
+  await cdp.send("ServiceWorker.enable");
+  await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(scope).origin, registrationId: await registration, data: JSON.stringify(data) });
+  await cdp.detach();
+}
+
+const shown = () =>
+  worker.evaluate(async () => (await (self as unknown as { registration: ServiceWorkerRegistration }).registration.getNotifications()).map((n) => [n.title, n.body]));
+
+/** Нажатие на уведомление: настоящего экрана телефона в проверке нет. */
+const tap = () =>
+  worker.evaluate(async () => {
+    const scope = self as unknown as { registration: ServiceWorkerRegistration };
+    const [notification] = await scope.registration.getNotifications();
+    self.dispatchEvent(Object.assign(new Event("notificationclick"), { notification, waitUntil: (p: Promise<unknown>) => void p.catch(() => undefined) }));
+  });
+
+test("включается в «Моих устройствах» и остаётся включённым", async () => {
+  await open("#/settings/notify");
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await expect(row()).toBeVisible();
+  await expect(row()).not.toBeChecked();
+  await fits(page, "«На заблокированном экране»");
+  const saved = page.waitForResponse((r) => r.url().endsWith("/notify/push"));
+  const sw = context.waitForEvent("serviceworker");
+  await row().click();
+  expect((await saved).status()).toBe(204);
+  worker = await sw;
+  await expect(row()).toBeChecked();
+});
+
+test("сообщение показывается, нажатие открывает нужный экран", async () => {
+  await push({ id: null, event: "", title: "Уведомлений: 2", body: "Возврат\nСписание", object_kind: "", object_id: null });
+  await expect.poll(shown).toEqual([["Уведомлений: 2", "Возврат\nСписание"]]);
+  await tap();
+  await expect(page).toHaveURL(/#\/notifications$/);
+  await expect.poll(shown).toEqual([]);
+
+  await push({ id: null, event: "system.printer", title: "Принтер недоступен", body: "", object_kind: "printer", object_id: null });
+  await expect.poll(shown).toHaveLength(1);
+  await tap();
+  await expect(page).toHaveURL(/#\/settings\/print$/);
+});
+
+test("программа заблокирована: сначала PIN-код, потом экран из уведомления", async () => {
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Цифра 1", exact: true })).toBeVisible();
+  await push({ id: null, event: "", title: "Расход", body: "", object_kind: "expenses", object_id: null });
+  await expect.poll(shown).toHaveLength(1);
+  // При входе телефон сам сверяет адрес с сервером.
+  const renewed = page.waitForResponse((r) => r.url().endsWith("/notify/push"));
+  await tap();
+  await expect(page).toHaveURL(/#\/open/);
+  await typePin(page, readSeed().pin);
+  await expect(page).toHaveURL(/#\/money\/expenses/);
+  expect((await renewed).status()).toBe(204);
+});
+
+test("выключается", async () => {
+  await open("#/settings/notify");
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await expect(row()).toBeChecked();
+  const off = page.waitForResponse((r) => r.url().endsWith("/notify/push/off"));
+  await row().click();
+  expect((await off).status()).toBe(204);
+  await expect(row()).not.toBeChecked();
+});

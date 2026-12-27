@@ -1743,3 +1743,162 @@ async fn drafts_wait_for_someone_with_the_right_and_own_return_is_told_once() {
     assert_eq!(of(&unread(&app, &manager).await.1, "pos.return").len(), 1);
     t.drop().await;
 }
+
+/// Подписка телефона: ключи настоящие, адрес — у известной службы.
+fn phone_subscription(path: &str) -> Value {
+    json!({
+        "endpoint": format!("https://web.push.apple.com/{path}"),
+        "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+        "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+    })
+}
+
+/// ADR-0104: телефон подписывается, сервер отправляет зашифрованное один раз; категории и тихие часы — «Моих
+/// устройств», прочитанное и пришедшее до включения не отправляется, отказ телефона снимает подписку.
+#[tokio::test]
+async fn push_to_the_locked_phone() {
+    use axum::http::HeaderMap;
+    type Calls = std::sync::Arc<std::sync::Mutex<Vec<(HeaderMap, axum::body::Bytes)>>>;
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+
+    // Служба уведомлений: «/gone» — телефон отказался, «/busy» — занята.
+    let calls = Calls::default();
+    let seen = calls.clone();
+    let service = axum::Router::new().route(
+        "/{phone}",
+        axum::routing::post(
+            move |axum::extract::Path(phone): axum::extract::Path<String>, h: HeaderMap, body: axum::body::Bytes| {
+                seen.lock().unwrap().push((h, body));
+                async move {
+                    match phone.as_str() {
+                        "gone" => StatusCode::GONE,
+                        "busy" => StatusCode::SERVICE_UNAVAILABLE,
+                        _ => StatusCode::CREATED,
+                    }
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let push =
+        module_notify::push::Push::new(&module_notify::push::new_key().unwrap(), "mailto:push@example.com").unwrap();
+    module_notify::push::set_public_key(push.public());
+    let printer = async || {
+        let r = post(
+            &app,
+            &owner,
+            "/api/v1/notify/client-events",
+            json!({ "event": "system.printer", "title": "Принтер не отвечает" }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    };
+    let deliver = async || module_notify::push::deliver_once(&t.db, &push).await.unwrap();
+    let sql = async |q: String| {
+        sqlx::query(&q).execute(&t.owner).await.unwrap();
+    };
+    sql("UPDATE tenants SET timezone = 'UTC'".into()).await;
+    sql("INSERT INTO notify_user_prefs (user_id, tenant_id, quiet_from, quiet_to) SELECT id, tenant_id, 0, 0 FROM users ON CONFLICT (user_id) DO UPDATE SET quiet_from = 0, quiet_to = 0".into()).await;
+
+    // Чужой адрес — не служба уведомлений: сервер туда не ходит.
+    let mut foreign = phone_subscription("a");
+    foreign["endpoint"] = json!("https://127.0.0.1/a");
+    assert_eq!(
+        post(&app, &owner, "/api/v1/notify/push", foreign).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    printer().await;
+    let mine = get(&app, &owner, "/api/v1/notify/settings").await.body["mine"].clone();
+    assert_eq!(mine["push_here"], false);
+    assert!(mine["push_key"].as_str().is_some_and(|k| k.len() == 87), "{mine}");
+    assert_eq!(
+        post(&app, &owner, "/api/v1/notify/push", phone_subscription("a"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        get(&app, &owner, "/api/v1/notify/settings").await.body["mine"]["push_here"],
+        true
+    );
+    sql(format!("UPDATE notify_push SET endpoint = '{base}/ok'")).await;
+    // Пришло до включения — не отправляется.
+    assert_eq!(deliver().await, 0);
+
+    printer().await;
+    assert_eq!(deliver().await, 1);
+    assert_eq!(deliver().await, 0);
+    {
+        let calls = calls.lock().unwrap();
+        let (h, body) = &calls[0];
+        assert_eq!(calls.len(), 1);
+        assert_eq!(h["content-encoding"], "aes128gcm");
+        assert!(h["authorization"].to_str().unwrap().starts_with("vapid t="));
+        // Текст зашифрован: в запросе его нет.
+        assert!(!String::from_utf8_lossy(body).contains("Принтер"));
+    }
+
+    // Прочитано на компьютере раньше, чем ушло, — телефон молчит.
+    printer().await;
+    post(&app, &owner, "/api/v1/notify/read-all", json!({ "section": null })).await;
+    assert_eq!(deliver().await, 0);
+
+    // Категория снята — приходят только ошибки.
+    sql("UPDATE notify_user_prefs SET levels = '{error}'".into()).await;
+    printer().await;
+    assert_eq!(deliver().await, 0);
+    module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap();
+    assert_eq!(deliver().await, 1);
+
+    // Тихие часы: предупреждение ждёт их конца.
+    sql("UPDATE notify_user_prefs SET levels = '{error,warning}', quiet_from = (m + 1380) % 1440, quiet_to = (m + 60) % 1440
+         FROM (SELECT (extract(hour FROM now() AT TIME ZONE 'UTC') * 60 + extract(minute FROM now() AT TIME ZONE 'UTC'))::int AS m) x".into()).await;
+    assert_eq!(deliver().await, 0);
+    sql("UPDATE notify_user_prefs SET quiet_from = 0, quiet_to = 0".into()).await;
+    // Служба занята — повтор позже, уведомление не теряется.
+    sql(format!("UPDATE notify_push SET endpoint = '{base}/busy'")).await;
+    assert_eq!(deliver().await, 0);
+    sql(format!("UPDATE notify_push SET endpoint = '{base}/ok'")).await;
+    assert_eq!(deliver().await, 1);
+
+    // У телефона свои настройки — действуют они, а не общие.
+    sql("UPDATE notify_user_prefs SET differ = true".into()).await;
+    sql(
+        "INSERT INTO notify_user_devices (user_id, device_id, tenant_id, levels, sound, quiet_from, quiet_to)
+         SELECT user_id, device_id, tenant_id, '{error}', true, 0, 0 FROM notify_push"
+            .into(),
+    )
+    .await;
+    printer().await;
+    assert_eq!(deliver().await, 0);
+    sql("DELETE FROM notify_user_devices".into()).await;
+
+    // Телефон отказался — подписки нет, в «Моих устройствах» выключено.
+    sql(format!("UPDATE notify_push SET endpoint = '{base}/gone'")).await;
+    assert_eq!(deliver().await, 0);
+    assert_eq!(
+        get(&app, &owner, "/api/v1/notify/settings").await.body["mine"]["push_here"],
+        false
+    );
+
+    // Телефон отвязали или сотрудник выключил — не отправляется.
+    post(&app, &owner, "/api/v1/notify/push", phone_subscription("b")).await;
+    sql(format!("UPDATE notify_push SET endpoint = '{base}/ok'")).await;
+    printer().await;
+    sql("UPDATE devices SET revoked_at = now()".into()).await;
+    assert_eq!(deliver().await, 0);
+    sql("UPDATE devices SET revoked_at = NULL".into()).await;
+    assert_eq!(
+        post(&app, &owner, "/api/v1/notify/push/off", json!({})).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(deliver().await, 0);
+    t.drop().await;
+}

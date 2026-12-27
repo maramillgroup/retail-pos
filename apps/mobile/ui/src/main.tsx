@@ -7,6 +7,7 @@ import { prefs } from "@desktop/app/prefs";
 import { App } from "./app/App";
 import { installNav } from "./app/nav";
 import { followKeyboard, followTheme, quietFields, quietFocus } from "./app/phone";
+import { listenPushTaps } from "./app/push";
 import "./style.css";
 
 installJournal(__APP_VERSION__);
@@ -15,6 +16,7 @@ followKeyboard();
 followTheme();
 quietFields();
 quietFocus();
+listenPushTaps();
 pinBySystemKeyboard();
 
 // Без автозамены в полях: артикулы и штрихкоды — не слова.

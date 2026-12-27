@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, NOTIFY_CATEGORIES, NotifyChips, NotifyField, osNotifyAllowed, SettingHint, SettingLine, SettingRange, SettingsGroup, SettingSwitch } from "@retail/ui-kit";
 import { api, type NotifyDevice, type NotifyMine, type TelegramCode } from "../../api/client";
 import { tr } from "../../i18n";
+import { PhoneScreenRow } from "./PhoneScreenRow";
 import { parseTime, timeText } from "./settings";
 
 const rangeError = (from: string, to: string) => (parseTime(from) === null || parseTime(to) === null ? tr("notify.time_range_error") : null);
@@ -46,6 +47,7 @@ export function MyDevices({ session, mine, flat, onSave, onChanged }: { session:
   return (
     <SettingsGroup title={tr("notify.my_devices")} hint={tr("notify.my_devices_hint")} flat={flat}>
       <SettingSwitch name={tr("notify.differ")} hint={mine.differ ? tr("notify.differ_on") : tr("notify.differ_off")} on={mine.differ} onSave={(differ) => onSave({ differ })} />
+      <PhoneScreenRow session={session} mine={mine} onChanged={onChanged} />
       <SettingLine name={tr("notify.what_comes")} summary={levelsText(device.levels)} warning={blocked ? tr("notify.os_blocked") : null}>
         <Categories label={tr("notify.categories")} hint={tr("notify.rest_in_bell")} levels={device.levels} onSave={(levels) => put({ levels })} />
       </SettingLine>
