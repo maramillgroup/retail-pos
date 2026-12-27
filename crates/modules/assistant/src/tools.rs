@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 
-use contracts::Permission;
 use contracts::assistant::{AiCard, AiSource, AssistantSettings};
 use contracts::catalog::References;
 use contracts::numbering;
@@ -13,6 +12,7 @@ use contracts::stock::{
     DocumentFilter, DocumentInput, DocumentView, ImportApplyInput, ImportRowInput, LineInput, ProductFilter,
     ProductRow, RevaluePriceInput, SupplierFilter,
 };
+use contracts::{Many, Permission};
 use module_money::services::gross::{Gross, Range, gross};
 use module_stock::services::import::Origin;
 use module_stock::services::{DocType, drafts, import, product_card, products, suppliers};
@@ -264,12 +264,16 @@ fn product_json(r: &ProductRow) -> Value {
     })
 }
 
+fn codes(v: Option<String>) -> Many<String> {
+    Many::codes(v.as_deref().unwrap_or_default())
+}
+
 async fn find_products(db: &Db, ctx: &Ctx, a: ProductArgs, found: &mut Found) -> AppResult<Value> {
     let mut f = ProductFilter {
         q: a.query,
-        stock: a.stock.filter(|s| s != "any"),
-        season: a.season,
-        size: a.size,
+        stock: codes(a.stock.filter(|s| s != "any")),
+        season: codes(a.season),
+        size: codes(a.size),
         price_from: price(a.price_from.as_deref())?,
         price_to: price(a.price_to.as_deref())?,
         idle_days: a.idle_days,
@@ -278,20 +282,22 @@ async fn find_products(db: &Db, ctx: &Ctx, a: ProductArgs, found: &mut Found) ->
     if a.category.is_some() || a.product_type.is_some() {
         let refs = module_catalog::services::references::load(db, ctx).await?;
         if let Some(name) = &a.category {
-            f.category_id = Some(category(&refs, name)?.0);
+            f.category_id = [category(&refs, name)?.0].into_iter().collect();
         }
         if let Some(name) = &a.product_type {
+            // Тип уже внутри своей категории: вместе они отобрали бы всю категорию.
+            f.category_id = Many::default();
             f.type_id = refs
                 .categories
                 .iter()
                 .flat_map(|c| &c.types)
                 .find(|t| same(&t.name, name))
-                .map(|t| Some(t.id))
+                .map(|t| [t.id].into_iter().collect())
                 .ok_or_else(|| AppError::Validation(i18n::t!("ai-no-type", name = name)))?;
         }
     }
     if let Some(name) = &a.supplier {
-        f.supplier_id = Some(supplier(db, ctx, name).await?);
+        f.supplier_id = [supplier(db, ctx, name).await?].into_iter().collect();
     }
     let mut list = products::list(db, ctx, &f).await?;
     match a.sort.as_deref() {

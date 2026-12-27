@@ -1184,6 +1184,13 @@ async fn suppliers_list_shows_posted_receipts_and_filters() {
     )
     .await;
     assert_eq!(city.body["count"], 1);
+    let cities = get(
+        &app,
+        &owner,
+        "/api/v1/stock/suppliers?city=%D0%90%D0%BB%D0%BC%D0%B0%D1%82%D1%8B%3B%D0%90%D1%81%D1%82%D0%B0%D0%BD%D0%B0",
+    )
+    .await;
+    assert_eq!(cities.body["count"], 2);
     let q = get(&app, &owner, "/api/v1/stock/suppliers?q=%D1%81%D0%B0%D0%BF%D0%BE%D0%B3").await;
     assert_eq!(q.body["rows"][0]["supplier"]["name"], "Сапоги Плюс");
 
@@ -1354,6 +1361,8 @@ async fn places_show_goods_and_are_edited_by_code() {
     assert_eq!(row["place"]["description"], "у примерочной");
     let empty = get(&app, &owner, "/api/v1/stock/places?goods=empty").await;
     assert_eq!(empty.body["count"], 2);
+    let both = get(&app, &owner, "/api/v1/stock/places?goods=empty%3Bwith").await;
+    assert_eq!(both.body["count"], 3);
     let never = get(&app, &owner, "/api/v1/stock/places?counted=never").await;
     assert_eq!(never.body["count"], 3);
     let q = get(
@@ -1445,6 +1454,10 @@ async fn places_show_goods_and_are_edited_by_code() {
     assert!(!codes(&used).contains(&"A2-1".to_owned()));
     let unused = get(&app, &owner, "/api/v1/stock/places?goods=unused").await.body;
     assert_eq!(codes(&unused), ["A2-1"]);
+    let any = get(&app, &owner, "/api/v1/stock/places?goods=with%3Bempty%3Bunused")
+        .await
+        .body;
+    assert_eq!(codes(&any).len(), codes(&used).len() + 1);
     let back = post(
         &app,
         &owner,
@@ -2795,6 +2808,24 @@ async fn product_list_filters_low_stock_idle_days_places_and_totals() {
     assert_eq!(
         names(&list(&format!("?type_id={}", boots_type.as_str().unwrap())).await),
         ["Ботильоны замша"]
+    );
+    // Несколько значений сразу (ADR-0100): наличие, сезон, категория или тип.
+    assert_eq!(names(&list("?stock=low%3Bout").await), ["Кроссовки текстиль"]);
+    assert_eq!(names(&list("?season=summer%3Bdemi").await).len(), 2);
+    assert_eq!(
+        names(
+            &list(&format!(
+                "?type_id={}&category_id={}",
+                boots_type.as_str().unwrap(),
+                uuid::Uuid::nil()
+            ))
+            .await
+        ),
+        ["Ботильоны замша"]
+    );
+    assert_eq!(
+        get(&app, &owner, "/api/v1/stock/catalog?type_id=x").await.status,
+        StatusCode::BAD_REQUEST
     );
     // Поиск: артикул и штрихкод размера.
     assert_eq!(names(&list("?q=kr-1").await), ["Кроссовки текстиль"]);

@@ -865,8 +865,20 @@ async fn categories_checks_and_search() {
     assert_eq!(words["rows"].as_array().map(Vec::len), Some(1), "{words}");
     let none = x.get("/api/v1/money/expenses?method=bank").await.body;
     assert_eq!(none["rows"].as_array().map(Vec::len), Some(0));
+    // Несколько значений сразу (ADR-0100).
+    let own = x.get("/api/v1/money/expenses?method=own").await.body;
+    let two = x.get("/api/v1/money/expenses?method=own%3Bbank").await.body;
+    assert!(own["rows"].as_array().is_some_and(|r| !r.is_empty()), "{own}");
+    assert_eq!(two["rows"], own["rows"]);
 
     let rent = x.category("Аренда").await;
+    let either = x
+        .get(&format!("/api/v1/money/expenses?category={net}%3B{rent}"))
+        .await
+        .body;
+    let only = x.get(&format!("/api/v1/money/expenses?category={net}")).await.body;
+    assert!(only["rows"].as_array().is_some_and(|r| !r.is_empty()), "{only}");
+    assert_eq!(either["rows"], only["rows"]);
     x.refused("/api/v1/money/expenses", x.expense(rent, 0, "bank")).await;
     x.refused("/api/v1/money/expenses", x.expense(rent, 100, "card")).await;
     let mut future = x.expense(rent, 100, "bank");

@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::Many;
+
 use crate::api::Confirmation;
 use crate::stock::{PersonRef, QtyByUnit};
 
@@ -14,13 +16,23 @@ pub struct InventoryFilter {
     pub from: Option<String>,
     pub to: Option<String>,
     /// `full`, `partial`.
-    pub kind: Option<String>,
-    /// `draft`, `counting`, `review`, `posted`.
-    pub status: Option<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub kind: Many<String>,
+    /// `draft`, `counting`, `review`, `posted`, `reviews` — проведена, но есть расхождения «На проверке».
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub status: Many<String>,
     /// `shortage`, `surplus`, `regrade`, `none`.
-    pub diff: Option<String>,
-    pub location_id: Option<Uuid>,
-    pub user_id: Option<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub diff: Many<String>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub location_id: Many<Uuid>,
+    #[serde(default)]
+    #[ts(type = "string | null")]
+    pub user_id: Many<Uuid>,
     pub q: Option<String>,
 }
 

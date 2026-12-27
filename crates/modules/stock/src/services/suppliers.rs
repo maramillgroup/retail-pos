@@ -30,7 +30,6 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
     cities.sort();
     cities.dedup();
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
-    let city = f.city.as_deref().map(str::trim).filter(|c| !c.is_empty());
     let rows: Vec<SupplierRow> = suppliers
         .into_iter()
         .map(|s| {
@@ -59,7 +58,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierL
                 .map(String::as_str);
                 platform::text::matches_words(fields, q)
             });
-            let city_ok = city.is_none_or(|c| s.city.as_deref() == Some(c));
+            let city_ok = f.city.any(|c| s.city.as_ref() == Some(c));
             let year = stats.get(&s.id).is_some_and(|x| x.year_cost > 0);
             let receipts_ok = match f.receipts.as_deref() {
                 Some("year") => year,

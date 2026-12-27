@@ -563,6 +563,15 @@ async fn rejected_regrade_marks_both_sizes() {
             .clone()
     };
     assert_eq!(list("surplus").await[0]["regrade"], json!([]));
+    assert_eq!(list("regrade%3Bsurplus").await.as_array().map(Vec::len), Some(1));
+    // «На проверке» — вместе с другими статусами (ADR-0100).
+    let status = async |s: &str| {
+        let r = get(&x.app, &x.owner, &format!("/api/v1/stock/inventories?status={s}")).await;
+        r.body["count"].as_i64()
+    };
+    assert_eq!(status("reviews").await, Some(1));
+    assert_eq!(status("counting%3Breviews").await, Some(1));
+    assert_eq!(status("counting%3Breview").await, Some(0));
     assert_eq!(
         list("regrade").await,
         json!([]),

@@ -23,14 +23,16 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &PlaceFilter) -> AppResult<PlaceList> {
 
     let stock = &stock;
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
-    let unused = f.goods.as_deref() == Some("unused");
+    // Убранные из работы места видны, только когда их выбрали.
+    let unused = f.goods.has("unused");
+    let used = f.goods.is_empty() || f.goods.has("with") || f.goods.has("empty");
     let stale = Utc::now().date_naive() - Duration::days(30);
     let rows: Vec<PlaceRow> = zones
         .into_iter()
         .flat_map(|z| {
             z.locations
                 .into_iter()
-                .filter(move |l| l.disabled == unused)
+                .filter(move |l| if l.disabled { unused } else { used })
                 .map(move |l| {
                     let st = stock.get(&l.id);
                     PlaceRow {
@@ -51,22 +53,23 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &PlaceFilter) -> AppResult<PlaceList> {
                     .flatten();
                 platform::text::matches_label(&p.place.label_code, q) || platform::text::matches_words(fields, q)
             });
-            let zone_ok = f.zone_id.is_none_or(|z| p.zone_id == z);
-            let goods_ok = match f.goods.as_deref() {
-                Some("with") => p.qty > 0,
-                Some("empty") => p.qty == 0,
-                _ => true,
-            };
+            let zone_ok = f.zone_id.allows(&p.zone_id);
+            let goods_ok = p.place.disabled
+                || f.goods.any(|g| match g.as_str() {
+                    "with" => p.qty > 0,
+                    "empty" => p.qty == 0,
+                    _ => false,
+                });
             let counted = p
                 .place
                 .last_counted_at
                 .as_deref()
                 .and_then(|d| d.parse::<NaiveDate>().ok());
-            let counted_ok = match f.counted.as_deref() {
-                Some("stale") => counted.is_none_or(|d| d < stale),
-                Some("never") => counted.is_none(),
+            let counted_ok = f.counted.any(|c| match c.as_str() {
+                "stale" => counted.is_none_or(|d| d < stale),
+                "never" => counted.is_none(),
                 _ => true,
-            };
+            });
             text_ok && zone_ok && goods_ok && counted_ok
         })
         .collect();

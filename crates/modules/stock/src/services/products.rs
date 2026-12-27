@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Duration, NaiveDate, Utc};
-use contracts::Permission;
 use contracts::stock::{
     ProductFilter, ProductList, ProductRow, ProductSizeQty, ProductTotals, QtyByUnit, SelectionInput,
 };
+use contracts::{Many, Permission};
 use platform::{AppError, AppResult, Ctx, Db};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -37,14 +37,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
     {
         return Err(AppError::Validation(i18n::tr("price-from-above-to").into()));
     }
-    let wanted: Vec<&str> = f
-        .size
-        .as_deref()
-        .unwrap_or_default()
-        .split(';')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect();
+    let wanted: Vec<&str> = f.size.iter().map(String::as_str).collect();
     let store = ctx.device()?.store_id;
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -79,15 +72,17 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
         // «Наличие» — по размерам, которые есть: минус одного размера не прячет пары другого (замечание 436).
         let on_hand: i32 = sizes.iter().map(|s| s.qty.max(0)).sum();
         let idle_since = p.last_sale.map(|t| t.date_naive()).or(p.first_receipt);
-        let keep = stock_ok(f.stock.as_deref(), on_hand)
-            && f.category_id.is_none_or(|c| p.category_id == c)
-            && f.type_id.is_none_or(|t| p.type_id == Some(t))
-            && f.season.as_deref().is_none_or(|s| p.season == s)
-            && f.gender.as_deref().is_none_or(|g| p.gender == g)
-            && f.supplier_id.is_none_or(|s| p.supplier_id == Some(s))
+        let kind_ok = (f.category_id.is_empty() && f.type_id.is_empty())
+            || f.category_id.iter().any(|c| p.category_id == *c)
+            || f.type_id.iter().any(|t| p.type_id == Some(*t));
+        let keep = stock_ok(&f.stock, on_hand)
+            && kind_ok
+            && f.season.allows_code(&p.season)
+            && f.gender.allows_code(&p.gender)
+            && f.supplier_id.any(|s| p.supplier_id == Some(*s))
             && f.price_from.is_none_or(|v| p.sale_price >= v)
             && f.price_to.is_none_or(|v| p.sale_price <= v)
-            && size_ok(&wanted, f.stock.as_deref(), &sizes)
+            && size_ok(&wanted, &f.stock, &sizes)
             && f.idle_days.is_none_or(|d| idle_ok(idle_since, today, d));
         if !keep {
             continue;
@@ -171,22 +166,22 @@ pub async fn selection_totals(
     })
 }
 
-/// «Наличие»: `in` — есть остаток, `low` — 1–2, `out` — нет; иначе — все.
-fn stock_ok(stock: Option<&str>, qty: i32) -> bool {
-    match stock {
-        Some("in") => qty > 0,
-        Some("low") => (1..=LOW_STOCK).contains(&qty),
-        Some("out") => qty == 0,
+/// «Наличие»: `in` — есть остаток, `low` — 1–2, `out` — нет; подходит любое из выбранных.
+fn stock_ok(stock: &Many<String>, qty: i32) -> bool {
+    stock.any(|s| match s.as_str() {
+        "in" => qty > 0,
+        "low" => (1..=LOW_STOCK).contains(&qty),
+        "out" => qty == 0,
         _ => true,
-    }
+    })
 }
 
 /// «Размер»: любой из выбранных размеров в наличии; при «Наличие: Все» и «Нет в наличии» — такой размер есть у товара.
-fn size_ok(wanted: &[&str], stock: Option<&str>, sizes: &[Size]) -> bool {
+fn size_ok(wanted: &[&str], stock: &Many<String>, sizes: &[Size]) -> bool {
     if wanted.is_empty() {
         return true;
     }
-    let any_stock = matches!(stock, None | Some("out"));
+    let any_stock = stock.is_empty() || stock.has("out");
     sizes
         .iter()
         .any(|s| s.label.as_deref().is_some_and(|l| wanted.contains(&l)) && (any_stock || s.qty > 0))
@@ -215,26 +210,30 @@ mod tests {
         }
     }
 
+    fn one(code: &str) -> Many<String> {
+        [code.to_owned()].into_iter().collect()
+    }
+
     #[test]
     fn low_stock_is_one_or_two() {
-        assert!(!stock_ok(Some("low"), 0));
-        assert!(stock_ok(Some("low"), 1));
-        assert!(stock_ok(Some("low"), 2));
-        assert!(!stock_ok(Some("low"), 3));
-        assert!(stock_ok(Some("out"), 0));
-        assert!(!stock_ok(Some("in"), 0));
-        assert!(stock_ok(None, 0));
+        assert!(!stock_ok(&one("low"), 0));
+        assert!(stock_ok(&one("low"), 1));
+        assert!(stock_ok(&one("low"), 2));
+        assert!(!stock_ok(&one("low"), 3));
+        assert!(stock_ok(&one("out"), 0));
+        assert!(!stock_ok(&one("in"), 0));
+        assert!(stock_ok(&Many::default(), 0));
     }
 
     #[test]
     fn size_filter_needs_size_in_stock_unless_all() {
         let sizes = [size("37", 0), size("38", 1)];
-        assert!(size_ok(&["38"], Some("in"), &sizes));
-        assert!(!size_ok(&["37"], Some("in"), &sizes));
-        assert!(size_ok(&["37", "38"], Some("in"), &sizes));
-        assert!(size_ok(&["37"], None, &sizes));
-        assert!(!size_ok(&["41"], None, &sizes));
-        assert!(size_ok(&[], Some("in"), &sizes));
+        assert!(size_ok(&["38"], &one("in"), &sizes));
+        assert!(!size_ok(&["37"], &one("in"), &sizes));
+        assert!(size_ok(&["37", "38"], &one("in"), &sizes));
+        assert!(size_ok(&["37"], &Many::default(), &sizes));
+        assert!(!size_ok(&["41"], &Many::default(), &sizes));
+        assert!(size_ok(&[], &one("in"), &sizes));
     }
 
     #[test]

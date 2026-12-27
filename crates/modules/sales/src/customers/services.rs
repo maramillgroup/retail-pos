@@ -130,10 +130,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &CustomerQuery) -> AppResult<CustomerLi
                 r.last_birthday_discount_at.is_some_and(|d| d.year() == today.year()),
             )
             && wants(&q.marketing, r.marketing)
-            && q.size
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .is_none_or(|s| sizes(&r.sizes).values().any(|v| v == s))
+            && (q.size.is_empty() || sizes(&r.sizes).values().any(|v| q.size.allows(v)))
     });
     let rows: Vec<Customer> = rows.into_iter().map(|r| customer(r, today, numbers)).collect();
     Ok(CustomerList {
