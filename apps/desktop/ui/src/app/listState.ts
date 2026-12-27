@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type SortState } from "@retail/ui-kit";
+import { filtersDiffer, type SortState } from "@retail/ui-kit";
 import { hashParam } from "../modules/stock/kinds";
 import { setHashQuietly } from "./nav";
 import { prefs } from "./prefs";
@@ -148,12 +148,17 @@ export function useListState<F extends object>(list: string, none: F, override?:
       // Фильтр ссылки (поставщик) ещё стоит — вид временный, не сохраняется.
       if (Object.keys(o).every((k) => !o[k] || f[k] === o[k])) return;
       link.current = null;
-      setFilters(base.current);
-      return;
+      // Осталось что-то другое — это выбор сотрудника, а не снятый отбор.
+      if (!filtersDiffer(filters, none)) {
+        setFilters(base.current);
+        return;
+      }
     }
     base.current = filters;
     baseSearch.current = search;
     prefs.saveListState(list, { v: FILTERS_V, filters, search, sort } satisfies Saved<F>);
+    // `none` — постоянный набор списка.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, filters, search, sort]);
   /** Снять все фильтры, и сохранённые: вид по ссылке после этого к прежнему отбору не возвращается. */
   const clearFilters = useCallback(() => {

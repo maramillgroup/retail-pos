@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Icon, PhoneContext, fold, otherLayout, type IconName } from "@retail/ui-kit";
+import { Icon, PhoneContext, filtersDiffer, fold, otherLayout, type IconName } from "@retail/ui-kit";
 import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { useFilters, type FilterDef } from "@desktop/app/filters";
@@ -133,13 +133,13 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
     const kept = prefs.listState<Saved>(`m.${def.key}`);
     return { ...none, ...(kept?.v === 2 ? kept.f : {}) };
   };
-  // Отбор ссылки ещё стоит — вид временный, не сохраняется; сняли его — снова сохранённые фильтры (замечание 8 к b1.5).
+  // Отбор ссылки ещё стоит — вид временный, не сохраняется; сняли его и ничего не выбрали — снова сохранённые фильтры (замечание 8 к b1.5).
   const link = useRef(preset ?? null);
   const setFilters = (f: Filters) => {
     const of = link.current;
     if (of && Object.keys(of).every((k) => f[k] === of[k])) return setState({ ...state, f });
     link.current = null;
-    const next = { ...state, f: of && f !== none ? saved() : f };
+    const next = { ...state, f: of && f !== none && !filtersDiffer(f, none) ? saved() : f };
     setState(next);
     keep(next);
   };

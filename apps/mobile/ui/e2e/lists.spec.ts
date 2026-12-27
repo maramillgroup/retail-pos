@@ -180,7 +180,7 @@ for (const [name, below] of [["Android", 0], ["iPhone", 330]] as const)
     await to.click();
     // Android уменьшает страницу на высоту клавиатуры, iPhone — только видимую часть.
     if (!below) await page.setViewportSize({ width: own.width, height: own.height - 330 });
-    await page.addStyleTag({ content: `:root{--view-bottom:${below}px !important}` });
+    const keyboard = await page.addStyleTag({ content: `:root{--view-bottom:${below}px !important}` });
     await to.fill("50000");
     await to.scrollIntoViewIfNeeded();
     const seen = own.height - 330;
@@ -194,7 +194,7 @@ for (const [name, below] of [["Android", 0], ["iPhone", 330]] as const)
     await page.getByRole("button", { name: "Фильтры", exact: true }).click();
     await w.getByRole("button", { name: "Сбросить" }).click();
     await w.getByRole("button", { name: /^Показать/ }).click();
-    await page.reload();
+    await keyboard.evaluate((el: Element) => el.remove());
   });
 
 test("«Табель и зарплата»: месяц строками, в карточке — расчёт, табель и выплаты", async () => {
