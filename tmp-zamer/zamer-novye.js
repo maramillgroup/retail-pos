@@ -1,4 +1,4 @@
-// Замер предложенных анимаций в окне программы, около 65 секунд. Данные не меняет.
+// Замер предложенных анимаций в окне программы, около 55 секунд. Данные не меняет.
 // Анимации запуска (ADR-0089): логотип и название магазина на одном холсте. Кадр зависит только от времени: t от 0 до 1 —
 // появление, дальше — ожидание, пока программа загружается. Цвета берутся из логотипа. Коды — contracts START_ANIMATIONS.
 (() => {
@@ -1403,136 +1403,295 @@
     },
   };
 
-  /* Волна: цвета логотипа накатывают на всё окно слоями, расступаются, и в просвете поднимается логотип. */
-  const wave = {
-    sharp: 0.8,
-    init(s) {
-      const w = [255, 255, 255];
-      s.coats = [mix(s.pal[1], w, 0.45), s.pal[1], mix(s.pal[2], w, 0.15), s.pal[0]];
-    },
-    draw(g, s, t, time) {
-      fill(g, s);
-      const far = Math.hypot(s.W, s.H) * 0.5, N = s.slow ? 40 : 90;
-      // Мягкая тень вдоль края: тонкие слои, ступеней не видно.
-      const shade = () => {
-        const L = s.slow ? 5 : 10;
-        g.strokeStyle = `rgba(20,12,18,${0.17 / L})`;
-        for (let q = 1; q <= L; q++) {
-          g.lineWidth = (q / L) * s.H * 0.055;
-          g.stroke();
-        }
-      };
-      // Накатывают снизу слева, каждый слой со своим гребнем и тенью на предыдущем.
-      if (t < 0.62)
-        s.coats.forEach((c, i) => {
-          const k = inout(part(t, i * 0.06 - 0.04, 0.26 + i * 0.06));
-          if (k <= 0) return;
-          const edge = (x) => {
-            const u = x / s.W, bow = (1 - k) * 0.6;
-            return s.H * (1.16 - k * 1.5 + bow * (u - 0.35) * 0.9) + Math.sin(u * 5.2 + i * 1.7 + t * 9) * s.H * 0.055 + Math.sin(u * 11 - i + t * 6) * s.H * 0.018;
-          };
-          g.beginPath();
-          for (let j = 0; j <= N; j++) g.lineTo((j / N) * s.W, edge((j / N) * s.W));
-          shade();
-          g.lineTo(s.W + 9, s.H + 9);
-          g.lineTo(-9, s.H + 9);
-          g.closePath();
-          g.fillStyle = rgb(c);
-          g.fill();
-        });
-      // Просвет: слои расходятся из середины один за другим.
-      s.coats.slice().reverse().forEach((c, i) => {
-        const k = inout(part(t, 0.29 + i * 0.06, 0.72 + i * 0.06));
-        if (k <= 0) return;
-        const r = (far * 1.25) * k, next = s.coats[s.coats.length - 2 - i] ?? s.bg;
-        const hole = (z) => {
-          g.beginPath();
-          for (let j = 0; j <= N * 2; j++) {
-            const a = (j / (N * 2)) * TAU;
-            const q = Math.max(0, r - z) * (1 + 0.09 * Math.sin(a * 3 + i * 1.3 + t * 5) + 0.04 * Math.sin(a * 5 - i - t * 7));
-            g.lineTo(s.cx + Math.cos(a) * q, s.cy + Math.sin(a) * q);
-          }
-          g.closePath();
-          g.fill();
-        };
-        g.fillStyle = rgb(next);
-        hole(0);
-        // Тень слоя, который лежит выше, — по внутреннему краю просвета.
-        if (r < far * 1.2) {
-          g.save();
-          g.clip();
-          shade();
-          g.restore();
-        }
-      });
-      const up = part(t, 0.42, 0.76), z = back(up);
-      if (up > 0) disc(g, s, s.cx, s.cy, up < 1 ? s.R * Math.max(0, z) : s.R, part(up, 0, 0.12));
-      name(g, s, t > 0.985, (l) => {
-        const k = part(t, 0.66 + l.k * 0.14, 0.84 + l.k * 0.14);
-        return { y: (1 - back(k)) * s.px * 1.1, a: part(k, 0, 0.35) };
-      });
-      shine(g, s, part(t, 0.86, 1.06));
-    },
+  /** Светлый на тёмном: цвет логотипа, поднятый до яркости огня. */
+  const lit = (c) => {
+    // Сначала насыщеннее, потом ярче: у огня видно цвет, а не белизну.
+    const m = (c[0] + c[1] + c[2]) / 3, q = c.map((v) => Math.max(0, m + (v - m) * 1.7)), k = 255 / Math.max(...q, 1);
+    return mix(q.map((v) => v * k), [255, 255, 255], 0.08);
+  };
+  const star4 = (g, x, y, z, a = 0) => {
+    g.moveTo(x + Math.cos(a) * z, y + Math.sin(a) * z);
+    for (let k = 1; k < 8; k++) {
+      const r = k % 2 ? z * 0.12 : z, b = a + (k / 8) * TAU;
+      g.lineTo(x + Math.cos(b) * r, y + Math.sin(b) * r);
+    }
+    g.closePath();
   };
 
-  /* Веер: складчатый веер цветов логотипа раскрывается во всё окно, складывается в розетку и уходит за логотип. */
-  const fan = {
-    sharp: 0.82,
+  /* Фейерверк: вечернее небо, залпы цветов логотипа, в последнем зажигается логотип; небо светлеет. */
+  const firework = {
+    sharp: 0.86,
     init(s) {
-      const w = [255, 255, 255], k = [0, 0, 0];
-      s.blades = Array.from({ length: 32 }, (_, i) => {
-        const c = [s.pal[0], s.pal[1], mix(s.pal[0], w, 0.28), s.pal[2]][i % 4];
-        return [rgb(mix(c, w, 0.13)), rgb(mix(c, k, 0.1)), rgb(mix(c, w, 0.5))];
+      const gold = [255, 208, 128], w = [255, 250, 238], [a, b, c] = s.pal.map(lit);
+      const W = s.W, H = s.H, U = Math.min(W * 0.62, H);
+      // x, y, секунда разрыва, размер, искр, цвет, цвет сердцевины, вид
+      s.shells = [
+        [W * 0.24, H * 0.36, 0.34, U * 0.34, 170, a, w, "ball"],
+        [W * 0.77, H * 0.3, 0.56, U * 0.36, 180, gold, w, "willow"],
+        [W * 0.6, H * 0.6, 0.78, U * 0.22, 90, c, gold, "ring"],
+        [W * 0.12, H * 0.62, 0.92, U * 0.27, 130, b, w, "ball"],
+        [W * 0.89, H * 0.62, 1.06, U * 0.3, 150, c, w, "ball"],
+        [s.cx, s.cy, 1.28, U * 0.62, 380, gold, w, "willow"],
+        [s.cx, s.cy, 1.3, U * 0.4, 200, a, w, "ball"],
+        [W * 0.3, H * 0.2, 1.56, U * 0.24, 130, b, w, "ring"],
+        [W * 0.72, H * 0.2, 1.7, U * 0.26, 140, a, gold, "ball"],
+      ].map(([x, y, at, size, few, c1, c2, kind], q) => {
+        const sparks = [], n = Math.round(few * 1.6);
+        for (let i = 0; i < n; i++) {
+          // Точки по шару, а не по кругу: у залпа видна глубина.
+          const z = 1 - (2 * (i + 0.5)) / n, f = i * 2.39996 + q, r = Math.sqrt(1 - z * z);
+          const v = kind === "ring" ? 0.96 + rnd(i) * 0.06 : 0.82 + rnd(i + q * 99) * 0.24;
+          const flat = kind === "ring" ? [Math.cos((i / n) * TAU) * 1, Math.sin((i / n) * TAU) * 0.42 + Math.cos((i / n) * TAU) * 0.25] : [Math.cos(f) * r, Math.sin(f) * r];
+          sparks.push([flat[0] * v, flat[1] * v, rnd(i * 3 + q), rnd(i * 7 + q)]);
+        }
+        return { x, y, at, size, c1, c2, kind, sparks, life: kind === "willow" ? 1.65 : 1.15 };
+      });
+      s.stars = Array.from({ length: 150 }, (_, i) => [rnd(i) * W, rnd(i + 500) ** 1.3 * H * 0.95, 0.4 + rnd(i + 900) ** 3 * 1.1, rnd(i + 77) * TAU]);
+      s.dark = mix(mix(s.pal[0], [18, 18, 40], 0.72), [0, 0, 0], 0.45);
+      s.sky = canvas(W / 6, H / 6);
+      const S = 128;
+      s.glow = [a, gold].map((c1) => {
+        const q = canvas(S, S), g = q.getContext("2d"), l = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+        l.addColorStop(0, rgb(mix(c1, w, 0.6), 0.9));
+        l.addColorStop(0.18, rgb(c1, 0.42));
+        l.addColorStop(0.5, rgb(c1, 0.1));
+        l.addColorStop(1, rgb(c1, 0));
+        g.fillStyle = l;
+        g.fillRect(0, 0, S, S);
+        return q;
       });
     },
-    draw(g, s, t) {
+    draw(g, s, t, time, idle, D) {
+      const day = inout(part(t, 0.74, 0.96)), night = out(part(t, 0, 0.07)) * (1 - day);
+      const sec = t * D;
       fill(g, s);
-      const far = Math.hypot(s.W, s.H) * 0.62, n = s.blades.length;
-      const open = inout(part(t, 0, 0.42)), close = inout(part(t, 0.46, 0.76)), gone = inout(part(t, 0.74, 0.92));
-      const r = lerp(lerp(s.R * 1.5, far, open), s.R * 1.55, close) * lerp(1, 0.6, gone);
-      const spin = -Math.PI / 2 + t * 1.5 - close * 0.9;
-      const width = TAU * open;
-      if (gone < 1 && open > 0)
-        for (let i = 0; i < n; i++) {
-          const [light, dark, rim] = s.blades[i];
-          const a = spin + (i / n - 0.5) * width, b = spin + ((i + 1) / n - 0.5) * width, m = (a + b) / 2;
-          const tip = r * (1 + 0.03 * Math.sin(i * 2.4)), low = tip * 0.955;
-          const at = (q, z) => [s.cx + Math.cos(q) * z, s.cy + Math.sin(q) * z];
-          for (const [x, y, c] of [[a, m, light], [m, b + 0.002, dark]]) {
-            g.fillStyle = c;
-            g.beginPath();
-            g.moveTo(s.cx, s.cy);
-            g.lineTo(...at(x, x === a ? low : tip));
-            g.lineTo(...at(y, x === a ? tip : low));
-            g.fill();
+      if (night > 0) {
+        // Небо и зарево — на мелком холсте: они размыты сами по себе, а рисовать их крупно в десять раз дольше.
+        const m = s.sky.getContext("2d"), sky = m.createLinearGradient(0, 0, 0, s.sky.height);
+        sky.addColorStop(0, rgb(mix(s.dark, [0, 0, 0], 0.35)));
+        sky.addColorStop(1, rgb(mix(s.dark, s.pal[0], 0.32)));
+        m.setTransform(1, 0, 0, 1, 0, 0);
+        m.globalCompositeOperation = "source-over";
+        m.globalAlpha = 1;
+        m.fillStyle = sky;
+        m.fillRect(0, 0, s.sky.width, s.sky.height);
+        m.setTransform(s.sky.width / s.W, 0, 0, s.sky.height / s.H, 0, 0);
+        m.globalCompositeOperation = "lighter";
+        for (const q of s.shells) {
+          const a = sec - q.at;
+          if (a <= 0 || a > q.life) continue;
+          const flash = Math.exp(-a * 7), z = q.size * (1.5 + flash);
+          m.globalAlpha = 0.22 * (1 - a / q.life) ** 0.8 + 0.78 * flash;
+          m.drawImage(s.glow[q.kind === "willow" ? 1 : 0], q.x - z, q.y - z, z * 2, z * 2);
+        }
+        g.globalAlpha = night;
+        g.imageSmoothingQuality = "low";
+        g.drawImage(s.sky, 0, 0, s.W, s.H);
+        g.imageSmoothingQuality = "high";
+        g.fillStyle = "#fff";
+        for (const [x, y, r, p] of s.stars) {
+          g.globalAlpha = night * (0.35 + 0.35 * Math.sin(p + sec * 4));
+          g.beginPath();
+          g.arc(x, y, r * 0.6, 0, TAU);
+          g.fill();
+        }
+        g.globalCompositeOperation = "lighter";
+        const thin = Math.max(0.75, s.H / 900);
+        s.shells.forEach((q, n) => {
+          // Ракета поднимается к месту разрыва.
+          const up = (sec - q.at + 0.34) / 0.34;
+          if (up > 0 && up < 1 && n !== 6) {
+            const y = (k) => lerp(s.H * 1.02, q.y, out(clamp(k))), x = (k) => q.x + Math.sin(clamp(k) * 5 + n) * s.W * 0.004;
+            for (const [len, w, a] of [[0.3, 1, 0.35], [0.12, 1.8, 0.9]]) {
+              g.globalAlpha = night * a;
+              g.strokeStyle = rgb([255, 220, 160]);
+              g.lineWidth = thin * w;
+              g.beginPath();
+              g.moveTo(x(up - len), y(up - len));
+              g.lineTo(x(up - len / 2), y(up - len / 2));
+              g.lineTo(x(up), y(up));
+              g.stroke();
+            }
           }
-          // Кромка складки.
-          if (close > 0.2) {
-            g.strokeStyle = rim;
-            g.lineWidth = Math.max(1, s.R * 0.014);
+          const a = sec - q.at;
+          if (a <= 0 || a > q.life) return;
+          const k = a / q.life, fade = (1 - k) ** 0.8;
+          const drag = q.kind === "willow" ? 2.6 : 3.6, g1 = q.size * (q.kind === "willow" ? 0.34 : 0.2);
+          const go = (b) => (1 - Math.exp(-drag * Math.max(0, b))) * q.size;
+          const at = (p, b) => [q.x + p[0] * go(b), q.y + p[1] * go(b) + g1 * b * b];
+          const step = s.slow ? 3 : 1;
+          const tail = q.kind === "willow" ? 0.4 : 0.2;
+          // Хвосты: длинный тусклый, короткий яркий, каждый слой одной линией — это быстро и тонко.
+          const hot = mix(q.c1, q.c2, 0.5 * (1 - k) ** 3);
+          const coats = s.slow ? [[1, 0.8, 0.36, q.c1, 2], [0.24, 1.4, 0.95, hot, 1]] : [[1, 0.55, 0.2, q.c1, 7], [0.78, 0.75, 0.2, q.c1, 6], [0.56, 0.95, 0.24, q.c1, 5], [0.36, 1.15, 0.34, hot, 4], [0.2, 1.35, 0.5, hot, 3], [0.09, 1.5, 0.7, hot, 2]];
+          for (const [part1, w, al, c, bends] of coats) {
+            const len = tail * part1;
+            g.globalAlpha = night * al * fade;
+            g.strokeStyle = rgb(c);
+            g.lineWidth = thin * w;
+            g.lineCap = "round";
             g.beginPath();
-            g.moveTo(...at(a, low));
-            g.lineTo(...at(m, tip));
-            g.lineTo(...at(b, low));
+            for (let i = 0; i < q.sparks.length; i += step) {
+              const p = q.sparks[i];
+              if (k > 0.45 + p[2] * 0.55) continue;
+              g.moveTo(...at(p, a - len));
+              for (let j = 1; j <= bends; j++) g.lineTo(...at(p, a - len * (1 - j / bends)));
+              // Небольшими пучками: одна линия из сотен пересечений рисуется в десятки раз дольше.
+              if (i % 24 >= 24 - step) {
+                g.stroke();
+                g.beginPath();
+              }
+            }
             g.stroke();
           }
-        }
-      const up = part(t, 0.3, 0.62);
-      if (up > 0) {
-        const z = up < 1 ? Math.max(0, back(up)) : 1;
-        if (gone < 1) blot(g, s.cx, s.cy + s.R * 0.1, s.R * 1.32 * z, s.R * 1.32 * z, 0.5 * (1 - gone));
-        disc(g, s, s.cx, s.cy, s.R * z);
+          // Мерцающие головки и треск в конце.
+          g.globalAlpha = night * Math.min(1, fade * 1.3);
+          g.fillStyle = rgb(mix(q.c1, [255, 255, 255], 0.55));
+          g.beginPath();
+          for (let i = 0; i < q.sparks.length; i += step) {
+            const p = q.sparks[i];
+            if (k > 0.5 + p[2] * 0.5) continue;
+            const blink = Math.sin(a * 46 * (0.6 + p[3]) + p[3] * 40);
+            if (k > 0.3 && blink < 0) continue;
+            const [x, y] = at(p, a), r = thin * (0.9 + p[3] * 0.9) * (k > 0.3 ? 1 + blink : 1);
+            if (k > 0.4 && p[3] > 0.55) star4(g, x, y, r * 4.2, p[2]);
+            else {
+              g.moveTo(x + r * 0.62, y);
+              g.arc(x, y, r * 0.62, 0, TAU);
+            }
+            if (i % 24 >= 24 - step) {
+              g.fill();
+              g.beginPath();
+            }
+          }
+          g.fill();
+        });
+        g.globalCompositeOperation = "source-over";
+        g.globalAlpha = 1;
       }
+      const on = part(t, 1.28 / D, 1.28 / D + 0.16);
+      if (on > 0) disc(g, s, s.cx, s.cy, on < 1 ? s.R * Math.max(0, back(on)) : s.R, part(on, 0, 0.2));
       name(g, s, t > 0.985, (l) => {
-        const far2 = Math.abs(l.k - 0.5) * 2;
-        const k = out(part(t, 0.78 + far2 * 0.08, 0.9 + far2 * 0.08));
-        return { x: (l.x - s.cx) * (1 - k) * 0.12, y: (1 - k) * s.px * 0.6, a: k };
+        const k = out(part(t, 0.52 + Math.abs(l.k - 0.5) * 0.24, 0.72 + Math.abs(l.k - 0.5) * 0.24));
+        return { y: (1 - k) * s.px * 0.5, a: k, c: mix(s.ink, [255, 236, 200], night) };
       });
       shine(g, s, part(t, 0.88, 1.06));
     },
   };
 
-  const KINDS = { stroke, wave, fan, particles, liquid, ribbon, flight, flower, neon, curtain, box, pulse, medal };
+  /* Кружево: от логотипа расходится тонкий узор, ряд за рядом, и остаётся ажурной каймой. */
+  const lace = {
+    sharp: 0.3,
+    init(s) {
+      const R = s.R, P = 24, main = lum(s.pal[0]) > 0.72 ? mix(s.pal[0], s.ink, 0.4) : s.pal[0];
+      const gold = lum(s.pal[1]) > 0.75 ? mix(s.pal[1], s.ink, 0.25) : s.pal[1], third = lum(s.pal[2]) > 0.72 ? mix(s.pal[2], s.ink, 0.22) : s.pal[2];
+      const rows = [];
+      const row = (from, c, w, dense, f) => rows.push({ from, c, w, dense, f });
+      // f(u) — радиус и угол (в долях лепестка) для u от 0 до 1 внутри одного лепестка.
+      const T = TAU / P, wave = Math.sin, PI = Math.PI;
+      row(0.0, gold, 1.5, 8, (u) => [1.06, u]);
+      for (const h of [0, 0.5]) row(0.02, main, 1, 40, (u) => [1.14 + 0.055 * Math.cos(u * TAU * 3 + h * TAU), u + 0.05 * wave(u * TAU * 3 + h * TAU)]);
+      row(0.05, gold, 1.2, 8, (u) => [1.22, u]);
+      for (let k = 0; k < 4; k++) row(0.1 + k * 0.012, k ? main : gold, k ? 0.8 : 1.3, 26, (u) => [1.24 + (0.27 - k * 0.055) * wave(u * PI) ** 0.75, 0.5 + (u - 0.5) * (1 - k * 0.16)]);
+      for (const h of [-1, 1]) row(0.16, main, 0.8, 22, (u) => [1.24 + u * 0.24, 0.5 + h * 0.5 * wave(u * PI * 1.5) * (1 - u)]);
+      for (let k = 0; k < 6; k++) row(0.22 + k * 0.01, k % 3 ? main : gold, 0.75, 30, (u) => [1.78 + 0.2 * wave(u * TAU + (k / 6) * TAU) + 0.03 * wave(u * TAU * 3), u]);
+      row(0.3, gold, 1.3, 14, (u) => [2.02, u]);
+      for (let k = 0; k < 6; k++) row(0.32 + k * 0.012, k ? third : main, k ? 0.8 : 1.3, 34, (u) => [2.05 + (0.62 - k * 0.1) * wave(u * PI) ** 0.62, 0.5 + (u - 0.5) * (1 - k * 0.15)]);
+      for (let k = 0; k < 5; k++) for (const h of [-1, 1]) row(0.38 + k * 0.01, third, 0.7, 12, (u) => [2.05 + 0.1 * k + u * 0.16, 0.5 + h * u * 0.3 * (1 - k * 0.15)]);
+      for (let k = 0; k < 8; k++) row(0.42 + k * 0.01, k % 4 ? main : gold, 0.75, 40, (u) => [3.05 + 0.33 * wave(u * TAU + (k / 8) * TAU) + 0.05 * wave(u * TAU * 4 + k), u]);
+      for (let k = 0; k < 7; k++) row(0.5 + k * 0.012, k ? main : gold, k ? 0.8 : 1.4, 44, (u) => [3.45 + (1.05 - k * 0.14) * wave(u * PI) ** 0.55, 0.5 + (u - 0.5) * (1 - k * 0.13)]);
+      for (let k = 0; k < 8; k++) row(0.56 + k * 0.01, k % 4 ? third : gold, 0.8, 44, (u) => [5.0 + 0.5 * wave(u * TAU + (k / 8) * TAU), u]);
+      s.rows = rows.map((r) => {
+        const n = Math.round(r.dense * 2.2), pts = [];
+        for (let i = 0; i <= n; i++) {
+          const [q, a] = r.f(i / n);
+          pts.push([q * R, (a - 0.5) * T - PI / 2]);
+        }
+        // Ряд целиком — готовой линией, пока он не растёт.
+        const full = new Path2D();
+        for (let p = 0; p < P; p++) pts.forEach(([q, a], i) => full[i ? "lineTo" : "moveTo"](s.cx + Math.cos(a + p * T) * q, s.cy + Math.sin(a + p * T) * q));
+        return { ...r, pts, full, far: Math.max(...pts.map((v) => v[0])) };
+      });
+      s.dots = [[1.35, 0.5, 0.02, gold, 0.16], [1.6, 0.5, 0.026, gold, 0.2], [1.52, 0, 0.018, main, 0.2], [2.3, 0.5, 0.034, main, 0.4], [2.78, 0.5, 0.03, gold, 0.42], [2.62, 0, 0.026, third, 0.42], [3.75, 0.5, 0.05, gold, 0.58], [4.62, 0.5, 0.04, main, 0.6]].map(([q, a, r, c, from]) => ({ q: q * R, a: (a - 0.5) * T - PI / 2, r: r * R, c, from }));
+      s.P = P;
+      s.T = T;
+    },
+    draw(g, s, t) {
+      fill(g, s);
+      const reach = s.R * lerp(7, 1.3, inout(part(t, 0.58, 0.87)));
+      const unit = Math.max(0.8, s.H / 860);
+      // Готовые ряды лежат на своём холсте: каждый кадр рисуется только то, что ещё растёт.
+      if (!s.done || s.done.width !== g.canvas.width || t < s.seen) {
+        s.done = canvas(g.canvas.width, g.canvas.height);
+        s.rows.forEach((r) => (r.baked = false));
+      }
+      s.seen = t;
+      const m = s.done.getContext("2d");
+      const pen = (q, r) => {
+        q.lineJoin = "round";
+        q.lineCap = "round";
+        q.globalAlpha = r.w > 1 ? 0.95 : 0.72;
+        q.strokeStyle = rgb(r.c);
+        q.lineWidth = unit * r.w;
+      };
+      const grow = [];
+      for (const r of s.rows) {
+        const k = inout(part(t, r.from * 0.92, r.from * 0.92 + 0.2));
+        if (k >= 1 && !r.baked) {
+          m.setTransform(s.k, 0, 0, s.k, 0, 0);
+          pen(m, r);
+          m.stroke(r.full);
+          r.baked = true;
+        } else if (k > 0 && k < 1) grow.push([r, k]);
+      }
+      g.globalAlpha = 1;
+      g.drawImage(s.done, 0, 0, s.W, s.H);
+      for (const [r, k] of grow) {
+        pen(g, r);
+        g.beginPath();
+        const n = Math.max(1, Math.round((r.pts.length - 1) * k)), jump = s.slow ? 2 : 1;
+        for (let p = 0; p < s.P; p++)
+          for (let i = 0; i <= n; i += jump) {
+            const [q, b] = r.pts[i], x = s.cx + Math.cos(b + p * s.T) * q, y = s.cy + Math.sin(b + p * s.T) * q;
+            if (i) g.lineTo(x, y);
+            else g.moveTo(x, y);
+          }
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      // Узор тает от краёв к логотипу.
+      if (reach < s.R * 6.99) {
+        const l = g.createRadialGradient(s.cx, s.cy, Math.max(s.R * 1.235, reach - s.R * 0.9), s.cx, s.cy, Math.max(s.R * 1.245, reach));
+        l.addColorStop(0, rgb(s.bg, 0));
+        l.addColorStop(1, rgb(s.bg));
+        g.fillStyle = l;
+        g.fillRect(0, 0, s.W, s.H);
+      }
+      for (const d of s.dots) {
+        const k = back(part(t, d.from, d.from + 0.12)) * clamp((reach - d.q) / (s.R * 0.4));
+        if (k <= 0) continue;
+        g.globalAlpha = 1;
+        g.fillStyle = rgb(d.c);
+        g.beginPath();
+        for (let p = 0; p < s.P; p++) {
+          const b = d.a + p * s.T, x = s.cx + Math.cos(b) * d.q, y = s.cy + Math.sin(b) * d.q;
+          g.moveTo(x + d.r * k, y);
+          g.arc(x, y, d.r * k, 0, TAU);
+        }
+        g.fill();
+      }
+      g.globalAlpha = 1;
+      const up = part(t, 0, 0.2);
+      disc(g, s, s.cx, s.cy, up < 1 ? s.R * Math.max(0, back(up)) : s.R);
+      name(g, s, t > 0.985, (l) => {
+        const k = out(part(t, 0.79 + Math.abs(l.k - 0.5) * 0.18, 0.89 + Math.abs(l.k - 0.5) * 0.18));
+        return { y: (1 - k) * s.px * 0.4, a: k, c: mix(s.pal[0], s.ink, k) };
+      });
+      shine(g, s, part(t, 0.9, 1.06));
+    },
+  };
+
+  const KINDS = { stroke, firework, lace, particles, liquid, ribbon, flight, flower, neon, curtain, box, pulse, medal };
 
   /** Полоска ожидания: программа ещё загружается, а анимация уже закончилась. */
   function waiting(g, s, time, a) {
@@ -1645,7 +1804,7 @@
   const gl = document.createElement("canvas").getContext("webgl");
   const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
   const out = { screen: [innerWidth, innerHeight, devicePixelRatio], cores: navigator.hardwareConcurrency, ua: navigator.userAgent.match(/Chrome\/[\d.]+|Version\/[\d.]+/)?.[0], gpu: gl ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "нет", kinds: {} };
-  for (const kind of ["stroke", "wave", "fan", "particles", "liquid", "ribbon", "flight", "flower", "neon", "curtain", "box", "pulse", "medal"]) {
+  for (const kind of ["stroke", "firework", "lace", "ribbon", "flight", "flower", "neon", "curtain", "box", "pulse", "medal"]) {
     const box = document.createElement("div");
     box.className = "boot";
     box.style.cssText = "position:fixed;inset:0;z-index:99999;background:#f4f2ed";
