@@ -6,8 +6,9 @@ import { tr } from "../../i18n";
 import { useSetting } from "./useSetting";
 
 const ANIMATIONS: [string, string][] = [
-  ["particles", tr("settings.start_particles")],
-  ["liquid", tr("settings.start_liquid")],
+  ["stroke", tr("settings.start_stroke")],
+  ["firework", tr("settings.start_firework")],
+  ["lace", tr("settings.start_lace")],
   ["ribbon", tr("settings.start_ribbon")],
   ["flight", tr("settings.start_flight")],
   ["flower", tr("settings.start_flower")],

@@ -22,6 +22,11 @@ export function startHistory() {
   first = posOf() ?? 0;
 }
 
+/** Alt+← / Alt+→ и боковые кнопки мыши: окно Windows переходит по ним само, если не остановить. */
+export function isNativeNav(e: KeyboardEvent | MouseEvent): boolean {
+  return e instanceof KeyboardEvent ? e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") : e.button === 3 || e.button === 4;
+}
+
 /** «Назад» — кнопкой, клавишами, мышью и жестом. */
 export function goBack() {
   const pos = posOf();
@@ -73,6 +78,8 @@ export function useNavButtons(): { canBack: boolean; canForward: boolean } {
     // Соседняя запись с тем же адресом — тот же экран: идём дальше в ту же сторону.
     const onPop = () => {
       const to = posOf();
+      // Окно системы перешло само, мимо `goBack`: экраны прежнего сотрудника закрыты и для него (замечание 1021).
+      if (to !== undefined && to < first) return window.history.go(first - to);
       if (window.location.hash !== shown || to === undefined || to === pos) return;
       const step = to < pos ? -1 : 1;
       pos = to;

@@ -29,18 +29,25 @@ import {
 } from "@retail/ui-kit";
 import { api, type Badge, type CompanyView, type LabelItem, type LocationView, type PrintSettings } from "../../api/client";
 import { PrintArea } from "../../app/PrintArea";
+import { showNotice } from "../../app/notice";
 import { prefs } from "../../app/prefs";
 import { tr, trForms } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
 import { BadgeView, LabelView, PlaceLabelView } from "../stock/labels/LabelView";
 import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, printedOn, sheetFor, type LabelKindKey, type PlaceKindKey } from "../stock/labels/kinds";
-import { DEFAULT_PRINT, labelCount, labelKey, labelQty, labelRows, safeFileName, type LabelDoc } from "./model";
+import { DEFAULT_PRINT, labelCount, labelKey, labelQty, labelRows, safeFileName, sentText, type LabelDoc } from "./model";
 
 /**
  * Окно «Печать и экспорт» программы (макет «Печать и экспорт», ADR-0049): списки, документы и карточки отдают сюда
  * только данные — формы, части и этикетки. Листы, книгу Excel, печать, отметку в истории документа и запись в журнал
  * действий делает эта деталь.
  */
+
+/** Печать без системного окна: иначе не видно, ушло ли задание (ADR-0031 п. 1, замечание 1018). */
+const sayPrinted = (printer: string | null | undefined) => {
+  const text = sentText(printer);
+  if (text) showNotice(text);
+};
 
 export interface PrintTable {
   head: string[];
@@ -398,7 +405,11 @@ export function PrintExport({
         const p = isTape(f) ? { widthMm: tape, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] } : isPoster(f) ? sheetPaper(f.size, "portrait", "normal") : sheetPaper("A4", look(f, job).orientation, look(f, job).margins);
         if (isTape(f) && job.output === "print") {
           printPage(undefined, p, prefs.receiptPrinter())
-            .then((r) => r !== "cancelled" && cb.current.onPrinted?.())
+            .then((r) => {
+              if (r === "cancelled") return;
+              sayPrinted(prefs.receiptPrinter());
+              cb.current.onPrinted?.();
+            })
             .catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)))
             .finally(close);
         } else outputSheet({ ...job, fileName: safeFileName(f.fileName) }, p, close, fail);
@@ -413,6 +424,7 @@ export function PrintExport({
       void (async () => {
         try {
           if ((await printPage(undefined, p, printer)) === "printed") {
+            sayPrinted(printer);
             if (src?.kind === "places") {
               await api.placeLabelsPrinted(session, src.places.map((x) => x.id));
               src.onPrinted?.();

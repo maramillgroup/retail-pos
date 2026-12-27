@@ -824,6 +824,12 @@ async fn search_history_and_labels_for_screens() {
     );
     let list = get(&app, &owner, "/api/v1/stock/receipts").await;
     assert_eq!(list.body["rows"][0]["labels_printed"].as_bool(), Some(true));
+    // Сколько напечатано: повторная печать прибавляется (замечание 1019).
+    let path = format!("/api/v1/stock/documents/{receipt}");
+    assert_eq!(
+        get(&app, &owner, &path).await.body["labels_printed_count"].as_i64(),
+        Some(5)
+    );
 
     // Списание — без этикеток.
     let w = post(
@@ -4556,9 +4562,9 @@ async fn company_logo_is_saved_and_seen_by_everyone() {
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}: {:?}", r.body);
     }
     assert_eq!(get(&app, &owner, path).await.body, good);
-    // Анимация и шрифт запуска: до выбора — «Частицы» и обычный; кода не из списка сервер не берёт.
+    // Анимация и шрифт запуска: до выбора — «Росчерк» и обычный; кода не из списка сервер не берёт.
     let look = "/api/v1/core/company/look";
-    let first = json!({ "animation": "particles", "font": "inter" });
+    let first = json!({ "animation": "stroke", "font": "inter" });
     assert_eq!(get(&app, &seller, me).await.body["store_look"], first);
     let chosen = json!({ "animation": "flower", "font": "lobster" });
     assert_eq!(

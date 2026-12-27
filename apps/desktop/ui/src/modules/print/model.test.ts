@@ -1,5 +1,5 @@
 import type { LabelItem } from "../../api/client";
-import { docParts, labelCount, labelQty, labelRows, safeFileName, type LabelDoc } from "./model";
+import { docParts, labelCount, labelQty, labelRows, safeFileName, sentText, type LabelDoc } from "./model";
 
 const item = (sku_id: string, qty: number) => ({ sku_id, qty }) as LabelItem;
 const docs: LabelDoc[] = [
@@ -33,5 +33,10 @@ describe("окно «Печать и экспорт» (ADR-0049)", () => {
     const parts = docParts(["Когда"], [], [line("1", "p1"), line("1", "p1"), line("2", null)]);
     expect(parts.map((p) => p.key)).toEqual(["hist", "photos"]);
     expect(parts[1].photos).toHaveLength(1);
+  });
+
+  it("сообщение о печати — только сразу на принтер, без системного окна (1018)", () => {
+    expect(sentText("Xprinter XP-365B")).toBe("Отправлено на печать: Xprinter XP-365B");
+    expect(sentText(null)).toBeNull();
   });
 });
