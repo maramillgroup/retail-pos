@@ -1102,6 +1102,7 @@ export const ru = {
   "revalue.reason_each": "Укажите причину у каждого товара",
   "revalue.posted_note": "Новые цены действуют в кассе, количество товара не изменилось.",
   "revalue.labels_printed": "Этикетки напечатаны {replace}: ",
+  "revalue.labels_part": "Напечатано этикеток: {printed} из {total}. ",
   "revalue.labels_reminder": "Не забудьте напечатать этикетки с новой ценой: ",
   "revalue.reload": "{saveError}. Загрузите переоценку заново",
   "revalue.no_reason": "без причины",

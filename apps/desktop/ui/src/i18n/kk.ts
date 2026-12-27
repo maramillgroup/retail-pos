@@ -1101,6 +1101,7 @@ export const kk: Record<StringKey, string> = {
   "revalue.reason_each": "Әр тауардың себебін көрсетіңіз",
   "revalue.posted_note": "Жаңа бағалар кассада қолданылады, тауар саны өзгерген жоқ.",
   "revalue.labels_printed": "Заттаңбалар басылды {replace}: ",
+  "revalue.labels_part": "Басылған заттаңба: {total} ішінен {printed}. ",
   "revalue.labels_reminder": "Жаңа бағалы заттаңбаларды басып шығаруды ұмытпаңыз: ",
   "revalue.reload": "{saveError}. Қайта бағалауды қайта жүктеңіз",
   "revalue.no_reason": "себепсіз",

@@ -824,6 +824,12 @@ async fn search_history_and_labels_for_screens() {
     );
     let list = get(&app, &owner, "/api/v1/stock/receipts").await;
     assert_eq!(list.body["rows"][0]["labels_printed"].as_bool(), Some(true));
+    // Сколько напечатано: повторная печать прибавляется (замечание 1019).
+    let path = format!("/api/v1/stock/documents/{receipt}");
+    assert_eq!(
+        get(&app, &owner, &path).await.body["labels_printed_count"].as_i64(),
+        Some(5)
+    );
 
     // Списание — без этикеток.
     let w = post(

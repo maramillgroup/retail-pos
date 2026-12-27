@@ -1105,6 +1105,10 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
     } else {
         HashMap::new()
     };
+    let labels_printed_count = match (d.labels_printed_at, d.posted_at) {
+        (Some(_), Some(posted)) => r::labels_count(conn, id, posted).await?,
+        _ => 0,
+    };
     // Черновик списания: расчёт по партиям, остаток и поставщики по строкам (ADR-0018 п. 5, ADR-0019).
     let draft_writeoff = d.doc_type == DocType::Writeoff.code() && d.status == "draft";
     // Отложенное для заказов онлайн (замечание 708).
@@ -1255,6 +1259,7 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         unposted_at: d.unposted_at.map(|x| x.to_rfc3339()),
         unpost_reason: d.unpost_reason,
         labels_printed_at: d.labels_printed_at.map(|x| x.to_rfc3339()),
+        labels_printed_count,
         updated_at: d.updated_at.to_rfc3339(),
         author: author(d.author_first, d.author_last),
         version: d.version,

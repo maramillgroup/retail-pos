@@ -220,6 +220,9 @@ pub struct DocumentView {
     /// Документ начат на другом компьютере — его название: менять и проводить там или «Продолжить здесь» (вопрос 129).
     pub elsewhere: Option<String>,
     pub labels_printed_at: Option<String>,
+    /// Сколько этикеток напечатано после проведения — «Напечатано этикеток: 1 из 4» (замечание 1019).
+    #[ts(type = "number")]
+    pub labels_printed_count: i64,
     /// Последнее сохранение — «Сохранено · 17:52».
     pub updated_at: String,
     pub author: String,
