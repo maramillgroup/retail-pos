@@ -122,6 +122,7 @@ import type { NotifyMine } from "./generated/NotifyMine";
 import type { NotifyRoleOption } from "./generated/NotifyRoleOption";
 import type { NotifyScope } from "./generated/NotifyScope";
 import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
+import type { PushInput } from "./generated/PushInput";
 import type { TelegramCode } from "./generated/TelegramCode";
 import type { ReceiptList } from "./generated/ReceiptList";
 import type { ReceiptRow } from "./generated/ReceiptRow";
@@ -701,6 +702,9 @@ export const api = {
   /** Telegram: одноразовый код привязки для бота (10 минут) и «Отвязать». */
   telegramCode: (session: string) => request<TelegramCode>("POST", "/notify/telegram/code", { session }, {}),
   telegramUnlink: (session: string) => request<undefined>("POST", "/notify/telegram/unlink", { session }, {}),
+  /** Уведомления на заблокированный экран этого телефона (ADR-0104). */
+  pushOn: (session: string, sub: PushInput) => request<undefined>("POST", "/notify/push", { session }, sub),
+  pushOff: (session: string) => request<undefined>("POST", "/notify/push/off", { session }, {}),
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
   clientNotify: (session: string, event: "system.printer" | "system.export_ready" | "system.pc_server", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),

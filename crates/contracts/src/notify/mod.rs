@@ -393,6 +393,19 @@ pub struct NotifyMine {
     pub telegram: Option<String>,
     /// Бот Telegram сервера («@имя_бота»); `None` — Telegram на сервере не настроен.
     pub bot: Option<String>,
+    /// Открытый ключ сервера для уведомлений на заблокированный экран телефона (ADR-0104); `None` — не настроены.
+    pub push_key: Option<String>,
+    /// Эти уведомления сотрудник включил на устройстве, с которого смотрит.
+    pub push_here: bool,
+}
+
+/// Подписка телефона на уведомления: адрес у службы системы (Apple, Google) и ключи шифрования из браузера.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PushInput {
+    pub endpoint: String,
+    pub p256dh: String,
+    pub auth: String,
 }
 
 /// Одноразовый код привязки Telegram: отправить боту; действует 10 минут.

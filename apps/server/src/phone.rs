@@ -14,7 +14,7 @@ use tower_http::services::ServeDir;
 /// Страница ходит только на свой сервер; камера — для сканера, `wasm-unsafe-eval` — для разбора штрихкода.
 const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
                    connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; \
-                   manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+                   manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 /// Файлы программы из `dir`. Данных магазина в них нет, поэтому входа не требуют.
 pub fn pages(dir: &Path) -> Router {

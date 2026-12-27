@@ -111,6 +111,9 @@ pub const NOT_COPIED: &[&str] = &[
     "notify_telegram",
     "notify_telegram_codes",
     "notify_telegram_sent",
+    // Уведомления на телефон — только сервер учёта (ADR-0104).
+    "notify_push",
+    "notify_push_sent",
     // Расход на ИИ и доставка обращений поддержке — только сервер учёта (ADR-0069).
     "ai_spend",
     "ticket_deliveries",

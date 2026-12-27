@@ -9,6 +9,7 @@ mod devices;
 pub mod digest;
 mod module;
 mod operations;
+pub mod push;
 mod recipients;
 mod routes;
 pub mod services;
