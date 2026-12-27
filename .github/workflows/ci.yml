@@ -233,11 +233,19 @@ jobs:
         env:
           SEED_FILE: ${{ runner.temp }}/seed.txt
         run: pnpm --filter @retail/mobile-ui exec playwright test --trace off
+      # Каждый экран на наборе телефонов: ничего не обрезано, не наложено, не криво (ADR-0099).
+      - name: Вид на разных телефонах — Android
+        if: success() || failure()
+        run: apps/mobile/ui/looks/ci.sh android
+      - name: Вид на разных телефонах — iPhone
+        if: success() || failure()
+        run: apps/mobile/ui/looks/ci.sh iphone
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: phone-report
           path: |
             apps/mobile/ui/playwright-report/
-            ${{ runner.temp }}/server.log
+            apps/mobile/ui/looks-report/*.json
+            ${{ runner.temp }}/server*.log
           if-no-files-found: ignore

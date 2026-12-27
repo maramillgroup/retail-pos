@@ -9,6 +9,8 @@ export interface PrintJob {
   sub?: string;
   rows: RowView[];
   labels?: LabelSource;
+  /** Свои печатные формы списка — после таблицы строк. */
+  forms?: PrintForm[];
 }
 
 /** Печать и отправка файлом: то же окно форм и этикеток, что в программе для компьютера. */
@@ -25,5 +27,5 @@ export function PrintRows({ job, onClose }: { job: PrintJob; onClose: () => void
     table: { head: [tr("common.name"), tr("m.main_data"), tr("kit.status"), tr("kit.sum")], rows: job.rows.map((r) => [r.title, r.sub ?? "", r.tag?.text ?? "", r.value ?? ""]) },
     fileName: job.title,
   };
-  return <PrintExport session={env.session} storeName={env.me.store_name} title={job.title} subtitle={job.sub ?? ""} forms={[table]} labels={job.labels} onError={env.toast} onClose={onClose} />;
+  return <PrintExport session={env.session} storeName={env.me.store_name} title={job.title} subtitle={job.sub ?? ""} forms={[table, ...(job.forms ?? [])]} labels={job.labels} onError={env.toast} onClose={onClose} />;
 }

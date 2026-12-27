@@ -79,19 +79,24 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
         ? lines.map((l) => (l.sku_id === s.sku_id ? { ...l, qty: l.qty + 1 } : l))
         : [...lines, { sku_id: s.sku_id, name: p.name, article: p.article, size: s.size_label, qty: 1 }],
     );
+  // Ответ на скан для камеры телефона: какой товар и сколько его в заказе.
+  const [scanned, setScanned] = useState<string | null>(null);
   const scan = async (code: string) => {
     try {
       const b = await api.barcode(session, code);
       const p = (await api.searchProducts(session, code)).find((x) => x.skus.some((s) => s.sku_id === b.sku_id));
       const s = p?.skus.find((x) => x.sku_id === b.sku_id);
-      if (p && s) add(p, s);
-      else setError(tr("common.nothing_in_stock"));
+      if (p && s) {
+        add(p, s);
+        setScanned(s.sku_id);
+      } else setError(tr("common.nothing_in_stock"));
     } catch (e) {
       if (e instanceof RequestError && e.status === 404) return setError(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
       fail(e, tr("orders.goods_failed"));
     }
   };
-  useScanner((code) => void scan(code));
+  const last = f.lines.find((l) => l.sku_id === scanned);
+  useScanner((code) => void scan(code), true, undefined, 3, error ?? (last ? `${[last.name, last.size].filter(Boolean).join(", ")} × ${last.qty}` : null));
 
   const body = JSON.stringify(f.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty })));
   useEffect(() => {

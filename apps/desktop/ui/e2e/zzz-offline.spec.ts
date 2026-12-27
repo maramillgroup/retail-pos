@@ -296,7 +296,7 @@ test("ADR-0082: смена сломанного компьютера продо�
     .toBe(0);
 
   const { page, close } = await computer("Запасной");
-  const item = page.locator(".uk-rmk__item-box", { hasText: "на компьютере «Сломается»" });
+  const item = page.locator(".uk-rmk__item-box", { hasText: "на устройстве «Сломается»" });
   await item.getByRole("button", { name: "Продолжить здесь" }).click({ timeout: 30_000 });
   const ask = page.getByRole("dialog", { name: /^Продолжить смену № / });
   await expect(ask.getByText(/12\s345/)).toBeVisible();
@@ -314,7 +314,7 @@ test("ADR-0082: смена сломанного компьютера продо�
   await expect(sale).toBeVisible({ timeout: 20_000 });
 
   // Прежний компьютер узнаёт о переводе сам: касса на нём закрывается.
-  await expect(broken.page.getByText(/открыта на компьютере «Запасной»/)).toBeVisible({ timeout: 40_000 });
+  await expect(broken.page.getByText(/открыта на устройстве «Запасной»/)).toBeVisible({ timeout: 40_000 });
   await close();
   await broken.close();
 });

@@ -30,15 +30,22 @@ export function DocStepsScreen(d: DocSteps) {
     { key: "history", label: tr("common.history") },
   ];
   const menu = d.menu.filter((m) => !m.disabled).map(action);
+  // Товар добавляют только на шаге «Товары»: в «Накладной» и «Проверке» ни «+», ни сканера нет (замечание 843).
+  const adding = d.editable && step === "goods";
+  const next = (to: Step, label: string) => (
+    <div className="m-steps__next">
+      <Btn onClick={() => setStep(to)}>{tr("m.step_next", { step: label })}</Btn>
+    </div>
+  );
   const blocked = d.post?.blocked ?? null;
   return (
     <div className="m-steps">
       {slot &&
         createPortal(
           <>
-            {d.editable && <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => setOpen("scan")} />}
+            {adding && <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => setOpen("scan")} />}
             {menu.length > 0 && <IconBtn icon="more" label={tr("m.actions")} onClick={() => setOpen("menu")} />}
-            {d.editable && <IconBtn icon="plus" label={tr("common.add_product")} accent onClick={d.onAdd} />}
+            {adding && <IconBtn icon="plus" label={tr("common.add_product")} accent onClick={d.onAdd} />}
           </>,
           slot,
         )}
@@ -49,15 +56,17 @@ export function DocStepsScreen(d: DocSteps) {
         {d.undo}
       </div>
       {step === "head" && (d.head ? <Block>{d.head}</Block> : <Block><p className="m-note">{d.summary}</p></Block>)}
+      {step === "head" && d.editable && next("goods", tr("m.step_goods"))}
       {step === "goods" &&
         (d.rows.length === 0 ? (
           <Empty icon="stock" title={tr("m.no_goods")} text={d.editable ? tr("m.no_goods_hint") : undefined} />
         ) : (
-          <div className="m-rows">
+          <div className="m-rows" data-wrap>
             {d.rows.map((r) => (
               <Goods key={r.key} row={r} onActions={() => setOpen(r)} />
             ))}
             <Totals items={d.totals} />
+            {d.editable && next("check", tr("m.step_check"))}
           </div>
         ))}
       {step === "check" && (
@@ -83,7 +92,7 @@ export function DocStepsScreen(d: DocSteps) {
         </>
       )}
       {step === "history" && (
-        <div className="m-rows">
+        <div className="m-rows" data-wrap>
           {(d.history ?? []).map((h, i) => (
             <Row key={`${h.at}${i}`} row={historyRow(h)} />
           ))}

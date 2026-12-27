@@ -1,0 +1,94 @@
+// Настоящий Safari в симуляторе iPhone (Xcode): вход, все разделы, снимки экрана телефона целиком и та же проверка
+// вида, что на наборе размеров. Драйвер — `safaridriver` самой macOS, без сторонних библиотек.
+//   node --experimental-strip-types looks/simulator.mjs <UDID> <версия iOS> <папка отчёта>
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { audit } from "./audit.ts";
+import { keyboardWalk } from "./keyboard.mjs";
+
+const [udid, version, dir] = process.argv.slice(2);
+mkdirSync(dir, { recursive: true });
+const seed = readFileSync(process.env.SEED_FILE, "utf8");
+const [, email, password] = /e-mail (\S+), пароль (\S+)/.exec(seed);
+const [, pin] = /PIN для входа (\d{4})/.exec(seed);
+const PORT = 4445;
+const driver = spawn("safaridriver", ["-p", String(PORT)], { stdio: "inherit" });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function call(method, path, body) {
+  const res = await fetch(`http://127.0.0.1:${PORT}${path}`, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(180_000) });
+  const { value } = await res.json();
+  if (!res.ok) throw new Error(`${path}: ${JSON.stringify(value).slice(0, 400)}`);
+  return value;
+}
+
+let id = "";
+const run = (script, ...args) => call("POST", `/session/${id}/execute/sync`, { script, args });
+const until = async (what, script, ...args) => {
+  for (let i = 0; i < 60; i++) {
+    if (await run(script, ...args).catch(() => false)) return;
+    await wait(500);
+  }
+  shot("oshibka");
+  throw new Error(`не дождались: ${what}; на экране: ${await run("return document.body.innerText.slice(0,400)").catch(String)}`);
+};
+const shot = (name) => execFileSync("xcrun", ["simctl", "io", udid, "screenshot", "--type=jpeg", `${dir}/${name}.jpg`], { stdio: "ignore" });
+const element = (css) => call("POST", `/session/${id}/element`, { using: "css selector", value: css }).then((e) => Object.values(e)[0]);
+const type = async (css, text) => call("POST", `/session/${id}/element/${await element(css)}/value`, { text });
+const click = (text) => run("const b=[...document.querySelectorAll('button')].find(b=>(b.innerText||b.ariaLabel||'').trim().includes(arguments[0])||b.getAttribute('aria-label')===arguments[0]); if(!b) return false; b.click(); return true;", text);
+
+const SCREENS = ["home", "stock/products", "stock/receipts", "stock/writeoffs", "stock/inventory", "stock/places", "stock/revaluations", "stock/suppliers", "sales/checks", "sales/customers", "sales/promos", "sales/orders", "money/cash", "money/expenses", "analytics/overview", "staff/employees", "staff/timesheet", "assistant/kb", "settings", "notifications", "settings/look", "sales/promos?new=1", "stock/receipts?new=1", "pos"];
+const found = [];
+try {
+  await wait(1500);
+  const s = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid, "safari:platformVersion": version } } });
+  id = s.sessionId;
+  await call("POST", `/session/${id}/url`, { url: "http://127.0.0.1:8080/phone/" });
+  await until("подключение", "return document.body.innerText.includes('Подключение телефона')");
+  await wait(1000);
+  shot("00-podklyuchenie");
+  const agent = await run("return navigator.userAgent");
+  await run("[...document.querySelectorAll('input')].forEach((e,i)=>e.id='t'+i)");
+  await type("#t0", email);
+  shot("01-klaviatura");
+  await type("#t1", password);
+  if (await run("return !!document.querySelector('#t2') && !document.querySelector('#t2').value")) await type("#t2", "Симулятор");
+  await click("Подключить телефон");
+  await until("сотрудники", "return [...document.querySelectorAll('button')].some(b=>b.innerText.includes('Дарья'))");
+  await wait(800);
+  shot("02-vhod");
+  await click("Дарья");
+  for (const d of pin) {
+    await wait(150);
+    await click(`Цифра ${d}`);
+  }
+  await until("главная", "return [...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Меню')");
+  let n = 3;
+  for (const screen of SCREENS) {
+    await run("location.hash='#/'+arguments[0]", screen);
+    await wait(700);
+    await until(screen, "return !document.querySelector('.m-loading')");
+    await wait(500);
+    shot(`${String(n++).padStart(2, "0")}-${screen.replace(/[^a-z]+/g, "-")}`);
+    const flaws = await run(`return (${audit.toString()})({ top: 0, bottom: 0, keyboard: false })`);
+    for (const f of flaws) found.push({ ...f, screen, device: `iOS ${version}` });
+  }
+  // Касса осталась открытой: клавиатура — отдельным проходом.
+  const full = await run("return innerHeight");
+  const phone = {
+    run,
+    shown: async () => (await run("return visualViewport.height")) < full - 150,
+    tap: async (css) => call("POST", `/session/${id}/element/${await element(css)}/click`, {}),
+    shot: async (name) => shot(name),
+  };
+  const keys = await keyboardWalk(phone);
+  writeFileSync(`${dir}/keyboard.json`, JSON.stringify(keys, null, 1));
+  const size = await run("return [innerWidth, innerHeight, devicePixelRatio, CSS.supports('selector(:has(a))')]");
+  writeFileSync(`${dir}/info.json`, JSON.stringify({ agent, size, version }, null, 1));
+  console.log(agent, size, "находок:", found.length);
+  for (const line of new Set(found.map((f) => `${f.rule} | ${f.what} | ${f.by} | ${f.screen}`))) console.log("  +", line);
+} finally {
+  writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 1));
+  if (id) await call("DELETE", `/session/${id}`).catch(() => undefined);
+  driver.kill();
+}

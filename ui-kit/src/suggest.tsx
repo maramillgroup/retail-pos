@@ -43,7 +43,10 @@ export function SuggestInput({
   // прокручивается. Вверх — только когда внизу окна места нет совсем: выше поля — «Цена продажи», её не закрывать
   // (замечания 76, 212, 252).
   const height = Math.min(280, shown.length * 36 + 8);
-  const below = box ? box.height - box.bottom - 12 : 0;
+  // Клавиатура iPhone ложится поверх окна, не уменьшая его: место под ней — не место для списка.
+  const view = window.visualViewport;
+  const keyboard = view && view.scale <= 1.01 ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0;
+  const below = box ? box.height - box.bottom - 12 - keyboard : 0;
   const above = box ? box.top - 12 : 0;
   const up = below < Math.min(height, 76) && above > below;
   const pick = (v: string) => {
