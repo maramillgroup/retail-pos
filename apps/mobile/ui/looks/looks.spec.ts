@@ -338,3 +338,64 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await expect(win(/^Смена № .+ закрыта$/)).toBeVisible();
   await see.look("Смена закрыта");
 });
+
+// Окна, где вместе с PIN-кодом есть другие поля, и кнопка Face ID в них (замечания 951, 964).
+group("confirm", "подтверждения: PIN-код, Face ID, причина", async ({ page, see, open }) => {
+  // Телефон, на котором Face ID включил вошедший: кнопка видна в каждом окне подтверждения.
+  await page.addInitScript(() => Object.assign(window, { PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(true) } }));
+  await page.route("**/api/v1/auth/face", async (route) => {
+    const me = await route.fetch({ url: route.request().url().replace(/face$/, "me") });
+    const { user_id, display_name } = (await me.json()) as { user_id: string; display_name: string };
+    await route.fulfill({ json: { user_id, display_name } });
+  });
+  await page.goto("./");
+  await login(page);
+  await dismiss(page);
+  const face = page.getByRole("dialog").getByRole("button", { name: "Отпечаток или лицо" });
+  await open("#/settings/roles");
+  await page.getByRole("button", { name: /^Продавец/ }).first().click();
+  await page.getByRole("button", { name: "Скидки", exact: true }).click();
+  await page.locator('.m-desk [role="switch"], .m-desk input[type="checkbox"]').first().click();
+  await see.look("Права: роль изменена");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(face).toBeVisible();
+  await see.look("Права: PIN-код");
+  await closeAll(page);
+  for (const [name, hash] of [
+    ["Приёмка", "receipts"],
+    ["Списание", "writeoffs"],
+    ["Переоценка", "revaluations"],
+  ] as const) {
+    await open(`#/stock/${hash}`);
+    await page.locator(".m-row", { hasText: "Проведён" }).last().click();
+    await page.getByRole("button", { name: "Действия" }).first().click();
+    await page.getByRole("button", { name: "Все действия и правка" }).click();
+    await page.waitForTimeout(700);
+    await page.locator(".m-head").getByRole("button").last().click();
+    await page.waitForTimeout(200);
+    await page.getByRole("dialog").last().getByRole("button", { name: /Отменить проведение/ }).click();
+    await page.waitForTimeout(300);
+    await see.look(`${name}: отмена проведения`);
+    const why = page.getByRole("dialog").last().getByLabel(/^Причина/);
+    if (await why.count()) {
+      await why.first().click();
+      await page.getByRole("option", { name: "Другое" }).click();
+      await see.look(`${name}: отмена проведения, своя причина`);
+    }
+    await closeAll(page);
+  }
+  await open("#/settings/phone");
+  await page.getByRole("button", { name: "Отключить телефон от магазина" }).click();
+  await expect(face).toBeVisible();
+  await see.look("Отключение телефона");
+  await closeAll(page);
+  // Своё окно кассы: сотрудник, PIN-код и наличные вместе.
+  await open("#/pos");
+  await page.waitForTimeout(500);
+  const shift = page.getByRole("dialog", { name: "Открытие смены" });
+  if (await shift.count()) {
+    await shift.getByLabel("Сотрудник").first().click();
+    await page.getByRole("option", { name: /Татьяна/ }).click();
+    await see.look("Открытие смены: сотрудник выбран");
+  }
+}, false);

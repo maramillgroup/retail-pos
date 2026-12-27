@@ -153,16 +153,32 @@ test("«Табель и зарплата»: месяц строками, в ка
   await expect(page.getByRole("button", { name: "Выплатить" })).toBeVisible();
 });
 
-test("«Фото товара» выключено — в списке ни фото, ни значка", async () => {
+test("«Фото товара» — у каждого списка своё, в «⋯»", async () => {
+  const photos = page.locator(".m-row .m-photo");
+  const pick = async (name: string) => {
+    await page.locator(".m-head").getByRole("button", { name: /^(Ещё|Действия)/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name }).click();
+  };
   await open("#/stock/products");
-  await expect(page.locator(".m-row .m-photo").first()).toBeVisible();
-  await open("#/settings/phone");
-  await page.getByRole("switch", { name: /Фото товара/ }).click();
+  await expect(photos.first()).toBeVisible();
+  await pick("Убрать фото товара");
+  await expect(page.locator(".m-row").first()).toBeVisible();
+  await expect(photos).toHaveCount(0);
+  // В приёмке фото остались, выключаются отдельно.
+  await open("#/stock/receipts");
+  await page.locator(".m-row", { hasText: "Проведён" }).first().click();
+  await expect(photos.first()).toBeVisible();
+  await pick("Убрать фото товара");
+  await expect(photos).toHaveCount(0);
+  await pick("Показывать фото товара");
+  await expect(photos.first()).toBeVisible();
+  // Выбор запоминается за списком.
   await open("#/stock/products");
   await expect(page.locator(".m-row").first()).toBeVisible();
-  await expect(page.locator(".m-row .m-photo")).toHaveCount(0);
-  await open("#/settings/phone");
-  await page.getByRole("switch", { name: /Фото товара/ }).click();
+  await expect(photos).toHaveCount(0);
+  await pick("Показывать фото товара");
+  await expect(photos.first()).toBeVisible();
+
 });
 
 test("правка сотрудника: форма закрывает карточку, название — в шапке", async () => {

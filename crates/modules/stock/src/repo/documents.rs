@@ -773,7 +773,8 @@ pub struct HistoryRow {
 pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<HistoryRow>> {
     Ok(sqlx::query_as!(
         HistoryRow,
-        r#"SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels,
+        r#"SELECT a.at, a.action, CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS "confirmed_by!",
+                  a.comment, (a.diff->>'labels')::int AS labels,
                   a.user_id, u.first_name AS "first_name?", u.last_name AS "last_name?",
                   a.diff AS changes
            FROM audit_log a LEFT JOIN users u ON u.id = a.user_id

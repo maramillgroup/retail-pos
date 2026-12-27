@@ -3,7 +3,7 @@ import { api, type FaceStatus } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { ProfilePanel } from "@desktop/app/Profile";
 import { failText, useEnv } from "../app/env";
-import { faceText, useFaceAvailable } from "../app/face";
+import { faceChanged, faceText, useFaceAvailable } from "../app/face";
 import { go, goBack, goRoot } from "../app/nav";
 import { phonePrefs, savePhonePrefs } from "../app/phone";
 import { tabsOf } from "../app/sections";
@@ -28,6 +28,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
     if (on) return setOpen("face");
     try {
       await api.faceDisable(session);
+      faceChanged();
       loadFace();
     } catch (e) {
       const text = failText(env, e, tr("kit.do_failed"));
@@ -49,12 +50,11 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
           <Line title={tr("m.start_screen")} value={start} onClick={() => setOpen("start")} />
           <span className="m-label m-gap">{tr("m.list_look")}</span>
           <Seg label={tr("m.list_look")} value={p.look} options={[["rows", tr("m.look_rows")], ["compact", tr("m.look_compact")]] as const} onChange={(look) => save({ look })} />
-          <Switch label={tr("kit.product_photo")} sub={tr("m.photos_hint")} on={p.photos} onChange={(photos) => save({ photos })} />
           <Switch label={tr("m.scan_sound")} on={p.vibrate} onChange={(vibrate) => save({ vibrate })} />
         </Block>
         <Block label={env.me.display_name}>
           <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => setOpen("profile")} />
-          {canFace && face && <Switch label={faceText.title()} sub={face.display_name && !mine ? tr("m.face_other", { name: face.display_name }) : undefined} on={mine} onChange={(on) => void switchFace(on)} />}
+          {canFace && face && <Switch label={faceText.title()} sub={face.display_name && !mine ? tr("m.face_other", { name: face.display_name }) : tr("m.face_what")} on={mine} onChange={(on) => void switchFace(on)} />}
           <Line title={tr("common.appearance")} onClick={() => go("#/settings/look")} />
         </Block>
         <Block title={tr("m.about")}>

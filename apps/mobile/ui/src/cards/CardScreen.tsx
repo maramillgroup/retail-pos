@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { go, goBack } from "../app/nav";
 import { shareText } from "../app/phone";
+import { PhotosShown, usePhotos, type PhotoList } from "../app/photos";
 import { useEnv, useLoad, type Env } from "../app/env";
 import { tr } from "../i18n";
 import { ActionSheet, Block, Chips, Failed, Header, IconBtn, Loading, type ActionItem } from "../ui/parts";
@@ -24,6 +25,8 @@ export interface CardModel {
   /** Правка и остальные действия — на полном экране. */
   full?: boolean;
   share?: string;
+  /** В разделе товаров есть фото — их можно убрать в «⋯». */
+  photos?: PhotoList;
   /** Окно печати. */
   print?: (close: () => void) => ReactNode;
 }
@@ -50,20 +53,22 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
     const [tab, setTab] = useState<string | null>(null);
     const [menu, setMenu] = useState(false);
     const [print, setPrint] = useState(false);
+    const m = data && model(data, env, reload);
+    const [photos, photoItem] = usePhotos(m?.photos);
     const back = () => goBack(parent);
-    if (!data)
+    if (!m)
       return (
         <>
           <Header title="" onBack={back} />
           {error ? <Failed text={error} onRetry={reload} /> : <Loading />}
         </>
       );
-    const m = model(data, env, reload);
     const current = m.sections.find((s) => s.key === tab) ?? m.sections[0];
     // Смена на компьютере — `#/money/shifts/<номер>`.
     const own = parent === "#/money/cash" ? "#/money/shifts" : parent;
     const actions: ActionItem[] = [
       ...(m.actions ?? []),
+      ...(current?.key === "goods" ? photoItem : []),
       {
         key: "share",
         label: tr("kit.share"),
@@ -87,7 +92,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
         <div className="m-scroll">
           {error && <Failed text={error} onRetry={reload} />}
           {current === m.sections[0] && m.top}
-          {current && (current.bare ? current.body : <Block label={current.title}>{current.body}</Block>)}
+          <PhotosShown.Provider value={photos}>{current && (current.bare ? current.body : <Block label={current.title}>{current.body}</Block>)}</PhotosShown.Provider>
         </div>
         {menu && <ActionSheet title={m.title} sub={m.kind} actions={actions} onClose={() => setMenu(false)} />}
         {print && m.print?.(() => setPrint(false))}

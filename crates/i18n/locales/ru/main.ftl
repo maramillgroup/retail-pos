@@ -274,6 +274,7 @@ pin-changed-own = Смена своего PIN-кода
 
 face-login = Вход по Face ID
 face-login-failed = Вход по Face ID не выполнен. Введите PIN-код
+face-confirm-failed = Подтверждение по Face ID не принято. Повторите или введите PIN-код
 face-on = Вход по Face ID на телефоне включён
 face-off = Вход по Face ID на телефоне выключен
 
@@ -1340,6 +1341,7 @@ export-action-export = Выгрузка
 export-action-view-pd = Просмотр личных данных
 export-confirmed-badge = Бейдж
 export-confirmed-pin = PIN-код
+export-confirmed-face = Face ID
 export-confirmed-none = Не требовалось
 
 # «PIN и защита» (ADR-0068)

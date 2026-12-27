@@ -112,7 +112,7 @@ const EVENTS: Record<string, string> = {
   pay_cancel: tr("pay.event_cancel"),
 };
 
-const CONFIRMED: Record<string, string> = { pin: tr("kit.pin"), badge: tr("receipt.badge") };
+const CONFIRMED: Record<string, string> = { pin: tr("kit.pin"), badge: tr("receipt.badge"), face: "Face ID" };
 
 const PAY_EVENTS = ["scheme", "scheme_delete", "timesheet", "advance", "payout", "bonus", "deduction", "pay_cancel"];
 

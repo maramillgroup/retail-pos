@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "@retail/ui-kit";
-import { buzz, phonePrefs } from "../app/phone";
+import { buzz } from "../app/phone";
+import { PhotosShown } from "../app/photos";
 import { Photo, Tag, initial, type Tone } from "./parts";
 
 /** Строка списка: у всех списков одна — значок или фото, название, сведения, сумма и отметка. */
@@ -169,6 +170,7 @@ export function Swipe({ left = [], right = [], onTap, onHold, children, label, c
 }
 
 export function RowBody({ row, select, compact }: { row: RowView; select?: boolean; compact?: boolean }) {
+  const photos = useContext(PhotosShown);
   return (
     <>
       {select !== undefined ? (
@@ -176,7 +178,7 @@ export function RowBody({ row, select, compact }: { row: RowView; select?: boole
           {select && <Icon name="readAll" size={16} />}
         </span>
       ) : compact ? null : row.photo !== undefined ? (
-        phonePrefs().photos && <Photo id={row.photo} icon="stock" />
+        photos && <Photo id={row.photo} icon="stock" />
       ) : row.person ? (
         <span className="m-ava">{initial(row.title)}</span>
       ) : row.icon ? (

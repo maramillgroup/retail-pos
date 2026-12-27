@@ -4,12 +4,10 @@ export interface PhonePrefs {
   start: string;
   look: "rows" | "compact";
   vibrate: boolean;
-  /** «Фото товара» в списках (у товара без фото — значок). */
-  photos: boolean;
 }
 
 const KEY = "retail.phone";
-const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true, photos: true };
+const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true };
 
 export function phonePrefs(): PhonePrefs {
   try {

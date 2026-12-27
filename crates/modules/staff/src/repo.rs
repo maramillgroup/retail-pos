@@ -194,7 +194,8 @@ pub struct EventRow {
 /// списков в историю сотрудника не входят.
 pub async fn events(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<EventRow>> {
     Ok(sqlx::query_as::<_, EventRow>(
-        "SELECT a.at, coalesce(concat_ws(' ', u.first_name, u.last_name), '') AS author, a.confirmed_by, a.diff
+        "SELECT a.at, coalesce(concat_ws(' ', u.first_name, u.last_name), '') AS author,
+                CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS confirmed_by, a.diff
          FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
          WHERE a.entity = 'users' AND a.entity_id = $1
            AND (jsonb_exists(a.diff, 'event') OR (a.action = 'update' AND a.diff IS NULL))

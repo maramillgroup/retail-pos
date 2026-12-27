@@ -40,7 +40,7 @@ const BLOCKS: Record<string, string> = {
 };
 const OFFLINE_AFTER = [30, 60, 180];
 
-const confirmation = (by: ConfirmBy): Confirmation => (by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+const confirmation = (by: ConfirmBy): Confirmation => by;
 const message = (e: unknown) => (e instanceof Error ? e.message : tr("settings.copies_failed"));
 const copyName = (b: BackupView) => `${formatDateTime(b.data_at)} · ${KINDS[b.kind] ?? b.kind}`;
 

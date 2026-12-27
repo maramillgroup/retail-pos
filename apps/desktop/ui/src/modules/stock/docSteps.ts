@@ -9,6 +9,7 @@ import type { HistoryEntry } from "../../api/client";
 export type DocMenuItem = MoreItem & { popup?: "dialog" | "menu" };
 
 export interface DocSteps {
+  kind: "receipts" | "writeoffs" | "revaluations";
   /** Первый шаг: «Накладная», «Дата». */
   headStep: string;
   editable: boolean;

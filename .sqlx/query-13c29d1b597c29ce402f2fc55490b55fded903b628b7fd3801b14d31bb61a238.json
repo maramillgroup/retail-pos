@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.at, a.action, a.confirmed_by, a.comment, (a.diff->>'labels')::int AS labels,\n                  a.user_id, u.first_name AS \"first_name?\", u.last_name AS \"last_name?\",\n                  a.diff AS changes\n           FROM audit_log a LEFT JOIN users u ON u.id = a.user_id\n           WHERE a.entity = 'documents' AND a.entity_id = $1\n           ORDER BY a.at DESC",
+  "query": "SELECT a.at, a.action, CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS \"confirmed_by!\",\n                  a.comment, (a.diff->>'labels')::int AS labels,\n                  a.user_id, u.first_name AS \"first_name?\", u.last_name AS \"last_name?\",\n                  a.diff AS changes\n           FROM audit_log a LEFT JOIN users u ON u.id = a.user_id\n           WHERE a.entity = 'documents' AND a.entity_id = $1\n           ORDER BY a.at DESC",
   "describe": {
     "columns": [
       {
@@ -15,7 +15,7 @@
       },
       {
         "ordinal": 2,
-        "name": "confirmed_by",
+        "name": "confirmed_by!",
         "type_info": "Text"
       },
       {
@@ -57,7 +57,7 @@
     "nullable": [
       false,
       false,
-      false,
+      null,
       true,
       null,
       true,
@@ -66,5 +66,5 @@
       true
     ]
   },
-  "hash": "b125d92f3485b2204f37649af785a1a21d315e0f8c069e95b451dda15166dd33"
+  "hash": "13c29d1b597c29ce402f2fc55490b55fded903b628b7fd3801b14d31bb61a238"
 }

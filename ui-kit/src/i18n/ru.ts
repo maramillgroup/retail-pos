@@ -34,6 +34,7 @@ export const ru = {
   "kit.switched_off": "Выключено",
   "kit.other": "Другое",
   "kit.pin": "PIN-код",
+  "kit.face": "Face ID",
   "kit.discount": "Скидка",
   "kit.total": "Итого",
   "kit.print": "Печать",

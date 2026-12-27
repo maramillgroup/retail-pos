@@ -22,7 +22,7 @@ export { TopBarSearch, type SearchRow, type SearchSection } from "./topsearch";
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { PhoneContext, usePhone, type PhoneKit } from "./phone";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
-export { ConfirmDialog, ConfirmPeopleContext, type ConfirmBy, type ConfirmPeople } from "./confirm";
+export { ConfirmDialog, ConfirmPeopleContext, FaceButton, FaceConfirmContext, type ConfirmBy, type ConfirmPeople, type FaceConfirm } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";

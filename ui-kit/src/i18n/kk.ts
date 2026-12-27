@@ -33,6 +33,7 @@ export const kk: Record<KitKey, string> = {
   "kit.switched_off": "Өшірулі",
   "kit.other": "Басқа",
   "kit.pin": "PIN-код",
+  "kit.face": "Face ID",
   "kit.discount": "Жеңілдік",
   "kit.total": "Барлығы",
   "kit.print": "Басып шығару",

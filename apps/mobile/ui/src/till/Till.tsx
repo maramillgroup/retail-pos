@@ -10,7 +10,7 @@ import { customerName } from "@desktop/modules/sales/customerModel";
 import { goodsArticles } from "@desktop/modules/stock/goods";
 import { freeOf, qtyText } from "@desktop/modules/stock/kinds";
 import { useEnv } from "../app/env";
-import { phonePrefs } from "../app/phone";
+import { usePhotos } from "../app/photos";
 import { goBack, syncHash, useBackLayer } from "../app/nav";
 import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
@@ -41,7 +41,7 @@ type Open = "seller" | "customer" | "shift" | "scan" | null;
 function PhoneSale(p: SaleProps) {
   const env = useEnv();
   const s = useSale(p, { placeGoods: false });
-  const { photos } = phonePrefs();
+  const [photos, photoItem] = usePhotos("till");
   const [open, setOpen] = useState<Open>(null);
   const { pos } = p;
   const { cart, quote, modal, setModal, order, customer, sellerErr } = s;
@@ -262,6 +262,7 @@ function PhoneSale(p: SaleProps) {
           actions={[
             { key: "crew", label: tr("pos.shift_crew"), icon: "staff", run: () => setModal({ kind: "crew" }) },
             { key: "report", label: tr("pos.shift_report"), icon: "file", run: () => setModal({ kind: "report" }) },
+            ...(cart.length > 0 ? photoItem : []),
             { key: "lock", label: tr("pos.lock_till"), icon: "lock", run: () => env.onLock(null) },
             { key: "close", label: tr("pos.close_shift"), icon: "checkCircle", danger: true, run: () => void s.closeShift() },
           ]}
