@@ -728,7 +728,14 @@ pub async fn search_products(conn: &mut PgConnection, query: &str, limit: i64) -
     if rows.is_empty()
         && let Some(other) = platform::text::other_layout(q)
     {
-        rows = r::search(conn, &other, &other, None, limit).await?;
+        rows = r::search(
+            conn,
+            &other,
+            &other,
+            platform::text::place_code(&other).as_deref(),
+            limit,
+        )
+        .await?;
     }
     let ids: Vec<Uuid> = rows.iter().map(|p| p.id).collect();
     let skus = r::skus_of(conn, &ids).await?;

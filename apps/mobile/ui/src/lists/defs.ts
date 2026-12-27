@@ -1,5 +1,6 @@
-import { DOC_STATUS, dmy, formatMoney, formatPhone, parseMoney, plural, todayIso } from "@retail/ui-kit";
+import { DOC_STATUS, dmy, fold, formatMoney, formatPhone, parseMoney, plural, todayIso } from "@retail/ui-kit";
 import { api, type Customer, type CustomerList, type DocKind, type DocumentList, type DocumentSummary, type Employee, type EmployeeList, type ExpenseList, type ExpenseRow, type InventoryList, type InventoryRow, type OrderRow, type PlaceList, type PlaceRow, type ProductList, type ProductRow, type PromoRow, type ReceiptList, type ReceiptRow, type References, type ShiftList, type ShiftRowView, type SupplierList, type SupplierRow, type SupplierView } from "@desktop/api/client";
+import { loadRest, type Portion } from "@desktop/api/portions";
 import { noText } from "@desktop/app/docNumber";
 import { MONTHS } from "@desktop/modules/money/Shifts";
 import { METHODS, methodText } from "@desktop/modules/money/methods";
@@ -17,6 +18,7 @@ import { failText, type Env } from "../app/env";
 import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
 import type { ActionItem, Tone } from "../ui/parts";
+import { payroll } from "../staff/payroll";
 import type { Filters, ListDef } from "./ListScreen";
 
 /** Списки программы: что загрузить и как показать строку. Права, отбор и суммы — на сервере, те же, что на компьютере. */
@@ -25,6 +27,9 @@ const dots = (parts: (string | null | undefined | false)[]) => parts.filter(Bool
 const PAIRS = trForms("common.pair_forms");
 const pairs = (n: number) => `${n} ${plural(n, PAIRS)}`;
 const pairsList = (list: { id: string; name: string }[] | undefined) => (list ?? []).map((x): [string, string] => [x.id, x.name]);
+
+/** Список целиком: сервер отдаёт длинный порциями (замечание 1012). */
+const whole = async <L extends Portion>(ask: (offset: number) => Promise<L>) => loadRest(await ask(0), ask, () => true);
 
 /** Справочники меняются редко: один запрос на вход, а не на каждый список. */
 function once<T>(load: (session: string) => Promise<T>) {
@@ -139,7 +144,7 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary> {
     icon: "stock",
     load: async (env, f, q) => {
       const [list, refs, suppliers] = await Promise.all([
-        api.documents(env.session, kind, { q: q || null, from: f.from || null, to: f.to || null, status: f.status || null, supplier_id: f.supplier || null, author_id: f.author || null, labels: f.labels || null, source: f.source || null, reason_id: f.reason || null, photos: f.photos || null }),
+        whole((offset) => api.documents(env.session, kind, { q: q || null, from: f.from || null, to: f.to || null, status: f.status || null, supplier_id: f.supplier || null, author_id: f.author || null, labels: f.labels || null, source: f.source || null, reason_id: f.reason || null, photos: f.photos || null, offset })),
         refsOf(env.session),
         suppliersOf(env.session),
       ]);
@@ -264,7 +269,7 @@ const PAY: Record<string, string> = { cash: tr("common.cash"), card: tr("common.
 const checks: ListDef<ReceiptList, ReceiptRow> = {
   key: "checks",
   icon: "sales",
-  load: (env, f, q) => api.receipts(env.session, { days: f.days ? Number(f.days) : 0, kind: f.kind || null, seller: f.seller || null, pay: f.pay || null, q: q || null }),
+  load: (env, f, q) => whole((offset) => api.receipts(env.session, { days: f.days ? Number(f.days) : 0, kind: f.kind || null, seller: f.seller || null, pay: f.pay || null, q: q || null, offset })),
   rows: (d) => d.rows,
   id: (r) => r.id,
   view: (r) => ({
@@ -292,7 +297,7 @@ const promoList: ListDef<PromoRow[], PromoRow> = {
   load: (env) => api.promos(env.session),
   rows: (d) => d,
   id: (p) => p.id,
-  match: (p, q) => p.name.toLowerCase().includes(q),
+  match: (p, q) => fold(p.name).includes(q),
   keep: (p, f) => promos.matches(p, { status: f.status ?? "", kind: f.kind ?? "", from: f.from ?? "", to: f.to ?? "" }, ""),
   view: (p) => ({ title: p.name, sub: dots([promos.kindText(p.kind), promos.periodText(p)]), value: promos.discountText(p), tag: { text: promos.statusText(p.status), tone: promos.statusTone(p.status) }, icon: "percent" }),
   href: (p) => `#/sales/promos/${p.id}`,
@@ -413,7 +418,7 @@ const employees: ListDef<EmployeeList, Employee> = {
   load: (env) => api.employees(env.session),
   rows: (d) => d.rows,
   id: (e) => e.user_id,
-  match: (e, q) => findStaff([e], q, { role: "", now: "", access: "all" }).length > 0,
+  match: (e, q) => fold(fullName(e)).includes(q) || findStaff([e], q, { role: "", now: "", access: "all" }).length > 0,
   keep: (e, f) => findStaff([e], "", { role: f.role ?? "", now: (f.now ?? "") as "" | "on" | "off", access: f.access === "closed" || f.access === "all" ? f.access : "open" }).length > 0,
   view: (e) => ({ title: fullName(e), sub: dots([e.phone && formatPhone(e.phone), e.position]), value: e.role_name, tag: { text: nowText(e), tone: e.closed_at ? "bad" : e.on_shift ? "ok" : "mute" }, person: true }),
   href: (e) => `#/staff/employees/${e.user_id}`,
@@ -442,4 +447,5 @@ export const LISTS: Record<string, ListDef<any, any> | undefined> = {
   "money/cash": shifts,
   "money/expenses": expenses,
   "staff/employees": employees,
+  "staff/timesheet": payroll,
 };

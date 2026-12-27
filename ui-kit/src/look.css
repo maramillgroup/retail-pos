@@ -249,7 +249,7 @@ input.uk-check:disabled { opacity: .45; }
 .uk-rmk__step[data-pad] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center; }
 .uk-rmk__step-main { display: flex; flex-direction: column; gap: 12px; align-self: start; min-width: 0; }
 label.uk-rmk__item-box { cursor: pointer; font-size: var(--text-14); }
-@media (max-width: 700px) { .uk-rmk__step[data-pad] { grid-template-columns: minmax(0, 1fr); } .uk-rmk__steps button { font-size: 0; gap: 0; padding: 4px; } .uk-rmk__steps [aria-current] { font-size: var(--text-14); gap: 8px; padding-right: 12px; } }
+@media (max-width: 700px) { .uk-rmk__step[data-pad] { grid-template-columns: minmax(0, 1fr); } .uk-rmk__steps button { font-size: 0; gap: 0; padding: 4px; } .uk-rmk__steps button i { font-size: var(--text-14); } .uk-rmk__steps [aria-current] { font-size: var(--text-14); gap: 8px; padding-right: 12px; } }
 input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 32px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; }
 .uk-theme-sample__pos { background: var(--accent); }
 .uk-seg2 { flex-wrap: nowrap; }
@@ -334,6 +334,8 @@ input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); backgr
 .uk-rmk:not([data-mode="return"]) .uk-rmk__pay { background: var(--accent); color: var(--on-accent); }
 /* Сообщение кассы — сверху, чтобы не закрывать кнопки окон. */
 .uk-rmk__toast { top: 14px; bottom: auto; }
+/* В полосе кассы строка уведомления — сообщение встаёт под полосой, а не поверх неё (замечание 1005). */
+body:has(.uk-rmk__alert) .uk-rmk__toast { top: 72px; pointer-events: none; }
 
 .uk-ds .uk-table[data-fixed] th:not(:first-child):not(:last-child) { padding-inline: 4px 8px; letter-spacing: -0.01em; }
 

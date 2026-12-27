@@ -26,6 +26,7 @@ import {
   filtersDiffer,
 } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
+import { loadRest } from "../../../api/portions";
 import { api, type DocumentFilter, type DocumentList, type DocumentSummary, type SupplierView } from "../../../api/client";
 import { whenDraftsDropped } from "../drafts";
 import { useListState } from "../../../app/listState";
@@ -190,7 +191,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
     setError(null);
     try {
       await whenDraftsDropped();
-      const d = await api.documents(session, "receipts", toQuery(filters, q));
+      const ask = (offset: number) => api.documents(session, "receipts", { ...toQuery(filters, q), offset });
+      const d = await ask(0);
       const none = d.count === 0 && (await api.documents(session, "receipts", { from: null, to: null })).count === 0;
       // Ответ на прежний текст поиска («нетта…») не затирает ответ на текущий (замечание 26 к b1.2).
       if (my !== loadSeq.current) return;
@@ -198,6 +200,11 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       setData(d);
       setSelected((s) => new Set(d.rows.filter((r) => s.has(r.id)).map((r) => r.id)));
       setPage(0);
+      await loadRest(d, ask, (all) => {
+        if (my !== loadSeq.current) return false;
+        setData(all);
+        return true;
+      });
     } catch (e) {
       if (my !== loadSeq.current) return;
       const t = errorText(envRef.current, e, tr("pages.receipts_load_failed"));
@@ -467,7 +474,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
       } : undefined}
       after={
         <>
-          {share && (
+          {share && data !== null && (chosen.length > 0 || data.rows.length >= data.count) && (
             <PrintExport
               session={env.session}
               storeName={env.me.store_name}

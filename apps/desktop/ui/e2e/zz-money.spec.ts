@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { editPage, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
-/** «Деньги»: расходы и «Прибыль» (ADR-0067). Проверки действиями, без снимков (ADR-0030). */
+/** «Финансы»: расходы и «Прибыль» (ADR-0067). Проверки действиями, без снимков (ADR-0030). */
 const seed = readSeed();
 
 async function enter(page: Page) {

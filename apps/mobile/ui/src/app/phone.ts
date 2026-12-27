@@ -4,10 +4,12 @@ export interface PhonePrefs {
   start: string;
   look: "rows" | "compact";
   vibrate: boolean;
+  /** «Фото товара» в списках (у товара без фото — значок). */
+  photos: boolean;
 }
 
 const KEY = "retail.phone";
-const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true };
+const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true, photos: true };
 
 export function phonePrefs(): PhonePrefs {
   try {
@@ -70,6 +72,71 @@ export function followKeyboard() {
     root.style.setProperty("--view-top", hidden > 80 ? `${Math.round(view.offsetTop)}px` : "0px");
     root.style.setProperty("--view-bottom", hidden > 80 ? `${Math.max(0, hidden - Math.round(view.offsetTop))}px` : "0px");
   };
-  view.addEventListener("resize", fit);
+  // Клавиатура встала: поле, в которое набирают, — выше закреплённых кнопок (`scroll-margin` в стилях, замечание 952).
+  const show = () => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && el.matches("input, textarea")) el.scrollIntoView({ block: "nearest" });
+  };
+  let later = 0;
+  const settle = () => {
+    window.clearTimeout(later);
+    later = window.setTimeout(show, 120);
+  };
+  view.addEventListener("resize", () => {
+    fit();
+    settle();
+  });
   view.addEventListener("scroll", fit);
+  document.addEventListener("focusin", settle);
+}
+
+/** Полоса под часами — в цвет экрана: тема меняется — меняется и она (замечание 841). */
+export function followTheme() {
+  const root = document.documentElement;
+  const paint = () => {
+    const ground = getComputedStyle(root).getPropertyValue("--ground").trim();
+    if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
+  };
+  paint();
+  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+}
+
+/**
+ * Поля программы — не анкета: телефон не предлагает вписать контакт и не исправляет артикулы и коды мест. Своя
+ * подсказка остаётся там, где поле её просит само (`autocomplete` у входа).
+ */
+export function quietFields() {
+  const quiet = (e: Event) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement) || el.dataset.quiet !== undefined) return;
+    el.dataset.quiet = "";
+    if (!el.hasAttribute("autocomplete")) el.setAttribute("autocomplete", "off");
+    el.setAttribute("autocorrect", "off");
+    el.setAttribute("spellcheck", "false");
+  };
+  // Касание — раньше фокуса: Safari решает про подсказку, когда поле получает фокус.
+  document.addEventListener("pointerdown", quiet, true);
+  document.addEventListener("focusin", quiet, true);
+}
+
+const TEXT = 'textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="button"], [type="submit"], [type="range"], [type="color"])';
+
+/**
+ * Клавиатура телефона открывается только по касанию поля (замечание 950). Экраны компьютера сами ставят курсор в первое
+ * поле окна: на телефоне это поднимает клавиатуру на пол-экрана. Курсор ставится сам, где кроме набора делать нечего:
+ * PIN-код без других полей в окне и поиск, открытый своим значком (`data-keyboard`), — и при переходе между полями
+ * одной формы, когда клавиатура уже открыта. Касание и «Далее» на клавиатуре сюда не попадают: их ведёт сам браузер.
+ */
+export function quietFocus() {
+  const native = HTMLElement.prototype.focus;
+  const around = (e: Element) => e.closest('[role="dialog"], [role="alertdialog"], form') ?? document.body;
+  HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+    if (!this.matches(TEXT) || this.matches("[data-keyboard]")) return native.call(this, options);
+    const box = around(this);
+    if (this.matches('[data-scan="badge"]') && [...box.querySelectorAll(TEXT)].every((e) => e.matches('[data-scan="badge"]'))) return native.call(this, options);
+    const now = document.activeElement;
+    if (!(now instanceof HTMLElement) || !now.matches(TEXT)) return;
+    if (around(now) === box && box !== document.body) native.call(this, options);
+    else now.blur();
+  };
 }

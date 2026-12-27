@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Icon, PeriodField, fold, todayIso, type IconName } from "@retail/ui-kit";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Icon, PeriodField, dmy, fold, otherLayout, parseDmy, periodError, todayIso, type IconName } from "@retail/ui-kit";
 import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { periodLabel } from "@desktop/modules/stock/pages/ReceiptList";
@@ -61,7 +61,9 @@ export interface ListDef<D, R> {
   /** Печать строк: этикетки или таблица списка. */
   print?: (rows: R[], env: Env) => PrintJob | null;
   plus?: (env: Env) => ActionItem[];
-  menu?: (env: Env, reload: () => void) => ActionItem[];
+  menu?: (env: Env, reload: () => void, data: D | null) => ActionItem[];
+  /** Над строками: сообщение с действием («Ноябрь закончился»). */
+  top?: (data: D, env: Env, reload: () => void) => ReactNode;
   empty?: string;
   icon?: IconName;
 }
@@ -71,6 +73,12 @@ interface Saved {
   sort: string;
 }
 
+/** Строк за раз; следующие — когда до конца остаётся полтора экрана. */
+const PORTION = 60;
+
+/** Где остановились в списке, открыв карточку: «Назад» возвращает к той же строке и тому же поиску. */
+const LEFT = new Map<string, { top: number; shown: number; q: string }>();
+
 export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: { def: ListDef<D, R>; title: string; chips?: ReactNode; onMenu?: () => void; onBack?: () => void; q0?: string; preset?: Filters }) {
   const env = useEnv();
   const start = useMemo<Saved>(() => {
@@ -78,9 +86,10 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     return { f: preset ?? saved?.f ?? def.initial?.() ?? {}, sort: saved?.sort ?? def.sorts?.[0]?.key ?? "" };
   }, [def, preset]);
   const [state, setState] = useState(start);
-  const [q, setQ] = useState(q0);
-  const [asked, setAsked] = useState(q0);
-  const [search, setSearch] = useState(q0 !== "");
+  const [back] = useState(() => (preset || q0 ? undefined : LEFT.get(def.key)));
+  const [q, setQ] = useState(back?.q ?? q0);
+  const [asked, setAsked] = useState(q.trim());
+  const [search, setSearch] = useState(q !== "");
   const [panel, setPanel] = useState<"filter" | "sort" | "menu" | "plus" | "picked" | null>(null);
   const [row, setRow] = useState<R | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
@@ -113,10 +122,36 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
   const rows = useMemo(() => {
     if (!data) return [];
     const words = def.match && asked ? fold(asked).split(/\s+/) : [];
-    const list = def.rows(data).filter((r) => (!def.keep || def.keep(r, state.f)) && words.every((w) => def.match?.(r, w)));
+    // Набрано в другой раскладке: «lfhmz» — «дарья».
+    const keys = def.match && asked ? fold(otherLayout(asked)).split(/\s+/) : [];
+    const list = def.rows(data).filter((r) => (!def.keep || def.keep(r, state.f)) && [words, keys].some((q) => q.every((w) => def.match?.(r, w))));
     const by = def.sorts?.find((s) => s.key === state.sort)?.by;
     return by ? [...list].sort(by) : list;
   }, [data, def, asked, state]);
+
+  // Строки — порциями: у магазина их тысячи, а слабый телефон рисует все сразу больше десяти секунд.
+  const [shown, setShown] = useState(back?.shown ?? PORTION);
+  const box = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const of = useRef([asked, state]);
+  useEffect(() => {
+    if (of.current[0] === asked && of.current[1] === state) return;
+    of.current = [asked, state];
+    setShown(PORTION);
+  }, [asked, state]);
+  const ready = data !== null;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    LEFT.delete(def.key);
+    if (back && box.current) box.current.scrollTop = back.top;
+  }, [ready, back, def]);
+  const rest = rows.length > shown;
+  useEffect(() => {
+    if (!rest || !tail.current) return;
+    const seen = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setShown((n) => n + PORTION), { root: box.current, rootMargin: "1500px 0px" });
+    seen.observe(tail.current);
+    return () => seen.disconnect();
+  }, [rest, shown]);
 
   const filters = def.filters ?? [];
   const today = todayIso();
@@ -141,8 +176,9 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
   const open = (r: R) => {
     if (def.onTap?.(r, env, reload)) return;
     const href = def.href?.(r);
-    if (href) go(href);
-    else setRow(r);
+    if (!href) return setRow(r);
+    LEFT.set(def.key, { top: box.current?.scrollTop ?? 0, shown, q });
+    go(href);
   };
   const plus = def.plus?.(env) ?? [];
   const menu: ActionItem[] = [
@@ -150,7 +186,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
     ...(rows.length ? [{ key: "select", label: tr("m.select"), icon: "checkCircle" as const, run: () => setPicked(new Set()) }] : []),
     ...(rows.length ? [{ key: "print", label: tr("kit.print"), icon: "print" as const, run: () => print(rows) }] : []),
     ...(rows.length ? [{ key: "share", label: tr("kit.share"), icon: "share" as const, run: () => share(rows) }] : []),
-    ...(def.menu?.(env, reload) ?? []),
+    ...(def.menu?.(env, reload, data) ?? []),
   ];
   const rowActions = (r: R): ActionItem[] => {
     const href = def.href?.(r);
@@ -170,7 +206,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         <header className="m-head">
           <label className="m-search">
             <Icon name="search" size={20} />
-            <input type="search" autoFocus aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" autoFocus data-keyboard aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <IconBtn
             icon="close"
@@ -192,7 +228,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
         </Header>
       )}
       {!picked && chips}
-      <div className="m-scroll" data-look={look} data-stale={stale || undefined}>
+      <div ref={box} className="m-scroll" data-look={look} data-stale={stale || undefined}>
         {on.length > 0 && (
           <div className="m-active">
             {on.map((c) => (
@@ -220,8 +256,9 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
             )}
           </Empty>
         )}
+        {data && def.top?.(data, env, reload)}
         <div className="m-rows">
-          {rows.map((r) => {
+          {rows.slice(0, shown).map((r) => {
             const id = def.id(r);
             const v = def.view(r, env);
             const g = def.group?.(r) ?? "";
@@ -257,6 +294,7 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
               </div>
             );
           })}
+          {rest && <div ref={tail} />}
         </div>
       </div>
 
@@ -306,7 +344,14 @@ export function ListScreen<D, R>({ def, title, chips, onMenu, onBack, q0 = "", p
 export const rowText = (v: RowView) => [v.title, v.sub, v.value, v.tag?.text].filter(Boolean).join(", ");
 
 function FilterSheet<D>({ filters, data, value, onShow, onClose }: { filters: FilterDef<D>[]; data: D | null; value: Filters; onShow: (f: Filters) => void; onClose: () => void }) {
-  const [f, setF] = useState(value);
+  // Поля периода — «дд.мм.гггг», как их набирают; сервер ждёт «гггг-мм-дд».
+  const [f, setF] = useState<Filters>(() => ({ ...value, ...(value.from && { from: dmy(value.from) }), ...(value.to && { to: dmy(value.to) }) }));
+  const bad = filters.some((d) => d.period) && periodError(f.from ?? "", f.to ?? "", todayIso()) !== null;
+  const show = () => {
+    const from = parseDmy(f.from ?? "");
+    const to = parseDmy(f.to ?? "");
+    onShow({ ...without(f, ["from", "to"]), ...(from && { from }), ...(to && { to }) });
+  };
   const [open, setOpen] = useState<FilterDef<D> | null>(null);
   // Варианты берутся из ответа сервера и не пропадают, пока список перезагружается.
   const known = useRef(new Map<string, [string, string][]>());
@@ -360,7 +405,7 @@ function FilterSheet<D>({ filters, data, value, onShow, onClose }: { filters: Fi
         <Btn disabled={!Object.keys(f).length} onClick={() => setF({})}>
           {tr("kit.reset")}
         </Btn>
-        <Btn kind="main" onClick={() => onShow(f)}>
+        <Btn kind="main" disabled={bad} onClick={show}>
           {tr("m.show_list")}
         </Btn>
       </div>

@@ -11,17 +11,18 @@ pub enum Kind {
     Inventory,
     Sale,
     Return,
+    Order,
 }
 
 impl Kind {
-    /// Вид складского документа в базе; у чеков его нет.
+    /// Вид складского документа в базе; у чеков и заказов его нет.
     pub fn doc_type(self) -> Option<&'static str> {
         match self {
             Kind::Receipt => Some("receipt"),
             Kind::Writeoff => Some("writeoff"),
             Kind::Revalue => Some("revalue"),
             Kind::Inventory => Some("inventory"),
-            Kind::Sale | Kind::Return => None,
+            Kind::Sale | Kind::Return | Kind::Order => None,
         }
     }
 

@@ -2,7 +2,7 @@
 import type { Metric } from "./Metric";
 
 /**
- * Валовая прибыль — та же, что в «Деньги › Прибыль».
+ * Валовая прибыль — та же, что в «Финансы › Прибыль».
  */
 export type ProfitKpi = { gross: Metric, 
 /**

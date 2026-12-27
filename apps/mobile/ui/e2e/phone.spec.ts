@@ -16,7 +16,7 @@ test("подключение и вход: неверный PIN-код не пу�
   await fits(page, "вход");
   await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /Дарья/ }).click();
   await typePin(page, readSeed().pin === "0000" ? "1111" : "0000");
-  await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
+  await expect(page.getByRole("alert")).toContainText(/Неверный PIN.код/);
   await login(page);
 });
 
@@ -45,4 +45,26 @@ test("меню: у владельца все разделы, каждый под
       expect.soft(errors.splice(0), `${section} › ${name}`).toEqual([]);
     }
   }
+});
+
+test("«Сменить сотрудника»: передумали — «Назад» возвращает на тот же экран без PIN-кода", async () => {
+  const back = page.getByRole("button", { name: "Назад" });
+  for (const how of ["стрелка", "телефон"]) {
+    await page.evaluate(() => (window.location.hash = "#/stock/suppliers"));
+    await expect(page.locator(".m-rows .m-row").first()).toBeVisible();
+    await page.getByRole("button", { name: "Меню" }).click();
+    await page.getByRole("button", { name: "Сменить сотрудника" }).click();
+    await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
+    await expect(back).toBeVisible();
+    await fits(page, "смена сотрудника");
+    if (how === "стрелка") await back.click();
+    else await page.goBack();
+    await expect(page.locator(".m-rows .m-row").first(), how).toBeVisible();
+    expect(page.url(), how).toContain("#/stock/suppliers");
+  }
+  // Программу открыли заново — возврата нет, только PIN-код.
+  await page.reload();
+  await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await login(page);
 });

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { ConfirmPeopleContext, Icon, PIN_LENGTH, pinPush, useScanner, type ConfirmBy } from "@retail/ui-kit";
+import { ConfirmPeopleContext, Icon, PIN_LENGTH, PinEntry, pinPush, useScanner, type ConfirmBy } from "@retail/ui-kit";
 import type { Confirmation } from "@desktop/api/client";
 import { RIGHT, needsPin, type ConfirmGroup } from "@desktop/app/security";
 import { failText, useEnv } from "../app/env";
@@ -16,7 +16,7 @@ export function PinDots({ value, bad }: { value: string; bad?: boolean }) {
   );
 }
 
-/** Круглые цифры; `corner` — левая нижняя клавиша. Код с внешней клавиатуры тоже принимается. */
+/** Круглые цифры входа — единственное место, где они есть; в окнах набирают клавиатурой телефона (`PinEntry`); `corner` — левая нижняя клавиша. Код с внешней клавиатуры тоже принимается. */
 export function PinPad({ value, onChange, disabled, corner }: { value: string; onChange: (v: string) => void; disabled?: boolean; corner?: ReactNode }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -75,6 +75,7 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
   };
   useScanner((code) => void send({ by: "badge", code }), !busy);
   const type = (v: string) => {
+    if (busy) return;
     setPin(v);
     if (error) setError(null);
     if (v.length === PIN_LENGTH) void send({ by: "pin", pin: v, user_id: who?.id ?? null });
@@ -89,9 +90,8 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
           {people.length > 1 && <Icon name="chevronDown" size={20} />}
         </button>
       )}
-      <PinDots value={pin} bad={error !== null} />
+      <PinEntry place="dialog" autoFocus value={pin} invalid={error !== null} onChange={type} />
       {error && <Failed text={error} />}
-      <PinPad value={pin} onChange={type} disabled={busy} />
       {choose && (
         <PickSheet
           title={tr("m.who_confirms")}

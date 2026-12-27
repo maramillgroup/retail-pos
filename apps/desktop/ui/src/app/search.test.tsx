@@ -26,6 +26,11 @@ describe("общий поиск: строки (ТЗ §9.10)", () => {
     expect(hitRow({ ...doc, kind: "inventory", status: "counting" })).toMatchObject({ title: "Инвентаризация № 13", href: "#/stock/inventory/d1", pill: { text: "Идёт счёт" } });
   });
 
+  it("заказ — номер, получатель, статус (замечание 1009)", () => {
+    const r = hitRow({ ...HIT, kind: "order", id: "o1", name: "", number: 8, notes: ["Айжан"], at: "2026-12-23T10:00:00Z", status: "new" });
+    expect([r.title, nbsp(r.side), r.pill?.text, r.href]).toEqual(["Заказ № 8", "24 000 ₸", "Новый", "#/sales/orders/o1"]);
+  });
+
   it("«Показать все» ведёт в список с запросом; у документов — в список своего вида", () => {
     const [g, d] = resultSections({
       open: false,

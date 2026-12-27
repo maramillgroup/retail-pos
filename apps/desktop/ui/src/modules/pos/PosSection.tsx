@@ -11,6 +11,7 @@ import {
   PosCard,
   PosChoice,
   PosConfirm,
+  fold,
   latinText,
   PosError,
   PosDateField,
@@ -75,7 +76,7 @@ import {
   type PosLine,
   usePinFree,
 } from "@retail/ui-kit";
-import { noHas, noText, parseNo } from "../../app/docNumber";
+import { noHas, noText, typedNo } from "../../app/docNumber";
 import { confirmation, errText, type PosEnv } from "./env";
 import { TillAlert, TillBell } from "../notify/till";
 import { OtherShifts } from "./OtherShifts";
@@ -447,8 +448,11 @@ export interface SaleProps {
   refused: string | null;
 }
 
+/** Артикул без дефисов и пробелов: «d101» — это «D-101». */
+const bare = (text: string) => fold(text).replace(/[-\s./\\()]/g, "");
+
 /** Чек в работе: строки, расчёт сервера, продавец, покупатель, заказ, отложенные. Правила одни для компьютера и телефона, экраны — свои. */
-export function useSale({ env, pos, setPos, refused }: SaleProps) {
+export function useSale({ env, pos, setPos, refused }: SaleProps, { placeGoods = true }: { /** Метка места показывает товары, которые на нём лежат; телефон отвечает, что это не товар. */ placeGoods?: boolean } = {}) {
   const shift = pos.shift;
   const rules = moneyRules(useNumbers());
   const link = useLink();
@@ -669,6 +673,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
         .searchProducts(env.session, t)
         .then((r) => {
           if (!live) return;
+          if (!placeGoods && isPlaceQuery(t)) r = r.filter((p) => [p.name, p.article, p.factory_article].some((x) => x && [t, latinText(t)].some((q) => bare(x).includes(bare(q)))));
           // С одного места — все товары, а не первые шесть.
           setFound(isPlaceQuery(t) ? r : r.slice(0, 6));
           setSearching(r.length ? "" : "none");
@@ -683,7 +688,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       live = false;
       window.clearTimeout(h);
     };
-  }, [q, env.session]);
+  }, [q, env.session, placeGoods]);
 
   // Фокус — всегда в поле скана, когда окон нет: и после «+», «−», × в строке чека, а не только после нового товара
   // (замечание 281).
@@ -753,7 +758,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
       // Метка места — товары с этого места в списке под полем (замечание 821).
-      if (e instanceof RequestError && e.status === 404 && isPlaceLabel(code)) return setQ(placeOfLabel(code));
+      if (e instanceof RequestError && e.status === 404 && placeGoods && isPlaceLabel(code)) return setQ(placeOfLabel(code));
       // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
       if (errText(env, e, "") !== null) setNotice({ kind: "error", text: noBarcodeText(code, tr("pos.barcode_missing", { code })), until: "action" });
     }
@@ -842,6 +847,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     try {
       await api.createCheck(env.session, checkInput([], true));
       reset();
+      // Следующий чек — снова «Наличные», как после оплаты (замечания 422 и 1003).
+      setPay("cash");
       await refresh();
       setModal(null);
       setToast(tr("pos.check_held"));
@@ -2539,7 +2546,7 @@ function CloseDialog({
   onClose: () => void;
   onClosed: () => void;
 }) {
-  // «Деньги › Касса» продавцу не видна: Z-отчёт допишет тот, у кого она есть (замечание 635).
+  // «Финансы › Касса» продавцу не видна: Z-отчёт допишет тот, у кого она есть (замечание 635).
   const seesTill = env.me.permissions.includes("money.cash.view");
   const [rep, setRep] = useState<ShiftReport | null>(null);
   const [counted, setCounted] = useState("");
@@ -2904,9 +2911,9 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
   useEffect(() => {
     const n = text.trim().replace(/\D/g, "");
     const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(date.trim());
-    const no = parseNo(text);
-    // «2-» ещё не номер — ждём следующую цифру, а не показываем все чеки подряд.
-    if (CHECK_CODE.test(n) || (n ? no === null : !m && !tail)) {
+    const no = typedNo(text);
+    // Ничего не набрано — последние чеки: нужный выбирают без набора (замечание 842).
+    if (CHECK_CODE.test(n) || (text.trim() && no === null)) {
       setList(null);
       return;
     }
@@ -2933,11 +2940,13 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
   useEnter(enter);
   useScanner((code) => void byCode(code));
   return (
-    <PosModal title={tr("pos.return_find_check")} width={520} onClose={onClose}>
+    <PosModal title={tr("pos.return_find_check")} width={520} typed={!!list?.length} onClose={onClose}>
       <PosField
         label={tr("pos.check_no_or_scan_short")}
         size={48}
-        inputMode="numeric"
+        // Не цифровая: на ней у телефона нет дефиса, а номер — «5‑1».
+        inputMode="text"
+        autoComplete="off"
         value={text}
         error={err}
         onChange={(e) => {
@@ -2974,7 +2983,7 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
           <PosNote>{tr("pos.no_checks_found")}</PosNote>
         ) : (
           <div role="listbox" aria-label={tr("pos.matching_checks")}>
-            {list.slice(0, 8).map((c) => (
+            {list.slice(0, 20).map((c) => (
               <PosItem
                 key={c.id}
                 title={tr("pos.check_at", { c: noText(c.number), at: formatDateTime(c.at) })}

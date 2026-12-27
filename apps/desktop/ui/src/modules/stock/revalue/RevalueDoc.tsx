@@ -37,7 +37,7 @@ import { Elsewhere } from "../Elsewhere";
 import { useUndoRemove } from "../undo";
 import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
-import { useDropEmptyDraft } from "../drafts";
+import { deleteDraft, useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
@@ -435,7 +435,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const remove = async () => {
-    await api.deleteDocument(session, "revaluations", id);
+    await deleteDraft(session, "revaluations", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     replaceHash(stockHref("revaluations"));
     showNotice(tr("revalue.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));
@@ -566,8 +566,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             const pid = fromCard.current;
             fromCard.current = null;
             if (pid && doc && doc.status === "draft" && lines.length === 0) {
-              void api
-                .deleteDocument(session, "revaluations", id)
+              void deleteDraft(session, "revaluations", id)
                 .catch(() => undefined)
                 .finally(() => {
                   // Удалённого черновика нет и в истории переходов: «Назад» не приведёт на «Переоценка не найдена»

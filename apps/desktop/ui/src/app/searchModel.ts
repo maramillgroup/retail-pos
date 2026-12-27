@@ -2,6 +2,7 @@ import { dmy, fold, formatDateTime, formatMoney, formatPhone, type IconName, typ
 import type { Me, SearchHit, SearchResult } from "../api/client";
 import { tr } from "../i18n";
 import { receiptNo } from "../modules/sales/Receipts";
+import { orderHref, orderNo, statusText, statusTone } from "../modules/sales/orders/model";
 import { settingsTabs } from "../modules/settings/tabs";
 import { KB_HASH, TICKETS_HASH } from "../modules/assistant/links";
 import { stockTabs } from "../modules/stock/StockSection";
@@ -17,6 +18,7 @@ const SHOWN = 5;
 const GROUP_TITLE: Record<string, string> = {
   products: tr("common.goods"),
   checks: tr("sales.checks"),
+  orders: tr("sales.online_orders"),
   documents: tr("search.documents"),
   suppliers: tr("common.suppliers"),
   places: tr("common.storage_places"),
@@ -28,6 +30,7 @@ const GROUP_TITLE: Record<string, string> = {
 const LISTS: Record<string, { href: string; title: string }> = {
   products: { href: stockHref("products"), title: tr("common.goods") },
   checks: { href: "#/sales/checks", title: tr("sales.checks") },
+  orders: { href: "#/sales/orders", title: tr("sales.online_orders") },
   receipt: { href: stockHref("receipts"), title: KINDS.receipts.tab },
   writeoff: { href: stockHref("writeoffs"), title: KINDS.writeoffs.tab },
   revalue: { href: stockHref("revaluations"), title: KINDS.revaluations.tab },
@@ -73,6 +76,16 @@ export function hitRow(h: SearchHit): SearchRow {
         sub: dots([h.at && formatDateTime(h.at), ...h.notes]),
         side: h.amount === null ? undefined : formatMoney(h.kind === "return" ? -h.amount : h.amount),
         href: `#/sales/checks/${h.id}`,
+      };
+    case "order":
+      return {
+        ...row,
+        icon: "sales",
+        title: tr("orders.order_no", { no: orderNo(h.number ?? 0) }),
+        sub: dots([h.at && formatDateTime(h.at), ...h.notes]),
+        side: h.amount === null ? undefined : formatMoney(h.amount),
+        pill: h.status ? { kind: statusTone(h.status), text: statusText(h.status) } : undefined,
+        href: orderHref(h.id),
       };
     case "supplier":
       return { ...row, icon: "stock", title: h.name, sub: dots(h.notes), href: listHref("suppliers", h.name, h.id) };

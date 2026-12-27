@@ -21,6 +21,7 @@ import {
   localDay,
   plural,
   todayIso,
+  usePhone,
   type Column,
   type ConfirmBy,
 } from "@retail/ui-kit";
@@ -78,6 +79,7 @@ type Ask = "pin" | "close" | "open";
  * «Смены», «История». Временный PIN-код после сброса и открытия доступа показывается один раз.
  */
 export function EmployeeScreen({ session, me, id, onLock }: { session: string; me: Me; id: string; onLock: (reason: string | null) => void }) {
+  const onPhone = usePhone() !== null;
   const [d, setD] = useState<EmployeeView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -194,7 +196,8 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
         <DocHeader
           title={name}
           status={closed || e.on_shift ? <StatusPill kind={closed ? "warn" : "ok"}>{nowText(e)}</StatusPill> : undefined}
-          meta={[e.position ?? e.role_name, phone, hired].filter(Boolean).join(" · ")}
+          // На телефоне роль — строкой ниже, рядом с ручной скидкой.
+          meta={[e.position ?? (onPhone ? null : e.role_name), phone, hired].filter(Boolean).join(" · ")}
           actions={
             <DocActions
               items={[
