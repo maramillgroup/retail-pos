@@ -108,7 +108,7 @@ import {
   type StaffPerson,
   type StockProduct,
 } from "../../api/client";
-import { isPlaceLabel, isPlaceQuery, noBarcodeText, placeOfLabel } from "../../app/scan";
+import { isPlaceLabel, isPlaceQuery, noBarcodeText } from "../../app/scan";
 import { useLink } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
@@ -456,7 +456,7 @@ export interface SaleProps {
 const bare = (text: string) => fold(text).replace(/[-\s./\\()]/g, "");
 
 /** Чек в работе: строки, расчёт сервера, продавец, покупатель, заказ, отложенные. Правила одни для компьютера и телефона, экраны — свои. */
-export function useSale({ env, pos, setPos, refused }: SaleProps, { placeGoods = true }: { /** Метка места показывает товары, которые на нём лежат; телефон отвечает, что это не товар. */ placeGoods?: boolean } = {}) {
+export function useSale({ env, pos, setPos, refused }: SaleProps) {
   const shift = pos.shift;
   const rules = moneyRules(useNumbers());
   const link = useLink();
@@ -677,9 +677,9 @@ export function useSale({ env, pos, setPos, refused }: SaleProps, { placeGoods =
         .searchProducts(env.session, t)
         .then((r) => {
           if (!live) return;
-          if (!placeGoods && isPlaceQuery(t)) r = r.filter((p) => [p.name, p.article, p.factory_article].some((x) => x && [t, latinText(t)].some((q) => bare(x).includes(bare(q)))));
-          // С одного места — все товары, а не первые шесть.
-          setFound(isPlaceQuery(t) ? r : r.slice(0, 6));
+          // Место хранения — не товар: на кассе его код ничего не подбирает (замечание 1024).
+          if (isPlaceQuery(t)) r = r.filter((p) => [p.name, p.article, p.factory_article].some((x) => x && [t, latinText(t)].some((q) => bare(x).includes(bare(q)))));
+          setFound(r.slice(0, 6));
           setSearching(r.length ? "" : "none");
         })
         .catch(() => {
@@ -692,7 +692,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps, { placeGoods =
       live = false;
       window.clearTimeout(h);
     };
-  }, [q, env.session, placeGoods]);
+  }, [q, env.session]);
 
   // Фокус — всегда в поле скана, когда окон нет: и после «+», «−», × в строке чека, а не только после нового товара
   // (замечание 281).
@@ -761,9 +761,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps, { placeGoods =
       const b = await api.barcode(env.session, code);
       add(b.sku_id, `${b.name} · ${b.size_label ?? "—"}`);
     } catch (e) {
-      // Метка места — товары с этого места в списке под полем (замечание 821).
-      if (e instanceof RequestError && e.status === 404 && placeGoods && isPlaceLabel(code)) return setQ(placeOfLabel(code));
-      // Неизвестный штрихкод — заметно, с самим кодом (замечание 288).
+      // Неизвестный штрихкод — заметно, с самим кодом (замечание 288); метка места — «это метка места хранения» (замечание 1024).
       if (errText(env, e, "") !== null) setNotice({ kind: "error", text: noBarcodeText(code, tr("pos.barcode_missing", { code })), until: "action" });
     }
   };
@@ -1151,7 +1149,7 @@ function Sale(props: SaleProps) {
                     ))}
                   </PosResults>
                 ) : searching ? (
-                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? tr("pos.searching") : notFoundText(q)} />
+                  <PosSearchState busy={searching === "busy"} text={searching === "busy" ? tr("pos.searching") : noBarcodeText(q, notFoundText(q))} />
                 ) : undefined
               }
             />
