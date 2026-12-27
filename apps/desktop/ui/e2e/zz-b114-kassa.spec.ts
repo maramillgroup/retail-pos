@@ -493,7 +493,7 @@ test("381: «Чеки» — сначала всё время, сброс мен�
   await go(page, "#/sales");
   const search = page.getByPlaceholder("Найти чек: номер, товар или скан штрихкода");
   await search.fill("такого товара нет");
-  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await page.getByRole("button", { name: "Очистить поиск" }).click();
   const filters = page.getByRole("button", { name: /^Фильтры/ }).first();
   await filters.click();
   const period = page.getByRole("button", { name: "Период", exact: true });

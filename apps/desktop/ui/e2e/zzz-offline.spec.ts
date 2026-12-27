@@ -130,7 +130,7 @@ async function books(page: Page, base: string) {
   const r = await page.request.post(`${base}/api/v1/auth/login/badge`, { headers: { "x-device-token": device }, data: { code: seed.users["Дарья"].badge } });
   expect(r.ok(), await r.text()).toBe(true);
   const headers = { authorization: `Bearer ${((await r.json()) as { session_token: string }).session_token}` };
-  const checks = await page.request.get(`${base}/api/v1/pos/receipts?days=1`, { headers });
+  const checks = await page.request.get(`${base}/api/v1/pos/receipts`, { headers });
   const goods = await page.request.get(`${base}/api/v1/stock/products?q=${encodeURIComponent("Сапоги")}`, { headers });
   expect(checks.ok() && goods.ok()).toBe(true);
   return {
