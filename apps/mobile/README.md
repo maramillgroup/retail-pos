@@ -14,4 +14,5 @@ pnpm --filter @retail/mobile-ui dev                      # http://127.0.0.1:5174
 pnpm --filter @retail/mobile-ui typecheck | lint | test
 VITE_API_BASE= pnpm --filter @retail/mobile-ui build     # страница для сервера: запросы — туда, откуда открыта
 SEED_FILE=… pnpm --filter @retail/mobile-ui e2e          # нужен сервер с `seed-demo … --goods` и `RETAIL_PHONE_DIR`
+ui/looks/ci.sh android                                   # вид всех экранов на наборе телефонов, на своей свежей базе (ADR-0099)
 ```
