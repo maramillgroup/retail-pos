@@ -304,3 +304,9 @@ test("окно печати: кнопки на месте, даже когда �
   await page.getByRole("button", { name: "Отмена" }).last().click();
   await page.setViewportSize(size);
 });
+
+test("окна отсчитываются от экрана и в прежних Safari: область экрана не меняет их отсчёт (замечание 960)", async () => {
+  await open("#/stock/suppliers?new=1");
+  const kinds = await page.evaluate(() => [".m-desk", "#root"].map((s) => getComputedStyle(document.querySelector(s) ?? document.body).containerType));
+  expect(kinds).toEqual(["normal", "inline-size"]);
+});
