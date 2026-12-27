@@ -40,7 +40,7 @@ type Open = "seller" | "customer" | "shift" | "scan" | null;
 
 function PhoneSale(p: SaleProps) {
   const env = useEnv();
-  const s = useSale(p, { placeGoods: false });
+  const s = useSale(p);
   const { photos } = phonePrefs();
   const [open, setOpen] = useState<Open>(null);
   const { pos } = p;
