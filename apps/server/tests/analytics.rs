@@ -458,3 +458,21 @@ async fn blocks_and_sums_follow_the_role() {
     assert!(r.body["units"].as_array().unwrap().iter().any(|u| u["code"] == "pair"));
     x.t.drop().await;
 }
+
+/// 1006: товар продан без остатка — «Аналитика › Склад» вычитает минус, как «Склад › Товары».
+#[tokio::test]
+async fn stock_report_counts_goods_sold_without_stock() {
+    let x = Shop::new().await;
+    let mut tx = x.t.db.tenant_tx(x.s.tenant_id).await.unwrap();
+    sqlx::query(
+        "UPDATE stock_balances SET qty = -3 WHERE sku_id = (SELECT min(sku_id::text)::uuid FROM stock_balances)",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let s = x.get("/api/v1/analytics/stock").await;
+    let list = x.get("/api/v1/stock/catalog").await;
+    assert_eq!(s["qty_units"], list["qty"]);
+    assert_eq!(n(&s, "/sale_amount"), n(&list, "/amount"));
+}

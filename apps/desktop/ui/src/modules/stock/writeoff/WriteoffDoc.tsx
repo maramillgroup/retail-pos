@@ -37,7 +37,7 @@ import { Elsewhere } from "../Elsewhere";
 import { useUndoRemove } from "../undo";
 import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
-import { useDropEmptyDraft } from "../drafts";
+import { deleteDraft, useDropEmptyDraft } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref } from "../kinds";
 import { dmy } from "../pages/ReceiptList";
 import { reasonTitle } from "../pages/WriteoffList";
@@ -463,7 +463,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const remove = async () => {
-    await api.deleteDocument(session, "writeoffs", id);
+    await deleteDraft(session, "writeoffs", id);
     // Удалённый черновик не остаётся в истории переходов (замечание 21 к b1.5).
     replaceHash(stockHref("writeoffs"));
     showNotice(tr("writeoff.draft_deleted", { doc: numSuffix(doc?.number ?? null) }));
@@ -505,6 +505,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     {
       key: "cost",
       width: 120,
+      wrap: true,
       title: tr("writeoff.cost"),
       align: "right",
       // Остатка нет совсем — расчёт 0 ₸, без минуса (ADR-0018 п. 5).

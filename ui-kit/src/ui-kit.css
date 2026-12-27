@@ -164,6 +164,10 @@ h1, h2, h3 { margin: 0; }
   background: var(--tooltip-bg); color: var(--tooltip-ink); font-size: var(--text-table); box-shadow: var(--shadow-pop);
 }
 
+/* Сообщение не мешает нажать на то, что под ним (замечание 1001); свои кнопки и ссылки в нём нажимаются. */
+.uk-toast { pointer-events: none; }
+.uk-toast :is(a, button) { pointer-events: auto; }
+
 /* Окно подтверждения (8.3). */
 .uk-confirm { display: flex; flex-direction: column; gap: var(--space-3); }
 .uk-confirm__text { color: var(--ink-2); }

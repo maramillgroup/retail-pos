@@ -2,7 +2,15 @@
 import type { ReceiptRow } from "./ReceiptRow";
 import type { StaffPerson } from "./StaffPerson";
 
-export type ReceiptList = { rows: Array<ReceiptRow>, sales_total: number, returns_total: number, 
+export type ReceiptList = { 
+/**
+ * Очередная порция; остальные — запросом с `offset`.
+ */
+rows: Array<ReceiptRow>, 
+/**
+ * Найдено всего; числа и суммы — по всем найденным, а не по порции (замечание 1012).
+ */
+count: number, sales_count: number, returns_count: number, discount_total: number, sales_total: number, returns_total: number, 
 /**
  * Продавцы магазина — для фильтра.
  */
