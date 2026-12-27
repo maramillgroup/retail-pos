@@ -21,7 +21,17 @@ sh("echo 'chrome --disable-fre --no-default-browser-check --no-first-run --disab
 sh("am force-stop com.android.chrome; am start -a android.intent.action.VIEW -d http://127.0.0.1:8080/phone/ com.android.chrome");
 await wait(12_000);
 adb("forward", "tcp:9222", "localabstract:chrome_devtools_remote");
-const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+/** Chrome на эмуляторе поднимается по минуте. */
+async function connect() {
+  for (let i = 0; ; i++)
+    try {
+      return await chromium.connectOverCDP("http://127.0.0.1:9222");
+    } catch (e) {
+      if (i > 20) throw e;
+      await wait(5000);
+    }
+}
+const browser = await connect();
 const pages = () => browser.contexts().flatMap((c) => c.pages());
 for (let i = 0; i < 30 && !pages().some((p) => p.url().includes("/phone")); i++) await wait(1000);
 const page = pages().find((p) => p.url().includes("/phone"));
