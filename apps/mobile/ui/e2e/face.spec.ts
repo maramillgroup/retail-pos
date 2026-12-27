@@ -53,5 +53,33 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await confirmPin(page);
   await sheet.getByRole("button", { name: "Включить" }).click();
   await expect(line).toBeChecked();
+
+  // Операция — тоже по Face ID (замечание 964): окно подтверждения, затем журнал и отвязка телефона.
+  const byFace = page.getByRole("dialog").getByRole("button", { name: "Отпечаток или лицо" });
+  const flip = async () => {
+    await page.evaluate(() => (window.location.hash = "#/settings/roles"));
+    await page.getByRole("button", { name: /^Продавец/ }).first().click();
+    await page.getByRole("button", { name: "Скидки", exact: true }).click();
+    await page.locator('.m-desk [role="switch"], .m-desk input[type="checkbox"]').first().click();
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(byFace).toBeVisible();
+    await fits(page, "подтверждение по Face ID");
+  };
+  await flip();
+  // Телефон не узнал: окно остаётся, PIN-код под рукой.
+  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+  await byFace.click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Телефон не подтвердил");
+  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+  await byFace.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await flip();
+  await byFace.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.evaluate(() => (window.location.hash = "#/settings/phone"));
+  await page.getByRole("button", { name: "Отключить телефон от магазина" }).click();
+  await byFace.click();
+  await expect(page.getByRole("heading", { name: "Подключение телефона" })).toBeVisible();
   expect(errors).toEqual([]);
 });

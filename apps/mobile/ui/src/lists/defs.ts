@@ -66,6 +66,7 @@ const byDate = { key: "", label: tr("m.new_first"), by: () => 0 };
 type Goods = { list: ProductList; refs: References; suppliers: SupplierView[] };
 const products: ListDef<Goods, ProductRow, ProductFilters> = {
   key: "products",
+  photos: "products",
   icon: "stock",
   load: async (env, f, q) => {
     const [list, refs, suppliers] = await Promise.all([api.productList(env.session, productQuery(f, q)), refsOf(env.session), suppliersOf(env.session)]);

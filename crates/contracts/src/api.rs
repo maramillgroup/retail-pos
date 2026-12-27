@@ -134,6 +134,13 @@ pub struct FaceLoginRequest {
     pub signature: String,
 }
 
+/// Телефон узнал владельца ключа: код для [`Confirmation::Face`], действует несколько минут.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FaceConfirm {
+    pub code: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LoginResponse {
@@ -155,6 +162,10 @@ pub enum Confirmation {
         user_id: Option<Uuid>,
     },
     Badge {
+        code: String,
+    },
+    /// Код от [`FaceConfirm`]: телефон узнал сотрудника, который включил на нём Face ID (ADR-0096).
+    Face {
         code: String,
     },
 }

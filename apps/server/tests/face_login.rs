@@ -1,4 +1,4 @@
-//! Вход на телефоне по Face ID (ADR-0096): телефон изображает ключ P-256, который подписывает ответы.
+//! Вход и подтверждение операций на телефоне по Face ID (ADR-0096): телефон изображает ключ P-256, который подписывает ответы.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -8,7 +8,11 @@ use axum::http::StatusCode;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use common::{Resp, TestDb, bearer, call};
-use contracts::RoleCode;
+use contracts::api::Confirmation;
+use contracts::{Permission, RoleCode};
+use module_auth::confirm_by_any;
+use module_core::audit::Confirmed;
+use platform::{AppError, Ctx, Granted};
 use retail_server::seed;
 use ring::digest::{SHA256, digest};
 use ring::rand::SystemRandom;
@@ -96,6 +100,15 @@ impl Phone {
         )
         .await
     }
+}
+
+/// Подтверждение операции: задание вошедшему и ответ телефона.
+async fn confirm(app: &Router, session: &str, phone: &Phone) -> Resp {
+    let auth = [("authorization", session)];
+    let start = post(app, "/confirm/face/start", &auth, json!({})).await;
+    assert_eq!(start.status, StatusCode::OK, "{:?}", start.body);
+    let answer = phone.answer(start.body["challenge"].as_str().unwrap(), HOST, 5);
+    post(app, "/confirm/face", &auth, answer).await
 }
 
 async fn challenge(app: &Router, device: &str) -> String {
@@ -262,5 +275,136 @@ async fn pin_reset_and_closed_access_turn_face_id_off() {
             "{change}"
         );
     }
+    t.drop().await;
+}
+
+/// Подтверждает владелец ключа, и только со своими правами: чужой Face ID права не даёт.
+#[tokio::test]
+async fn face_id_confirms_with_the_rights_of_its_owner() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let device = register(&app, "Телефон").await;
+    let other = register(&app, "Другой телефон").await;
+    let user = |role| s.users.iter().find(|u| u.role == role).unwrap();
+    let (marina, tatiana) = (user(RoleCode::Manager), user(RoleCode::Seller));
+    let manager = own_pin(&app, &device, marina, "5937").await;
+    let seller = own_pin(&app, &device, tatiana, "6048").await;
+    let https = format!("https://{HOST}");
+    let writeoff = Permission::StockWriteoffPost;
+    let ctx = |device_id, user: &seed::SeededUser| Ctx {
+        tenant_id: s.tenant_id,
+        store_id: Some(s.store_id),
+        device_id: Some(device_id),
+        user_id: Some(user.user_id),
+        granted: Granted::default(),
+        pin_free: false,
+    };
+    let ids: Vec<uuid::Uuid> =
+        sqlx::query_scalar("SELECT id FROM devices WHERE name LIKE '%елефон' ORDER BY name DESC")
+            .fetch_all(&t.owner)
+            .await
+            .unwrap();
+    let [here, there] = ids[..] else {
+        panic!("два телефона")
+    };
+    let refused = |r: Result<module_auth::Confirmer, AppError>, what: &str| {
+        assert!(matches!(&r, Err(AppError::Validation(_))), "{what}: {r:?}");
+    };
+    let text = |r: &Resp| r.body["code"].as_str().unwrap().to_owned();
+
+    // Face ID продавца: права на списание у продавца нет, хотя вошла Марина, у которой оно есть.
+    let phone = Phone::new();
+    assert_eq!(
+        phone.enable(&app, &seller, "6048", &https).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let r = confirm(&app, &manager, &phone).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let by = Confirmation::Face { code: text(&r) };
+    let now = chrono::Utc::now();
+    refused(
+        confirm_by_any(&t.db, &ctx(here, marina), writeoff, Some(&by), now).await,
+        "Face ID продавца",
+    );
+    let sell = confirm_by_any(&t.db, &ctx(here, marina), Permission::PosSell, Some(&by), now).await;
+    let sell = sell.unwrap();
+    assert_eq!((sell.by, sell.user_id), (Confirmed::Face, tatiana.user_id));
+
+    // Face ID Марины подтверждает за вошедшего продавца; прежний код продавца больше не действует.
+    let phone = Phone::new();
+    assert_eq!(
+        phone.enable(&app, &manager, "5937", &https).await.status,
+        StatusCode::NO_CONTENT
+    );
+    refused(
+        confirm_by_any(&t.db, &ctx(here, marina), Permission::PosSell, Some(&by), now).await,
+        "ключ заменён",
+    );
+    let by = Confirmation::Face {
+        code: text(&confirm(&app, &seller, &phone).await),
+    };
+    let ok = confirm_by_any(&t.db, &ctx(here, tatiana), writeoff, Some(&by), now)
+        .await
+        .unwrap();
+    assert_eq!(ok.user_id, marina.user_id);
+    let later = now + chrono::Duration::minutes(6);
+    for (c, at, what) in [
+        (ctx(there, tatiana), now, "другой телефон"),
+        (ctx(here, marina), now, "вошёл другой сотрудник"),
+        (ctx(here, tatiana), later, "код устарел"),
+    ] {
+        refused(confirm_by_any(&t.db, &c, writeoff, Some(&by), at).await, what);
+    }
+
+    // Подделка, повтор ответа и ответ на задание входа.
+    assert_eq!(
+        confirm(&app, &seller, &Phone::new()).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let auth = [("authorization", seller.as_str())];
+    let login = challenge(&app, &device).await;
+    let r = post(&app, "/confirm/face", &auth, phone.answer(&login, HOST, 5)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "задание входа");
+    let start = post(&app, "/confirm/face/start", &auth, json!({})).await;
+    let answer = phone.answer(start.body["challenge"].as_str().unwrap(), HOST, 5);
+    let r = post(
+        &app,
+        "/login/face",
+        &[("x-device-token", device.as_str())],
+        answer.clone(),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "вход ответом на подтверждение"
+    );
+    assert_eq!(
+        post(&app, "/confirm/face", &auth, answer.clone()).await.status,
+        StatusCode::OK
+    );
+    let again = post(&app, "/confirm/face", &auth, answer).await;
+    assert_eq!(again.status, StatusCode::UNPROCESSABLE_ENTITY, "повтор ответа");
+
+    // Смену открыли по Face ID: в таблице — «pin», понятный прежним версиям, в подробностях журнала — пометка.
+    let body = json!({"cash_start": 0, "staff": [by], "confirmation": by});
+    let r = call(&app, "POST", "/api/v1/pos/shifts/open", &auth, Some(body)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let log: (String, Option<String>) = sqlx::query_as(
+        "SELECT confirmed_by, diff->>'face' FROM audit_log WHERE entity = 'shifts' ORDER BY at DESC, id DESC LIMIT 1",
+    )
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(log, ("pin".into(), Some("true".into())));
+
+    // Без ключа на телефоне подтвердить нечем.
+    assert_eq!(
+        confirm(&app, &pin_login(&app, &other, tatiana.user_id, "6048").await, &phone)
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
     t.drop().await;
 }

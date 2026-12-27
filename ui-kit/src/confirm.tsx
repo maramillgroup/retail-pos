@@ -1,14 +1,15 @@
 import { Button, SelectBox } from "./components";
 import { useBackdropClose } from "./backdrop";
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Icon } from "./icons";
 import { useScanner } from "./scanner";
 import { PIN_FREE, PinBox, PinEntry, usePinFree } from "./pin";
 import { tr } from "./i18n";
 
 const OTHER = tr("kit.other");
 
-/** Подтверждение для сервера: PIN сотрудника или его бейдж (ТЗ 4.3). */
-export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string };
+/** Подтверждение для сервера: PIN сотрудника, его бейдж (ТЗ 4.3) или Face ID на телефоне (ADR-0096). */
+export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string } | { by: "face"; code: string };
 
 /**
  * Кто может подтвердить: сотрудники магазина, вошедший и обновление списка — даёт программа (`app/ConfirmStaff.tsx`).
@@ -22,6 +23,29 @@ export interface ConfirmPeople {
   refresh: () => void;
 }
 export const ConfirmPeopleContext = createContext<ConfirmPeople | null>(null);
+
+/**
+ * Face ID этого телефона (ADR-0096) — даёт программа телефона; на компьютере его нет. `user` — чей включён: телефон
+ * узнаёт только этого сотрудника, поэтому кнопка есть, только когда подтверждает он. `ask` — код для сервера.
+ */
+export interface FaceConfirm {
+  user: string;
+  label: string;
+  ask: () => Promise<string>;
+}
+export const FaceConfirmContext = createContext<FaceConfirm | null>(null);
+
+/** «Подтвердить по Face ID» под полем PIN-кода; `who` — кто выбран в окне. */
+export function FaceButton({ who, disabled, onAsk }: { who: string | undefined; disabled?: boolean; onAsk: (ask: () => Promise<ConfirmBy>) => void }) {
+  const face = useContext(FaceConfirmContext);
+  if (!face || face.user !== who) return null;
+  return (
+    <button type="button" className="uk-cf__face" disabled={disabled} onClick={() => onAsk(async () => ({ by: "face", code: await face.ask() }))}>
+      <Icon name="face" size={24} />
+      {face.label}
+    </button>
+  );
+}
 
 /**
  * Окно подтверждения — один вид для всех (замечание 103 к b1.6): значок, заголовок и текст по центру,
@@ -92,11 +116,12 @@ export function ConfirmDialog({
   const pinRef = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const staff = useContext(ConfirmPeopleContext);
+  const face = useContext(FaceConfirmContext);
   const people = anyone ? (staff?.people ?? []).filter((p) => !right || p.id === self || !p.rights || p.rights.includes(right)) : [];
   const [picked, setWho] = useState<string | null>(null);
   const first = person ?? self ?? staff?.me ?? "";
-  // Вошедшему подтвердить нельзя — сразу выбран тот, кому можно.
-  const who = picked ?? (people.length === 0 || people.some((p) => p.id === first) ? first : people[0].id);
+  // Вошедшему подтвердить нельзя — сразу выбран тот, кому можно: владелец Face ID этого телефона, иначе первый в списке.
+  const who = picked ?? (people.length === 0 || people.some((p) => p.id === first) ? first : (people.find((p) => p.id === face?.user) ?? people[0]).id);
   const refresh = staff?.refresh;
   useEffect(() => {
     if (anyone) refresh?.();
@@ -119,10 +144,10 @@ export function ConfirmDialog({
     };
   }, []);
 
-  const run = async (by: ConfirmBy) => {
+  const run = async (by: ConfirmBy | (() => Promise<ConfirmBy>)) => {
     if (reasons ? !choice : reasonLabel && !reason.trim()) {
       // Нет ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
-      const noPin = pin && by.by === "pin" && code.length !== 4;
+      const noPin = pin && typeof by !== "function" && by.by === "pin" && code.length !== 4;
       setError(`${reasons ? tr("kit.choose_reason") : tr("kit.give_reason")}${noPin ? tr("kit.and_pin") : ""}`);
       return;
     }
@@ -133,7 +158,7 @@ export function ConfirmDialog({
     setBusy(true);
     setError(null);
     try {
-      await onConfirm(by, reasons && choice !== OTHER ? choice : reason.trim());
+      await onConfirm(typeof by === "function" ? await by() : by, reasons && choice !== OTHER ? choice : reason.trim());
     } catch (e) {
       setCode("");
       setError(e instanceof Error ? e.message : tr("kit.do_failed"));
@@ -161,6 +186,12 @@ export function ConfirmDialog({
     void run({ by: "pin", pin: code, user_id: people.some((p) => p.id === who) ? who : null });
   };
 
+  /** Причина написана — «Далее» ведёт в поле PIN-кода, если он ещё не набран. */
+  const toPin = (e: ReactKeyboardEvent) => {
+    if (e.key !== "Enter" || !pin || free || code.length === 4) return;
+    e.preventDefault();
+    pinRef.current?.focus();
+  };
   const typed = (v: string) => {
     setCode(v);
     // Набор убирает старую ошибку (замечание 104 к b1.6).
@@ -220,6 +251,8 @@ export function ConfirmDialog({
             <span className="uk-cf__label">{reasonLabel}</span>
             <input
               className="uk-cf__input"
+              onKeyDown={toPin}
+              enterKeyHint={pin ? "next" : undefined}
               value={reason}
               maxLength={500}
               onChange={(e) => {
@@ -260,6 +293,8 @@ export function ConfirmDialog({
                 className="uk-cf__input"
                 aria-label={tr("kit.own_words_reason")}
                 placeholder={tr("kit.own_words")}
+                onKeyDown={toPin}
+                enterKeyHint={pin ? "next" : undefined}
                 value={reason}
                 maxLength={500}
                 onChange={(e) => {
@@ -290,6 +325,7 @@ export function ConfirmDialog({
               </SelectBox>
             )}
             {!free && pinInput}
+            <FaceButton who={people.length > 0 ? who : staff?.me} disabled={busy} onAsk={(ask) => void run(ask)} />
           </PinBox>
         )}
         {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}

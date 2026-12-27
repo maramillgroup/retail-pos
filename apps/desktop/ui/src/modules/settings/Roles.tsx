@@ -324,7 +324,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       name: name.trim(),
       permissions: [...on],
       home_blocks: HOME_BLOCKS.map(([k]) => k).filter((k) => blocks.has(k)),
-      confirmation: by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code },
+      confirmation: by,
       own: [...own].filter((c) => on.has(c)),
       notify: on.has(NOTIFY_RIGHT) ? notify : null,
     });
@@ -348,7 +348,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
 
   const remove = async (by: ConfirmBy) => {
     if (!detail) return;
-    await api.deleteRole(session, detail.role_id, by.by === "pin" ? { by: "pin", pin: by.pin, user_id: by.user_id } : { by: "badge", code: by.code });
+    await api.deleteRole(session, detail.role_id, by);
     setDeleting(false);
     setToast(tr("settings.role_deleted", { detail: detail.name }));
     setRoleId(null);

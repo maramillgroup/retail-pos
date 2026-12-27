@@ -6,6 +6,7 @@ import { useFilters, type FilterDef } from "@desktop/app/filters";
 import { useEnv, useLoad, type Env } from "../app/env";
 import { phoneKit } from "../app/kit";
 import { go } from "../app/nav";
+import { PhotosShown, usePhotos, type PhotoList } from "../app/photos";
 import { phonePrefs, shareText } from "../app/phone";
 import { tr } from "../i18n";
 import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, PickSheet, type ActionItem } from "../ui/parts";
@@ -67,6 +68,8 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   top?: (data: D, env: Env, reload: () => void) => ReactNode;
   empty?: string;
   icon?: IconName;
+  /** В строках есть фото товара — его можно убрать в «⋯». */
+  photos?: PhotoList;
 }
 
 interface Saved {
@@ -123,6 +126,7 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const [job, setJob] = useState<PrintJob | null>(null);
   const look = phonePrefs().look;
+  const [photos, photoItem] = usePhotos(def.photos);
 
   useEffect(() => {
     const t = window.setTimeout(() => setAsked(q.trim()), 250);
@@ -237,6 +241,7 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
     ...(rows.length ? [{ key: "select", label: tr("m.select"), icon: "checkCircle" as const, run: () => setPicked(new Set()) }] : []),
     ...(rows.length ? [{ key: "print", label: tr("kit.print"), icon: "print" as const, run: () => print(rows) }] : []),
     ...(rows.length ? [{ key: "share", label: tr("kit.share"), icon: "share" as const, run: () => share(rows) }] : []),
+    ...(look === "rows" ? photoItem : []),
     ...(def.menu?.(env, reload, data) ?? []),
   ];
   const rowActions = (r: R): ActionItem[] => {
@@ -308,45 +313,47 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
           </Empty>
         )}
         {data && def.top?.(data, env, reload)}
-        <div className="m-rows">
-          {rows.slice(0, shown).map((r) => {
-            const id = def.id(r);
-            const v = def.view(r, env);
-            const g = def.group?.(r) ?? "";
-            const head = g !== group ? g : "";
-            group = g;
-            const selected = picked?.has(id);
-            const toggle = () =>
-              setPicked((s) => {
-                const next = new Set(s);
-                if (!next.delete(id)) next.add(id);
-                return next;
-              });
-            return (
-              <div key={id}>
-                {head && <h2 className="m-group">{head}</h2>}
-                <Swipe
-                  label={rowText(v)}
-                  selected={selected}
-                  left={picked ? [] : (def.left?.(r, env, reload) ?? (def.printable?.(r) === false ? [] : [{ key: "print", label: tr("kit.print"), icon: "print", tone: "main", run: () => print([r]) }]))}
-                  right={
-                    picked
-                      ? []
-                      : [
-                          { key: "share", label: tr("kit.share"), icon: "share", run: () => share([r]) },
-                          { key: "more", label: tr("m.actions"), icon: "more", run: () => setRow(r) },
-                        ]
-                  }
-                  onTap={() => (picked ? toggle() : open(r))}
-                  onHold={picked ? undefined : () => setPicked(new Set([id]))}
-                >
-                  <RowBody row={v} select={picked ? Boolean(selected) : undefined} compact={look === "compact"} />
-                </Swipe>
-              </div>
-            );
-          })}
-          {rest && <div ref={tail} />}
-        </div>
+        <PhotosShown.Provider value={photos}>
+          <div className="m-rows">
+            {rows.slice(0, shown).map((r) => {
+              const id = def.id(r);
+              const v = def.view(r, env);
+              const g = def.group?.(r) ?? "";
+              const head = g !== group ? g : "";
+              group = g;
+              const selected = picked?.has(id);
+              const toggle = () =>
+                setPicked((s) => {
+                  const next = new Set(s);
+                  if (!next.delete(id)) next.add(id);
+                  return next;
+                });
+              return (
+                <div key={id}>
+                  {head && <h2 className="m-group">{head}</h2>}
+                  <Swipe
+                    label={rowText(v)}
+                    selected={selected}
+                    left={picked ? [] : (def.left?.(r, env, reload) ?? (def.printable?.(r) === false ? [] : [{ key: "print", label: tr("kit.print"), icon: "print", tone: "main", run: () => print([r]) }]))}
+                    right={
+                      picked
+                        ? []
+                        : [
+                            { key: "share", label: tr("kit.share"), icon: "share", run: () => share([r]) },
+                            { key: "more", label: tr("m.actions"), icon: "more", run: () => setRow(r) },
+                          ]
+                    }
+                    onTap={() => (picked ? toggle() : open(r))}
+                    onHold={picked ? undefined : () => setPicked(new Set([id]))}
+                  >
+                    <RowBody row={v} select={picked ? Boolean(selected) : undefined} compact={look === "compact"} />
+                  </Swipe>
+                </div>
+              );
+            })}
+            {rest && <div ref={tail} />}
+          </div>
+        </PhotosShown.Provider>
       </div>
 
       {bar.panel}

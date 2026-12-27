@@ -71,6 +71,7 @@ import {
   plural,
   useNumbers,
   useScanner,
+  FaceButton,
   type ConfirmBy,
   type Column,
   type PosLine,
@@ -241,6 +242,8 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
   return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
 }
 
+const BY_TEXT = { pin: "kit.pin", badge: "pos.badge_word", face: "kit.face" } as const;
+
 /**
  * Бейдж или PIN-код сотрудника в окнах смены — тот же блок с кружками, что в окнах подтверждения (замечание 447): скан
  * бейджа — сразу; PIN — сначала сотрудник из списка, как на экране входа. `only` — PIN-код этого сотрудника, без списка;
@@ -269,12 +272,12 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
   useEffect(() => {
     if (who) pinRef.current?.focus();
   }, [who]);
-  const run = async (by: Confirmation) => {
+  const run = async (by: Confirmation | (() => Promise<Confirmation>)) => {
     if (busy) return;
     setBusy(true);
     setErr(null);
     try {
-      await onBy(by);
+      await onBy(typeof by === "function" ? await by() : by);
       setWho(only ?? "");
     } catch (e) {
       setErr(e instanceof Error ? e.message : tr("pos.failed"));
@@ -330,6 +333,7 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
             onReject={() => setErr(tr("kit.pin_digits_only"))}
           />
         )}
+        <FaceButton who={who} disabled={busy} onAsk={(ask) => void run(ask)} />
         <PosError>{err}</PosError>
       </PinBox>
       <PosButton kind={only ? "go" : "plain"} disabled={busy} onClick={submit}>
@@ -408,7 +412,7 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
         />
         <PosStaff name={env.me.display_name} note={tr("pos.will_open_shift")} />
         {crew.map((c) => (
-          <PosStaff key={c.person.user_id} name={c.person.name} note={c.by.by === "badge" ? tr("pos.badge_word") : tr("kit.pin")} />
+          <PosStaff key={c.person.user_id} name={c.person.name} note={tr(BY_TEXT[c.by.by])} />
         ))}
         {/* Закреплены внизу окна: видны при любом числе сотрудников и высоте экрана (замечания 602, 803). */}
         <div className="uk-rmk__actions" data-stack="true">
@@ -2891,7 +2895,7 @@ function StartDialog({ env, onClose, onDone }: { env: PosEnv; onClose: () => voi
         skip={[]}
         only={env.me.user_id}
         onBy={async (by) => {
-          if (by.by === "badge" && (await api.identifyStaff(env.session, by)).user_id !== env.me.user_id) throw new Error(tr("pos.badge_of_other"));
+          if (by.by !== "pin" && (await api.identifyStaff(env.session, by)).user_id !== env.me.user_id) throw new Error(tr("pos.badge_of_other"));
           onDone(await api.addStaff(env.session, by));
         }}
       />
