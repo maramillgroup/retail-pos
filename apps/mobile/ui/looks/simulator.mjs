@@ -34,14 +34,17 @@ const until = async (what, script, ...args) => {
 };
 const shot = (name) => execFileSync("xcrun", ["simctl", "io", udid, "screenshot", "--type=jpeg", `${dir}/${name}.jpg`], { stdio: "ignore" });
 const element = (css) => call("POST", `/session/${id}/element`, { using: "css selector", value: css }).then((e) => Object.values(e)[0]);
-const type = async (css, text) => call("POST", `/session/${id}/element/${await element(css)}/value`, { text });
+/** Вписать как программа: набор через драйвер зависит от раскладки и подсказок клавиатуры телефона. */
+const type = (css, text) => run("const f = document.querySelector(arguments[0]); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, arguments[1]); f.dispatchEvent(new Event('input', { bubbles: true }))", css, text);
 const click = (text) => run("const b=[...document.querySelectorAll('button')].find(b=>(b.innerText||b.ariaLabel||'').trim().includes(arguments[0])||b.getAttribute('aria-label')===arguments[0]); if(!b) return false; b.click(); return true;", text);
 
 const SCREENS = ["home", "stock/products", "stock/receipts", "stock/writeoffs", "stock/inventory", "stock/places", "stock/revaluations", "stock/suppliers", "sales/checks", "sales/customers", "sales/promos", "sales/orders", "money/cash", "money/expenses", "analytics/overview", "staff/employees", "staff/timesheet", "assistant/kb", "settings", "notifications", "settings/look", "sales/promos?new=1", "stock/receipts?new=1", "pos"];
 const found = [];
 try {
   for (let i = 0; i < 60 && !(await call("GET", "/status").catch(() => null)); i++) await wait(1000);
-  const s = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid, "safari:platformVersion": version } } });
+  // Safari только что запущенного симулятора отвечает драйверу не с первого раза.
+  const open = () => call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid, "safari:platformVersion": version } } });
+  const s = await open().catch(open).catch(open);
   id = s.sessionId;
   await call("POST", `/session/${id}/url`, { url: "http://127.0.0.1:8080/phone/" });
   await until("подключение", "return document.body.innerText.includes('Подключение телефона')");
@@ -50,7 +53,6 @@ try {
   const agent = await run("return navigator.userAgent");
   await run("[...document.querySelectorAll('input')].forEach((e,i)=>e.id='t'+i)");
   await type("#t0", email);
-  shot("01-klaviatura");
   await type("#t1", password);
   if (await run("return !!document.querySelector('#t2') && !document.querySelector('#t2').value")) await type("#t2", "Симулятор");
   await click("Подключить телефон");

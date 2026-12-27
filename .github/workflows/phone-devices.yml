@@ -219,6 +219,7 @@ jobs:
             for (const [ver, d] of [[old[0], small], [last[0], usual]]) console.log([d.udid, ver, d.name.replace(/ /g, "_")].join(" "));
           ' "$RUNNER_TEMP/devices.json" | tee "$RUNNER_TEMP/pick.txt"
           bad=0
+          open -a Simulator
           while read -r udid ver name <&3; do
             echo "::group::$name iOS $ver"
             xcrun simctl boot "$udid" || true
