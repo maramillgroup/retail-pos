@@ -444,6 +444,8 @@ pub struct DocumentFilter {
     pub photos: Option<String>,
     /// Номер, поставщик, товар, артикул, причина, комментарий.
     pub q: Option<String>,
+    /// Сколько строк уже получено: список приходит порциями, новые сверху (замечание 1012).
+    pub offset: Option<i32>,
 }
 
 /// Количество в одной единице: «64 пары · 12 шт» (ТЗ 7.7: разные единицы — раздельно).
@@ -465,7 +467,9 @@ pub struct PersonRef {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DocumentList {
+    /// Очередная порция; остальные — запросом с `offset`.
     pub rows: Vec<DocumentSummary>,
+    /// Найдено всего; итоги ниже — по всем найденным.
     pub count: i32,
     /// Количество — только проведённых (замечание 121 к b1.6).
     pub qty: Vec<QtyByUnit>,

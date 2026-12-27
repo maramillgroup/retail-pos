@@ -15,7 +15,7 @@ pub struct SearchResult {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SearchGroup {
-    /// `products`, `checks`, `documents`, `suppliers`, `places`, `customers`, `staff`.
+    /// `products`, `checks`, `orders`, `documents`, `suppliers`, `places`, `customers`, `staff`.
     pub kind: String,
     pub hits: Vec<SearchHit>,
     /// Списки, в которых найдено больше, чем показано.
@@ -26,7 +26,7 @@ pub struct SearchGroup {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SearchMore {
-    /// `products`, `checks`, `receipt`, `writeoff`, `revalue`, `inventory`, `suppliers`, `places`, `customers`, `staff`.
+    /// `products`, `checks`, `orders`, `receipt`, `writeoff`, `revalue`, `inventory`, `suppliers`, `places`, `customers`, `staff`.
     pub list: String,
     pub q: String,
 }
@@ -34,12 +34,12 @@ pub struct SearchMore {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SearchHit {
-    /// `product`, `sale`, `return`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `customer`, `employee`.
+    /// `product`, `sale`, `return`, `order`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `customer`, `employee`.
     pub kind: String,
     pub id: Uuid,
     /// Размер, чей штрихкод отсканирован.
     pub sku_id: Option<Uuid>,
-    /// Номер чека или документа.
+    /// Номер чека, заказа или документа.
     pub number: Option<i32>,
     /// Название товара или поставщика, код места, имя покупателя или сотрудника; у чеков и документов пусто.
     pub name: String,
@@ -50,11 +50,11 @@ pub struct SearchHit {
     pub qty: Option<i32>,
     /// Места хранения товара.
     pub places: Vec<String>,
-    /// Цена продажи товара или сумма чека.
+    /// Цена продажи товара, сумма чека или заказа.
     #[ts(type = "number | null")]
     pub amount: Option<i64>,
-    /// Чек — время (RFC 3339), документ — дата `ГГГГ-ММ-ДД`.
+    /// Чек и заказ — время (RFC 3339), документ — дата `ГГГГ-ММ-ДД`.
     pub at: Option<String>,
-    /// Статус документа; `closed` — сотруднику закрыт доступ.
+    /// Статус документа или заказа; `closed` — сотруднику закрыт доступ.
     pub status: Option<String>,
 }

@@ -2,7 +2,7 @@
 
 export type SearchHit = { 
 /**
- * `product`, `sale`, `return`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `customer`, `employee`.
+ * `product`, `sale`, `return`, `order`, `receipt`, `writeoff`, `revalue`, `inventory`, `supplier`, `place`, `customer`, `employee`.
  */
 kind: string, id: string, 
 /**
@@ -10,7 +10,7 @@ kind: string, id: string,
  */
 sku_id: string | null, 
 /**
- * Номер чека или документа.
+ * Номер чека, заказа или документа.
  */
 number: number | null, 
 /**
@@ -30,14 +30,14 @@ sizes: Array<string>, qty: number | null,
  */
 places: Array<string>, 
 /**
- * Цена продажи товара или сумма чека.
+ * Цена продажи товара, сумма чека или заказа.
  */
 amount: number | null, 
 /**
- * Чек — время (RFC 3339), документ — дата `ГГГГ-ММ-ДД`.
+ * Чек и заказ — время (RFC 3339), документ — дата `ГГГГ-ММ-ДД`.
  */
 at: string | null, 
 /**
- * Статус документа; `closed` — сотруднику закрыт доступ.
+ * Статус документа или заказа; `closed` — сотруднику закрыт доступ.
  */
 status: string | null, };

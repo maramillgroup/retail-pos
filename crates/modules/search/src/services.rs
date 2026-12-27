@@ -42,6 +42,7 @@ async fn search_as_typed(db: &Db, ctx: &Ctx, q: &str) -> AppResult<SearchResult>
             (i18n::tr("search-check"), &CHECKS),
             (i18n::tr("doc-sale"), &[Kind::Sale]),
             (i18n::tr("doc-return"), &[Kind::Return]),
+            (i18n::tr("search-order"), &[Kind::Order]),
         ],
     );
     if p.text.is_empty() {
@@ -66,10 +67,11 @@ async fn search_as_typed(db: &Db, ctx: &Ctx, q: &str) -> AppResult<SearchResult>
     };
     let checks = checks(&mut tx, ctx, store, &p).await?;
     let documents = documents(&mut tx, ctx, store, &p, long).await?;
+    let orders = orders(&mut tx, ctx, store, &p, long).await?;
     // Число — это номер: сначала чеки и документы с ним (ТЗ §9.10).
     match p.number.is_some() {
-        true => groups.extend([Some(checks), Some(documents), products]),
-        false => groups.extend([products, Some(checks), Some(documents)]),
+        true => groups.extend([Some(checks), Some(orders), Some(documents), products]),
+        false => groups.extend([products, Some(checks), Some(orders), Some(documents)]),
     }
     if long && sees_receipts(ctx) {
         groups.push(Some(suppliers(&mut tx, &p).await?));
@@ -101,6 +103,7 @@ fn sees(ctx: &Ctx, kind: Kind) -> bool {
         Kind::Revalue => any(&[Permission::StockRevalueDraft, Permission::StockRevaluePost]),
         Kind::Inventory => any(&[Permission::StockInventoryCount, Permission::StockInventoryPost]),
         Kind::Sale | Kind::Return => any(&[Permission::SalesReceiptsView]),
+        Kind::Order => any(&[Permission::SalesOrdersManage]),
     }
 }
 
@@ -220,6 +223,40 @@ async fn checks(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, p: &Parsed) -> 
         .collect();
     let q = p.number.map(contracts::numbering::text).unwrap_or_default();
     Ok(group("checks", hits, found, &q))
+}
+
+/// Заказы: по номеру, слову «заказ», имени и телефону получателя (замечание 1009).
+async fn orders(conn: &mut PgConnection, ctx: &Ctx, store: Uuid, p: &Parsed, long: bool) -> AppResult<SearchGroup> {
+    let asked = p.kinds.is_empty() || p.kinds.contains(&Kind::Order);
+    if !asked || !sees(ctx, Kind::Order) || (p.number.is_none() && !long) {
+        return Ok(group("orders", Vec::new(), 0, ""));
+    }
+    let filter = repo::OrderFilter {
+        number: p.number,
+        words: p.words.as_deref(),
+        phone: p.phone.as_deref(),
+    };
+    let rows = repo::orders(conn, store, &filter, LIMIT).await?;
+    let found = total(rows.first().map(|r| r.found));
+    let hits = rows
+        .into_iter()
+        .map(|r| SearchHit {
+            kind: "order".to_owned(),
+            id: r.id,
+            number: Some(r.number),
+            notes: r.contact_name.into_iter().collect(),
+            amount: Some(r.total),
+            at: Some(r.created_at.to_rfc3339()),
+            status: Some(r.status),
+            ..SearchHit::default()
+        })
+        .collect();
+    let q = match (p.number, &p.phone, &p.words) {
+        (_, Some(phone), _) => phone.clone(),
+        (Some(n), ..) => contracts::numbering::text(n),
+        (.., words) => words.clone().unwrap_or_default(),
+    };
+    Ok(group("orders", hits, found, &q))
 }
 
 /// Документы склада: по номеру, виду, поставщику и причине.
