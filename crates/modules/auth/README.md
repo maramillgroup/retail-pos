@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| Таблицы | roles, role_permissions, users (учётные поля), badges (миграции `11xxxx`) |
+| Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges (миграции `11xxxx`) |
 | Права | объявляет `settings.roles`, `settings.security`, `self.pin.change`, `self.look` |
 | Публичный интерфейс | `granted` (права сотрудника для проверки доступа), `confirm` (подтверждение важного действия PIN или бейджем), `create_builtin_roles`, `create_user`, `issue_badge` |
 
@@ -14,6 +14,10 @@
 | `GET /lock-screen/users` | Device | сотрудники для экрана блокировки |
 | `POST /login/pin` | Device | вход по PIN; 5 неверных — пауза 5 минут |
 | `POST /login/badge` | Device | вход по бейджу |
+| `POST /login/face/start`, `POST /login/face` | Device | вход на телефоне по Face ID: одноразовое задание и подпись телефона (ADR-0096) |
+| `GET /face` | Session | чей Face ID включён на этом телефоне |
+| `POST /face/start`, `POST /face` | Session + свой PIN | включить Face ID для себя |
+| `POST /face/off` | Session | выключить свой Face ID |
 | `GET /me` | Session | сотрудник, роль, права, меню по правам |
 | `GET /confirmers` | Session | кто может подтвердить действие за другого: сотрудники и их права из `BY_ANY` |
 | `POST /pin/change` | Session | смена своего PIN; временный PIN обязательно меняется при первом входе |

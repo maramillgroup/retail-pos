@@ -15,6 +15,7 @@ import {
   SettingsColumns,
   SettingsEntry,
   SettingsGroup,
+  SettingsName,
   SettingsPages,
   SettingsScreen,
   SettingSwitch,
@@ -235,7 +236,7 @@ export function NotifySettingsPage({ session, company, roles, onLock }: { sessio
       {!list && (
         <div className="uk-nset-bar">
           {pages ? (
-            <b className="uk-nset-bar__name">{names.find((r) => r.id === (role ?? data?.role_id))?.name}</b>
+            <SettingsName name={names.find((r) => r.id === (role ?? data?.role_id))?.name} />
           ) : (
             <PickList
               label={tr("common.role")}

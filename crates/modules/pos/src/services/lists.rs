@@ -59,7 +59,13 @@ fn own_only(ctx: &Ctx, p: Permission) -> Option<Uuid> {
 pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<ReceiptList> {
     let see_profit = ctx.granted.has(Permission::MoneyProfitView);
     let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
-    let number = text.and_then(check_number_from_code);
+    // «9‑1» и «9‑1‑В» — как номер стоит в списке; скан чека — его полный номер (замечание 842).
+    let number = text.and_then(|t| {
+        check_number_from_code(t).or_else(|| {
+            let sale = t.trim_end_matches(['В', 'в', 'B', 'b']);
+            contracts::numbering::parse(sale.trim_end_matches(['-', '\u{2011}']))
+        })
+    });
     let words = text.filter(|_| number.is_none());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     // Числа и суммы — по всем найденным, строки — порцией (замечание 1012).
@@ -75,7 +81,7 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
                     OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $4)))
                AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5
                     OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $5)))
-               AND ($6::int IS NULL OR number_is(c.number, $6))
+               AND ($6::int IS NULL OR number_starts(c.number, $6))
                AND ($7::text IS NULL OR EXISTS (
                      SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
                      WHERE l.check_id = c.id AND app_match(pr.name, pr.article, pr.factory_article, $7)))

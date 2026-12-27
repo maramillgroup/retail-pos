@@ -76,7 +76,7 @@ async fn texts_follow_the_language_of_the_program() {
         assert_eq!(r.status, StatusCode::UNAUTHORIZED);
         r.body["message"].as_str().unwrap().to_owned()
     };
-    assert_eq!(ask("ru").await, "компьютер не зарегистрирован");
+    assert_eq!(ask("ru").await, "устройство не зарегистрировано");
     assert_eq!(
         ask("kk").await,
         i18n::with(i18n::Lang::Kk, || i18n::tr("error-device-unknown"))
@@ -215,7 +215,7 @@ async fn seller_logs_in_by_badge_and_sees_only_allowed_sections() {
         "POST",
         "/api/v1/auth/login/badge",
         &[("x-device-token", &device)],
-        Some(json!({"code": seller.badge})),
+        Some(json!({"code": seller.badge.to_lowercase()})),
     )
     .await;
     assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);

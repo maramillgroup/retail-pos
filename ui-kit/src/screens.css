@@ -398,9 +398,11 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
   .uk-sh__side { display: contents; }
   .uk-sh__head { order: 0; position: sticky; top: 0; z-index: 2; background: var(--surface); }
   .uk-sh__body { order: 1; flex: 0 0 auto; overflow: visible; }
-  .uk-sh__right { order: 2; flex: 1 0 auto; overflow: visible; border-top: 1px solid var(--line); }
-  .uk-sh__prev { overflow: visible; }
-  .uk-sh__foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; }
+  /* Кнопки — внутри всего окна, а не правой половины: при длинных настройках они не уезжают за край (замечание 958). */
+  .uk-sh__right { display: contents; overflow: visible; }
+  .uk-sh__right > .uk-sh__prev-title { order: 2; border-top: 1px solid var(--line); background: var(--key); }
+  .uk-sh__prev { order: 3; flex: 1 0 auto; overflow: visible; background: var(--key); }
+  .uk-sh__foot { order: 4; position: sticky; bottom: 0; z-index: 2; margin-top: auto; }
   .uk-sh__foot > * { flex: 1 1 0; min-width: 0; }
 }
 .uk-seg2 { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 4px; border-radius: var(--radius); background: var(--seg); }

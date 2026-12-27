@@ -1,4 +1,4 @@
-import { DOC_STATUS, dmy, formatMoney, formatPhone, parseMoney, plural, todayIso } from "@retail/ui-kit";
+import { DOC_STATUS, dmy, fold, formatMoney, formatPhone, parseMoney, plural, todayIso } from "@retail/ui-kit";
 import { api, type Customer, type CustomerList, type DocKind, type DocumentList, type DocumentSummary, type Employee, type EmployeeList, type ExpenseList, type ExpenseRow, type InventoryList, type InventoryRow, type OrderRow, type PlaceList, type PlaceRow, type ProductList, type ProductRow, type PromoRow, type ReceiptList, type ReceiptRow, type References, type ShiftList, type ShiftRowView, type SupplierList, type SupplierRow, type SupplierView } from "@desktop/api/client";
 import { loadRest, type Portion } from "@desktop/api/portions";
 import { noText } from "@desktop/app/docNumber";
@@ -18,6 +18,7 @@ import { failText, type Env } from "../app/env";
 import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
 import type { ActionItem, Tone } from "../ui/parts";
+import { payroll } from "../staff/payroll";
 import type { Filters, ListDef } from "./ListScreen";
 
 /** Списки программы: что загрузить и как показать строку. Права, отбор и суммы — на сервере, те же, что на компьютере. */
@@ -296,7 +297,7 @@ const promoList: ListDef<PromoRow[], PromoRow> = {
   load: (env) => api.promos(env.session),
   rows: (d) => d,
   id: (p) => p.id,
-  match: (p, q) => p.name.toLowerCase().includes(q),
+  match: (p, q) => fold(p.name).includes(q),
   keep: (p, f) => promos.matches(p, { status: f.status ?? "", kind: f.kind ?? "", from: f.from ?? "", to: f.to ?? "" }, ""),
   view: (p) => ({ title: p.name, sub: dots([promos.kindText(p.kind), promos.periodText(p)]), value: promos.discountText(p), tag: { text: promos.statusText(p.status), tone: promos.statusTone(p.status) }, icon: "percent" }),
   href: (p) => `#/sales/promos/${p.id}`,
@@ -417,7 +418,7 @@ const employees: ListDef<EmployeeList, Employee> = {
   load: (env) => api.employees(env.session),
   rows: (d) => d.rows,
   id: (e) => e.user_id,
-  match: (e, q) => findStaff([e], q, { role: "", now: "", access: "all" }).length > 0,
+  match: (e, q) => fold(fullName(e)).includes(q) || findStaff([e], q, { role: "", now: "", access: "all" }).length > 0,
   keep: (e, f) => findStaff([e], "", { role: f.role ?? "", now: (f.now ?? "") as "" | "on" | "off", access: f.access === "closed" || f.access === "all" ? f.access : "open" }).length > 0,
   view: (e) => ({ title: fullName(e), sub: dots([e.phone && formatPhone(e.phone), e.position]), value: e.role_name, tag: { text: nowText(e), tone: e.closed_at ? "bad" : e.on_shift ? "ok" : "mute" }, person: true }),
   href: (e) => `#/staff/employees/${e.user_id}`,
@@ -446,4 +447,5 @@ export const LISTS: Record<string, ListDef<any, any> | undefined> = {
   "money/cash": shifts,
   "money/expenses": expenses,
   "staff/employees": employees,
+  "staff/timesheet": payroll,
 };

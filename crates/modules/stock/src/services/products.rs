@@ -48,7 +48,14 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
     let store = ctx.device()?.store_id;
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let found = r::list(&mut tx, store, q, q, q.and_then(platform::text::place_code).as_deref()).await?;
+    let mut found = r::list(&mut tx, store, q, q, q.and_then(platform::text::place_code).as_deref()).await?;
+    // Набрано не в той раскладке (замечание 608).
+    if found.is_empty()
+        && let Some(other) = q.and_then(platform::text::other_layout)
+    {
+        let place = platform::text::place_code(&other);
+        found = r::list(&mut tx, store, Some(&other), Some(&other), place.as_deref()).await?;
+    }
     let sold = r::sold_30(&mut tx, store).await?;
     let costs = if ctx.granted.has(Permission::StockProductsViewCost) {
         let ids: Vec<Uuid> = found.iter().map(|p| p.id).collect();

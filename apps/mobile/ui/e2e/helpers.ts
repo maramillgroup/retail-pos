@@ -9,7 +9,7 @@ export function readSeed() {
   const head = /e-mail (\S+), пароль (\S+)/.exec(text);
   const pin = /PIN для входа (\d{4})/.exec(text);
   if (!head?.[1] || !head[2] || !pin?.[1]) throw new Error("в выводе seed-demo нет e-mail, пароля или PIN-кода");
-  return { email: head[1], password: head[2], pin: pin[1] };
+  return { email: head[1], password: head[2], pin: pin[1], badge: /Дарья .*бейдж (\S+)/.exec(text)?.[1] ?? "" };
 }
 
 export async function register(page: Page, name = "Телефон продавца") {
@@ -23,8 +23,18 @@ export async function register(page: Page, name = "Телефон продавц
   await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
 }
 
+/** Вход: круглые цифры на экране. */
 export async function typePin(page: Page, pin: string) {
   for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
+}
+
+/** Окно подтверждения: своих цифр в нём нет (замечание 951), курсор в поле, набирают клавиатурой телефона. */
+export async function confirmPin(page: Page, pin = readSeed().pin) {
+  const field = page.getByRole("textbox", { name: /^PIN.код$/ });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("inputmode", "numeric");
+  await expect(page.getByRole("button", { name: /Показать цифры|Скрыть цифры|^Цифра / })).toHaveCount(0);
+  await page.keyboard.type(pin);
 }
 
 export async function login(page: Page) {
@@ -46,8 +56,84 @@ export async function swipe(page: Page, row: ReturnType<Page["locator"]>, by: nu
   await page.mouse.up();
 }
 
+/** Надпись на кнопке видна: контраст с фоном не ниже 3 (замечание 827 — тёмный текст на тёмной кнопке). */
+export async function readable(page: Page, where: string) {
+  const bad = await page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const rgba = (color: string): number[] => {
+      if (!ctx) return [0, 0, 0, 0];
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    };
+    const light = (c: number[]) => {
+      const [r = 0, g = 0, b = 0] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    /** Ближайший непрозрачный фон; полупрозрачный или картинка — проверить нельзя. */
+    const back = (el: Element | null): number[] | null => {
+      for (let e = el; e; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        if (s.backgroundImage !== "none") return null;
+        const c = rgba(s.backgroundColor);
+        if (c[3] === 255) return c;
+        if ((c[3] ?? 0) > 0) return null;
+      }
+      return null;
+    };
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("button:not(:disabled), .m-toast")) {
+      const r = el.getBoundingClientRect();
+      const shown = el.innerText?.trim();
+      const bg = shown && r.width > 0 && r.height > 0 ? back(el) : null;
+      if (!bg) continue;
+      const [a, b] = [light(rgba(getComputedStyle(el).color)), light(bg)];
+      const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (contrast < 3) out.push(`не видна надпись «${shown}»: ${contrast.toFixed(1)}`);
+    }
+    return out;
+  });
+  expect.soft(bad, where).toEqual([]);
+}
+
+/** Надпись и значок — по центру кнопки, переключателя и метки; строки списков и поля выбора — слева, у них свой вид. */
+async function centred(page: Page, where: string) {
+  const bad = await page.evaluate(() => {
+    const out: string[] = [];
+    const rows = ".m-row, .m-line, .m-nav, .uk-guide button, .uk-set-entry, .uk-pick__btn, .uk-chat__tile, .uk-morefields, .uk-steps__item, .uk-themes__tile, .m-swipe__side button";
+    for (const el of document.querySelectorAll<HTMLElement>("button, [role=radio], [role=tab], .m-tag, .uk-pill")) {
+      const box = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      if (el.matches(rows) || box.width < 8 || box.height < 8 || s.visibility === "hidden" || s.backgroundColor === "rgba(0, 0, 0, 0)") continue;
+      const parts: DOMRect[] = [];
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      while (walk.nextNode()) {
+        const n = walk.currentNode;
+        if (n instanceof Text && n.data.trim() && !n.parentElement?.closest(".uk-visually-hidden")) {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          parts.push(...range.getClientRects());
+        } else if (n instanceof SVGSVGElement || n instanceof HTMLImageElement || (n instanceof HTMLElement && getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)")) parts.push(n.getBoundingClientRect());
+      }
+      const seen = parts.filter((r) => r.width >= 1 && r.height >= 1);
+      if (!seen.length) continue;
+      const [l, r] = [Math.min(...seen.map((x) => x.left)), Math.max(...seen.map((x) => x.right))];
+      const [t, b] = [Math.min(...seen.map((x) => x.top)), Math.max(...seen.map((x) => x.bottom))];
+      const [dx, dy] = [(l + r - box.left - box.right) / 2, (t + b - box.top - box.bottom) / 2];
+      const name = el.innerText.trim() || el.ariaLabel || el.className;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) out.push(`не по центру «${name}»: ${dx.toFixed(1)}, ${dy.toFixed(1)}`);
+      if (l < box.left - 1 || r > box.right + 1 || t < box.top - 1 || b > box.bottom + 1) out.push(`не помещается «${name}»`);
+    }
+    return [...new Set(out)];
+  });
+  expect.soft(bad, where).toEqual([]);
+}
+
 /** Экран помещается по ширине, а всё, что нажимают, — не мельче пальца. */
 export async function fits(page: Page, where: string) {
+  await readable(page, where);
+  await centred(page, where);
   const bad = await page.evaluate(() => {
     const out: string[] = [];
     const wide = document.documentElement.clientWidth;
@@ -156,3 +242,22 @@ const cameraFacts = (page: Page) =>
     video.remove();
     return `камера: ${stream}; показ: ${plays}; кадр: ${size}; на экране: ${document.querySelector(".m-cam")?.textContent ?? ""}`;
   });
+
+/** Закрыть смену без расхождения: следующая проверка откроет свою. */
+export async function closeShift(page: Page, step?: (n: number) => Promise<void>) {
+  await page.getByRole("button", { name: "Действия со сменой" }).click();
+  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  const w = page.getByRole("dialog", { name: "Закрытие смены" });
+  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(600);
+    await step?.(i + 1);
+    await w.getByRole("button", { name: "Далее" }).click();
+  }
+  await page.waitForTimeout(600);
+  await w.getByRole("button", { name: "Закрыть смену" }).click();
+  await page.getByRole("dialog", { name: /^Смена № .+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
+  await page.waitForTimeout(300);
+  if (await page.getByText("Смена закрыта", { exact: true }).count()) await typePin(page, readSeed().pin);
+}
