@@ -291,12 +291,6 @@ group("till", "касса: смена, чек, оплата, возврат, з�
     await page.getByRole("dialog").last().getByRole("button", { name: item }).click();
     await page.waitForTimeout(300);
     await see.look(`Касса: ${name}`);
-    if (item === "Состав смены") {
-      await page.getByRole("dialog").last().getByRole("button", { name: "Окончание работы" }).first().click();
-      await page.waitForTimeout(300);
-      await see.look("Касса: Окончание работы");
-      await page.keyboard.press("Escape");
-    }
     await closeAll(page);
   }
   await page.locator(".m-item").first().click();
@@ -320,8 +314,10 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await expect(win(/^Чек № .+ проведён$/)).toBeVisible();
   await see.look("Чек проведён");
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
+  // Последний на смене: «Окончание работы» ведёт к закрытию смены (замечание 903).
   await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
+  await win("Состав смены").getByRole("button", { name: "Окончание работы" }).click();
   const w = win("Закрытие смены");
   await see.look("Закрытие смены: шаг 1");
   const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
