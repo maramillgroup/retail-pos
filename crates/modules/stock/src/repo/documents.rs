@@ -756,6 +756,18 @@ pub async fn set_labels_printed(conn: &mut PgConnection, id: Uuid, at: DateTime<
     Ok(())
 }
 
+/// Сколько этикеток документа напечатано с этого времени — по журналу аудита.
+pub async fn labels_count(conn: &mut PgConnection, id: Uuid, since: DateTime<Utc>) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(sum((diff->>'labels')::bigint), 0)::bigint FROM audit_log
+         WHERE entity = 'documents' AND entity_id = $1 AND action = 'print' AND at >= $2",
+    )
+    .bind(id)
+    .bind(since)
+    .fetch_one(conn)
+    .await?)
+}
+
 pub struct HistoryRow {
     pub at: DateTime<Utc>,
     pub action: String,

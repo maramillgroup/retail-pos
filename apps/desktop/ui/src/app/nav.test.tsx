@@ -86,4 +86,16 @@ describe("«Назад» и «Вперёд» верхней полосы", () =>
     expect(window.location.hash).toBe("#/settings");
     expect(state()).toBe("— вперёд");
   });
+
+  it("окно перешло само, мимо кнопки, — экран прежнего сотрудника не остаётся открытым (замечание 1021)", async () => {
+    render(<Probe />);
+    await go(() => (window.location.hash = "#/settings"));
+    await go(() => (window.location.hash = "#/finance"));
+    startHistory();
+    await act(async () => window.history.back());
+    await waitFor(() => expect(window.location.hash).toBe("#/finance"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(window.location.hash).toBe("#/finance");
+    expect(state()).toBe("— —");
+  });
 });

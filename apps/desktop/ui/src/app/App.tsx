@@ -8,8 +8,8 @@ import { dropHeld } from "../modules/pos/autoHold";
 import { ForcedPinChange } from "./ChangePin";
 import { ConfirmStaff } from "./ConfirmStaff";
 import { LockScreen } from "./LockScreen";
-import { leaveScreen, startHistory } from "./nav";
-import { prefs } from "./prefs";
+import { isNativeNav, leaveScreen, startHistory } from "./nav";
+import { detectPlatform, prefs } from "./prefs";
 import { RegisterDevice } from "./RegisterDevice";
 import { Shell } from "./Shell";
 import { useIdleLock } from "./useIdleLock";
@@ -67,6 +67,20 @@ export function App() {
       live = false;
     };
   }, [phase]);
+
+  // На экране входа «Назад» нет: по Alt+← и боковой кнопке мыши окно Windows ушло бы на экран прежнего сотрудника
+  // (замечание 1021). В самой программе эти клавиши разбирает оболочка.
+  const inShell = phase.kind === "shell";
+  useEffect(() => {
+    if (inShell || detectPlatform(navigator.userAgent) === "macos") return;
+    const stop = (e: KeyboardEvent | MouseEvent) => isNativeNav(e) && e.preventDefault();
+    window.addEventListener("keydown", stop);
+    window.addEventListener("mouseup", stop);
+    return () => {
+      window.removeEventListener("keydown", stop);
+      window.removeEventListener("mouseup", stop);
+    };
+  }, [inShell]);
 
   // «Смена пользователя»: прежний сотрудник уже выбран в списке — вернуться можно его PIN или бейджем (ADR-0036 п. 4).
   const lock = useCallback(

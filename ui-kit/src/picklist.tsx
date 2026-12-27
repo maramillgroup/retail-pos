@@ -170,6 +170,11 @@ export function PickList({
     } else if (e.key === "Enter") {
       e.preventDefault();
       pick(active);
+    } else if (e.key === "Tab") {
+      // Уходя к следующему полю, список закрывается: иначе раскрытыми оставались два (замечание 1020). Курсор — на кнопку,
+      // дальше его переводит сам Tab, в том числе из строки поиска.
+      btn.current?.focus();
+      setOpen(false);
     } else if (!withSearch && e.key.length === 1) {
       const now = Date.now();
       const text = (now - typed.current.at < 800 ? typed.current.text : "") + e.key;

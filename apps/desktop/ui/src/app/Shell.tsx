@@ -52,7 +52,7 @@ import type { Section } from "../api/generated/Section";
 import { CrumbsProvider, withPage } from "./crumbs";
 import { ActorContext } from "./security";
 import { GlobalSearch } from "./GlobalSearch";
-import { goBack, setHashQuietly, useNavButtons } from "./nav";
+import { goBack, isNativeNav, setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
 import { journal, journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
@@ -560,8 +560,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
         if (!it) return;
         e.preventDefault();
         window.location.hash = it.href.replace(/^#/, "");
-      } else if (!mac && e.altKey && !mod && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !typing(e.target)) {
+      } else if (!mac && isNativeNav(e)) {
+        // И в поле ввода: иначе по этим клавишам переходит само окно — и на экраны прежнего сотрудника (замечание 1021).
         e.preventDefault();
+        if (typing(e.target)) return;
         if (e.key === "ArrowLeft") goBack();
         else window.history.forward();
       }

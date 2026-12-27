@@ -529,7 +529,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       {!draft && doc.posted_at && (
         <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
           {tr("revalue.posted_note")}{" "}
-          {doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
+          {doc.labels_printed_at && doc.labels_printed_count < doc.total_qty ? tr("revalue.labels_part", { printed: doc.labels_printed_count, total: doc.total_qty }) : doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
           {can(env, "stock.labels.print") ? <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels")}</Button> : tr("common.print_labels")}
         </DoneBanner>
       )}
