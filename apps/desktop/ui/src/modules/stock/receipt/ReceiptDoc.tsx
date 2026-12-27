@@ -526,7 +526,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const lineColumns: Column<Line>[] = ([
     { key: "product", title: tr("kit.product"), flex: true, render: (l) => (
         <>
-          <LineProduct session={env.session} line={l} />
+          <LineProduct session={env.session} line={l} view={lineView} />
           {l.doubt && <LineDoubt text={l.doubt} okLabel={tr("assistant.checked")} onOk={editable ? () => void checked([l.sku_id]) : undefined} />}
         </>
       ),
@@ -880,6 +880,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
               order={lineView.order}
               hidden={lineView.hidden}
+              photo={{ shown: lineView.photo !== false, onChange: (on) => setLineView({ ...lineView, photo: on }) }}
               onChange={(n) => setLineView({ ...lineView, order: n.order, hidden: n.hidden })}
               onReset={() => setLineView(null)}
             />
@@ -947,9 +948,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
 }
 
 /** Ячейка «Товар»: миниатюра главного фото, название, артикул. */
-export function LineProduct({ session, line }: { session: string; line: Pick<Line, "name" | "article" | "photo"> }) {
-  const [photo] = usePhotos(session, [line.photo]);
-  return <ProductCell name={line.name} article={line.article} photo={photo} />;
+export function LineProduct({ session, line, view }: { session: string; line: Pick<Line, "name" | "article" | "photo">; view: ListView }) {
+  const thumb = view.photo !== false;
+  const [photo] = usePhotos(session, [thumb ? line.photo : null]);
+  return <ProductCell name={line.name} article={line.article} photo={photo} thumb={thumb} />;
 }
 
 /** Вид таблицы (⚙): порядок и скрытые столбцы, запоминается на компьютере. */

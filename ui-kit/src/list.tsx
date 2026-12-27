@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./components";
 import { Icon, type IconName } from "./icons";
@@ -191,6 +191,7 @@ export function ColumnsMenu({
   order,
   hidden,
   perPage,
+  photo,
   onChange,
   onReset,
 }: {
@@ -198,6 +199,8 @@ export function ColumnsMenu({
   order: string[];
   hidden: string[];
   perPage?: number;
+  /** «Фото товара» под первым столбцом: миниатюра внутри столбца «Товар». Без него пункта нет. */
+  photo?: { shown: boolean; onChange: (shown: boolean) => void };
   onChange: (next: { order: string[]; hidden: string[]; perPage?: number }) => void;
   onReset: () => void;
 }) {
@@ -223,9 +226,9 @@ export function ColumnsMenu({
     >
       <span className="uk-pop__title">{tr("kit.columns")}</span>
       <div className="uk-cols__list">
-        {ordered.map((c) => (
+        {ordered.map((c, i) => (
+          <Fragment key={c.key}>
           <div
-            key={c.key}
             className="uk-cols__row"
             data-reorder={c.key}
             data-over={reorder.over === c.key ? "true" : undefined}
@@ -250,6 +253,15 @@ export function ColumnsMenu({
               </span>
             </label>
           </div>
+          {photo && i === 0 && (
+            <div className="uk-cols__row uk-cols__row--sub">
+              <label className="uk-cols__check">
+                <input type="checkbox" checked={photo.shown} onChange={(e) => photo.onChange(e.target.checked)} />
+                <span>{tr("kit.product_photo")}</span>
+              </label>
+            </div>
+          )}
+          </Fragment>
         ))}
       </div>
       <div className="uk-cols__foot">

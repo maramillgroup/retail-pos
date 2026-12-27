@@ -55,4 +55,43 @@ describe("столбцы списка (ТЗ, решение 23.12.2026)", () => 
     expect(sheet().head).toEqual(["Название", "Количество"]);
     expect(prefs.listView("probe")).toBeNull();
   });
+
+  it("«Фото товара»: выключается в ⚙ своего списка, сохраняется, «Вернуть исходный вид» включает", () => {
+    const withPhoto: ListColumn<Row>[] = [
+      { ...COLUMNS[0], photo: true, render: (r, photo) => <b data-testid="cell">{photo ? "фото " : ""}{r.name}</b> },
+      COLUMNS[1],
+    ];
+    function List() {
+      const list = useListColumns("probe", withPhoto);
+      return (
+        <>
+          {list.menu}
+          {list.columns[0].render(ROWS[0])}
+        </>
+      );
+    }
+    // Вид, настроенный до появления пункта: фото остаётся включённым.
+    prefs.saveListView("probe", { order: ["name", "qty"], hidden: ["qty"], perPage: 25 });
+    const first = render(<List />);
+    openMenu();
+    expect((screen.getByLabelText("Фото товара") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByTestId("cell").textContent).toBe("фото Туфли");
+    fireEvent.click(screen.getByLabelText("Фото товара"));
+    expect(screen.getByTestId("cell").textContent).toBe("Туфли");
+    // Другой столбец включили — фото остаётся выключенным, в том числе после перезапуска.
+    fireEvent.click(screen.getByLabelText("Количество"));
+    first.unmount();
+    render(<List />);
+    expect(screen.getByTestId("cell").textContent).toBe("Туфли");
+    expect(prefs.listView("probe")).toEqual({ order: ["name", "qty"], hidden: [], perPage: 25, photo: false });
+    openMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Вернуть исходный вид" }));
+    expect(screen.getByTestId("cell").textContent).toBe("фото Туфли");
+  });
+
+  it("в списке без фото пункта «Фото товара» нет", () => {
+    render(<Probe />);
+    openMenu();
+    expect(screen.queryByLabelText("Фото товара")).toBeNull();
+  });
 });

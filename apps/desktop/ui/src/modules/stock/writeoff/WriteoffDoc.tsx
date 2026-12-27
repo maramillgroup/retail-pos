@@ -477,7 +477,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   // Без права «видеть себестоимость» столбца нет и в ⚙ (замечание 135 к b1.6).
   const lineColumns: Column<Line>[] = ([
-    { key: "product", title: tr("kit.product"), flex: true, render: (l) => <LineProduct session={session} line={l} /> },
+    { key: "product", title: tr("kit.product"), flex: true, render: (l) => <LineProduct session={session} line={l} view={lineView} /> },
     { key: "size", width: 96, hideBelow: 1, title: tr("kit.size"), render: (l) => <SizePills sizes={[{ label: l.size_label ?? "—" }]} /> },
     {
       key: "qty",
@@ -753,6 +753,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
               columns={lineColumns.filter((c) => c.title).map((c, i) => ({ key: c.key, title: c.title, locked: i === 0 }))}
               order={lineView.order}
               hidden={lineView.hidden}
+              photo={{ shown: lineView.photo !== false, onChange: (on) => setLineView({ ...lineView, photo: on }) }}
               onChange={(n) => setLineView({ ...lineView, order: n.order, hidden: n.hidden })}
               onReset={() => setLineView(null)}
             />

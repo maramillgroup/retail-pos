@@ -12,6 +12,7 @@ export function mergeView(saved: ListView | null, keys: string[], off: string[])
     order: [...saved.order.filter((k) => keys.includes(k)), ...fresh],
     hidden: [...saved.hidden.filter((k) => keys.includes(k)), ...fresh.filter((k) => !saved.hidden.includes(k))],
     perPage: saved.perPage,
+    ...(saved.photo === false ? { photo: false } : {}),
   };
 }
 
