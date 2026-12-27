@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { FilterField, Icon, Pill, RangeCalendar, periodDates, periodTerms, periodText, type PhoneKit } from "@retail/ui-kit";
 import { tr } from "../i18n";
 import { IconBtn, Page } from "./parts";
@@ -94,26 +94,33 @@ function ChoicePage({ label, empty, value, options, many, onDone, onClose }: { l
   const [draft, setDraft] = useState(value);
   const chosen = many ? listOf(draft) : [draft];
   const count = many ? chosen.length : 0;
-  let group = "";
+  const groups: { title: string; options: Option[] }[] = [{ title: "", options: [["", empty]] }];
+  for (const o of options) {
+    const last = groups[groups.length - 1];
+    if (last && last.title === (o[2] ?? "")) last.options.push(o);
+    else groups.push({ title: o[2] ?? "", options: [o] });
+  }
   return (
     <Page title={label} sub={many ? (count ? tr("kit.chosen_count", { count }) : tr("m.can_pick_many")) : undefined} onBack={onClose} tools={many && <Apply label={tr("common.done")} onReset={count ? () => setDraft("") : undefined} onDone={() => onDone(draft)} />}>
       <div role={many ? "group" : "radiogroup"} aria-label={label}>
-        {[["", empty] as const, ...options].map(([v, text, of = ""]) => {
-          const on = v ? chosen.includes(v) : !draft;
-          const head = of !== group ? of : "";
-          group = of;
-          return (
-            <div key={v}>
-              {head && <h2 className="m-group">{head}</h2>}
-              <button type="button" role={many ? "checkbox" : "radio"} aria-checked={on} className="m-line" onClick={() => (many ? setDraft(toggled(draft, v, options)) : onDone(v))}>
-                <span className="m-line__t">
-                  <b>{text}</b>
-                </span>
-                {on && <Icon name="check" size={22} strokeWidth={2.4} />}
-              </button>
+        {groups.map((g) => (
+          <Fragment key={g.title}>
+            {g.title && <h2 className="m-group">{g.title}</h2>}
+            <div className="m-block m-pick">
+              {g.options.map(([v, text]) => {
+                const on = v ? chosen.includes(v) : !draft;
+                return (
+                  <button key={v} type="button" role={many ? "checkbox" : "radio"} aria-checked={on} className="m-line" onClick={() => (many ? setDraft(toggled(draft, v, options)) : onDone(v))}>
+                    <span className="m-line__t">
+                      <b>{text}</b>
+                    </span>
+                    {on && <Icon name="check" size={22} strokeWidth={2.4} />}
+                  </button>
+                );
+              })}
             </div>
-          );
-        })}
+          </Fragment>
+        ))}
       </div>
     </Page>
   );

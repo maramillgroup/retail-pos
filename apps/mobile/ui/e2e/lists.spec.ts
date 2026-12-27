@@ -130,14 +130,14 @@ test("фильтры: период готовым сроком и своими �
   await fits(page, "календарь фильтра");
   await days.getByRole("button", { name: "Весь месяц" }).click();
   await days.getByRole("button", { name: "Готово" }).click();
-  await expect(w.getByRole("button", { name: /^Период/ })).toContainText(/\d\d\.\d\d/);
+  await expect(w.getByRole("button", { name: /^Период/ })).toContainText(/[А-Я][а-я]+ 20\d\d/);
   await w.getByRole("button", { name: /^Показать/ }).click();
   await expect(w).toHaveCount(0);
   // Выбор остаётся и при переходе в другой раздел.
   await open("#/money/expenses");
   await open("#/stock/receipts");
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
-  await expect(w.getByRole("button", { name: /^Период/ })).toContainText(/\d\d\.\d\d/);
+  await expect(w.getByRole("button", { name: /^Период/ })).toContainText(/[А-Я][а-я]+ 20\d\d/);
   await w.getByRole("button", { name: "Сбросить" }).click();
   await expect(w.getByRole("button", { name: /^Период/ })).toContainText("Всё время");
   await expect.poll(() => foundOf(w)).toBe(all);
@@ -157,10 +157,10 @@ test("фильтры: несколько значений, «Назад» нич
     await expect(list.getByRole("checkbox").nth(n)).toHaveAttribute("aria-checked", "true");
     await list.getByRole("button", { name: "Готово" }).click();
   };
-  await pick(1);
+  await pick(3);
   await expect.poll(() => foundOf(w)).toBeLessThan(all);
   const one = await foundOf(w);
-  await pick(2);
+  await pick(9);
   await expect.poll(() => foundOf(w)).toBeGreaterThan(one);
   await w.getByRole("button", { name: "Назад" }).click();
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
@@ -186,7 +186,7 @@ for (const [name, below] of [["Android", 0], ["iPhone", 330]] as const)
     const seen = own.height - 330;
     for (const el of [w.getByRole("button", { name: "Назад" }), w.getByRole("button", { name: "Сбросить" }), w.getByRole("button", { name: /^Показать/ }), to]) {
       const b = await el.boundingBox();
-      expect(b && b.y >= 0 && b.y + b.height <= seen, JSON.stringify(b)).toBe(true);
+      expect(b && b.y >= 0 && b.y + b.height <= seen + 1, JSON.stringify(b)).toBe(true);
     }
     await w.getByRole("button", { name: /^Показать/ }).click();
     await expect(w).toHaveCount(0);

@@ -889,6 +889,9 @@ body {
 .m-filters .uk-pill {
   min-height: 44px;
 }
+.m-pick > .m-line > svg:last-child {
+  color: var(--accent-ink);
+}
 .m-period {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

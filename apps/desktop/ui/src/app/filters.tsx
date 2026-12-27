@@ -149,6 +149,9 @@ export function useFilters<F extends Texts<F>>({
         <FilterField label={d.label}>
           {() => (
             <div className="uk-prod-size-pick" role="group" aria-label={tr("common.sizes")}>
+              <Pill selected={on.length === 0} onClick={() => set(d.key, "")}>
+                {tr("kit.all")}
+              </Pill>
               {d.options.map(([v, t]) => (
                 <Pill key={v} selected={on.includes(v)} onClick={() => set(d.key, (on.includes(v) ? on.filter((x) => x !== v) : [...on, v]).join(";"))}>
                   {t}
@@ -178,6 +181,8 @@ export function useFilters<F extends Texts<F>>({
     );
   };
 
+  // Поле, в котором выбирать не из чего, не показывается: мест нет — нет и «Зоны».
+  const shown = inOrder(defs).filter((d) => !("options" in d) || d.options.length > 0 || draft[d.key] !== "");
   const panel = open && (
     <FilterPanel
       columns={columns}
@@ -194,7 +199,7 @@ export function useFilters<F extends Texts<F>>({
       found={n === null ? null : `${n} ${plural(n, forms)}`}
       showLabel={tr("common.show_count", { count: n ?? 0, count2: plural(n ?? 0, showForms) })}
     >
-      {inOrder(defs).map((d) => (
+      {shown.map((d) => (
         <Fragment key={d.key}>{field(d)}</Fragment>
       ))}
     </FilterPanel>
