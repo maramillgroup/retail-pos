@@ -140,7 +140,7 @@ type Modal =
   | { kind: "history" }
   | { kind: "check"; id: string; back: boolean }
   | { kind: "cash" }
-  | { kind: "close" }
+  | { kind: "close"; /** Последний на смене: его работа закончится вместе с ней (замечание 903). */ last?: string }
   | { kind: "crew" }
   | { kind: "start" }
   | { kind: "discount"; sku: string }
@@ -852,8 +852,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     }
   };
   // Смену закрывают с набранным чеком — он уходит в «Отложенные», и окно спросит о нём, а не потеряет.
-  const closeShift = async () => {
-    if (await hold()) setModal({ kind: "close" });
+  const closeShift = async (last?: string) => {
+    if (await hold()) setModal({ kind: "close", last });
     else setModal(null);
   };
   // Покупатель отложенного чека; без права искать покупателей — только имя, чтобы чек его не потерял.
@@ -1308,6 +1308,7 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
     less,
     drop,
     hold,
+    closeShift,
     resume,
     view,
     total,
@@ -1520,13 +1521,13 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           }}
         />
       )}
-      {modal?.kind === "close" && <CloseDialog env={env} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => {
+      {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => {
             // Смена закрыта — программа ждёт следующего сотрудника («PIN и защита», ADR-0068).
             if (env.me.security.lock_after_shift) env.onLock(tr("pos.locked_after_shift"));
             else void refresh();
           }}
         />}
-      {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onClose={() => setModal(null)} />}
+      {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onCloseShift={(last) => void closeShift(last)} onClose={() => setModal(null)} />}
       {modal?.kind === "start" && (
         <StartDialog
           env={env}
@@ -2528,12 +2529,14 @@ function diffText(v: number | null, plus: string, minus: string): string {
  */
 function CloseDialog({
   env,
+  last,
   reasons,
   rules,
   onClose,
   onClosed,
 }: {
   env: PosEnv;
+  last?: string;
   reasons: ReasonView[];
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
@@ -2675,6 +2678,7 @@ function CloseDialog({
             <div className="uk-rmk__step-main">
               {step === 0 && (
                 <>
+                  {last && <PosNote>{tr("pos.last_leaves", { name: last })}</PosNote>}
                   <PosField label={tr("pos.count_till")} strong money autoFocus placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
                   <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
                   {rep.waiting && <PosNote>{rep.waiting.seen_at ? tr("pos.takes_wait", { name: rep.waiting.computer, time: hhmm(rep.waiting.seen_at) }) : tr("pos.takes_unknown", { name: rep.waiting.computer })}</PosNote>}
@@ -2817,8 +2821,14 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
   );
 }
 
-/** Состав смены (макет RMK, окно 520 px): строки с «Окончание работы» — с PIN-кодом или бейджем (ADR-0098), бейдж или PIN — начало работы. */
-function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState; setPos: (p: PosState) => void; onClose: () => void }) {
+/**
+ * Состав смены (макет RMK, окно 520 px): строки с «Окончание работы» — с PIN-кодом или бейджем (ADR-0098), бейдж или
+ * PIN — начало работы. Последний уходит только с закрытием смены (замечание 903); доступ закрыли единственному на
+ * смене — окно говорит, что она открыта, и предлагает закрыть.
+ */
+function CrewDialog({ env, pos, setPos, onCloseShift, onClose }: { env: PosEnv; pos: PosState; setPos: (p: PosState) => void; onCloseShift: (last?: string) => void; onClose: () => void }) {
+  const canClose = env.me.permissions.includes("pos.shift.open_close");
+  const [err, setErr] = useState<string | null>(null);
   const [leave, setLeave] = useState<{ id: string; name: string } | null>(null);
   if (leave)
     return (
@@ -2837,18 +2847,29 @@ function CrewDialog({ env, pos, setPos, onClose }: { env: PosEnv; pos: PosState;
     );
   return (
     <PosModal title={tr("pos.shift_crew")} width={520} onClose={onClose}>
+      {pos.shift && pos.staff.length === 0 && (
+        <>
+          <PosNote>{tr("pos.crew_empty", { shift: noText(pos.shift.number) })}</PosNote>
+          {canClose && (
+            <PosButton kind="go" onClick={() => onCloseShift()}>
+              {tr("pos.close_shift")}
+            </PosButton>
+          )}
+        </>
+      )}
       {pos.staff.map((s) => (
         <PosStaff
           key={s.user_id}
           name={s.name}
           note={s.stale ? tr("pos.stale_since", { at: formatDateTime(s.started_at) }) : tr("common.since", { startedAt: hhmm(s.started_at) })}
           action={
-            <PosButton kind="plain" small onClick={() => setLeave({ id: s.user_id, name: s.name })}>
+            <PosButton kind="plain" small onClick={() => (pos.staff.length > 1 ? setLeave({ id: s.user_id, name: s.name }) : canClose ? onCloseShift(s.name) : setErr(tr("pos.last_needs_right")))}>
               {tr("pos.end_work")}
             </PosButton>
           }
         />
       ))}
+      {err && <PosError>{err}</PosError>}
       <PosNote>{tr("pos.start_work_hint")}</PosNote>
       <BadgeField skip={pos.staff.filter((s) => !s.stale).map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
       <PosNote small>{tr("pos.timesheet_hint")}</PosNote>

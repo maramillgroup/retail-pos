@@ -126,6 +126,15 @@ pub struct StaffRow {
     pub started_at: DateTime<Utc>,
 }
 
+/// Состав смены меняет один запрос за раз.
+pub async fn lock_shift(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT id FROM shifts WHERE id = $1 FOR UPDATE")
+        .bind(shift_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Продавцы на смене. Доступ закрыли или право продавать убрали на другом компьютере — в составе его уже нет, хотя
 /// отметка об окончании работы ещё не пришла (замечание 705).
 pub async fn staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<StaffRow>> {

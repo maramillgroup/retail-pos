@@ -1321,9 +1321,19 @@ async fn everyone_leaves_the_shift_with_own_code() {
     // Сам — своим кодом, хотя вошёл другой; продавца снимает владелец своим кодом.
     let own = end(o.user_id, by(o.user_id, PIN)).await;
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
+    // 903: последний уходит только вместе с закрытием смены — и сам, и когда его снимает другой.
+    let last = async |who: Uuid, body: Value| {
+        let r = end(who, body).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+        let text = r.body["message"].as_str().unwrap().to_owned();
+        assert!(text.starts_with("На смене больше никого нет"), "{text}");
+    };
+    last(sel.user_id, by(sel.user_id, SELLER_PIN)).await;
+    last(sel.user_id, by(o.user_id, PIN)).await;
+    join(by(o.user_id, PIN)).await;
     let other = end(sel.user_id, by(o.user_id, PIN)).await;
     assert_eq!(other.status, StatusCode::OK, "{:?}", other.body);
-    assert_eq!(other.body["staff"].as_array().map(Vec::len), Some(0));
+    assert_eq!(other.body["staff"].as_array().map(Vec::len), Some(1));
     // Продавец — сам, бейджем.
     join(by(sel.user_id, SELLER_PIN)).await;
     let own = end(sel.user_id, badge(&sel.badge)).await;
@@ -1338,10 +1348,26 @@ async fn everyone_leaves_the_shift_with_own_code() {
     .await
     .unwrap();
     let (o, sel) = (o.user_id.to_string(), sel.user_id.to_string());
+    let id = |s: &str| s.parse::<Uuid>().unwrap();
     let line = |a: &str, b: &str, c: &str| (a.to_owned(), b.to_owned(), c.to_owned());
     assert_eq!(
         log,
         [line(&o, &o, "pin"), line(&sel, &o, "pin"), line(&sel, &sel, "badge")]
     );
+    // Уходят двое разом: один ушёл, второй остался последним. Закрытие смены заканчивает его работу.
+    join(by(id(&sel), SELLER_PIN)).await;
+    let (a, b) = tokio::join!(end(id(&o), by(id(&o), PIN)), end(id(&sel), by(id(&sel), SELLER_PIN)));
+    let mut got = [a.status, b.status];
+    got.sort();
+    assert_eq!(got, [StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY]);
+    let body = json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null,
+        "z_number": null, "drop_held": false, "confirmation": pin(SELLER_PIN) });
+    let closed = post(&app, &seller, "/api/v1/pos/shifts/current/close", body).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    let on: i64 = sqlx::query_scalar("SELECT count(*) FROM shift_staff WHERE ended_at IS NULL")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(on, 0);
     t.drop().await;
 }
