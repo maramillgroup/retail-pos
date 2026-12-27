@@ -1,8 +1,10 @@
 import { defineConfig, devices, type PlaywrightTestConfig as PlaywrightTestOptions } from "@playwright/test";
+import { DEVICES } from "./looks/devices";
 
 // Проверка вида на наборе телефонов (looks/devices.ts, ADR-0099). Данные — те, что оставили сквозные тесты.
 process.env.TZ = "Asia/Almaty";
-const phone = { deviceScaleFactor: process.env.SHOTS ? 2 : 1 };
+const fixed = DEVICES.find((d) => d.id === process.env.LOOKS_FIXED);
+const phone = { deviceScaleFactor: process.env.SHOTS ? 2 : 1, ...(fixed && { viewport: { width: fixed.width, height: fixed.height } }) };
 
 // Готовый Chromium среды — путём из переменной: WebKit там нет.
 const chrome = process.env.PW_CHROMIUM;

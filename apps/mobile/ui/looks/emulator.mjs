@@ -21,7 +21,17 @@ sh("echo 'chrome --disable-fre --no-default-browser-check --no-first-run --disab
 sh("am force-stop com.android.chrome; am start -a android.intent.action.VIEW -d http://127.0.0.1:8080/phone/ com.android.chrome");
 await wait(12_000);
 adb("forward", "tcp:9222", "localabstract:chrome_devtools_remote");
-const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+/** Chrome на эмуляторе поднимается по минуте. */
+async function connect() {
+  for (let i = 0; ; i++)
+    try {
+      return await chromium.connectOverCDP("http://127.0.0.1:9222");
+    } catch (e) {
+      if (i > 20) throw e;
+      await wait(5000);
+    }
+}
+const browser = await connect();
 const pages = () => browser.contexts().flatMap((c) => c.pages());
 for (let i = 0; i < 30 && !pages().some((p) => p.url().includes("/phone")); i++) await wait(1000);
 const page = pages().find((p) => p.url().includes("/phone"));
@@ -42,10 +52,12 @@ const phone = {
   run,
   shown: async () => /mInputShown=true/.test(sh("dumpsys input_method | grep mInputShown")),
   tap: async (css) => {
-    from ??= origin();
+    // Строка адреса сворачивается при прокрутке — начало страницы каждый раз своё.
+    from = origin();
     const p = await run("const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [(r.left + Math.min(r.width / 2, 60)) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio]", css);
     sh(`input tap ${Math.round(from[0] + p[0])} ${Math.round(from[1] + p[1])}`);
   },
+  back: async () => sh("input keyevent 111"),
   shot: async (name) => writeFileSync(`${dir}/${name}.png`, adb("exec-out", "screencap", "-p")),
 };
 await page.getByLabel("E-mail").fill(email);

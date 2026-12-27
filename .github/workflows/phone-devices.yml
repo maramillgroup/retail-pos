@@ -9,10 +9,6 @@ on:
     branches: [claude/project-thread-buodo7]
     paths: [.github/workflows/phone-devices.yml, apps/mobile/ui/looks/**]
 
-concurrency:
-  group: phone-devices-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -49,6 +45,8 @@ jobs:
 
   build-mac:
     name: Сборка (macOS)
+    # Машин macOS мало, ждать их долго: по коммиту — только если он об этом просит.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[mac]')
     runs-on: macos-15
     steps: *build
 
@@ -62,9 +60,9 @@ jobs:
       matrix:
         # Версия Playwright несёт свой WebKit; старым нужен и Node.js своего времени.
         include:
-          - { safari: "16.4", playwright: 1.33.0, node: 18, os: ubuntu-22.04 }
-          - { safari: "17.4", playwright: 1.40.1, node: 20, os: ubuntu-22.04 }
-          - { safari: "18.0", playwright: 1.48.2, node: 20, os: ubuntu-22.04 }
+          - { safari: "16.4", playwright: 1.33.0, node: 18, os: ubuntu-22.04, sizes: iphone-375 iphone-393 }
+          - { safari: "17.4", playwright: 1.40.1, node: 20, os: ubuntu-22.04, sizes: iphone-375 iphone-393 }
+          - { safari: "18.0", playwright: 1.48.2, node: 20, os: ubuntu-22.04, sizes: iphone-375 iphone-393 }
           - { safari: "нынешний", playwright: 1.65.2, node: 22, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
     steps:
@@ -85,7 +83,16 @@ jobs:
         run: npm pkg delete type
         working-directory: apps/mobile/ui
       - run: pnpm --filter @retail/mobile-ui exec playwright install --with-deps webkit
-      - run: apps/mobile/ui/looks/ci.sh iphone
+      # Старый WebKit падает от смены размера страницы: каждый размер — своим прогоном.
+      - name: Осмотр
+        run: |
+          bad=0
+          for size in ${{ matrix.sizes || '""' }}; do
+            echo "::group::${size:-все размеры}"
+            LOOKS_FIXED="$size" apps/mobile/ui/looks/ci.sh iphone || bad=1
+            echo "::endgroup::"
+          done
+          exit $bad
         env:
           RETAIL_PHONE_DIR: ${{ github.workspace }}/apps/mobile/ui/dist
           SHOTS: "1"
@@ -160,7 +167,6 @@ jobs:
   simulator:
     name: Safari в симуляторе (${{ matrix.os }})
     needs: build-mac
-    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:

@@ -31,7 +31,7 @@ export class Looker {
     this.page = page;
     this.group = group;
     this.engine = engine;
-    const only = process.env.LOOKS_DEVICES?.split(",");
+    const only = (process.env.LOOKS_FIXED || process.env.LOOKS_DEVICES)?.split(",");
     // Без WebKit (своя машина) размеры iPhone смотрит Chromium.
     this.devices = DEVICES.filter((d) => (!d.only || d.only === engine || process.env.PW_CHROMIUM) && (!only || only.includes(d.id)));
     this.own = page.viewportSize() ?? { width: 393, height: 852 };
@@ -49,7 +49,7 @@ export class Looker {
       const [t, r, b, l] = d.safe ?? [0, 0, 0, 0];
       const ios = d.only === "iphone";
       // Android уменьшает страницу на клавиатуру, iPhone — только видимую часть (`followKeyboard`).
-      await page.setViewportSize({ width: d.width, height: d.height - (ios ? 0 : kb) });
+      await this.resize(d.width, d.height - (ios ? 0 : kb));
       await page.evaluate(
         ([safe, below]) => {
           const s = document.documentElement.style;
@@ -72,7 +72,7 @@ export class Looker {
       if (process.env.SHOTS) await this.shot(screen + (kb ? " клавиатура" : ""), d.id);
       if (d.font) await enlarge(page, null);
     }
-    await page.setViewportSize(this.own);
+    await this.resize(this.own.width, this.own.height);
     await page.evaluate(() => document.getElementById("test-keyboard")?.remove());
     if (keyboard) return;
     await this.themes(screen);
@@ -112,6 +112,12 @@ export class Looker {
       await this.look(`${screen}, поле «${f.label}»`, true);
     }
     if (fields.length) await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  }
+
+  /** Старый WebKit падает от смены размера: с одним телефоном в наборе размер задан сразу (`LOOKS_FIXED`). */
+  private async resize(width: number, height: number) {
+    const now = this.page.viewportSize();
+    if (now?.width !== width || now.height !== height) await this.page.setViewportSize({ width, height });
   }
 
   private async themes(screen: string) {
