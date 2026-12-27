@@ -683,6 +683,8 @@ pub struct ReceiptQuery {
     /// `cash` / `card` / `mixed`.
     pub pay: Option<String>,
     pub q: Option<String>,
+    /// Сколько строк уже получено: список приходит порциями, новые сверху (замечание 1012).
+    pub offset: Option<i32>,
 }
 
 /// Строка «Продажи › Чеки»: товары — «Название · размер», до трёх.
@@ -716,7 +718,14 @@ pub struct ReceiptRow {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ReceiptList {
+    /// Очередная порция; остальные — запросом с `offset`.
     pub rows: Vec<ReceiptRow>,
+    /// Найдено всего; числа и суммы — по всем найденным, а не по порции (замечание 1012).
+    pub count: i32,
+    pub sales_count: i32,
+    pub returns_count: i32,
+    #[ts(type = "number")]
+    pub discount_total: i64,
     #[ts(type = "number")]
     pub sales_total: i64,
     #[ts(type = "number")]

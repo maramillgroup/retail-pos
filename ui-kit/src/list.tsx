@@ -6,6 +6,7 @@ import { useReorder } from "./reorder";
 import { ScanBuffer, scanChar } from "./scanner";
 import { boxInWindow } from "./place";
 import { usePhone } from "./phone";
+import { groupLeading } from "./format";
 import { tr } from "./i18n";
 
 // Список по макетам ReceiptList, Writeoff, RevalueList: строка инструментов, панель фильтров,
@@ -758,7 +759,7 @@ export function FoundLine({
     <div className="uk-found">
       <span role="status">
         <span className="uk-found__part">
-          {label}: <strong>{count}</strong>
+          {label}: <strong>{groupLeading(count)}</strong>
           {parts.length > 0 && " ·"}
         </span>
         {/* Переносится между частями, а не внутри «48 000 ₸» (замечание 44 к b1.2); «·» остаётся в конце строки (421). */}

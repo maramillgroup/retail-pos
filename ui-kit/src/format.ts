@@ -46,7 +46,12 @@ export function plural(n: number, forms: [string, string, string]): string {
 
 /** Количество для показа: минусовой остаток — с настоящим минусом, «−1» (замечание 436). */
 export function formatCount(n: number): string {
-  return n < 0 ? `−${Math.abs(n)}` : String(n);
+  return `${n < 0 ? "−" : ""}${groups(n)}`;
+}
+
+/** Число в начале готовой надписи — с пробелами между тысячами: «20015 чеков» → «20 015 чеков». */
+export function groupLeading(text: string): string {
+  return text.replace(/^\d+/, (d) => groups(Number(d)));
 }
 
 /** «40 пар». */

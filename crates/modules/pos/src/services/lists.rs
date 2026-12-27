@@ -15,6 +15,9 @@ use super::{check_number_from_code, name, seller_text};
 /// Товаров в строке списка, дальше — «и ещё N».
 const ITEMS_SHOWN: usize = 3;
 
+/// Строк списка за один запрос; следующие — с `offset`.
+const PORTION: i64 = 500;
+
 #[derive(FromRow)]
 struct ReceiptDb {
     id: Uuid,
@@ -34,6 +37,11 @@ struct ReceiptDb {
     cost: i64,
     shift: Option<i32>,
     fiscal_number: Option<String>,
+    found: i64,
+    found_sales: i64,
+    sales_total: i64,
+    returns_total: i64,
+    found_discount: i64,
 }
 
 #[derive(FromRow)]
@@ -60,28 +68,44 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     });
     let words = text.filter(|_| number.is_none());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    // Числа и суммы — по всем найденным, строки — порцией (замечание 1012).
     let rows: Vec<ReceiptDb> = sqlx::query_as(
-        "SELECT c.id, c.kind, c.number, c.at, c.total, c.share_by IS NOT NULL AS shared, su.first_name AS seller_first, su.last_name AS seller_last,
+        "WITH f AS (
+             SELECT c.id, c.at, c.kind, c.total, c.discount_total
+             FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id
+             WHERE c.status <> 'held'
+               AND ($1::uuid IS NULL OR c.store_id = $1)
+               AND ($2::int IS NULL OR (c.at AT TIME ZONE t.timezone)::date > (now() AT TIME ZONE t.timezone)::date - $2)
+               AND ($3::text IS NULL OR c.kind = $3)
+               AND ($4::uuid IS NULL OR c.seller_id = $4
+                    OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $4)))
+               AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5
+                    OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $5)))
+               AND ($6::int IS NULL OR number_starts(c.number, $6))
+               AND ($7::text IS NULL OR EXISTS (
+                     SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
+                     WHERE l.check_id = c.id AND app_match(pr.name, pr.article, pr.factory_article, $7)))
+               AND ($8::text IS NULL OR $8 = (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
+                                          FROM pos_check_payments p WHERE p.check_id = c.id))
+         ), g AS (
+             SELECT f.id, f.at,
+                    count(*) OVER () AS found,
+                    count(*) FILTER (WHERE f.kind = 'sale') OVER () AS found_sales,
+                    coalesce(sum(f.total) FILTER (WHERE f.kind = 'sale') OVER (), 0)::bigint AS sales_total,
+                    coalesce(sum(f.total) FILTER (WHERE f.kind = 'return') OVER (), 0)::bigint AS returns_total,
+                    coalesce(sum(f.discount_total) OVER (), 0)::bigint AS found_discount
+             FROM f ORDER BY f.at DESC, f.id LIMIT $9 OFFSET $10
+         )
+         SELECT c.id, c.kind, c.number, c.at, c.total, c.share_by IS NOT NULL AS shared, su.first_name AS seller_first, su.last_name AS seller_last,
                 c.customer_id, cs.first_name AS customer_first, cs.last_name AS customer_last,
                 (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE coalesce(min(p.method), '') END
                  FROM pos_check_payments p WHERE p.check_id = c.id) AS pay,
                 (SELECT coalesce(sum(l.qty), 0)::bigint FROM pos_check_lines l WHERE l.check_id = c.id) AS qty,
-                c.discount_total AS discount, c.cost_total AS cost, sh.number AS shift, c.fiscal_number
-         FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id LEFT JOIN users su ON su.id = c.seller_id
+                c.discount_total AS discount, c.cost_total AS cost, sh.number AS shift, c.fiscal_number,
+                g.found, g.found_sales, g.sales_total, g.returns_total, g.found_discount
+         FROM g JOIN pos_checks c ON c.id = g.id LEFT JOIN users su ON su.id = c.seller_id
               LEFT JOIN shifts sh ON sh.id = c.shift_id LEFT JOIN customers cs ON cs.id = c.customer_id
-         WHERE c.status <> 'held'
-           AND ($1::uuid IS NULL OR c.store_id = $1)
-           AND ($2::int IS NULL OR (c.at AT TIME ZONE t.timezone)::date > (now() AT TIME ZONE t.timezone)::date - $2)
-           AND ($3::text IS NULL OR c.kind = $3)
-           AND ($4::uuid IS NULL OR c.seller_id = $4
-                OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $4)))
-           AND ($5::uuid IS NULL OR c.seller_id = $5 OR c.cashier_id = $5
-                OR (c.share_by IS NOT NULL AND c.id IN (SELECT w.check_id FROM pos_check_sellers w WHERE w.user_id = $5)))
-           AND ($6::int IS NULL OR number_starts(c.number, $6))
-           AND ($7::text IS NULL OR EXISTS (
-                 SELECT 1 FROM pos_check_lines l JOIN skus k ON k.id = l.sku_id JOIN products pr ON pr.id = k.product_id
-                 WHERE l.check_id = c.id AND app_match(pr.name, pr.article, pr.factory_article, $7)))
-         ORDER BY c.at DESC LIMIT 500",
+         ORDER BY g.at DESC, g.id",
     )
     .bind(ctx.store_id)
     .bind(q.days.filter(|d| *d > 0))
@@ -90,12 +114,11 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     .bind(own_only(ctx, Permission::SalesReceiptsView))
     .bind(number)
     .bind(words)
+    .bind(q.pay.as_deref().filter(|p| matches!(*p, "cash" | "card" | "mixed")))
+    .bind(PORTION)
+    .bind(i64::from(q.offset.unwrap_or(0).max(0)))
     .fetch_all(&mut *tx)
     .await?;
-    let rows: Vec<ReceiptDb> = match q.pay.as_deref().filter(|p| matches!(*p, "cash" | "card" | "mixed")) {
-        Some(p) => rows.into_iter().filter(|r| r.pay == p).collect(),
-        None => rows,
-    };
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let items: Vec<ItemDb> = sqlx::query_as(
         "SELECT l.check_id, pr.name, v.label AS size
@@ -113,9 +136,16 @@ pub async fn receipts(db: &Db, ctx: &Ctx, q: &ReceiptQuery) -> AppResult<Receipt
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    let sales_total = rows.iter().filter(|r| r.kind == "sale").map(|r| r.total).sum();
-    let returns_total = rows.iter().filter(|r| r.kind == "return").map(|r| r.total).sum();
+    let (found, found_sales, sales_total, returns_total, discount_total) = rows
+        .first()
+        .map(|r| (r.found, r.found_sales, r.sales_total, r.returns_total, r.found_discount))
+        .unwrap_or_default();
+    let int = |n: i64| i32::try_from(n).unwrap_or(i32::MAX);
     Ok(ReceiptList {
+        count: int(found),
+        sales_count: int(found_sales),
+        returns_count: int(found - found_sales),
+        discount_total,
         rows: rows
             .into_iter()
             .map(|r| {
@@ -197,6 +227,7 @@ pub async fn printed(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
 #[derive(FromRow)]
 struct ShiftDb {
     id: Uuid,
+    device_id: Uuid,
     number: i32,
     opened_at: DateTime<Utc>,
     closed_at: Option<DateTime<Utc>>,
@@ -229,7 +260,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
             .map(|t| t.to_lowercase());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let all: Vec<ShiftDb> = sqlx::query_as(
-        "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff - s.late_cash AS cash_diff,
+        "SELECT s.id, s.device_id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff - s.late_cash AS cash_diff,
                 coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total ELSE -c.total END)
                          FILTER (WHERE c.status <> 'held'), 0)::bigint AS revenue,
                 count(c.id) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale') AS checks,
@@ -256,10 +287,13 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
                               JOIN pos_check_lines l ON l.id = m.source_line_id JOIN pos_checks x ON x.id = l.check_id
                          WHERE NOT b.cost_known AND x.status <> 'held' GROUP BY x.shift_id) w ON w.shift_id = s.id
          WHERE ($1::uuid IS NULL OR s.store_id = $1)
+           -- Открытые смены нужны плашке «Сейчас» при любом месяце.
+           AND ($2::text IS NULL OR s.status = 'open' OR to_char(s.opened_at AT TIME ZONE t.timezone, 'YYYY-MM') = $2)
          GROUP BY s.id, t.timezone
-         ORDER BY s.opened_at DESC LIMIT 1000",
+         ORDER BY s.opened_at DESC",
     )
     .bind(ctx.store_id)
+    .bind(month)
     .fetch_all(&mut *tx)
     .await?;
     let numbers = module_core::settings::numbers(&mut tx).await?;
@@ -283,7 +317,12 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         discounts: s.discounts,
         profit: see_profit.then_some(s.profit),
     };
-    let current = all.iter().find(|s| s.status == "open");
+    // Сначала смена этого компьютера: наличные те же, что в «Расходах» (замечание 1008).
+    let here = |s: &&ShiftDb| s.status == "open" && ctx.device_id == Some(s.device_id);
+    let current = all
+        .iter()
+        .find(here)
+        .or_else(|| all.iter().find(|s| s.status == "open"));
     let cash_now = current.map(|s| s.cash_now);
     let current = current.map(view);
     let in_month: Vec<&ShiftDb> = all.iter().filter(|s| month.is_none_or(|m| s.month == m)).collect();

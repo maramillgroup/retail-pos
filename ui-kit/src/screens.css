@@ -37,7 +37,7 @@ a.uk-crumbs__link:hover { color: var(--accent-ink); text-decoration: underline; 
 .uk-tsearch__field input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font: inherit; font-size: var(--text-14); color: var(--ink); outline: none; }
 .uk-tsearch__btn { display: none; }
 .uk-tsearch__field:focus-within { border-color: var(--accent-ink); background: var(--surface); }
-.uk-tsearch__kbd { flex: 0 0 auto; font-family: inherit; font-size: var(--text-12); color: var(--muted); padding: 4px var(--space-1); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.uk-tsearch__kbd { flex: 0 0 auto; font-family: inherit; font-size: var(--text-12); color: var(--ink-2); padding: 4px var(--space-1); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
 .uk-topbar__right { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; margin-left: auto; }
 .uk-tsearch__panel { position: absolute; left: 0; right: 0; top: 40px; min-width: 480px; max-height: calc(100vh - 64px); overflow-y: auto; box-sizing: border-box; padding: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); }
 .uk-tsearch__group + .uk-tsearch__group { margin-top: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--line-soft); }
@@ -160,7 +160,7 @@ button.uk-stabs__tab { background: transparent; border-width: 0 0 3px; border-st
 .uk-cols__check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .uk-cols__lock { margin-left: -8px; }
 .uk-seg { display: flex; gap: var(--space-1); padding: 4px; margin: 0 var(--space-1) var(--space-1); border-radius: var(--radius); background: var(--seg); }
-.uk-seg__opt { flex: 1 1 0; min-height: 36px; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
+.uk-seg__opt { flex: 1 1 0; min-height: 36px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
 .uk-seg__opt[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-low); }
 
 .uk-fp { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
@@ -280,6 +280,8 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 /* Ссылка в плашке — цветом плашки, как в макете RevalueDone («Печать этикеток ›»). */
 .uk-done a { color: inherit; text-decoration: none; white-space: nowrap; }
 .uk-done a:hover, .uk-done a:focus-visible { text-decoration: underline; }
+/* Текстовая кнопка на цветной плашке — цветом плашки: зелёный основной на ней бледен (замечание 1004). */
+.uk-done .uk-btn--text { color: inherit; }
 /* Без overflow: меню ⚙ раздела не должно обрезаться, когда строк мало; прокрутку по ширине даёт таблица внутри. */
 .uk-ds { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); min-width: 0; }
 .uk-ds__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-1) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-soft); }
@@ -404,7 +406,7 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
   .uk-sh__foot > * { flex: 1 1 0; min-width: 0; }
 }
 .uk-seg2 { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 4px; border-radius: var(--radius); background: var(--seg); }
-.uk-seg2__opt { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 40px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-13); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.uk-seg2__opt { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 40px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-13); font-weight: 600; cursor: pointer; white-space: nowrap; }
 /* Выбранный вариант виден во всех темах, и в тёмных: цвет акцента и рамка, текст с контрастом AA (замечание 372). */
 .uk-seg2__opt[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); }
 

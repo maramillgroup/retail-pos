@@ -441,9 +441,11 @@ pub struct ListFilter<'a> {
     pub number: Option<i32>,
     /// Списание: `true` — хотя бы у одной строки фото, `false` — ни у одной.
     pub photos: Option<bool>,
+    /// Сколько строк уже получено (замечание 1012).
+    pub offset: i64,
 }
 
-/// Документы по фильтру — новые сверху, до 500 строк. У черновика списания `total_cost` — расчётная
+/// Документы по фильтру — новые сверху, порцией до 500 строк. У черновика списания `total_cost` — расчётная
 /// себестоимость по FIFO (ADR-0018 п. 5).
 pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<SummaryRow>> {
     Ok(sqlx::query_as!(
@@ -514,8 +516,8 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
            LEFT JOIN suppliers s ON s.id = d.supplier_id
            LEFT JOIN users u ON u.id = d.created_by
            WHERE d.id IN (SELECT id FROM stock_list_match($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13))
-           ORDER BY d.doc_date DESC, d.number DESC
-           LIMIT 500"#,
+           ORDER BY d.doc_date DESC, d.number DESC, d.id
+           LIMIT 500 OFFSET $16"#,
         f.store_id,
         f.doc_type,
         f.from,
@@ -530,7 +532,8 @@ pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<
         f.number,
         f.photos,
         i18n::tr("type-none"),
-        i18n::tr("mixed")
+        i18n::tr("mixed"),
+        f.offset
     )
     .fetch_all(conn)
     .await?)
@@ -545,7 +548,7 @@ pub struct ListTotals {
     pub draft_cost: i64,
 }
 
-/// Итоги по всем найденным (не только по первым 500 строкам): суммы — только проведённых; черновики — отдельной
+/// Итоги по всем найденным (не только по полученной порции строк): суммы — только проведённых; черновики — отдельной
 /// цифрой, списания — по расчёту (замечание 121 к b1.6).
 pub async fn list_totals(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<ListTotals> {
     Ok(sqlx::query_as!(

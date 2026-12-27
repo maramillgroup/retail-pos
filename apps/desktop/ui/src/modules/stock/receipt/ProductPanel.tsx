@@ -1117,7 +1117,7 @@ export function ProductPanel({
         </PanelRow>
         {seeCost && (
           <div className="uk-sp__calc">
-            {markup && markup.bp !== null && <span className="uk-sp__hint">{tr("receipt.markup_line", { sum: formatMoney(markup.sum), bp: Math.round(markup.bp / 100) })}</span>}
+            {markup && markup.bp !== null && <span className="uk-sp__hint">{tr("receipt.markup_line", { sum: formatMoney(markup.sum), bp: formatCount(Math.round(markup.bp / 100)) })}</span>}
             {markup && markup.sum < 0 && (
               <span className="uk-sp__warn" role="status">
                 {tr("common.below_cost_by")} {formatMoney(-markup.sum)}

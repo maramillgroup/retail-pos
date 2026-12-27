@@ -175,7 +175,7 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
 .uk-wo-result__sizes { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .uk-wo-reasons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* «Кол-во» при нехватке: число и «на складе N» в одну строку, по базовой линии других чисел строки (замечание 11). */
-.uk-wo-qty { display: inline-flex; align-items: baseline; gap: var(--space-1); white-space: nowrap; }
+.uk-wo-qty { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: var(--space-1); white-space: nowrap; }
 .uk-wo-short { font-size: var(--text-12); font-weight: 600; color: var(--warn); background: var(--warn-soft); border-radius: var(--radius); padding: 1px var(--space-1); white-space: nowrap; }
 /* Рамка фокуса после Tab — пунктиром, чтобы не путать с выбранной причиной (замечание 60 к b1.2). */
 
