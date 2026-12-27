@@ -1542,6 +1542,7 @@ export const kk: Record<StringKey, string> = {
   "print.qty_stock": "Қалдық бойынша",
   "print.qty_by_size": "Өлшемдер бойынша саны",
   "print.qty_each": "Әр өлшемге біреуден",
+  "print.sent": "Басып шығаруға жіберілді: {printer}",
   "print.labels_total_hint": "Басып шығаруға: {total} {forms}. Қағаз: {paper} · принтер: {printer}. Қағаз, принтер және этикетка өрістері — «Баптаулар › Басып шығару».",
   "print.printer_not_set": "таңдалмаған, жүйенің басып шығару терезесі ашылады",
   "print.tape_hint": "Таспа {tape} мм, чек принтері — «Баптаулар › Басып шығару».",

@@ -375,6 +375,8 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 .uk-sh__check--two small { font-size: var(--text-12); line-height: 1.35; color: var(--muted); }
 .uk-sh__check[data-off] { cursor: default; }
 .uk-sh__check[data-off] b { color: var(--muted); }
+/* Длинные названия вариантов («По количеству в документе») переносят второй на новую строку, а не за край (замечание 1017). */
+.uk-sh__field .uk-seg2 { flex-wrap: wrap; border-radius: var(--radius-lg); }
 /* «Вид этикетки» — плитки в два столбца. */
 .uk-sh__kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 /* Количество этикеток по размерам: название сжимается, размер виден всегда, длинный список прокручивается внутри. */

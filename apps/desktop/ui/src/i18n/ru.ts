@@ -1543,6 +1543,7 @@ export const ru = {
   "print.qty_stock": "По остатку",
   "print.qty_by_size": "Количество по размерам",
   "print.qty_each": "По одной на размер",
+  "print.sent": "Отправлено на печать: {printer}",
   "print.labels_total_hint": "К печати: {total} {forms}. Бумага: {paper} · принтер: {printer}. Бумага, принтер и поля на этикетке — «Настройки › Печать».",
   "print.printer_not_set": "не выбран, откроется окно печати системы",
   "print.tape_hint": "Лента {tape} мм, чековый принтер — «Настройки › Печать».",
