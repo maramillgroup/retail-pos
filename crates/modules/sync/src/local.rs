@@ -403,20 +403,47 @@ pub(crate) fn parents_first<'a>(rows: Vec<&'a Value>, refs: &[(String, String)])
     out
 }
 
-/// Связать пустую базу ПК с сервером: начальная копия данных магазина одной транзакцией.
+/// Компьютер, который отвязали от магазина: в базе ПК он отмечен отключённым.
+const UNLINKED: &str =
+    "SELECT EXISTS (SELECT FROM sync_state s JOIN devices d ON d.id = s.device_id WHERE d.revoked_at IS NOT NULL)";
+
+/// Компьютер отвязали и подключают к другому магазину (замечание 836): данные прежнего магазина уже на сервере учёта,
+/// здесь они убираются целиком. Иначе фоновые проверки прежнего магазина писали бы в журнал обмена нового.
+/// Не отвязан или что-то не передано — отказ: данные остаются. Записанное после отвязки (сама отвязка в журнале
+/// действий, фоновые уведомления) передавать уже некому, оно не мешает.
+async fn clear(tx: &mut PgConnection) -> AppResult<()> {
+    let unlinked: bool = sqlx::query_scalar(UNLINKED).fetch_one(&mut *tx).await?;
+    let unsent: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM sync_log l, sync_state s JOIN devices d ON d.id = s.device_id
+                        WHERE l.at < d.revoked_at)",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !unlinked || unsent {
+        return Err(AppError::Conflict(i18n::tr("sync-other-store").into()));
+    }
+    // Все таблицы магазина ссылаются на `tenants`; справочники программы (валюты, единицы) — нет, они остаются.
+    sqlx::query("TRUNCATE tenants, sync_state, sync_log, sync_missed, sync_files CASCADE")
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
+/// Связать базу ПК с сервером: начальная копия данных магазина одной транзакцией.
 pub async fn bootstrap(owner: &PgPool, up: &dyn Upstream, input: &BootstrapInput) -> AppResult<LocalStatus> {
     let snap = up.snapshot().await?;
     let mut tx = owner.begin().await?;
     sqlx::query("SELECT set_config('retail.sync_quiet', 'on', true)")
         .execute(&mut *tx)
         .await?;
-    let linked: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM sync_state WHERE id = 1")
+    let mut linked: Option<Uuid> = sqlx::query_scalar("SELECT tenant_id FROM sync_state WHERE id = 1")
         .fetch_optional(&mut *tx)
         .await?;
-    if let Some(t) = linked {
-        if t != snap.tenant_id {
-            return Err(AppError::Conflict(i18n::tr("sync-other-store").into()));
-        }
+    if linked.is_some_and(|t| t != snap.tenant_id) {
+        clear(&mut tx).await?;
+        linked = None;
+    }
+    if linked.is_some() {
         // Компьютер зарегистрировали заново: без его строки в базе ПК нет ни входа, ни номера для чеков.
         if let Some(t) = snap.tables.iter().find(|t| t.name == "devices") {
             let s = tables::shape(&mut tx, "devices").await?;
@@ -715,7 +742,9 @@ pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
     .bind(ONLINE_WINDOW_SECS)
     .fetch_optional(owner)
     .await?;
-    Ok(match row {
+    // Отвязанный компьютер ни с каким магазином не связан: после новой регистрации данные загружаются (замечание 836).
+    let unlinked: bool = sqlx::query_scalar(UNLINKED).fetch_one(owner).await?;
+    Ok(match row.filter(|_| !unlinked) {
         None => LocalStatus {
             linked: false,
             online: false,
