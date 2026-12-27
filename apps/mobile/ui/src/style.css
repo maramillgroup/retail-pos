@@ -1394,6 +1394,11 @@ body {
 .m-toast[data-news] {
   z-index: 45;
 }
+/* Внизу ждёт «Сохранить» — уведомление показывается сверху и кнопку не закрывает (замечание 901). */
+.m-app:has(.uk-set-dock) .m-toast[data-news] {
+  top: calc(env(safe-area-inset-top) + 72px);
+  bottom: auto;
+}
 @keyframes m-down {
   from {
     transform: translateY(24px);
@@ -1634,7 +1639,7 @@ body {
   background: var(--scrim);
 }
 
-/* Экраны компьютера на телефоне (ADR-0098): белые блоки от края до края с одинаковым промежутком, как у своих экранов. */
+/* Экраны компьютера на телефоне (ADR-0101): белые блоки от края до края с одинаковым промежутком, как у своих экранов. */
 .m-desk .uk-scr-page,
 .m-desk .uk-card-tabs,
 .m-desk .uk-an,

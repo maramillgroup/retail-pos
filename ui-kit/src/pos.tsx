@@ -953,6 +953,7 @@ export function PosConfirm({
   tone = "go",
   pin,
   right,
+  self,
   onConfirm,
   onClose,
 }: {
@@ -962,13 +963,15 @@ export function PosConfirm({
   tone?: "go" | "return" | "close";
   /** Право, без которого подтвердить нельзя: в списке только сотрудники с ним (замечание 617). */
   right?: string;
+  /** Кого касается действие: он подтверждает и без права (замечание 900). */
+  self?: string;
   /** Магазин выключил подтверждение этого действия — вопрос без PIN-кода. */
   pin?: boolean;
   onConfirm: (by: ConfirmBy) => Promise<void>;
   onClose: () => void;
 }) {
   // PIN-код — одно окно ui-kit везде: касса, документы, цена, настройки (ADR-0036 п. 2, замечание 352).
-  return <ConfirmDialog anyone right={right} variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
+  return <ConfirmDialog anyone right={right} self={self} variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
 }
 
 /** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */

@@ -46,6 +46,7 @@ export function ConfirmDialog({
   other,
   anyone = false,
   right,
+  self,
   person,
   onConfirm,
   onClose,
@@ -74,6 +75,8 @@ export function ConfirmDialog({
   anyone?: boolean;
   /** Код нужного права («owner» — владелец): в списке только те, у кого оно есть (замечание 617). */
   right?: string;
+  /** Кого касается действие: он подтверждает и без права `right` — и выбран сразу (замечание 900). */
+  self?: string;
   person?: string;
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
   onClose: () => void;
@@ -89,9 +92,9 @@ export function ConfirmDialog({
   const pinRef = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const staff = useContext(ConfirmPeopleContext);
-  const people = anyone ? (staff?.people ?? []).filter((p) => !right || !p.rights || p.rights.includes(right)) : [];
+  const people = anyone ? (staff?.people ?? []).filter((p) => !right || p.id === self || !p.rights || p.rights.includes(right)) : [];
   const [picked, setWho] = useState<string | null>(null);
-  const first = person ?? staff?.me ?? "";
+  const first = person ?? self ?? staff?.me ?? "";
   // Вошедшему подтвердить нельзя — сразу выбран тот, кому можно.
   const who = picked ?? (people.length === 0 || people.some((p) => p.id === first) ? first : people[0].id);
   const refresh = staff?.refresh;
