@@ -22,7 +22,15 @@ test.beforeAll(async ({ browser }) => {
   open = opener(page);
   await register(page, "Телефон для кодов");
   await login(page);
-  // Место для товара «D-101».
+  // Место для товара «D-101»; второй браузер берёт то, что создал первый: база у них одна.
+  await open("#/stock/places");
+  await page.getByRole("button", { name: "Поиск" }).click();
+  await page.getByRole("searchbox").fill("S1");
+  await expect(page.locator(".m-loading")).toHaveCount(0);
+  await page.waitForTimeout(800);
+  const made = await page.locator(".m-rows .m-row", { hasText: "S1" }).count();
+  await open("#/home");
+  if (made) return;
   await open("#/stock/places?new=rack");
   await expect(page.getByRole("textbox", { name: "Стеллаж" })).toBeVisible();
   const zone = page.getByRole("button", { name: "Зона", exact: true });
