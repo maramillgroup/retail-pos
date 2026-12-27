@@ -1396,6 +1396,11 @@ body {
 .m-toast[data-news] {
   z-index: 45;
 }
+/* Внизу ждёт «Сохранить» — уведомление показывается сверху и кнопку не закрывает (замечание 901). */
+.m-app:has(.uk-set-dock) .m-toast[data-news] {
+  top: calc(env(safe-area-inset-top) + 72px);
+  bottom: auto;
+}
 @keyframes m-down {
   from {
     transform: translateY(24px);

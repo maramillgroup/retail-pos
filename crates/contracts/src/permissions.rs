@@ -119,6 +119,7 @@ permissions! {
     HomeProfit = "home.profit", Allow, Deny, Deny;
     PosSell = "pos.sell", Allow, Allow, Allow;
     PosShiftOpenClose = "pos.shift.open_close", Allow, Allow, Allow;
+    PosShiftStaffEnd = "pos.shift.staff_end", AllowPin, AllowPin, Deny;
     PosReturn = "pos.return", AllowPin, AllowPin, AllowPin;
     PosCashInOut = "pos.cash_in_out", AllowPin, AllowPin, Deny;
     PosDiscountManual = "pos.discount.manual", AllowPin, AllowPin, Deny;
@@ -236,8 +237,9 @@ mod tests {
     #[test]
     fn matrix_matches_tz_5_2_size_and_codes_are_unique() {
         // 54 права ТЗ §5.2, «Продажа без остатка» (ADR-0038 п. 8), «Настройки уведомлений» (ADR-0046 п. 9),
-        // «Личные данные сотрудников» (ADR-0050), «Изменить покупателя» (ADR-0066).
-        assert_eq!(MATRIX.len(), 58);
+        // «Личные данные сотрудников» (ADR-0050), «Изменить покупателя» (ADR-0066), «Снять со смены другого сотрудника»
+        // (ADR-0098).
+        assert_eq!(MATRIX.len(), 59);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
     }

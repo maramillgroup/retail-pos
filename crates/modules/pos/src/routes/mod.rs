@@ -106,8 +106,13 @@ async fn identify(State(st): State<AppState>, ctx: Ctx, Json(b): Json<StaffInput
     Ok(Json(s::identify(&st.db, &ctx, &b).await?))
 }
 
-async fn end_staff(State(st): State<AppState>, ctx: Ctx, Path(user): Path<Uuid>) -> AppResult<Json<PosState>> {
-    Ok(Json(s::end_staff(&st.db, &ctx, user).await?))
+async fn end_staff(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(user): Path<Uuid>,
+    Json(b): Json<StaffInput>,
+) -> AppResult<Json<PosState>> {
+    Ok(Json(s::end_staff(&st.db, &ctx, user, &b).await?))
 }
 
 async fn quote(State(st): State<AppState>, ctx: Ctx, Json(b): Json<QuoteInput>) -> AppResult<Json<QuoteView>> {
