@@ -30,8 +30,20 @@ export interface SettingsPager {
   open: string | null;
   onItem: (id: string | null) => void;
   onOpen: (title: string) => void;
+  /** Название выбранной записи («Продавец») — в шапку телефона. */
+  onName: (name: string | null) => void;
 }
 export const SettingsPages = createContext<SettingsPager | null>(null);
+
+/** Название выбранной записи уходит в шапку телефона, на экране его нет. */
+export function SettingsName({ name }: { name: string | undefined }) {
+  const onName = useContext(SettingsPages)?.onName;
+  useEffect(() => {
+    onName?.(name ?? null);
+    return () => onName?.(null);
+  }, [onName, name]);
+  return null;
+}
 
 /** Строка списка настроек телефона: нажатие открывает страницу. */
 export function SettingsEntry({ title, hint, onClick }: { title: string; hint?: ReactNode; onClick: () => void }) {

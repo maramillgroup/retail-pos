@@ -1,5 +1,5 @@
 import { createContext, useCallback, useMemo, useState, type ReactNode } from "react";
-import { CardTabsView, SettingsPages, sendScan, usePageForm, useScanTarget, type CardTabsBar, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
+import { CardTabsView, PhoneContext, SettingsPages, setPageHost, usePageForm, type CardTabsBar, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
 import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { CrumbsProvider } from "@desktop/app/crumbs";
@@ -16,9 +16,10 @@ import { SettingsAccess } from "@desktop/modules/settings/tabs";
 import { StaffSection } from "@desktop/modules/staff/StaffSection";
 import { StockSection } from "@desktop/modules/stock/StockSection";
 import { tr } from "../i18n";
-import { CodeScanner } from "../scan/CodeScanner";
-import { Btn, Chips, Header, IconBtn } from "../ui/parts";
+import { useScanTool } from "../scan/ScanTool";
+import { Chips, Header, IconBtn } from "../ui/parts";
 import { useEnv } from "./env";
+import { phoneKit } from "./kit";
 import { go, goBack, parseRoute } from "./nav";
 
 /** Место в шапке для значков открытого документа: пока оно занято, лупы нет. */
@@ -36,32 +37,34 @@ export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onS
   const page = usePageForm();
   const name = page?.title ?? (onBack ? crumbs?.at(-1)?.label : undefined) ?? title;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  // Экран ждёт код сканера — телефон даёт ему камеру; экран открыл окно и код больше не ждёт — камера закрывается.
-  const target = useScanTarget();
-  const [camera, setCamera] = useState<number | null>(null);
-  const pager = useSettingsPager(hash, section);
+  const scan = useScanTool(name);
+  const [item, setItem] = useState<string | null>(null);
+  const pager = useSettingsPager(hash, section, setItem);
+  const kit = useMemo(() => phoneKit(slot), [slot]);
   return (
     <>
-      <Header title={pager?.open ?? name} onMenu={page ? undefined : onMenu} onBack={page ? page.exit : onBack}>
-        <div ref={setSlot} className="m-head__slot" />
-        {target && <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => setCamera(target.id)} />}
+      <Header title={pager?.open ?? (pager?.item ? item : null) ?? name} onMenu={page ? undefined : onMenu} onBack={page ? page.exit : onBack}>
+        <div ref={setSlot} className="m-head__slot" hidden={page !== null} />
+        {scan.button}
         <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
       </Header>
       {!page && chips}
-      <div className="m-desk uk-frame__main" data-tabs={chips || pager ? "own" : undefined} data-page={pager?.open ? "" : undefined}>
+      <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined} data-tabs={chips || pager ? "own" : undefined} data-page={pager?.open ? "" : undefined}>
         <CrumbsProvider set={set}>
           <SettingsAccess.Provider value={me.permissions}>
             <SettingsPages.Provider value={pager}>
+              <PhoneContext.Provider value={kit}>
               <HeadSlot.Provider value={slot}>
                 <CardTabsView.Provider value={CardChips}>
                 <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
                 </CardTabsView.Provider>
               </HeadSlot.Provider>
+              </PhoneContext.Provider>
             </SettingsPages.Provider>
           </SettingsAccess.Provider>
         </CrumbsProvider>
       </div>
-      {target && camera === target.id && <CodeScanner title={name} many hint={target.says ?? undefined} tray={<Btn kind="main" onClick={() => setCamera(null)}>{tr("m.scan_done")}</Btn>} onCode={(code) => void sendScan(code)} onClose={() => setCamera(null)} />}
+      {scan.view}
     </>
   );
 }
@@ -71,7 +74,7 @@ const CardChips = ({ sections, current, onPick }: CardTabsBar) => (
 );
 
 /** «Настройки»: карточки вкладки — списком, выбранная — своей страницей со своим адресом: `?item=<роль>&card=<карточка>`. */
-function useSettingsPager(hash: string, section: Section): SettingsPager | null {
+function useSettingsPager(hash: string, section: Section, onName: (name: string | null) => void): SettingsPager | null {
   return useMemo(() => {
     if (section !== "settings") return null;
     const { tab, query } = parseRoute(hash);
@@ -85,8 +88,9 @@ function useSettingsPager(hash: string, section: Section): SettingsPager | null 
       open: query.get("card"),
       onItem: (id) => (id === null ? goBack(to({})) : go(to({ item: id }))),
       onOpen: (card) => go(to({ item, card })),
+      onName,
     };
-  }, [hash, section]);
+  }, [hash, section, onName]);
 }
 
 function Body({ hash, section, session, me, onLock, onNumbers, onMe, onUnlink }: { hash: string; section: Section; session: string; me: Me; onLock: (reason: string | null) => void; onNumbers: (n: NumberSettings) => void; onMe: (p: Partial<Me>) => void; onUnlink: () => void }) {

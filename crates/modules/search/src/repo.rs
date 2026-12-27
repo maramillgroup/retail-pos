@@ -113,6 +113,48 @@ pub async fn checks(conn: &mut PgConnection, store: Uuid, f: &CheckFilter<'_>, l
 }
 
 #[derive(Debug, FromRow)]
+pub struct OrderDb {
+    pub id: Uuid,
+    pub number: i32,
+    pub created_at: DateTime<Utc>,
+    pub contact_name: Option<String>,
+    pub total: i64,
+    pub status: String,
+    pub found: i64,
+}
+
+pub struct OrderFilter<'a> {
+    pub number: Option<i32>,
+    /// Слова — в имени получателя.
+    pub words: Option<&'a str>,
+    /// Цифры телефона получателя.
+    pub phone: Option<&'a str>,
+}
+
+/// Заказы магазина, новые сверху. Проведён чек — заказ выдан, даже если событие ещё не разобрано.
+pub async fn orders(conn: &mut PgConnection, store: Uuid, f: &OrderFilter<'_>, limit: i64) -> AppResult<Vec<OrderDb>> {
+    Ok(sqlx::query_as(
+        "SELECT o.id, o.number, o.created_at, o.contact_name, o.total, count(*) OVER () AS found,
+                CASE WHEN EXISTS (SELECT 1 FROM pos_checks c
+                                  WHERE c.order_id = o.id AND c.kind = 'sale' AND c.status <> 'held')
+                     THEN 'issued' ELSE o.status END AS status
+         FROM orders o
+         WHERE o.store_id = $1
+           AND ((($2::int IS NULL OR number_is(o.number, $2))
+                 AND ($3::text IS NULL OR app_match(o.contact_name, '', $3)))
+                OR strpos(o.contact_phone, $4) > 0)
+         ORDER BY o.created_at DESC LIMIT $5",
+    )
+    .bind(store)
+    .bind(f.number)
+    .bind(f.words)
+    .bind(f.phone)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+#[derive(Debug, FromRow)]
 pub struct DocumentDb {
     pub id: Uuid,
     pub doc_type: String,

@@ -568,6 +568,7 @@ export function PosModal({
   center,
   view,
   noScan = view,
+  typed,
 }: {
   title: string;
   width?: 480 | 520 | 560 | 640 | 900;
@@ -582,6 +583,8 @@ export function PosModal({
   view?: boolean;
   /** Считанный товар окно не принимает: иначе Enter сканера нажал бы его кнопку (замечание 611). */
   noScan?: boolean;
+  /** В первом поле набирают: на телефоне найденное — сразу под ним, над клавиатурой. */
+  typed?: boolean;
 }) {
   const id = useId();
   useRoom();
@@ -618,7 +621,7 @@ export function PosModal({
   const backdrop = useBackdropClose(view ? onClose : undefined);
   return (
     <div className="uk-rmk__scrim" {...backdrop}>
-      <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
+      <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} data-typed={typed || undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
         <div className="uk-rmk__modal-head">
           {head}
           <h2 id={id}>{title}</h2>
@@ -912,6 +915,7 @@ export function PosAsk({
   onNo: () => void;
 }) {
   const first = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [wait, setWait] = useState(danger);
   useEffect(() => {
     first.current?.focus();
@@ -923,8 +927,22 @@ export function PosAsk({
     }, DANGER_PAUSE_MS);
     return () => window.clearTimeout(t);
   }, [danger]);
+  // Esc — как «Нет»: закрывает вопрос, а не окно под ним (замечание 1010).
+  const no = useRef(onNo);
+  no.current = onNo;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const all = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+      if (all[all.length - 1] !== box.current) return;
+      e.stopImmediatePropagation();
+      no.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
-    <div className="uk-rmk__ask" data-danger={danger || undefined} role="alertdialog" aria-label={typeof text === "string" ? text : undefined}>
+    <div ref={box} className="uk-rmk__ask" data-danger={danger || undefined} role="alertdialog" aria-label={typeof text === "string" ? text : undefined}>
       <span className="uk-rmk__ask-text">{text}</span>
       <div className="uk-rmk__actions">
         <button ref={danger ? first : undefined} type="button" className="uk-rmk__btn uk-rmk__btn--plain" onClick={onNo}>

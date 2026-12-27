@@ -516,6 +516,7 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
             Some("without") => Some(false),
             _ => None,
         },
+        offset: i64::from(f.offset.unwrap_or(0).max(0)),
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     // Черновики переоценки — по текущему остатку (ADR-0022 п. 2).

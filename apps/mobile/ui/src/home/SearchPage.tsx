@@ -46,7 +46,7 @@ export function SearchPage({ q: q0 }: { q: string }) {
         <IconBtn icon="back" label={tr("kit.back")} onClick={() => goBack("#/")} />
         <label className="m-search">
           <Icon name="search" size={20} />
-          <input type="search" autoFocus={!q0} aria-label={tr("kit.search")} placeholder={tr("m.search_hint")} value={value} onChange={(e) => setValue(e.target.value)} />
+          <input type="search" data-keyboard autoFocus={!q0} aria-label={tr("kit.search")} placeholder={tr("m.search_hint")} value={value} onChange={(e) => setValue(e.target.value)} />
         </label>
         <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => go("#/scan")} />
       </header>

@@ -3,12 +3,14 @@ import { Icon, PosField, formatMoney, notFoundText, useScanner } from "@retail/u
 import { noText } from "@desktop/app/docNumber";
 import { CustomerPlate } from "@desktop/modules/pos/CustomerPlate";
 import { OrderPlate } from "@desktop/modules/pos/OrderPlate";
+import { noBarcodeText } from "@desktop/app/scan";
 import { PosSection, SaleModals, useSale, type SaleProps } from "@desktop/modules/pos/PosSection";
 import { errText } from "@desktop/modules/pos/env";
 import { customerName } from "@desktop/modules/sales/customerModel";
 import { goodsArticles } from "@desktop/modules/stock/goods";
 import { freeOf, qtyText } from "@desktop/modules/stock/kinds";
 import { useEnv } from "../app/env";
+import { phonePrefs } from "../app/phone";
 import { goBack, syncHash, useBackLayer } from "../app/nav";
 import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
@@ -38,7 +40,8 @@ type Open = "seller" | "customer" | "shift" | "scan" | null;
 
 function PhoneSale(p: SaleProps) {
   const env = useEnv();
-  const s = useSale(p);
+  const s = useSale(p, { placeGoods: false });
+  const { photos } = phonePrefs();
   const [open, setOpen] = useState<Open>(null);
   const { pos } = p;
   const { cart, quote, modal, setModal, order, customer, sellerErr } = s;
@@ -126,6 +129,12 @@ function PhoneSale(p: SaleProps) {
               </button>
             </div>
           )}
+          {/* Бейдж продавца и другое без товара в чеке: иначе ответа на скан не видно. */}
+          {s.notice?.kind === "ok" && s.lines.length === 0 && (
+            <p className="m-note" role="status">
+              {s.notice.text}
+            </p>
+          )}
           {s.notice?.kind === "error" && (
             <p className="m-box" data-tone="bad" role="alert">
               {s.notice.text}
@@ -146,7 +155,7 @@ function PhoneSale(p: SaleProps) {
             </div>
           </section>
         ))}
-        {s.found.length === 0 && s.searching && <p className="m-group" role="status">{s.searching === "busy" ? tr("pos.searching") : notFoundText(s.q)}</p>}
+        {s.found.length === 0 && s.searching && <p className="m-group" role="status">{s.searching === "busy" ? tr("pos.searching") : noBarcodeText(s.q, notFoundText(s.q))}</p>}
         {s.found.length === 0 && !s.searching && (
           <>
             {cart.length === 0 ? (
@@ -167,9 +176,11 @@ function PhoneSale(p: SaleProps) {
                       { key: "drop", label: tr("kit.remove"), icon: "trash", tone: "bad", run: () => (s.askRemove ? setModal({ kind: "remove", sku: l.key }) : s.drop(l.key)) },
                     ]}
                   >
-                    <span className="m-photo">
-                      <Icon name="stock" size={22} />
-                    </span>
+                    {photos && (
+                      <span className="m-photo">
+                        <Icon name="stock" size={22} />
+                      </span>
+                    )}
                     <b>{l.name}</b>
                     <strong>{l.sum}</strong>
                     <span>

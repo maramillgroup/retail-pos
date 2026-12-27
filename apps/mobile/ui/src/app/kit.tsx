@@ -1,0 +1,20 @@
+import type { ReactNode } from "react";
+import type { PhoneKit } from "@retail/ui-kit";
+import { ActionSheet, IconBtn, Sheet } from "../ui/parts";
+
+const Panel = ({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) => (
+  <Sheet title={title} hold onClose={onClose}>
+    <div className="m-panel">{children}</div>
+  </Sheet>
+);
+
+const Menu: PhoneKit["Menu"] = ({ title, items, onClose }) => (
+  <ActionSheet
+    title={title}
+    actions={items.filter((i) => !i.disabled).map((i) => ({ key: i.label, label: i.label, icon: i.icon, danger: i.danger, run: () => (i.href ? (window.location.hash = i.href.replace(/^.*#/, "")) : i.onClick?.()) }))}
+    onClose={onClose}
+  />
+);
+
+/** Детали экранов компьютера в телефонном виде: значки — в шапке телефона, фильтры и меню — листом снизу. */
+export const phoneKit = (slot: HTMLElement | null): PhoneKit => ({ slot, Tool: IconBtn, Sheet: Panel, Menu });

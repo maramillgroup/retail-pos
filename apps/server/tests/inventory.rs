@@ -632,8 +632,8 @@ async fn two_people_count_different_places() {
     ok(&x.app, &x.seller, &format!("{p}/counter"), pin(SELLER_PIN)).await;
     let busy = post(&x.app, &x.seller, &format!("{p}/place"), json!({ "location_id": x.a1 })).await;
     assert_eq!(busy.status, StatusCode::CONFLICT, "{:?}", busy.body);
-    // Метка места сканером, единица — вручную; последнее сканирование отменяется.
-    let v = ok(&x.app, &x.seller, &format!("{p}/scan"), json!({ "code": "LA2" })).await;
+    // Код места, набранный вручную с маленькой буквы, — то же, что метка сканером (LA2); единица — вручную; последнее сканирование отменяется.
+    let v = ok(&x.app, &x.seller, &format!("{p}/scan"), json!({ "code": "a2" })).await;
     assert_eq!(v["current"]["location_code"], "A2");
     let add = json!({ "sku_id": x.sneakers37, "qty": 2 });
     let v = ok(&x.app, &x.seller, &format!("{p}/add"), add.clone()).await;

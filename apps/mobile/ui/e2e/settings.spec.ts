@@ -99,7 +99,7 @@ test("уведомления: роль, её события; ссылка из �
   await enter("Управляющий");
   await expect(page.locator(".uk-nset-type").first()).toBeVisible();
   await open("#/settings/notify?event=staff.wrong_pin");
-  await expect(page.getByRole("button", { name: /^Неверный PIN-код/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /^Неверный PIN.код/ })).toHaveAttribute("aria-expanded", "true");
   await back();
 });
 

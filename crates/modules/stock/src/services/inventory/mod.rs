@@ -994,10 +994,12 @@ pub async fn scan(db: &Db, ctx: &Ctx, id: Uuid, code: &str) -> AppResult<Invento
     let code = code.trim();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = in_status(&mut tx, ctx, id, "counting").await?;
+    // Метка места или её код, набранный вручную: «LA1-1», «A1-1», «а1-1».
+    let typed = platform::text::place_code(code).map(|c| format!("L{c}"));
     let label = spots(&mut tx, d.store_id)
         .await?
         .into_iter()
-        .find(|s| s.label.eq_ignore_ascii_case(code));
+        .find(|s| s.label.eq_ignore_ascii_case(code) || typed.as_deref() == Some(&s.label));
     if let Some(s) = label {
         open_place(&mut tx, ctx, &d, s.id).await?;
     } else {

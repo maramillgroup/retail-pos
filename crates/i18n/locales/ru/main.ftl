@@ -90,7 +90,7 @@ event-pos-manual-discount-name = Крупная ручная скидка
 event-pos-below-cost-name = Продажа ниже закупочной цены
 event-pos-cash-name = Внесение и изъятие наличных
 event-promos-new-name = Новая акция
-event-pos-shift-moved-name = Перенос смены на другой компьютер
+event-pos-shift-moved-name = Перенос смены на другое устройство
 event-pos-shift-late-name = Чеки после закрытия смены
 event-pos-shift-start-name = Открытие смены
 event-pos-shift-total-name = Итоги закрытой смены
@@ -102,7 +102,7 @@ event-orders-new-name = Новый заказ
 event-orders-cancel-name = Отмена заказа
 event-my-order-name = Оформление заказа
 event-stock-negative-name = Отрицательный остаток
-event-stock-price-conflict-name = Разные цены на двух компьютерах
+event-stock-price-conflict-name = Разные цены на двух устройствах
 event-stock-writeoff-name = Крупное списание
 event-stock-shortage-name = Недостача при инвентаризации
 event-stock-price-name = Изменение цены товара
@@ -123,7 +123,7 @@ event-system-sync-held-name = Данные не приняты сервером
 event-system-pc-server-name = Работа без связи недоступна
 event-system-printer-name = Принтер недоступен
 event-assistant-budget-name = Предел расходов на Помощника
-event-system-device-name = Подключение компьютера
+event-system-device-name = Подключение устройства
 event-assistant-asks-limit-name = Предел вопросов Помощнику
 event-assistant-ticket-reply-name = Ответ поддержки
 event-system-export-ready-name = Выгрузка готова
@@ -270,6 +270,13 @@ login-paused = Вход приостановлен на { $minutes } мин: н�
 pin-same-as-current = Новый PIN-код совпадает с текущим
 pin-changed-own = Смена своего PIN-кода
 
+## auth/face.rs
+
+face-login = Вход по Face ID
+face-login-failed = Вход по Face ID не выполнен. Введите PIN-код
+face-on = Вход по Face ID на телефоне включён
+face-off = Вход по Face ID на телефоне выключен
+
 ## auth/roles.rs
 
 role-name-length = Название роли — от 1 до 40 символов
@@ -385,7 +392,7 @@ audit-field-description = описание
 audit-field-place = место
 photo = фото
 product-in-draft-receipt = Товар ещё в черновике приёмки — его меняют в приёмке
-product-changed-elsewhere = Товар уже изменили на другом компьютере — обновите карточку
+product-changed-elsewhere = Товар уже изменили на другом устройстве — обновите карточку
 unit-unknown = Такой единицы измерения нет
 product-size-not-found = Размер не найден у этого товара
 product-size-exists = Такой размер у товара уже есть
@@ -420,7 +427,7 @@ currency-kzt-minor = тиын
 
 ## core/devices.rs
 
-device-name-length = Название компьютера — от 1 до 60 символов
+device-name-length = Название устройства — от 1 до 60 символов
 device-platform-unknown = Неизвестная платформа устройства
 device-series-exhausted = Закончились серии чеков для касс магазина
 device-unlinked = Компьютер отвязан от магазина
@@ -512,11 +519,11 @@ discount-line-range = Скидка — от 0 до суммы строки
 payments-mismatch = Сумма оплат не равна итогу чека
 received-less = Получено меньше, чем наличными к оплате
 payment-above-zero = Сумма оплаты — больше нуля
-shift-moved-away = Смену № { $number } продолжили на компьютере «{ $name }». Продолжите её здесь или откройте новую
-shift-close-own-first = На этом компьютере уже открыта смена. Сначала закройте её
+shift-moved-away = Смену № { $number } продолжили на устройстве «{ $name }». Продолжите её здесь или откройте новую
+shift-close-own-first = На этом устройстве уже открыта смена. Сначала закройте её
 shift-take-closed = Эта смена уже закрыта
-shift-take-other = Смену уже продолжили на компьютере «{ $name }»
-shift-take-offline = Нет связи с сервером. Продолжить смену другого компьютера можно, когда связь появится; без связи откройте новую смену
+shift-take-other = Смену уже продолжили на устройстве «{ $name }»
+shift-take-offline = Нет связи с сервером. Продолжить смену другого устройства можно, когда связь появится; без связи откройте новую смену
 shift-not-open = Смена не открыта — откройте смену
 shift-start-cash = Наличные на начало — не меньше нуля
 shift-already-open = Смена на этой кассе уже открыта
@@ -590,18 +597,18 @@ sale-price = Цена продажи
 cost-above-zero = Закупочная цена — больше нуля
 documents-max = Выберите не больше 1000 документов
 document-posted-locked = Проведённый документ не изменяется — сначала отмените проведение
-document-changed-elsewhere = Документ изменили на другом компьютере. Откройте его заново
-document-elsewhere = Документ начат на компьютере «{ $name }». Измените его там или нажмите «Продолжить здесь»
+document-changed-elsewhere = Документ изменили на другом устройстве. Откройте его заново
+document-elsewhere = Документ начат на устройстве «{ $name }». Измените его там или нажмите «Продолжить здесь»
 take-offline = Нет связи с сервером. Забрать документ можно, когда связь появится
 take-owner-silent = Компьютер «{ $name }» без связи, его последние изменения могли не дойти. Включите его и повторите
-return-other-register = Чек пробит на другом компьютере. Без связи возврат можно сделать только по чекам этого компьютера
-notify-shift-moved = Смену № { $number } продолжили на компьютере «{ $name }»
+return-other-register = Чек пробит на другом устройстве. Без связи возврат можно сделать только по чекам этого устройства
+notify-shift-moved = Смену № { $number } продолжили на устройстве «{ $name }»
 notify-shift-moved-text = Была на «{ $from }», наличные при пересчёте: { $diff } · продолжает { $who }
 notify-shift-late = Смена № { $number }: чеки пришли после закрытия
 notify-shift-late-text = Наличные при закрытии: { $old }, с этими чеками: { $new }
 notify-return-twice = Товар вернули дважды: { $name }
 notify-return-twice-text = Чек № { $no }: продано { $sold }, возвращено { $back }
-notify-price-conflict = Цену изменили на двух компьютерах: { $name }
+notify-price-conflict = Цену изменили на двух устройствах: { $name }
 notify-price-conflict-text = Действует последняя: { $now }. Другая: { $other }
 notify-after-sync = Осталось: { $qty }. Товар продали на двух устройствах, пока не было связи
 comment = Комментарий
@@ -768,7 +775,7 @@ sync-other-store = База этого компьютера уже связан�
 ## platform/error.rs
 
 error-unauthorized = требуется вход
-error-device-unknown = компьютер не зарегистрирован
+error-device-unknown = устройство не зарегистрировано
 error-forbidden = Недостаточно прав. Обратитесь к владельцу
 error-not-found = не найдено
 error-wrong-pin = Неверный PIN-код
@@ -799,14 +806,14 @@ output-unknown = Неизвестный вид вывода
 ## stock/inventory
 
 inventory-title = Инвентаризация № { $n }
-inventory-state-changed = Инвентаризацию уже изменили на другом компьютере — откройте её заново
+inventory-state-changed = Инвентаризацию уже изменили на другом устройстве — откройте её заново
 inventory-whole = Весь склад
 inventory-full-running = Идёт полная инвентаризация № { $n } — сначала проведите её или отмените счёт
 inventory-other-running = Не закончена инвентаризация № { $n } — полную можно начать после неё
 inventory-offline-here = Нет связи: неизвестно, продают ли другие кассы. Полную инвентаризацию можно начать, когда связь появится, частичную — сейчас
 inventory-registers-offline = Нет связи с кассой: { $names }. На ней открыта смена, и она не узнает, что продажи остановлены. Восстановите связь и начните снова
 inventory-audit-forced = Начата без связи с кассой: { $names } — решение владельца
-inventory-full-elsewhere = На другом компьютере идёт полная инвентаризация № { $n } — сначала проведите её или отмените счёт
+inventory-full-elsewhere = На другом устройстве идёт полная инвентаризация № { $n } — сначала проведите её или отмените счёт
 inventory-no-places = Нет мест хранения — сначала добавьте их в разделе «Места хранения»
 inventory-kind-unknown = Выберите вид инвентаризации: полная или частичная
 inventory-audit-started = Начат счёт
@@ -836,6 +843,7 @@ sale-inventory-running = Идёт инвентаризация № { $n } — п
 ## search
 
 search-check = Чек
+search-order = Заказ
 search-receipt-former = Приход
 search-inventory = Инвентаризация
 
@@ -1057,10 +1065,10 @@ expense-photo-missing = Фото не найдено — добавьте его
 expense-cash-note = Расход из раздела «Деньги»
 expense-plan-answered = Этот расход за месяц уже внесли или пропустили
 expense-repeat-receipt = Доставка по приёмке не повторяется каждый месяц
-expense-conflict = Расход уже изменили на другом компьютере — откройте его заново
+expense-conflict = Расход уже изменили на другом устройстве — откройте его заново
 expense-locked-source = Этот расход создан другим документом — исправьте его там
 expense-locked-shift = Смена, из которой выданы деньги, закрыта. Исправить или удалить расход может владелец
-expense-locked-elsewhere = Смена, из которой выданы деньги, открыта на другом компьютере. Исправьте расход на нём
+expense-locked-elsewhere = Смена, из которой выданы деньги, открыта на другом устройстве. Исправьте расход на нём
 payout-locked-shift = Смена, из которой выданы деньги, закрыта: выплату отменить нельзя
 shift-move-start = Начало смены
 shift-move-sales = Продажи наличными · { $n } { $n ->
@@ -1125,7 +1133,7 @@ notify-backup-server-text = Сервер попробует ещё раз чер
 backup-unknown-file = Это не резервная копия программы или файл повреждён
 backup-foreign = Эта копия другого магазина
 backup-newer = Копия сделана более новой версией программы: сначала обновите программу
-backup-blocked = Восстановить нельзя: сначала закройте смены и дождитесь отправки данных со всех компьютеров
+backup-blocked = Восстановить нельзя: сначала закройте смены и дождитесь отправки данных со всех устройств
 backup-too-large = Файл больше 1 ГБ
 backup-no-link = Нет связи с сервером: копии хранятся на нём
 
@@ -1410,7 +1418,7 @@ qty-sets = { $n } { $n ->
         [few] комплекта
        *[other] комплектов
     }
-notify-device = Подключён компьютер: { $name }
+notify-device = Подключено устройство: { $name }
 notify-device-text = Вход по e-mail и паролю владельца
 notify-digest = { $event }: { $n }
 notify-birthday = День рождения: { $name }

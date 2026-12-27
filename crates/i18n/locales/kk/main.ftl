@@ -90,7 +90,7 @@ event-pos-manual-discount-name = Қолмен берілген ірі жеңіл
 event-pos-below-cost-name = Сатып алу бағасынан төмен сату
 event-pos-cash-name = Қолма-қол ақша салу және алу
 event-promos-new-name = Жаңа акция
-event-pos-shift-moved-name = Ауысымды басқа компьютерге көшіру
+event-pos-shift-moved-name = Ауысымды басқа құрылғыға көшіру
 event-pos-shift-late-name = Ауысым жабылғаннан кейінгі чектер
 event-pos-shift-start-name = Ауысымды ашу
 event-pos-shift-total-name = Жабылған ауысым қорытындысы
@@ -123,7 +123,7 @@ event-system-sync-held-name = Деректерді сервер қабылдам
 event-system-pc-server-name = Байланыссыз жұмыс қолжетімсіз
 event-system-printer-name = Принтер қолжетімсіз
 event-assistant-budget-name = Көмекші шығысының шегі
-event-system-device-name = Компьютерді қосу
+event-system-device-name = Құрылғыны қосу
 event-assistant-asks-limit-name = Көмекшіге сұрақтар шегі
 event-assistant-ticket-reply-name = Қолдау қызметінің жауабы
 event-system-export-ready-name = Жүктеп шығару дайын
@@ -270,6 +270,13 @@ login-paused = Кіру { $minutes } минутқа тоқтатылды: PIN-к
 pin-same-as-current = Жаңа PIN-код ағымдағымен бірдей
 pin-changed-own = Өз PIN-кодын ауыстыру
 
+## auth/face.rs
+
+face-login = Face ID арқылы кіру
+face-login-failed = Face ID арқылы кіру орындалмады. PIN-кодты енгізіңіз
+face-on = Телефонда Face ID арқылы кіру қосылды
+face-off = Телефонда Face ID арқылы кіру өшірілді
+
 ## auth/roles.rs
 
 role-name-length = Рөл атауы — 1-ден 40 таңбаға дейін
@@ -385,7 +392,7 @@ audit-field-description = сипаттамасы
 audit-field-place = орны
 photo = фото
 product-in-draft-receipt = Тауар әлі қабылдау нобайында — ол қабылдауда өзгертіледі
-product-changed-elsewhere = Тауар басқа компьютерде өзгертілген — карточканы жаңартыңыз
+product-changed-elsewhere = Тауар басқа құрылғыда өзгертілген — карточканы жаңартыңыз
 unit-unknown = Мұндай өлшем бірлігі жоқ
 product-size-not-found = Бұл тауарда өлшем табылмады
 product-size-exists = Тауарда мұндай өлшем бұрыннан бар
@@ -420,7 +427,7 @@ currency-kzt-minor = тиын
 
 ## core/devices.rs
 
-device-name-length = Компьютер атауы — 1-ден 60 таңбаға дейін
+device-name-length = Құрылғы атауы — 1-ден 60 таңбаға дейін
 device-platform-unknown = Құрылғының платформасы белгісіз
 device-series-exhausted = Дүкен кассаларына арналған чек сериялары таусылды
 device-unlinked = Компьютер дүкеннен ажыратылды
@@ -508,11 +515,11 @@ discount-line-range = Жеңілдік — 0-ден жол сомасына де
 payments-mismatch = Төлемдер сомасы чек қорытындысына тең емес
 received-less = Қолма-қол төленетін сомадан аз алынды
 payment-above-zero = Төлем сомасы нөлден көп болуы керек
-shift-moved-away = № { $number } ауысым «{ $name }» компьютерінде жалғастырылды. Оны осы жерде жалғастырыңыз немесе жаңасын ашыңыз
-shift-close-own-first = Бұл компьютерде ауысым ашық тұр. Алдымен оны жабыңыз
+shift-moved-away = № { $number } ауысым «{ $name }» құрылғысында жалғастырылды. Оны осы жерде жалғастырыңыз немесе жаңасын ашыңыз
+shift-close-own-first = Бұл құрылғыда ауысым ашық тұр. Алдымен оны жабыңыз
 shift-take-closed = Бұл ауысым жабылған
-shift-take-other = Ауысым «{ $name }» компьютерінде жалғастырылған
-shift-take-offline = Сервермен байланыс жоқ. Басқа компьютердің ауысымын байланыс пайда болғанда жалғастыруға болады; байланыссыз жаңа ауысым ашыңыз
+shift-take-other = Ауысым «{ $name }» құрылғысында жалғастырылған
+shift-take-offline = Сервермен байланыс жоқ. Басқа құрылғының ауысымын байланыс пайда болғанда жалғастыруға болады; байланыссыз жаңа ауысым ашыңыз
 shift-not-open = Ауысым ашылмаған — ауысымды ашыңыз
 shift-start-cash = Бастапқы қолма-қол ақша нөлден кем болмауы керек
 shift-already-open = Бұл кассада ауысым ашық тұр
@@ -586,18 +593,18 @@ sale-price = Сату бағасы
 cost-above-zero = Сатып алу бағасы нөлден жоғары болуы керек
 documents-max = Ең көбі 1000 құжат таңдаңыз
 document-posted-locked = Өткізілген құжат өзгертілмейді — алдымен өткізуді болдырмаңыз
-document-changed-elsewhere = Құжат басқа компьютерде өзгертілген. Оны қайта ашыңыз
-document-elsewhere = Құжат «{ $name }» компьютерінде басталған. Оны сонда өзгертіңіз немесе «Осында жалғастыру» түймесін басыңыз
+document-changed-elsewhere = Құжат басқа құрылғыда өзгертілген. Оны қайта ашыңыз
+document-elsewhere = Құжат «{ $name }» құрылғысында басталған. Оны сонда өзгертіңіз немесе «Осында жалғастыру» түймесін басыңыз
 take-offline = Сервермен байланыс жоқ. Құжатты байланыс пайда болғанда алуға болады
 take-owner-silent = «{ $name }» компьютерінде байланыс жоқ, оның соңғы өзгерістері жетпеген болуы мүмкін. Оны қосып, қайталаңыз
-return-other-register = Чек басқа компьютерде соғылған. Байланыссыз тек осы компьютердің чектері бойынша қайтаруға болады
-notify-shift-moved = № { $number } ауысым «{ $name }» компьютерінде жалғастырылды
-notify-shift-moved-text = Бұрын «{ $from }» компьютерінде болған, санағандағы қолма-қол ақша: { $diff } · жалғастырушы { $who }
+return-other-register = Чек басқа құрылғыда соғылған. Байланыссыз тек осы құрылғының чектері бойынша қайтаруға болады
+notify-shift-moved = № { $number } ауысым «{ $name }» құрылғысында жалғастырылды
+notify-shift-moved-text = Бұрын «{ $from }» құрылғысында болған, санағандағы қолма-қол ақша: { $diff } · жалғастырушы { $who }
 notify-shift-late = № { $number } ауысым: чектер жабылғаннан кейін келді
 notify-shift-late-text = Жабу кезіндегі қолма-қол ақша: { $old }, осы чектермен: { $new }
 notify-return-twice = Тауар екі рет қайтарылды: { $name }
 notify-return-twice-text = № { $no } чек: сатылғаны { $sold }, қайтарылғаны { $back }
-notify-price-conflict = Баға екі компьютерде өзгертілді: { $name }
+notify-price-conflict = Баға екі құрылғыда өзгертілді: { $name }
 notify-price-conflict-text = Соңғысы қолданылады: { $now }. Басқасы: { $other }
 notify-after-sync = Қалғаны: { $qty }. Тауар байланыс болмаған кезде екі құрылғыда сатылды
 comment = Түсініктеме
@@ -787,7 +794,7 @@ output-unknown = Шығару түрі белгісіз
 ## stock/inventory
 
 inventory-title = Түгендеу № { $n }
-inventory-state-changed = Түгендеу басқа компьютерде өзгертілді — қайта ашыңыз
+inventory-state-changed = Түгендеу басқа құрылғыда өзгертілді — қайта ашыңыз
 inventory-whole = Бүкіл қойма
 inventory-full-running = № { $n } толық түгендеу жүріп жатыр — алдымен оны өткізіңіз немесе санауды болдырмаңыз
 inventory-other-running = № { $n } түгендеу аяқталмаған — толық түгендеуді содан кейін бастауға болады
@@ -824,6 +831,7 @@ sale-inventory-running = № { $n } түгендеу жүріп жатыр — �
 ## search
 
 search-check = Чек
+search-order = Тапсырыс
 search-receipt-former = Кіріс
 search-inventory = Түгендеу
 
@@ -1041,10 +1049,10 @@ expense-photo-missing = Фото табылмады — оны қайта қос
 expense-cash-note = «Ақша» бөлімінен шығыс
 expense-plan-answered = Бұл айдың шығысы енгізілген немесе өткізіп жіберілген
 expense-repeat-receipt = Қабылдау бойынша жеткізу ай сайын қайталанбайды
-expense-conflict = Шығысты басқа компьютерде өзгертіп қойған — оны қайта ашыңыз
+expense-conflict = Шығысты басқа құрылғыда өзгертіп қойған — оны қайта ашыңыз
 expense-locked-source = Бұл шығысты басқа құжат жасаған — сол жерде түзетіңіз
 expense-locked-shift = Ақша берілген ауысым жабық. Шығысты иесі ғана түзете немесе жоя алады
-expense-locked-elsewhere = Ақша берілген ауысым басқа компьютерде ашық. Шығысты сол компьютерде түзетіңіз
+expense-locked-elsewhere = Ақша берілген ауысым басқа құрылғыда ашық. Шығысты сол құрылғыда түзетіңіз
 payout-locked-shift = Ақша берілген ауысым жабық: төлемнен бас тартуға болмайды
 shift-move-start = Ауысымның басы
 shift-move-sales = Қолма-қол сату · { $n } чек
@@ -1054,7 +1062,7 @@ shift-move-counted = Жабу кезінде саналды
 shift-move-match = сәйкес келеді
 shift-move-shortage = { $sum } кем шықты
 shift-move-surplus = { $sum } артық шықты
-shift-moved-to = Ауысым «{ $name }» компьютерінде жалғастырылды
+shift-moved-to = Ауысым «{ $name }» құрылғысында жалғастырылды
 shift-moved-cash = бағдарлама бойынша { $sum }, { $diff }
 shift-late-checks = Жабылғаннан кейін келген чектер
 shift-late-diff = жабу кезінде: { $old }, осы чектермен: { $new }
@@ -1105,7 +1113,7 @@ notify-backup-server-text = Сервер бір сағаттан кейін қа
 backup-unknown-file = Бұл бағдарламаның сақтық көшірмесі емес немесе файл бүлінген
 backup-foreign = Бұл — басқа дүкеннің көшірмесі
 backup-newer = Көшірме бағдарламаның жаңарақ нұсқасында жасалған: алдымен бағдарламаны жаңартыңыз
-backup-blocked = Қалпына келтіру мүмкін емес: алдымен ауысымдарды жабыңыз және барлық компьютерден деректер жіберілуін күтіңіз
+backup-blocked = Қалпына келтіру мүмкін емес: алдымен ауысымдарды жабыңыз және барлық құрылғыдан деректер жіберілуін күтіңіз
 backup-too-large = Файл 1 ГБ-тан үлкен
 backup-no-link = Сервермен байланыс жоқ: көшірмелер сонда сақталады
 
@@ -1386,7 +1394,7 @@ notify-employee-role = рөлі: { $role }
 notify-computer = Компьютер: { $name }
 qty-pcs = { $n } дана
 qty-sets = { $n } жиынтық
-notify-device = Компьютер қосылды: { $name }
+notify-device = Құрылғы қосылды: { $name }
 notify-device-text = Иесінің e-mail мен құпиясөзі арқылы кіру
 notify-digest = { $event }: { $n }
 notify-birthday = Туған күн: { $name }

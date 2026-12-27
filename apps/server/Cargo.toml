@@ -59,6 +59,8 @@ local-bundled = ["local", "postgresql_embedded/bundled"]
 [dev-dependencies]
 domain = { workspace = true }
 calamine = { workspace = true }
+base64 = { workspace = true }
+ring = { workspace = true }
 zip = { workspace = true }
 
 [lints]

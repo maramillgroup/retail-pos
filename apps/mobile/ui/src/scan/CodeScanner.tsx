@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { latinText } from "@retail/ui-kit";
 import { journal } from "@desktop/app/journal";
 import { useBackLayer } from "../app/nav";
 import { buzz } from "../app/phone";
@@ -67,7 +68,8 @@ export function CodeScanner({ title, many = false, hint, tray, onCode, onClose }
   }, [many]);
 
   const send = () => {
-    const code = typed.trim();
+    // Набрано в русской раскладке — как у сканера: коды программы латиницей (замечание 468).
+    const code = latinText(typed.trim());
     if (!code) return;
     setTyped("");
     void handler.current(code);

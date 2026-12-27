@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
 import { CHANGED_EVENT, api, type Me, type NotificationView } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
@@ -24,12 +24,16 @@ export interface ShellProps {
   session: string;
   logo: string | null;
   onLock: (reason: string | null) => void;
+  /** «Сменить сотрудника»: с возвратом, если передумали. */
+  onChange: () => void;
   onUnlink: () => void;
   onMe: (p: Partial<Me>) => void;
+  /** Лист поверх экрана: предложение включить Face ID. */
+  children?: ReactNode;
 }
 
 /** Каркас: меню слева с разделами по правам, экран по адресу, уведомления и сообщения. */
-export function Shell({ me, session, logo, onLock, onUnlink, onMe }: ShellProps) {
+export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, children }: ShellProps) {
   // До первого списка: фильтры и порядок строк — этого сотрудника.
   prefs.setUser(me.user_id, session);
   const [ready, setReady] = useState(false);
@@ -94,7 +98,13 @@ export function Shell({ me, session, logo, onLock, onUnlink, onMe }: ShellProps)
     return () => onPrintFailure(null);
   }, [session]);
 
-  const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), units }), [session, me, onLock, say, units]);
+  const [win, setWindow] = useState<((close: () => void) => ReactNode) | null>(null);
+  // Ушли на другой экран — окно прежнего экрана не остаётся поверх.
+  useEffect(() => {
+    setWindow(null);
+    setMenu(false);
+  }, [hash]);
+  const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, say, units]);
 
   // Уведомления: число непрочитанных раз в 20 с и строка нового поверх экрана.
   const [unread, setUnread] = useState(0);
@@ -212,7 +222,7 @@ export function Shell({ me, session, logo, onLock, onUnlink, onMe }: ShellProps)
                   className="m-nav"
                   onClick={() => {
                     setMenu(false);
-                    confirmLeave(() => onLock(null));
+                    confirmLeave(onChange);
                   }}
                 >
                   <Icon name="lock" size={24} />
@@ -221,8 +231,10 @@ export function Shell({ me, session, logo, onLock, onUnlink, onMe }: ShellProps)
               </div>
             </Sheet>
           )}
+          {win && <div className="m-window">{win(() => setWindow(null))}</div>}
           <LeaveGuardHost />
           <SaveNoteHost />
+          {children}
           {toast && (
             <div className="m-toast" role="status" onClick={() => setToast(null)}>
               {toast}
