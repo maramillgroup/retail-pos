@@ -309,13 +309,13 @@ body {
   white-space: nowrap;
 }
 .m-row__b {
-  margin-top: 3px;
+  margin: 2px 0 -2px;
   min-height: 24px;
   color: var(--muted);
   font-size: 13px;
 }
 .m-scroll[data-look="compact"] .m-row__b {
-  margin-top: 0;
+  margin: 0;
   min-height: 0;
 }
 .m-row__b > span:first-child {
@@ -1898,9 +1898,6 @@ body {
   justify-content: flex-start;
 }
 .m-desk .uk-dh[data-empty] {
-  padding: 0;
-}
-.m-desk .uk-dh[data-empty] .uk-dh__meta {
   display: none;
 }
 .m-desk .uk-dh__actions:not(:has(*)) {
@@ -2097,11 +2094,17 @@ body {
 .m-desk .uk-card-tabs[data-section] :is(.uk-card-flds, .uk-card-flds__note, dl) {
   padding-inline: 0;
 }
-/* Узкий телефон: длинное слово в шапке не переносится посередине */
-@media (max-width: 400px) {
-  .m-head h1[data-mid] {
-    padding-left: 2px;
-    font-size: 17px;
+/* Самое длинное слово названия помещается в шапку целиком: сколько бы значков ни стояло справа, буквы мельче, а не перенос */
+.m-head h1 {
+  container-type: inline-size;
+}
+.m-head h1 > span {
+  font-size: clamp(12px, calc(100cqi / (var(--word, 1) * 0.64)), 1em);
+}
+/* Невысокий экран: поле над главной кнопкой прокручивается вместе с окном, на месте остаётся только сама кнопка */
+@media (max-height: 700px) {
+  .m-pos .uk-rmk__modal > .uk-rmk__actions:has(input) {
+    position: static;
   }
 }
 /* Выбор товаров акции — строками, как остальные списки */
@@ -2109,4 +2112,63 @@ body {
   max-height: none;
   border: 0;
   border-radius: 0;
+}
+/* Кнопка календаря в поле даты — под палец */
+:is(.m-app, .m-veil) .uk-period__cal {
+  right: 0;
+  width: 44px;
+  height: 44px;
+}
+/* Узкий телефон: переключатель, который не помещается, — в две строки; кнопки формы — без лишних отступов */
+.m-seg {
+  flex-wrap: wrap;
+  border-radius: 26px;
+}
+.m-seg button {
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding: 0 10px;
+}
+/* Невысокий экран: окно кассы прокручивается целиком, его части не сжимаются */
+.m-pos .uk-rmk__modal > * {
+  flex-shrink: 0;
+}
+@media (max-width: 360px) {
+  .m-head .m-ib {
+    width: 38px;
+  }
+  .m-head .m-ib[data-accent] {
+    height: 38px;
+  }
+  .m-desk .uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end {
+    flex-wrap: wrap;
+  }
+  .m-desk .uk-page > .uk-sp > .uk-sp__head > .uk-sp__foot-end > * {
+    flex: 1 0 auto;
+  }
+}
+.m-desk .uk-card-head:has(> .uk-dh[data-empty]:only-child) {
+  display: none;
+}
+/* Поля формы — с одинаковым промежутком: пустая строка под полем места не занимает */
+.uk-sp__field > .uk-sp__under:not(:has(*)):empty {
+  display: none;
+}
+.m-desk .uk-page > .uk-sp > .uk-sp__body {
+  gap: 18px;
+}
+.m-desk .uk-page .uk-sp__section {
+  row-gap: 14px;
+}
+.m-desk .uk-page .uk-sp__section-head > span {
+  color: var(--muted);
+  font-size: 14px;
+}
+/* Кнопки окна: поровну; не помещаются рядом — одна под другой */
+:is(.m-app, .m-veil) .uk-dialog__actions {
+  flex-wrap: wrap;
+}
+:is(.m-app, .m-veil) .uk-dialog__actions > .uk-btn {
+  flex: 1 0 auto;
+  max-width: 100%;
 }

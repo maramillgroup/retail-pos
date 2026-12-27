@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "./components";
+import { Button, IconButton } from "./components";
 import { Icon, type IconName } from "./icons";
 import { useReorder } from "./reorder";
 import { ScanBuffer, scanChar } from "./scanner";
@@ -302,6 +302,17 @@ export function HeadButton({ label, onClick }: { label: string; onClick: () => v
     <Button variant="secondary" data-no-dirty onClick={onClick}>
       {label}
     </Button>
+  );
+}
+
+/** Действие значком на странице без панели списка: на телефоне — в шапке; недоступное там не показывается. */
+export function HeadIcon({ icon, label, title, disabled, onClick }: { icon: IconName; label: string; title?: string; disabled?: boolean; onClick: () => void }) {
+  const phone = usePhone();
+  if (phone) return !disabled && phone.slot ? createPortal(<phone.Tool icon={icon} label={label} onClick={onClick} />, phone.slot) : null;
+  return (
+    <IconButton label={label} title={title} disabled={disabled} onClick={onClick}>
+      <Icon name={icon} />
+    </IconButton>
   );
 }
 

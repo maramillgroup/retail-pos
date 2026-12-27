@@ -40,7 +40,7 @@ export {
   DocActions,
   useNarrow,
   PageLead,
-  HeadButton,
+  HeadButton, HeadIcon,
   PlusButton,
   Popover,
   StatusPill,

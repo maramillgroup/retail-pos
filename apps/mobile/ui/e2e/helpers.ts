@@ -87,9 +87,43 @@ export async function readable(page: Page, where: string) {
   expect.soft(bad, where).toEqual([]);
 }
 
+/** Надпись и значок — по центру кнопки, переключателя и метки; строки списков и поля выбора — слева, у них свой вид. */
+async function centred(page: Page, where: string) {
+  const bad = await page.evaluate(() => {
+    const out: string[] = [];
+    const rows = ".m-row, .m-line, .m-nav, .uk-guide button, .uk-set-entry, .uk-pick__btn, .uk-chat__tile, .uk-morefields, .uk-steps__item, .uk-themes__tile, .m-swipe__side button";
+    for (const el of document.querySelectorAll<HTMLElement>("button, [role=radio], [role=tab], .m-tag, .uk-pill")) {
+      const box = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      if (el.matches(rows) || box.width < 8 || box.height < 8 || s.visibility === "hidden" || s.backgroundColor === "rgba(0, 0, 0, 0)") continue;
+      const parts: DOMRect[] = [];
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      while (walk.nextNode()) {
+        const n = walk.currentNode;
+        if (n instanceof Text && n.data.trim() && !n.parentElement?.closest(".uk-visually-hidden")) {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          parts.push(...range.getClientRects());
+        } else if (n instanceof SVGSVGElement || n instanceof HTMLImageElement || (n instanceof HTMLElement && getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)")) parts.push(n.getBoundingClientRect());
+      }
+      const seen = parts.filter((r) => r.width >= 1 && r.height >= 1);
+      if (!seen.length) continue;
+      const [l, r] = [Math.min(...seen.map((x) => x.left)), Math.max(...seen.map((x) => x.right))];
+      const [t, b] = [Math.min(...seen.map((x) => x.top)), Math.max(...seen.map((x) => x.bottom))];
+      const [dx, dy] = [(l + r - box.left - box.right) / 2, (t + b - box.top - box.bottom) / 2];
+      const name = el.innerText.trim() || el.ariaLabel || el.className;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) out.push(`не по центру «${name}»: ${dx.toFixed(1)}, ${dy.toFixed(1)}`);
+      if (l < box.left - 1 || r > box.right + 1 || t < box.top - 1 || b > box.bottom + 1) out.push(`не помещается «${name}»`);
+    }
+    return [...new Set(out)];
+  });
+  expect.soft(bad, where).toEqual([]);
+}
+
 /** Экран помещается по ширине, а всё, что нажимают, — не мельче пальца. */
 export async function fits(page: Page, where: string) {
   await readable(page, where);
+  await centred(page, where);
   const bad = await page.evaluate(() => {
     const out: string[] = [];
     const wide = document.documentElement.clientWidth;
@@ -198,3 +232,22 @@ const cameraFacts = (page: Page) =>
     video.remove();
     return `камера: ${stream}; показ: ${plays}; кадр: ${size}; на экране: ${document.querySelector(".m-cam")?.textContent ?? ""}`;
   });
+
+/** Закрыть смену без расхождения: следующая проверка откроет свою. */
+export async function closeShift(page: Page, step?: (n: number) => Promise<void>) {
+  await page.getByRole("button", { name: "Действия со сменой" }).click();
+  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  const w = page.getByRole("dialog", { name: "Закрытие смены" });
+  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(600);
+    await step?.(i + 1);
+    await w.getByRole("button", { name: "Далее" }).click();
+  }
+  await page.waitForTimeout(600);
+  await w.getByRole("button", { name: "Закрыть смену" }).click();
+  await page.getByRole("dialog", { name: /^Смена № .+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
+  await page.waitForTimeout(300);
+  if (await page.getByText("Смена закрыта", { exact: true }).count()) await typePin(page, readSeed().pin);
+}

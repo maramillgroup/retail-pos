@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fits, login, opener, readSeed, register, watch } from "./helpers";
+import { closeShift, fits, login, opener, readSeed, register, watch } from "./helpers";
 
 /**
  * Коды во всех полях, где их сканируют и набирают: товар, артикул, метка и код места, чек, неизвестный. Артикул и место —
@@ -25,8 +25,11 @@ test.beforeAll(async ({ browser }) => {
   // Место для товара «D-101».
   await open("#/stock/places?new=rack");
   await expect(page.getByRole("textbox", { name: "Стеллаж" })).toBeVisible();
-  const zone = page.getByRole("button", { name: /Новая зона/ }).or(page.getByRole("radio", { name: /Новая зона/ }));
-  if (!(await page.getByRole("textbox", { name: "Буква зоны" }).count()) && (await zone.count())) await zone.first().click();
+  const zone = page.getByRole("button", { name: "Зона", exact: true });
+  if (await zone.count()) {
+    await zone.click();
+    await page.getByRole("option", { name: /Новая зона/ }).click();
+  }
   await page.getByRole("textbox", { name: "Буква зоны" }).fill("S");
   await page.getByRole("textbox", { name: "Название зоны" }).fill("Скан");
   await page.getByRole("textbox", { name: "Стеллаж" }).fill("1");
@@ -82,6 +85,7 @@ test("касса: метка места — не товар, товары с м�
   await field.press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Штрихкод 4870000000001 не найден");
   await field.fill("");
+  await closeShift(page);
 });
 
 test("новый заказ: камера из шапки, название товара в строке не сжато", async () => {

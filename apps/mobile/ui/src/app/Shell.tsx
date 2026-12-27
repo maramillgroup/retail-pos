@@ -100,7 +100,10 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
 
   const [win, setWindow] = useState<((close: () => void) => ReactNode) | null>(null);
   // Ушли на другой экран — окно прежнего экрана не остаётся поверх.
-  useEffect(() => setWindow(null), [hash]);
+  useEffect(() => {
+    setWindow(null);
+    setMenu(false);
+  }, [hash]);
   const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, say, units]);
 
   // Уведомления: число непрочитанных раз в 20 с и строка нового поверх экрана.
