@@ -129,6 +129,18 @@ test("сканер: камера браузера читает штрихкод,
   }
 });
 
+test("состав смены: просьба о бейдже и PIN-коде одна, «PIN‑код» не делится на строки (замечание 963)", async () => {
+  await page.getByRole("button", { name: "Действия со сменой" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
+  const w = win("Состав смены");
+  await expect(w.getByRole("button", { name: "Окончание работы" })).toBeVisible();
+  const text = await w.innerText();
+  expect(text.match(/бейдж/g)).toHaveLength(1);
+  expect(text).not.toContain("PIN-код");
+  await w.getByRole("button", { name: "Закрыть" }).click();
+  await expect(w).toHaveCount(0);
+});
+
 test("возврат из карточки чека", async () => {
   await open("#/sales/checks");
   await page.locator(".m-rows .m-row").first().click();

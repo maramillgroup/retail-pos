@@ -1,4 +1,7 @@
+import { KIT_STRINGS } from "@retail/ui-kit";
 import { STRINGS, type StringKey } from "@desktop/i18n";
+import { kk } from "./kk";
+import { ru } from "./ru";
 
 /**
  * Слова общих экранов, где программа для компьютера называет себя компьютером: на телефоне — «телефон». Подключается
@@ -23,6 +26,8 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     "pos.check_no_or_scan": "Номер или скан",
     "pos.phone_tail_hint": "4 последние цифры",
     "pos.actual_amount": "сумма",
+    // Просьба отсканировать бейдж или ввести код стоит сразу под этой строкой.
+    "pos.start_work_hint": "Начало работы другого сотрудника",
     "pos.all_counted_sum": "всё — {countedT}",
     "staff.position_hint": "старший продавец",
     "promos.name_example": "Осенние ботильоны",
@@ -65,6 +70,7 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     "pos.check_no_or_scan": "Нөмір не скан",
     "pos.phone_tail_hint": "соңғы 4 сан",
     "pos.actual_amount": "сома",
+    "pos.start_work_hint": "Басқа қызметкердің жұмысының басталуы",
     "pos.all_counted_sum": "барлығы — {countedT}",
     "staff.position_hint": "аға сатушы",
     "promos.name_example": "Күзгі ботильондар",
@@ -94,3 +100,7 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
 
 Object.assign(STRINGS.ru, WORDS.ru);
 Object.assign(STRINGS.kk, WORDS.kk);
+
+/** «PIN‑код» и «QR‑код» — с неразрывным дефисом: на узком экране слово не делится на две строки. */
+for (const table of [KIT_STRINGS.ru, KIT_STRINGS.kk, STRINGS.ru, STRINGS.kk, ru, kk] as Record<string, unknown>[])
+  for (const [key, text] of Object.entries(table)) if (typeof text === "string") table[key] = text.replace(/(PIN|QR)-(?=\p{L})/gu, "$1\u2011");

@@ -283,6 +283,22 @@ group("till", "касса: смена, чек, оплата, возврат, з�
     await see.look(`Касса: ${name}`);
     await closeAll(page);
   }
+  for (const [item, name] of [
+    ["Состав смены", "Состав смены"],
+    ["Отчёт о смене", "Отчёт о смене"],
+  ] as const) {
+    await page.getByRole("button", { name: "Действия со сменой" }).click();
+    await page.getByRole("dialog").last().getByRole("button", { name: item }).click();
+    await page.waitForTimeout(300);
+    await see.look(`Касса: ${name}`);
+    if (item === "Состав смены") {
+      await page.getByRole("dialog").last().getByRole("button", { name: "Окончание работы" }).first().click();
+      await page.waitForTimeout(300);
+      await see.look("Касса: Окончание работы");
+      await page.keyboard.press("Escape");
+    }
+    await closeAll(page);
+  }
   await page.locator(".m-item").first().click();
   await page.waitForTimeout(200);
   if (await dialogs(page).count()) await see.look("Касса: строка чека");

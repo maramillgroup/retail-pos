@@ -141,9 +141,9 @@ test("инвентаризация: камера вместо сканера с�
   await expect(page.getByRole("dialog", { name: "Начать частичную инвентаризацию?" })).toBeVisible();
   await sign();
   const place = page.getByRole("button", { name: "Выбрать место из списка" });
-  await expect(place.or(page.getByRole("button", { name: "Ввести PIN-код" })).first()).toBeVisible();
+  await expect(place.or(page.getByRole("button", { name: /^Ввести PIN.код$/ })).first()).toBeVisible();
   if (!(await place.count())) {
-    await page.getByRole("button", { name: "Ввести PIN-код" }).click();
+    await page.getByRole("button", { name: /^Ввести PIN.код$/ }).click();
     await sign();
   }
   await place.click();

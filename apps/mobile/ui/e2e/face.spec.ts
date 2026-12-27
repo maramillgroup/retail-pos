@@ -37,7 +37,7 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await page.reload();
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
   await face.click();
-  await expect(page.getByRole("alert")).toContainText("Введите PIN-код");
+  await expect(page.getByRole("alert")).toContainText(/Введите PIN.код/);
   await login(page);
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
 
@@ -49,7 +49,7 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await expect(line).not.toBeChecked();
   await line.click();
   await confirmPin(page, readSeed().pin === "0000" ? "1111" : "0000");
-  await expect(sheet.getByRole("alert")).toContainText("Неверный PIN-код");
+  await expect(sheet.getByRole("alert")).toContainText(/Неверный PIN.код/);
   await confirmPin(page);
   await sheet.getByRole("button", { name: "Включить" }).click();
   await expect(line).toBeChecked();
