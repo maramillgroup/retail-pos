@@ -145,7 +145,7 @@ pub struct LinkedCheck {
     pub total: i64,
 }
 
-/// «+ Добавить» на смену: бейдж или PIN сотрудника.
+/// «+ Добавить» на смену и «Окончание работы»: бейдж или PIN сотрудника.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct StaffInput {

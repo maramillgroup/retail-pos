@@ -2,6 +2,6 @@
 import type { Confirmation } from "./Confirmation";
 
 /**
- * «+ Добавить» на смену: бейдж или PIN сотрудника.
+ * «+ Добавить» на смену и «Окончание работы»: бейдж или PIN сотрудника.
  */
 export type StaffInput = { confirmation: Confirmation, };
