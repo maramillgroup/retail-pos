@@ -75,6 +75,7 @@ try {
   const size = await run("return [innerWidth, innerHeight, devicePixelRatio, CSS.supports('selector(:has(a))')]");
   writeFileSync(`${dir}/info.json`, JSON.stringify({ agent, size, version }, null, 1));
   console.log(agent, size, "находок:", found.length);
+  for (const line of new Set(found.map((f) => `${f.rule} | ${f.what} | ${f.by} | ${f.screen}`))) console.log("  +", line);
 } finally {
   writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 1));
   if (id) await call("DELETE", `/session/${id}`).catch(() => undefined);

@@ -52,17 +52,18 @@ jobs:
 
   webkit:
     name: WebKit из Safari ${{ matrix.safari }}
+    timeout-minutes: 25
     needs: build
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        # Версия Playwright несёт свой WebKit.
+        # Версия Playwright несёт свой WebKit; старым нужен и Node.js своего времени.
         include:
-          - { safari: "16.4", playwright: 1.33.0, os: ubuntu-22.04 }
-          - { safari: "17.4", playwright: 1.40.1, os: ubuntu-22.04 }
-          - { safari: "18.0", playwright: 1.48.2, os: ubuntu-22.04 }
-          - { safari: "нынешний", playwright: 1.65.2, os: ubuntu-24.04 }
+          - { safari: "16.4", playwright: 1.33.0, node: 18, os: ubuntu-22.04 }
+          - { safari: "17.4", playwright: 1.40.1, node: 20, os: ubuntu-22.04 }
+          - { safari: "18.0", playwright: 1.48.2, node: 20, os: ubuntu-22.04 }
+          - { safari: "нынешний", playwright: 1.65.2, node: 22, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -74,9 +75,13 @@ jobs:
       - run: tar xzf build.tgz
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - run: npm i -g pnpm@9.15.4 && pnpm install --frozen-lockfile
       - run: pnpm --filter @retail/mobile-ui add -D @playwright/test@${{ matrix.playwright }}
+      # Playwright 1.33 не находит в ESM файлы без расширения — тесты загружаются как CommonJS.
+      - if: matrix.node == 18
+        run: npm pkg delete type
+        working-directory: apps/mobile/ui
       - run: pnpm --filter @retail/mobile-ui exec playwright install --with-deps webkit
       - run: apps/mobile/ui/looks/ci.sh iphone
         env:

@@ -19,11 +19,14 @@ export class Looker {
   private readonly own: { width: number; height: number };
   private count = 0;
 
-  constructor(
-    readonly page: Page,
-    private readonly group: string,
-    private readonly engine: string,
-  ) {
+  readonly page: Page;
+  private readonly group: string;
+  private readonly engine: string;
+
+  constructor(page: Page, group: string, engine: string) {
+    this.page = page;
+    this.group = group;
+    this.engine = engine;
     const only = process.env.LOOKS_DEVICES?.split(",");
     // Без WebKit (своя машина) размеры iPhone смотрит Chromium.
     this.devices = DEVICES.filter((d) => (!d.only || d.only === engine || process.env.PW_CHROMIUM) && (!only || only.includes(d.id)));
