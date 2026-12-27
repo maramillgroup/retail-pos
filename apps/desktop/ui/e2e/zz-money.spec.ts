@@ -26,7 +26,7 @@ const go = (page: Page, hash: string) =>
 async function openExpenses(page: Page) {
   await go(page, "#/money");
   await page.getByRole("link", { name: "Расходы", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Деньги" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Финансы" })).toBeVisible();
 }
 
 test("расход: ошибки у полей, запись, исправление с историей, удаление; «Прибыль» ведёт в расходы статьи", async ({ page }) => {

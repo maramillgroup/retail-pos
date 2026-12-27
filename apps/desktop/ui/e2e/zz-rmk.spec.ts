@@ -416,7 +416,7 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   // 277: изъятие больше наличных — ошибка до PIN.
   await page.getByRole("button", { name: /^Внесение \/ изъятие F8$/ }).click();
   const cash = page.getByRole("dialog", { name: "Внесение / изъятие" });
-  // 375: «Внесение» / «Изъятие» — одной строкой; причина на всю ширину, «Выберите причину»; без «Деньги › Расходы».
+  // 375: «Внесение» / «Изъятие» — одной строкой; причина на всю ширину, «Выберите причину»; без «Финансы › Расходы».
   await expect(cash.getByRole("radio")).toHaveText(["Внесение", "Изъятие"]);
   const radios = await cash.getByRole("radio").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(radios).size).toBe(1);
@@ -426,7 +426,7 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
     (await cash.getByLabel("Сумма").boundingBox())?.width ?? 1,
   ];
   expect(pickW).toBeGreaterThanOrEqual(amountW - 2);
-  await expect(cash.getByText(/Деньги › Расходы/)).toHaveCount(0);
+  await expect(cash.getByText(/Финансы › Расходы/)).toHaveCount(0);
   await cash.getByRole("radio", { name: "Изъятие" }).click();
   await cash.getByLabel("Сумма").fill("9999999");
   await pick(cash, "Причина", /^Инкассация/);

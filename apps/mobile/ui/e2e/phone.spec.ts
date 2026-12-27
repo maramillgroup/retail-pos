@@ -24,11 +24,11 @@ test("меню: у владельца все разделы, каждый под
   test.setTimeout(180_000);
   await page.getByRole("button", { name: "Меню" }).click();
   const menu = page.getByRole("dialog");
-  await expect(menu.getByRole("button")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки", "Сменить сотрудника"]);
+  await expect(menu.getByRole("button")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки", "Сменить сотрудника"]);
   await fits(page, "меню");
   await page.goBack();
   await expect(menu).toBeHidden();
-  for (const section of ["Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки"]) {
+  for (const section of ["Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки"]) {
     await page.getByRole("button", { name: "Меню" }).click();
     await menu.getByRole("button", { name: section, exact: true }).click();
     const chips = page.getByRole("navigation", { name: section, exact: true });

@@ -136,7 +136,7 @@ test("возврат из карточки чека", async () => {
   await win(/^Возврат № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
 });
 
-test("закрытие смены: деньги сходятся, смена видна в «Деньги › Касса»", async () => {
+test("закрытие смены: деньги сходятся, смена видна в «Финансы › Касса»", async () => {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   await page.getByRole("button", { name: "Закрыть смену" }).click();
   const w = win("Закрытие смены");

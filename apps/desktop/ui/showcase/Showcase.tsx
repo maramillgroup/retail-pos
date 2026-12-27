@@ -107,7 +107,7 @@ const NAV: SidebarItem[] = [
   { key: "home", label: "Главная", href: "#", icon: "home" },
   { key: "sales", label: "Продажи", href: "#", icon: "sales" },
   { key: "stock", label: "Склад", href: "#", icon: "stock" },
-  { key: "money", label: "Деньги", href: "#", icon: "money" },
+  { key: "money", label: "Финансы", href: "#", icon: "money" },
   { key: "analytics", label: "Аналитика", href: "#", icon: "analytics" },
   { key: "staff", label: "Персонал", href: "#", icon: "staff" },
   { key: "assistant", label: "Помощник", href: "#", icon: "assistant" },

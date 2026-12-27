@@ -166,7 +166,7 @@ test("346, 347, 353, 358: панель колокольчика — ✓✓ «О�
   const shift = center.getByRole("button", { name: /Смена № \d+ закрыта с/ }).first();
   if (await shift.count()) await expect(shift).toContainText("Закрыта: Дарья С.");
   // Раздел без уведомлений — так и сказано.
-  for (const s of ["Персонал и деньги", "Склад", "Система"]) {
+  for (const s of ["Персонал и финансы", "Склад", "Система"]) {
     await center.getByRole("button", { name: s, exact: true }).click();
     const empty = center.locator(".uk-nt__empty b");
     if (await empty.count()) await expect(empty).toHaveText(new RegExp(`^В разделе «${s}» уведомлений нет$`));

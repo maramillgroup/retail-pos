@@ -82,7 +82,7 @@ test("связанные права отмечаются и снимаются �
   await page.getByRole("button", { name: "Роль", exact: true }).click();
   await page.getByRole("listbox", { name: "Роль" }).getByRole("option", { name: /^Продавец/ }).click();
   await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Продавец");
-  await page.getByRole("navigation", { name: "Разделы программы" }).getByRole("button", { name: "Персонал и деньги" }).click();
+  await page.getByRole("navigation", { name: "Разделы программы" }).getByRole("button", { name: "Персонал и финансы" }).click();
   const close = page.getByRole("checkbox", { name: "Закрыть и открыть месяц" });
   const profit = page.getByRole("checkbox", { name: "Прибыль и убытки" });
   await close.check();

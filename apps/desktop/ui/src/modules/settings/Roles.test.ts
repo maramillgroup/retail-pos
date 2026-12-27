@@ -57,7 +57,7 @@ describe("Роли и права: разделы «N из M» (п. 12)", () => {
       ["Операции", ["stock.receipt.post"]],
       ["Склад", ["stock.new"]],
     ]);
-    expect(partsOf([perm("money.cash.view", "Деньги", "касса")]).map((p) => p.title)).toEqual(["Деньги"]);
+    expect(partsOf([perm("money.cash.view", "Финансы", "касса")]).map((p) => p.title)).toEqual(["Финансы"]);
     expect(capital("провести приёмку")).toBe("Провести приёмку");
   });
 });

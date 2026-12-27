@@ -55,7 +55,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
 
   test("владелец: все разделы меню, Настройки › Роли и права", async () => {
     const menu = page.getByRole("navigation", { name: "Главное меню" });
-    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Деньги", "Аналитика", "Персонал", "Помощник", "Настройки"]);
+    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки"]);
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
     await page.setViewportSize({ width: 960, height: 900 });
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
@@ -78,7 +78,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     // Счёт прав одинаковый в списке ролей и по разделам (замечание 25 к b1.3).
     const inList = (await page.getByRole("button", { name: "Роль", exact: true }).innerText()).match(/(\d+) прав/)?.[1];
     let sum = 0;
-    for (const area of ["Касса и продажи", "Склад", "Персонал и деньги", "Система"]) {
+    for (const area of ["Касса и продажи", "Склад", "Персонал и финансы", "Система"]) {
       await page.getByRole("navigation", { name: "Разделы программы" }).getByRole("button", { name: area }).click();
       sum += Number((await page.getByText(/^Разрешено \d+ из \d+$/).innerText()).match(/\d+/)?.[0]);
     }
