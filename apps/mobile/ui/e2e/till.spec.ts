@@ -116,6 +116,10 @@ test("сканер: камера браузера читает штрихкод,
   await page.getByRole("button", { name: /^Готово/ }).click();
   await expect(page.locator(".m-cam__video")).toHaveCount(0);
   await expect(page.locator(".m-item")).toHaveCount(2);
+  // Крестик закрывает камеру так же, как «Готово» (замечание 902).
+  await page.getByRole("button", { name: "Сканировать", exact: true }).click();
+  await page.locator(".m-cam").getByRole("button", { name: "Закрыть" }).click();
+  await expect(page.locator(".m-cam")).toHaveCount(0);
   // Коробка пролежала в кадре полторы секунды, а пара в чеке одна.
   await expect(page.locator(".m-qty output")).toHaveText(["1", "1"]);
   for (const left of [1, 0]) {
@@ -123,6 +127,18 @@ test("сканер: камера браузера читает штрихкод,
     if (await page.getByRole("dialog").count()) await sign("Убрать");
     await expect(page.locator(".m-item")).toHaveCount(left);
   }
+});
+
+test("состав смены: просьба о бейдже и PIN-коде одна, «PIN‑код» не делится на строки (замечание 963)", async () => {
+  await page.getByRole("button", { name: "Действия со сменой" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
+  const w = win("Состав смены");
+  await expect(w.getByRole("button", { name: "Окончание работы" })).toBeVisible();
+  const text = await w.innerText();
+  expect(text.match(/бейдж/g)).toHaveLength(1);
+  expect(text).not.toContain("PIN-код");
+  await w.getByRole("button", { name: "Закрыть" }).click();
+  await expect(w).toHaveCount(0);
 });
 
 test("возврат из карточки чека", async () => {

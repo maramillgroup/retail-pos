@@ -83,7 +83,7 @@ export class Looker {
     await this.keyboards(screen);
   }
 
-  /** Клавиатура: сама не открывается, кроме «Поиска» в шапке; открытая у каждого поля — ничего не закрывает. */
+  /** Клавиатура: сама не открывается, кроме «Поиска» в шапке и окна с одним PIN-кодом (ADR-0101, п. 9); открытая у каждого поля — ничего не закрывает. */
   private async keyboards(screen: string) {
     const { page } = this;
     const { self, fields } = await page.evaluate(() => {
@@ -93,7 +93,7 @@ export class Looker {
       const top = windows.at(-1);
       const now = document.activeElement;
       const typing = (now instanceof HTMLInputElement || now instanceof HTMLTextAreaElement) && now.matches(kind) && now.inputMode !== "none" && !now.readOnly;
-      const self = typing && now.dataset.self !== undefined && !now.closest(".m-search") ? label(now) : null;
+      const self = typing && now.dataset.self !== undefined && !now.closest(".m-search") && now.dataset.scan !== "badge" ? label(now) : null;
       document.querySelectorAll("[data-look-field]").forEach((e) => e.removeAttribute("data-look-field"));
       const fields = [...(top ?? document).querySelectorAll<HTMLInputElement>(kind)]
         .filter((f) => !f.disabled && !f.readOnly && f.inputMode !== "none" && f.getClientRects().length > 0 && !f.closest(".uk-a4, .uk-theme-sample"))

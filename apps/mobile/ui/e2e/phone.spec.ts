@@ -16,7 +16,7 @@ test("подключение и вход: неверный PIN-код не пу�
   await fits(page, "вход");
   await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /Дарья/ }).click();
   await typePin(page, readSeed().pin === "0000" ? "1111" : "0000");
-  await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
+  await expect(page.getByRole("alert")).toContainText(/Неверный PIN.код/);
   await login(page);
 });
 

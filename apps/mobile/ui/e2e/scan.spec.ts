@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, fits, login, opener, readSeed, register, watch } from "./helpers";
+import { closeShift, fakeCamera, fits, login, opener, readSeed, register, watch } from "./helpers";
 
 /**
  * Коды во всех полях, где их сканируют и набирают: товар, артикул, метка и код места, чек, неизвестный. Артикул и место —
@@ -126,4 +126,56 @@ test("вход: бейдж с маленькой буквы, как и с бол
   await page.locator(".m-cam").getByLabel("Штрихкод", { exact: true }).fill(readSeed().badge.toLowerCase());
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+});
+
+test("крестик камеры: закрывает её везде, камера выключается (замечание 902)", async () => {
+  await fakeCamera(page, "", true);
+  await page.evaluate(() => {
+    const w = window as unknown as { cameras: MediaStreamTrack[] };
+    w.cameras = [];
+    const open = MediaDevices.prototype.getUserMedia;
+    MediaDevices.prototype.getUserMedia = async function (this: MediaDevices, ...a) {
+      const canvas = document.createElement("canvas");
+      canvas.getContext("2d");
+      const s = await open.apply(this, a);
+      for (const t of canvas.captureStream().getTracks()) s.addTrack(t);
+      w.cameras.push(...s.getTracks());
+      return s;
+    };
+  });
+  const cam = page.locator(".m-cam");
+  const off = () => page.evaluate(() => (window as unknown as { cameras: MediaStreamTrack[] }).cameras.map((t) => t.readyState).filter((s) => s !== "ended").length);
+  const scan = page.getByRole("button", { name: "Сканировать", exact: true }).first();
+  // Списки: крестиком и кнопкой «Назад» телефона.
+  for (const hash of ["#/stock/products", "#/stock/receipts", "#/stock/places", "#/sales/checks", "#/sales/orders"]) {
+    for (const how of ["крестик", "назад"]) {
+      await open(hash);
+      await scan.click();
+      await expect(page.locator(".m-cam__frame"), hash).toBeVisible();
+      if (how === "крестик") await cam.getByRole("button", { name: "Закрыть" }).click();
+      else await page.goBack();
+      await expect(cam, `${hash}, ${how}`).toHaveCount(0);
+      expect(new URL(page.url()).hash, how).toBe(hash);
+      expect(await off(), hash).toBe(0);
+    }
+  }
+  // Карточка товара.
+  await open("#/stock/products");
+  await page.locator(".m-rows .m-row").first().click();
+  await expect(page).toHaveURL(/products\/.+/);
+  const at = page.url();
+  await scan.click();
+  await expect(page.locator(".m-cam__frame")).toBeVisible();
+  await cam.getByRole("button", { name: "Закрыть" }).click();
+  await expect(cam).toHaveCount(0);
+  expect(page.url()).toBe(at);
+  // Форма; крестик в кассе и в документе — в till.spec и docs.spec.
+  for (const hash of ["#/sales/orders?new=1"]) {
+    await open(hash);
+    await scan.click();
+    await expect(page.locator(".m-cam__frame"), hash).toBeVisible();
+    await cam.getByRole("button", { name: "Закрыть" }).click();
+    await expect(cam, hash).toHaveCount(0);
+    expect(await off(), hash).toBe(0);
+  }
 });

@@ -66,7 +66,7 @@ const PARTS: Record<string, [string, string[]][]> = {
   pos: [
     [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.sell.no_stock", "pos.return"]],
     [tr("settings.discounts"), ["pos.discount.birthday"]],
-    [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.cash_in_out"]],
+    [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.shift.staff_end", "pos.cash_in_out"]],
   ],
   sales: [
     [tr("settings.checks_and_orders"), ["sales.receipts.view", "sales.orders.manage"]],
@@ -159,7 +159,7 @@ export function beyondYours(perms: Right[], p: Right): boolean {
 }
 
 /** Без этих прав продавец действие начинает, а подтверждает сотрудник с правом (замечание 567). */
-const BY_OTHER = ["pos.return", "pos.cash_in_out", "pos.sell.no_stock"];
+const BY_OTHER = ["pos.return", "pos.cash_in_out", "pos.sell.no_stock", "pos.shift.staff_end"];
 
 /** Что изменится при сохранении: добавлено, снято, область — с названиями прав (замечание 571). */
 export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>): [string, string[]][] {

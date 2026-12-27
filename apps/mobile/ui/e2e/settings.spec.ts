@@ -65,7 +65,22 @@ test("роль: список ролей, группы прав, правка с 
   await expect(right).toBeChecked({ checked: !was });
   // Несохранённое остаётся при возврате к группам роли.
   await back();
-  await page.getByRole("button", { name: "Сохранить роль" }).click();
+  const save = page.getByRole("button", { name: "Сохранить роль" });
+  await expect(save).toBeVisible();
+  // 901: строка нового уведомления не ложится на «Сохранить роль», где бы кнопка ни стояла.
+  const over = await page.evaluate(() => {
+    const news = document.createElement("button");
+    news.className = "m-toast";
+    news.dataset.news = "true";
+    news.textContent = "Подключён компьютер";
+    document.querySelector(".m-app")?.append(news);
+    const a = news.getBoundingClientRect();
+    const b = document.querySelector(".uk-set-dock")?.getBoundingClientRect();
+    news.remove();
+    return !b || (a.top < b.bottom && b.top < a.bottom);
+  });
+  expect(over).toBe(false);
+  await save.click();
   const w = page.getByRole("dialog");
   await w.locator("input").last().fill(readSeed().pin);
   await w.getByRole("button", { name: "Сохранить роль", exact: true }).click();
@@ -84,7 +99,7 @@ test("уведомления: роль, её события; ссылка из �
   await enter("Управляющий");
   await expect(page.locator(".uk-nset-type").first()).toBeVisible();
   await open("#/settings/notify?event=staff.wrong_pin");
-  await expect(page.getByRole("button", { name: /^Неверный PIN-код/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /^Неверный PIN.код/ })).toHaveAttribute("aria-expanded", "true");
   await back();
 });
 
