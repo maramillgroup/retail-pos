@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-buodo7]
-    paths: [.github/workflows/phone-devices.yml, apps/mobile/ui/looks/**]
+    paths: [.github/workflows/phone-devices.yml, apps/mobile/ui/**, ui-kit/**]
 
 permissions:
   contents: read
