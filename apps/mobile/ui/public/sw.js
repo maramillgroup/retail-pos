@@ -1,4 +1,6 @@
 // Уведомления на заблокированный экран телефона (ADR-0104). Страниц и данных не хранит: программа всегда берёт их с сервера.
+// Код магазина — в адресе этого файла: у уведомления значок магазина (ADR-0111).
+const SHOP = /^[0-9a-f]{12}$/.exec(new URL(self.location.href).searchParams.get("s") ?? "")?.[0];
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
@@ -12,7 +14,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(
     self.registration.showNotification(n.title || "Магазин", {
       body: n.body || "",
-      icon: "./icon-192.png",
+      icon: SHOP ? `./store/${SHOP}/icon-192.png` : "./icon-192.png",
       tag: n.id || "many",
       renotify: true,
       data: n,

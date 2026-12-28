@@ -2,6 +2,7 @@
 // логика учёта в окне не выполняется: всё через API сервера (В0), офлайн-касса — с вехи В2.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_icon;
 mod app_window;
 mod journal;
 mod local_server;
@@ -48,6 +49,15 @@ async fn save_file(app: AppHandle, name: String, data: Vec<u8>) -> Result<bool, 
     Ok(true)
 }
 
+/// Содержимое файла телом вызова.
+fn body(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(b) => Ok(b.clone()),
+        // Без своего протокола окна содержимое приходит списком чисел.
+        tauri::ipc::InvokeBody::Json(v) => serde_json::from_value(v.clone()).map_err(|e| e.to_string()),
+    }
+}
+
 /// «Сохранить как» для больших файлов (резервная копия, выгрузка): содержимое — телом вызова, имя — в заголовке
 /// (ADR-0068).
 #[tauri::command]
@@ -58,11 +68,7 @@ async fn save_bytes(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<
         .and_then(|v| v.to_str().ok())
         .map(|v| percent_encoding::percent_decode_str(v).decode_utf8_lossy().into_owned())
         .ok_or("x-file-name")?;
-    let data = match request.body() {
-        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
-        // Без своего протокола окна содержимое приходит списком чисел.
-        tauri::ipc::InvokeBody::Json(v) => serde_json::from_value(v.clone()).map_err(|e| e.to_string())?,
-    };
+    let data = body(&request)?;
     save_file(app, name, data).await
 }
 
@@ -93,6 +99,10 @@ fn selftest_script() -> Option<String> {
     // То же, когда окно открыто, а работают в другой программе (замечание 1202).
     if case == "notify-behind" {
         return Some(include_str!("selftest_notify_behind.js").to_owned());
+    }
+    if case.starts_with("icon") {
+        let clear = if case == "icon-clear" { "true" } else { "false" };
+        return Some(include_str!("selftest_icon.js").replace("__CLEAR__", clear));
     }
     Some(format!(
         r#"if (window.top === window) window.addEventListener("load", () => {{
@@ -164,6 +174,7 @@ fn main() {
             journal::open_whatsapp,
             app_window::support_menu,
             app_window::window_title,
+            app_icon::app_icon,
             secret::device_token_get,
             secret::device_token_set,
             printing::printers,
@@ -200,6 +211,7 @@ fn main() {
                 }
                 let window = builder.build()?;
                 app_window::restore_title(&window);
+                app_icon::restore(&window);
                 app_window::restore(&window);
                 keep_on_screen(&window);
                 app_window::fit_to_screen(&window);

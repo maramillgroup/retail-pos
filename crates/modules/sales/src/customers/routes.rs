@@ -7,14 +7,14 @@ use axum::response::IntoResponse;
 use contracts::Permission;
 use contracts::customers::{
     CustomerErase, CustomerFound, CustomerInput, CustomerList, CustomerQuery, CustomerSettingsView, CustomerView,
-    SignupForm, SignupInput, SignupInvite,
+    PhoneLink, SignupForm, SignupInput, SignupInvite,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use super::signup::Client;
-use super::{services as s, settings, signup};
+use super::{services as s, settings, shop_page, signup};
 
 const VIEW: Access = Access::Permission(Permission::SalesCustomersView);
 const FIND: Access = Access::Permission(Permission::PosCustomerFind);
@@ -37,6 +37,8 @@ pub(crate) fn routes(r: Routes) -> Routes {
         .get("/customers/find/{id}", FIND, found)
         // Приглашение показывают и касса, и «Покупатели»: в нём только открытый адрес страницы.
         .get("/customers/invite", Access::Session, invite)
+        // Адрес страницы нужен телефону до входа сотрудника: от него зависит значок (ADR-0111).
+        .get("/phone-page", Access::Device, phone_page)
         .get("/customers/settings", SETTINGS, get_settings)
         .post("/customers/settings", SETTINGS, save_settings)
 }
@@ -92,6 +94,10 @@ async fn found(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> Ap
 
 async fn invite(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<SignupInvite>> {
     Ok(Json(settings::invite_view(&st.db, &ctx).await?))
+}
+
+async fn phone_page(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<PhoneLink>> {
+    Ok(Json(shop_page::phone_page(&st.db, &ctx).await?))
 }
 
 async fn get_settings(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<CustomerSettingsView>> {

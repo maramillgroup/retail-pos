@@ -68,7 +68,7 @@ export async function logoData(url: string): Promise<string> {
   return webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", 0.92);
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((ok, fail) => {
     const img = new Image();
     img.onload = () => ok(img);

@@ -32,6 +32,7 @@ import type { OrderRow } from "./generated/OrderRow";
 import type { OrderStatusInput } from "./generated/OrderStatusInput";
 import type { OrderView } from "./generated/OrderView";
 import type { FormField } from "./generated/FormField";
+import type { PhoneLink } from "./generated/PhoneLink";
 import type { SignupInvite } from "./generated/SignupInvite";
 import type { ApiError } from "./generated/ApiError";
 import type { CashPayees } from "./generated/CashPayees";
@@ -1008,6 +1009,8 @@ export const api = {
     request<undefined>("POST", `/sales/customers/${id}/erase`, { session }, { confirmation } satisfies CustomerErase),
   findCustomers: (session: string, phone: string) => request<CustomerFound[]>("GET", `/sales/customers/find?phone=${encodeURIComponent(phone)}`, { session }),
   foundCustomer: (session: string, id: string) => request<CustomerFound>("GET", `/sales/customers/find/${id}`, { session }),
+  /** Страница программы для телефона со значком магазина (ADR-0111). */
+  phoneLink: (device: string) => request<PhoneLink>("GET", "/sales/phone-page", { device }),
   signupInvite: (session: string) => request<SignupInvite>("GET", "/sales/customers/invite", { session }),
   customerSettings: (session: string) => request<CustomerSettingsView>("GET", "/sales/customers/settings", { session }),
   saveCustomerSettings: (session: string, body: Partial<CustomerSettingsInput>) => request<CustomerSettingsView>("POST", "/sales/customers/settings", { session }, body),
