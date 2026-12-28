@@ -59,6 +59,7 @@ test("ещё один магазин с телефона: владелец вы�
 
   await page.evaluate(() => localStorage.clear());
   await page.goto("./");
+  await page.getByRole("button", { name: "Войти как владелец" }).click();
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Пароль").fill("long-password-1");
   await page.getByRole("button", { name: "Далее" }).click();

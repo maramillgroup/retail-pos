@@ -69,7 +69,7 @@ pub(crate) fn routes() -> Routes {
 }
 
 /// Адрес посетителя ставит Caddy: он последний в `X-Forwarded-For`, всё левее мог прислать сам посетитель.
-fn ip(h: &HeaderMap) -> IpAddr {
+pub(crate) fn ip(h: &HeaderMap) -> IpAddr {
     h.get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.rsplit(',').next())

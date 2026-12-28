@@ -1455,6 +1455,10 @@ qty-sets = { $n } { $n ->
     }
 notify-device = Подключено устройство: { $name }
 notify-device-text = Вход по e-mail и паролю владельца
+notify-device-text-code = Личный телефон, подключён по коду из карточки
+phone-code-wrong = Код неверный
+phone-code-old = Код устарел, попросите новый
+phone-code-wider = У этого сотрудника прав больше. Код для его телефона выдаёт владелец магазина
 notify-digest = { $event }: { $n }
 notify-birthday = День рождения: { $name }
 notify-birthday-today = Сегодня
