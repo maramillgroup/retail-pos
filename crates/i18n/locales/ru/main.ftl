@@ -123,6 +123,7 @@ event-system-sync-held-name = Данные не приняты сервером
 event-system-pc-server-name = Работа без связи недоступна
 event-system-printer-name = Принтер недоступен
 event-assistant-budget-name = Предел расходов на Помощника
+event-system-update-name = Новая версия программы
 event-system-device-name = Подключение устройства
 event-assistant-asks-limit-name = Предел вопросов Помощнику
 event-assistant-ticket-reply-name = Ответ поддержки
@@ -492,6 +493,8 @@ notify-offline-minutes = Нет связи с сервером дольше { $m
 notify-offline-text = Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся
 notify-backup-failed = Резервная копия базы на компьютере не создана
 notify-backup-text = Проверьте свободное место на диске компьютера
+notify-update = Вышла новая версия программы: { $version }
+notify-update-text = Нажмите значок загрузки в верхней строке программы на компьютере
 notify-sync-held = Часть данных не принята сервером
 notify-sync-held-text = Записи сохранены на компьютере «{ $name }», программа отправит их снова. Повторится — отправьте журнал в поддержку
 

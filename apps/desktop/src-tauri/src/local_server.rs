@@ -142,6 +142,11 @@ pub fn start(app: &AppHandle) {
     let handle = app.clone();
     std::thread::spawn(move || {
         let result = launch(&handle, exe, data);
+        if result.is_ok() {
+            // Какая версия программы работает — для поддержки и проверки обновления (ADR-0105).
+            let version = option_env!("RETAIL_BUILD_LABEL").unwrap_or(env!("CARGO_PKG_VERSION"));
+            let _ = crate::journal::log_write(handle.clone(), format!("app {version}: pc server ready"));
+        }
         if let Ok(mut s) = handle.state::<LocalServer>().state.lock() {
             *s = Some(result);
         }
@@ -182,6 +187,18 @@ pub fn stop(app: &AppHandle) {
         }
         let _ = child.kill();
     }
+}
+
+/// Сервер остановили ради обновления, а оно не началось — запустить снова. Работающий не трогается.
+pub fn revive(app: &AppHandle) {
+    let st = app.state::<LocalServer>();
+    if !st.child.lock().is_ok_and(|c| c.is_none()) {
+        return;
+    }
+    if let Ok(mut s) = st.state.lock() {
+        *s = None;
+    }
+    start(app);
 }
 
 /// Адрес сервера ПК: `null` — сервера ПК нет в этой сборке; ждёт запуска до 120 с (первый запуск создаёт базу).

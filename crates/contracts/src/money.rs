@@ -103,9 +103,11 @@ pub struct ExpenseList {
     pub writeoffs: i64,
     pub categories: Vec<ExpenseCategory>,
     pub due: Vec<ExpenseDue>,
-    /// Наличные в кассе этого компьютера; пусто — смена закрыта.
+    /// Наличные в кассе этого компьютера, а если на нём смена закрыта — другой открытой; пусто — открытых смен нет.
     #[ts(type = "number | null")]
     pub cash_now: Option<i64>,
+    /// Номер смены, чьи это наличные, если она открыта на другом компьютере или телефоне.
+    pub cash_shift: Option<i32>,
     /// Текущий месяц магазина и его расходы.
     pub month: String,
     #[ts(type = "number")]

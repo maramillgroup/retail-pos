@@ -64,7 +64,7 @@ export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, bu
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
 export { BrandMark, LogoEditor, ProfileHead, logoData, prepareLogo } from "./logo";
 export { packCrop, unpackCrop, type LogoCrop } from "./logo-crop";
-export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osNotifyAllowed, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, setWindowTitle, printPage, saveBytes, saveFile, savePdf, sheetPaper, type OsNotified, type PrintPaper, type PrintResult, type SystemPrinter, copyText } from "./native";
+export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osNotifyAllowed, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, setWindowTitle, printPage, saveBytes, saveFile, savePdf, sheetPaper, type OsNotified, type PrintPaper, type PrintResult, type SystemPrinter, copyText, checkUpdate, downloadUpdate, installUpdate, updateState, type AppUpdate } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
@@ -126,6 +126,7 @@ export {
   type ReceiptLine,
 } from "./pos";
 export { DEFAULT_THEME, THEMES, ThemePicker, themeOf, type ThemeId } from "./theme";
+export { UpdateButton } from "./update";
 export { NOTIFY_LEVELS, NOTIFY_SECTIONS, NotifyBanner, NotifyBell, NotifyCenter, NotifyHomeBlock, NotifyLevel, NotifyRow, NotifyText, PosAlert, PosBell, type NotifyItem, type NotifySection } from "./notify";
 export { ManyList, type ManyOption } from "./manylist";
 export { NOTIFY_CATEGORIES, NOTIFY_TYPES, NotifyChips, NotifyField, AreaTabs, SETTINGS_AREAS, notifyArea, type SettingsArea, NotifyTypeCard } from "./notify-settings";

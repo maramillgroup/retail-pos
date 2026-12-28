@@ -123,6 +123,7 @@ event-system-sync-held-name = Деректерді сервер қабылдам
 event-system-pc-server-name = Байланыссыз жұмыс қолжетімсіз
 event-system-printer-name = Принтер қолжетімсіз
 event-assistant-budget-name = Көмекші шығысының шегі
+event-system-update-name = Бағдарламаның жаңа нұсқасы
 event-system-device-name = Құрылғыны қосу
 event-assistant-asks-limit-name = Көмекшіге сұрақтар шегі
 event-assistant-ticket-reply-name = Қолдау қызметінің жауабы
@@ -488,6 +489,8 @@ notify-offline-minutes = Сервермен байланыс { $minutes } мин
 notify-offline-text = Сатулар компьютерде сақталып жатыр, байланыс қалпына келгенде серверге жіберіледі
 notify-backup-failed = Компьютердегі базаның сақтық көшірмесі жасалмады
 notify-backup-text = Компьютер дискісіндегі бос орынды тексеріңіз
+notify-update = Бағдарламаның жаңа нұсқасы шықты: { $version }
+notify-update-text = Компьютердегі бағдарламаның жоғарғы жолындағы жүктеу белгішесін басыңыз
 notify-sync-held = Деректердің бір бөлігін сервер қабылдамады
 notify-sync-held-text = Жазбалар «{ $name }» компьютерінде сақталды, бағдарлама оларды қайта жібереді. Қайталанса — журналды қолдау қызметіне жіберіңіз
 

@@ -11,11 +11,16 @@ description = "Приложение для ПК (Tauri 2): оболочка ин
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# macos-private-api: без него окно страницы на macOS до первой отрисовки белое, `background_color` на него не действует
+# (замечание 823). Программа — не из App Store, запрет Apple на такие вызовы её не касается.
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 # Одна копия программы на компьютере (замечание 813). 2.5 требует Tauri 2.12 — перейти вместе с обновлением Tauri
 # и тогда вызвать `destroy` перед `local_server::stop`: 2.5.5 снимает «одну копию» только после остановки базы.
 tauri-plugin-single-instance = "~2.4.5"
+# Обновление программы (ADR-0105); 2.13 требует Tauri 2.12 — перейти вместе с ним.
+# Без «zip»: архивы zip для обновления не нужны (установщик Windows и .app.tar.gz), а у zip 4 есть уязвимости.
+tauri-plugin-updater = { version = "~2.12", default-features = false, features = ["rustls-tls", "system-proxy"] }
 # Тексты меню и сообщений — общие с сервером (ADR-0048).
 i18n = { path = "../../../crates/i18n" }
 serde = { version = "1", features = ["derive"] }

@@ -617,6 +617,21 @@ export function PosModal({
       prev?.focus();
     };
   }, []);
+  // Окно не помещается по высоте — плотный вид (`data-tight`): закреплённые внизу кнопки не закрывают остальное, сколько
+  // бы строк в нём ни было и какой бы ни был размер текста (замечание 1051).
+  useLayoutEffect(() => {
+    const el = box.current;
+    const scrim = el?.parentElement;
+    if (!center || !el || !scrim || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      delete el.dataset.tight;
+      if (el.offsetHeight > scrim.clientHeight) el.dataset.tight = "true";
+    };
+    const watch = new ResizeObserver(fit);
+    for (const x of [el, scrim]) watch.observe(x);
+    fit();
+    return () => watch.disconnect();
+  }, [center]);
   useScanner(() => undefined, noScan);
   const backdrop = useBackdropClose(view ? onClose : undefined);
   return (

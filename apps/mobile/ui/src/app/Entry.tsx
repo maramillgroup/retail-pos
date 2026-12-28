@@ -5,7 +5,7 @@ import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
 import { PinDots, PinPad } from "../ui/Pin";
 import { Btn, Failed, Field, IconBtn, initial } from "../ui/parts";
-import { FaceRefused, faceLogin, faceText, useFaceAvailable } from "./face";
+import { FaceRefused, faceIcon, faceLogin, faceText, useFaceAvailable } from "./face";
 import { useBackLayer } from "./nav";
 import { phonePlatform } from "./phone";
 
@@ -186,7 +186,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
                 {tr("kit.enter")}
               </Btn>
-              {face && <Btn icon="face" onClick={() => void byFace()}>{faceText.enter()}</Btn>}
+              {face && <Btn icon={faceIcon()} onClick={() => void byFace()}>{faceText.enter()}</Btn>}
             </>
           ) : (
             <PinPad
@@ -195,7 +195,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               corner={
                 face ? (
                   <button type="button" data-plain aria-label={faceText.enter()} onClick={() => void byFace()}>
-                    <Icon name="face" size={30} />
+                    <Icon name={faceIcon()} size={30} />
                   </button>
                 ) : (
                   <button type="button" data-plain aria-label={tr("app.scan_your_badge")} onClick={() => setScan(true)}>

@@ -43,6 +43,28 @@ pub async fn cash_now(conn: &mut PgConnection, device: Uuid) -> AppResult<Option
     ))
 }
 
+/// Наличные для «Расходов»: касса этого компьютера, а если на нём смена закрыта — открытая позже всех в магазине, с
+/// номером её смены (замечание 1027). Та же, что в «Финансы › Касса» (замечание 1008).
+pub async fn cash_in_store(
+    conn: &mut PgConnection,
+    store: Uuid,
+    device: Uuid,
+) -> AppResult<Option<(i64, Option<i32>)>> {
+    if let Some(cash) = cash_now(&mut *conn, device).await? {
+        return Ok(Some((cash, None)));
+    }
+    let other: Option<(Uuid, i32)> = sqlx::query_as(
+        "SELECT device_id, number FROM shifts WHERE store_id = $1 AND status = 'open' ORDER BY opened_at DESC LIMIT 1",
+    )
+    .bind(store)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((device, number)) = other else {
+        return Ok(None);
+    };
+    Ok(cash_now(conn, device).await?.map(|cash| (cash, Some(number))))
+}
+
 /// Можно ли взять столько из кассы: смена открыта и денег хватает. Спрашивают до PIN-кода (замечание 539).
 pub async fn can_take(conn: &mut PgConnection, ctx: &Ctx, amount: i64) -> AppResult<()> {
     need_shift(&mut *conn, ctx).await?;

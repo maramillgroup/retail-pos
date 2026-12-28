@@ -37,7 +37,7 @@ const BUILT_IN: &[BuiltIn] = articles! {
         "places";
     "money": "cash-operations", "expenses", "profit";
     "staff": "new-employee", "roles", "timesheet-pay";
-    "settings": "notifications", "printing", "numbers", "security", "backups";
+    "settings": "notifications", "printing", "numbers", "security", "backups", "program-update";
     "kkm": "fiscal-number";
     "news": "whats-new";
 };

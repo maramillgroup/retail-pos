@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod company;
 pub mod country;
+pub mod desktop;
 mod details;
 pub mod devices;
 pub mod files;

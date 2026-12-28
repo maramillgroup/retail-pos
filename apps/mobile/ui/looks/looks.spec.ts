@@ -364,7 +364,7 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   await page.goto("./");
   await login(page);
   await dismiss(page);
-  const face = page.getByRole("dialog").getByRole("button", { name: /^(Отпечаток или лицо|Подтвердить по Face ID)$/ });
+  const face = page.getByRole("dialog").getByRole("button", { name: /^(По отпечатку|Подтвердить по Face ID)$/ });
   await open("#/settings/roles");
   await page.getByRole("button", { name: /^Продавец/ }).first().click();
   await page.getByRole("button", { name: "Скидки", exact: true }).click();

@@ -22,6 +22,7 @@ use platform::migrate::ModuleMigrations;
 pub use module::MANIFEST;
 pub use services::{
     backup_failed, check_drafts, check_open_shifts, check_orders, demo, handlers, offline, spawn_cleanup,
+    update_available,
 };
 
 pub fn migrations() -> ModuleMigrations {

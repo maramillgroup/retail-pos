@@ -14,16 +14,16 @@ test("вход по Face ID: кнопка внизу, включение пос�
     options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   });
   await register(page, "Телефон с Face ID");
-  const face = page.getByRole("button", { name: "Войти по отпечатку или лицу" });
+  const face = page.getByRole("button", { name: "Войти по отпечатку" });
   await expect(face).toBeVisible();
-  await expect(page.getByRole("button", { name: "Сканируйте бейдж" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Отсканируйте свой бейдж" })).toHaveCount(0);
   await fits(page, "вход с Face ID");
 
   // Ещё не включён: подсказка, вход по PIN-коду и предложение включить.
   await face.click();
   await expect(page.getByRole("status").filter({ hasText: "не включён" })).toBeVisible();
   await login(page);
-  const sheet = page.getByRole("dialog", { name: "Вход по отпечатку или лицу" });
+  const sheet = page.getByRole("dialog", { name: "Вход по отпечатку" });
   await fits(page, "включение Face ID");
   await sheet.getByRole("button", { name: "Включить" }).click();
   await expect(sheet).toBeHidden();
@@ -43,7 +43,7 @@ test("вход по Face ID: кнопка внизу, включение пос�
 
   // «Этот телефон»: выключили и включили снова — своим PIN-кодом.
   await page.evaluate(() => (window.location.hash = "#/settings/phone"));
-  const line = page.getByRole("switch", { name: "Вход по отпечатку или лицу" });
+  const line = page.getByRole("switch", { name: "Вход по отпечатку" });
   await expect(line).toBeChecked();
   await line.click();
   await expect(line).not.toBeChecked();
@@ -55,7 +55,7 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await expect(line).toBeChecked();
 
   // Операция — тоже по Face ID (замечание 964): окно подтверждения, затем журнал и отвязка телефона.
-  const byFace = page.getByRole("dialog").getByRole("button", { name: "Отпечаток или лицо" });
+  const byFace = page.getByRole("dialog").getByRole("button", { name: "По отпечатку" });
   const flip = async () => {
     await page.evaluate(() => (window.location.hash = "#/settings/roles"));
     await page.getByRole("button", { name: /^Продавец/ }).first().click();
@@ -81,5 +81,31 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await page.getByRole("button", { name: "Отключить телефон от магазина" }).click();
   await byFace.click();
   await expect(page.getByRole("heading", { name: "Подключение телефона" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("телефон без блокировки экрана: вход по бейджу, «Этот телефон» говорит, что включить (замечание 968)", async ({ page }, info) => {
+  const errors = watch(page);
+  await page.addInitScript(() => {
+    const w = window as Window & { lockOn?: boolean };
+    Object.assign(window, { PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(w.lockOn === true) } });
+  });
+  const by = info.project.name === "android" ? "отпечатку" : "Face ID";
+  await register(page, "Телефон без отпечатка");
+  await expect(page.getByRole("button", { name: "Отсканируйте свой бейдж" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Войти по ${by}` })).toHaveCount(0);
+  await login(page);
+  await page.evaluate(() => (window.location.hash = "#/settings/phone"));
+  const line = page.getByRole("switch", { name: `Вход по ${by}` });
+  await expect(page.getByText(/^Недоступен\./)).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await fits(page, "«Этот телефон», телефон не готов");
+  // Включили блокировку в настройках телефона и вернулись в программу.
+  await page.evaluate(() => {
+    Object.assign(window, { lockOn: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(line).toBeVisible();
+  await expect(page.getByText(/^Недоступен\./)).toHaveCount(0);
   expect(errors).toEqual([]);
 });

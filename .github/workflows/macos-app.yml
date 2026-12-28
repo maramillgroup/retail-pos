@@ -45,6 +45,22 @@ jobs:
       - name: Сборка приложения (debug, без установщика)
         run: pnpm --filter @retail/desktop tauri build --debug --no-bundle
 
+      - name: Запуск с записью экрана — белого кадра до заставки нет (замечание 823)
+        run: |
+          mkdir -p selftest
+          # Запись начинается раньше программы; два запуска: первый и с прогретым кэшем.
+          for n in 1 2; do
+            screencapture -v -V 10 -x "selftest/start-$n.mov" &
+            rec=$!
+            sleep 3
+            apps/desktop/src-tauri/target/debug/retail-desktop > "selftest/start-$n.log" 2>&1 &
+            pid=$!
+            for i in $(seq 1 20); do kill -0 $rec 2>/dev/null || break; sleep 1; done
+            kill -INT $rec 2>/dev/null || true
+            kill "$pid" || true
+            sleep 2
+          done
+
       - name: Самопроверка с записью экрана
         run: |
           mkdir -p selftest
