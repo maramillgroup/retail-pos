@@ -34,13 +34,18 @@ signed() { codesign --verify --deep -vv "$app" || { echo "НЕТ: подпись
 
 before="$(look)"
 signed "до смены значка"
+# Скачанная и уже разрешённая владельцем программа: отметка о загрузке остаётся, запуск не должен сорваться.
+xattr -w com.apple.quarantine "01c3;$(printf %x "$(date +%s)");Safari;" "$app"
 start icon set
+grep -q "значок: готово" "$work/set.log" || { echo "НЕТ: скачанная программа не открылась до смены значка"; exit 1; }
 after="$(look)"
 echo "значок: было $before, стало $after"
 [ "$before" != "$after" ] || { echo "НЕТ: значок пакета не изменился"; exit 1; }
 grep -q "bundle icon: true" "$work/set.log" || { echo "НЕТ: macOS не дала сменить значок"; exit 1; }
 signed "со своим значком"
 start icon again
+grep -q "значок: готово" "$work/again.log" || { echo "НЕТ: программа со своим значком не открылась"; exit 1; }
+xattr -p com.apple.quarantine "$app" || echo "отметки о загрузке уже нет"
 if grep -q "bundle icon" "$work/again.log"; then echo "НЕТ: второй запуск снова меняет пакет"; exit 1; fi
 "$here/check-notify.sh" "$app"
 start icon-clear clear
