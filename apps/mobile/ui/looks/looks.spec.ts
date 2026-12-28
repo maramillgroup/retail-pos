@@ -534,6 +534,9 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
     await closeAll(page);
   }
   await open("#/settings/phone");
+  await page.getByRole("button", { name: "Значок с логотипом магазина" }).click();
+  await see.look("Этот телефон: значок с логотипом");
+  await closeAll(page);
   await page.getByRole("button", { name: "Отключить телефон от магазина" }).click();
   await expect(face).toBeVisible();
   await see.look("Отключение телефона");

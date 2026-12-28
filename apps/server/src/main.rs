@@ -77,10 +77,11 @@ async fn serve() -> AppResult<()> {
         .await
         .map_err(|e| AppError::Config(format!("не удалось занять адрес {}: {e}", cfg.bind)))?;
     tracing::info!(bind = %cfg.bind, version = env!("CARGO_PKG_VERSION"), "server started");
+    let shops = phone::Shops::new(state.db.clone(), state.files.clone());
     let mut router = app_with_backups(state, &cfg.cors_origins, backups);
     // Программа для телефона в браузере (ADR-0095); нет переменной — страницы нет.
     if let Some(dir) = std::env::var_os("RETAIL_PHONE_DIR").filter(|d| !d.is_empty()) {
-        router = router.merge(phone::pages(Path::new(&dir)));
+        router = router.merge(phone::pages(Path::new(&dir), shops));
     }
     axum::serve(listener, router)
         .with_graceful_shutdown(async {

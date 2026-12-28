@@ -34,6 +34,9 @@ export const phonePlatform = (userAgent: string): "android" | "ios" => (/Android
 type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> };
 const shell = (): Internals | null => (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__ ?? null;
 
+/** Установленное приложение, а не страница в браузере. */
+export const inApp = () => shell() !== null;
+
 /** Короткая вибрация: отсканировано, строка выделена. */
 export function buzz() {
   if (!phonePrefs().vibrate) return;

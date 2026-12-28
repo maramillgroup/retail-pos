@@ -33,7 +33,7 @@ export interface FirstLogin {
   user: string;
   pin: string;
 }
-export type OnConnected = (token: string, storeName: string, first?: FirstLogin) => void;
+export type OnConnected = (token: string, storeName: string, first?: FirstLogin) => void | Promise<void>;
 export type DeviceAbout = { device_name: string; platform: string; personal: boolean };
 
 /** Простой PIN-код: цифры одинаковые или идут подряд. */
@@ -98,7 +98,7 @@ export function useCreateStore(serverMail: boolean, device: DeviceAbout, onConne
   };
   const create = async (ownPin: string, code: string, another = owner !== undefined) => {
     const r = await api.createStore({ request_id: requestId, ...fields, email, pin: ownPin, code, another, ...device, app_version: __APP_VERSION__ });
-    if (r.result === "created") return onConnected(r.device_token, r.store_name, { user: r.owner_id, pin: ownPin });
+    if (r.result === "created") return await onConnected(r.device_token, r.store_name, { user: r.owner_id, pin: ownPin });
     setStores(r.stores);
     setStep("stores");
   };

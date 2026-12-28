@@ -251,6 +251,15 @@ pub struct SignupInvite {
     pub message: String,
 }
 
+/// Страница программы для телефона со значком и названием магазина (ADR-0111).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PhoneLink {
+    /// `/phone/?s=<код>` на сервере учёта.
+    pub path: String,
+    pub code: String,
+}
+
 /// Страница регистрации: что показать. Доступна без входа.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SignupForm {

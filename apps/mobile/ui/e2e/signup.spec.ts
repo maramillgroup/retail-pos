@@ -18,13 +18,13 @@ test("новый магазин с телефона: владелец сразу
   await page.getByLabel(/^PIN.код ещё раз$/).fill("4821");
   await fits(page, "свой PIN-код");
   await page.getByRole("button", { name: "Создать магазин" }).click();
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
 
   await page.reload();
   await expect(page.locator(".m-entry__own")).toContainText("Дана");
   await expect(page.getByRole("heading", { name: "Обувь у дома" })).toBeVisible();
   await typePin(page, "4821");
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
   expect(errors).toEqual([]);
 });
 

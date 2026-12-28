@@ -31,7 +31,7 @@ fn refuse<T>(text: &str) -> AppResult<T> {
     Err(AppError::Validation(text.into()))
 }
 
-async fn tenant(db: &Db, code: &str) -> AppResult<Uuid> {
+pub(super) async fn tenant(db: &Db, code: &str) -> AppResult<Uuid> {
     let mut tx = db.system_tx().await?;
     let id = repo::tenant_by_code(&mut tx, code).await?;
     tx.commit().await?;

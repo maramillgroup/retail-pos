@@ -10,7 +10,8 @@ import { Btn, Failed, Field, IconBtn, initial, Line, PickSheet, Seg } from "../u
 import { CreateStore, RestorePassword, StoresStep } from "./CreateStore";
 import { FaceRefused, faceIcon, faceLogin, faceText, useFaceAvailable } from "./face";
 import { useBackLayer } from "./nav";
-import { phonePlatform, phonePrefs, savePhonePrefs } from "./phone";
+import { inApp, phonePlatform, phonePrefs, savePhonePrefs } from "./phone";
+import { fromIcon } from "./shopIcon";
 
 /** Логотип магазина в круге или первая буква его названия. */
 export function Logo({ name, logo }: { name: string; logo: string | null }) {
@@ -53,7 +54,7 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
         return setBusy(false);
       }
       const r = await api.registerDevice({ ...known, store_id: store?.store_id, device_name: name.trim(), platform: phonePlatform(navigator.userAgent), app_version: __APP_VERSION__, ...(kind === "personal" && owner ? { owner_user_id: owner } : {}) });
-      onRegistered(r.device_token, r.store_name);
+      await onRegistered(r.device_token, r.store_name);
     } catch (err) {
       setError(err instanceof RequestError ? (err.offline ? tr("m.no_link") : err.message) : tr("app.device_register_failed"));
       setBusy(false);
@@ -162,6 +163,7 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
             <h1>{tr("m.register_title")}</h1>
             <p>{tr("m.register_lead")}</p>
           </div>
+          {phonePlatform(navigator.userAgent) === "ios" && !inApp() && !fromIcon() && <p className="m-note">{tr("m.icon_first")}</p>}
           <Field label={tr("app.owner_email")} type="email" inputMode="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <Field label={tr("app.password")} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Field label={tr("m.phone_name")} hint={tr("m.phone_name_hint")} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, request, test, type Page } from "@playwright/test";
 import { fits, login, opener, readSeed, register, watch } from "./helpers";
 
 // «Настройки» (макет телефона): вкладка — список, внутри — только выбранное, параметры те же, что на компьютере.
@@ -19,6 +19,26 @@ test.beforeAll(async ({ browser }) => {
   await login(page);
 });
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
+
+// Замечание 1143: значок на экране «Домой» — логотип магазина, подпись — его название.
+test("подключённый телефон ставит на экран «Домой» значок и название своего магазина", async () => {
+  const head = () => page.evaluate(() => ({ manifest: document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.href ?? "", title: document.title }));
+  const { manifest, title } = await head();
+  const made = (await (await page.request.get(manifest)).json()) as { name: string; start_url: string; icons: { src: string }[] };
+  expect(made.name).toBe(title);
+  expect(title).not.toBe("Учёт магазина");
+  expect((await page.request.get(new URL(made.icons[0]?.src ?? "", manifest).href)).headers()["content-type"]).toBe("image/png");
+  // Ссылка со значком открывает то же и на телефоне, который ещё не подключали.
+  const fresh = await request.newContext();
+  expect(await (await fresh.get(new URL(made.start_url, manifest).href)).text()).toContain(`<title>${title}</title>`);
+  await fresh.dispose();
+
+  await open("#/settings/phone");
+  await page.getByRole("button", { name: "Значок с логотипом магазина" }).click();
+  const sheet = page.getByRole("dialog", { name: "Значок с логотипом магазина" });
+  await expect(sheet.getByRole("listitem").first()).toContainText(test.info().project.name === "iphone" ? "«Поделиться»" : "«Добавить на главный экран»");
+  await sheet.getByRole("button", { name: "Закрыть" }).click();
+});
 
 test("вкладка — список страниц, внутри только выбранная, «Назад» возвращает к списку", async () => {
   await open("#/settings/company");

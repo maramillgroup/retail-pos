@@ -22,11 +22,11 @@ export function SignupPoster({ session, storeName, invite, onError, onClose }: {
 }
 
 /** Поле со ссылкой и кнопка «Скопировать»; система не дала — ссылка выделена, её копируют вручную. */
-export function LinkCopy({ id, link }: { id?: string; link: string }) {
+export function LinkCopy({ id, link, label }: { id?: string; link: string; label?: string }) {
   const [state, setState] = useState<"" | "done" | "manual">("");
   return (
     <span className="uk-copy">
-      <input id={id} className="uk-fp__input" readOnly value={link} aria-label={tr("customers.link")} onFocus={(e) => e.target.select()} />
+      <input id={id} className="uk-fp__input" readOnly value={link} aria-label={label ?? tr("customers.link")} onFocus={(e) => e.target.select()} />
       <Button variant="secondary" onClick={() => void copyText(link).then((ok) => setState(ok ? "done" : "manual"))}>
         {state === "done" ? tr("customers.copied") : tr("customers.copy")}
       </Button>
