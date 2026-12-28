@@ -31,6 +31,7 @@ export const ConfirmPeopleContext = createContext<ConfirmPeople | null>(null);
 export interface FaceConfirm {
   user: string;
   label: string;
+  icon: "face" | "finger";
   ask: () => Promise<string>;
 }
 export const FaceConfirmContext = createContext<FaceConfirm | null>(null);
@@ -41,7 +42,7 @@ export function FaceButton({ who, disabled, onAsk }: { who: string | undefined; 
   if (!face || face.user !== who) return null;
   return (
     <button type="button" className="uk-cf__face" disabled={disabled} onClick={() => onAsk(async () => ({ by: "face", code: await face.ask() }))}>
-      <Icon name="face" size={24} />
+      <Icon name={face.icon} size={24} />
       {face.label}
     </button>
   );
