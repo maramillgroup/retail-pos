@@ -31,6 +31,7 @@ import {
 import { api, RequestError, type NotifyScope, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
 import { useViewer } from "../../app/security";
+import { cleanRoleName, roleNameError } from "./roleName";
 import { SettingsTabs } from "./tabs";
 import { tr, trForms } from "../../i18n";
 
@@ -439,10 +440,9 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
   };
   /** Название роли: занятое — ошибка у поля, без окна PIN-кода (замечания 12, 13 к b1.5). */
   const rename = (v: string): string | null => {
-    const n = v.trim();
-    if (!n) return tr("settings.enter_role_name");
-    const twin = roles?.find((r) => r.role_id !== roleId && r.name.trim().toLowerCase() === n.toLowerCase());
-    if (twin) return tr("settings.role_exists", { twin: twin.name });
+    const bad = roleNameError(v, roles ?? [], roleId ?? undefined);
+    if (bad) return bad;
+    const n = cleanRoleName(v);
     setName(n);
     setRenaming(false);
     if (n !== detail?.name) setSaving(true);
@@ -707,11 +707,12 @@ function CreateForm({
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return setError(tr("settings.enter_role_name"));
+    const bad = roleNameError(name, roles);
+    if (bad) return setError(bad);
     setBusy(true);
     setError(null);
     try {
-      await onCreate(name.trim(), from || null);
+      await onCreate(cleanRoleName(name), from || null);
     } catch (err) {
       setError(err instanceof RequestError ? err.message : tr("settings.role_create_failed"));
       setBusy(false);

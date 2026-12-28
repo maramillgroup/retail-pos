@@ -382,6 +382,52 @@ async fn role_permissions_are_saved_with_pin_and_checked_on_server() {
     assert_eq!(dup.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", dup.body);
     assert!(dup.body.to_string().contains("уже есть"), "{:?}", dup.body);
     let cashier = created.body["role_id"].as_str().unwrap().to_owned();
+    // ADR-0114: лишние пробелы не делают название другим, «Владелец» — только у роли владельца.
+    for (name, why) in [("  КАССИР ", "уже есть"), ("владелец", "название роли владельца")]
+    {
+        let made = post("/api/v1/auth/roles".into(), json!({ "name": name, "copy_from": null })).await;
+        assert_eq!(made.status, StatusCode::UNPROCESSABLE_ENTITY, "{name}: {:?}", made.body);
+        assert!(made.body.to_string().contains(why), "{name}: {:?}", made.body);
+        let named = post(
+            format!("/api/v1/auth/roles/{seller_role}/name"),
+            json!({ "name": name }),
+        )
+        .await;
+        assert_eq!(
+            named.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{name}: {:?}",
+            named.body
+        );
+        assert!(named.body.to_string().contains(why), "{name}: {:?}", named.body);
+    }
+    let spaced = post(
+        "/api/v1/auth/roles".into(),
+        json!({ "name": " Старший   кассир ", "copy_from": null }),
+    )
+    .await;
+    assert_eq!(spaced.body["name"], "Старший кассир", "{:?}", spaced.body);
+    let twin = post(
+        "/api/v1/auth/roles".into(),
+        json!({ "name": "старший кассир", "copy_from": null }),
+    )
+    .await;
+    assert_eq!(twin.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", twin.body);
+    let two = json!({ "name": "Пекарь", "copy_from": null });
+    let (a, b) = tokio::join!(
+        post("/api/v1/auth/roles".into(), two.clone()),
+        post(
+            "/api/v1/auth/roles".into(),
+            json!({ "name": "ПЕКАРЬ", "copy_from": null })
+        )
+    );
+    assert_eq!(
+        [a.status, b.status].iter().filter(|s| **s == StatusCode::OK).count(),
+        1,
+        "одновременно: {:?} {:?}",
+        a.body,
+        b.body
+    );
     let renamed = post(
         format!("/api/v1/auth/roles/{cashier}"),
         json!({ "name": "ПРОДАВЕЦ", "permissions": granted(&created.body), "home_blocks": created.body["home_blocks"], "confirmation": pin }),
@@ -832,5 +878,57 @@ async fn confirmers_have_rights_and_a_held_role_names_who_holds_it() {
         "{:?}",
         gone.body
     );
+    t.drop().await;
+}
+
+/// Повторы названий, которые уже есть (ADR-0114): роли не объединяются, у второй — номер, запись в журнале.
+#[tokio::test]
+async fn existing_role_name_twins_get_a_number() {
+    let t = TestDb::new().await;
+    let s = seed::demo(&t.db, "Демо", "twins@example.kz", "owner-password-123")
+        .await
+        .unwrap();
+    for name in [
+        "кассир",
+        "Кассир",
+        " Кассир  ",
+        "Кассир 2",
+        "Старший  продавец",
+        "владелец",
+    ] {
+        sqlx::query("INSERT INTO roles (id, tenant_id, code, name, created_at) VALUES (gen_random_uuid(), $1, 'custom', $2, clock_timestamp())")
+            .bind(s.tenant_id)
+            .bind(name)
+            .execute(&t.owner)
+            .await
+            .unwrap();
+    }
+    let run = async || {
+        let sql = include_str!("../../../crates/modules/auth/migrations/110015_role_names.up.sql");
+        sqlx::raw_sql(sql).execute(&t.owner).await.unwrap();
+        sqlx::query_scalar::<_, String>("SELECT name FROM roles ORDER BY code = 'custom', created_at, name")
+            .fetch_all(&t.owner)
+            .await
+            .unwrap()
+    };
+    let names = run().await;
+    assert_eq!(
+        names[3..],
+        [
+            "кассир",
+            "Кассир 3",
+            "Кассир 4",
+            "Кассир 2",
+            "Старший продавец",
+            "владелец 2"
+        ]
+    );
+    assert!(names[..3].contains(&"Владелец".to_owned()));
+    assert_eq!(run().await, names, "повторный запуск ничего не меняет");
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE comment LIKE '%ADR-0114%'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(logged, 4);
     t.drop().await;
 }

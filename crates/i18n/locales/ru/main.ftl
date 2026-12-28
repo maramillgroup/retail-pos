@@ -284,6 +284,8 @@ face-off = Вход по Face ID на телефоне выключен
 
 role-name-length = Название роли — от 1 до 40 символов
 role-exists = Роль «{ $name }» уже есть
+role-owner-names = владелец, иесі, дүкен иесі
+role-name-of-owner = «{ $name }» — название роли владельца. Выберите другое
 confirm-own-pin-or-badge = Подтвердите своим PIN-кодом или бейджем
 role-unknown-permission = Неизвестное право «{ $code }»
 role-unknown-block = Неизвестный блок Главной «{ $b }»

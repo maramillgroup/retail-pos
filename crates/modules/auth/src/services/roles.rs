@@ -176,12 +176,32 @@ pub const HOME_BLOCKS: &[&str] = &[
     "recent_events",
 ];
 
-fn role_name_checked(name: &str) -> AppResult<&str> {
-    let name = name.trim();
+/// Название без лишних пробелов: «Старший  кассир » и «Старший кассир» — одно и то же (ADR-0114).
+fn role_name_checked(name: &str) -> AppResult<String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() || name.chars().count() > 40 {
         return Err(AppError::Validation(i18n::tr("role-name-length").into()));
     }
     Ok(name)
+}
+
+/// Названия ролей магазина не повторяются (ADR-0114). Замок — до конца транзакции: две роли, созданные одновременно,
+/// одинаковыми не станут.
+async fn name_free(conn: &mut PgConnection, name: &str, code: &str, except: Option<Uuid>) -> AppResult<()> {
+    // Так называется только роль владельца — на обоих языках, даже если он назвал её иначе.
+    let of_owner = i18n::tr("role-owner-names")
+        .split(", ")
+        .any(|n| n == name.to_lowercase());
+    if code != RoleCode::Owner.as_str() && of_owner {
+        return Err(AppError::Validation(i18n::t!("role-name-of-owner", name = name)));
+    }
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('roles:' || app_tenant()::text, 0))")
+        .execute(&mut *conn)
+        .await?;
+    if repo::role_name_taken(conn, name, except).await? {
+        return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
+    }
+    Ok(())
 }
 
 /// Роль «Владелец» переименовывает только владелец (замечание 566).
@@ -209,10 +229,9 @@ pub async fn create_role(
 ) -> AppResult<contracts::api::RoleDetail> {
     let by = ctx.user()?;
     let name = role_name_checked(&req.name)?;
+    let name = name.as_str();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    if repo::role_name_taken(&mut tx, name, None).await? {
-        return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
-    }
+    name_free(&mut tx, name, RoleCode::Custom.as_str(), None).await?;
     let (blocks, grants, notify) = match req.copy_from {
         Some(src) => {
             let head = repo::role_head(&mut tx, src).await?.ok_or(AppError::NotFound)?;
@@ -285,6 +304,7 @@ pub async fn save_role(
         return Err(AppError::Validation(i18n::tr("confirm-own-pin-or-badge").into()));
     }
     let name = role_name_checked(&req.name)?;
+    let name = name.as_str();
     let mut wanted: Vec<&PermissionDef> = Vec::new();
     for code in &req.permissions {
         let def = MATRIX
@@ -377,9 +397,7 @@ pub async fn save_role(
     }
     if head.name != name {
         may_rename(&mut tx, by, &head.code).await?;
-    }
-    if head.name != name && repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
-        return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
+        name_free(&mut tx, name, &head.code, Some(role_id)).await?;
     }
     if head.name != name
         && let Err(e) = repo::rename_role(&mut tx, role_id, name, Some(by)).await
@@ -524,10 +542,8 @@ pub async fn delete_role(
 /// Новое название роли, в том числе встроенной (Настройки › Роли и права); права не меняются.
 pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<()> {
     let by = ctx.user()?;
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > 40 {
-        return Err(AppError::Validation(i18n::tr("role-name-length").into()));
-    }
+    let name = role_name_checked(name)?;
+    let name = name.as_str();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     let old = head.name;
@@ -535,9 +551,7 @@ pub async fn rename(db: &Db, ctx: &Ctx, role_id: Uuid, name: &str) -> AppResult<
         return Ok(());
     }
     may_rename(&mut tx, by, &head.code).await?;
-    if repo::role_name_taken(&mut tx, name, Some(role_id)).await? {
-        return Err(AppError::Validation(i18n::t!("role-exists", name = name)));
-    }
+    name_free(&mut tx, name, &head.code, Some(role_id)).await?;
     match repo::rename_role(&mut tx, role_id, name, Some(by)).await {
         Ok(true) => {}
         Ok(false) => return Err(AppError::NotFound),

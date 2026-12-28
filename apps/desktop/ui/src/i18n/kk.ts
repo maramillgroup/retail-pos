@@ -1202,6 +1202,8 @@ export const kk: Record<StringKey, string> = {
   "settings.only_your_rights": "Өзіңізде жоқ құқықтарды беруге болмайды. Оларды иесі немесе сол құқығы бар қызметкер қосады",
   "settings.delete_role": "Рөлді жою",
   "settings.role_exists": "«{twin}» рөлі бар — басқа атау таңдаңыз",
+  "settings.role_owner_names": "владелец, иесі, дүкен иесі",
+  "settings.role_name_of_owner": "«{name}» — дүкен иесі рөлінің атауы, басқасын таңдаңыз",
   "settings.save_role": "Рөлді сақтау",
   "settings.save_role_named": "«{name}» рөлін сақтау",
   "settings.rights_change_now": "Құқықтар осы рөлдегі барлық қызметкерде бірден өзгереді.",

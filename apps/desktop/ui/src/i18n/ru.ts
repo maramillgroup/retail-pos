@@ -1203,6 +1203,8 @@ export const ru = {
   "settings.only_your_rights": "Права, которых у вас нет, выдать нельзя. Их добавляет владелец или сотрудник, у которого они есть",
   "settings.delete_role": "Удалить роль",
   "settings.role_exists": "Роль «{twin}» уже есть — выберите другое название",
+  "settings.role_owner_names": "владелец, иесі, дүкен иесі",
+  "settings.role_name_of_owner": "«{name}» — название роли владельца, выберите другое",
   "settings.save_role": "Сохранить роль",
   "settings.save_role_named": "Сохранить роль «{name}»",
   "settings.rights_change_now": "Права изменятся сразу у всех сотрудников с этой ролью.",

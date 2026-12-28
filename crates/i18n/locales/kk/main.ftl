@@ -284,6 +284,8 @@ face-off = Телефонда Face ID арқылы кіру өшірілді
 
 role-name-length = Рөл атауы — 1-ден 40 таңбаға дейін
 role-exists = «{ $name }» рөлі бұрыннан бар
+role-owner-names = владелец, иесі, дүкен иесі
+role-name-of-owner = «{ $name }» — дүкен иесі рөлінің атауы. Басқасын таңдаңыз
 confirm-own-pin-or-badge = Өз PIN-кодыңызбен немесе бейджіңізбен растаңыз
 role-unknown-permission = Белгісіз құқық «{ $code }»
 role-unknown-block = Басты беттің белгісіз блогы «{ $b }»
