@@ -10,8 +10,8 @@ use contracts::catalog::References;
 use contracts::numbering;
 use contracts::pos::{ReceiptQuery, ShiftQuery};
 use contracts::stock::{
-    DocumentFilter, DocumentInput, DocumentView, ImportApplyInput, ImportRowInput, LineInput, ProductFilter,
-    ProductRow, RevaluePriceInput, SupplierFilter,
+    AttributeInput, DocumentFilter, DocumentInput, DocumentView, ImportApplyInput, ImportRowInput, LineInput,
+    ProductFilter, ProductRow, RevaluePriceInput, SupplierFilter,
 };
 use contracts::{Many, Permission};
 use module_money::services::gross::{Gross, Range, gross};
@@ -633,6 +633,8 @@ struct ReceiptLine {
     brand: String,
     material: String,
     country: String,
+    /// Прочие столбцы таблицы остатков: «Подошва», «Дата партии».
+    attributes: Vec<AttributeInput>,
     sizes: String,
     cost: String,
     price: String,
@@ -649,6 +651,8 @@ struct ReceiptArgs {
     supplier_doc_date: Option<String>,
     comment: Option<String>,
     markup_percent: Option<i64>,
+    /// Наценка, от которой считать закупочную по цене продажи: только по просьбе сотрудника.
+    cost_from_price_markup: Option<i64>,
     lines: Vec<ReceiptLine>,
 }
 
@@ -674,6 +678,17 @@ async fn sale_price(db: &Db, ctx: &Ctx, cost: &str, markup: Option<i64>) -> AppR
     Ok(money(new.new_price))
 }
 
+/// Примерная закупочная цена — цена продажи без наценки, до 100 (меньше 1 000 — до 1).
+fn cost_from_price(price: i64, percent: i64) -> Option<i64> {
+    let whole = percent.checked_add(100).filter(|_| (1..=1000).contains(&percent))?;
+    let round = |step: i64| -> Option<i64> {
+        let part = whole.checked_mul(step)?;
+        Some(price.checked_mul(100)?.checked_add(part / 2)? / part * step)
+    };
+    let near = round(100)?;
+    if near < 100_000 { Some(near) } else { round(10_000) }
+}
+
 async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: &mut Found) -> AppResult<Value> {
     let mut rows = Vec::with_capacity(a.lines.len());
     let mut doubts = HashMap::new();
@@ -695,7 +710,7 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
             brand: l.brand.clone(),
             material: l.material.clone(),
             country: l.country.clone(),
-            attributes: vec![],
+            attributes: l.attributes.clone(),
             sizes: l.sizes.clone(),
             cost: l.cost.clone(),
             price: l.price.clone(),
@@ -734,6 +749,39 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
                 _ => sale_price(db, ctx, &row.cost, a.markup_percent).await?,
             },
         };
+    }
+    // Свой артикул уже есть в базе: количество прибавилось бы к остатку молча — сначала спросить сотрудника.
+    // Похожих (`similar`) у такой строки нет: карточку определил сам артикул. Есть он и в этом же черновике — снимки
+    // перекрылись.
+    let present: Vec<Value> = (1_i32..)
+        .zip(&a.lines)
+        .filter(|(_, l)| !l.article.trim().is_empty() && !same(&l.choice, &l.article))
+        .filter(|(n, _)| {
+            first
+                .rows
+                .iter()
+                .any(|r| r.line == *n && r.status == "found" && r.similar.is_empty())
+        })
+        .map(|(n, l)| json!({ "line": n, "article": l.article, "name": l.name, "sizes": l.sizes }))
+        .collect();
+    if !present.is_empty() {
+        return Ok(json!({ "created": false, "already_in_store": present }));
+    }
+    let mut estimated = 0;
+    if let Some(percent) = a
+        .cost_from_price_markup
+        .filter(|_| ctx.granted.has(Permission::StockProductsViewCost))
+    {
+        for row in rows.iter_mut().filter(|r| r.cost.trim().is_empty()) {
+            // Нечитаемую цену назовёт проверка строк ниже.
+            let Ok(Some(sale)) = price(Some(&row.price)) else {
+                continue;
+            };
+            let cost =
+                cost_from_price(sale, percent).ok_or_else(|| AppError::Validation(i18n::tr("ai-bad-markup").into()))?;
+            row.cost = money(cost);
+            estimated += 1;
+        }
     }
     let check = import::check(db, ctx, a.document_id, &rows).await?;
     if check.errors > 0 {
@@ -781,6 +829,9 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
             let unknown = a.supplier.as_ref().filter(|_| supplier_id.is_none());
             let comment = [
                 unknown.map(|n| i18n::t!("ai-supplier-comment", name = n)),
+                a.cost_from_price_markup
+                    .filter(|_| estimated > 0)
+                    .map(|n| i18n::t!("ai-estimated-cost", percent = n)),
                 a.comment.clone(),
             ]
             .into_iter()
@@ -820,7 +871,10 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
         "created": true, "document_id": d.id, "number": d.number.map(numbering::text), "supplier_set": d.supplier_id.is_some(),
         "products": products_in(&d), "qty": d.total_qty, "cost": d.total_cost.map(money),
         "sale_amount": money(d.total_sale), "new_products": check.new_count, "found_products": check.found_count,
-        "lines_to_check": uncertain,
+        "lines_to_check": uncertain, "lines_received": a.lines.len(), "estimated_costs": estimated,
+        "warnings": check.rows.iter()
+            .filter_map(|r| r.warning.as_ref().map(|w| json!({ "line": r.line, "article": r.article, "warning": w })))
+            .collect::<Vec<_>>(),
     }))
 }
 
