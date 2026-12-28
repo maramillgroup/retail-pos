@@ -10,7 +10,8 @@ $programs = [Environment]::GetFolderPath("Programs")
 $pinned = Join-Path $env:APPDATA "Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
 [void](New-Item -ItemType Directory -Force $pinned)
 $shell = New-Object -ComObject Shell.Application
-$appId = [Text.Encoding]::Unicode.GetBytes("kz.maramill.retail")
+# С нулём в конце: та же строка есть внутри пути к файлу значка.
+$appId = [Text.Encoding]::Unicode.GetBytes("kz.maramill.retail`0")
 
 # Ярлык с русским именем: WScript.Shell пишет только латиницу, поэтому переименовывается готовый.
 function New-Link([string]$Path, [string]$Target) {
