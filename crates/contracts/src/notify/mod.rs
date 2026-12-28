@@ -170,6 +170,7 @@ impl EventDef {
     /// пишем (замечание 706).
     fn concerns(&self) -> &'static [Permission] {
         match (self.code, self.section) {
+            (events::ASKED, _) => &[],
             ("promos.new", _) => &[Permission::SalesPromosManage],
             (_, Section::Orders) => &[Permission::SalesOrdersManage],
             (_, Section::Pos) => &[Permission::PosSell, Permission::MoneyCashView],
@@ -201,7 +202,7 @@ impl EventDef {
 
     /// Есть в «Настройки › Уведомления».
     pub fn listed(&self) -> bool {
-        self.code != events::EXPORT_READY
+        self.code != events::EXPORT_READY && self.code != events::ASKED
     }
 }
 

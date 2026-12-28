@@ -687,15 +687,10 @@ pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> Ap
 
 /// Товар убрали из набираемого чека с подтверждением сотрудника на кассе: сам чек ещё на компьютере, остаётся запись.
 pub async fn remove_line(db: &Db, ctx: &Ctx, input: &RemoveLineInput) -> AppResult<()> {
-    let who = module_auth::confirm_by_any(
-        db,
-        ctx,
-        Permission::PosLineRemove,
-        Some(&input.confirmation),
-        Utc::now(),
-    )
-    .await?;
+    let given = Some(&input.confirmation);
+    let who = module_auth::confirm_or_asked(db, ctx, Permission::PosLineRemove, given, Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    module_auth::spend_ask(&mut tx, given, None).await?;
     let diff = serde_json::json!({ "removed_sku": input.sku_id, "qty": input.qty, "approved_by": who.user_id });
     record(&mut tx, ctx, "pos_checks", input.check_id, Action::Delete, who.by, diff).await?;
     tx.commit().await?;
@@ -773,7 +768,8 @@ pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveI
         _ => return Err(AppError::Validation(i18n::tr("approval-kind").into())),
     };
     let now = Utc::now();
-    let who = confirm_opt(db, ctx, permission, Some(&input.confirmation), now).await?;
+    let given = Some(&input.confirmation);
+    let who = module_auth::confirm_or_asked(db, ctx, permission, given, now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     need_shift(&mut tx, ctx).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
@@ -792,6 +788,12 @@ pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveI
     if kind == DISCOUNT {
         check_discount_limit(&mut tx, &who, &q.lines.iter().collect::<Vec<_>>(), cur).await?;
     }
+    let sum = if kind == DISCOUNT {
+        q.lines.iter().map(|l| l.discount).sum()
+    } else {
+        q.lines.iter().map(|l| l.amount).sum()
+    };
+    module_auth::spend_ask(&mut tx, given, Some(sum)).await?;
     for l in &q.lines {
         r::approve(
             &mut tx,
@@ -1557,7 +1559,8 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
         }
         tx.commit().await?;
     }
-    let who = confirm_opt(db, ctx, Permission::PosReturn, input.confirmation.as_ref(), now).await?;
+    let given = input.confirmation.as_ref();
+    let who = module_auth::confirm_or_asked(db, ctx, Permission::PosReturn, given, now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     not_counting(&mut tx, d.store_id).await?;
@@ -1578,6 +1581,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
         cash,
         card,
     } = plan_return(&mut tx, cur, sale.id, &sold, &input.lines).await?;
+    module_auth::spend_ask(&mut tx, given, Some(total.amount())).await?;
     // Предел возврата у подтвердившего (ADR-0119): выше — разрешает другой сотрудник.
     if let Some(max) = module_auth::return_max(&mut tx, who.user_id).await?
         && total.amount() > max
@@ -1719,7 +1723,8 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     } else {
         Permission::PosCashOut
     };
-    let who = confirm_opt(db, ctx, right, input.confirmation.as_ref(), now).await?;
+    let given = input.confirmation.as_ref();
+    let who = module_auth::confirm_or_asked(db, ctx, right, given, now).await?;
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     // Ответ потерялся, и операцию прислали снова: денег в кассе уже столько, сколько после неё (замечание 1101).
@@ -1736,6 +1741,7 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
         tx.commit().await?;
         return Ok(s);
     }
+    module_auth::spend_ask(&mut tx, given, Some(input.amount)).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     let operation = if kind == "in" { "cash_in" } else { "cash_out" };
     let reason = r::reason_of(&mut tx, input.reason_id, operation)

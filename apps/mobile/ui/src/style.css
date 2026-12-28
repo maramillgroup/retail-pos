@@ -583,6 +583,35 @@ body {
   color: var(--muted);
   font-size: 14px;
 }
+.m-ask {
+  display: grid;
+  margin: 0;
+}
+.m-ask > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.m-ask > div:last-child {
+  border-bottom: 0;
+}
+.m-ask dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.m-ask small {
+  display: block;
+  color: var(--muted);
+}
+.m-ask dd {
+  flex: none;
+  max-width: 55%;
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
 .m-todo {
   display: grid;
   gap: 10px;

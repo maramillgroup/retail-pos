@@ -133,11 +133,16 @@ pub const EVENTS: &[EventDef] = &[
     ev("assistant.budget", System, Warning, [APP, OFF, OFF]),
     // Вышла новая версия программы (ADR-0105): сообщает сервер учёта.
     ev("system.update", System, Info, [APP, APP, OFF]),
+    // Просят разрешение (ADR-0121): каждому, кому это разрешено; ждать до утра и до сводки нельзя.
+    requester(ev(ASKED, Pos, Error, [PC, PC, PC])),
     ev("system.device", System, Control, [APP, OFF, OFF]),
     ev("assistant.asks_limit", System, Info, [DAILY, OFF, OFF]),
     requester(ev("assistant.ticket_reply", System, Info, [PC, PC, PC])),
     requester(ev(EXPORT_READY, System, Info, [PC, PC, PC])),
 ];
+
+/// Просят разрешение: получателей называет сам запрос, поэтому настроек у события нет.
+pub(super) const ASKED: &str = "auth.ask";
 
 /// Долгих выгрузок пока нет: в настройках события нет, чтобы не настраивать то, что не приходит.
 pub(super) const EXPORT_READY: &str = "system.export_ready";

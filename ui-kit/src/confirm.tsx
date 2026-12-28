@@ -9,8 +9,8 @@ import { NoBreak } from "./nobreak";
 
 const OTHER = tr("kit.other");
 
-/** Подтверждение для сервера: PIN сотрудника, его бейдж (ТЗ 4.3) или Face ID на телефоне (ADR-0096). */
-export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string } | { by: "face"; code: string };
+/** Подтверждение для сервера: PIN сотрудника, его бейдж (ТЗ 4.3), Face ID на телефоне (ADR-0096) или разрешение с телефона (ADR-0121). */
+export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { by: "badge"; code: string } | { by: "face"; code: string } | { by: "asked"; ask: string };
 
 /**
  * Кто может подтвердить: сотрудники магазина, вошедший и обновление списка — даёт программа (`app/ConfirmStaff.tsx`).
@@ -144,6 +144,7 @@ export function ConfirmDialog({
   right,
   self,
   person,
+  below,
   onConfirm,
   onClose,
 }: {
@@ -174,6 +175,8 @@ export function ConfirmDialog({
   /** Кого касается действие: он подтверждает и без права `right` — и выбран сразу (замечание 900). */
   self?: string;
   person?: string;
+  /** Под полем PIN-кода: другой способ — «Отправить запрос на телефон» (ADR-0121). */
+  below?: ReactNode;
   onConfirm: (by: ConfirmBy, reason: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -411,6 +414,7 @@ export function ConfirmDialog({
             <FaceButton who={confirms} disabled={busy} onAsk={(ask) => void run(ask)} />
           </PinBox>
         )}
+        {pin && !blocked && below}
         {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}
         {!blocked && (
           <span className="uk-cf__error" role={error || pin || reasonLabel || reasons ? "alert" : undefined}>

@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use chrono::Timelike;
 use contracts::events::{
-    CASH_MOVED, DEVICE_REGISTERED, EXPENSE_CREATED, ORDER_CANCELLED, PRICE_CHANGED, RIGHTS_CHANGED, SALARY_PAID,
-    SHIFT_OPENED, STOCK_DOCUMENT_POSTED, STOCK_DOCUMENT_UNPOSTED,
+    CASH_MOVED, DEVICE_REGISTERED, EXPENSE_CREATED, ORDER_CANCELLED, PERMISSION_ANSWERED, PERMISSION_ASKED,
+    PRICE_CHANGED, RIGHTS_CHANGED, SALARY_PAID, SHIFT_OPENED, STOCK_DOCUMENT_POSTED, STOCK_DOCUMENT_UNPOSTED,
 };
 use contracts::notify::{
     self as reg, Audience, EventDef, Freq, Level, NotificationList, NotificationQuery, NotificationView,
@@ -74,6 +74,8 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
         EXPENSE_CREATED => operations::expense(conn, payload).await,
         SALARY_PAID => operations::salary(conn, payload).await,
         RIGHTS_CHANGED => operations::rights(conn, payload).await,
+        PERMISSION_ASKED => operations::asked(conn, payload).await,
+        PERMISSION_ANSWERED => settle(conn, &["auth.ask"], uuid_of(payload, "ask_id")).await,
         DEVICE_REGISTERED => operations::device(conn, payload).await,
         PIN_FAILED => pin_failed(conn, payload).await,
         ORDER_CREATED => order_created(conn, payload).await,

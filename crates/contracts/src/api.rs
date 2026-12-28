@@ -388,6 +388,67 @@ pub enum Confirmation {
     Face {
         code: String,
     },
+    /// Разрешили с телефона (ADR-0121): номер запроса. Действует один раз, на то же действие и не большую сумму.
+    Asked {
+        ask: Uuid,
+    },
+}
+
+/// Строка запроса разрешения: «Туфли Milana, 37» — «24 900 ₸».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AskLine {
+    pub label: String,
+    pub value: String,
+}
+
+/// Запрос разрешения у тех, кому это разрешено (ADR-0121). `id` создаёт программа: повторная отправка второго не создаёт.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AskInput {
+    pub id: Uuid,
+    /// Код права: возврат, скидка, внесение, изъятие, продажа без остатка, удаление товара из чека.
+    pub permission: String,
+    pub title: String,
+    pub lines: Vec<AskLine>,
+    /// Разрешают эту сумму и меньше.
+    #[ts(type = "number | null")]
+    pub amount: Option<i64>,
+    /// Скидка, сотые доли процента: её сверяют с пределом того, кто разрешает.
+    pub percent_bp: Option<i32>,
+}
+
+/// Запрос разрешения: для того, кто просит, и для того, кто отвечает.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AskView {
+    pub id: Uuid,
+    /// `waiting`, `allowed`, `refused`, `cancelled`, `expired`.
+    pub status: String,
+    pub permission: String,
+    pub title: String,
+    pub lines: Vec<AskLine>,
+    #[ts(type = "number | null")]
+    pub amount: Option<i64>,
+    pub asked_by: String,
+    /// Касса, с которой просят.
+    pub device: String,
+    pub asked_at: String,
+    /// Кому отправлено.
+    pub to: Vec<String>,
+    pub decided_by: Option<String>,
+    pub decided_by_id: Option<Uuid>,
+    pub decided_via: Option<String>,
+    pub decided_at: Option<String>,
+}
+
+/// Ответ на запрос разрешения. Разрешают со своим PIN-кодом, бейджем или Face ID; отклоняют без него.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AskAnswer {
+    pub allow: bool,
+    #[serde(default)]
+    pub confirmation: Option<Confirmation>,
 }
 
 /// Личная настройка сотрудника: вид списка, фильтры, сортировка, период (ТЗ 6.2 `user_prefs`, замечание 73 к b1.2).

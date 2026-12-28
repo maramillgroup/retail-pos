@@ -633,3 +633,38 @@ group("own-pin", "свой PIN-код вместо временного", async 
   await page.locator(".uk-pin-input button").nth(1).click();
   await see.look("Свой PIN-код: второе поле");
 }, false);
+
+// Ответ на запрос разрешения (ADR-0121): сам запрос подставлен — его шлёт касса другого сотрудника.
+group("answer", "разрешить или отклонить запрос из кассы", async ({ page, see, open }) => {
+  const ask = {
+    id: "01900000-0000-7000-8000-000000000001",
+    permission: "pos.discount",
+    title: "Скидка",
+    lines: [
+      { label: "Ботинки женские зимние на шнуровке, чёрный, 38", value: "128 900 ₸" },
+      { label: "Со скидкой", value: "116 010 ₸" },
+    ],
+    amount: 1_289_000,
+    percent_bp: 1000,
+    asked_by: "Александра К.",
+    device: "Касса у входа",
+    asked_at: new Date().toISOString(),
+    status: "waiting",
+    to: ["Дарья С."],
+    decided_by: null as string | null,
+    decided_by_id: null,
+    decided_via: null,
+    decided_at: null,
+  };
+  await page.route("**/api/v1/auth/asks/*", (r) => r.fulfill({ json: ask }));
+  await open(`#/ask/${ask.id}`);
+  const allow = page.getByRole("button", { name: "Разрешить" });
+  await expect(allow).toBeVisible();
+  await see.look("Запрос разрешения");
+  await allow.click();
+  await see.look("Запрос разрешения: подтверждение");
+  await page.getByRole("button", { name: "Закрыть" }).last().click();
+  Object.assign(ask, { status: "allowed", decided_by: "Марина" });
+  await expect(page.getByText("Разрешает: Марина")).toBeVisible({ timeout: 10_000 });
+  await see.look("Запрос разрешения: уже ответили");
+});

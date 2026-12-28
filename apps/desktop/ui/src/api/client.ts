@@ -2,6 +2,8 @@
 import { journal, pathOf } from "../app/journal";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import { withForms, withSecurity, type ServerMe } from "./older";
+import type { AskInput } from "./generated/AskInput";
+import type { AskView } from "./generated/AskView";
 import type { Customer } from "./generated/Customer";
 import type { CustomerErase } from "./generated/CustomerErase";
 import type { CustomerFound } from "./generated/CustomerFound";
@@ -298,7 +300,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { FaceStatus, PhoneCode, StoreDevice, SecurityOverview, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { AskInput, AskView, FaceStatus, PhoneCode, StoreDevice, SecurityOverview, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -874,6 +876,11 @@ export const api = {
     request<undefined>("POST", isLocalServer() ? "/sync/local/unlink" : "/auth/devices/unlink", { session }, { confirmation }),
   /** Устройства магазина: личные и общие (ADR-0107). Владельца меняет сервер учёта — с компьютера только при связи. */
   devices: (session: string) => request<StoreDevice[]>("GET", "/auth/devices", { session }),
+  /** Запрос разрешения на телефон (ADR-0121). */
+  ask: (session: string, body: AskInput) => request<AskView>("POST", "/auth/asks", { session }, body),
+  askView: (session: string, id: string) => request<AskView>("GET", `/auth/asks/${id}`, { session }),
+  askCancel: (session: string, id: string) => request<undefined>("POST", `/auth/asks/${id}/cancel`, { session }, {}),
+  askAnswer: (session: string, id: string, allow: boolean, confirmation: Confirmation | null) => request<AskView>("POST", `/auth/asks/${id}/answer`, { session }, { allow, confirmation }),
   phoneCode: (session: string, user: string, confirmation: Confirmation) => request<PhoneCode>("POST", "/auth/devices/codes", { session }, { user_id: user, confirmation }),
   cancelPhoneCode: (session: string, user: string) => request<undefined>("POST", `/auth/devices/codes/${user}/cancel`, { session }, {}),
   setDeviceOwner: (session: string, id: string, owner: string | null, confirmation: Confirmation) =>

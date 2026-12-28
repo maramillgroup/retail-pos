@@ -50,10 +50,10 @@ export function PinPad({ value, onChange, disabled, corner }: { value: string; o
  * Подтверждение PIN-кодом, бейджем или Face ID (кнопка — когда подтверждает его владелец): четвёртая цифра подтверждает сама. Подтвердить может любой, у кого есть право
  * (`right`); выбран вошедший, а права у него нет — владелец Face ID этого телефона, иначе первый, у кого оно есть.
  */
-export function PinSheet({ title, text, right, onConfirm, onClose }: { title: string; text?: string; right?: string; onConfirm: (by: Confirmation) => Promise<void>; onClose: () => void }) {
+export function PinSheet({ title, text, right, own, onConfirm, onClose }: { title: string; text?: string; right?: string; /** Подтверждает только вошедший. */ own?: boolean; onConfirm: (by: Confirmation) => Promise<void>; onClose: () => void }) {
   const env = useEnv();
   const ctx = useContext(ConfirmPeopleContext);
-  const people = (ctx?.people ?? []).filter((p) => !right || !p.rights || p.rights.includes(right));
+  const people = (ctx?.people ?? []).filter((p) => (own ? p.id === ctx?.me : !right || !p.rights || p.rights.includes(right)));
   const [picked, setPicked] = useState<string | null>(null);
   const [choose, setChoose] = useState(false);
   const face = useContext(FaceConfirmContext);

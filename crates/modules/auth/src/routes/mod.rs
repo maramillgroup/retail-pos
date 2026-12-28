@@ -1,22 +1,23 @@
 //! HTTP-маршруты `/api/v1/auth`. У каждого маршрута — уровень доступа (ТЗ 12.2 «Права»).
 
-use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::{Extension, Json};
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePasswordRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest,
-    DeleteRoleRequest, DeviceOwnerRequest, FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart,
-    FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me, OwnerStore, PhoneCode, PhoneCodeRequest,
-    PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RegisterPeopleRequest, RenameRoleRequest,
-    RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecurityOverview, SecuritySettings, StoreDevice,
+    AskAnswer, AskInput, AskView, BadgeLoginRequest, ChangePasswordRequest, ChangePinRequest, ConfirmPerson,
+    Confirmation, CreateRoleRequest, DeleteRoleRequest, DeviceOwnerRequest, FaceConfirm, FaceEnableRequest,
+    FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me,
+    OwnerStore, PhoneCode, PhoneCodeRequest, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse,
+    RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings,
+    SecurityOverview, SecuritySettings, StoreDevice,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
 use uuid::Uuid;
 
-use crate::services::{face, login, roles as role_service};
+use crate::services::{asks, face, login, roles as role_service};
 
 pub fn routes() -> Routes {
     Routes::new()
@@ -72,6 +73,10 @@ pub fn routes() -> Routes {
         .post("/face/off", Access::Session, face_disable)
         .post("/confirm/face/start", Access::Session, face_confirm_start)
         .post("/confirm/face", Access::Session, face_confirm)
+        .post("/asks", Access::Session, ask)
+        .get("/asks/{id}", Access::Session, ask_view)
+        .post("/asks/{id}/cancel", Access::Session, ask_cancel)
+        .post("/asks/{id}/answer", Access::Session, ask_answer)
         .get("/me", Access::Session, me)
         .post("/pin/change", Access::Session, change_pin)
         .get("/roles", Access::Permission(Permission::SettingsRoles), roles)
@@ -287,6 +292,40 @@ async fn face_confirm(
     Json(req): Json<FaceLoginRequest>,
 ) -> AppResult<Json<FaceConfirm>> {
     Ok(Json(face::confirm(&s.db, &ctx, &req, Utc::now()).await?))
+}
+
+async fn ask(State(s): State<AppState>, ctx: Ctx, Json(req): Json<AskInput>) -> AppResult<Json<AskView>> {
+    Ok(Json(asks::ask(&s.db, &ctx, &req).await?))
+}
+
+/// На компьютере ответ сервера учёта уже приложен к запросу: его остаётся сохранить для самого действия.
+async fn ask_view(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    from_server: Option<Extension<AskView>>,
+) -> AppResult<Json<AskView>> {
+    let Some(Extension(v)) = from_server else {
+        return Ok(Json(asks::get(&s.db, &ctx, id).await?));
+    };
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    asks::keep(&mut tx, &ctx, &v).await?;
+    tx.commit().await?;
+    Ok(Json(v))
+}
+
+async fn ask_cancel(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    asks::cancel(&s.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn ask_answer(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(req): Json<AskAnswer>,
+) -> AppResult<Json<AskView>> {
+    Ok(Json(asks::answer(&s.db, &ctx, id, &req).await?))
 }
 
 async fn me(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Me>> {
