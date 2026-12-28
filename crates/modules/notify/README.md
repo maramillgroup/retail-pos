@@ -101,7 +101,7 @@
 ## Маршруты `/api/v1/notify`
 
 `GET /notifications`, `POST /notifications/{id}/read`, `POST /read-all`, `POST /client-events`, `GET|POST /settings`,
-`POST /telegram/code`, `POST /telegram/unlink`, `POST /push`, `POST /push/off`.
+`POST /telegram/code`, `POST /telegram/unlink`, `POST /push`, `POST /push/off`, `POST /push/shown`.
 
 ## Telegram
 

@@ -4,7 +4,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::notify::{
-    NotificationList, NotificationQuery, NotifySettings, PushInput, SaveNotifySettings, TelegramCode,
+    NotificationList, NotificationQuery, NotifySettings, PushInput, PushShown, SaveNotifySettings, TelegramCode,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -25,6 +25,7 @@ pub fn routes() -> Routes {
         .post("/telegram/unlink", Access::Session, telegram_unlink)
         .post("/push", Access::Session, push_on)
         .post("/push/off", Access::Session, push_off)
+        .post("/push/shown", Access::Session, push_shown)
 }
 
 async fn list(
@@ -98,5 +99,11 @@ async fn push_on(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>)
 
 async fn push_off(State(st): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
     push::unsubscribe(&st.db, &ctx).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Программа на экране телефона показала уведомления сама или её закрыли (замечание 1117).
+async fn push_shown(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushShown>) -> AppResult<StatusCode> {
+    push::shown(&st.db, &ctx, &b).await?;
     Ok(StatusCode::NO_CONTENT)
 }

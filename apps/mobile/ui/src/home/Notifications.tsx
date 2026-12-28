@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { IconName } from "@retail/ui-kit";
 import { api, type NotificationList, type NotificationView } from "@desktop/api/client";
 import { NO_LOG_FILTERS, logFilters, logQuery, type LogFilters } from "@desktop/modules/notify/logFilters";
-import { objectHref, toItem } from "@desktop/modules/notify/notify";
+import { NEWS_EVENT, objectHref, toItem } from "@desktop/modules/notify/notify";
 import { go, goBack } from "../app/nav";
 import { ListScreen, type ListDef } from "../lists/ListScreen";
 import { tr, trForms } from "../i18n";
@@ -18,6 +18,7 @@ export function Notifications({ onRead }: { onRead: () => void }) {
       key: "notifications",
       icon: "bell",
       load: (env, f, q) => api.notifications(env.session, logQuery(f, q)),
+      reloadOn: NEWS_EVENT,
       rows: (d) => d.items,
       id: (n) => n.id,
       group: (n) => toItem(n, false).group,

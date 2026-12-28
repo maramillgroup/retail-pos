@@ -416,6 +416,7 @@ struct Row {
     till: bool,
     store: Option<String>,
     wanted: bool,
+    pushed: bool,
 }
 
 /// Больше уведомлений за 90 дней журнал не показывает.
@@ -441,6 +442,9 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     );
     let text = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if q.open {
+        crate::push::opened(&mut tx, user, ctx.device_id).await?;
+    }
     let device = devices::load(&mut tx, user, ctx.device_id).await?.device;
     let offset = module_core::settings::tenant_offset(&mut tx).await?;
     let local = chrono::Utc::now().with_timezone(&offset);
@@ -451,7 +455,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT n.id, n.event, n.section, n.level, n.title, n.sub, n.at, n.read_at, n.object_kind, n.object_id,
                 n.desktop, n.in_app, n.till, st.name AS store,
-                CASE n.object_kind WHEN 'digest' THEN 'digest' ELSE n.level END = ANY($14) AS wanted
+                CASE n.object_kind WHEN 'digest' THEN 'digest' ELSE n.level END = ANY($14) AS wanted,
+                EXISTS (SELECT FROM notify_push_sent x WHERE x.notification_id = n.id AND x.device_id = $15) AS pushed
          FROM notifications n LEFT JOIN stores st ON st.id = n.store_id
          WHERE n.user_id = $1 AND n.due IS NULL AND n.at > now() - make_interval(days => $2)
            AND CASE WHEN $11 THEN (n.till OR CASE n.object_kind WHEN 'digest' THEN 'digest' ELSE n.level END = ANY($14))
@@ -481,6 +486,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
     .bind(q.till)
     .bind(q.event.as_deref())
     .bind(&device.levels)
+    .bind(ctx.device_id)
     .fetch_all(&mut *tx)
     .await?;
     let (unread, unread_till): (i64, i64) = sqlx::query_as(
@@ -508,9 +514,10 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &NotificationQuery) -> AppResult<Notifi
                 object_kind: r.object_kind,
                 object_id: r.object_id,
                 desktop: r.desktop && r.wanted && (!quiet || r.level == Level::Error.code()),
-                // Новое показывается строкой, только если категория выбрана на этом устройстве.
-                in_app: r.in_app && (r.wanted || !q.news),
-                till: r.till,
+                // Новое показывается строкой, только если категория выбрана на этом устройстве и телефон ещё не показал
+                // его на заблокированном экране.
+                in_app: r.in_app && (!q.news || (r.wanted && !r.pushed)),
+                till: r.till && !(q.news && r.pushed),
                 store: r.store.unwrap_or_default(),
                 level: r.level,
             })
