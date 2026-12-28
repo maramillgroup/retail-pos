@@ -4013,6 +4013,28 @@ async fn accounts_are_changed_on_the_server_from_a_computer() {
     }
     assert_eq!(last["code"], "device_unknown");
     assert_eq!(name(&local_db.owner).await, "Новый вход");
+
+    // Подключили заново, а обмен прежней регистрации ещё шёл: его отказ новую не отвязывает.
+    let before = local::upstream_of(&local_db.owner, &Net::open(&file))
+        .await
+        .unwrap()
+        .unwrap();
+    let body = json!({ "email": EMAIL, "password": "another-password-1", "device_name": "Mac", "platform": "macos", "app_version": "1" });
+    let again = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await;
+    let device = again.body["device_token"].as_str().unwrap();
+    let body = json!({ "upstream": upstream, "device_token": device });
+    let r = call(&lapp, "POST", "/api/v1/sync/local/bootstrap", &[], Some(body)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    local::unlinked(&local_db.owner, &before).await.unwrap();
+    let r = call(&lapp, "GET", users, &[("x-device-token", device)], None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let now = local::upstream_of(&local_db.owner, &Net::open(&file))
+        .await
+        .unwrap()
+        .unwrap();
+    local::unlinked(&local_db.owner, &now).await.unwrap();
+    let r = call(&lapp, "GET", users, &[("x-device-token", device)], None).await;
+    assert_eq!(r.body["code"], "device_unknown");
     std::fs::remove_file(&file).ok();
     central.drop().await;
     local_db.drop().await;
