@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, openSetting, pick, pickSetting, saving, typePin, typeSetting } from "./helpers";
+import { apiAs, confirmWith, openSetting, pick, pickSetting, saving, typePin, typeSetting } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Остальные вкладки «Настроек», резервные копии и печать (веха В8, ADR-0068). */
@@ -25,7 +25,6 @@ async function confirmPin(page: Page) {
   const dialog = page.getByRole("dialog").last();
   await dialog.locator("input").first().click();
   await page.keyboard.type("4821");
-  return dialog;
 }
 
 test("«Конфиденциальность и безопасность»: выключили подтверждение — окно без PIN-кода сразу, без повторного входа", async ({ page }) => {
@@ -41,8 +40,7 @@ test("«Конфиденциальность и безопасность»: вы
     await page.getByRole("button", { name: "Сохранить роль" }).click();
     const ask = page.getByRole("dialog", { name: /^Сохранить роль/ });
     await expect(ask).toContainText(on ? "С PIN-кодом" : "Без PIN-кода");
-    await ask.getByLabel("PIN-код").fill("4821");
-    await ask.getByRole("button", { name: "Сохранить роль" }).click();
+    await confirmWith(ask, "4821", "Сохранить роль");
     await expect(ask).toHaveCount(0);
   };
   await expect(cash).toBeChecked();
@@ -80,8 +78,7 @@ test("«Устройства» внутри раздела: чужое отвя�
   await go(page, "#/settings/security/devices");
   const row = await openSetting(page, "Потерянный телефон");
   await row.getByRole("button", { name: "Отвязать устройство" }).click();
-  const dialog = await confirmPin(page);
-  await dialog.getByRole("button", { name: "Отвязать", exact: true }).click();
+  await confirmPin(page);
   // Только строка списка: «Подключено устройство: …» в уведомлении показывается ещё несколько секунд.
   await expect(row).toHaveCount(0);
 
@@ -154,7 +151,7 @@ test("«Связь и копии»: копия создаётся, скачив�
   await openSetting(page, "Новая копия");
   await page.getByRole("button", { name: "Скачать копию сейчас" }).click();
   await expect(page.getByRole("dialog", { name: "Скачать копию" })).toBeVisible({ timeout: 30_000 });
-  const [copy] = await Promise.all([page.waitForEvent("download"), confirmPin(page).then((d) => d.getByRole("button", { name: "Скачать" }).click())]);
+  const [copy] = await Promise.all([page.waitForEvent("download"), confirmPin(page)]);
   expect(copy.suggestedFilename()).toMatch(/^Копия магазина \d{4}-\d\d-\d\d\.retailcopy$/);
   const file = readFileSync(await copy.path());
   // Содержимое зашифровано: ни архива, ни названий таблиц в файле не видно.
@@ -173,7 +170,7 @@ test("«Связь и копии»: копия создаётся, скачив�
   await expect(panel).toHaveCount(0);
   await openSetting(page, "Все данные магазина");
   await page.getByRole("button", { name: "Выгрузить все данные" }).click();
-  const [zip] = await Promise.all([page.waitForEvent("download"), confirmPin(page).then((d) => d.getByRole("button", { name: "Выгрузить" }).click())]);
+  const [zip] = await Promise.all([page.waitForEvent("download"), confirmPin(page)]);
   expect(zip.suggestedFilename()).toMatch(/\.zip$/);
   expect(readFileSync(await zip.path()).subarray(0, 2).toString()).toBe("PK");
 });

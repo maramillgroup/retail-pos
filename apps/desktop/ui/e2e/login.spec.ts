@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openSetting, scanCode, shots, typePin } from "./helpers";
+import { confirmWith, openSetting, scanCode, shots, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -94,8 +94,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.getByRole("textbox", { name: "Название роли" })).toHaveValue("Управляющий");
     const save = async (pin: string) => {
       const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
-      await dialog.getByLabel("PIN-код").fill(pin);
-      await dialog.getByRole("button", { name: "Сохранить роль" }).click();
+      await confirmWith(dialog, pin, "Сохранить роль");
       return dialog;
     };
     // Занятое имя — ошибка под полем сразу, без окна PIN.

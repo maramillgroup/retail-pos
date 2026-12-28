@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
+import { closeShift, confirmWith, finishShift, leaveShift, menuCloseShift, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -50,8 +50,7 @@ async function payCash(page: Page) {
   const pay = page.getByRole("dialog", { name: /^Оплата наличными · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   return pay;
 }

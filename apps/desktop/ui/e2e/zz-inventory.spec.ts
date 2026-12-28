@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, docMenu, pick, resetViews, scanCode, typePin } from "./helpers";
+import { apiAs, confirmWith, docMenu, pick, resetViews, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -26,9 +26,10 @@ async function enter(page: Page) {
 async function pinOk(page: Page, title: string, ok = "Подтвердить") {
   const d = page.getByRole("dialog", { name: title });
   // Начало счёта — без PIN-кода (ADR-0119), остальное — с ним.
-  if (title.startsWith("Начать")) await expect(d.getByLabel("PIN-код")).toHaveCount(0);
-  else await d.getByLabel("PIN-код").fill("4821");
-  await d.getByRole("button", { name: ok, exact: true }).click();
+  if (title.startsWith("Начать")) {
+    await expect(d.getByLabel("PIN-код")).toHaveCount(0);
+    await d.getByRole("button", { name: ok, exact: true }).click();
+  } else await confirmWith(d, "4821", ok);
   await expect(d).toHaveCount(0);
 }
 
@@ -264,8 +265,7 @@ test("полная: не завершается без всех мест, отм
   await page.getByRole("button", { name: "Сменить ответственного" }).click();
   // Неверный PIN-код — ошибка в окне, окно открыто.
   const who = page.getByRole("dialog", { name: "Ответственный за подсчёт" });
-  await who.getByLabel("PIN-код").fill("0000");
-  await who.getByRole("button", { name: "Подтвердить" }).click();
+  await confirmWith(who, "0000", "Подтвердить");
   await expect(who.getByRole("alert")).toContainText("Неверный PIN-код");
   await pinOk(page, "Ответственный за подсчёт");
   const tiles = page.getByRole("region", { name: "Места", exact: true });

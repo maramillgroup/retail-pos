@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeStep, closeShift, finishShift, leaveShift, menuCloseShift, pick, scanCode, typePin, openTill } from "./helpers";
+import { closeShift, closeStep, confirmWith, finishShift, leaveShift, menuCloseShift, openTill, pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -84,12 +84,10 @@ test("424, 435: неверный PIN-код скидку не применяет
   await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
   await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
   const ask = page.getByRole("dialog", { name: "Ручная скидка" });
-  await ask.getByLabel("PIN-код").fill("0000");
-  await ask.getByRole("button", { name: "Применить" }).click();
+  await confirmWith(ask, "0000", "Применить");
   await expect(ask.getByRole("alert")).toContainText("Неверный PIN-код");
   expect(await total(page)).toBe(before);
-  await ask.getByLabel("PIN-код").fill("4821");
-  await ask.getByRole("button", { name: "Применить" }).click();
+  await confirmWith(ask, "4821", "Применить");
   await expect(ask).toHaveCount(0);
   await expect.poll(() => total(page)).not.toBe(before);
   const discounted = await total(page);
@@ -115,8 +113,7 @@ test("424, 435: неверный PIN-код скидку не применяет
   const pay = page.getByRole("dialog", { name: /^Оплата картой · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
@@ -177,11 +174,9 @@ test("434: продажа без остатка — неверный PIN-код 
   await more.click();
   await page.keyboard.press("F2");
   const noStock = page.getByRole("dialog", { name: "Нет на складе" });
-  await noStock.getByLabel("PIN-код").fill("0000");
-  await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+  await confirmWith(noStock, "0000", "Продать");
   await expect(noStock.getByRole("alert")).toContainText("Неверный PIN-код");
-  await noStock.getByLabel("PIN-код").fill("4821");
-  await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+  await confirmWith(noStock, "4821", "Продать");
   const pay = page.getByRole("dialog", { name: /^Оплата картой · / });
   await expect(pay).toBeVisible();
   await pay.getByRole("button", { name: "Отмена" }).click();
@@ -193,8 +188,7 @@ test("434: продажа без остатка — неверный PIN-код 
   await more.click();
   await expect.poll(() => total(page)).not.toBe(before);
   await page.keyboard.press("F2");
-  await noStock.getByLabel("PIN-код").fill("4821");
-  await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+  await confirmWith(noStock, "4821", "Продать");
   await expect(pay).toBeVisible();
   await pay.getByRole("button", { name: "Отмена" }).click();
   await closeShift(page);
@@ -361,8 +355,7 @@ async function provePay(page: Page, title: RegExp) {
   const pay = page.getByRole("dialog", { name: title });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   await expect(page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ })).toBeVisible();
@@ -464,8 +457,7 @@ test("382, 417, 422: ошибка «Смешанной» — у поля и ух
   await ret.getByRole("button", { name: /^Вернуть \d/ }).click();
   const ask = page.getByRole("dialog", { name: /^Вернуть / });
   await expect(ask).toContainText(/Наличными 1\s000\s₸, картой/);
-  await ask.getByLabel("PIN-код").fill("4821");
-  await ask.getByRole("button", { name: "Вернуть", exact: true }).click();
+  await confirmWith(ask, "4821", "Вернуть");
   const back = page.getByRole("dialog", { name: /^Возврат № \d+‑В проведён$/ });
   await back.getByRole("button", { name: "Готово" }).click();
   // 428: продавец возврата — из исходного чека.
@@ -490,8 +482,7 @@ test("425, 426, 427: скидку можно изменить и убрать; �
     await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText(sum);
     await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
     const ask = page.getByRole("dialog", { name: "Ручная скидка" });
-    await ask.getByLabel("PIN-код").fill("4821");
-    await ask.getByRole("button", { name: "Применить" }).click();
+    await confirmWith(ask, "4821", "Применить");
     await expect(ask).toHaveCount(0);
   };
   await apply("500");
@@ -566,8 +557,7 @@ test("406: «Сдача» и ошибки не сдвигают кнопки о�
   const pay = page.getByRole("dialog", { name: /^Оплата наличными · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   const y2 = await top(/^Оплата наличными · /, "Провести оплату");
   await pay.getByLabel("Получено от покупателя").fill("1");

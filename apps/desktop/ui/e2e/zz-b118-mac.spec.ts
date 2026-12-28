@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, pick, printHtml, resetViews, scanCode, typePin, finishShift, leaveShift, menuCloseShift } from "./helpers";
+import { apiAs, confirmWith, finishShift, leaveShift, menuCloseShift, pick, printHtml, resetViews, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 534–547 к b1.17 (склад, печатные формы, отчёты). Товары и места — свои. */
@@ -165,8 +165,7 @@ test("539–543, 547: «На проверке» — отказ до PIN-кода
   // Отклонить можно и сейчас: остаток прежний, строки больше нет, в истории — кто и сколько.
   await no.click();
   const ask = page.getByRole("dialog", { name: "Отклонить выбранные?" });
-  await ask.getByLabel("PIN-код").fill("4821");
-  await ask.getByRole("button", { name: "Отклонить", exact: true }).click();
+  await confirmWith(ask, "4821", "Отклонить");
   await expect(ask).toHaveCount(0);
   await expect(page.getByText("Строки отклонены, остатки не изменились")).toBeVisible();
   await expect(row).toHaveCount(0);

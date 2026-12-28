@@ -148,7 +148,6 @@ test("касса: оплаченный заказ не берут второй �
   await expect(scan(page)).not.toBeFocused();
   await confirm.getByLabel("PIN-код").focus();
   await page.keyboard.type("21");
-  await page.keyboard.press("Enter");
   await page.getByRole("dialog", { name: /^Возврат № .+ проведён$/ }).getByRole("button", { name: "Готово" }).click();
   await expect(scan(page)).toHaveValue("");
   await expect(scan(page)).toBeFocused();

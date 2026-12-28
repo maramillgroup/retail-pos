@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, printHtml, typePin } from "./helpers";
+import { apiAs, closeShift, confirmWith, pick, printHtml, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -112,8 +112,7 @@ test("акция: создать, этикетка, касса сама даёт
   const pay = page.getByRole("dialog", { name: /^Оплата картой · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   await page.getByRole("button", { name: "Готово" }).click();
@@ -143,8 +142,7 @@ test("акция: создать, этикетка, касса сама даёт
   // Завершить досрочно — с PIN-кодом; в новом чеке скидки уже нет.
   await page.getByRole("button", { name: "Завершить досрочно" }).click();
   const fin = page.getByRole("dialog", { name: "Завершить акцию сейчас?" });
-  await fin.getByLabel("PIN-код").fill("4821");
-  await fin.getByRole("button", { name: "Завершить акцию", exact: true }).click();
+  await confirmWith(fin, "4821", "Завершить акцию");
   await expect(page.getByRole("table", { name: "История акции" })).toContainText("Завершена досрочно");
   await expect(page.getByRole("button", { name: "Завершить досрочно" })).toHaveCount(0);
   await openTill(page);
@@ -185,8 +183,7 @@ test("акции: шесть видов создаются с экрана, за
     await expect(page.locator(".uk-dh")).toContainText("Запланирована");
     await page.getByRole("button", { name: "Завершить досрочно" }).click();
     const fin = page.getByRole("dialog", { name: "Завершить акцию сейчас?" });
-    await fin.getByLabel("PIN-код").fill("4821");
-    await fin.getByRole("button", { name: "Завершить акцию", exact: true }).click();
+    await confirmWith(fin, "4821", "Завершить акцию");
     await expect(page.locator(".uk-dh")).toContainText("Завершена");
   }
 
@@ -266,8 +263,7 @@ test("день рождения: кнопкой, найденному покуп
   const pay = page.getByRole("dialog", { name: /^Оплата наличными · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   await pay.getByLabel(/^Получено/).fill(String(due + 500).replace(".", ","));
   await expect(pay).toContainText(/Сдача\s*500\s₸/);

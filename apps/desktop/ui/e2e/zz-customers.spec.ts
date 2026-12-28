@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, docMenu, openSetting, pick, pickSetting, resetViews, saving, typePin } from "./helpers";
+import { apiAs, closeShift, confirmWith, docMenu, openSetting, pick, pickSetting, resetViews, saving, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Покупатели (ADR-0066): регистрация со своего телефона, список и карточка, плашка в кассе, новый текст правил, удаление. */
@@ -186,8 +186,7 @@ test("покупатель регистрируется по ссылке, на�
   await panel.getByLabel(/^Телефон/).fill(`+7 700 222 ${tail.slice(0, 2)} ${tail.slice(2)}`);
   await panel.getByRole("button", { name: "Сохранить" }).click();
   const confirm = page.getByRole("dialog", { name: "Изменить телефон или дату рождения?" });
-  await confirm.getByLabel("PIN-код").fill("4821");
-  await confirm.getByRole("button", { name: "Сохранить" }).click();
+  await confirmWith(confirm, "4821", "Сохранить");
   await expect(panel).toHaveCount(0);
   await expect(page.getByText(`+7 700 222 ${tail.slice(0, 2)} ${tail.slice(2)}`).first()).toBeVisible();
   await expect(page.getByRole("table", { name: "История" }).getByRole("row", { name: /Изменены данные.*PIN-код.*Телефон/ })).toBeVisible();
@@ -244,8 +243,7 @@ test("покупатель регистрируется по ссылке, на�
   const pay = page.getByRole("dialog", { name: /^Оплата картой · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   const done = page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ });
@@ -272,8 +270,7 @@ test("покупатель регистрируется по ссылке, на�
   // Удаление по просьбе: карточки нет, чек остался без имени.
   await docMenu(page, "Удалить по просьбе покупателя");
   const erase = page.getByRole("dialog", { name: "Удалить данные покупателя?" });
-  await erase.getByLabel("PIN-код").fill("4821");
-  await erase.getByRole("button", { name: "Удалить данные" }).click();
+  await confirmWith(erase, "4821", "Удалить данные");
   await expect(page).toHaveURL(/#\/sales\/customers$/);
   await search.fill(tail);
   await expect(page.getByRole("link", { name: `${last} Вера` })).toHaveCount(0);

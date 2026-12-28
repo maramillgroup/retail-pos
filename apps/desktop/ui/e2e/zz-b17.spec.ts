@@ -99,7 +99,9 @@ test("103, 104: окно PIN — одного вида, буквы дают по
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
   const before = (await ask.boundingBox())?.height ?? 0;
-  await ask.getByRole("button", { name: "Отвязать" }).click();
+  // Кнопки действия нет: подтверждает четвёртая цифра (ADR-0118); Enter раньше неё называет ошибку.
+  await expect(ask.getByRole("button", { name: "Отвязать" })).toHaveCount(0);
+  await ask.getByLabel("PIN-код").press("Enter");
   await expect(ask.getByRole("alert")).toHaveText("Введите PIN-код из 4 цифр или отсканируйте бейдж");
   expect(Math.abs(((await ask.boundingBox())?.height ?? 0) - before)).toBeLessThan(2);
   await ask.getByLabel("PIN-код").pressSequentially("ab");
