@@ -61,6 +61,7 @@ export function CreateStore({ mail, owner, deviceName, onConnected, onPick, onBa
       {field("owner_name", tr("app.your_name"), { maxLength: 60, autoComplete: "given-name" })}
       {field("email", tr("app.your_email"), { type: "email", inputMode: "email", autoComplete: "username", hint: mail ? tr("app.your_email_hint") : undefined })}
       {field("password", tr("app.password"), { type: "password", autoComplete: "new-password", hint: tr("app.password_hint") })}
+      <Field label={tr("app.password_again")} type="password" autoComplete="new-password" required value={s.repeat} onChange={(e) => s.setRepeat(e.target.value)} />
       <Go busy={s.busy} error={s.error} text={tr("m.next")} />
     </Step>
   );

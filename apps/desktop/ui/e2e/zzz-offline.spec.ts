@@ -280,7 +280,8 @@ test("ADR-0110: магазин создан на компьютере — вла
   await page.getByLabel("Город").fill("Астана");
   await page.getByLabel("Ваше имя").fill("Дана");
   await page.getByLabel("E-mail").fill(`pc-${Date.now()}@e2e.test`);
-  await page.getByLabel("Пароль").fill("long-password-1");
+  await page.getByLabel(/^Пароль(?! ещё)/).fill("long-password-1");
+  await page.getByLabel("Пароль ещё раз").fill("long-password-1");
   await page.getByRole("button", { name: "Далее" }).click();
   await page.getByLabel("PIN-код", { exact: true }).fill("4821");
   await page.getByLabel("PIN-код ещё раз").fill("4821");

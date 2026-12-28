@@ -81,7 +81,7 @@ test("«Устройства» внутри раздела: чужое отвя�
   await password.getByLabel("Новый пароль, от 10 символов").fill("another-password-1");
   await password.getByLabel("Новый пароль ещё раз").fill("another-password-2");
   await password.getByRole("button", { name: "Сменить пароль" }).click();
-  await expect(password).toContainText("Новый пароль введён по-разному");
+  await expect(password).toContainText("Пароли не совпадают");
   await password.getByLabel("Новый пароль ещё раз").fill("another-password-1");
   await password.getByRole("button", { name: "Сменить пароль" }).click();
   await expect(password).toContainText("Прежний пароль неверен");

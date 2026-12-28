@@ -12,7 +12,8 @@ test("новый магазин с телефона: владелец сразу
   await page.getByLabel("Город").fill("Астана");
   await page.getByLabel("Ваше имя").fill("Дана");
   await page.getByLabel("E-mail").fill(`phone-${test.info().project.name}-${Date.now()}@e2e.test`);
-  await page.getByLabel("Пароль").fill("long-password-1");
+  await page.getByLabel(/^Пароль(?! ещё)/).fill("long-password-1");
+  await page.getByLabel("Пароль ещё раз").fill("long-password-1");
   await page.getByRole("button", { name: "Далее" }).click();
   await page.getByLabel(/^PIN.код$/).fill("4821");
   await page.getByLabel(/^PIN.код ещё раз$/).fill("4821");
@@ -41,7 +42,7 @@ test("ещё один магазин с телефона: владелец вы�
   const about = async (name: string) => {
     await page.goto("./");
     await page.getByRole("button", { name: "Создать магазин" }).click();
-    for (const [label, text] of [["Название магазина", name], ["Город", "Астана"], ["Ваше имя", "Дана"], ["E-mail", email], ["Пароль", "long-password-1"]] as const) await page.getByLabel(label).fill(text);
+    for (const [label, text] of [["Название магазина", name], ["Город", "Астана"], ["Ваше имя", "Дана"], ["E-mail", email], [/^Пароль(?! ещё)/, "long-password-1"], ["Пароль ещё раз", "long-password-1"]] as const) await page.getByLabel(label).fill(text);
     await page.getByRole("button", { name: "Далее" }).click();
   };
   await about("Обувь у дома");

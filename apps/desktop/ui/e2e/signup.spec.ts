@@ -11,7 +11,12 @@ async function about(page: Page, email: string) {
   await page.getByLabel("Город").fill("Астана");
   await page.getByLabel("Ваше имя").fill("Дана");
   await page.getByLabel("E-mail").fill(email);
-  await page.getByLabel("Пароль").fill("long-password-1");
+  await password(page, "long-password-1");
+}
+
+async function password(page: Page, value: string, again = value) {
+  await page.getByLabel(/^Пароль(?! ещё)/).fill(value);
+  await page.getByLabel("Пароль ещё раз").fill(again);
 }
 
 async function ownPin(page: Page, pin: string, again = pin) {
@@ -21,10 +26,13 @@ async function ownPin(page: Page, pin: string, again = pin) {
 
 test("владелец создаёт магазин и сразу в нём; ошибки — до отправки", async ({ page }) => {
   await about(page, `signup-${Date.now()}@e2e.test`);
-  await page.getByLabel("Пароль").fill("short");
+  await password(page, "short");
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(page.getByRole("alert")).toContainText("не короче 10 символов");
-  await page.getByLabel("Пароль").fill("long-password-1");
+  await password(page, "long-password-1", "long-password-2");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(page.getByRole("alert")).toContainText("Пароли не совпадают");
+  await password(page, "long-password-1");
   await page.getByRole("button", { name: "Далее" }).click();
 
   await expect(page.getByRole("heading", { name: "Придумайте PIN-код" })).toBeVisible();
@@ -148,7 +156,7 @@ test("с почтой: код из письма, повторная отправ
   await page.getByLabel("Новый пароль, от 10 символов").fill("new-long-password");
   await page.getByLabel("Новый пароль ещё раз").fill("other-long-password");
   await page.getByRole("button", { name: "Сохранить пароль" }).click();
-  await expect(page.getByRole("alert")).toContainText("по-разному");
+  await expect(page.getByRole("alert")).toContainText("Пароли не совпадают");
   await page.getByLabel("Новый пароль ещё раз").fill("new-long-password");
   await page.getByRole("button", { name: "Сохранить пароль" }).click();
   await expect(page.getByRole("status")).toContainText("Пароль изменён");

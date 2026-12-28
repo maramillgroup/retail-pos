@@ -87,6 +87,7 @@ export function useCreateStore(serverMail: boolean, device: DeviceAbout, onConne
   const [stores, setStores] = useState<OwnerStore[]>([]);
   // Один на форму: повтор после обрыва связи второго магазина не создаёт.
   const [requestId] = useState(() => crypto.randomUUID());
+  const [repeat, setRepeat] = useState(owner?.password ?? "");
   const [pin, setPin] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [again, setAgain] = useState(false);
@@ -121,9 +122,16 @@ export function useCreateStore(serverMail: boolean, device: DeviceAbout, onConne
       setError(null);
       setStep(step === "code" ? "pin" : "about");
     },
+    /** Пароль ещё раз: на сервер не уходит. */
+    repeat,
+    setRepeat: (value: string) => {
+      setError(null);
+      setRepeat(value);
+    },
     /** Письмо уходит уже здесь: пока владелец придумывает PIN-код, оно доходит. */
     aboutDone: () => {
       if (fields.password.length < PASSWORD_MIN) return setError(tr("app.password_short"));
+      if (fields.password !== repeat) return setError(tr("settings.password_differs"));
       void run(async () => {
         if (mail && sentTo !== email) await letter();
         setStep("pin");

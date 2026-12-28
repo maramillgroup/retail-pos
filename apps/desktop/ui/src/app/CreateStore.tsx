@@ -54,6 +54,7 @@ export function CreateStore({ mail, device, owner, onConnected, onPick, onBack }
         {field("owner_name", tr("app.your_name"), { maxLength: 60, autoComplete: "given-name" })}
         {field("email", tr("app.your_email"), { type: "email", autoComplete: "username", hint: mail ? tr("app.your_email_hint") : undefined })}
         {field("password", tr("app.password"), { type: "password", autoComplete: "new-password", hint: tr("app.password_hint") })}
+        <TextField label={tr("app.password_again")} type="password" autoComplete="new-password" required value={s.repeat} onChange={(e) => s.setRepeat(e.target.value)} />
       </Card>
     </EntryScreen>
   );
