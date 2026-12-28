@@ -12,6 +12,9 @@ import { FaceSheet } from "../ui/FaceSheet";
 import { PinSheet } from "../ui/Pin";
 import { Block, Chips, Header, IconBtn, Line, PickSheet, Seg, Switch } from "../ui/parts";
 
+/** «server-v0.1.0-b1.21-phone.1» → «b1.21-phone.1»: сборка — как у программы на компьютере (замечание 1116). */
+export const buildName = (v: string) => /b\d+\.\d+.*$/.exec(v)?.[0] ?? v;
+
 /** «Настройки › Этот телефон»: действует только на этом телефоне. */
 export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?: () => void }) {
   const env = useEnv();
@@ -55,11 +58,12 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
         <Block label={env.me.display_name}>
           <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => setOpen("profile")} />
           {canFace && face && <Switch label={faceText.title()} sub={face.display_name && !mine ? tr("m.face_other", { name: face.display_name }) : tr("m.face_what")} on={mine} onChange={(on) => void switchFace(on)} />}
+          {canFace === false && <Line title={faceText.title()} sub={faceText.absent()} />}
           <Line title={tr("common.appearance")} onClick={() => go("#/settings/look")} />
         </Block>
         <Block title={tr("m.about")}>
           <Line title={env.me.store_name} value={prefs.storeName() === env.me.store_name ? undefined : prefs.storeName()} />
-          <Line title={tr("m.version")} value={__APP_VERSION__} />
+          <Line title={tr("m.version")} value={buildName(__APP_VERSION__)} />
           <Line title={tr("m.unlink")} tone="bad" onClick={() => setOpen("unlink")} />
         </Block>
       </div>

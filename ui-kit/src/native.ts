@@ -287,12 +287,12 @@ export async function localRetry(): Promise<void> {
   window.location.reload();
 }
 
-/** Итог показа: система приняла, окно открыто (о событии говорит строка в программе), уведомления запрещены. */
+/** Итог показа: система приняла, работают в этой программе (о событии говорит строка в ней), уведомления запрещены. */
 export type OsNotified = "shown" | "window_open" | "denied";
 
 /**
- * Системное уведомление Windows / macOS (ADR-0046 п. 7): программа показывает его, только когда окно свёрнуто или
- * скрыто (src-tauri/src/os_notify.rs). Отказ системы — исключением с причиной. В браузере — ничего.
+ * Системное уведомление Windows / macOS (ADR-0046 п. 7): программа показывает его, когда сотрудник не в ней: окно
+ * свёрнуто, скрыто или закрыто другой программой (src-tauri/src/os_notify.rs). Отказ системы — исключением с причиной. В браузере — ничего.
  */
 export async function osNotify(title: string, body: string): Promise<OsNotified> {
   const t = app();
@@ -303,4 +303,35 @@ export async function osNotify(title: string, body: string): Promise<OsNotified>
 export async function osNotifyAllowed(): Promise<boolean | null> {
   const t = app();
   return t ? ((await t.invoke("os_notify_allowed")) as boolean | null) : null;
+}
+
+/** Новая версия программы (ADR-0105): `percent` — идёт загрузка, `ready` — файл проверен, можно ставить. */
+export interface AppUpdate {
+  version: string;
+  ready: boolean;
+  percent: number | null;
+  failed: boolean;
+}
+
+/** Спросить сервер о новой версии; в браузере, в сборке для проверки и без связи — `null`. */
+export async function checkUpdate(endpoint: string): Promise<AppUpdate | null> {
+  try {
+    return ((await app()?.invoke("update_check", { endpoint })) as AppUpdate | null | undefined) ?? null;
+  } catch {
+    return updateState();
+  }
+}
+
+/** Что известно о новой версии сейчас, без запроса к серверу. */
+export async function updateState(): Promise<AppUpdate | null> {
+  return ((await app()?.invoke("update_state").catch(() => null)) as AppUpdate | null | undefined) ?? null;
+}
+
+export async function downloadUpdate(): Promise<void> {
+  await app()?.invoke("update_download");
+}
+
+/** Программа закрывается и открывается уже новой; вернулось с ошибкой — работает прежняя. */
+export async function installUpdate(): Promise<void> {
+  await app()?.invoke("update_install");
 }

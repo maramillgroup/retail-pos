@@ -133,7 +133,7 @@ export function Expenses({ session, storeName, hash, onLock }: { session: string
             <KpiCards
               label={tr("common.money")}
               items={[
-                { label: tr("money.cash_in_till"), value: list.cash_now === null ? "—" : formatMoney(list.cash_now), sub: list.cash_now === null ? tr("money.shift_is_closed") : tr("money.by_program_data") },
+                { label: tr("money.cash_in_till"), value: list.cash_now === null ? "—" : formatMoney(list.cash_now), sub: list.cash_now === null ? tr("money.shift_is_closed") : list.cash_shift === null ? tr("money.by_program_data") : tr("common.shift_no", { shift: noText(list.cash_shift) }) },
                 { label: tr("money.month_expenses"), value: formatMoney(list.month_expenses), sub: monthTitle(list.month) },
                 ...(list.month_profit === null ? [] : [{ label: tr("money.net"), value: formatMoney(list.month_profit), sub: monthTitle(list.month) }]),
               ]}

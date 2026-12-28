@@ -131,6 +131,8 @@ pub const EVENTS: &[EventDef] = &[
     ev("system.pc_server", System, Error, [PC, PC, OFF]),
     till(ev("system.printer", System, Warning, [TILL, TILL, FULL])),
     ev("assistant.budget", System, Warning, [APP, OFF, OFF]),
+    // Вышла новая версия программы (ADR-0105): сообщает сервер учёта.
+    ev("system.update", System, Info, [APP, APP, OFF]),
     ev("system.device", System, Control, [APP, OFF, OFF]),
     ev("assistant.asks_limit", System, Info, [DAILY, OFF, OFF]),
     requester(ev("assistant.ticket_reply", System, Info, [PC, PC, PC])),

@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { useScanner } from "./scanner";
 import { PIN_FREE, PinBox, PinEntry, usePinFree } from "./pin";
 import { tr } from "./i18n";
+import { NoBreak } from "./nobreak";
 
 const OTHER = tr("kit.other");
 
@@ -31,17 +32,33 @@ export const ConfirmPeopleContext = createContext<ConfirmPeople | null>(null);
 export interface FaceConfirm {
   user: string;
   label: string;
+  icon: "face" | "finger";
   ask: () => Promise<string>;
 }
 export const FaceConfirmContext = createContext<FaceConfirm | null>(null);
 
-/** «Подтвердить по Face ID» под полем PIN-кода; `who` — кто выбран в окне. */
+/** Камера телефона вместо сканера бейджей — даёт программа телефона; код получает открытое окно (`sendBadge`). */
+export const BadgeCameraContext = createContext<(() => void) | null>(null);
+
+/**
+ * «Подтвердить по Face ID» под полем PIN-кода; `who` — кто выбран в окне. Face ID этого сотрудника на телефоне нет —
+ * вместо него бейдж камерой (замечание 1113).
+ */
 export function FaceButton({ who, disabled, onAsk }: { who: string | undefined; disabled?: boolean; onAsk: (ask: () => Promise<ConfirmBy>) => void }) {
   const face = useContext(FaceConfirmContext);
-  if (!face || face.user !== who) return null;
+  const camera = useContext(BadgeCameraContext);
+  if (!face || face.user !== who)
+    return (
+      camera && (
+        <button type="button" className="uk-cf__face" disabled={disabled} onClick={camera}>
+          <Icon name="barcode" size={24} />
+          {tr("kit.scan_badge")}
+        </button>
+      )
+    );
   return (
     <button type="button" className="uk-cf__face" disabled={disabled} onClick={() => onAsk(async () => ({ by: "face", code: await face.ask() }))}>
-      <Icon name="face" size={24} />
+      <Icon name={face.icon} size={24} />
       {face.label}
     </button>
   );
@@ -162,6 +179,8 @@ export function ConfirmDialog({
     } catch (e) {
       setCode("");
       setError(e instanceof Error ? e.message : tr("kit.do_failed"));
+      // PIN-код набирают заново — курсор уже в поле, клавиатура телефона не закрывается (замечание 1107).
+      if (typeof by !== "function" && by.by === "pin") pinRef.current?.focus();
     } finally {
       setBusy(false);
     }
@@ -238,9 +257,9 @@ export function ConfirmDialog({
           </svg>
         )}
         <h2 id={id} className="uk-cf__title">
-          {title}
+          <NoBreak text={title} />
         </h2>
-        {text && <span className="uk-cf__text">{text}</span>}
+        {text && <span className="uk-cf__text">{typeof text === "string" ? <NoBreak text={text} /> : text}</span>}
         {blocked && (
           <span className="uk-cf__error uk-cf__error--box" role="alert">
             {blocked}
@@ -349,7 +368,8 @@ export function ConfirmDialog({
                   {other.label}
                 </Button>
               )}
-              <Button type="submit" variant={danger ? "danger" : "primary"} size="lg" block disabled={busy}>
+              {/* Нажатие не забирает курсор из поля: неверный PIN-код набирают снова (замечание 1107). */}
+              <Button type="submit" variant={danger ? "danger" : "primary"} size="lg" block disabled={busy} onMouseDown={(e) => e.preventDefault()}>
                 {okLabel}
               </Button>
             </>

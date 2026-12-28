@@ -12,27 +12,38 @@ import { phonePlatform } from "./phone";
 const bytes = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const text = (data: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(data))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-/** На iPhone — «Face ID», на Android — «отпечаток или лицо». */
+/** На iPhone — «Face ID», на Android — отпечаток: лицо большинство телефонов браузеру не даёт (замечание 968). */
 const apple = () => phonePlatform(navigator.userAgent) === "ios";
+export const faceIcon = () => (apple() ? "face" : "finger");
 export const faceText = {
   title: () => tr(apple() ? "m.face_title" : "m.face_title_any"),
   enter: () => tr(apple() ? "m.face_enter" : "m.face_enter_any"),
   notYet: () => tr(apple() ? "m.face_not_yet" : "m.face_not_yet_any"),
   confirm: () => tr(apple() ? "m.face_confirm" : "m.face_confirm_any"),
+  absent: () => tr(apple() ? "m.face_absent" : "m.face_absent_any"),
   noKey: () => tr(apple() ? "m.face_no_key" : "m.face_no_key_any"),
 };
 
-/** Умеет ли телефон узнавать владельца. Без защищённого соединения и без блокировки экрана — нет. */
-export function useFaceAvailable(): boolean {
-  const [on, setOn] = useState(false);
+/**
+ * Умеет ли телефон узнавать владельца; `null` — ещё не ответил. Без защищённого соединения и без блокировки экрана — нет.
+ * Вернулись из настроек телефона — спрашиваем снова.
+ */
+export function useFaceAvailable(): boolean | null {
+  const [on, setOn] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
-    window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable().then(
-      (yes) => live && setOn(yes),
-      () => undefined,
-    );
+    const ask = async () => {
+      const yes = await (window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable() ?? Promise.resolve(false)).catch(() => false);
+      if (live) setOn(yes);
+    };
+    const back = () => {
+      if (document.visibilityState === "visible") void ask();
+    };
+    void ask();
+    document.addEventListener("visibilitychange", back);
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", back);
     };
   }, []);
   return on;
@@ -52,9 +63,10 @@ async function answer({ challenge, credential_id }: { challenge: string; credent
   return { authenticator_data: text(r.authenticatorData), client_data: text(r.clientDataJSON), signature: text(r.signature) };
 }
 
-/** Вход; `null` — на этом телефоне Face ID ещё не включали. */
-export async function faceLogin(device: string): Promise<LoginResponse | null> {
+/** Вход; `null` — на этом телефоне Face ID выбранного сотрудника не включён: чужой ключ не спрашивается (замечание 1137). */
+export async function faceLogin(device: string, user: string): Promise<LoginResponse | null> {
   const start = await api.faceLoginStart(device);
+  if (start.user_id !== null && start.user_id !== user) return null;
   return start.credential_id === null ? null : api.faceLogin(device, await answer(start));
 }
 
@@ -83,6 +95,7 @@ export function useFaceConfirm(session: string | null): FaceConfirm | null {
         ? {
             user,
             label: faceText.confirm(),
+            icon: faceIcon(),
             ask: async () => {
               const signed = await answer(await api.faceConfirmStart(session)).catch((e: unknown) => {
                 throw e instanceof FaceRefused ? new FaceRefused(tr("m.face_not_confirmed")) : e;

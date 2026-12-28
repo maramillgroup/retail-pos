@@ -138,4 +138,22 @@ describe("системное уведомление (замечание 826)", (
     expect(show).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledTimes(1);
   });
+  it("1202: одно событие — один показ: показанное системой строкой не повторяется", async () => {
+    const answers = { "1": "shown", "2": "window_open", "3": "denied" } as const;
+    const show = vi.fn(async (title: string) => answers[title as keyof typeof answers]);
+    const list = [n("1"), n("2"), n("3"), n("4", false)].map((x) => ({ ...x, title: x.id }));
+    const left = await osNotifier(show, vi.fn())(list, list);
+    expect(left.map((x) => x.id)).toEqual(["2", "3", "4"]);
+  });
+  it("1202: сбой системы — строка только после последней попытки; вернулись в программу — сразу", async () => {
+    const show = vi.fn<(title: string) => Promise<"shown" | "window_open">>(() => Promise.reject(new Error("сбой")));
+    const tell = osNotifier(show, vi.fn());
+    expect(await tell([n("1")], [n("1")])).toEqual([]);
+    expect(await tell([], [n("1")])).toEqual([]);
+    expect((await tell([], [n("1")])).map((x) => x.id)).toEqual(["1"]);
+    expect(await tell([], [n("1")])).toEqual([]);
+    expect(await tell([n("2")], [n("2")])).toEqual([]);
+    show.mockResolvedValue("window_open");
+    expect((await tell([], [n("2")])).map((x) => x.id)).toEqual(["2"]);
+  });
 });

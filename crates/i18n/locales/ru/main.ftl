@@ -123,6 +123,7 @@ event-system-sync-held-name = Данные не приняты сервером
 event-system-pc-server-name = Работа без связи недоступна
 event-system-printer-name = Принтер недоступен
 event-assistant-budget-name = Предел расходов на Помощника
+event-system-update-name = Новая версия программы
 event-system-device-name = Подключение устройства
 event-assistant-asks-limit-name = Предел вопросов Помощнику
 event-assistant-ticket-reply-name = Ответ поддержки
@@ -492,6 +493,8 @@ notify-offline-minutes = Нет связи с сервером дольше { $m
 notify-offline-text = Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся
 notify-backup-failed = Резервная копия базы на компьютере не создана
 notify-backup-text = Проверьте свободное место на диске компьютера
+notify-update = Вышла новая версия программы: { $version }
+notify-update-text = Нажмите значок загрузки в верхней строке программы на компьютере
 notify-sync-held = Часть данных не принята сервером
 notify-sync-held-text = Записи сохранены на компьютере «{ $name }», программа отправит их снова. Повторится — отправьте журнал в поддержку
 
@@ -555,6 +558,10 @@ name-with-size = { $name }, размер { $size }
 stock-missing-confirm = Нет на складе: { $items }. Продать всё равно?
 payment-method-values = Способ оплаты — наличные или карта
 sale-receipt-not-found = Чек продажи не найден
+check-already-posted = Чек № { $no } на { $sum } уже проведён: связь прервалась, но оплата прошла. Изменённое после оплаты в него не вошло
+return-already-posted = Возврат № { $no } на { $sum } уже проведён: связь прервалась, но возврат прошёл. Изменённое после этого в него не вошло
+cash-in-already-posted = Внесение { $sum } уже проведено: связь прервалась, но операция прошла. Закройте окно и проверьте наличные в кассе
+cash-out-already-posted = Изъятие { $sum } уже проведено: связь прервалась, но операция прошла. Закройте окно и проверьте наличные в кассе
 return-reason-required = Выберите причину возврата
 reason-own-words = Напишите причину своими словами
 return-choose-lines = Выберите, что возвращают
@@ -776,6 +783,9 @@ sync-bad-row = Неверная строка пакета
 ## sync/local.rs
 
 sync-other-store = База этого компьютера уже связана с другим магазином
+accounts-offline = Нет связи с сервером. Сотрудников, роли и PIN-коды можно изменить, когда связь появится
+accounts-sign-in-again = Чтобы изменить сотрудников, роли или PIN-код, заблокируйте программу и войдите снова: при входе не было связи с сервером
+accounts-pin-free = Пока включена «Проверка без PIN-кодов», сотрудников, роли и PIN-коды изменить нельзя. Выключите её и войдите в программу снова
 
 ## platform/error.rs
 
@@ -870,6 +880,9 @@ ai-photo-title = Вопрос по фото
 ai-photo-file = Фото накладной
 ai-supplier-comment = Поставщик из накладной: { $name } — добавьте его в список поставщиков
 ai-bad-price = Цена — число больше нуля, до двух знаков после запятой
+ai-bad-markup = Наценка для расчёта закупочной цены — от 1 до 1000 %
+ai-estimated-cost = Закупочная цена примерная: рассчитана от цены продажи, наценка { $percent } %
+ai-partly-read = Прочитано не всё: в черновике только часть строк. Сверьте последнюю строку черновика с фото и пришлите остальные отдельным снимком
 ai-no-lines = Нет ни одной строки
 ai-no-type = Типа «{ $name }» нет в справочнике
 ai-no-category = Категории «{ $name }» нет в справочнике
@@ -1396,6 +1409,9 @@ notify-shift-total = Смена № { $number } закрыта
 notify-shift-total-text = Выручка { $sum }, продаж: { $checks }
 notify-cash-in = Внесение наличных: { $sum }
 notify-cash-out = Изъятие наличных: { $sum }
+notify-cash-both = внесено { $put }, изъято { $taken }
+notify-cash-put = внесено { $sum }
+notify-cash-taken = изъято { $sum }
 notify-order-cancel = Заказ № { $no } отменён
 notify-my-receipt = Приёмка № { $no } проведена
 notify-my-writeoff = Списание № { $no } проведено

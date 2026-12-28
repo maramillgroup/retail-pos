@@ -153,7 +153,7 @@ test("инвентаризация: камера вместо сканера с�
   await expect(page.locator(".m-cam")).toContainText("+1");
   await page.getByRole("button", { name: "Готово", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Место готово · 1/ })).toBeVisible();
-  await page.locator(".m-head").getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.locator(".m-head").getByRole("button", { name: "Действия", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Отменить счёт" }).click();
   await sign();
 });

@@ -1,5 +1,5 @@
-//! Системное уведомление Windows / macOS (ADR-0046 п. 7): показывается, только когда программа свёрнута или скрыта —
-//! в открытом окне есть строка уведомления. Текст приходит с сервера, без персональных данных покупателей.
+//! Системное уведомление Windows / macOS (ADR-0046 п. 7): показывается, когда сотрудник не в программе — окно свёрнуто,
+//! скрыто или работают в другой программе (замечание 1202). Когда он в программе, есть строка уведомления. Текст приходит с сервера, без персональных данных покупателей.
 //!
 //! macOS — центр уведомлений `UNUserNotificationCenter`: и разрешение, и показ (замечание 826). Плагин Tauri показывает
 //! через прежний `NSUserNotificationCenter`, а их нельзя смешивать: программе, которая хоть раз обратилась к новому,
@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 pub enum Outcome {
     /// Система приняла уведомление.
     Shown,
-    /// Окно открыто: об этом событии сообщает строка в программе.
+    /// Работают в этой программе: об этом событии сообщает строка в ней.
     WindowOpen,
     /// Уведомления программы запрещены в настройках системы (Windows об этом не сообщает).
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -27,7 +27,7 @@ pub async fn os_notify(app: AppHandle, title: String, body: String) -> Result<Ou
     let hidden = app
         .get_webview_window("main")
         .is_none_or(|w| w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(true));
-    if !hidden {
+    if !hidden && in_front(&app) {
         return Ok(Outcome::WindowOpen);
     }
     #[cfg(target_os = "macos")]
@@ -43,6 +43,28 @@ pub async fn os_notify(app: AppHandle, title: String, body: String) -> Result<Ou
             .map(|()| Outcome::Shown)
             .map_err(|e| e.to_string())
     }
+}
+
+/// Работают ли сейчас в этой программе. Спрашивается о программе, а не об окне: её же окна печати и сохранения файла —
+/// тоже работа в ней.
+#[cfg(target_os = "macos")]
+fn in_front(_app: &AppHandle) -> bool {
+    objc2_app_kit::NSRunningApplication::currentApplication().isActive()
+}
+
+#[cfg(windows)]
+fn in_front(_app: &AppHandle) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut process = 0;
+    // SAFETY: обе функции принимают любое окно, в том числе null (компьютер заблокирован) — тогда process остаётся 0.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut process) };
+    process == std::process::id()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn in_front(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_some_and(|w| w.is_focused().unwrap_or(true))
 }
 
 /// Разрешает ли система уведомления программы: `false` — запрещены («Системные уведомления» предупреждают об этом,

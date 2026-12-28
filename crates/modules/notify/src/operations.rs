@@ -308,8 +308,9 @@ pub(crate) async fn document(conn: &mut PgConnection, payload: &Value) -> AppRes
         "SELECT d.tenant_id, d.store_id, d.doc_type, coalesce(d.number, 0) AS number, d.total_qty, d.total_cost, d.posted_by,
                 d.created_by, d.parent_doc_id, extract(epoch FROM d.posted_at)::bigint AS posted,
                 (SELECT CASE WHEN count(DISTINCT p.unit_code) = 1 THEN min(p.unit_code) ELSE 'pcs' END
-                 FROM stock_moves m JOIN skus k ON k.id = m.sku_id JOIN products p ON p.id = k.product_id
-                 WHERE m.source_id = d.id) AS unit, ",
+                 FROM (SELECT sku_id FROM stock_moves WHERE source_id = d.id
+                       UNION SELECT sku_id FROM document_lines WHERE document_id = d.id) m
+                 JOIN skus k ON k.id = m.sku_id JOIN products p ON p.id = k.product_id) AS unit, ",
         who!("u"),
         " AS name FROM documents d JOIN users u ON u.id = d.posted_by WHERE d.id = $1 AND d.status = 'posted'"
     ))

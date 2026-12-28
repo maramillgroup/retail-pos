@@ -759,7 +759,7 @@ async fn an_event_has_its_own_recipients() {
     assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);
     let set = set.body;
     assert_eq!((&set["can_manage"], &set["whole"]), (&json!(true), &json!(true)));
-    assert_eq!(set["events"].as_array().unwrap().len(), 45);
+    assert_eq!(set["events"].as_array().unwrap().len(), 46);
     assert_eq!(set["digest"], json!({ "minute": 540, "weekday": 1 }));
     assert_eq!(setting(&set, "pos.return", "threshold").as_i64(), Some(2_000_000));
     assert_eq!(
@@ -1063,6 +1063,58 @@ async fn a_digest_is_one_notification_about_many_events() {
     assert_eq!(got[0]["object_kind"], "digest");
     let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
     assert_eq!(low(all["items"].as_array().unwrap()).len(), 3);
+    t.drop().await;
+}
+
+/// 1056: в сводке о наличных видно, сколько внесено и сколько изъято.
+#[tokio::test]
+async fn the_cash_digest_names_what_was_put_in_and_taken_out() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (_, _, refs) = receipt(&app, &owner).await;
+    post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 5_000_000 }),
+    )
+    .await;
+    for (kind, amount) in [("in", 2_000_000), ("in", 2_000_000), ("out", 4_500_000)] {
+        let reason = refs["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| {
+                x["operation"] == format!("cash_{kind}") && x["name"] != "другое" && x["name"] != "аванс или зарплата"
+            })
+            .unwrap()["id"]
+            .clone();
+        let r = post(
+            &app,
+            &owner,
+            "/api/v1/pos/cash-ops",
+            json!({ "id": Uuid::now_v7(), "kind": kind, "amount": amount,
+            "reason_id": reason, "comment": null, "confirmation": pin("4821") }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    run_outbox(&t).await;
+    sqlx::query("UPDATE notifications SET due = now() WHERE event = 'pos.cash'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    digest(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    let got = of(&items, "pos.cash");
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0]["title"], "Внесение и изъятие наличных: 3");
+    assert_eq!(
+        got[0]["sub"].as_str().unwrap().replace('\u{a0}', " "),
+        "внесено 40 000 ₸, изъято 45 000 ₸"
+    );
     t.drop().await;
 }
 
@@ -1868,6 +1920,42 @@ async fn push_to_the_locked_phone() {
     sql(format!("UPDATE notify_push SET endpoint = '{base}/ok'")).await;
     assert_eq!(deliver().await, 1);
 
+    // 1117: программа на экране телефона — о событии говорит она сама, система молчит. Не показала — уведомление уйдёт,
+    // как только программу закроют или она перестанет спрашивать новое.
+    let news = async || {
+        get(&app, &owner, "/api/v1/notify/notifications?news=true&open=true")
+            .await
+            .body
+    };
+    let done = async |b: serde_json::Value| {
+        assert_eq!(
+            post(&app, &owner, "/api/v1/notify/push/shown", b).await.status,
+            StatusCode::NO_CONTENT
+        );
+    };
+    news().await;
+    printer().await;
+    assert_eq!(deliver().await, 0);
+    let fresh = news().await["items"][0].clone();
+    assert_eq!(fresh["in_app"], true);
+    done(json!({ "ids": [fresh["id"]] })).await;
+    done(json!({ "closed": true })).await;
+    assert_eq!(deliver().await, 0);
+    news().await;
+    printer().await;
+    done(json!({ "closed": true })).await;
+    assert_eq!(deliver().await, 1);
+    // Телефон уже показал — открытая после этого программа строкой не повторяет, но в списке уведомление есть.
+    assert_eq!(news().await["items"][0]["in_app"], false);
+    assert_eq!(
+        get(&app, &owner, "/api/v1/notify/notifications").await.body["items"][0]["in_app"],
+        true
+    );
+    printer().await;
+    assert_eq!(deliver().await, 0);
+    sql("UPDATE notify_push SET open_until = now() - interval '1 second'".into()).await;
+    assert_eq!(deliver().await, 1);
+
     // У телефона свои настройки — действуют они, а не общие.
     sql("UPDATE notify_user_prefs SET differ = true".into()).await;
     sql(
@@ -1901,4 +1989,99 @@ async fn push_to_the_locked_phone() {
     );
     assert_eq!(deliver().await, 0);
     t.drop().await;
+}
+
+/// Новая версия программы (ADR-0105): сервер отдаёт опубликованную сборку, о версии магазин узнаёт один раз.
+#[tokio::test]
+async fn new_program_version_is_offered_and_told_once() {
+    let t = TestDb::new().await;
+    let s = seed::demo(&t.db, "Магазин", "owner@demo.test", PASSWORD).await.unwrap();
+    let app = t.app();
+    let owner = login(&app, &s, "owner@demo.test", RoleCode::Owner, "4821").await;
+    let path = "/api/v1/core/desktop-release";
+    assert_eq!(call(&app, "GET", path, &[], None).await.status, StatusCode::NO_CONTENT);
+
+    let mut tx = t.db.system_tx().await.unwrap();
+    let release = |url: &str| {
+        json!({ "version": "0.1.0-b1.22",
+                "platforms": { "windows-x86_64": { "url": url, "signature": "подпись" } } })
+    };
+    // Файл без шифрования и сборка без файлов не публикуются.
+    for bad in [release("http://files.test/a.exe"), json!({ "version": "1" }), json!({})] {
+        assert!(module_core::desktop::set(&mut tx, &bad).await.is_err());
+    }
+    let good = release("https://files.test/a.exe");
+    let version = module_core::desktop::set(&mut tx, &good).await.unwrap();
+    tx.commit().await.unwrap();
+    // Программа спрашивает и до входа сотрудника, без токена.
+    assert_eq!(call(&app, "GET", path, &[], None).await.body, good);
+
+    // Владельцу и управляющему, продавцу — нет; повторная публикация не повторяет уведомление.
+    assert_eq!(module_notify::update_available(&t.db, &version).await.unwrap(), 2);
+    assert_eq!(module_notify::update_available(&t.db, &version).await.unwrap(), 0);
+    let (_, items) = unread(&app, &owner).await;
+    assert_eq!(
+        of(&items, "system.update")[0]["title"],
+        "Вышла новая версия программы: 0.1.0-b1.22"
+    );
+
+    let mut tx = t.db.system_tx().await.unwrap();
+    module_core::desktop::clear(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(call(&app, "GET", path, &[], None).await.status, StatusCode::NO_CONTENT);
+}
+
+/// Замечания 1123, 1124: добавление в черновик переоценки пишется без «× 0», а уведомление называет пары, а не штуки.
+#[tokio::test]
+async fn a_revaluation_is_told_in_pairs() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (sku37, sku38, refs) = receipt(&app, &owner).await;
+    let reason = refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "revalue")
+        .unwrap()["id"]
+        .clone();
+    let draft = post(
+        &app,
+        &owner,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": "2026-12-02", "lines": [] }),
+    )
+    .await;
+    let doc = id(&draft.body["id"]);
+    let saved = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{doc}"),
+        json!({ "version": draft.body["version"], "doc_date": "2026-12-02", "reason_id": reason, "lines": [
+            { "sku_id": sku37, "new_price": 1_900_000 }, { "sku_id": sku38, "new_price": 1_900_000 }
+        ] }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let history = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/history"))
+        .await
+        .body;
+    let comments = history.to_string();
+    assert!(comments.contains("добавлено: Ботильоны замша · 37"), "{comments}");
+    assert!(!comments.contains("× 0"), "{comments}");
+
+    let posted = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{doc}/post"),
+        json!({ "confirmation": pin("4821") }),
+    )
+    .await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    run_outbox(&t).await;
+    let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
+    let mine = of(all["items"].as_array().unwrap(), "my.revalue");
+    let sub = mine[0]["sub"].as_str().unwrap();
+    assert!(sub.contains("5 пар") && !sub.contains("шт"), "{sub}");
 }

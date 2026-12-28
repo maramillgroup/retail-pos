@@ -64,6 +64,8 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   print?: (rows: R[], env: Env) => PrintJob | null;
   plus?: (env: Env) => ActionItem[];
   menu?: (env: Env, reload: () => void, data: D | null) => ActionItem[];
+  /** Событие окна, по которому список загружается заново сразу. */
+  reloadOn?: string;
   /** Над строками: сообщение с действием («Ноябрь закончился»). */
   top?: (data: D, env: Env, reload: () => void) => ReactNode;
   empty?: string;
@@ -160,11 +162,14 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
       t = window.setTimeout(reload, 400);
     };
     window.addEventListener(CHANGED_EVENT, on);
+    const now = def.reloadOn;
+    if (now) window.addEventListener(now, reload);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener(CHANGED_EVENT, on);
+      if (now) window.removeEventListener(now, reload);
     };
-  }, [reload]);
+  }, [reload, def.reloadOn]);
 
   const found = useCallback(
     (data: D, f: Filters) => {
@@ -279,7 +284,7 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
           <IconBtn icon="search" label={tr("kit.search")} onClick={() => setSearch(true)} />
           <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => go("#/scan")} />
           {def.filter && <IconBtn icon="filter" label={tr("kit.filters")} badge={bar.chips.length} onClick={bar.toolbar.onToggleFilters} />}
-          <IconBtn icon="more" label={tr("kit.more_menu")} disabled={!menu.length} onClick={() => setPanel("menu")} />
+          <IconBtn icon="more" label={tr("kit.actions")} disabled={!menu.length} onClick={() => setPanel("menu")} />
           {plus.length > 0 && <IconBtn icon="plusBold" label={plus[0].label} accent onClick={() => (plus.length === 1 ? plus[0].run() : setPanel("plus"))} />}
         </Header>
       )}

@@ -57,8 +57,13 @@ async function push(data: Record<string, unknown>) {
     });
   });
   await cdp.send("ServiceWorker.enable");
+  const before = await done();
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(scope).origin, registrationId: await registration, data: JSON.stringify(data) });
+  await expect.poll(done, "сообщение дошло и показано").toBe(before + 1);
 }
+
+/** Сколько уведомлений система показала. Спросить `getNotifications`, пока показ идёт, — Chromium сотрёт это уведомление. */
+const done = () => worker.evaluate(() => (self as unknown as { done: number }).done);
 
 const shown = () =>
   worker.evaluate(async () => (await (self as unknown as { registration: ServiceWorkerRegistration }).registration.getNotifications()).map((n) => [n.title, n.body]));
@@ -82,7 +87,59 @@ test("включается в «Моих устройствах» и остаё�
   await row().click();
   expect((await saved).status()).toBe(204);
   worker = await sw;
+  await worker.evaluate(() => {
+    const scope = self as unknown as { done: number; registration: ServiceWorkerRegistration };
+    const show = scope.registration.showNotification.bind(scope.registration);
+    scope.done = 0;
+    scope.registration.showNotification = async (...args) => {
+      await show(...args);
+      scope.done += 1;
+    };
+  });
   await expect(row()).toBeChecked();
+});
+
+test("1203, 1117: список открыт — новое сразу в нём, без строки поверх; сервер узнаёт, что показано и что программу закрыли", async () => {
+  const asked = page.waitForRequest((r) => /notifications\?.*news=true/.test(r.url()));
+  await open("#/notifications");
+  const news = await asked;
+  expect(news.url()).toContain("open=true");
+  await expect(page.getByText("Уведомления", { exact: true }).first()).toBeVisible();
+  const title = `Принтер кассы ${Date.now()}`;
+  const { authorization } = await news.allHeaders();
+  const sent = await page.request.post(news.url().replace(/notifications\?.*/, "client-events"), { headers: { authorization }, data: { event: "system.printer", title, sub: "" } });
+  expect(sent.status()).toBe(204);
+  const told = page.waitForRequest((r) => r.url().endsWith("/notify/push/shown"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText(title)).toHaveCount(1);
+  expect((await told).postDataJSON()).toMatchObject({ closed: false, ids: [expect.any(String)] });
+  await expect(page.locator(".m-toast")).toHaveCount(0);
+
+  const closed = page.waitForRequest((r) => r.url().endsWith("/notify/push/shown"));
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+  expect((await closed).postDataJSON()).toEqual({ ids: [], closed: true });
+});
+
+test("1203: строка нового появилась на другом экране, потом открыли список — поверх списка её нет", async () => {
+  const asked = page.waitForRequest((r) => /notifications\?.*news=true/.test(r.url()));
+  await open("#/home");
+  const news = await asked;
+  await news.response();
+  const { authorization } = await news.allHeaders();
+  const title = `Принтер зала ${Date.now()}`;
+  const sent = await page.request.post(news.url().replace(/notifications\?.*/, "client-events"), { headers: { authorization }, data: { event: "system.printer", title, sub: "" } });
+  expect(sent.status()).toBe(204);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const line = page.locator(".m-toast", { hasText: title });
+  await expect(line).toBeVisible();
+  await open("#/notifications");
+  // Сама строка уходит через 7 секунд — здесь должна сразу.
+  await expect(line).toHaveCount(0, { timeout: 2000 });
+  await expect(page.getByText(title)).toHaveCount(1);
 });
 
 test("сообщение показывается, нажатие открывает нужный экран", async () => {

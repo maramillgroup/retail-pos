@@ -3,10 +3,13 @@
 //!   retail-server migrate                    — применить миграции (MIGRATE_DATABASE_URL)
 //!   retail-server migrate-undo               — откатить все миграции (только сервер разработки)
 //!   retail-server local --data <папка> [--port N] — сервер на ПК со встроенной базой (сборка с `--features local`)
+//!   retail-server create-store <файл.json>   — новый пустой магазин с одним владельцем (new_store.rs, docs/runbook.md)
 //!   retail-server seed-demo <e-mail владельца> [--goods] — создать демонстрационный магазин (только тестовые данные);
 //!                                              --goods — с выдуманными товарами и документами (demo_goods.rs)
 //!   retail-server ai-config show              — настройки ИИ: службы, модели, адреса, пределы (ключей в них нет)
 //!   retail-server ai-config set <задача> '<json>' — изменить настройки ИИ; действует со следующего вопроса
+//!   retail-server desktop-release show        — какую версию программы сервер предлагает компьютерам (ADR-0105)
+//!   retail-server desktop-release set <файл>  — предлагать эту сборку и сообщить магазинам; `off` — не предлагать
 //!   retail-server support-code                — код, которым чат поддержки в Telegram привязывается к обращениям
 //!   retail-server push-key                    — новый ключ для уведомлений на телефон (`RETAIL_PUSH_KEY`, ADR-0104)
 //!   retail-server seed-demo-notify            — демо-уведомления всех разделов и уровней в демо-магазинах (замечание 342)
@@ -16,7 +19,7 @@ use std::path::Path;
 use platform::config::Config;
 use platform::session::SessionKeys;
 use platform::{AppError, AppResult, Db, migrate, secret, telemetry};
-use retail_server::{app, app_with_backups, demo_goods, migrations, phone, seed, state};
+use retail_server::{app, app_with_backups, demo_goods, migrations, new_store, phone, seed, state};
 
 #[tokio::main]
 async fn main() {
@@ -28,14 +31,17 @@ async fn main() {
         Some("migrate-undo") => run_migrations(true).await,
         #[cfg(feature = "local")]
         Some("local") => local(&args).await,
+        Some("create-store") => create_store(args.get(1)).await,
         Some("seed-demo") => seed_demo(args.get(1).map(String::as_str), args.iter().any(|a| a == "--goods")).await,
         Some("seed-demo-notify") => seed_demo_notify().await,
         Some("ai-config") => ai_config(&args).await,
+        Some("desktop-release") => desktop_release(&args).await,
         Some("support-code") => support_code().await,
         Some("push-key") => module_notify::push::new_key().map(|key| println!("RETAIL_PUSH_KEY={key}")),
         _ => Err(AppError::Config(
-            "команда: serve | migrate | migrate-undo | seed-demo <e-mail владельца> [--goods] | seed-demo-notify | \
-             ai-config show | ai-config set <chat|receipt|speech|limits> '<json>' | support-code | push-key"
+            "команда: serve | migrate | migrate-undo | create-store <файл.json> | seed-demo <e-mail владельца> [--goods] | \
+             seed-demo-notify | ai-config show | ai-config set <chat|receipt|speech|limits> '<json>' | \
+             desktop-release show | desktop-release set <файл> | desktop-release off | support-code | push-key"
                 .into(),
         )),
     };
@@ -106,6 +112,38 @@ async fn ai_config(args: &[String]) -> AppResult<()> {
     Ok(())
 }
 
+/// Какую сборку программы предлагать компьютерам (ADR-0105): без новой сборки сервера и без перезапуска.
+async fn desktop_release(args: &[String]) -> AppResult<()> {
+    let db = Db::connect(&Config::from_env()?.database_url).await?;
+    let mut tx = db.system_tx().await?;
+    let mut published = None;
+    match (args.get(1).map(String::as_str), args.get(2)) {
+        (Some("show"), _) => {}
+        (Some("off"), _) => module_core::desktop::clear(&mut tx).await?,
+        (Some("set"), Some(file)) => {
+            let text = std::fs::read_to_string(file).map_err(|e| AppError::Config(format!("{file}: {e}")))?;
+            let manifest = serde_json::from_str(&text).map_err(|e| AppError::Config(format!("неверный JSON: {e}")))?;
+            published = Some(module_core::desktop::set(&mut tx, &manifest).await?);
+        }
+        _ => {
+            return Err(AppError::Config(
+                "desktop-release show | desktop-release set <файл> | desktop-release off".into(),
+            ));
+        }
+    }
+    let shown = module_core::desktop::get(&mut tx).await?;
+    tx.commit().await?;
+    match shown {
+        Some(m) => println!("{m:#}"),
+        None => println!("обновление не предлагается"),
+    }
+    if let Some(version) = published {
+        let n = module_notify::update_available(&db, &version).await?;
+        println!("уведомлений: {n}");
+    }
+    Ok(())
+}
+
 async fn support_code() -> AppResult<()> {
     let db = Db::connect(&Config::from_env()?.database_url).await?;
     let code = module_assistant::support::new_code(&db).await?;
@@ -156,6 +194,27 @@ async fn seed_demo_notify() -> AppResult<()> {
         tx.commit().await?;
         println!("Демо-магазин {tenant}: уведомлений добавлено {n}");
     }
+    Ok(())
+}
+
+async fn create_store(file: Option<&String>) -> AppResult<()> {
+    let file = file.ok_or_else(|| AppError::Config("укажите файл с данными магазина".into()))?;
+    let text = std::fs::read_to_string(file).map_err(|e| AppError::Config(format!("файл {file}: {e}")))?;
+    let store: new_store::StoreFile =
+        serde_json::from_str(&text).map_err(|e| AppError::Config(format!("файл {file}: {e}")))?;
+    let cfg = Config::from_env()?;
+    let db = Db::connect(&cfg.database_url).await?;
+    let password = secret::random_token();
+    let s = new_store::create(&db, &store, &password).await?;
+    println!(
+        "Магазин создан, товаров и документов в нём нет. Код магазина {}",
+        s.tenant_id
+    );
+    println!(
+        "Регистрация компьютера: e-mail {}, пароль {password}",
+        store.owner_email.trim()
+    );
+    println!("Владелец: временный PIN {}  бейдж {}", s.temporary_pin, s.badge);
     Ok(())
 }
 

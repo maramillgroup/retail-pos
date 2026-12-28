@@ -1,5 +1,7 @@
 //! Сценарии кассы (ТЗ §9.1; ADR-0038): права → транзакция → `domain::pos` → склад → журнал и событие.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::api::Confirmation;
@@ -808,10 +810,11 @@ fn approved_by<T>(
         .map(|i| approvals.iter().find(|a| matches(i, a)))
         .collect::<Option<_>>()?;
     found.first().map(|a| Confirmer {
-        by: if a.confirmed_by == Confirmed::Badge.as_str() {
-            Confirmed::Badge
-        } else {
-            Confirmed::Pin
+        // Подтверждение в магазине выключено — в истории чека его и нет (замечание 1029).
+        by: match a.confirmed_by.as_str() {
+            "badge" => Confirmed::Badge,
+            "none" => Confirmed::None,
+            _ => Confirmed::Pin,
         },
         user_id: a.approved_by,
     })
@@ -848,6 +851,39 @@ async fn typed(
     Ok((by, at))
 }
 
+/// Сколько чего в чеке: одинаковые строки складываются, порядок не важен.
+fn totals(rows: impl IntoIterator<Item = (Uuid, i32)>) -> BTreeMap<Uuid, i64> {
+    let mut out = BTreeMap::new();
+    for (id, qty) in rows.into_iter().filter(|(_, qty)| *qty != 0) {
+        *out.entry(id).or_insert(0) += i64::from(qty);
+    }
+    out
+}
+
+/// Ответ на оплату потерялся, и чек прислали снова. Тот же чек — повтор, а изменённый проведённым не считается:
+/// иначе деньги приняты за один товар, а записан другой (замечание 1101).
+async fn same_sale(conn: &mut PgConnection, done: &r::CheckHead, input: &CheckInput) -> AppResult<()> {
+    let lines = r::lines(conn, done.id).await?;
+    let mut same =
+        totals(lines.iter().map(|l| (l.sku_id, l.qty))) == totals(input.lines.iter().map(|l| (l.sku_id, l.qty)));
+    if same && !input.hold {
+        let paid = r::payments(conn, done.id).await?;
+        same = ["cash", "card"].iter().all(|m| {
+            let was: i64 = paid.iter().filter(|p| p.method == *m).map(|p| p.amount).sum();
+            let now: i64 = input.payments.iter().filter(|p| p.method == *m).map(|p| p.amount).sum();
+            was == now
+        });
+    }
+    if same {
+        return Ok(());
+    }
+    Err(AppError::AlreadyPosted(i18n::t!(
+        "check-already-posted",
+        no = done.number.map(contracts::numbering::text).unwrap_or_default(),
+        sum = tenge(done.total)
+    )))
+}
+
 /// Чек продажи (ТЗ §9.1): оплата проверена сервером, товар списан по партиям, событие — в outbox. Повторная
 /// отправка того же `id` возвращает уже проведённый чек (ADR-0038 п. 2). `hold` — отложенный чек без оплаты.
 pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &CheckInput) -> AppResult<CheckView> {
@@ -856,11 +892,12 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     let now = Utc::now();
     {
         let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-        let done = r::check(&mut tx, input.id).await?.is_some_and(|c| c.status != "held");
-        tx.commit().await?;
-        if done {
+        if let Some(done) = r::check(&mut tx, input.id).await?.filter(|c| c.status != "held") {
+            same_sale(&mut tx, &done, input).await?;
+            tx.commit().await?;
             return view(db, ctx, input.id).await;
         }
+        tx.commit().await?;
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if !input.hold {
@@ -1475,7 +1512,17 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     let now = Utc::now();
     {
         let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-        if r::check(&mut tx, input.id).await?.is_some() {
+        if let Some(done) = r::check(&mut tx, input.id).await? {
+            let sent = totals(input.lines.iter().map(|l| (l.line_id, l.qty)));
+            if done.original_check_id != Some(input.original_check_id)
+                || totals(r::returned_lines(&mut tx, done.id).await?) != sent
+            {
+                return Err(AppError::AlreadyPosted(i18n::t!(
+                    "return-already-posted",
+                    no = done.number.map(contracts::numbering::text).unwrap_or_default(),
+                    sum = tenge(done.total)
+                )));
+            }
             tx.commit().await?;
             return view(db, ctx, input.id).await;
         }
@@ -1631,6 +1678,20 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     let who = confirm_opt(db, ctx, Permission::PosCashInOut, input.confirmation.as_ref(), now).await?;
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    // Ответ потерялся, и операцию прислали снова: денег в кассе уже столько, сколько после неё (замечание 1101).
+    if let Some((was_kind, amount, reason)) = r::cash_op(&mut tx, input.id).await? {
+        if was_kind != kind || amount != input.amount || reason != Some(input.reason_id) {
+            let sum = tenge(amount);
+            return Err(AppError::AlreadyPosted(if was_kind == "in" {
+                i18n::t!("cash-in-already-posted", sum = sum)
+            } else {
+                i18n::t!("cash-out-already-posted", sum = sum)
+            }));
+        }
+        let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
+        tx.commit().await?;
+        return Ok(s);
+    }
     let shift = need_shift(&mut tx, ctx).await?;
     let operation = if kind == "in" { "cash_in" } else { "cash_out" };
     let reason = r::reason_of(&mut tx, input.reason_id, operation)

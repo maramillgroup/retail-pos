@@ -79,7 +79,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
             () => env.toast(tr("kit.share_failed")),
           ),
       },
-      ...(m.full === false ? [] : [{ key: "full", label: tr("m.full"), icon: "pencil" as const, run: () => go(BY_PATH.test(own) ? `${own}/${id}?full=1` : `${parent}${parent.includes("?") ? "&" : "?"}id=${id}&full=1`) }]),
+      ...(m.full === false ? [] : [{ key: "full", label: tr("m.full"), icon: "file" as const, run: () => go(BY_PATH.test(own) ? `${own}/${id}?full=1` : `${parent}${parent.includes("?") ? "&" : "?"}id=${id}&full=1`) }]),
     ];
     return (
       <>

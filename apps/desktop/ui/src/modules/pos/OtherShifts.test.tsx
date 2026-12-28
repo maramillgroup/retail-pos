@@ -21,6 +21,7 @@ const state = (over: Partial<PosState> = {}): PosState => ({
       device_id: "dev-1",
       computer: "Касса 1",
       staff: ["Айгерим Н."],
+      staff_ids: ["u-2"],
       seen_at: "2026-12-25T09:05:00Z",
       online: false,
     },

@@ -516,7 +516,7 @@ async fn answer_to(
             Stop::Done => return end(&text, true, found, tokens),
             Stop::Refused => return end(i18n::tr("ai-refused"), false, found, tokens),
             Stop::Cut => {
-                let text = format!("{text}\n\n{}", i18n::tr("ai-cut"));
+                let text = format!("{text}\n\n{}", unfinished(&found, i18n::tr("ai-cut")));
                 return end(text.trim(), true, found, tokens);
             }
             Stop::Tools => {}
@@ -545,7 +545,17 @@ async fn answer_to(
             parts: results,
         });
     }
-    end(i18n::tr("ai-too-many-steps"), !found.cards.is_empty(), found, tokens)
+    let text = unfinished(&found, i18n::tr("ai-too-many-steps"));
+    end(text, !found.cards.is_empty(), found, tokens)
+}
+
+/// Ответ оборвался, а черновик приёмки уже есть: в нём может быть только часть строк — сказать об этом прямо.
+fn unfinished(found: &Found, otherwise: &'static str) -> &'static str {
+    if found.cards.iter().any(|c| c.kind == "receipt") {
+        i18n::tr("ai-partly-read")
+    } else {
+        otherwise
+    }
 }
 
 /// Что ИИ нужно знать о магазине и сотруднике. Имён и названия магазина среди сведений нет.

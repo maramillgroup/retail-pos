@@ -207,7 +207,9 @@ test("частичная: счёт вслепую, пересортица, «Н�
   await row.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Подтвердить выбранные" }).click();
   await pinOk(page, "Подтвердить выбранные?");
-  await expect(page.getByText("Остатки исправлены")).toBeVisible();
+  await expect(page.getByText("Остатки исправлены", { exact: true })).toBeVisible();
+  // Итог говорит о подтверждённых строках, а не «остатки не изменены» (замечание 1133).
+  await expect(page.locator(".uk-done")).toContainText("Остатки исправлены по подтверждённым строкам");
   await expect(reviews).toHaveCount(0);
   await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведена");
 

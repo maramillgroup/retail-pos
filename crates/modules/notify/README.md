@@ -55,6 +55,7 @@
 | `system.pc_server` | Работа без связи недоступна | Система | Ошибка | сразу | сразу | — |
 | `system.printer` | Принтер недоступен | Система | Предупреждение | сразу | сразу | сразу |
 | `assistant.budget` | Предел расходов на Помощника | Система | Предупреждение | сразу | — | — |
+| `system.update` | Новая версия программы | Система | Информация | сразу | сразу | — |
 | `system.device` | Подключение компьютера | Система | Операции | сразу | — | — |
 | `assistant.asks_limit` | Предел вопросов Помощнику | Система | Информация | раз в день | — | — |
 | `assistant.ticket_reply` | Ответ поддержки | Система | Информация | сразу | сразу | сразу |
@@ -100,7 +101,7 @@
 ## Маршруты `/api/v1/notify`
 
 `GET /notifications`, `POST /notifications/{id}/read`, `POST /read-all`, `POST /client-events`, `GET|POST /settings`,
-`POST /telegram/code`, `POST /telegram/unlink`, `POST /push`, `POST /push/off`.
+`POST /telegram/code`, `POST /telegram/unlink`, `POST /push`, `POST /push/off`, `POST /push/shown`.
 
 ## Telegram
 

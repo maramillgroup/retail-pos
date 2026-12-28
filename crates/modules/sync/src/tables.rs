@@ -92,11 +92,29 @@ pub const COUNTED: &[&str] = &["stock_balances"];
 /// `barcode_used` — выданные до восстановления штрихкоды, ADR-0068).
 pub const SNAPSHOT_ONLY: &[&str] = &["devices", "tenant_modules", "subscriptions", "invoices", "barcode_used"];
 
+/// Меняет только сервер учёта: ПК передаёт ему правку запросом сотрудника (`accounts`), а строки приходят обратно.
+pub const SERVER_ONLY: &[&str] = &["users", "roles", "role_permissions", "badges"];
+
+/// Счётчик неверных PIN-кодов и пауза после них — свои у каждого компьютера и у сервера.
+pub const PIN_COUNTER: &[&str] = &["pin_failed_count", "pin_locked_until"];
+
+/// Пароль владельца сверяет только сервер учёта (регистрация устройства). Пусто, а не NULL: у записи с e-mail поле
+/// обязательно.
+pub(crate) fn hide_password(t: &str, row: &mut serde_json::Value) {
+    if t == "users"
+        && let Some(p) = row.get_mut("password_hash").filter(|p| !p.is_null())
+    {
+        *p = "".into();
+    }
+}
+
 /// Не копируются совсем (служебные): очередь событий, журнал поддержки, сами таблицы обмена, привязка Telegram.
 /// Настройки и корзины интернет-магазина (этап 2, модуль storefront) — их ведёт сервер, на ПК не нужны.
 pub const NOT_COPIED: &[&str] = &[
     "outbox",
     "support_logs",
+    // Какую версию программы предлагает сервер учёта (ADR-0105) — одна запись на сервер.
+    "desktop_release",
     "sync_batches",
     "sync_state",
     // Номер данных и список копий ведёт сервер учёта (ADR-0068).

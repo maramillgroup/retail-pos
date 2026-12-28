@@ -10,6 +10,8 @@ type Choice = [string, string];
 const choices = (group: string, keys: string[]): Choice[] => keys.map((k) => [k, tr(`orders.${group}_${k}` as StringKey)]);
 
 export const CHANNELS = choices("channel", ["phone", "whatsapp", "instagram", "kaspi", "other"]);
+/** Откуда заказ — без подписи рядом: «Телефон» сам по себе похож на устройство (замечание 1129). */
+const FROM = choices("from", ["phone", "whatsapp", "instagram", "kaspi", "other"]);
 export const DELIVERIES = choices("delivery", ["pickup", "courier", "post"]);
 export const STATUSES = choices("status", ["new", "assembling", "assembled", "issued", "cancelled"]);
 /** Шаги заказа; отменённый заказ шагов не показывает. */
@@ -17,6 +19,7 @@ export const STEPS = ["new", "assembling", "assembled", "issued"];
 
 const textOf = (list: Choice[], key: string) => list.find(([k]) => k === key)?.[1] ?? key;
 export const channelText = (k: string) => textOf(CHANNELS, k);
+export const orderFromText = (k: string) => textOf(FROM, k);
 export const deliveryText = (k: string) => textOf(DELIVERIES, k);
 export const statusText = (k: string) => textOf(STATUSES, k);
 export const PAYMENTS = choices("payment", ["unpaid", "paid", "part_returned", "returned"]);

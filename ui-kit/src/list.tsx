@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton } from "./components";
 import { Icon, type IconName } from "./icons";
@@ -418,12 +418,12 @@ export function ListToolbar({
               <phone.Tool icon="search" label={tr("kit.search")} onClick={() => setAsked((a) => !a)} />
               {onToggleFilters && <phone.Tool icon="filter" label={tr("kit.filters")} badge={filterCount} onClick={onToggleFilters} />}
               {tools}
-              {onShare && <phone.Tool icon="more" label={tr("kit.more_menu")} onClick={() => setMenu(true)} />}
+              {onShare && <phone.Tool icon="more" label={tr("kit.actions")} onClick={() => setMenu(true)} />}
               {plus}
             </>,
             phone.slot,
           )}
-        {menu && onShare && <phone.Menu title={tr("kit.more_menu")} items={[{ icon: "share", label: tr("kit.share_all"), onClick: onShare }]} onClose={() => setMenu(false)} />}
+        {menu && onShare && <phone.Menu title={tr("kit.actions")} items={[{ icon: "share", label: tr("kit.share_all"), onClick: onShare }]} onClose={() => setMenu(false)} />}
         {(asked || search) && <div className="uk-ltb">{searchBox}</div>}
       </>
     );
@@ -553,16 +553,18 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
   const phone = usePhone();
   if (phone) {
     // Правка — своим значком, остальное — в «⋯»; главное действие — кнопкой под сведениями.
-    const edit = shown.find((it) => it.icon === "pencil" && !it.disabled && it.onClick);
+    // «Изменить» главной кнопкой — тем же значком (замечание 1126).
+    const main = isValidElement<{ icon?: string; label: string; onClick?: () => void }>(primary) && primary.props.icon === "pencil" ? primary.props : null;
+    const edit = main ?? shown.find((it) => it.icon === "pencil" && !it.disabled && it.onClick);
     const rest = shown.filter((it) => it !== edit);
     return (
       <>
-        {primary}
+        {!main && primary}
         {phone.slot &&
           createPortal(
             <>
               {edit?.onClick && <phone.Tool icon="pencil" label={edit.label} onClick={edit.onClick} />}
-              {rest.length > 0 && <MoreMenu label={tr("kit.more_menu")} items={rest} />}
+              {rest.length > 0 && <MoreMenu label={tr("kit.actions")} items={rest} />}
             </>,
             phone.slot,
           )}

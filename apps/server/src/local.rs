@@ -388,6 +388,7 @@ async fn serve(pg: &PostgreSQL, s: &Secrets, data: &Path, pg_port: u16, port: u1
         backup(pg.settings(), &s.superuser, &backups, "before-update").await?;
     }
     migrate::run_all(&owner, &migrations()).await?;
+    module_sync::local::forget_passwords(&owner).await?;
     // Копия не удалась (кончилось место) — магазин всё равно работает: сообщить и повторить через час (замечание 625).
     let failed = backup_due(&backups)
         && backup(pg.settings(), &s.superuser, &backups, "daily")

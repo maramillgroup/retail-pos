@@ -5,7 +5,7 @@ import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
 import { PinDots, PinPad } from "../ui/Pin";
 import { Btn, Failed, Field, IconBtn, initial } from "../ui/parts";
-import { FaceRefused, faceLogin, faceText, useFaceAvailable } from "./face";
+import { FaceRefused, faceIcon, faceLogin, faceText, useFaceAvailable } from "./face";
 import { useBackLayer } from "./nav";
 import { phonePlatform } from "./phone";
 
@@ -78,7 +78,11 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
   const [scan, setScan] = useState(false);
   const busy = useRef(false);
   const free = usePinFree();
-  const face = useFaceAvailable();
+  const can = useFaceAvailable();
+  // Face ID на телефоне у одного сотрудника: у остальных вместо него — бейдж. Не включён ни у кого — кнопка предлагает
+  // включить (замечание 1137).
+  const holder = users?.find((u) => u.face);
+  const face = can && (!holder || holder.user_id === who);
   // Нажали Face ID, а он не включён: после входа по PIN-коду программа предложит включить.
   const wantFace = useRef(false);
   const [note, setNote] = useState<string | null>(null);
@@ -88,7 +92,8 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     api.lockScreenUsers(device).then(
       (list) => {
         setUsers(list);
-        setWho((w) => (list.some((u) => u.user_id === w) ? w : list.length === 1 ? (list[0]?.user_id ?? null) : null));
+        // Никто не выбран — выбран тот, чей Face ID на этом телефоне: видно, кто войдёт.
+        setWho((w) => (list.some((u) => u.user_id === w) ? w : (list.length === 1 ? list[0] : list.find((u) => u.face))?.user_id ?? null));
       },
       (e: unknown) => {
         if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
@@ -122,12 +127,17 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
   useScanner(badge, !scan);
   const byFace = async () => {
     if (busy.current) return;
+    // Никто не выбран — значит, Face ID здесь ещё ни у кого не включён.
+    if (!who) {
+      wantFace.current = true;
+      return setNote(faceText.notYet());
+    }
     busy.current = true;
     setPin("");
     setError(null);
     setNote(null);
     try {
-      const r = await faceLogin(device);
+      const r = await faceLogin(device, who);
       if (r) return onLogin(r, null, false);
       wantFace.current = true;
       setNote(faceText.notYet());
@@ -166,6 +176,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
                   aria-pressed={u.user_id === who}
                   onClick={() => {
                     setWho(u.user_id);
+                    setNote(null);
                     setPin("");
                     setError(null);
                   }}
@@ -177,7 +188,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               ))}
             </div>
           )}
-          <div>
+          <div className="m-entry__pin">
             <PinDots value={pin} bad={error !== null && !pin} />
             {error ? <Failed text={error} /> : note && <p className="m-note" role="status">{note}</p>}
           </div>
@@ -186,7 +197,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
                 {tr("kit.enter")}
               </Btn>
-              {face && <Btn icon="face" onClick={() => void byFace()}>{faceText.enter()}</Btn>}
+              {face && <Btn icon={faceIcon()} onClick={() => void byFace()}>{faceText.enter()}</Btn>}
             </>
           ) : (
             <PinPad
@@ -195,7 +206,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               corner={
                 face ? (
                   <button type="button" data-plain aria-label={faceText.enter()} onClick={() => void byFace()}>
-                    <Icon name="face" size={30} />
+                    <Icon name={faceIcon()} size={30} />
                   </button>
                 ) : (
                   <button type="button" data-plain aria-label={tr("app.scan_your_badge")} onClick={() => setScan(true)}>

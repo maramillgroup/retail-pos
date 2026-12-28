@@ -26,7 +26,7 @@ import { tr } from "../../../i18n";
 import { PrintExport } from "../../print/PrintExport";
 import { stockHref } from "../../stock/kinds";
 import { OrderPanel } from "./OrderPanel";
-import { STEPS, allPicked, channelText, contactName, contactPhone, deliveryText, eventText, isActive, orderForms, orderNo, paymentText, pickedText, statusText, statusTone } from "./model";
+import { STEPS, allPicked, contactName, contactPhone, deliveryText, eventText, isActive, orderForms, orderFromText, orderNo, paymentText, pickedText, statusText, statusTone } from "./model";
 
 const OTHER = tr("kit.other");
 
@@ -167,7 +167,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
         <DocHeader
           title={title}
           status={<StatusPill kind={statusTone(o.status)}>{statusText(o.status)}</StatusPill>}
-          meta={[channelText(o.channel), at, d.author, paid].filter(Boolean).join(" · ")}
+          meta={[orderFromText(o.channel), at, d.author, paid].filter(Boolean).join(" · ")}
           actions={
             <DocActions
               primary={primary}

@@ -123,6 +123,7 @@ import type { NotifyRoleOption } from "./generated/NotifyRoleOption";
 import type { NotifyScope } from "./generated/NotifyScope";
 import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
 import type { PushInput } from "./generated/PushInput";
+import type { PushShown } from "./generated/PushShown";
 import type { TelegramCode } from "./generated/TelegramCode";
 import type { ReceiptList } from "./generated/ReceiptList";
 import type { ReceiptRow } from "./generated/ReceiptRow";
@@ -548,7 +549,10 @@ export class RequestError extends Error {
 /** Программа что-то изменила на сервере. */
 export const CHANGED_EVENT = "retail:changed";
 
-type Auth = { device?: string; session?: string };
+const PUSH_SHOWN = "/notify/push/shown";
+
+/** `fresh` — только ответ сервера: без связи последний прочитанный не подставляется. */
+type Auth = { device?: string; session?: string; fresh?: boolean };
 
 async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
   // Ошибки, уведомления и названия сервер отдаёт на языке программы (ADR-0048).
@@ -564,6 +568,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      // Программу закрывают — запрос всё равно доходит.
+      keepalive: path === PUSH_SHOWN,
     });
   } catch {
     journal("api", tr("app.offline_request", { method, path: pathOf(path) }));
@@ -574,7 +580,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     // Общий поиск — только ответ на этот же запрос: чужие находки под набранным текстом — ошибка, а не данные.
     const alike = path.startsWith("/search?") ? undefined : lastGet.get(cacheKey(basePath(path), auth));
     const cached = method === "GET" ? (lastGet.get(cacheKey(path, auth)) ?? alike) : undefined;
-    if (cached !== undefined) return cached as T;
+    if (cached !== undefined && !auth.fresh) return cached as T;
     throw new RequestError(0, "offline", tr("app.offline_check_internet"));
   }
   markOnline();
@@ -678,10 +684,11 @@ export const api = {
   stopPinFree: (session: string) => request<OfflineTest>("POST", "/sync/local/pin-free/stop", { session }, {}),
   stopOfflineTest: () => request<OfflineTest>("POST", "/sync/local/offline-test/stop", {}, {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
-  notifications: (session: string, q: { unread?: boolean; news?: boolean; till?: boolean; status?: string | null; section?: string | null; level?: string | null; event?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
+  notifications: (session: string, q: { unread?: boolean; news?: boolean; open?: boolean; till?: boolean; status?: string | null; section?: string | null; level?: string | null; event?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.unread) p.set("unread", "true");
     if (q.news) p.set("news", "true");
+    if (q.open) p.set("open", "true");
     if (q.till) p.set("till", "true");
     if (q.status) p.set("status", q.status);
     if (q.section) p.set("section", q.section);
@@ -706,6 +713,8 @@ export const api = {
   /** Уведомления на заблокированный экран этого телефона (ADR-0104). */
   pushOn: (session: string, sub: PushInput) => request<undefined>("POST", "/notify/push", { session }, sub),
   pushOff: (session: string) => request<undefined>("POST", "/notify/push/off", { session }, {}),
+  /** Программа на экране телефона показала уведомления сама (замечание 1117) или её закрыли. */
+  pushShown: (session: string, shown: PushShown) => request<undefined>("POST", PUSH_SHOWN, { session }, shown),
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
   clientNotify: (session: string, event: "system.printer" | "system.export_ready" | "system.pc_server", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),
@@ -865,6 +874,8 @@ export const api = {
   },
   // Касса (ADR-0038, ADR-0041) — расчёты и проверки на сервере.
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
+  /** Состояние кассы только с сервера: прежний ответ мог быть ещё до открытия смены (замечание 1101). */
+  posStateNow: (session: string) => request<PosState>("GET", "/pos/state", { session, fresh: true }),
   openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
     request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
   /** Продолжить здесь смену, открытую на другом компьютере (ADR-0082). */
@@ -906,6 +917,8 @@ export const api = {
   createCheck: (session: string, body: CheckInput) => request<CheckView>("POST", "/pos/checks", { session }, body),
   shiftChecks: (session: string) => request<CheckSummary[]>("GET", "/pos/checks", { session }),
   posCheck: (session: string, id: string) => request<CheckView>("GET", `/pos/checks/${id}`, { session }),
+  /** Проведён ли чек — прямо у сервера: прежний ответ здесь ввёл бы в заблуждение (замечание 1101). */
+  posCheckNow: (session: string, id: string) => request<CheckView>("GET", `/pos/checks/${id}`, { session, fresh: true }),
   /** «Печать копии» — строкой в «Историю» чека: из кассы и из карточки чека (замечание 420). */
   checkPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/printed`, { session }, {}),
   receiptPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/receipts/${id}/printed`, { session }, {}),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon, PosField, formatMoney, notFoundText, useScanner } from "@retail/ui-kit";
+import { Icon, PhoneContext, PosField, formatMoney, notFoundText, useScanner } from "@retail/ui-kit";
 import { noText } from "@desktop/app/docNumber";
 import { CustomerPlate } from "@desktop/modules/pos/CustomerPlate";
 import { OrderPlate } from "@desktop/modules/pos/OrderPlate";
@@ -13,9 +13,12 @@ import { useEnv } from "../app/env";
 import { usePhotos } from "../app/photos";
 import { goBack, syncHash, useBackLayer } from "../app/nav";
 import { tr } from "../i18n";
+import { phoneKit } from "../app/kit";
 import { CodeScanner } from "../scan/CodeScanner";
 import { ActionSheet, Btn, IconBtn, Line, PickSheet, Seg, Sheet } from "../ui/parts";
 import { Swipe } from "../ui/Row";
+
+const TILL_KIT = phoneKit(null);
 
 /**
  * Касса телефона — отдельная касса со своей сменой и наличными (ADR-0094). Правила чека, оплаты, возврата и смены — те
@@ -59,7 +62,7 @@ function PhoneSale(p: SaleProps) {
   useScanner(() => undefined, open !== null && open !== "scan");
 
   const items = s.lines.reduce((n, l) => n + l.qty, 0);
-  const sum = formatMoney(quote?.due ?? 0);
+  const sum = quote || cart.length === 0 ? formatMoney(quote?.due ?? 0) : "…";
   const count = qtyText(env.units, items, "pair");
   const discount = quote && quote.discount_total > 0 ? `−${formatMoney(quote.discount_total)}` : tr("m.none");
   const less = (sku: string, qty: number) => {
@@ -147,7 +150,7 @@ function PhoneSale(p: SaleProps) {
             <p className="m-note">{[formatMoney(g.sale_price), goodsArticles(g)].filter(Boolean).join(" · ")}</p>
             <div className="m-sizes m-gap">
               {g.skus.map((k) => (
-                <button key={k.sku_id} type="button" data-tone={freeOf(k) <= 0 ? "mute" : undefined} onClick={() => s.add(k.sku_id, `${g.name} · ${k.size_label ?? "—"}`)}>
+                <button key={k.sku_id} type="button" data-tone={freeOf(k) <= 0 ? "mute" : undefined} onClick={() => s.add(k.sku_id, `${g.name} · ${k.size_label ?? "—"}`, g.sale_price)}>
                   <b>{k.size_label ?? "—"}</b>
                   <small>{freeOf(k) > 0 ? freeOf(k) : tr("m.none")}</small>
                 </button>
@@ -287,30 +290,33 @@ function PhoneSale(p: SaleProps) {
         />
       )}
       {modal && <BackClosesWindow />}
-      <SaleModals
-        {...p}
-        sale={s}
-        payTop={
-          s.issue ? undefined : (
-            <>
-              <Seg label={tr("common.payment")} value={s.pay} off={s.payOff} options={[["cash", tr("common.cash")], ["card", tr("common.card")], ["mixed", tr("common.mixed")]] as const} onChange={s.pickPay} />
-              {s.pay === "mixed" && (
-                <PosField
-                  label={tr("common.in_cash")}
-                  size={48}
-                  money
-                  value={s.part}
-                  error={s.partBad ? tr("pos.mixed_enter_cash") : null}
-                  onChange={(e) => {
-                    s.setPart(e.target.value);
-                    s.setPartAsked(false);
-                  }}
-                />
-              )}
-            </>
-          )
-        }
-      />
+      {/* Таблицы окон — строками, как на всех экранах телефона (замечание 1109). */}
+      <PhoneContext.Provider value={TILL_KIT}>
+        <SaleModals
+          {...p}
+          sale={s}
+          payTop={
+            s.issue ? undefined : (
+              <>
+                <Seg label={tr("common.payment")} value={s.pay} off={s.payOff} options={[["cash", tr("common.cash")], ["card", tr("common.card")], ["mixed", tr("common.mixed")]] as const} onChange={s.pickPay} />
+                {s.pay === "mixed" && (
+                  <PosField
+                    label={tr("common.in_cash")}
+                    size={48}
+                    money
+                    value={s.part}
+                    error={s.partBad ? tr("pos.mixed_enter_cash") : null}
+                    onChange={(e) => {
+                      s.setPart(e.target.value);
+                      s.setPartAsked(false);
+                    }}
+                  />
+                )}
+              </>
+            )
+          }
+        />
+      </PhoneContext.Provider>
     </>
   );
 }

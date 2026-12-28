@@ -36,6 +36,8 @@ pub struct OtherShift {
     pub device_id: Uuid,
     pub computer: String,
     pub staff: Vec<String>,
+    /// Они же — кодами: свою смену сотрудник узнаёт до открытия новой (замечание 1054).
+    pub staff_ids: Vec<Uuid>,
     /// Когда компьютер последний раз был на связи; нет — неизвестно.
     pub seen_at: Option<String>,
     pub online: bool,

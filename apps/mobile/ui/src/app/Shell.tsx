@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
+import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, hasUnsaved, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
 import { CHANGED_EVENT, api, type Me, type NotificationView } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { useReconnect } from "@desktop/api/link";
@@ -10,8 +10,8 @@ import { ActorContext } from "@desktop/app/security";
 import { scanOpensCard } from "@desktop/app/scan";
 import { defaultSection } from "@desktop/app/sections";
 import { chime } from "@desktop/app/chime";
-import { NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
-import { renewPush } from "@desktop/modules/notify/push";
+import { NEWS_EVENT, NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
+import { pushAllowed, renewPush } from "@desktop/modules/notify/push";
 import { SaveNoteHost } from "@desktop/modules/settings/saveNote";
 import { useUnits } from "@desktop/modules/stock/inventory/text";
 import { tr } from "../i18n";
@@ -21,6 +21,7 @@ import { EnvContext, type Env } from "./env";
 import { go, goRoot, parseRoute, replaceRoot, useHash } from "./nav";
 import { OPEN_SECTION, onPushTap, pushTarget } from "./push";
 import { Screen } from "./Screen";
+import { placeToasts } from "./toasts";
 
 export interface ShellProps {
   me: Me;
@@ -79,6 +80,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   }, [session]);
 
   const say = useCallback((text: string) => setToast(text), []);
+  useEffect(() => placeToasts(), []);
   useEffect(() => {
     if (toast === null) return;
     const t = window.setTimeout(() => setToast(null), 3500);
@@ -92,8 +94,10 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   // Связь вернулась — экран перечитывает данные; открытый лист с вводом не закрывается.
   useReconnect(
     useCallback(() => {
-      // Набранный чек остаётся на экране: касса сама спрашивает сервер.
-      if (!document.querySelector('[aria-modal="true"]') && !window.location.hash.startsWith("#/pos")) setEpoch((n) => n + 1);
+      // Набранный чек остаётся на экране: касса сама спрашивает сервер. Документ по шагам — тоже: он открывался бы снова
+      // на первом шаге, а пустой черновик удалился бы, как при уходе с него (замечание 1139).
+      if (document.querySelector('[aria-modal="true"], .m-steps') || window.location.hash.startsWith("#/pos") || hasUnsaved()) return;
+      setEpoch((n) => n + 1);
     }, []),
   );
   useEffect(() => {
@@ -116,17 +120,23 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   const last = useRef<NotificationView[] | null>(null);
   const os = useRef(osNotifier(osNotify, (text) => journal("notify", text)));
   const refreshNews = useCallback(() => {
+    // Программа на экране — о новом говорит она, система молчит (замечание 1117). Свёрнута — говорит система.
+    const open = document.visibilityState === "visible";
     void api
-      .notifications(session, { news: true, limit: NEWS_LIMIT })
+      .notifications(session, { news: true, open, limit: NEWS_LIMIT })
       .then((r) => {
+        if (document.visibilityState !== "visible") return;
         setUnread(r.unread);
         const added = newNews(r.items, last.current, seen.current);
         last.current = r.items;
         for (const n of r.items) seen.current.add(n.id);
         const inTill = window.location.hash.startsWith("#/pos");
-        const show = added.find((n) => (inTill ? n.till : n.in_app));
-        if (show) setFresh(show);
-        if (show && r.sound) chime();
+        const shown = added.filter((n) => (inTill ? n.till : n.in_app));
+        if (added.length > 0) window.dispatchEvent(new Event(NEWS_EVENT));
+        // Открыт список уведомлений — новое появляется в нём, строка поверх не нужна (замечание 1203).
+        if (shown.length > 0 && !window.location.hash.startsWith("#/notifications")) setFresh(shown[0]);
+        if (shown.length > 0 && r.sound) chime();
+        if (shown.length > 0 && pushAllowed()) void api.pushShown(session, { ids: shown.map((n) => n.id), closed: false }).catch(() => undefined);
         void os.current(added, r.items);
       })
       .catch(() => undefined);
@@ -141,17 +151,31 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
     };
     const t = window.setInterval(refreshNews, 20_000);
     window.addEventListener(CHANGED_EVENT, on);
+    const seen = () => {
+      if (document.visibilityState === "visible") refreshNews();
+      else if (pushAllowed()) void api.pushShown(session, { ids: [], closed: true }).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", seen);
     return () => {
+      document.removeEventListener("visibilitychange", seen);
       window.clearInterval(t);
       window.clearTimeout(soon);
       window.removeEventListener(CHANGED_EVENT, on);
     };
-  }, [refreshNews]);
+  }, [refreshNews, session]);
   useEffect(() => {
     if (!fresh) return;
-    const t = window.setTimeout(() => setFresh(null), 7000);
-    return () => window.clearTimeout(t);
+    // Пока открыто окно или набирают в поле, уведомление ждёт (`style.css`) — отсчёт идёт, только когда его видно.
+    let shown = 0;
+    const t = window.setInterval(() => {
+      if (document.querySelector(".m-toast[data-news]")?.getClientRects().length && ++shown >= 5) setFresh(null);
+    }, 1000);
+    return () => window.clearInterval(t);
   }, [fresh]);
+  // Строка появилась на прежнем экране, а потом открыли список: она уже в нём (замечание 1203).
+  useEffect(() => {
+    if (hash.startsWith("#/notifications")) setFresh(null);
+  }, [hash]);
 
   // Уведомление с заблокированного экрана (ADR-0104): нажатие открывает объект. Программа была закрыта — адрес ждал входа.
   const tapped = useCallback(
@@ -236,6 +260,13 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
                   </button>
                 ))}
               <div className="m-nav__foot">
+                {/* Раздела «Настройки» у роли нет, а тема, размер текста и Face ID — у каждого (замечание 1110). */}
+                {!allowed.includes("settings") && (
+                  <button type="button" className="m-nav" onClick={() => toMenu("#/settings/phone")}>
+                    <Icon name="settings" size={24} />
+                    {tr("m.phone_page")}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="m-nav"

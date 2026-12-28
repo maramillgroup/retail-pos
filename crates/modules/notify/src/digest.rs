@@ -147,6 +147,7 @@ async fn send_tenant(conn: &mut PgConnection, tenant: Uuid, lag: i32) -> AppResu
         .execute(&mut *conn)
         .await?;
         let event = reg::event(&first.event).map_or(first.event.as_str(), |d| d.name());
+        let fresh_ids: Vec<Uuid> = fresh.iter().map(|h| h.id).collect();
         let mut about: Vec<String> = Vec::new();
         for h in &fresh {
             let text = h.title.split_once(": ").map_or(h.title.as_str(), |(_, t)| t);
@@ -154,6 +155,10 @@ async fn send_tenant(conn: &mut PgConnection, tenant: Uuid, lag: i32) -> AppResu
                 about.push(text.to_owned());
             }
         }
+        let sub = match first.event.as_str() {
+            "pos.cash" => cash_totals(conn, &fresh_ids).await?,
+            _ => None,
+        };
         sqlx::query(
             "INSERT INTO notifications (id, tenant_id, store_id, user_id, event, section, level, title, sub, object_kind,
                                         source, in_app, till, desktop, telegram)
@@ -168,7 +173,7 @@ async fn send_tenant(conn: &mut PgConnection, tenant: Uuid, lag: i32) -> AppResu
         .bind(&first.section)
         .bind(&first.level)
         .bind(i18n::t!("notify-digest", event = event, n = fresh.len()))
-        .bind(names(&about))
+        .bind(sub.unwrap_or_else(|| names(&about)))
         .bind(format!("digest:{}:{}", first.event, ids.iter().min().unwrap_or(&first.id)))
         .bind(first.in_app)
         .bind(first.till)
@@ -178,6 +183,28 @@ async fn send_tenant(conn: &mut PgConnection, tenant: Uuid, lag: i32) -> AppResu
         .await?;
     }
     Ok(n)
+}
+
+/// «Внесено 20 000 ₸, изъято 45 000 ₸» — одни суммы не говорят, куда ушли деньги (замечание 1056).
+async fn cash_totals(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Option<String>> {
+    let (put, taken): (i64, i64) = sqlx::query_as(
+        "SELECT coalesce(sum(o.amount) FILTER (WHERE o.kind = 'in'), 0)::bigint,
+                coalesce(sum(o.amount) FILTER (WHERE o.kind = 'out'), 0)::bigint
+         FROM notifications n JOIN cash_operations o ON n.source = 'pos.cash:' || o.id WHERE n.id = ANY($1)",
+    )
+    .bind(ids)
+    .fetch_one(conn)
+    .await?;
+    Ok(match (put > 0, taken > 0) {
+        (true, true) => Some(i18n::t!(
+            "notify-cash-both",
+            put = money_text(put),
+            taken = money_text(taken)
+        )),
+        (true, false) => Some(i18n::t!("notify-cash-put", sum = money_text(put))),
+        (false, true) => Some(i18n::t!("notify-cash-taken", sum = money_text(taken))),
+        (false, false) => None,
+    })
 }
 
 #[derive(FromRow)]

@@ -200,14 +200,18 @@ fn confirm() -> Value {
     json!({ "confirmation": { "by": "pin", "pin": PIN } })
 }
 
-/// Все строки магазина в копируемой таблице — по ключу, для сравнения ПК и сервера.
+/// Все строки магазина в копируемой таблице — по ключу, для сравнения ПК и сервера. Пароль и счётчик неверных
+/// PIN-кодов у компьютера и сервера не общие.
 async fn rows(pool: &PgPool, t: &str, tenant: Uuid) -> Vec<String> {
     let tq = tables::quote(t);
     let filter = if t == "tenants" { "x.id" } else { "x.tenant_id" };
     let mut out: Vec<String> = sqlx::query(&format!(
-        "SELECT to_jsonb(x)::text AS r FROM {tq} x WHERE {filter} = $1"
+        "SELECT CASE WHEN $2 THEN to_jsonb(x) - 'password_hash' - 'pin_failed_count' - 'pin_locked_until'
+                     ELSE to_jsonb(x) END::text AS r
+         FROM {tq} x WHERE {filter} = $1"
     ))
     .bind(tenant)
+    .bind(t == "users")
     .fetch_all(pool)
     .await
     .unwrap()
@@ -230,6 +234,11 @@ async fn assert_same(local: &PgPool, central: &PgPool, tenant: Uuid) {
         );
         assert!(l == c, "{t}: строки на ПК и на сервере различаются");
     }
+    let passwords: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE password_hash <> ''")
+        .fetch_one(local)
+        .await
+        .unwrap();
+    assert_eq!(passwords, 0, "пароль остаётся на сервере учёта");
 }
 
 #[tokio::test]
@@ -1097,10 +1106,10 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
     local_db.drop().await;
 }
 
-/// Ручная скидка сотрудника (ADR-0055) приходит на ПК начальной копией, меняется без связи и уходит на сервер. Строка с
-/// ПК прежней версии, где колонки ещё нет, скидку на сервере не стирает.
+/// Ручная скидка сотрудника (ADR-0055) приходит на ПК начальной копией и при обмене; меняет её сервер учёта. Правка с ПК, в
+/// том числе прежней версии, на сервере не применяется, а ПК получает строку сервера.
 #[tokio::test]
-async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
+async fn employee_discount_reaches_pc_and_pc_does_not_change_it() {
     let central = TestDb::new().await;
     let local_db = TestDb::new().await;
     let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
@@ -1150,7 +1159,16 @@ async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
     );
     up.online.store(true, Ordering::SeqCst);
     local::push_all(&local_db.owner, &up).await.unwrap();
-    assert_eq!(max(&central.owner).await, Some(1_500));
+    assert_eq!(max(&central.owner).await, Some(1_000));
+    pull::pull_all(&local_db.owner, &up).await.unwrap();
+    assert_eq!(max(&local_db.owner).await, Some(1_000));
+
+    // На сервере скидку изменили — она приходит на ПК.
+    let cauth = pin_login(&capp, &device, o.user_id, PIN).await;
+    let body = json!({ "first_name": "Марина", "role_id": card.body["employee"]["role_id"], "discount_max_bp": 1_500 });
+    assert_eq!(post(&capp, &cauth, &path, body).await.status, StatusCode::NO_CONTENT);
+    pull::pull_all(&local_db.owner, &up).await.unwrap();
+    assert_eq!(max(&local_db.owner).await, Some(1_500));
 
     let mut row: Value = sqlx::query_scalar("SELECT to_jsonb(u) FROM users u WHERE id = $1")
         .bind(m.user_id)
@@ -1167,7 +1185,7 @@ async fn employee_discount_reaches_pc_and_old_pc_does_not_erase_it() {
         .fetch_one(&central.owner)
         .await
         .unwrap();
-    assert_eq!((name.as_str(), max(&central.owner).await), ("Марина К.", Some(1_500)));
+    assert_eq!((name.as_str(), max(&central.owner).await), ("Марина", Some(1_500)));
     central.drop().await;
     local_db.drop().await;
 }
@@ -1303,39 +1321,30 @@ async fn offline_expenses_reach_the_server_and_month_closes_only_online() {
     local_db.drop().await;
 }
 
-/// Первый вход сотрудника на ПК: временный PIN → свой.
-async fn local_sign_in(app: &Router, device: &str, user: Uuid, temp: &str) -> (String, String) {
-    let head = [("x-device-token", device)];
-    let l = call(
-        app,
-        "POST",
-        "/api/v1/auth/login/pin",
-        &head,
-        Some(json!({ "user_id": user, "pin": temp })),
-    )
-    .await;
-    assert_eq!(l.status, StatusCode::OK, "{:?}", l.body);
-    let auth = format!("Bearer {}", l.body["session_token"].as_str().unwrap());
+/// Первый вход сотрудника: временный PIN-код → свой. Меняется на сервере учёта, до копии на ПК.
+async fn own_pin(central: &Router, device: &str, user: Uuid, temp: &str) {
+    let auth = pin_login(central, device, user, temp).await;
     let c = post(
-        app,
+        central,
         &auth,
         "/api/v1/auth/pin/change",
         json!({ "current_pin": temp, "new_pin": "7395" }),
     )
     .await;
     assert!(c.status.is_success(), "{:?}", c.body);
+}
+
+async fn pin_login(app: &Router, device: &str, user: Uuid, pin: &str) -> String {
     let l = call(
         app,
         "POST",
         "/api/v1/auth/login/pin",
-        &head,
-        Some(json!({ "user_id": user, "pin": "7395" })),
+        &[("x-device-token", device)],
+        Some(json!({ "user_id": user, "pin": pin })),
     )
     .await;
-    (
-        device.to_owned(),
-        format!("Bearer {}", l.body["session_token"].as_str().unwrap()),
-    )
+    assert_eq!(l.status, StatusCode::OK, "{:?}", l.body);
+    format!("Bearer {}", l.body["session_token"].as_str().unwrap())
 }
 
 /// Проведённый приход нового товара одного размера.
@@ -1401,6 +1410,8 @@ async fn two_computers_never_share_a_number() {
     let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
     let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
     let (dev_a, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
+    own_pin(&capp, &dev_a, m.user_id, &m.temporary_pin).await;
     let mk = |token: &str| TestUpstream {
         app: capp.clone(),
         token: token.into(),
@@ -1448,8 +1459,7 @@ async fn two_computers_never_share_a_number() {
     };
     let ca = sale(&aa, &ka).await;
     // Тот же владелец на двух кассах не бывает на смене одновременно: у второй кассы — свой продавец.
-    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
-    let (_, mb) = local_sign_in(&ab, &dev_b, m.user_id, &m.temporary_pin).await;
+    let mb = pin_login(&ab, &dev_b, m.user_id, "7395").await;
     let cb = sale(&ab, &mb).await;
     assert_eq!(
         (&ca["number"], &ca["shift_number"]),
@@ -2970,6 +2980,8 @@ async fn a_new_program_sells_before_the_server_is_updated() {
     let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
     let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
     let (first, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
+    own_pin(&capp, &first, m.user_id, &m.temporary_pin).await;
     let a = Pc::new(&capp, o.user_id, &first).await;
     let sku = receipt(&a.app, &a.auth, "Туфли", "OLD-1", 5).await.body["lines"][0]["sku_id"].clone();
     a.meet().await;
@@ -2994,8 +3006,7 @@ async fn a_new_program_sells_before_the_server_is_updated() {
     assert_eq!(on(&db.owner).await, on(&central.owner).await);
 
     let app = local_app(&db).await;
-    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
-    let (_, auth) = local_sign_in(&app, &token, m.user_id, &m.temporary_pin).await;
+    let auth = pin_login(&app, &token, m.user_id, "7395").await;
     let open = post(&app, &auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
     let sale = async || {
@@ -3324,6 +3335,11 @@ async fn a_shift_continues_on_another_computer() {
     assert_eq!(before["shift"], Value::Null);
     let id = before["elsewhere"][0]["shift"]["id"].clone();
     assert_eq!(before["elsewhere"][0]["shift"]["cash_now"], 100_000 + PAIR);
+    // Кто на той смене: ему эту кассу открывать незачем — программа скажет до открытия (замечание 1054).
+    assert_eq!(
+        before["elsewhere"][0]["staff_ids"],
+        json!([pos_state(&a).await["staff"][0]["user_id"]])
+    );
 
     // Нет связи на новом компьютере — смена остаётся где была.
     b.up.online.store(false, Ordering::SeqCst);
@@ -3696,4 +3712,256 @@ async fn a_phone_is_a_register_of_its_own() {
     central.drop().await;
     a.db.drop().await;
     b.db.drop().await;
+}
+
+/// Сотрудники, роли, права, бейджи и «PIN и защита» из пакета ПК не применяются: остальное в той же операции принято,
+/// а ПК получает строки сервера. Свой счётчик неверных PIN-кодов у ПК остаётся.
+#[tokio::test]
+async fn accounts_from_a_computer_are_replaced_by_the_server() {
+    let central = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let m = s.users.iter().find(|u| u.role == RoleCode::Manager).unwrap();
+    let (device, cauth) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let snapshot = call(
+        &capp,
+        "GET",
+        "/api/v1/sync/snapshot",
+        &[("x-device-token", &device)],
+        None,
+    )
+    .await;
+    let users = snapshot.body["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "users");
+    assert!(
+        users.unwrap()["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|u| u["password_hash"].as_str().unwrap_or("").is_empty())
+    );
+
+    let pc = Pc::new(&capp, o.user_id, &device).await;
+    pc.meet().await;
+    let accounts = ["users", "roles", "role_permissions", "badges", "settings"];
+    let all = async |pool: &PgPool| {
+        let mut out = Vec::new();
+        for t in accounts {
+            out.push(rows(pool, t, s.tenant_id).await);
+        }
+        out
+    };
+    let was = all(&central.owner).await;
+    let supplier = Uuid::now_v7();
+    let (tenant, manager) = (s.tenant_id, m.user_id);
+    local_sql(
+        &pc,
+        &format!(
+            "DO $$ BEGIN
+        UPDATE users SET role_id = (SELECT id FROM roles WHERE code = 'owner'), pin_hash = 'x' WHERE id = '{manager}';
+        UPDATE roles SET name = 'Другое' WHERE code = 'seller';
+        INSERT INTO roles (id, tenant_id, code, name) VALUES (gen_random_uuid(), '{tenant}', 'custom', 'Лишняя');
+        DELETE FROM role_permissions WHERE role_id = (SELECT id FROM roles WHERE code = 'seller');
+        UPDATE badges SET code = 'B00000000001' WHERE user_id = '{manager}';
+        INSERT INTO settings (tenant_id, key, value) VALUES ('{tenant}', 'security', '{{}}')
+            ON CONFLICT (tenant_id, key) DO UPDATE SET value = '{{}}';
+        INSERT INTO suppliers (id, tenant_id, name) VALUES ('{supplier}', '{tenant}', 'Новый');
+        END $$"
+        ),
+    )
+    .await;
+    assert_ne!(all(&pc.db.owner).await, was);
+    pc.meet().await;
+    assert_eq!(all(&central.owner).await, was, "на сервере учётные записи прежние");
+    assert_eq!(all(&pc.db.owner).await, was, "ПК получил строки сервера");
+    let there: i64 = sqlx::query_scalar("SELECT count(*) FROM suppliers WHERE id = $1")
+        .bind(supplier)
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(there, 1, "остальное в той же операции принято");
+    let st = local::status(&pc.db.owner).await.unwrap();
+    assert_eq!(st.pending, 0, "{st:?}");
+
+    // Счётчик у ПК свой: на сервер не уходит и чужой правкой карточки не стирается.
+    local_sql(
+        &pc,
+        &format!("UPDATE users SET pin_failed_count = 3 WHERE id = '{manager}'"),
+    )
+    .await;
+    pc.meet().await;
+    let path = format!("/api/v1/staff/employees/{manager}");
+    let card = call(&capp, "GET", &path, &[("authorization", &cauth)], None).await;
+    let body = json!({ "first_name": "Мария", "role_id": card.body["employee"]["role_id"] });
+    let r = post(&capp, &cauth, &path, body).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    pc.meet().await;
+    let of = async |pool: &PgPool| -> (String, i32) {
+        sqlx::query_as("SELECT first_name, pin_failed_count::int FROM users WHERE id = $1")
+            .bind(manager)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(of(&pc.db.owner).await, ("Мария".to_owned(), 3));
+    assert_eq!(of(&central.owner).await, ("Мария".to_owned(), 0));
+
+    // Журнал действий: устройство — то, с которого пришла запись; стереть его пакетом нельзя.
+    let (entry, other) = (Uuid::now_v7(), Uuid::now_v7());
+    let line = |op: &str, row: Option<Value>| json!({ "batch_id": Uuid::now_v7(), "rows": [{ "seq": 1, "tbl": "audit_log", "op": op, "pk": { "id": entry }, "row": row }] });
+    let row = json!({ "id": entry, "tenant_id": tenant, "at": "2026-12-02T10:00:00Z", "user_id": manager, "device_id": other,
+        "entity": "users", "entity_id": manager, "action": "update", "confirmed_by": "none" });
+    pc.up
+        .send("POST", "/api/v1/sync/push", Some(line("upsert", Some(row))))
+        .await
+        .unwrap();
+    assert!(
+        pc.up
+            .send("POST", "/api/v1/sync/push", Some(line("delete", None)))
+            .await
+            .is_err()
+    );
+    let own: bool = sqlx::query_scalar(
+        "SELECT a.device_id = d.id FROM audit_log a, devices d WHERE a.id = $1 AND d.tenant_id = a.tenant_id",
+    )
+    .bind(entry)
+    .fetch_one(&central.owner)
+    .await
+    .unwrap();
+    assert!(own);
+    central.drop().await;
+    pc.db.drop().await;
+}
+
+/// Обмен — только для компьютеров: телефон работает прямо на сервере учёта.
+#[tokio::test]
+async fn phones_do_not_take_part_in_the_exchange() {
+    let central = TestDb::new().await;
+    let capp = central.app();
+    seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let body = json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Телефон", "platform": "ios", "app_version": "1.21.0" });
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await;
+    let token = reg.body["device_token"].as_str().unwrap();
+    let head = [("x-device-token", token)];
+    for path in ["snapshot", "pull?after=0"] {
+        let r = call(&capp, "GET", &format!("/api/v1/sync/{path}"), &head, None).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{path}: {:?}", r.body);
+    }
+    let push = json!({ "batch_id": Uuid::now_v7(), "rows": [] });
+    let r = call(&capp, "POST", "/api/v1/sync/push", &head, Some(push)).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+    let id = Uuid::now_v7();
+    let (status, _) = raw(&capp, "GET", &format!("/api/v1/sync/files/{id}"), head[0], Vec::new()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    central.drop().await;
+}
+
+/// Сотрудников, роли и PIN-код на ПК меняют при связи: правка уходит на сервер учёта под входом сотрудника и сразу
+/// приходит обратно. Без связи — отказ, а вход работает; вошёл без связи — войти снова.
+#[tokio::test]
+async fn accounts_are_changed_on_the_server_from_a_computer() {
+    let central = TestDb::new().await;
+    let local_db = TestDb::new().await;
+    let capp = central.app();
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let user = |r: RoleCode| s.users.iter().find(|u| u.role == r).unwrap();
+    let (o, m, seller) = (user(RoleCode::Owner), user(RoleCode::Manager), user(RoleCode::Seller));
+    let (device, _) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+
+    let alive = Arc::new(AtomicBool::new(true));
+    let on = alive.clone();
+    let served = capp
+        .clone()
+        .layer(axum::middleware::from_fn(move |req: Request, next: Next| {
+            let on = on.load(Ordering::SeqCst);
+            async move {
+                if on {
+                    next.run(req).await
+                } else {
+                    StatusCode::BAD_GATEWAY.into_response()
+                }
+            }
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+    let file = std::env::temp_dir().join(format!("net-{}.json", Uuid::now_v7()));
+    let keys = SessionKeys::new(b"local-secret-local-secret-local-secret".to_vec(), 12);
+    let state = retail_server::state(local_pool(&local_db).await, keys);
+    let lapp = retail_server::local_app(state, &[], local_db.owner.clone(), Net::open(&file));
+    let linked = json!({ "upstream": upstream, "device_token": device });
+    let r = call(&lapp, "POST", "/api/v1/sync/local/bootstrap", &[], Some(linked)).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let name = async |pool: &PgPool| -> String {
+        sqlx::query_scalar("SELECT first_name FROM users WHERE id = $1")
+            .bind(m.user_id)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    };
+    let path = format!("/api/v1/staff/employees/{}", m.user_id);
+    let rename = async |auth: &str, to: &str| {
+        let card = call(&lapp, "GET", &path, &[("authorization", auth)], None).await;
+        let role = card.body["employee"]["role_id"].clone();
+        post(&lapp, auth, &path, json!({ "first_name": to, "role_id": role })).await
+    };
+
+    // При связи: изменено на сервере и сразу видно на ПК.
+    let owner = pin_login(&lapp, &device, o.user_id, PIN).await;
+    let r = rename(&owner, "Мария").await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    assert_eq!(
+        (name(&central.owner).await, name(&local_db.owner).await),
+        ("Мария".into(), "Мария".into())
+    );
+
+    // Права проверяет сервер учёта: продавцу нельзя, а свой PIN-код сменить можно.
+    let auth = pin_login(&lapp, &device, seller.user_id, &seller.temporary_pin).await;
+    let body = json!({ "current_pin": seller.temporary_pin, "new_pin": "7395" });
+    let r = post(&lapp, &auth, "/api/v1/auth/pin/change", body).await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    let auth = pin_login(&lapp, &device, seller.user_id, "7395").await;
+    pin_login(&capp, &device, seller.user_id, "7395").await;
+    let r = post(
+        &lapp,
+        &auth,
+        &path,
+        json!({ "first_name": "Нет", "role_id": Uuid::now_v7() }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{:?}", r.body);
+
+    // Без связи: вход есть, правки нет.
+    alive.store(false, Ordering::SeqCst);
+    let r = rename(&owner, "Без связи").await;
+    assert_eq!(
+        (r.status, &r.body["message"]),
+        (StatusCode::UNPROCESSABLE_ENTITY, &json!(i18n::tr("accounts-offline")))
+    );
+    let late = pin_login(&lapp, &device, o.user_id, PIN).await;
+    let r = rename(&late, "Без связи").await;
+    assert_eq!(r.body["message"], json!(i18n::tr("accounts-offline")), "{:?}", r.body);
+
+    // Связь вернулась: вошедший без неё входит снова, прежний вход действует.
+    alive.store(true, Ordering::SeqCst);
+    let r = rename(&late, "Снова").await;
+    assert_eq!(
+        r.body["message"],
+        json!(i18n::tr("accounts-sign-in-again")),
+        "{:?}",
+        r.body
+    );
+    assert_eq!(name(&central.owner).await, "Мария");
+    assert_eq!(rename(&owner, "Прежний вход").await.status, StatusCode::NO_CONTENT);
+    let again = pin_login(&lapp, &device, o.user_id, PIN).await;
+    assert_eq!(rename(&again, "Новый вход").await.status, StatusCode::NO_CONTENT);
+    assert_eq!(name(&local_db.owner).await, "Новый вход");
+    std::fs::remove_file(&file).ok();
+    central.drop().await;
+    local_db.drop().await;
 }

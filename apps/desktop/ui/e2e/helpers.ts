@@ -331,9 +331,9 @@ export async function apiAs(page: Page, badge: string) {
 }
 
 /** Свой товар на складе: сценарий не зависит от остатков, которые оставили другие. */
-export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string, article: string, place: string | null = null) {
+export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string | string[], article: string, place: string | null = null) {
   const refs = await call<{ categories: { id: string; name: string }[]; size_scales: { name: string; values: { id: string; label: string }[] }[] }>("GET", "/catalog/references");
-  const size = refs.size_scales.find((s) => s.name === "Обувь RU")?.values.find((v) => v.label === sizeLabel)?.id;
+  const sizes = refs.size_scales.find((s) => s.name === "Обувь RU")?.values.filter((v) => [sizeLabel].flat().includes(v.label)) ?? [];
   const { id, version } = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toLocaleDateString("sv-SE"), supplier_id: null, lines: [] });
   await call("POST", `/stock/receipts/${id}/products`, {
     version,
@@ -353,7 +353,7 @@ export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name:
     unit_cost: 1_000_000,
     sale_price: 2_000_000,
     location_id: place,
-    sizes: [{ size_value_id: size, qty: 3, factory_barcode: null, ntin: null, gtin: null }],
+    sizes: sizes.map((s) => ({ size_value_id: s.id, qty: 3, factory_barcode: null, ntin: null, gtin: null })),
   });
   await call("POST", `/stock/receipts/${id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
 }
