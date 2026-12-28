@@ -89,6 +89,18 @@ jobs:
           chmod 600 "$key"
           echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
 
+      # Обновление из программы (ADR-0105): файлы подписываются ключом; без ключа — обычные установщики.
+      - name: Ключ обновлений
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          UPDATE_PUBKEY: ${{ vars.UPDATE_PUBKEY }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then echo "::warning::нет ключа обновлений — программа этой сборки сама не обновится"; exit 0; fi
+          node infra/desktop/updater-config.mjs infra/desktop/tauri.updater.json
+          echo "UPDATER=true" >> "$GITHUB_ENV"
+          echo "TAURI_EXTRA_ARGS=${TAURI_EXTRA_ARGS:-} --config ../../infra/desktop/tauri.updater.json" >> "$GITHUB_ENV"
+
       - name: Сборка установщика
         shell: bash
         env:
@@ -99,6 +111,8 @@ jobs:
           SECRET_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           SECRET_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           SECRET_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ "${MAC_SIGNING:-}" = "developer-id" ]; then
             export APPLE_CERTIFICATE="$SECRET_APPLE_CERTIFICATE"
@@ -114,6 +128,11 @@ jobs:
           # Версия в меню магазина — номер сборки из метки: «0.1.0-b1.3» (замечание 29 к b1.2).
           case "${GITHUB_REF_NAME:-}" in desktop-v*) export RETAIL_BUILD_LABEL="${GITHUB_REF_NAME#desktop-v}" ;; esac
           pnpm --filter @retail/desktop tauri build ${{ matrix.args }} --config ../../infra/desktop/tauri.local-server.json ${TAURI_EXTRA_ARGS:-}
+          if [ "${UPDATER:-}" = "true" ] && [ -n "${RETAIL_BUILD_LABEL:-}" ]; then
+            bundle=apps/desktop/src-tauri/target/release/bundle
+            [ "$RUNNER_OS" = Windows ] || bundle=apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle
+            infra/desktop/sign-update.sh "$bundle" "$RETAIL_BUILD_LABEL"
+          fi
 
       - name: Программе не нужна внешняя Visual C++ Runtime (ADR-0074)
         if: runner.os == 'Windows'
@@ -140,6 +159,13 @@ jobs:
           v=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
           for f in apps/desktop/src-tauri/target/release/bundle/nsis/*.exe; do [ -e "$f" ] && cp "$f" "dist/uchet-magazina-$v-windows-x64-setup.exe"; done
           for f in apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg; do [ -e "$f" ] && cp "$f" "dist/uchet-magazina-$v-macos-apple-silicon.dmg"; done
+          if [ "${UPDATER:-}" = "true" ]; then
+            for f in apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig; do [ -e "$f" ] && cp "$f" "dist/uchet-magazina-$v-windows-x64-setup.exe.sig"; done
+            for f in apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz; do
+              [ -e "$f" ] && cp "$f" dist/uchet-magazina-macos-apple-silicon.app.tar.gz && cp "$f.sig" dist/uchet-magazina-macos-apple-silicon.app.tar.gz.sig
+            done
+            ls dist/*.sig
+          fi
           ls -l dist
           # Размеры установщиков — в отчёт по сборке (ADR-0047 п. 5).
           du -h dist/* | tee -a "$GITHUB_STEP_SUMMARY"
@@ -160,3 +186,28 @@ jobs:
         with:
           prerelease: true
           files: dist/*
+
+  # Описание обновления — когда готовы обе сборки. Магазинам оно не предлагается, пока его не опубликуют на сервере
+  # учёта (infra/deploy/publish-desktop.sh).
+  update:
+    name: Описание обновления
+    needs: bundle
+    runs-on: ubuntu-24.04
+    env:
+      HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: dist
+      - name: desktop-update.json
+        if: env.HAS_KEY == 'true'
+        run: node infra/desktop/update-manifest.mjs dist "${GITHUB_REF_NAME#desktop-v}" "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+      - uses: softprops/action-gh-release@v2
+        if: env.HAS_KEY == 'true'
+        with:
+          prerelease: true
+          files: dist/desktop-update.json

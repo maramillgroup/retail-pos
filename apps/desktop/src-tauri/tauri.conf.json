@@ -30,6 +30,11 @@
       "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:8080 http://127.0.0.1:*; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": ""
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [
