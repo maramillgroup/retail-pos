@@ -195,6 +195,20 @@ async fn all_rows(pool: &PgPool, tenant: Uuid) -> HashMap<String, Vec<String>> {
     out
 }
 
+/// Строки таблицы одинаковы; пароль на компьютер не приходит.
+fn assert_table(pc: &HashMap<String, Vec<String>>, server: &HashMap<String, Vec<String>>, t: &str) {
+    let plain = |all: &HashMap<String, Vec<String>>| -> Vec<Value> {
+        let mut rows: Vec<Value> = all[t].iter().map(|r| serde_json::from_str(r).unwrap()).collect();
+        if t == "users" {
+            for r in &mut rows {
+                r.as_object_mut().unwrap().remove("password_hash");
+            }
+        }
+        rows
+    };
+    assert_eq!(plain(pc), plain(server), "{t}");
+}
+
 /// Данные те же; журнал действий и счётчики номеров назад не идут.
 fn assert_restored(was: &HashMap<String, Vec<String>>, now: &HashMap<String, Vec<String>>) {
     for (t, rows) in was {
@@ -766,7 +780,7 @@ async fn computer_blocks_restore_until_ready_then_reloads_data() {
         "roles",
         "barcodes",
     ] {
-        assert_eq!(mine[t], server[t], "{t}");
+        assert_table(&mine, &server, t);
     }
     // О том, что осталось в файле, сказано владельцу (замечание 631).
     module_core::outbox::run_once(&p.db.db, &retail_server::outbox_handlers(), 100)
@@ -862,7 +876,7 @@ async fn unlinked_computer_joins_another_shop() {
             "pos_checks",
             "suppliers",
         ] {
-            assert_eq!(mine[t], server[t], "{t}");
+            assert_table(&mine, &server, t);
         }
     };
     let tenants = async || -> Vec<Uuid> {

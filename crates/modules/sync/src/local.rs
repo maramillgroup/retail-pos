@@ -22,6 +22,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
+use crate::accounts;
 use crate::central::MAX_ROWS;
 use crate::data::Replace;
 use crate::net::Net;
@@ -111,7 +112,7 @@ impl HttpUpstream {
     }
 
     /// Единственный выход ПК к серверу учёта.
-    async fn exchange(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
+    pub(crate) async fn exchange(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
         if self.net.blocks(&self.base) {
             return Err(AppError::Internal("нет связи с сервером: выход в сеть закрыт".into()));
         }
@@ -311,6 +312,19 @@ async fn keep_shift(tx: &mut PgConnection, device: Uuid, now: &[Value]) -> AppRe
 /// Прежний сервер учёта номеров компьютеров не присылает: они считаются здесь по его же правилу (замечание 483).
 async fn number_devices(tx: &mut PgConnection) -> AppResult<()> {
     sqlx::query("SELECT number_devices()").execute(tx).await?;
+    Ok(())
+}
+
+/// База, созданная прежней версией программы: пароль владельца из неё убирается, он нужен только серверу учёта.
+pub async fn forget_passwords(owner: &PgPool) -> AppResult<()> {
+    let mut tx = owner.begin().await?;
+    sqlx::query("SELECT set_config('retail.sync_quiet', 'on', true)")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE users SET password_hash = '' WHERE password_hash <> ''")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -913,6 +927,10 @@ pub fn routes() -> Routes {
 pub fn nest_into(app: Router<AppState>, owner: PgPool, net: Net) -> Router<AppState> {
     routes()
         .nest_into(app, "sync/local")
+        .layer(axum::middleware::from_fn_with_state(
+            accounts::Accounts::new(owner.clone(), net.clone()),
+            accounts::layer,
+        ))
         .layer(Extension(Arc::new(LocalState { owner, net })))
 }
 
