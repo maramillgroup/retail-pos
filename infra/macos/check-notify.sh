@@ -74,6 +74,6 @@ open -n -a "$app" --env RETAIL_SELFTEST=notify-behind --stderr "$log" --stdout /
 wait_for() { for _ in $(seq 1 60); do grep -q "$1" "$log" 2>/dev/null && return 0; sleep 0.5; done; cat "$log"; echo "НЕТ: $2"; exit 1; }
 wait_for 'за окном: window_open' 'работают в программе — система уведомление не показывает'
 open -a TextEdit
-wait_for 'за окном: shown' 'работают в другой программе — система уведомление показывает'
+wait_for 'впереди, уведомление показано' 'работают в другой программе — система уведомление показывает'
 cat "$log"
 echo "Окно закрыто другой программой: уведомление показано"

@@ -36,12 +36,25 @@ function Wait-Log([string]$Text, [string]$Why, [scriptblock]$Each) {
   Get-Content $log -Encoding UTF8
   throw $Why
 }
+Add-Type -Namespace Check -Name Win -MemberDefinition @"
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+"@
+# Windows отдаёт передний план чужому окну только после нажатия клавиши — Alt.
+function Set-Front([int]$Id) {
+  $front = [uint32]0
+  [void][Check.Win]::GetWindowThreadProcessId([Check.Win]::GetForegroundWindow(), [ref]$front)
+  if ($front -eq $Id) { return }
+  Write-Host "впереди $((Get-Process -Id $front -ErrorAction SilentlyContinue).ProcessName), нужна $((Get-Process -Id $Id).ProcessName)"
+  $shell.SendKeys("%")
+  [void]$shell.AppActivate($Id)
+}
 $other = $null
 $p = Start-Process -FilePath (Resolve-Path $Exe) -RedirectStandardError $log -PassThru
 try {
-  Wait-Log "за окном: window_open" "работают в программе, а система показала уведомление" { [void]$shell.AppActivate($p.Id) }
+  Wait-Log "за окном: window_open" "работают в программе, а система показала уведомление" { Set-Front $p.Id }
   $other = Start-Process notepad -PassThru
-  Wait-Log "за окном: shown" "работают в другой программе, а уведомления нет" { [void]$shell.AppActivate($other.Id) }
+  Wait-Log "впереди, уведомление показано" "работают в другой программе, а уведомления нет" { if (-not $other.HasExited) { Set-Front $other.Id } }
   Get-Content $log -Encoding UTF8
   Write-Host "Окно закрыто другой программой: уведомление показано"
 } finally {
