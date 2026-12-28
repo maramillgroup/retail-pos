@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
+import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, hasUnsaved, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
 import { CHANGED_EVENT, api, type Me, type NotificationView } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { useReconnect } from "@desktop/api/link";
@@ -94,8 +94,10 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   // Связь вернулась — экран перечитывает данные; открытый лист с вводом не закрывается.
   useReconnect(
     useCallback(() => {
-      // Набранный чек остаётся на экране: касса сама спрашивает сервер.
-      if (!document.querySelector('[aria-modal="true"]') && !window.location.hash.startsWith("#/pos")) setEpoch((n) => n + 1);
+      // Набранный чек остаётся на экране: касса сама спрашивает сервер. Документ по шагам — тоже: он открывался бы снова
+      // на первом шаге, а пустой черновик удалился бы, как при уходе с него (замечание 1139).
+      if (document.querySelector('[aria-modal="true"], .m-steps') || window.location.hash.startsWith("#/pos") || hasUnsaved()) return;
+      setEpoch((n) => n + 1);
     }, []),
   );
   useEffect(() => {

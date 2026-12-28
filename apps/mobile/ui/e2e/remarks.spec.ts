@@ -186,3 +186,26 @@ test("1119: «Новая инвентаризация» — лист снизу,
     })
     .toBe(true);
 });
+
+test("1139: связь прервалась и вернулась — документ остаётся на своём шаге", async () => {
+  await open("#/stock/writeoffs");
+  await page.getByRole("button", { name: "Новое списание" }).click();
+  const steps = page.getByRole("navigation", { name: "Шаги документа" });
+  await steps.getByRole("button", { name: "Проверка", exact: true }).click();
+  await page.evaluate(() => {
+    const w = window as unknown as { back: number };
+    w.back = 0;
+    window.addEventListener("retail:online", () => (w.back += 1));
+  });
+  const ask = () => page.evaluate(() => window.dispatchEvent(new Event("retail:changed")));
+  await page.route("**/api/v1/**", (r) => r.abort());
+  const lost = page.waitForEvent("requestfailed");
+  await ask();
+  await lost;
+  await page.unroute("**/api/v1/**");
+  await ask();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { back: number }).back)).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  await expect(steps.getByRole("button", { name: "Проверка", exact: true })).toHaveAttribute("aria-current", "page");
+  errors.splice(0);
+});
