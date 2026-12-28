@@ -10,8 +10,8 @@ import { ActorContext } from "@desktop/app/security";
 import { scanOpensCard } from "@desktop/app/scan";
 import { defaultSection } from "@desktop/app/sections";
 import { chime } from "@desktop/app/chime";
-import { NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
-import { renewPush } from "@desktop/modules/notify/push";
+import { NEWS_EVENT, NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
+import { pushAllowed, renewPush } from "@desktop/modules/notify/push";
 import { SaveNoteHost } from "@desktop/modules/settings/saveNote";
 import { useUnits } from "@desktop/modules/stock/inventory/text";
 import { tr } from "../i18n";
@@ -116,17 +116,23 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   const last = useRef<NotificationView[] | null>(null);
   const os = useRef(osNotifier(osNotify, (text) => journal("notify", text)));
   const refreshNews = useCallback(() => {
+    // Программа на экране — о новом говорит она, система молчит (замечание 1117). Свёрнута — говорит система.
+    const open = document.visibilityState === "visible";
     void api
-      .notifications(session, { news: true, limit: NEWS_LIMIT })
+      .notifications(session, { news: true, open, limit: NEWS_LIMIT })
       .then((r) => {
+        if (document.visibilityState !== "visible") return;
         setUnread(r.unread);
         const added = newNews(r.items, last.current, seen.current);
         last.current = r.items;
         for (const n of r.items) seen.current.add(n.id);
         const inTill = window.location.hash.startsWith("#/pos");
-        const show = added.find((n) => (inTill ? n.till : n.in_app));
-        if (show) setFresh(show);
-        if (show && r.sound) chime();
+        const shown = added.filter((n) => (inTill ? n.till : n.in_app));
+        if (added.length > 0) window.dispatchEvent(new Event(NEWS_EVENT));
+        // Открыт список уведомлений — новое появляется в нём, строка поверх не нужна (замечание 1203).
+        if (shown.length > 0 && !window.location.hash.startsWith("#/notifications")) setFresh(shown[0]);
+        if (shown.length > 0 && r.sound) chime();
+        if (shown.length > 0 && pushAllowed()) void api.pushShown(session, { ids: shown.map((n) => n.id), closed: false }).catch(() => undefined);
         void os.current(added, r.items);
       })
       .catch(() => undefined);
@@ -141,12 +147,18 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
     };
     const t = window.setInterval(refreshNews, 20_000);
     window.addEventListener(CHANGED_EVENT, on);
+    const seen = () => {
+      if (document.visibilityState === "visible") refreshNews();
+      else if (pushAllowed()) void api.pushShown(session, { ids: [], closed: true }).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", seen);
     return () => {
+      document.removeEventListener("visibilitychange", seen);
       window.clearInterval(t);
       window.clearTimeout(soon);
       window.removeEventListener(CHANGED_EVENT, on);
     };
-  }, [refreshNews]);
+  }, [refreshNews, session]);
   useEffect(() => {
     if (!fresh) return;
     const t = window.setTimeout(() => setFresh(null), 7000);

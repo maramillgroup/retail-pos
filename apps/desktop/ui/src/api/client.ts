@@ -123,6 +123,7 @@ import type { NotifyRoleOption } from "./generated/NotifyRoleOption";
 import type { NotifyScope } from "./generated/NotifyScope";
 import type { SaveNotifySettings } from "./generated/SaveNotifySettings";
 import type { PushInput } from "./generated/PushInput";
+import type { PushShown } from "./generated/PushShown";
 import type { TelegramCode } from "./generated/TelegramCode";
 import type { ReceiptList } from "./generated/ReceiptList";
 import type { ReceiptRow } from "./generated/ReceiptRow";
@@ -548,6 +549,8 @@ export class RequestError extends Error {
 /** Программа что-то изменила на сервере. */
 export const CHANGED_EVENT = "retail:changed";
 
+const PUSH_SHOWN = "/notify/push/shown";
+
 type Auth = { device?: string; session?: string };
 
 async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
@@ -564,6 +567,8 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      // Программу закрывают — запрос всё равно доходит.
+      keepalive: path === PUSH_SHOWN,
     });
   } catch {
     journal("api", tr("app.offline_request", { method, path: pathOf(path) }));
@@ -678,10 +683,11 @@ export const api = {
   stopPinFree: (session: string) => request<OfflineTest>("POST", "/sync/local/pin-free/stop", { session }, {}),
   stopOfflineTest: () => request<OfflineTest>("POST", "/sync/local/offline-test/stop", {}, {}),
   /** Свои уведомления (ADR-0046): центр уведомлений и журнал. */
-  notifications: (session: string, q: { unread?: boolean; news?: boolean; till?: boolean; status?: string | null; section?: string | null; level?: string | null; event?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
+  notifications: (session: string, q: { unread?: boolean; news?: boolean; open?: boolean; till?: boolean; status?: string | null; section?: string | null; level?: string | null; event?: string | null; q?: string | null; days?: number | null; from?: string | null; to?: string | null; limit?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.unread) p.set("unread", "true");
     if (q.news) p.set("news", "true");
+    if (q.open) p.set("open", "true");
     if (q.till) p.set("till", "true");
     if (q.status) p.set("status", q.status);
     if (q.section) p.set("section", q.section);
@@ -706,6 +712,8 @@ export const api = {
   /** Уведомления на заблокированный экран этого телефона (ADR-0104). */
   pushOn: (session: string, sub: PushInput) => request<undefined>("POST", "/notify/push", { session }, sub),
   pushOff: (session: string) => request<undefined>("POST", "/notify/push/off", { session }, {}),
+  /** Программа на экране телефона показала уведомления сама (замечание 1117) или её закрыли. */
+  pushShown: (session: string, shown: PushShown) => request<undefined>("POST", PUSH_SHOWN, { session }, shown),
   /** Событие, о котором сообщает программа на компьютере: «Принтер не отвечает», «Выгрузка готова». */
   clientNotify: (session: string, event: "system.printer" | "system.export_ready" | "system.pc_server", title: string, sub = "") =>
     request<undefined>("POST", "/notify/client-events", { session }, { event, title, sub }),

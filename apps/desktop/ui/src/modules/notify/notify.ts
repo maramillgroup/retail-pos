@@ -93,6 +93,9 @@ export function objectHref(n: Target, me?: Viewer | null): string | null {
 /** Уведомления о заказах в кассе остаются, пока их не откроют или не закроют; остальные гаснут сами. */
 export const staysInTill = (n: Pick<NotificationView, "section">) => n.section === "orders";
 
+/** Пришло новое уведомление: открытые списки уведомлений загружаются заново (замечание 1203). */
+export const NEWS_EVENT = "retail:news";
+
 /** Сколько свежих непрочитанных спрашивает каркас. */
 export const NEWS_LIMIT = 20;
 

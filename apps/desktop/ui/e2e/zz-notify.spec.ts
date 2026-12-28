@@ -153,6 +153,33 @@ test("уведомление «Смена закрыта с расхождени
   await expect(page).toHaveURL(/#\/notifications$/);
 });
 
+test("1203: журнал и центр уведомлений открыты — новое появляется в них само, без строки поверх", async ({ page }) => {
+  await enter(page);
+  const api = await apiAs(page, seed.users["Дарья"].badge);
+  const say = async (title: string) => void (await api("POST", "/notify/client-events", { event: "system.printer", title }));
+  // Первая проверка новых уведомлений после входа прошла: до неё пришедшее новым не считается.
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    window.location.hash = "#/notifications";
+  });
+  const row = (title: string) => page.getByRole("row").filter({ hasText: title });
+  await expect(page.getByRole("row").first()).toBeVisible();
+  const first = `Принтер журнала ${Date.now()}`;
+  await say(first);
+  await expect(row(first)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(first)).toHaveCount(1);
+
+  await page.evaluate(() => {
+    window.location.hash = "#/home";
+  });
+  await page.getByRole("button", { name: /^Уведомления: непрочитанных \d+$/ }).click();
+  const center = page.getByRole("dialog", { name: "Центр уведомлений" });
+  await expect(center).toBeVisible();
+  const second = `Принтер центра ${Date.now()}`;
+  await say(second);
+  await expect(center.getByText(second)).toBeVisible({ timeout: 30_000 });
+});
+
 test("«Настройки › Уведомления»: «Кому», порог, когда, «Сводки», «Мои устройства» (ADR-0103)", async ({ page }) => {
   await enter(page);
   // ⚙ в центре уведомлений → «Настройки › Уведомления».

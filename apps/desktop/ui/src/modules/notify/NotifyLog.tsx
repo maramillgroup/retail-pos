@@ -22,7 +22,7 @@ import { useAnswered, useListState } from "../../app/listState";
 import { useCrumbs } from "../../app/crumbs";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useViewer } from "../../app/security";
-import { objectHref } from "./notify";
+import { NEWS_EVENT, objectHref } from "./notify";
 import { tr, trForms } from "../../i18n";
 import { logFilters, logQuery, NO_LOG_FILTERS, type LogFilters } from "./logFilters";
 
@@ -63,6 +63,11 @@ export function NotifyLog({ session, onLock, onChanged }: { session: string; onL
   const [list, setList] = useState<NotificationList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const on = () => setTick((t) => t + 1);
+    window.addEventListener(NEWS_EVENT, on);
+    return () => window.removeEventListener(NEWS_EVENT, on);
+  }, []);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Строка пути — «Все уведомления», как заголовок журнала (замечание 343).
   useCrumbs([{ label: tr("notify.all_notifications") }]);

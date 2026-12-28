@@ -39,7 +39,7 @@ import { MoneySection } from "../modules/money/MoneySection";
 import { SalesSection } from "../modules/sales/SalesSection";
 import { StaffSection } from "../modules/staff/StaffSection";
 import { NotifyLog } from "../modules/notify/NotifyLog";
-import { NEWS_LIMIT, NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, newNews, objectHref, osNotifier, staysInTill, tillQueue, toItem } from "../modules/notify/notify";
+import { NEWS_EVENT, NEWS_LIMIT, NOTIFY_LOG_HASH, NOTIFY_SETTINGS_HASH, keepRead, newNews, objectHref, osNotifier, staysInTill, tillQueue, toItem } from "../modules/notify/notify";
 import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SaveNoteHost } from "../modules/settings/saveNote";
 import { SettingsAccess } from "../modules/settings/tabs";
@@ -386,6 +386,9 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
     if (section !== "pos") setTillNews([]);
   }, [section]);
   const [ntOpen, setNtOpen] = useState(false);
+  // Открыт список уведомлений — новое появляется в нём, строка поверх не нужна (замечание 1203).
+  const listOpen = useRef(false);
+  listOpen.current = ntOpen || hash.startsWith(NOTIFY_LOG_HASH);
   const closeCenter = useCallback(() => setNtOpen(false), []);
   const [ntTab, setNtTab] = useState<"unread" | "all">("unread");
   const [ntSection, setNtSection] = useState<NotifySection | null>(null);
@@ -426,6 +429,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
           const added = newNews(r.items, lastNews.current, seen.current);
           lastNews.current = r.items;
           for (const n of r.items) seen.current.add(n.id);
+          if (added.length > 0) window.dispatchEvent(new Event(NEWS_EVENT));
           if (r.sound && added.some((n) => (inTill.current ? n.till : n.in_app))) chime();
           // Сотрудник не в программе — системное уведомление Windows / macOS, если категория выбрана в «Моих
           // устройствах»; остальное — строкой. Заказы ждут в полосе кассы и после системного уведомления.
@@ -435,7 +439,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
             const waits = added.filter(staysInTill);
             if (inTill.current) setTillNews((q) => tillQueue(q, [...waits, ...left.filter((n) => !staysInTill(n))], r.items, r.items.length >= NEWS_LIMIT));
             const shown = left.filter((n) => n.in_app);
-            if (!inTill.current && shown.length > 0) setFresh({ list: { ...r, items: shown }, more: shown.length - 1 });
+            if (!inTill.current && !listOpen.current && shown.length > 0) setFresh({ list: { ...r, items: shown }, more: shown.length - 1 });
           });
         })
         .catch(() => undefined);
@@ -463,16 +467,20 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
   useEffect(() => {
     if (!ntOpen) return;
     let live = true;
-    void api
-      .notifications(session, { unread: ntTab === "unread", section: ntSection, limit: 50 })
-      .then((r) => {
-        if (!live) return;
-        setNtList((old) => ({ ...r, items: keepRead(r.items, old?.items ?? [], ntKept.current) }));
-        setUnread(r.unread);
-      })
-      .catch(() => undefined);
+    const load = () =>
+      void api
+        .notifications(session, { unread: ntTab === "unread", section: ntSection, limit: 50 })
+        .then((r) => {
+          if (!live) return;
+          setNtList((old) => ({ ...r, items: keepRead(r.items, old?.items ?? [], ntKept.current) }));
+          setUnread(r.unread);
+        })
+        .catch(() => undefined);
+    load();
+    window.addEventListener(NEWS_EVENT, load);
     return () => {
       live = false;
+      window.removeEventListener(NEWS_EVENT, load);
     };
   }, [ntOpen, ntTab, ntSection, session, ntTick]);
   // «Технические данные» обращения — экран, с которого пришли в «Помощника» (макет Tickets): только название раздела.

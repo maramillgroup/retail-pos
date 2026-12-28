@@ -1868,6 +1868,42 @@ async fn push_to_the_locked_phone() {
     sql(format!("UPDATE notify_push SET endpoint = '{base}/ok'")).await;
     assert_eq!(deliver().await, 1);
 
+    // 1117: программа на экране телефона — о событии говорит она сама, система молчит. Не показала — уведомление уйдёт,
+    // как только программу закроют или она перестанет спрашивать новое.
+    let news = async || {
+        get(&app, &owner, "/api/v1/notify/notifications?news=true&open=true")
+            .await
+            .body
+    };
+    let done = async |b: serde_json::Value| {
+        assert_eq!(
+            post(&app, &owner, "/api/v1/notify/push/shown", b).await.status,
+            StatusCode::NO_CONTENT
+        );
+    };
+    news().await;
+    printer().await;
+    assert_eq!(deliver().await, 0);
+    let fresh = news().await["items"][0].clone();
+    assert_eq!(fresh["in_app"], true);
+    done(json!({ "ids": [fresh["id"]] })).await;
+    done(json!({ "closed": true })).await;
+    assert_eq!(deliver().await, 0);
+    news().await;
+    printer().await;
+    done(json!({ "closed": true })).await;
+    assert_eq!(deliver().await, 1);
+    // Телефон уже показал — открытая после этого программа строкой не повторяет, но в списке уведомление есть.
+    assert_eq!(news().await["items"][0]["in_app"], false);
+    assert_eq!(
+        get(&app, &owner, "/api/v1/notify/notifications").await.body["items"][0]["in_app"],
+        true
+    );
+    printer().await;
+    assert_eq!(deliver().await, 0);
+    sql("UPDATE notify_push SET open_until = now() - interval '1 second'".into()).await;
+    assert_eq!(deliver().await, 1);
+
     // У телефона свои настройки — действуют они, а не общие.
     sql("UPDATE notify_user_prefs SET differ = true".into()).await;
     sql(
