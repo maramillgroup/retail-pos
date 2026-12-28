@@ -9,6 +9,7 @@ mod os_notify;
 mod printing;
 mod secret;
 mod share;
+mod update;
 
 use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -152,7 +153,9 @@ fn main() {
             app_window::bring_to_front(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(local_server::LocalServer::default())
+        .manage(update::Found::default())
         .on_menu_event(|app, event| app_window::menu_event(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             journal::log_read,
@@ -175,6 +178,10 @@ fn main() {
             os_notify::os_notify_delivered,
             share::share_pdf,
             share::share_file,
+            update::update_check,
+            update::update_state,
+            update::update_download,
+            update::update_install,
             selftest_log
         ])
         .setup(|app| {
@@ -210,6 +217,7 @@ fn main() {
         .build(tauri::generate_context!())
         .map(|app| {
             local_server::start(app.handle());
+            update::selftest(app.handle());
             app.run(|handle, event| {
                 if let tauri::RunEvent::Exit = event {
                     // «Одна копия» к этому времени уже снята (плагин 2.4 делает это до вызова): база останавливается

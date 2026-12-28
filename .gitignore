@@ -19,3 +19,4 @@ apps/mobile/ui/playwright-report/
 apps/mobile/src-tauri/target/
 apps/mobile/src-tauri/gen/
 apps/mobile/ui/looks-report/
+infra/desktop/tauri.updater.json

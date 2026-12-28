@@ -2,7 +2,7 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use contracts::Permission;
 use contracts::api::{
     CompanyDetails, CompanyLogo, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings,
@@ -12,11 +12,13 @@ use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
 use crate::audit::{self, Action, Confirmed};
-use crate::{details, files, logo, prefs, settings, support};
+use crate::{desktop, details, files, logo, prefs, settings, support};
 
 pub fn routes() -> Routes {
     Routes::new()
         .get("/health", Access::Public, health)
+        // Новая версия программы (ADR-0105): тайного в записи нет, программа спрашивает и до входа сотрудника.
+        .get("/desktop-release", Access::Public, desktop_release)
         // Фото товаров и дефектов: загружает и смотрит любой сотрудник в сессии; права на сам товар
         // или документ проверяет модуль, который ссылается на файл.
         .post("/files", Access::Session, upload)
@@ -98,6 +100,13 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsCompany),
             save_look,
         )
+}
+
+async fn desktop_release(State(s): State<AppState>) -> AppResult<Response> {
+    let mut tx = s.db.system_tx().await?;
+    let found = desktop::get(&mut tx).await?;
+    tx.commit().await?;
+    Ok(found.map_or_else(|| StatusCode::NO_CONTENT.into_response(), |m| Json(m).into_response()))
 }
 
 async fn get_company(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<contracts::api::CompanyView>> {

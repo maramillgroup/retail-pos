@@ -304,3 +304,34 @@ export async function osNotifyAllowed(): Promise<boolean | null> {
   const t = app();
   return t ? ((await t.invoke("os_notify_allowed")) as boolean | null) : null;
 }
+
+/** Новая версия программы (ADR-0105): `percent` — идёт загрузка, `ready` — файл проверен, можно ставить. */
+export interface AppUpdate {
+  version: string;
+  ready: boolean;
+  percent: number | null;
+  failed: boolean;
+}
+
+/** Спросить сервер о новой версии; в браузере, в сборке для проверки и без связи — `null`. */
+export async function checkUpdate(endpoint: string): Promise<AppUpdate | null> {
+  try {
+    return ((await app()?.invoke("update_check", { endpoint })) as AppUpdate | null | undefined) ?? null;
+  } catch {
+    return updateState();
+  }
+}
+
+/** Что известно о новой версии сейчас, без запроса к серверу. */
+export async function updateState(): Promise<AppUpdate | null> {
+  return ((await app()?.invoke("update_state").catch(() => null)) as AppUpdate | null | undefined) ?? null;
+}
+
+export async function downloadUpdate(): Promise<void> {
+  await app()?.invoke("update_download");
+}
+
+/** Программа закрывается и открывается уже новой; вернулось с ошибкой — работает прежняя. */
+export async function installUpdate(): Promise<void> {
+  await app()?.invoke("update_install");
+}
