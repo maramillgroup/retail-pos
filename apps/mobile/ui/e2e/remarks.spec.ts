@@ -60,12 +60,14 @@ test("1102, 1106: «Добавить товар» — количество и н
 
 test("1105, 1125: сообщение называет то, что добавили; телефон поставщика виден целиком", async () => {
   await open("#/stock/suppliers?new=1");
-  await page.getByLabel("Название").first().fill("ТОО «Пробный поставщик с длинным названием»");
+  // Android и iPhone проверяются на одной базе, а второй поставщик с тем же названием не добавится.
+  const name = `Пробный поставщик ${Date.now() % 100000}`;
+  await page.getByLabel("Название").first().fill(`ТОО «${name} с длинным названием»`);
   await page.getByLabel("Телефон").first().fill("7011234567");
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Поставщик добавлен")).toBeVisible();
   await open("#/stock/suppliers");
-  const sub = page.locator(".m-row", { hasText: "Пробный поставщик" }).locator(".m-row__b > span").first();
+  const sub = page.locator(".m-row", { hasText: name }).locator(".m-row__b > span").first();
   await expect(sub).toContainText("+7 701 123 45 67");
   expect(await sub.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
 });
@@ -175,8 +177,12 @@ test("1119: «Новая инвентаризация» — лист снизу,
   await page.reload();
   await login(page);
   await open("#/stock/inventory?new=1");
-  const box = await last().boundingBox();
   const size = page.viewportSize();
-  expect(Math.abs((box?.y ?? 0) + (box?.height ?? 0) - (size?.height ?? 0))).toBeLessThanOrEqual(1);
-  expect(box?.width).toBe(size?.width);
+  // Лист выезжает снизу — ждём, пока встанет.
+  await expect
+    .poll(async () => {
+      const box = await last().boundingBox();
+      return Math.abs((box?.y ?? 0) + (box?.height ?? 0) - (size?.height ?? 0)) <= 1 && box?.width === size?.width;
+    })
+    .toBe(true);
 });
