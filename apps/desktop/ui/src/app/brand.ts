@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { logoData, setAppIcon, setWindowTitle } from "@retail/ui-kit";
 import { api, type Me } from "../api/client";
 import { tr } from "../i18n";
@@ -14,6 +14,7 @@ export function useBrand(device: string | null, session: string | null, me: Me |
   const name = me?.store_name;
   const id = me?.store_logo ?? null;
   const look = me?.store_look;
+  const icon = useRef(Promise.resolve());
   useEffect(() => {
     if (device && name) prefs.saveStoreName(name);
     const title = (device && prefs.storeName()) || null;
@@ -54,8 +55,11 @@ export function useBrand(device: string | null, session: string | null, me: Me |
   useEffect(() => {
     const kept = prefs.storeLogo();
     const want = !device ? "" : !name ? null : !id ? "" : kept?.id === id ? id : null;
-    if (want === null || want === prefs.appIcon()) return;
-    void setAppIcon(want && kept ? kept.data : null).then((done) => done && prefs.saveAppIcon(want));
+    if (want === null) return;
+    // По очереди: значок рисуется дольше, чем снимается, и прежний логотип не должен встать поверх снятого.
+    icon.current = icon.current.then(async () => {
+      if (want !== prefs.appIcon() && (await setAppIcon(want && kept ? kept.data : null))) prefs.saveAppIcon(want);
+    });
   }, [device, name, id, logo]);
   return logo;
 }
