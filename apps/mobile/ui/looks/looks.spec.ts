@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { login, opener, readSeed, register, swipe, typePin } from "../e2e/helpers";
 import { fakeSafeArea, Looker, watchFocus } from "./look";
 
@@ -10,6 +10,7 @@ function group(id: string, title: string, run: Step, enter = true) {
     await fakeSafeArea(page);
     await watchFocus(page);
     const see = new Looker(page, id, test.info().project.name);
+    const traffic = follow(page);
     try {
       if (enter) {
         await page.goto("./");
@@ -21,11 +22,54 @@ function group(id: string, title: string, run: Step, enter = true) {
       // До упавшего шага экраны осмотрены: их находки не теряются.
       console.log(id, see.at, String(e).slice(0, 600));
       console.log(await page.locator("body").innerText({ timeout: 2_000 }).then((t) => `${page.url()} ${t.slice(0, 500)}`, () => "страница не отвечает"));
+      console.log(await traffic());
       see.save();
       throw e;
     }
     see.finish();
   });
+}
+
+/** Последние нажатия и запросы к серверу — для разбора падения: нажатие не дошло до кнопки или сервер не ответил. */
+function follow(page: Page): () => Promise<string> {
+  const start = Date.now();
+  const log: string[] = [];
+  const waiting = new Set<Request>();
+  const note = (mark: string, r: Request) => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith("/api/")) log.push(`${Date.now() - start} ${mark} ${r.method()} ${path}`);
+  };
+  page.on("request", (r) => {
+    waiting.add(r);
+    note(">", r);
+  });
+  for (const [event, mark] of [["requestfinished", "<"], ["requestfailed", "×"]] as const)
+    page.on(event as "requestfinished", (r) => {
+      waiting.delete(r);
+      note(mark, r);
+    });
+  const ready = page.addInitScript(() => {
+    const seen: string[] = ((window as unknown as { looksClicks: string[] }).looksClicks = []);
+    for (const t of ["mousedown", "mouseup", "click"])
+      window.addEventListener(
+        t,
+        (e) => {
+          const el = e.target instanceof Element ? e.target : null;
+          seen.push(`${t} ${(e as MouseEvent).clientX}:${(e as MouseEvent).clientY} ${el?.tagName ?? ""}.${el?.className ?? ""} ${(el?.textContent ?? "").slice(0, 30)}`);
+        },
+        true,
+      );
+  });
+  return async () => {
+    await ready;
+    const clicks = await page
+      .evaluate(() => [
+        ...(window as unknown as { looksClicks: string[] }).looksClicks.slice(-9),
+        `неактивны: ${[...document.querySelectorAll("button:disabled")].map((b) => b.textContent).join(", ")}`,
+      ])
+      .catch(() => []);
+    return ["нажатия:", ...clicks, "запросы:", ...log.slice(-25), `без ответа: ${[...waiting].map((r) => r.url()).join(", ")}`].join("\n");
+  };
 }
 
 const dialogs = (page: Page) => page.locator(".m-veil, [role=dialog]");
@@ -313,8 +357,9 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await page.getByRole("button", { name: /^Отложенные/ }).click();
   const held = page.getByRole("dialog").last();
   await held.getByRole("button", { name: /Отложить/ }).first().click();
-  await page.waitForTimeout(400);
-  if (!(await dialogs(page).count())) await page.getByRole("button", { name: /^Отложенные/ }).click();
+  // Окно закрывается, когда сервер отложил чек; раньше его открывать незачем — закроется следом.
+  await expect(dialogs(page)).toHaveCount(0);
+  await page.getByRole("button", { name: /^Отложенные/ }).click();
   await see.look("Касса: отложенный чек");
   await page.getByRole("dialog").last().getByRole("button", { name: "Продолжить" }).click();
   await expect(page.locator(".m-item")).toHaveCount(1);

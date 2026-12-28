@@ -69,7 +69,8 @@ test("«Устройства» внутри раздела: чужое отвя�
   await row.getByRole("button", { name: "Отвязать устройство" }).click();
   const dialog = await confirmPin(page);
   await dialog.getByRole("button", { name: "Отвязать", exact: true }).click();
-  await expect(page.getByText("Потерянный телефон")).toHaveCount(0);
+  // Только строка списка: «Подключено устройство: …» в уведомлении показывается ещё несколько секунд.
+  await expect(row).toHaveCount(0);
 
   await go(page, "#/settings/security/login");
   const password = await openSetting(page, "Пароль владельца");
