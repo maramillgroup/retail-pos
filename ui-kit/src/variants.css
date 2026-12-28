@@ -325,16 +325,16 @@ div.imp-step { cursor: default; }
 .uk-lock-card__sub { font-size: var(--text-table); color: var(--muted); margin-top: -8px; }
 .uk-lock-card__user { width: 100%; }
 /* Вход, регистрация и смена PIN-кода — целиком в окне любой высоты (замечания 464, 1025). `--room` — сколько высоты есть
-   сверх самой тесной раскладки, 598 px: в ней помещаются и ошибка, и «Отмена». Все размеры растут вместе с ней до
-   просторных на 1013 px, поэтому порога, за которым экран перестаёт помещаться, нет. При масштабе 90 и 115 % (`zoom`)
+   сверх самой тесной раскладки, 604 px: в ней помещаются и ошибка, и «Отмена». Все размеры растут вместе с ней до
+   просторных на 1019 px, поэтому порога, за которым экран перестаёт помещаться, нет. При масштабе 90 и 115 % (`zoom`)
    в окно входит другое число точек. Множитель = (просторный − тесный) / 415. */
-.uk-center-screen { --screen-h: 100vh; --room: clamp(0px, var(--screen-h) - 598px, 415px); padding: calc(8px + var(--room) * 0.0578) var(--space-4); }
+.uk-center-screen { --screen-h: 100vh; --room: clamp(0px, var(--screen-h) - 604px, 415px); padding: calc(6px + var(--room) * 0.053) var(--space-4); }
 :root[data-scale="90"] .uk-center-screen { --screen-h: calc(100vh / 0.9); }
 :root[data-scale="115"] .uk-center-screen { --screen-h: calc(100vh / 1.15); }
 .uk-center-screen .uk-scr-narrow { gap: calc(4px + var(--room) * 0.0289); }
 .uk-center-screen .uk-brand-mark { width: calc(32px + var(--room) * 0.0771); height: calc(32px + var(--room) * 0.0771); }
 .uk-center-screen .uk-screen-title { font-size: calc(22px + var(--room) * 0.0144); }
-.uk-center-screen :is(.uk-lock-card, .uk-form-card) { padding: calc(12px + var(--room) * 0.0385) calc(16px + var(--room) * 0.0385); }
+.uk-center-screen :is(.uk-lock-card, .uk-form-card) { padding: calc(10px + var(--room) * 0.0434) calc(16px + var(--room) * 0.0385); }
 .uk-center-screen :is(.uk-lock-card, .uk-form-card, .uk-pin-form) { gap: calc(4px + var(--room) * 0.0192); }
 .uk-center-screen .uk-lock-card__sub { margin-top: 0; }
 .uk-center-screen .uk-pin-input, .uk-center-screen .uk-btn--text { min-height: calc(32px + var(--room) * 0.0289); }
