@@ -1464,6 +1464,27 @@ async fn cash_in_till_is_of_this_computer() {
         (list["cash_now"].as_i64(), list["current"]["id"].clone()),
         (Some(700_000), opened.body["shift"]["id"].clone())
     );
+    // «Расходы»: своя касса — без номера смены; своя закрыта — касса открытой на другом компьютере и её номер
+    // (замечание 1027); закрыты обе — пусто.
+    let till = async || {
+        let v = get(&app, &owner, "/api/v1/money/expenses").await.body;
+        (v["cash_now"].as_i64(), v["cash_shift"].as_i64())
+    };
+    let own = opened.body["shift"]["number"].as_i64().unwrap();
+    let close = async |number: i64| {
+        let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+        sqlx::query("UPDATE shifts SET status = 'closed', closed_at = now() WHERE number = $1")
+            .bind(i32::try_from(number).unwrap())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    assert_eq!(till().await, (Some(700_000), None));
+    close(own).await;
+    assert_eq!(till().await, (Some(100), Some(own + 1)));
+    close(own + 1).await;
+    assert_eq!(till().await, (None, None));
     t.drop().await;
 }
 

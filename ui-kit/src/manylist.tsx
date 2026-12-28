@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { boxInWindow } from "./place";
+import { useListPlace } from "./place";
 import { tr } from "./i18n";
 
 /** Пункт списка с отметками; `why` — почему его нельзя изменить («нет права») или откуда отметка («по роли»). */
@@ -17,10 +17,10 @@ export interface ManyOption {
  */
 export function ManyList({ label, text, options, disabled, onPick }: { label: string; text: string; options: ManyOption[]; disabled?: boolean; onPick: (key: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const { place, put } = useListPlace(btn, box, open, 380);
   const items = () => [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
   useEffect(() => {
     if (!open) return;
@@ -41,9 +41,7 @@ export function ManyList({ label, text, options, disabled, onPick }: { label: st
     };
   }, [open]);
   const toggle = () => {
-    const r = btn.current && boxInWindow(btn.current);
-    // Внизу нет места — список открывается вверх, как у `PickList`.
-    setUp(Boolean(r && r.height - r.bottom < 380 && r.top > r.height - r.bottom));
+    put();
     setOpen((o) => !o);
   };
   const onKey = (e: KeyboardEvent) => {
@@ -61,7 +59,7 @@ export function ManyList({ label, text, options, disabled, onPick }: { label: st
         {text}
       </button>
       {open && (
-        <span className={up ? "uk-pick__pop uk-pick__pop--up" : "uk-pick__pop"}>
+        <span className={place?.up ? "uk-pick__pop uk-pick__pop--up" : "uk-pick__pop"} style={place?.style}>
           <ul ref={list} className="uk-pick__list" role="listbox" aria-multiselectable="true" aria-label={label}>
             {options.length === 0 && <li className="uk-pick__none">{tr("kit.nothing_to_pick")}</li>}
             {options.map((o, i) => [

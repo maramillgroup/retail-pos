@@ -11,7 +11,9 @@ description = "Приложение для ПК (Tauri 2): оболочка ин
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# macos-private-api: без него окно страницы на macOS до первой отрисовки белое, `background_color` на него не действует
+# (замечание 823). Программа — не из App Store, запрет Apple на такие вызовы её не касается.
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 # Одна копия программы на компьютере (замечание 813). 2.5 требует Tauri 2.12 — перейти вместе с обновлением Tauri
 # и тогда вызвать `destroy` перед `local_server::stop`: 2.5.5 снимает «одну копию» только после остановки базы.

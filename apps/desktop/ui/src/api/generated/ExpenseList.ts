@@ -9,9 +9,13 @@ export type ExpenseList = { rows: Array<ExpenseRow>,
  */
 total: number, to_cost: number, writeoffs: number, categories: Array<ExpenseCategory>, due: Array<ExpenseDue>, 
 /**
- * Наличные в кассе этого компьютера; пусто — смена закрыта.
+ * Наличные в кассе этого компьютера, а если на нём смена закрыта — другой открытой; пусто — открытых смен нет.
  */
 cash_now: number | null, 
+/**
+ * Номер смены, чьи это наличные, если она открыта на другом компьютере или телефоне.
+ */
+cash_shift: number | null, 
 /**
  * Текущий месяц магазина и его расходы.
  */
