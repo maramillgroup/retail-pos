@@ -102,7 +102,8 @@ export function ChangePinForm({
   const label = { current: tr(forced ? "app.temporary_pin" : "app.current_pin"), next: tr("app.new_pin"), repeat: tr("app.new_pin_again") };
   const step = { current: tr(forced ? "app.step_temporary" : "app.step_old"), next: tr("app.step_new"), repeat: tr("app.step_again") };
   return (
-    <form className="uk-pin-form" aria-busy={busy} onSubmit={(e) => e.preventDefault()}>
+    // Набранный PIN-код — не «несохранённые изменения»: окно и «Мой профиль» после него закрываются без вопроса.
+    <form className="uk-pin-form" data-no-dirty="" aria-busy={busy} onSubmit={(e) => e.preventDefault()}>
       <FormSteps steps={steps.map((f) => step[f])} at={steps.indexOf(active)} onStep={(i) => focus(steps[i])} />
       {steps.map((f, i) => (
         <PinRow key={f} label={label[f]} value={values[f]} onChange={(v) => type(f, v)} autoFocus={i === 0} inputRef={refs[f]} onEnter={() => enter(f)} onFocus={() => setActive(f)} error={at === f ? error : null} />

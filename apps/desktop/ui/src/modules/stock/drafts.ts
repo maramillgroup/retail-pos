@@ -49,8 +49,10 @@ export async function whenDraftsDropped(): Promise<void> {
 /**
  * Открытый черновик сотрудника этого вида документа (самый свежий) — туда добавляется товар (ADR-0031 п. 6).
  * Документ с отменённым проведением — не «открытый черновик»: это проведённый раньше документ, его правят отдельно.
+ * Пустой черновик, с которого только что ушли, уже удаляется: сначала ждём этого, иначе откроется удалённый.
  */
 export async function openDraftOf(session: string, kind: DocKind, authorId: string): Promise<string | null> {
+  await whenDraftsDropped();
   const list = await api.documents(session, kind, { status: "draft", author_id: authorId });
   for (const row of list.rows.slice(0, 5)) {
     const d = await api.document(session, row.id);
