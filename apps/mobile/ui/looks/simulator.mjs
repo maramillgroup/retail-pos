@@ -62,6 +62,10 @@ try {
   await type("#t0", email);
   await type("#t1", password);
   if (await run("return !!document.querySelector('#t2') && !document.querySelector('#t2').value")) await type("#t2", "Симулятор");
+  await click("Далее");
+  await until("чей телефон", "return document.body.innerText.includes('Чей это телефон?')");
+  shot("01-chej-telefon");
+  await click("Общий");
   await click("Подключить телефон");
   await until("сотрудники", "return [...document.querySelectorAll('button')].some(b=>b.innerText.includes('Дарья'))");
   await wait(800);

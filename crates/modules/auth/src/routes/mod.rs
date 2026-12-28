@@ -7,9 +7,10 @@ use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
     BadgeLoginRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest, DeleteRoleRequest,
-    FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus,
-    LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse,
-    RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
+    DeviceOwnerRequest, FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest,
+    FaceStatus, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse,
+    RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings,
+    SecuritySettings, StoreDevice,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -20,6 +21,18 @@ use crate::services::{face, login, roles as role_service};
 pub fn routes() -> Routes {
     Routes::new()
         .post("/devices/register", Access::Public, register_device)
+        .post("/devices/register/people", Access::Public, register_people)
+        .get(
+            "/devices",
+            Access::Permission(Permission::SettingsDevices),
+            store_devices,
+        )
+        .post(
+            "/devices/{id}/owner",
+            Access::Permission(Permission::SettingsDevices),
+            device_owner,
+        )
+        // С компьютера: сотрудник и подтверждение — в запросе, сверяет их сервер учёта.
         .post(
             "/devices/unlink",
             Access::Permission(Permission::SettingsCompany),
@@ -98,6 +111,27 @@ async fn register_device(
     Json(req): Json<RegisterDeviceRequest>,
 ) -> AppResult<Json<RegisterDeviceResponse>> {
     Ok(Json(login::register_device(&s.db, &req).await?))
+}
+
+async fn register_people(
+    State(s): State<AppState>,
+    Json(req): Json<RegisterPeopleRequest>,
+) -> AppResult<Json<Vec<LockScreenUser>>> {
+    Ok(Json(login::register_people(&s.db, &req).await?))
+}
+
+async fn store_devices(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<StoreDevice>>> {
+    Ok(Json(crate::services::devices::list(&s.db, &ctx).await?))
+}
+
+async fn device_owner(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DeviceOwnerRequest>,
+) -> AppResult<StatusCode> {
+    crate::services::devices::set_owner(&s.db, &ctx, id, &req).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn confirmers(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<ConfirmPerson>>> {

@@ -6,6 +6,8 @@ const WINDOWS = ".m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg,
 const KEEP = "input, textarea, select, button, a[href], label, h1, h2, [role=alert], .uk-pin-input, .uk-cf__hint, .uk-cf__text, .m-dots";
 const ROWS = ".m-row, .m-line, .uk-prow *";
 const GAP = 8;
+/** Столько после ввода уведомление ещё не показывается: нажатие, которое убрало курсор из поля, должно дойти до кнопки. */
+const AFTER_TYPING = 500;
 
 export interface Span {
   top: number;
@@ -53,11 +55,39 @@ export function placeToasts(): () => void {
     window.cancelAnimationFrame(frame);
     frame = window.requestAnimationFrame(place);
   };
-  const seen = new MutationObserver(soon);
+  // Набирают в поле — новое уведомление ждёт (`style.css`). Появись оно сразу, как курсор ушёл из поля, — оказалось бы
+  // под пальцем между нажатием и отпусканием, и кнопка не сработала бы (замечание 1140).
+  const root = document.documentElement;
+  let rest: number | undefined;
+  const typing = () => {
+    if (document.activeElement?.matches("input, textarea")) {
+      window.clearTimeout(rest);
+      rest = undefined;
+      root.dataset.typing = "";
+    } else if (root.dataset.typing !== undefined && rest === undefined) {
+      rest = window.setTimeout(() => {
+        rest = undefined;
+        delete root.dataset.typing;
+        soon();
+      }, AFTER_TYPING);
+    }
+  };
+  // Поле могло исчезнуть вместе с окном — тогда `focusout` не приходит.
+  const seen = new MutationObserver(() => {
+    typing();
+    soon();
+  });
+  const left = () => window.setTimeout(typing);
+  document.addEventListener("focusin", typing);
+  document.addEventListener("focusout", left);
   seen.observe(document.body, { childList: true, subtree: true, characterData: true });
   window.addEventListener("resize", soon);
   return () => {
     seen.disconnect();
+    document.removeEventListener("focusin", typing);
+    document.removeEventListener("focusout", left);
+    window.clearTimeout(rest);
+    delete root.dataset.typing;
     window.cancelAnimationFrame(frame);
     window.removeEventListener("resize", soon);
   };

@@ -805,7 +805,7 @@ pub async fn upstream_of(owner: &PgPool, net: &Net) -> AppResult<Option<HttpUpst
 
 /// Один обмен: отправить своё, узнать о других компьютерах, забрать чужое. Чужое — после вести о них: всё, что они к ней
 /// передали, придёт (`settled`). Без связи — ошибка; чужое и состояние компьютеров своей отправке не мешают.
-async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
+pub(crate) async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     push_all(owner, up).await?;
     match presence_once(owner, up).await {
         Err(AppError::DataRestored) => return Err(AppError::DataRestored),

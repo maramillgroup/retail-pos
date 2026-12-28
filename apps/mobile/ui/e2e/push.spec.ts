@@ -40,7 +40,7 @@ test.beforeAll(async () => {
   page = await context.newPage();
   errors = watch(page);
   open = opener(page);
-  await register(page, "Уведомления на телефоне");
+  await register(page, "Уведомления на телефоне", "Дарья");
   await login(page);
 });
 test.afterAll(() => full?.close());
@@ -109,13 +109,19 @@ test("1203, 1117: список открыт — новое сразу в нём,
   const { authorization } = await news.allHeaders();
   const sent = await page.request.post(news.url().replace(/notifications\?.*/, "client-events"), { headers: { authorization }, data: { event: "system.printer", title, sub: "" } });
   expect(sent.status()).toBe(204);
-  const told = page.waitForRequest((r) => r.url().endsWith("/notify/push/shown"));
+  // Магазин у проверок общий: вместе с нашим может прийти уведомление о чужом событии.
+  const told: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/notify/push/shown")) told.push(...(r.postDataJSON() as { ids: string[] }).ids);
+  });
+  const came = page.waitForResponse(async (r) => /notifications\?.*news=true/.test(r.url()) && (await r.text()).includes(title));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByText(title)).toHaveCount(1);
-  expect((await told).postDataJSON()).toMatchObject({ closed: false, ids: [expect.any(String)] });
+  const { items } = (await (await came).json()) as { items: { id: string; title: string }[] };
+  await expect.poll(() => told).toContain(items.find((n) => n.title === title)?.id);
   await expect(page.locator(".m-toast")).toHaveCount(0);
 
-  const closed = page.waitForRequest((r) => r.url().endsWith("/notify/push/shown"));
+  const closed = page.waitForRequest((r) => r.url().endsWith("/notify/push/shown") && (r.postDataJSON() as { closed: boolean }).closed);
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));

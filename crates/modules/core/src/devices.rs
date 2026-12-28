@@ -112,12 +112,60 @@ pub async fn unlink(db: &Db, device: DeviceCtx) -> AppResult<()> {
     Ok(())
 }
 
-/// Магазин действующего устройства; для отключённого — ошибка.
-pub async fn store_of(db: &Db, tenant_id: Uuid, device_id: Uuid) -> AppResult<Uuid> {
+/// Магазин действующего устройства; для отключённого — ошибка. Личное устройство стало чужим — вход заново.
+pub async fn store_of(db: &Db, tenant_id: Uuid, device_id: Uuid, user_id: Uuid) -> AppResult<Uuid> {
     let mut tx = db.tenant_tx(tenant_id).await?;
     let store = repo::active_device_store(&mut tx, device_id).await?;
+    let owner = owner(&mut tx, device_id).await?;
     tx.commit().await?;
+    if owner.is_some_and(|o| o != user_id) {
+        return Err(AppError::Unauthorized);
+    }
     store.ok_or(AppError::DeviceUnknown)
+}
+
+/// Владелец личного устройства (ADR-0107); `None` — устройство общее.
+pub async fn owner(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(
+        sqlx::query_scalar::<_, Option<Uuid>>("SELECT owner_user_id FROM devices WHERE id = $1")
+            .bind(device_id)
+            .fetch_optional(conn)
+            .await?
+            .flatten(),
+    )
+}
+
+/// Сделать устройство личным или общим (`None`). Возвращает его название; отвязанного или чужого — нет.
+pub async fn set_owner(conn: &mut PgConnection, device_id: Uuid, owner: Option<Uuid>, by: Uuid) -> AppResult<String> {
+    sqlx::query_scalar(
+        "UPDATE devices SET owner_user_id = $2, updated_at = now(), updated_by = $3, version = version + 1
+         WHERE id = $1 AND revoked_at IS NULL RETURNING name",
+    )
+    .bind(device_id)
+    .bind(owner)
+    .bind(by)
+    .fetch_optional(conn)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+#[derive(sqlx::FromRow)]
+pub struct Device {
+    pub id: Uuid,
+    pub name: String,
+    pub platform: String,
+    pub owner_user_id: Option<Uuid>,
+}
+
+/// Действующие устройства магазина, сначала подключённые раньше.
+pub async fn active(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<Device>> {
+    Ok(sqlx::query_as(
+        "SELECT id, name, platform, owner_user_id FROM devices WHERE store_id = $1 AND revoked_at IS NULL
+         ORDER BY created_at, id",
+    )
+    .bind(store_id)
+    .fetch_all(conn)
+    .await?)
 }
 
 /// Первая свободная серия номеров офлайн-чеков: AA, AB, … ZZ (ТЗ 6.2, 7.7).

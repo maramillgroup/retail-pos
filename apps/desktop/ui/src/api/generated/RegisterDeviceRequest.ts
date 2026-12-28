@@ -3,4 +3,8 @@
 /**
  * Регистрация компьютера владельцем (ТЗ 4.3): e-mail и пароль владельца.
  */
-export type RegisterDeviceRequest = { email: string, password: string, device_name: string, platform: string, app_version: string, };
+export type RegisterDeviceRequest = { email: string, password: string, device_name: string, platform: string, app_version: string, 
+/**
+ * Чьё устройство (ADR-0107); нет — общее.
+ */
+owner_user_id?: string, };

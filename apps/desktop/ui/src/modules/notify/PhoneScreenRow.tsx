@@ -11,6 +11,13 @@ export function PhoneScreenRow({ session, mine, onChanged }: { session: string; 
   const [warning, setWarning] = useState<string | null>(null);
   const { push_key: key } = mine;
   if (!phone || !key || "__TAURI_INTERNALS__" in window) return null;
+  // Заблокированный экран общего телефона видят все (ADR-0107).
+  if (!mine.own_device)
+    return (
+      <SettingLine name={tr("notify.push")} summary={tr("kit.switched_off")}>
+        <SettingHint>{tr("notify.push_shared")}</SettingHint>
+      </SettingLine>
+    );
   const support = pushSupport();
   if (support !== "yes")
     return (

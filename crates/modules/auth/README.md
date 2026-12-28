@@ -5,13 +5,16 @@
 | | |
 | --- | --- |
 | Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges, face_confirms (миграции `11xxxx`) |
-| Права | объявляет `settings.roles`, `settings.security`, `self.pin.change`, `self.look` |
+| Права | объявляет `settings.roles`, `settings.security`, `settings.devices`, `self.pin.change`, `self.look` |
 | Публичный интерфейс | `granted` (права сотрудника для проверки доступа), `confirm` (подтверждение важного действия PIN или бейджем), `create_builtin_roles`, `create_user`, `issue_badge` |
 
 | Маршрут `/api/v1/auth` | Доступ | Что делает |
 | --- | --- | --- |
 | `POST /devices/register` | Public | владелец регистрирует компьютер по e-mail и паролю, получает токен устройства |
-| `GET /lock-screen/users` | Device | сотрудники для экрана блокировки |
+| `POST /devices/register/people` | Public | сотрудники магазина по e-mail и паролю владельца: чьим сделать телефон (ADR-0107) |
+| `GET /devices` | `settings.devices` | устройства магазина: общее или чьё |
+| `POST /devices/{id}/owner` | `settings.devices` + PIN или бейдж | сделать устройство личным или общим |
+| `GET /lock-screen/users` | Device | сотрудники для экрана блокировки; на личном устройстве — только его владелец |
 | `POST /login/pin` | Device | вход по PIN; 5 неверных — пауза 5 минут |
 | `POST /login/badge` | Device | вход по бейджу |
 | `POST /login/computer` | Device | вход сотрудника, который уже вошёл на компьютере: сессия для изменений на сервере учёта (ADR-0108) |

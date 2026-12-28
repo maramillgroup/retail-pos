@@ -35,6 +35,39 @@ pub struct RegisterDeviceRequest {
     pub device_name: String,
     pub platform: String,
     pub app_version: String,
+    /// Чьё устройство (ADR-0107); нет — общее.
+    #[serde(default)]
+    #[ts(optional)]
+    pub owner_user_id: Option<Uuid>,
+}
+
+/// Подключение личного устройства: владелец магазина вошёл, выбирает, чьё оно.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RegisterPeopleRequest {
+    pub email: String,
+    pub password: String,
+}
+
+/// Устройство магазина в «Настройках» (ADR-0107).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
+pub struct StoreDevice {
+    pub device_id: Uuid,
+    pub name: String,
+    pub platform: String,
+    /// Владелец личного устройства; `None` — общее.
+    pub owner_user_id: Option<Uuid>,
+    /// Устройство, с которого смотрят.
+    pub this: bool,
+}
+
+/// Кому принадлежит устройство: сотрудник — личное, `None` — общее. Подтверждает владелец магазина.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DeviceOwnerRequest {
+    pub owner_user_id: Option<Uuid>,
+    pub confirmation: Option<Confirmation>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -53,6 +86,8 @@ pub struct LockScreenUser {
     pub user_id: Uuid,
     pub display_name: String,
     pub role_name: String,
+    /// Устройство личное, сотрудник — его владелец: других в списке нет (ADR-0107).
+    pub own_device: bool,
     /// На этом телефоне включён его Face ID или отпечаток (ADR-0096): кнопка — только у него (замечание 1137).
     #[serde(default)]
     pub face: bool,
@@ -96,6 +131,8 @@ pub struct BadgeLoginRequest {
 pub struct FaceStatus {
     pub user_id: Option<Uuid>,
     pub display_name: Option<String>,
+    /// Устройство личное: Face ID включается только на нём (ADR-0107).
+    pub own_device: bool,
 }
 
 /// Включить Face ID: свой PIN-код.

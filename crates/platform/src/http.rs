@@ -104,11 +104,13 @@ impl<S: Send + Sync> FromRequestParts<S> for Ctx {
 pub trait Authenticator: Send + Sync {
     fn device<'a>(&'a self, db: &'a Db, token: &'a str) -> BoxFuture<'a, Result<DeviceCtx, AppError>>;
     fn granted<'a>(&'a self, db: &'a Db, tenant_id: Uuid, user_id: Uuid) -> BoxFuture<'a, Result<Granted, AppError>>;
+    /// Магазин действующего устройства; устройство личное, а сотрудник не его владелец, — отказ во входе (ADR-0107).
     fn device_store<'a>(
         &'a self,
         db: &'a Db,
         tenant_id: Uuid,
         device_id: Uuid,
+        user_id: Uuid,
     ) -> BoxFuture<'a, Result<Uuid, AppError>>;
     /// Включена ли «Проверка без PIN-кодов» (ADR-0079): только сервер ПК, связанный с сервером разработки.
     fn pin_free(&self) -> bool {
@@ -259,7 +261,7 @@ async fn authorize(
             }
             let store_id = state
                 .auth
-                .device_store(&state.db, claims.tenant_id, claims.device_id)
+                .device_store(&state.db, claims.tenant_id, claims.device_id, claims.user_id)
                 .await?;
             Ok(Some(Ctx {
                 tenant_id: claims.tenant_id,

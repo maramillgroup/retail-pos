@@ -1007,6 +1007,23 @@ body {
   color: var(--muted);
   font-size: 14px;
 }
+.m-entry__whose {
+  display: grid;
+  gap: 14px;
+}
+.m-entry__own {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: 18px;
+}
+.m-entry__own .m-ava {
+  border-radius: 50%;
+}
+.m-entry__own .m-btn {
+  width: 100%;
+  margin-top: 8px;
+}
 .m-who {
   display: flex;
   justify-content: safe center;
@@ -1101,6 +1118,9 @@ body {
   .m-entry__top .m-logo {
     width: 52px;
     height: 52px;
+  }
+  .m-entry__own .m-ava {
+    display: none;
   }
 }
 
@@ -2828,7 +2848,7 @@ body {
   pointer-events: none;
 }
 :root:has(.m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim, .uk-toast, .uk-ds__toast, .uk-undo, .uk-rmk__toast) .m-toast[data-news],
-:root:has(:is(input, textarea):focus) .m-toast[data-news] {
+:root[data-typing] .m-toast[data-news] {
   display: none;
 }
 /* «Размеры» в аналитике: ряд из 5–7 размеров виден целиком, длинный прокручивается */

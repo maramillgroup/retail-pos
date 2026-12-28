@@ -101,8 +101,9 @@ impl Authenticator for ModuleAuthenticator {
         db: &'a Db,
         tenant_id: Uuid,
         device_id: Uuid,
+        user_id: Uuid,
     ) -> BoxFuture<'a, Result<Uuid, AppError>> {
-        Box::pin(module_core::devices::store_of(db, tenant_id, device_id))
+        Box::pin(module_core::devices::store_of(db, tenant_id, device_id, user_id))
     }
 }
 
@@ -121,8 +122,9 @@ impl Authenticator for PcAuthenticator {
         db: &'a Db,
         tenant_id: Uuid,
         device_id: Uuid,
+        user_id: Uuid,
     ) -> BoxFuture<'a, Result<Uuid, AppError>> {
-        ModuleAuthenticator.device_store(db, tenant_id, device_id)
+        ModuleAuthenticator.device_store(db, tenant_id, device_id, user_id)
     }
     fn pin_free(&self) -> bool {
         self.0.is_pin_free()

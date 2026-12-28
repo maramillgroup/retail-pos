@@ -163,6 +163,7 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.confirm_stock")],
     [tr("settings.sign_in"), tr("settings.sign_in_how")],
   ],
+  devices: [[tr("settings.devices_of_store")]],
   customers: [
     [tr("customers.form")],
     [tr("customers.rules_and_consent"), tr("customers.rules"), tr("customers.pd_consent"), tr("customers.ask_marketing"), tr("customers.keep")],
@@ -190,6 +191,7 @@ const TAB_WORDS: Record<string, string> = {
   company: tr("search.words_company"),
   roles: tr("search.words_roles"),
   security: tr("search.words_security"),
+  devices: tr("search.words_devices"),
   notify: tr("search.words_notify"),
   print: tr("search.words_print"),
   sync: tr("search.words_sync"),

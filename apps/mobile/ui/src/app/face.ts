@@ -53,21 +53,20 @@ export function useFaceAvailable(): boolean | null {
 export class FaceRefused extends Error {}
 
 /** Ответ телефона на задание сервера. */
-async function answer({ challenge, credential_id }: { challenge: string; credential_id: string | null }) {
+async function answer({ challenge, credential_id }: { challenge: string; credential_id: string | null }, signal?: AbortSignal) {
   if (credential_id === null) throw new FaceRefused();
   const key = await navigator.credentials
-    .get({ publicKey: { challenge: bytes(challenge), allowCredentials: [{ type: "public-key", id: bytes(credential_id), transports: ["internal"] }], userVerification: "required", timeout: 60_000 } })
+    .get({ signal, publicKey: { challenge: bytes(challenge), allowCredentials: [{ type: "public-key", id: bytes(credential_id), transports: ["internal"] }], userVerification: "required", timeout: 60_000 } })
     .catch(() => null);
   if (!(key instanceof PublicKeyCredential)) throw new FaceRefused();
   const r = key.response as AuthenticatorAssertionResponse;
   return { authenticator_data: text(r.authenticatorData), client_data: text(r.clientDataJSON), signature: text(r.signature) };
 }
 
-/** Вход; `null` — на этом телефоне Face ID выбранного сотрудника не включён: чужой ключ не спрашивается (замечание 1137). */
-export async function faceLogin(device: string, user: string): Promise<LoginResponse | null> {
+/** Вход; `null` — на этом телефоне Face ID ещё не включали. `signal` — ждать телефон больше незачем: входят иначе. */
+export async function faceLogin(device: string, signal: AbortSignal): Promise<LoginResponse | null> {
   const start = await api.faceLoginStart(device);
-  if (start.user_id !== null && start.user_id !== user) return null;
-  return start.credential_id === null ? null : api.faceLogin(device, await answer(start));
+  return start.credential_id === null ? null : api.faceLogin(device, await answer(start, signal));
 }
 
 const CHANGED = "retail:face";

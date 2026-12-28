@@ -4,10 +4,12 @@ export interface PhonePrefs {
   start: string;
   look: "rows" | "compact";
   vibrate: boolean;
+  /** Кому на личном телефоне уже предлагали Face ID: само предложение — один раз. */
+  faceAsked: string;
 }
 
 const KEY = "retail.phone";
-const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true };
+const DEFAULTS: PhonePrefs = { start: "", look: "rows", vibrate: true, faceAsked: "" };
 
 export function phonePrefs(): PhonePrefs {
   try {
