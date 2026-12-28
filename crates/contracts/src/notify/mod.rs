@@ -261,6 +261,9 @@ pub struct NotificationQuery {
     /// Для показа новых: непрочитанные всех мест и подтверждения за последние минуты.
     #[serde(default)]
     pub news: bool,
+    /// Программа сейчас на экране этого телефона: уведомления системы ему пока не нужны (замечание 1117).
+    #[serde(default)]
+    pub open: bool,
     /// Только уведомления кассы.
     #[serde(default)]
     pub till: bool,
@@ -408,6 +411,18 @@ pub struct PushInput {
     pub endpoint: String,
     pub p256dh: String,
     pub auth: String,
+}
+
+/// О чём программа на экране телефона уже сказала сама (замечание 1117).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PushShown {
+    /// Показанные уведомления: на экран телефона они второй раз не отправляются.
+    #[serde(default)]
+    pub ids: Vec<Uuid>,
+    /// Программу закрыли или заблокировали телефон.
+    #[serde(default)]
+    pub closed: bool,
 }
 
 /// Одноразовый код привязки Telegram: отправить боту; действует 10 минут.

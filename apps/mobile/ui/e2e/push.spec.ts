@@ -85,6 +85,31 @@ test("включается в «Моих устройствах» и остаё�
   await expect(row()).toBeChecked();
 });
 
+test("1203, 1117: список открыт — новое сразу в нём, без строки поверх; сервер узнаёт, что показано и что программу закрыли", async () => {
+  const asked = page.waitForRequest((r) => /notifications\?.*news=true/.test(r.url()));
+  await open("#/notifications");
+  const news = await asked;
+  expect(news.url()).toContain("open=true");
+  await expect(page.getByText("Уведомления", { exact: true }).first()).toBeVisible();
+  const title = `Принтер кассы ${Date.now()}`;
+  const { authorization } = await news.allHeaders();
+  const sent = await page.request.post(news.url().replace(/notifications\?.*/, "client-events"), { headers: { authorization }, data: { event: "system.printer", title, sub: "" } });
+  expect(sent.status()).toBe(204);
+  const told = page.waitForRequest((r) => r.url().endsWith("/notify/push/shown"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText(title)).toHaveCount(1);
+  expect((await told).postDataJSON()).toMatchObject({ closed: false, ids: [expect.any(String)] });
+  await expect(page.locator(".m-toast")).toHaveCount(0);
+
+  const closed = page.waitForRequest((r) => r.url().endsWith("/notify/push/shown"));
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+  expect((await closed).postDataJSON()).toEqual({ ids: [], closed: true });
+});
+
 test("сообщение показывается, нажатие открывает нужный экран", async () => {
   await push({ id: null, event: "", title: "Уведомлений: 2", body: "Возврат\nСписание", object_kind: "", object_id: null });
   await expect.poll(shown).toEqual([["Уведомлений: 2", "Возврат\nСписание"]]);

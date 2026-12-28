@@ -9,13 +9,13 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
-use contracts::notify::PushInput;
+use contracts::notify::{PushInput, PushShown};
 use platform::{AppError, AppResult, Ctx, Db};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::KeyPair;
 use ring::{aead, agreement, hkdf, signature};
 use serde_json::json;
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
 use crate::telegram::mask_phones;
@@ -298,6 +298,50 @@ pub async fn unsubscribe(db: &Db, ctx: &Ctx) -> AppResult<()> {
         .bind(user)
         .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Программа на экране телефона спрашивает новое раз в 20 секунд. Не спросила столько секунд — её нет на экране, даже
+/// если сказать об этом она не успела.
+const OPEN_FOR: i32 = 30;
+
+/// Программа вошедшего сотрудника открыта на экране: о новом скажет она сама.
+pub(crate) async fn opened(conn: &mut PgConnection, user: Uuid, device: Option<Uuid>) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE notify_push SET open_until = now() + make_interval(secs => $3) WHERE device_id = $1 AND user_id = $2",
+    )
+    .bind(device)
+    .bind(user)
+    .bind(f64::from(OPEN_FOR))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Показанное программой на экран телефона не отправляется; не показанное уйдёт, как только программу закроют.
+pub async fn shown(db: &Db, ctx: &Ctx, req: &PushShown) -> AppResult<()> {
+    let user = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    sqlx::query(
+        "INSERT INTO notify_push_sent (notification_id, device_id, tenant_id)
+         SELECT n.id, s.device_id, s.tenant_id
+         FROM notify_push s JOIN notifications n ON n.id = ANY ($3) AND n.user_id = s.user_id
+         WHERE s.device_id = $1 AND s.user_id = $2
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(ctx.device_id)
+    .bind(user)
+    .bind(&req.ids)
+    .execute(&mut *tx)
+    .await?;
+    if req.closed {
+        sqlx::query("UPDATE notify_push SET open_until = NULL WHERE device_id = $1 AND user_id = $2")
+            .bind(ctx.device_id)
+            .bind(user)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
     Ok(())
 }

@@ -16,7 +16,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
                                (extract(hour FROM now() AT TIME ZONE t.timezone) * 60
                                 + extract(minute FROM now() AT TIME ZONE t.timezone))::integer AS minute) m
     JOIN notifications n ON n.tenant_id = s.tenant_id AND n.user_id = s.user_id
-    WHERE n.desktop AND n.read_at IS NULL AND n.due IS NULL
+    WHERE (s.open_until IS NULL OR s.open_until < now())
+      AND n.desktop AND n.read_at IS NULL AND n.due IS NULL
       AND n.at > greatest(s.created_at, now() - interval '1 day')
       AND (n.level = 'error'
            OR ((m.levels IS NULL OR CASE n.object_kind WHEN 'digest' THEN 'digest' ELSE n.level END = ANY (m.levels))
