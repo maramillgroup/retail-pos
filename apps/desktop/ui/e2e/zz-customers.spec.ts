@@ -199,7 +199,6 @@ test("покупатель регистрируется по ссылке, на�
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
-    await page.getByLabel("Наличные в кассе на начало").fill("10000");
     await open.click();
   }
   await expect(sale).toBeVisible();

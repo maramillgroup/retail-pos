@@ -49,7 +49,10 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
         const all = picked ? [picked] : await api.ownerStores(known);
         if (all.length > 1) setStores(all);
         else {
-          setPeople(await api.registerPeople({ ...known, store_id: all[0]?.store_id }));
+          const list = await api.registerPeople({ ...known, store_id: all[0]?.store_id });
+          setPeople(list);
+          // Первым сервер называет владельца магазина: чаще всего это его телефон (ADR-0113).
+          setOwner(list[0]?.user_id ?? null);
           setStore(all[0] ?? null);
         }
         return setBusy(false);
@@ -197,14 +200,17 @@ export function BackArrow({ onBack }: { onBack: () => void }) {
 }
 
 /**
- * Вход. Общий телефон: сотрудник из ленты и PIN-код, или бейдж — камерой либо сканером (ТЗ 8.8); Face ID нет. Личный
+ * Вход. Общий телефон: сотрудник из списка и PIN-код, или бейдж — камерой либо сканером (ТЗ 8.8); Face ID нет. Личный
  * (ADR-0107): имя не выбирают, запасной вход — PIN-код владельца. Четвёртая цифра входит сама. Рядом с цифрами одна
- * кнопка: Face ID включён — его значок, не включён — бейдж (замечание 1142).
+ * кнопка: Face ID включён — его значок, не включён — бейдж (замечание 1142). `locked` — программу заблокировали: тот же
+ * экран говорит об этом вместо названия магазина (макет «Вход, выход и подтверждения», страница 4).
  */
-export function Login({ device, storeName, logo, reason, previous, onLogin, onRevoked, onBack }: { device: string; storeName: string; logo: string | null; reason: string | null; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void; onRevoked: () => void; onBack?: () => void }) {
+export function Login({ device, storeName, logo, reason, locked = false, previous, onLogin, onRevoked, onBack }: { device: string; storeName: string; logo: string | null; reason: string | null; locked?: boolean; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void; onRevoked: () => void; onBack?: () => void }) {
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [who, setWho] = useState<string | null>(previous);
+  const [who, setWho] = useState<string | null>(onBack ? null : previous);
+  const [choose, setChoose] = useState(false);
+  const changing = onBack !== undefined;
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [scan, setScan] = useState(false);
@@ -224,8 +230,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     api.lockScreenUsers(device).then(
       (list) => {
         setUsers(list);
-        // Никто не выбран — выбран тот, чей Face ID на этом телефоне: видно, кто войдёт.
-        setWho((w) => (list.some((u) => u.user_id === w) ? w : (list.length === 1 ? list[0] : list.find((u) => u.face))?.user_id ?? null));
+        setWho((w) => (list.some((u) => u.user_id === w) ? w : list.length === 1 ? list[0].user_id : null));
       },
       (e: unknown) => {
         if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
@@ -234,11 +239,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     );
   }, [device, onRevoked]);
   useEffect(() => load(), [load]);
-  // Прежний сотрудник выбран, а лента длинная — он виден сразу.
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    strip.current?.querySelector("[aria-pressed=true]")?.scrollIntoView?.({ inline: "center", block: "nearest" });
-  }, [users]);
+  const chosen = users?.find((u) => u.user_id === who) ?? null;
 
   // Ответа телефона ждут отдельно от входа: сам вызванный Face ID не мешает ни кнопке, ни набору PIN-кода — они его отменяют.
   const waiting = useRef<AbortController | null>(null);
@@ -310,12 +311,20 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     return () => document.removeEventListener("visibilitychange", ask);
   }, [face, onBack]);
   const type = (v: string) => {
-    if (!who) return setError(tr("m.pick_first"));
+    // Сотрудники ещё загружаются: код набирают, вход — когда станет известно, чей телефон.
+    if (!who && users !== null) return setError(tr("m.pick_first"));
     setPin(v);
     setError(null);
     setMissed(false);
-    if (v.length === PIN_LENGTH) void enter(() => api.loginPin(device, who, v), v);
+    if (who && v.length === PIN_LENGTH) void enter(() => api.loginPin(device, who, v), v);
   };
+  useEffect(() => {
+    if (users === null || pin.length !== PIN_LENGTH || busy.current) return;
+    if (who) return void enter(() => api.loginPin(device, who, pin), pin);
+    setPin("");
+    setError(tr("m.pick_first"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [users]);
 
   return (
     <div className="m-app">
@@ -324,7 +333,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
           {onBack && <BackArrow onBack={onBack} />}
           <div className="m-entry__top">
             <Logo name={storeName} logo={logo} />
-            <h1>{storeName}</h1>
+            <h1>{locked ? tr("m.app_locked") : changing ? tr("m.changing") : storeName}</h1>
             {reason && <p>{reason}</p>}
           </div>
           {failed ? (
@@ -337,29 +346,36 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
           ) : users?.length === 0 ? (
             <Failed text={tr("m.device_closed")} onRetry={load} />
           ) : (
-            <div ref={strip} className="m-who" role="group" aria-label={tr("common.employee")} aria-busy={users === null}>
-              {(users ?? []).map((u) => (
-                <button
-                  key={u.user_id}
-                  type="button"
-                  aria-pressed={u.user_id === who}
-                  onClick={() => {
-                    setWho(u.user_id);
-                    setNote(null);
-                    setPin("");
-                    setError(null);
-                  }}
-                >
-                  <span className="m-ava">{initial(u.display_name)}</span>
-                  {u.display_name}
-                  <small>{u.role_name}</small>
-                </button>
-              ))}
-            </div>
+            <button type="button" className="m-who1 m-entry__who" aria-haspopup="dialog" aria-busy={users === null} aria-label={`${tr("common.employee")}: ${chosen?.display_name ?? (users === null ? "" : tr("m.pick_first"))}`} disabled={users === null} onClick={() => setChoose(true)}>
+              {chosen ? (
+                <>
+                  <span className="m-ava">{initial(chosen.display_name)}</span>
+                  <span>
+                    <b>{chosen.display_name}</b>
+                    <small>{chosen.role_name}</small>
+                  </span>
+                </>
+              ) : (
+                <b>{users === null ? "\u00a0" : tr("m.pick_first")}</b>
+              )}
+              <Icon name="chevronDown" size={20} />
+            </button>
           )}
           <div className="m-entry__pin" data-face={face || undefined}>
+            {/* Подсказка и ошибка — на одном месте: кружки и цифры не сдвигаются (1127, 1142). */}
+            {error ? (
+              <p className="m-entry__cap" data-bad role="alert">
+                {error}
+              </p>
+            ) : (
+              (note !== null || !free) && (
+                <p className="m-entry__cap" role={note === null ? undefined : "status"}>
+                  {note ?? (face ? faceText.orPin() : tr(changing && !chosen ? "m.pick_or_badge" : "m.pin_or_badge"))}
+                </p>
+              )
+            )}
             <PinDots value={pin} bad={error !== null && !pin} />
-            {error ? <Failed text={error} action={missed ? { label: tr("m.badge_enter"), run: () => setScan(true) } : undefined} /> : note && <p className="m-note" role="status">{note}</p>}
+            {missed && <Btn onClick={() => setScan(true)}>{tr("m.badge_enter")}</Btn>}
           </div>
           {free ? (
             <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
@@ -387,6 +403,21 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
           )}
         </main>
       </div>
+      {choose && (
+        <PickSheet
+          title={tr("common.employee")}
+          options={(users ?? []).map((u) => ({ key: u.user_id, label: u.display_name, sub: u.role_name }))}
+          value={who ?? undefined}
+          onPick={(id) => {
+            setWho(id);
+            setChoose(false);
+            setNote(null);
+            setPin("");
+            setError(null);
+          }}
+          onClose={() => setChoose(false)}
+        />
+      )}
       {scan && (
         <CodeScanner
           title={tr("app.scan_your_badge")}

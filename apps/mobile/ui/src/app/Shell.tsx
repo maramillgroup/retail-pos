@@ -27,7 +27,7 @@ export interface ShellProps {
   me: Me;
   session: string;
   logo: string | null;
-  onLock: (reason: string | null) => void;
+  onLock: (reason: string | null, locked?: boolean) => void;
   /** «Сменить сотрудника»: с возвратом, если передумали. */
   onChange: () => void;
   onUnlink: () => void;
@@ -95,8 +95,9 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   useReconnect(
     useCallback(() => {
       // Набранный чек остаётся на экране: касса сама спрашивает сервер. Документ по шагам — тоже: он открывался бы снова
-      // на первом шаге, а пустой черновик удалился бы, как при уходе с него (замечание 1139).
-      if (document.querySelector('[aria-modal="true"], .m-steps') || window.location.hash.startsWith("#/pos") || hasUnsaved()) return;
+      // на первом шаге, а пустой черновик удалился бы, как при уходе с него (замечание 1139). Загрузка из Excel — тоже:
+      // выбранный файл и его строки пропали бы (замечание 1149).
+      if (document.querySelector('[aria-modal="true"], .m-steps, .uk-imp-steps') || window.location.hash.startsWith("#/pos") || hasUnsaved()) return;
       setEpoch((n) => n + 1);
     }, []),
   );
@@ -111,7 +112,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
     setWindow(null);
     setMenu(false);
   }, [hash]);
-  const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, say, units]);
+  const env = useMemo<Env>(() => ({ session, me, onLock, onSwitch: () => confirmLeave(onChange), toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, onChange, say, units]);
 
   // Уведомления: число непрочитанных раз в 20 с и строка нового поверх экрана.
   const [unread, setUnread] = useState(0);
@@ -272,11 +273,12 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
                   className="m-nav"
                   onClick={() => {
                     setMenu(false);
-                    confirmLeave(onChange);
+                    // Личный телефон менять не на кого — его только блокируют (ADR-0113).
+                    confirmLeave(me.own_device ? () => onLock(null, true) : onChange);
                   }}
                 >
                   <Icon name="lock" size={24} />
-                  {tr("m.exit")}
+                  {tr(me.own_device ? "m.lock" : "m.exit")}
                 </button>
               </div>
             </Sheet>

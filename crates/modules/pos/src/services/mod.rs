@@ -8,11 +8,11 @@ use contracts::api::Confirmation;
 use contracts::discounts::{AppliedDiscount, CartDiscount, DiscountCart, DiscountKind, DiscountLine};
 use contracts::orders::OrderTerms;
 use contracts::pos::{
-    ApproveInput, CartLineInput, CartLineView, CashMove, CashOpInput, CheckCustomer, CheckEvent, CheckInput,
-    CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, DeleteHeldInput, FiscalInput,
-    LinkedCheck, OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView, RemoveLineInput,
-    ReturnInput, ReturnLineInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView, Shortage,
-    StaffInput, StaffOnShift, StaffPerson, ZInput,
+    ApproveInput, CartLineInput, CartLineView, CashFixInput, CashMove, CashOpInput, CheckCustomer, CheckEvent,
+    CheckInput, CheckLineView, CheckOrder, CheckSearch, CheckSummary, CheckView, CloseShiftInput, DeleteHeldInput,
+    FiscalInput, LinkedCheck, OpenShiftInput, PaymentView, PosState, QuoteInput, QuotePromo, QuoteView,
+    RemoveLineInput, ReturnInput, ReturnLineInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftReport, ShiftView,
+    Shortage, StaffInput, StaffOnShift, StaffPerson, ZInput,
 };
 use domain::pos::{self as calc, CartLine, Method, Payment, PosError};
 use domain::pricing;
@@ -246,7 +246,7 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
 
 /// Открытие смены: наличные на начало, вошедший — на смене (ТЗ §9.1). На кассе одна открытая смена.
 pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult<PosState> {
-    if input.cash_start < 0 {
+    if input.cash_start.is_some_and(|c| c < 0) {
         return Err(AppError::Validation(i18n::tr("shift-start-cash").into()));
     }
     let by = ctx.user()?;
@@ -266,6 +266,11 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     if r::open_shift(&mut tx, d.device_id).await?.is_some() {
         return Err(AppError::Validation(i18n::tr("shift-already-open").into()));
     }
+    // Первая смена кассы — с нуля: размен вносят после открытия.
+    let cash_start = match input.cash_start {
+        Some(c) => c,
+        None => r::last_cash_next(&mut tx, d.device_id).await?.unwrap_or(0),
+    };
     let id = Uuid::now_v7();
     let number = r::next_number(&mut tx, ctx.tenant_id, d.store_id, "shift").await?;
     r::insert_shift(
@@ -277,7 +282,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         number,
         now,
         by,
-        input.cash_start,
+        cash_start,
     )
     .await?;
     // Без связи смену сломанного компьютера сюда не перевести: отметка на нём не мешает работать здесь (ADR-0082).
@@ -308,7 +313,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         id,
         Action::Create,
         confirmed.by,
-        serde_json::json!({ "number": number, "cash_start": input.cash_start }),
+        serde_json::json!({ "number": number, "cash_start": cash_start }),
     )
     .await?;
     let about = serde_json::json!({ "shift_id": id });
@@ -321,7 +326,8 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
 /// Кто это — по бейджу или PIN сотрудника с правом продажи; ничего не меняет (ADR-0041: «✓ Имя» в окне открытия
 /// смены, бейдж в поле скана выбирает продавца).
 pub async fn identify(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<StaffPerson> {
-    let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), Utc::now()).await?;
+    let who =
+        module_auth::confirm_by_any(db, ctx, Permission::PosSell, input.confirmation.as_ref(), Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let p = r::person(&mut tx, who.user_id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
@@ -332,11 +338,23 @@ pub async fn identify(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<Staff
     })
 }
 
-/// «+ Добавить» на смену бейджем или PIN-кодом сотрудника (ТЗ §9.1 «На смене»). Отметка с прошлого дня при общих
+/// «Отметить сотрудника» на смене бейджем или PIN-кодом (ТЗ §9.1 «На смене»). Без подтверждения отмечается вошедший: кто
+/// он, программа уже знает (ADR-0113). Отметка с прошлого дня при общих
 /// продажах за день заменяется новой (замечание 601).
 pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosState> {
     let now = Utc::now();
-    let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), now).await?;
+    let who = match &input.confirmation {
+        Some(_) => module_auth::confirm_by_any(db, ctx, Permission::PosSell, input.confirmation.as_ref(), now).await?,
+        None => module_auth::Confirmer {
+            by: Confirmed::None,
+            user_id: ctx.user()?,
+        },
+    };
+    // Другого значения таблица не примет; что подтверждения не было, видно в журнале.
+    let by = match who.by {
+        Confirmed::None => Confirmed::Pin.as_str(),
+        by => by.as_str(),
+    };
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
@@ -355,7 +373,7 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
     {
         return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
     }
-    r::start_staff(&mut tx, ctx.tenant_id, shift.id, who.user_id, now, who.by.as_str()).await?;
+    r::start_staff(&mut tx, ctx.tenant_id, shift.id, who.user_id, now, by).await?;
     record(
         &mut tx,
         ctx,
@@ -379,7 +397,7 @@ pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid, input: &StaffInput) ->
         ctx,
         user_id,
         Permission::PosShiftStaffEnd,
-        Some(&input.confirmation),
+        input.confirmation.as_ref(),
         i18n::tr("staff-end-not-self"),
     )
     .await?;
@@ -1746,6 +1764,77 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     Ok(s)
 }
 
+/// «Исправить остаток» (замечание 1147, ADR-0114): в открытой смене посчитали наличные. Недостача или излишек — с причиной
+/// и подтверждением, отдельно от внесений и изъятий; дальше касса считает от посчитанной суммы.
+pub async fn cash_fix(db: &Db, ctx: &Ctx, input: &CashFixInput) -> AppResult<PosState> {
+    if input.counted < 0 {
+        return Err(AppError::Validation(i18n::tr("sums-not-negative").into()));
+    }
+    let comment = input.comment.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if comment.is_some_and(|c| c.chars().count() > 300) {
+        return Err(AppError::Validation(i18n::tr("note-length").into()));
+    }
+    let now = Utc::now();
+    let who = confirm_opt(db, ctx, Permission::PosCashInOut, input.confirmation.as_ref(), now).await?;
+    let device = ctx.device()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    // Ответ потерялся, и операцию прислали снова: остаток уже исправлен (как у внесения, замечание 1101).
+    if r::cash_op(&mut tx, input.id).await?.is_some() {
+        let s = state_in(&mut tx, device.device_id, device.store_id).await?;
+        tx.commit().await?;
+        return Ok(s);
+    }
+    let shift = need_shift(&mut tx, ctx).await?;
+    let expected = in_till(&shift, &r::shift_sums(&mut tx, shift.id).await?);
+    if expected != input.expected {
+        return Err(AppError::Validation(i18n::t!(
+            "cash-fix-changed",
+            sum = tenge(expected)
+        )));
+    }
+    let diff = input.counted - expected;
+    if diff == 0 {
+        return Err(AppError::Validation(i18n::tr("cash-fix-same").into()));
+    }
+    let reason = r::reason_of(&mut tx, input.reason_id, "cash_diff")
+        .await?
+        .ok_or_else(|| AppError::Validation(i18n::tr("shift-diff-reason").into()))?;
+    if reason == "другое" && comment.is_none() {
+        return Err(AppError::Validation(i18n::tr("reason-other-words").into()));
+    }
+    let kind = if diff > 0 { "in" } else { "out" };
+    r::insert_cash_op(
+        &mut tx,
+        input.id,
+        ctx.tenant_id,
+        shift.id,
+        kind,
+        diff.abs(),
+        input.reason_id,
+        comment,
+        who.user_id,
+        who.by.as_str(),
+        now,
+    )
+    .await?;
+    r::mark_adjustment(&mut tx, input.id).await?;
+    record(
+        &mut tx,
+        ctx,
+        "cash_operations",
+        input.id,
+        Action::Create,
+        who.by,
+        serde_json::json!({ "adjustment": true, "expected": expected, "counted": input.counted, "diff": diff, "shift": shift.number }),
+    )
+    .await?;
+    let about = serde_json::json!({ "op_id": input.id });
+    module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::CASH_MOVED, about).await?;
+    let s = state_in(&mut tx, device.device_id, device.store_id).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
 async fn report_in(conn: &mut PgConnection, shift: r::ShiftRow) -> AppResult<ShiftReport> {
     let sums = r::shift_sums(conn, shift.id).await?;
     let start = shift.cash_start;
@@ -1763,8 +1852,9 @@ async fn report_in(conn: &mut PgConnection, shift: r::ShiftRow) -> AppResult<Shi
         sales_card: sums.sales_card,
         returns_cash: sums.returns_cash,
         returns_card: sums.returns_card,
-        cash_in: sums.cash_in,
-        cash_out: sums.cash_out,
+        cash_in: sums.cash_in - sums.surplus,
+        cash_out: sums.cash_out - sums.shortage,
+        cash_adjusted: sums.surplus - sums.shortage,
         cash_expected: expected,
         cash_counted: counted,
         cash_diff: diff,
@@ -1997,6 +2087,7 @@ struct CashRow {
     at: DateTime<Utc>,
     kind: String,
     amount: i64,
+    adjustment: bool,
     reason: String,
     comment: Option<String>,
     first_name: String,
@@ -2026,7 +2117,7 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
     .fetch_one(&mut *tx)
     .await?;
     let ops: Vec<CashRow> = sqlx::query_as(
-        "SELECT o.at, o.kind, o.amount,
+        "SELECT o.at, o.kind, o.amount, o.adjustment,
                 rs.name || coalesce(' · ' || w.first_name || coalesce(' ' || left(w.last_name, 1) || '.', ''), '') AS reason,
                 o.comment, u.first_name, u.last_name, o.corrected_amount, o.corrected_at,
                 k.first_name AS corrected_first, k.last_name AS corrected_last, ec.name AS expense
@@ -2115,6 +2206,8 @@ pub async fn shift_detail(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ShiftDetail
             at: o.at.to_rfc3339(),
             what: if !what.is_empty() {
                 what
+            } else if o.adjustment {
+                i18n::tr("export-cash-fix").into()
             } else if o.kind == "in" {
                 i18n::tr("export-cash-in").into()
             } else {

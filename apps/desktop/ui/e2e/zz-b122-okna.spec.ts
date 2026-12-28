@@ -133,7 +133,7 @@ test("1051: открытие смены — сотрудника не закры
     await go(page, "#/pos");
     await expect(open.getByRole("button", { name: "Продолжить здесь" })).toHaveCount(n);
     await wholly(open.locator(".uk-rmk__staff", { hasText: "откроет смену" }));
-    await wholly(open.getByLabel("Наличные в кассе на начало"));
+    await wholly(open.getByRole("status", { name: /^В кассе/ }));
     await wholly(open.getByRole("button", { name: "Открыть смену" }));
   }
 

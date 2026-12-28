@@ -598,7 +598,7 @@ pub struct MenuItem {
 pub struct SecuritySettings {
     /// Минут без действий до блокировки; 0 — не блокировать.
     pub autolock_min: i32,
-    /// Блокировать сразу после закрытия смены.
+    /// Блокировать сразу после закрытия смены; по умолчанию — нет, закрывший остаётся в программе (ADR-0113).
     pub lock_after_shift: bool,
     /// Неверных PIN-кодов подряд до паузы.
     pub pin_attempts: i16,
@@ -630,7 +630,7 @@ impl Default for SecuritySettings {
     fn default() -> Self {
         SecuritySettings {
             autolock_min: 30,
-            lock_after_shift: true,
+            lock_after_shift: false,
             pin_attempts: 5,
             pin_pause_min: 5,
             confirm: [
@@ -664,6 +664,8 @@ pub struct Me {
     pub must_change_pin: bool,
     /// Владелец магазина: только ему видно «Отвязать этот компьютер» (замечание 140 к b1.6).
     pub is_owner: bool,
+    /// Устройство личное, вошедший — его владелец (ADR-0107): кто работает, программа не спрашивает (ADR-0113).
+    pub own_device: bool,
     /// Автоблокировка и подтверждения магазина — по ним работают окна программы.
     pub security: SecuritySettings,
 }

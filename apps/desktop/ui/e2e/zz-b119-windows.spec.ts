@@ -176,7 +176,7 @@ test("803: открытие смены в невысоком окне — сум
   await page.setViewportSize({ width: 1093, height: 582 });
   await go(page, "#/pos");
   const open = page.getByRole("dialog", { name: "Открытие смены" });
-  await wholly(open.getByLabel("Наличные в кассе на начало"));
+  await wholly(open.getByRole("status", { name: /^В кассе/ }));
   await wholly(open.getByRole("button", { name: "Открыть смену" }));
 });
 

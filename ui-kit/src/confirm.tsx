@@ -3,7 +3,7 @@ import { useBackdropClose } from "./backdrop";
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { useScanner } from "./scanner";
-import { PIN_FREE, PinBox, PinEntry, usePinFree } from "./pin";
+import { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, pinRound, usePinFree } from "./pin";
 import { tr } from "./i18n";
 import { NoBreak } from "./nobreak";
 
@@ -27,13 +27,14 @@ export const ConfirmPeopleContext = createContext<ConfirmPeople | null>(null);
 
 /**
  * Face ID этого телефона (ADR-0096) — даёт программа телефона; на компьютере его нет. `user` — чей включён: телефон
- * узнаёт только этого сотрудника, поэтому кнопка есть, только когда подтверждает он. `ask` — код для сервера.
+ * узнаёт только этого сотрудника, поэтому кнопка есть, только когда подтверждает он. `ask` — код для сервера; `signal` — ждать
+ * телефон больше незачем.
  */
 export interface FaceConfirm {
   user: string;
   label: string;
   icon: "face" | "finger";
-  ask: () => Promise<string>;
+  ask: (signal?: AbortSignal) => Promise<string>;
 }
 export const FaceConfirmContext = createContext<FaceConfirm | null>(null);
 
@@ -47,6 +48,9 @@ export const BadgeCameraContext = createContext<(() => void) | null>(null);
 export function FaceButton({ who, disabled, onAsk }: { who: string | undefined; disabled?: boolean; onAsk: (ask: () => Promise<ConfirmBy>) => void }) {
   const face = useContext(FaceConfirmContext);
   const camera = useContext(BadgeCameraContext);
+  // У круглых цифр телефона эта же кнопка стоит слева от «0» (`PinCorner`); без PIN-кодов цифр нет — она здесь.
+  const free = usePinFree();
+  if (pinRound() && !free) return null;
   if (!face || face.user !== who)
     return (
       camera && (
@@ -62,6 +66,57 @@ export function FaceButton({ who, disabled, onAsk }: { who: string | undefined; 
       {face.label}
     </button>
   );
+}
+
+/** Клавиша слева от «0» у круглых цифр телефона: Face ID того, кто подтверждает, иначе бейдж камерой (ADR-0120). */
+export function PinCorner({ who, disabled, onAsk }: { who: string | undefined; disabled?: boolean; onAsk: (ask: () => Promise<ConfirmBy>) => void }) {
+  const face = useContext(FaceConfirmContext);
+  const camera = useContext(BadgeCameraContext);
+  const own = face !== null && face.user === who;
+  if (!own && !camera) return null;
+  return (
+    <button
+      type="button"
+      className="uk-pinpad__key uk-pinpad__key--erase"
+      aria-label={own ? face.label : tr("kit.scan_badge")}
+      disabled={disabled}
+      onClick={own ? () => onAsk(async () => ({ by: "face", code: await face.ask() })) : (camera ?? undefined)}
+    >
+      <Icon name={own ? face.icon : "barcode"} size={own ? 32 : 28} />
+    </button>
+  );
+}
+
+/**
+ * Окно открыли на телефоне с Face ID того, кто подтверждает, — Face ID сразу, один раз и без нажатия (ADR-0120). Пока телефон
+ * отвечает, окно не занято: набор PIN-кода, камера или другой сотрудник его отменяют — для этого возвращается `stop`.
+ * Отказ молчит: сам, без нажатия, iPhone мог и не показать окно, кнопка остаётся. `when` — код уже можно отправить.
+ */
+export function useFaceAtOnce(who: string | undefined, when: boolean, onCode: (by: ConfirmBy) => void): () => void {
+  const face = useContext(FaceConfirmContext);
+  const free = usePinFree();
+  const asked = useRef(false);
+  const waiting = useRef<AbortController | null>(null);
+  const send = useRef(onCode);
+  send.current = onCode;
+  const stop = useRef(() => {
+    asked.current = true;
+    waiting.current?.abort();
+  }).current;
+  const own = face?.user === who ? face : null;
+  useEffect(() => {
+    if (!own || !when || free || !pinRound() || asked.current) return;
+    asked.current = true;
+    const { signal } = (waiting.current = new AbortController());
+    own.ask(signal).then(
+      (code) => {
+        if (!signal.aborted) send.current({ by: "face", code });
+      },
+      () => undefined,
+    );
+  }, [own, when, free]);
+  useEffect(() => () => waiting.current?.abort(), []);
+  return stop;
 }
 
 /**
@@ -161,10 +216,14 @@ export function ConfirmDialog({
     };
   }, []);
 
+  const confirms = people.length > 0 ? who : staff?.me;
+  // Причину ещё не назвали — подтверждать нечего: Face ID ждёт нажатия.
+  const stopFace = useFaceAtOnce(confirms, pin && !blocked && !reasons && !reasonLabel, (by) => void run(by));
   const run = async (by: ConfirmBy | (() => Promise<ConfirmBy>)) => {
+    stopFace();
     if (reasons ? !choice : reasonLabel && !reason.trim()) {
       // Нет ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
-      const noPin = pin && typeof by !== "function" && by.by === "pin" && code.length !== 4;
+      const noPin = pin && typeof by !== "function" && by.by === "pin" && by.pin.length !== 4;
       setError(`${reasons ? tr("kit.choose_reason") : tr("kit.give_reason")}${noPin ? tr("kit.and_pin") : ""}`);
       return;
     }
@@ -191,7 +250,7 @@ export function ConfirmDialog({
     if (pin && !blocked && !busy) void run({ by: "badge", code: badge });
   });
 
-  const submit = () => {
+  const submit = (code: string) => {
     if (blocked) return;
     if (!pin) {
       void run({ by: "pin", pin: "", user_id: null });
@@ -212,12 +271,17 @@ export function ConfirmDialog({
     pinRef.current?.focus();
   };
   const typed = (v: string) => {
+    stopFace();
     setCode(v);
     // Набор убирает старую ошибку (замечание 104 к b1.6).
     if (error) setError(null);
+    // Круглые цифры телефона: четвёртая подтверждает сама, как на входе (ADR-0120).
+    if (pinRound() && v.length === PIN_LENGTH && !busy) submit(v);
   };
+  // Кнопка действия нужна, где кроме PIN-кода есть причина: код могут набрать раньше неё.
+  const byDigit = pinRound() && pin && !free && !reasonLabel && !reasons;
   const pinInput = (
-    <PinEntry place="dialog" inputRef={pinRef} value={code} invalid={error !== null} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} />
+    <PinEntry place="dialog" inputRef={pinRef} value={code} invalid={error !== null} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} corner={<PinCorner who={confirms} disabled={busy} onAsk={(ask) => void run(ask)} />} />
   );
 
   // Один вид для всех окон подтверждения: значок и заголовок по центру; причина — до PIN-кода (замечания 95, 103 к b1.6).
@@ -233,7 +297,7 @@ export function ConfirmDialog({
           // Курсор на окне: Enter подтверждает, как в поле PIN-кода; опасное без PIN-кода — только кнопкой.
           if (e.key !== "Enter" || e.repeat || e.target !== e.currentTarget || (danger && !pin)) return;
           e.preventDefault();
-          submit();
+          submit(code);
         }}
         className={`uk-cf uk-cf--pin uk-cf--${variant}`}
         role="dialog"
@@ -241,7 +305,7 @@ export function ConfirmDialog({
         aria-labelledby={id}
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          submit(code);
         }}
       >
         {danger || !pin ? (
@@ -344,7 +408,7 @@ export function ConfirmDialog({
               </SelectBox>
             )}
             {!free && pinInput}
-            <FaceButton who={people.length > 0 ? who : staff?.me} disabled={busy} onAsk={(ask) => void run(ask)} />
+            <FaceButton who={confirms} disabled={busy} onAsk={(ask) => void run(ask)} />
           </PinBox>
         )}
         {/* Место под ошибку есть заранее — окно не прыгает (замечание 104 к b1.6). */}
@@ -369,9 +433,11 @@ export function ConfirmDialog({
                 </Button>
               )}
               {/* Нажатие не забирает курсор из поля: неверный PIN-код набирают снова (замечание 1107). */}
-              <Button type="submit" variant={danger ? "danger" : "primary"} size="lg" block disabled={busy} onMouseDown={(e) => e.preventDefault()}>
-                {okLabel}
-              </Button>
+              {!byDigit && (
+                <Button type="submit" variant={danger ? "danger" : "primary"} size="lg" block disabled={busy} onMouseDown={(e) => e.preventDefault()}>
+                  {okLabel}
+                </Button>
+              )}
             </>
           )}
         </div>

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, closeStep, menuCloseShift, openSetting, pick, pickSetting, resetViews, scanCode, typePin } from "./helpers";
+import { apiAs, closeShift, closeStep, menuCloseShift, openSetting, pick, pickSetting, resetViews, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.16: 485, 486, 488, 490, 492, 493, 496–500, 504 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
@@ -84,10 +84,7 @@ test("486, 488, 500: отложенное для заказов видно в к
   await go(page, "#/pos");
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(dlg).toBeFocused();
-  await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
-  await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
-  await dlg.getByRole("button", { name: "Открыть смену" }).click();
+  await openTill(page, seed.users["Татьяна"].badge);
 
   // 486: три пары на складе, одна отложена — продать можно две, и видно почему.
   const scan = page.getByLabel("Сканер или поиск товара");
@@ -313,10 +310,7 @@ test("общие продажи: касса не спрашивает прода
     await go(page, "#/pos");
     const dlg = page.getByRole("dialog", { name: "Открытие смены" });
     await expect(dlg).toBeFocused();
-    await scanCode(page, seed.users["Татьяна"].badge);
-    await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
-    await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
-    await dlg.getByRole("button", { name: "Открыть смену" }).click();
+    await openTill(page, seed.users["Татьяна"].badge);
     await page.getByLabel("Сканер или поиск товара").fill("Лоферы общие");
     await page.getByRole("listbox", { name: "Найденные товары" }).getByRole("button", { name: /^Лоферы общие/ }).click();
     await expect(page.getByText("Общие продажи", { exact: true })).toBeVisible();

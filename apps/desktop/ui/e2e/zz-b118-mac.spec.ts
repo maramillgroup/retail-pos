@@ -188,7 +188,6 @@ test("539–543, 547: «На проверке» — отказ до PIN-кода
 test("итог закрытой смены ждёт «Готово»: опрос кассы его не убирает, после него — блокировка", async ({ page }) => {
   await enter(page);
   await go(page, "#/pos");
-  await page.getByLabel("Наличные в кассе на начало").fill("0");
   await page.getByRole("button", { name: "Открыть смену" }).click();
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await menuCloseShift(page);

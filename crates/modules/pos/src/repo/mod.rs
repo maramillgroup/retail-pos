@@ -741,6 +741,9 @@ pub struct ShiftSums {
     pub returns_card: i64,
     pub cash_in: i64,
     pub cash_out: i64,
+    /// Из них исправления остатка: излишки и недостачи (замечание 1147).
+    pub surplus: i64,
+    pub shortage: i64,
     pub held: i64,
 }
 
@@ -762,6 +765,8 @@ pub async fn shift_sums(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Sh
               WHERE c.shift_id = $1 AND c.kind = 'return' AND p.method = 'card')::bigint AS "returns_card!",
              (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'in')::bigint AS "cash_in!",
              (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'out')::bigint AS "cash_out!",
+             (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'in' AND adjustment)::bigint AS "surplus!",
+             (SELECT COALESCE(sum(amount), 0) FROM cash_operations WHERE shift_id = $1 AND kind = 'out' AND adjustment)::bigint AS "shortage!",
              (SELECT count(*) FROM pos_checks WHERE shift_id = $1 AND status = 'held') AS "held!""#,
         shift_id
     )
@@ -811,6 +816,15 @@ pub async fn insert_cash_op(
     .await?
     .rows_affected()
         > 0)
+}
+
+/// Операция — исправление остатка, а не внесение или изъятие.
+pub async fn mark_adjustment(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE cash_operations SET adjustment = true WHERE id = $1")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 pub struct CloseShift<'a> {

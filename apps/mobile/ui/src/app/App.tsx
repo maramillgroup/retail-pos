@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { FaceConfirmContext } from "@retail/ui-kit";
+import { FaceConfirmContext, plural } from "@retail/ui-kit";
 import { api, CHANGED_EVENT, RequestError, type LoginResponse, type Me } from "@desktop/api/client";
 import { RESTORED_EVENT, useReconnect } from "@desktop/api/link";
 import { bootDone } from "@desktop/app/boot";
@@ -10,7 +10,7 @@ import { prefs } from "@desktop/app/prefs";
 import { useIdleLock } from "@desktop/app/useIdleLock";
 import { forgetPush } from "@desktop/modules/notify/push";
 import { dropHeld } from "@desktop/modules/pos/autoHold";
-import { tr } from "../i18n";
+import { tr, trForms } from "../i18n";
 import { BadgeCamera } from "../scan/BadgeCamera";
 import { FaceSheet } from "../ui/FaceSheet";
 import { Failed, Loading } from "../ui/parts";
@@ -27,7 +27,7 @@ const ME_EVERY = 20_000;
 
 type Phase =
   | { kind: "register" }
-  | { kind: "lock"; reason: string | null; previous: string | null; back?: { session: string; me: Me } }
+  | { kind: "lock"; reason: string | null; locked?: boolean; previous: string | null; back?: { session: string; me: Me } }
   | { kind: "loading" }
   | { kind: "change_pin"; session: string; pin: string | null }
   | { kind: "shell"; session: string; me: Me }
@@ -48,7 +48,8 @@ export function App() {
 
   const faceConfirm = useFaceConfirm(phase.kind === "shell" ? phase.session : null);
 
-  const lock = useCallback((reason: string | null) => setPhase((p) => (p.kind === "register" ? p : { kind: "lock", reason, previous: p.kind === "shell" ? p.me.user_id : prefs.lastUser() })), []);
+  // `locked` — «Заблокировать» и простой: экран говорит, что программа заблокирована.
+  const lock = useCallback((reason: string | null, locked = false) => setPhase((p) => (p.kind === "register" ? p : { kind: "lock", reason, locked, previous: p.kind === "shell" ? p.me.user_id : prefs.lastUser() })), []);
   // «Сменить сотрудника»: пока не вошёл другой, «Назад» возвращает прежнего туда, где он был (замечание 844). После
   // блокировки, простоя и повторного запуска возврата нет — только PIN-код.
   const change = useCallback(() => setPhase((p) => (p.kind === "shell" ? { kind: "lock", reason: null, previous: p.me.user_id, back: { session: p.session, me: p.me } } : p)), []);
@@ -94,7 +95,7 @@ export function App() {
   const waiting = phase.kind === "lock" ? phase.back : undefined;
   const inside = shell !== null || phase.kind === "change_pin" || waiting !== undefined;
   const autolock = (shell ?? waiting)?.me.security.autolock_min ?? AUTOLOCK_MINUTES;
-  useIdleLock(autolock, inside, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: autolock })));
+  useIdleLock(autolock, inside, () => lock(tr("m.idle", { time: `${autolock} ${plural(autolock, trForms("m.minute_forms"))}` }), true));
   useEffect(() => {
     if (!inside) return;
     const on = () => {
@@ -160,7 +161,7 @@ export function App() {
         />
       );
     case "lock":
-      return device ? <Login device={device} storeName={prefs.storeName()} logo={logo} reason={phase.reason} previous={phase.previous} onLogin={onLogin} onRevoked={unlinked} onBack={waiting && (() => setPhase({ kind: "shell", ...waiting }))} /> : null;
+      return device ? <Login device={device} storeName={prefs.storeName()} logo={logo} reason={phase.reason} locked={phase.locked} previous={phase.previous} onLogin={onLogin} onRevoked={unlinked} onBack={waiting && (() => setPhase({ kind: "shell", ...waiting }))} /> : null;
     case "loading":
       return (
         <div className="m-app">

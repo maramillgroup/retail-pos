@@ -1,5 +1,5 @@
 import { expect, request, test, type Page } from "@playwright/test";
-import { fits, login, opener, readSeed, register, watch } from "./helpers";
+import { confirmPin, fits, login, opener, register, watch } from "./helpers";
 
 // «Настройки» (макет телефона): вкладка — список, внутри — только выбранное, параметры те же, что на компьютере.
 test.describe.configure({ mode: "serial" });
@@ -101,9 +101,7 @@ test("роль: список ролей, группы прав, правка с 
   });
   expect(over).toBe(false);
   await save.click();
-  const w = page.getByRole("dialog");
-  await w.locator("input").last().fill(readSeed().pin);
-  await w.getByRole("button", { name: "Сохранить роль", exact: true }).click();
+  await confirmPin(page);
   await expect(page.getByText(/^Роль .*Продавец.* сохранена/)).toBeVisible();
   await enter("Операции");
   await expect(right).toBeChecked({ checked: !was });

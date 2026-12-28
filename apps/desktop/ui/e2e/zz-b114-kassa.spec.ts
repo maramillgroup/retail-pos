@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeStep, closeShift, finishShift, leaveShift, menuCloseShift, pick, scanCode, typePin } from "./helpers";
+import { closeStep, closeShift, finishShift, leaveShift, menuCloseShift, pick, scanCode, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -48,10 +48,7 @@ async function openShift(page: Page) {
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   // Окно открылось и слушает сканер: курсор окно ставит вместе с этим.
   await expect(dlg).toBeFocused();
-  await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
-  await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
-  await dlg.getByRole("button", { name: "Открыть смену" }).click();
+  await openTill(page, seed.users["Татьяна"].badge);
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   // Курсор в поле скана ставит сама касса: с этого места она слушает и клавиши F.
   await expect(page.getByLabel("Сканер или поиск товара")).toBeFocused();
@@ -255,7 +252,7 @@ test("118: программу закрыли с набранным чеком �
   await closeShift(page);
 });
 
-test("429: не на смене — касса предлагает «Начать работу», чужое имя продавцом не подставляется", async ({ page }) => {
+test("429, 1144: не на смене — «Оплатить» отмечает вошедшего само, чужое имя продавцом не подставляется", async ({ page }) => {
   await enter(page);
   await openShift(page);
   await addFound(page);
@@ -271,22 +268,20 @@ test("429: не на смене — касса предлагает «Начат
   await expect(crew.locator(".uk-rmk__staff")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(seller(page)).not.toContainText("Татьяна");
-  // «Оплатить» — окно «Начать работу»; чужой бейдж не подходит, свой PIN-код — на смене.
+  // «Оплатить» — вошедший снова на смене и он же продавец, без окна и PIN-кода (ADR-0113); оплата продолжается.
   await page.getByRole("button", { name: /^Оплатить / }).click();
-  const start = page.getByRole("dialog", { name: "Начать работу" });
-  const field = start.getByLabel("PIN-код");
-  await expect(field).toBeFocused();
-  await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(start.getByRole("alert")).toContainText("бейдж другого сотрудника");
-  // Заново вошли в кассу — предложение сразу.
+  const pay = page.getByRole("dialog", { name: /^Оплата / });
+  await expect(pay).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(pay).toHaveCount(0);
+  await expect(seller(page)).toContainText("Дарья");
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
+  await expect(crew.locator(".uk-rmk__staff")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(crew).toHaveCount(0);
+  // Касса закрыта с набранным чеком — он в «Отложенных».
   await leave(page);
   await go(page, "#/pos");
-  await expect(start).toBeVisible();
-  await field.fill("4821");
-  await start.getByRole("button", { name: "Начать работу" }).click();
-  await expect(start).toHaveCount(0);
-  // Набранный до этого чек — в «Отложенных».
   await expect(heldKey(page)).toHaveText(/Отложенные · 1/);
   await closeShift(page);
 });
@@ -312,25 +307,48 @@ test("903: «Окончание работы» последнего на сме�
   await closeShift(page);
 });
 
-test("447: PIN-код в окнах смены — те же кружки: сотрудник из списка, Enter, ошибка в окне", async ({ page }) => {
+test("1144: открытие смены — остаток прошлой смены и одна кнопка, без ввода суммы и PIN-кода", async ({ page }) => {
   await enter(page);
   await go(page, "#/pos");
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
+  await expect(dlg.getByText(/^✓ Дарья/)).toBeVisible();
+  await expect(dlg.getByRole("textbox")).toHaveCount(0);
+  await expect(dlg.getByRole("status")).toHaveAccessibleName(/^В кассе.*: 0\s₸$/);
+  // Общий компьютер: «Сменить сотрудника» — экран входа.
+  await dlg.getByRole("button", { name: "Сменить сотрудника" }).click();
+  await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await go(page, "#/pos");
+  await openTill(page);
+  await closeShift(page);
+});
+
+test("447, 1144: «Отметить сотрудника» — те же кружки: сотрудник из списка, Enter, ошибка в окне, бейдж", async ({ page }) => {
+  await enter(page);
+  await go(page, "#/pos");
+  await openTill(page);
+  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
+  await page.getByRole("dialog", { name: "Состав смены" }).getByRole("button", { name: "Отметить сотрудника" }).click();
+  const dlg = page.getByRole("dialog", { name: "Отметить сотрудника" });
   const pin = dlg.getByLabel("PIN-код");
-  await dlg.getByRole("button", { name: "Начать работу" }).click();
+  const ok = dlg.getByRole("button", { name: "Отметить на смене" });
+  await ok.click();
   await expect(dlg.getByRole("alert")).toHaveText("Выберите сотрудника");
+  // Кто уже на смене, того в списке нет.
+  await dlg.getByRole("button", { name: "Сотрудник", exact: true }).click();
+  await expect(page.getByRole("listbox", { name: "Сотрудник" }).getByRole("option", { name: /Дарья/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await pick(page, "Сотрудник", "Татьяна — Продавец");
   await expect(pin).toBeFocused();
-  // Enter в поле PIN-кода не открывает смену: код короткий — ошибка здесь же.
   await pin.fill("12");
-  await pin.press("Enter");
+  await ok.click();
   await expect(dlg.getByRole("alert")).toHaveText("Введите PIN-код из 4 цифр или отсканируйте бейдж");
-  await expect(dlg).toBeVisible();
-  // Бейдж — сразу, и сотрудника больше нет в списке.
   await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
-  await dlg.getByRole("button", { name: "Сотрудник", exact: true }).click();
-  await expect(page.getByRole("listbox", { name: "Сотрудник" }).getByRole("option", { name: /Татьяна/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Состав смены" }).locator(".uk-rmk__staff", { hasText: "Татьяна" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await closeShift(page);
 });
 
 /** Способ оплаты — «Карта», чек проведён; окно «Чек проведён» остаётся открытым. */

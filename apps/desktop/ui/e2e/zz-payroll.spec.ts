@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closeShift, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** «Табель и зарплата» (ADR-0070): схема, исправление дня, премия, выплата и отмена, аванс из кассы. Действия, без снимков. */
@@ -121,8 +121,10 @@ test("аванс из кассы: без сотрудника не провод�
   await enter(page);
   await go(page, "#/pos");
   const open = page.getByRole("dialog", { name: "Открытие смены" });
-  await open.getByLabel("Наличные в кассе на начало (размен)").fill("5000");
-  await open.getByRole("button", { name: "Открыть смену" }).click();
+  // Размен на первую смену внесён заранее: изъять больше, чем в кассе, нельзя.
+  await expect(open).toBeVisible();
+  await (await apiAs(page, seed.users["Дарья"].badge))("POST", "/pos/shifts/open", { cash_start: 500_000 });
+  await expect(open).toHaveCount(0);
   await page.getByRole("button", { name: /^Внесение \/ изъятие F8$/ }).click();
   const cash = page.getByRole("dialog", { name: "Внесение / изъятие" });
   await cash.getByRole("radio", { name: "Изъятие" }).click();

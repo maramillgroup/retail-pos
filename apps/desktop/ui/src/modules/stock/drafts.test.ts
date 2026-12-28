@@ -25,4 +25,18 @@ describe("удаление черновика (замечание 1011)", () => 
     c.unmount();
     expect(del).toHaveBeenCalledTimes(2);
   });
+
+  it("переход из пустой приёмки на её же загрузку из Excel и обратно черновик не удаляет (1149)", () => {
+    const del = vi.spyOn(api, "deleteDocument").mockResolvedValue(undefined);
+    const leave = (hash: string) => {
+      const d = renderHook(() => useDropEmptyDraft("s", "receipts", "d", true));
+      window.location.hash = hash;
+      d.unmount();
+    };
+    leave("#/stock/receipts/d/excel");
+    leave("#/stock/receipts/d");
+    expect(del).not.toHaveBeenCalled();
+    leave("#/stock/receipts");
+    expect(del).toHaveBeenCalledTimes(1);
+  });
 });

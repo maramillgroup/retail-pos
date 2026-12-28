@@ -1,7 +1,7 @@
 import "./i18n/words";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { pinBySystemKeyboard } from "@retail/ui-kit";
+import { pinOnPhone } from "@retail/ui-kit";
 import { installJournal } from "@desktop/app/journal";
 import { prefs } from "@desktop/app/prefs";
 import { App } from "./app/App";
@@ -18,7 +18,8 @@ followTheme();
 quietFields();
 quietFocus();
 listenPushTaps();
-pinBySystemKeyboard();
+// ADR-0120: не приживётся — вернуть «system», клавиатуру телефона.
+pinOnPhone("round");
 
 // Без автозамены в полях: артикулы и штрихкоды — не слова.
 document.addEventListener("focusin", (e) => {

@@ -108,6 +108,7 @@ import type { CheckSummary } from "./generated/CheckSummary";
 import type { ReturnInput } from "./generated/ReturnInput";
 import type { ReturnQuote } from "./generated/ReturnQuote";
 import type { ReturnQuoteInput } from "./generated/ReturnQuoteInput";
+import type { CashFixInput } from "./generated/CashFixInput";
 import type { CashOpInput } from "./generated/CashOpInput";
 import type { CloseShiftInput } from "./generated/CloseShiftInput";
 import type { ShiftReport } from "./generated/ShiftReport";
@@ -405,6 +406,7 @@ export type {
   CheckSummary,
   ReturnInput,
   ReturnQuote,
+  CashFixInput,
   CashOpInput,
   CloseShiftInput,
   ShiftReport,
@@ -913,8 +915,8 @@ export const api = {
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
   /** Состояние кассы только с сервера: прежний ответ мог быть ещё до открытия смены (замечание 1101). */
   posStateNow: (session: string) => request<PosState>("GET", "/pos/state", { session, fresh: true }),
-  openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
-    request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
+  /** Наличные на начало сервер берёт сам — остаток прошлой смены этой кассы (ADR-0113). */
+  openShift: (session: string, by: Confirmation | null) => request<PosState>("POST", "/pos/shifts/open", { session }, { confirmation: by }),
   /** Продолжить здесь смену, открытую на другом компьютере (ADR-0082). */
   takeShift: (session: string, body: TakeShiftInput) => request<undefined>("POST", isLocalServer() ? "/sync/local/take-shift" : "/sync/phone/take-shift", { session }, body),
   /** «Удаление товара из чека» с подтверждением — в журнал (ADR-0068). */
@@ -933,7 +935,8 @@ export const api = {
   },
   checkByCode: (session: string, code: string) => request<CheckView>("GET", `/pos/checks/by-code/${encodeURIComponent(code)}`, { session }),
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
-  addStaff: (session: string, confirmation: Confirmation) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
+  /** Без подтверждения — отметить вошедшего (ADR-0113). */
+  addStaff: (session: string, confirmation: Confirmation | null) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
   endStaff: (session: string, userId: string, confirmation: Confirmation) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, { confirmation }),
   quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean; order_id?: string | null } = {}) =>
     request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false, order_id: pay.order_id ?? null }),
@@ -966,6 +969,7 @@ export const api = {
   returnCheck: (session: string, body: ReturnInput) => request<CheckView>("POST", "/pos/returns", { session }, body),
   /** Причины изъятия, у которых выбирают сотрудника, и сотрудники (ADR-0070). */
   cashPayees: (session: string) => request<CashPayees>("GET", "/pos/cash-ops/payees", { session }),
+  cashFix: (session: string, body: CashFixInput) => request<PosState>("POST", "/pos/cash-fix", { session }, body),
   cashOp: (session: string, body: CashOpInput) => request<PosState>("POST", "/pos/cash-ops", { session }, body),
   /** Итоги выбранных товаров при тех же фильтрах — считает сервер (замечание 227). */
   productTotals: (session: string, f: Partial<ProductFilter>, ids: string[]) => {
@@ -1084,7 +1088,8 @@ export const api = {
   inventoryReviews: (session: string) => request<InventoryReviewList>("GET", "/stock/inventory-reviews", { session }),
   confirmReviews: (session: string, body: InventoryReviewConfirm) => request<InventoryReviewList>("POST", "/stock/inventory-reviews/confirm", { session }, body),
   rejectReviews: (session: string, body: InventoryReviewConfirm) => request<InventoryReviewList>("POST", "/stock/inventory-reviews/reject", { session }, body),
-  document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
+  /** `fresh` — только ответ сервера: без связи — ошибка, а не прошлый ответ. */
+  document: (session: string, id: string, fresh = false) => request<DocumentView>("GET", `/stock/documents/${id}`, { session, fresh }),
   createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
     request<DocumentView>("POST", `/stock/${kind}`, { session }, body),
   saveDocument: (session: string, kind: DocKind, id: string, body: DocumentInput) =>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { api, type DocKind } from "../../api/client";
+import { stockHref } from "./kinds";
 
 /** Черновики, которые уже удаляет кнопка: уход с их экрана не удаляет второй раз (замечание 1011). */
 const deleted = new Set<string>();
@@ -27,6 +28,8 @@ export function useDropEmptyDraft(session: string, kind: DocKind, id: string, em
       // Функция — проверка в момент ухода (загрузка из Excel только что добавила строки, а экран не перерисовался).
       if (!(typeof latest.current === "function" ? latest.current() : latest.current)) return;
       if (deleted.has(id)) return;
+      // Со своего же экрана на свой: приёмка → «Загрузить из Excel» и обратно — черновик ещё нужен (замечание 1149).
+      if (window.location.hash.startsWith(stockHref(kind, id))) return;
       const p = api.deleteDocument(session, kind, id).catch(() => undefined);
       dropping.add(p);
       void p.finally(() => dropping.delete(p));

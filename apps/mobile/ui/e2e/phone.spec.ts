@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fits, login, readSeed, register, typePin, watch } from "./helpers";
+import { fits, login, person, pickPerson, readSeed, register, typePin, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -14,7 +14,7 @@ test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 test("подключение и вход: неверный PIN-код не пускает, верный открывает программу", async () => {
   await register(page);
   await fits(page, "вход");
-  await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /Дарья/ }).click();
+  await pickPerson(page, /Дарья/);
   await typePin(page, readSeed().pin === "0000" ? "1111" : "0000");
   await expect(page.getByRole("alert")).toContainText(/Неверный PIN.код/);
   await login(page);
@@ -75,7 +75,7 @@ test("«Сменить сотрудника»: передумали — «Наз
     await expect(page.locator(".m-rows .m-row").first()).toBeVisible();
     await page.getByRole("button", { name: "Меню" }).click();
     await page.getByRole("button", { name: "Сменить сотрудника" }).click();
-    await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
+    await expect(person(page)).toBeVisible();
     await expect(back).toBeVisible();
     await fits(page, "смена сотрудника");
     if (how === "стрелка") await back.click();
@@ -83,9 +83,30 @@ test("«Сменить сотрудника»: передумали — «Наз
     await expect(page.locator(".m-rows .m-row").first(), how).toBeVisible();
     expect(page.url(), how).toContain("#/stock/suppliers");
   }
+  // Свой значок на «Главной»: меню сотрудника (макет, страница 5).
+  await page.evaluate(() => (window.location.hash = "#/home"));
+  await page.locator(".m-me").click();
+  const mine = page.getByRole("dialog", { name: /^Дарья/ });
+  await fits(page, "меню сотрудника");
+  await mine.getByRole("button", { name: "Сменить сотрудника" }).click();
+  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
+  await expect(person(page)).toHaveAccessibleName("Сотрудник: Выберите сотрудника");
+  await back.click();
+  await page.locator(".m-me").click();
+  await mine.getByRole("button", { name: "Мой профиль" }).click();
+  await fits(page, "мой профиль");
+  await page.getByRole("button", { name: /^Сменить PIN.код$/ }).click();
+  await fits(page, "смена PIN-кода");
+  await page.getByRole("dialog", { name: /^Сменить PIN.код$/ }).getByRole("button", { name: "Отмена" }).click();
+  await back.click();
+  await page.locator(".m-me").click();
+  await mine.getByRole("button", { name: "Заблокировать" }).click();
+  await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await login(page);
   // Программу открыли заново — возврата нет, только PIN-код.
   await page.reload();
-  await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
+  await expect(person(page)).toBeVisible();
   await expect(back).toHaveCount(0);
   await login(page);
 });

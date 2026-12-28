@@ -84,7 +84,7 @@ fn joined(parts: &[Option<String>]) -> String {
 /// Чек: компания, магазин, кассир, вид, номер, сумма, имя кассира.
 type CheckRow = (Uuid, Uuid, Uuid, String, i32, i64, String);
 /// Внесение или изъятие: компания, магазин, смена, вид, сумма, причина, сотрудник, его имя.
-type CashRow = (Uuid, Uuid, Uuid, String, i64, String, Uuid, String);
+type CashRow = (Uuid, Uuid, Uuid, String, i64, String, Uuid, String, bool, i32);
 
 /// Чек: подтверждение кассиру; продажа ниже закупочной цены.
 pub(crate) async fn check(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
@@ -218,19 +218,34 @@ pub(crate) async fn cash_moved(conn: &mut PgConnection, payload: &Value) -> AppR
     let found: Option<CashRow> = sqlx::query_as(concat!(
         "SELECT o.tenant_id, s.store_id, s.id, o.kind, o.amount, r.name, o.user_id, ",
         who!("u"),
-        " FROM cash_operations o JOIN shifts s ON s.id = o.shift_id JOIN reasons r ON r.id = o.reason_id
+        ", o.adjustment, s.number FROM cash_operations o JOIN shifts s ON s.id = o.shift_id JOIN reasons r ON r.id = o.reason_id
           JOIN users u ON u.id = o.user_id WHERE o.id = $1"
     ))
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((tenant, store, shift, kind, amount, reason, by, name)) = found else {
+    let Some((tenant, store, shift, kind, amount, reason, by, name, adjustment, number)) = found else {
         return Ok(());
     };
-    if !reached(conn, tenant, "pos.cash", amount).await? {
+    // «Исправить остаток» — такое же расхождение, как при закрытии смены: порог и получатели его (замечание 1147).
+    let code = if adjustment { "pos.shift_diff" } else { "pos.cash" };
+    if !reached(conn, tenant, code, amount).await? {
         return Ok(());
     }
-    let title = if kind == "in" {
+    let title = if adjustment {
+        let kind = if kind == "in" {
+            i18n::tr("cash-surplus")
+        } else {
+            i18n::tr("cash-shortage")
+        };
+        let number = contracts::numbering::text(number);
+        i18n::t!(
+            "notify-cash-fix",
+            number = number,
+            kind = kind,
+            sum = money_text(amount)
+        )
+    } else if kind == "in" {
         i18n::t!("notify-cash-in", sum = money_text(amount))
     } else {
         i18n::t!("notify-cash-out", sum = money_text(amount))
@@ -242,7 +257,7 @@ pub(crate) async fn cash_moved(conn: &mut PgConnection, payload: &Value) -> AppR
         by: Some(by),
     };
     let key = id.to_string();
-    tell(conn, at, "pos.cash", &key, (&title, &sub), ("shift", shift), None).await
+    tell(conn, at, code, &key, (&title, &sub), ("shift", shift), None).await
 }
 
 /// «Заказ № 5 отменён» — всем, кроме того, кто отменил.

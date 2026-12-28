@@ -28,6 +28,7 @@ ADR-0038). Склад — через публичный API `module-stock` (`ser
 | `POST /returns` | `pos.return` (PIN) |
 | `GET /cash-ops/payees` | `pos.cash_in_out` |
 | `POST /cash-ops` | `pos.cash_in_out` (PIN) |
+| `POST /cash-fix` | `pos.cash_in_out` (PIN) |
 | `GET /promos`, `GET /promos/{id}` — продажи по акциям за вычетом возвратов | `sales.promos.manage` |
 
 Удаление отложенного чека и закрытие смены с отложенными чеками — с подтверждением, если в «PIN и защите» включено

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, login, opener, readSeed, register, watch } from "./helpers";
+import { closeShift, confirmPin, login, opener, pickPerson, readSeed, register, watch } from "./helpers";
 
 // Замечания проверки b1.21 на телефонах (1102–1136).
 test.describe.configure({ mode: "serial" });
@@ -24,12 +24,15 @@ async function inside(sel: string) {
 
 test("1103: свой PIN-код — четвёртая цифра ведёт в следующее поле, «Сохранить» на экране", async () => {
   await page.route("**/api/v1/auth/me", async (route) => route.fulfill({ json: { ...((await (await route.fetch()).json()) as object), must_change_pin: true } }));
-  await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /^.*Дарья/ }).click();
+  await pickPerson(page, /^.*Дарья/);
   for (const d of readSeed().pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: /^Задайте свой PIN.код$/ })).toBeVisible();
-  const fields = page.locator(".uk-pin-input input");
-  await fields.first().focus();
-  await page.keyboard.type("7391");
+  const fields = page.locator(".uk-pin-input button");
+  await fields.first().click();
+  const pad = page.locator(".uk-pinpad");
+  await expect(pad).toHaveCount(1);
+  for (const d of "7391") await pad.getByRole("button", { name: d, exact: true }).click();
+  await expect(fields.first()).toHaveAttribute("data-entered", "4");
   await expect(fields.nth(1)).toBeFocused();
   await inside(".uk-form-card");
   await page.unroute("**/api/v1/auth/me");
@@ -84,13 +87,12 @@ test("1107: неверный PIN-код — цифры набираются сн
   const why = last().getByLabel(/^Причина/);
   await why.first().click();
   await page.getByRole("listbox").last().getByRole("option").nth(1).click();
-  const pin = last().getByRole("textbox", { name: /^PIN.код$/ });
-  await pin.focus();
-  await page.keyboard.type("9999");
+  const pin = last().getByRole("button", { name: /^PIN.код$/ });
+  await confirmPin(page, "9999");
   await last().locator("button[type=submit]").click();
   await expect(last().getByRole("alert")).not.toBeEmpty();
   await expect(pin).toBeFocused();
-  await expect(pin).toHaveValue("");
+  await expect(pin).toHaveAttribute("data-entered", "0");
   errors.splice(0); // Отказ сервера (неверный PIN-код) — ожидаемый.
   await page.keyboard.press("Escape");
 });
@@ -118,7 +120,6 @@ test("1104, 1109: отложенный чек и история смены — �
   await open("#/pos");
   const shift = page.getByRole("dialog", { name: "Открытие смены" });
   if (await shift.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-    await shift.getByLabel("Наличные в кассе на начало (размен)").fill("10000");
     await shift.getByRole("button", { name: "Открыть смену" }).click();
   }
   await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
@@ -243,4 +244,34 @@ test("1140: набирали в поле и сразу нажали кнопку
   const dropped = page.waitForResponse((r) => r.url().endsWith("/delete"));
   await open("#/stock/writeoffs");
   await dropped;
+});
+
+test("1150: причина своими словами, потом круглые цифры — клавиатура телефона закрывается", async () => {
+  await open("#/stock/writeoffs");
+  await page.locator(".m-row", { hasText: "Проведён" }).last().click();
+  await page.getByRole("button", { name: "Действия" }).first().click();
+  await page.getByRole("button", { name: "Все действия" }).click();
+  await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
+  await last().getByRole("button", { name: /Отменить проведение/ }).click();
+  await last().getByLabel(/^Причина/).first().click();
+  await page.getByRole("option", { name: "Другое" }).click();
+  const own = last().getByRole("textbox");
+  await own.click();
+  await page.keyboard.type("Проба");
+  const pad = last().locator(".uk-pinpad");
+  const size = page.viewportSize() ?? { width: 390, height: 700 };
+  // Клавиатура телефона: видимая часть экрана ниже — цифр над ней нет, поле на месте.
+  await page.setViewportSize({ width: size.width, height: size.height - 260 });
+  await expect(pad).toBeHidden();
+  await expect(own).toBeInViewport();
+  // «Далее» на клавиатуре — к PIN-коду: клавиатура закрывается, цифры возвращаются.
+  await page.keyboard.press("Enter");
+  await expect(last().getByRole("button", { name: /^PIN.код$/ })).toBeFocused();
+  await page.setViewportSize(size);
+  await expect(pad).toBeVisible();
+  await own.click();
+  await pad.getByRole("button", { name: "9", exact: true }).click();
+  await expect(own).not.toBeFocused();
+  await expect(last().getByRole("button", { name: /^PIN.код$/ })).toHaveAttribute("data-entered", "1");
+  await page.keyboard.press("Escape");
 });

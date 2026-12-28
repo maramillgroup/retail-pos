@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { login, opener, readSeed, register, swipe, typePin } from "../e2e/helpers";
+import { login, newPin, opener, person, readSeed, register, swipe, typePin } from "../e2e/helpers";
 import { fakeSafeArea, Looker, watchFocus } from "./look";
 
 // Каждый экран, окно и форма телефона — на наборе телефонов и во всех темах. Группы независимы: у каждой свой телефон.
@@ -221,8 +221,7 @@ group("entry", "подключение, вход, меню, главная, по
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(page.getByRole("heading", { name: /^Придумайте PIN.код$/ })).toBeVisible();
   await see.look("Новый магазин: PIN-код");
-  await page.getByLabel(/^PIN.код$/).fill("4821");
-  await page.getByLabel(/^PIN.код ещё раз$/).fill("4821");
+  await newPin(page, "4821");
   await page.getByRole("button", { name: "Далее" }).click();
   await page.getByLabel("Код из письма").fill("123456");
   await page.getByRole("button", { name: "Создать магазин" }).click();
@@ -272,8 +271,10 @@ group("entry", "подключение, вход, меню, главная, по
   await page.unroute(lock);
   await page.evaluate(() => localStorage.clear());
   await register(page, "Вид: вход");
+  await see.look("Вход: общий телефон");
+  await person(page).click();
   await see.look("Вход: выбор сотрудника");
-  await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /Дарья/ }).click();
+  await page.getByRole("radio", { name: /Дарья/ }).click();
   await typePin(page, readSeed().pin === "0000" ? "1111" : "0000");
   await expect(page.getByRole("alert")).toBeVisible();
   await see.look("Вход: неверный PIN-код");
@@ -283,6 +284,27 @@ group("entry", "подключение, вход, меню, главная, по
   await closeAll(page);
   await open("#/home");
   await see.look("Главная");
+  // Меню сотрудника, «Мой профиль», смена сотрудника и блокировка (макеты, страницы 3–5).
+  await page.locator(".m-me").click();
+  await see.look("Меню сотрудника");
+  await page.getByRole("button", { name: "Мой профиль" }).click();
+  await see.look("Мой профиль");
+  await page.getByRole("button", { name: /^Сменить PIN.код$/ }).click();
+  await see.look("Мой профиль: смена PIN-кода");
+  await closeAll(page);
+  await open("#/home");
+  await page.locator(".m-me").click();
+  await page.getByRole("button", { name: "Сменить сотрудника" }).click();
+  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
+  await expect(page.locator(".m-entry__who")).toContainText("Выберите");
+  await see.look("Смена сотрудника");
+  await page.getByRole("button", { name: "Назад" }).click();
+  await page.locator(".m-me").click();
+  await page.getByRole("button", { name: "Заблокировать" }).click();
+  await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
+  await expect(page.locator(".m-entry__who")).toContainText("Дарья");
+  await see.look("Программа заблокирована");
+  await login(page);
   await page.getByRole("button", { name: "Меню" }).click();
   await see.look("Меню");
   await closeAll(page);
@@ -403,6 +425,24 @@ group("docs", "документы по шагам: приёмка, списан�
       await form(at, `${name}: товар выбран`);
     }
     await closeAll(page);
+    if (list !== "receipts") continue;
+    // Загрузка из Excel: файл, столбцы, строки, итог с кнопкой (замечание 1149).
+    await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
+    await page.getByRole("dialog").getByText("Загрузить из Excel").click();
+    await expect(page.getByText("Скачайте шаблон")).toBeVisible();
+    await see.look(`${name}: из Excel`);
+    const csv = ["Название;Категория;Группа;Размеры;Цена продажи", "Туфли из файла;Обувь;Проверка;36, 37×2;20000", "Туфли без цены;Обувь;Проверка;38;"].join("\n");
+    await page.getByLabel("Файл приёмки").setInputFiles({ name: "остатки.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+    await expect(page.getByRole("dialog")).toContainText("Группа");
+    await form(at, `${name}: столбцы файла`);
+    await page.getByRole("button", { name: "Проверить строки" }).click();
+    await expect(page.getByRole("button", { name: /^Добавить 1 / })).toBeEnabled();
+    await form(at, `${name}: строки файла`);
+    await page.route("**/import", (r) => r.abort());
+    await page.getByRole("button", { name: /^Добавить 1 / }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await see.look(`${name}: строки не добавились`);
+    await page.unroute("**/import");
   }
 });
 
@@ -414,20 +454,9 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await expect(win("Открытие смены").or(page.getByText(/^Смена № .+ · на связи$/))).toBeVisible();
   if (await win("Открытие смены").count()) {
     await see.look("Касса: открытие смены");
-    await win("Открытие смены").getByLabel("Наличные в кассе на начало (размен)").fill("10000");
-    await see.look("Касса: открытие смены", true);
     await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
   }
   await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
-  // Сотрудник ещё не на смене: касса просит отметиться.
-  const start = win("Начать работу");
-  if (await start.count()) {
-    await see.look("Касса: начать работу");
-    await start.locator("input").last().fill(readSeed().pin);
-    await page.waitForTimeout(500);
-    if (await start.count()) await start.getByRole("button").last().click();
-    await expect(start).toHaveCount(0);
-  }
   await see.look("Касса: пустой чек");
   await page.getByRole("searchbox").fill("кож");
   const size = page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first();
@@ -455,6 +484,14 @@ group("till", "касса: смена, чек, оплата, возврат, з�
     if (await dialogs(page).count()) await see.look(`Касса: ${name.replace(/ · \d+/, "")}`);
     await closeAll(page);
   }
+  // «Исправить остаток»: разница и причина (замечание 1147).
+  await page.getByRole("button", { name: "Внесение / изъятие" }).click();
+  const cash = win("Внесение / изъятие");
+  await cash.getByRole("radio", { name: "Исправить остаток" }).click();
+  await see.look("Касса: исправить остаток");
+  await cash.getByLabel("Посчитайте наличные в кассе").fill("1234500");
+  await see.look("Касса: исправить остаток, излишек", true);
+  await closeAll(page);
   for (const name of ["Действия со сменой"]) {
     await page.getByRole("button", { name }).click();
     await see.look(`Касса: ${name}`);
@@ -569,25 +606,30 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   await expect(face).toBeVisible();
   await see.look("Отключение телефона");
   await closeAll(page);
-  // Своё окно кассы: сотрудник, PIN-код и наличные вместе.
+  // «Отметить сотрудника»: список, PIN-код и кнопка вместе.
   await open("#/pos");
-  await page.waitForTimeout(500);
-  const shift = page.getByRole("dialog", { name: "Открытие смены" });
-  if (await shift.count()) {
-    await shift.getByLabel("Сотрудник").first().click();
-    await page.getByRole("option", { name: /Татьяна/ }).click();
-    await see.look("Открытие смены: сотрудник выбран");
-  }
+  const start = page.getByRole("button", { name: "Открыть смену" });
+  const shift = page.getByText(/^Смена № .+ · на связи$/);
+  await expect(start.or(shift)).toBeVisible();
+  if (await start.count()) await start.click();
+  await expect(shift).toBeVisible();
+  await page.getByRole("button", { name: "Действия со сменой" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
+  await page.getByRole("button", { name: "Отметить сотрудника" }).click();
+  const crew = page.getByRole("dialog", { name: "Отметить сотрудника" });
+  await see.look("Отметить сотрудника");
+  await crew.getByLabel("Сотрудник").first().click();
+  await page.getByRole("option", { name: /Татьяна/ }).click();
+  await see.look("Отметить сотрудника: выбран", true);
 }, false);
 
 // Вход по временному PIN-коду: «Задайте свой PIN-код» (замечание 1103).
 group("own-pin", "свой PIN-код вместо временного", async ({ page, see }) => {
   await page.route("**/api/v1/auth/me", async (route) => route.fulfill({ json: { ...((await (await route.fetch()).json()) as object), must_change_pin: true } }));
   await page.goto("./");
-  await page.getByRole("button", { name: /Марина|Владелец|Дарья/ }).first().waitFor();
   await login(page).catch(() => undefined);
   await expect(page.getByRole("heading", { name: /^Задайте свой PIN.код$/ })).toBeVisible();
   await see.look("Свой PIN-код");
-  await page.locator(".uk-pin-input input").first().focus();
-  await see.look("Свой PIN-код", true);
+  await page.locator(".uk-pin-input button").nth(1).click();
+  await see.look("Свой PIN-код: второе поле");
 }, false);
