@@ -1,0 +1,12 @@
+name: tmp-icon-probe
+on:
+  push:
+    branches: [claude/project-thread-ktq07r]
+    paths: [tmp-icon/**, .github/workflows/tmp-icon-probe.yml]
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tmp-icon/mac.sh
