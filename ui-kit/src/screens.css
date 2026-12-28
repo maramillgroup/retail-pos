@@ -1455,6 +1455,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-poster__qr { width: 19.5em; }
 .uk-poster__link { color: var(--paper-muted); font-size: 0.8em; }
 .uk-invite { display: flex; flex-direction: column; gap: var(--space-3); }
+.uk-invite--center { text-align: center; }
 .uk-invite__note { color: var(--muted); font-size: var(--text-14); }
 .uk-copy { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
 .uk-copy .uk-fp__input { flex: 1 1 auto; min-width: 0; }

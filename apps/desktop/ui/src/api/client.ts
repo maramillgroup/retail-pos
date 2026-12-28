@@ -184,6 +184,11 @@ import type { FaceStart } from "./generated/FaceStart";
 import type { FaceStatus } from "./generated/FaceStatus";
 import type { OwnerStore } from "./generated/OwnerStore";
 import type { RegisterPeopleRequest } from "./generated/RegisterPeopleRequest";
+import type { PhoneCode } from "./generated/PhoneCode";
+import type { PhoneCodeCheck } from "./generated/PhoneCodeCheck";
+import type { PhoneCodeConnect } from "./generated/PhoneCodeConnect";
+import type { PhoneCodeFor } from "./generated/PhoneCodeFor";
+import type { PhoneConnected } from "./generated/PhoneConnected";
 import type { StoreDevice } from "./generated/StoreDevice";
 import type { SecurityOverview } from "./generated/SecurityOverview";
 import type { LoginResponse } from "./generated/LoginResponse";
@@ -291,7 +296,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { FaceStatus, StoreDevice, SecurityOverview, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { FaceStatus, PhoneCode, StoreDevice, SecurityOverview, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -687,6 +692,9 @@ export const api = {
   createStore: (req: CreateStoreRequest) => request<CreateStoreResponse>("POST", "/owner/signup", {}, req, API_BASE),
   emailCode: (req: EmailCodeRequest) => request<null>("POST", "/owner/code", {}, req, API_BASE),
   resetPassword: (req: ResetPasswordRequest) => request<null>("POST", "/owner/password", {}, req, API_BASE),
+  /** Личный телефон сотрудника — одноразовым кодом из его карточки (ADR-0117). */
+  phoneCheck: (req: PhoneCodeCheck) => request<PhoneCodeFor>("POST", "/phone/check", {}, req, API_BASE),
+  phoneConnect: (req: PhoneCodeConnect) => request<PhoneConnected>("POST", "/phone/connect", {}, req, API_BASE),
   /** Магазины владельца по его e-mail и паролю: какой подключить (ADR-0110). */
   ownerStores: (req: RegisterPeopleRequest) => request<OwnerStore[]>("POST", "/auth/devices/register/stores", {}, req, API_BASE),
   /** Чьё это устройство — сотрудники магазина по e-mail и паролю владельца (ADR-0107). */
@@ -860,6 +868,8 @@ export const api = {
     request<undefined>("POST", isLocalServer() ? "/sync/local/unlink" : "/auth/devices/unlink", { session }, { confirmation }),
   /** Устройства магазина: личные и общие (ADR-0107). Владельца меняет сервер учёта — с компьютера только при связи. */
   devices: (session: string) => request<StoreDevice[]>("GET", "/auth/devices", { session }),
+  phoneCode: (session: string, user: string, confirmation: Confirmation) => request<PhoneCode>("POST", "/auth/devices/codes", { session }, { user_id: user, confirmation }),
+  cancelPhoneCode: (session: string, user: string) => request<undefined>("POST", `/auth/devices/codes/${user}/cancel`, { session }, {}),
   setDeviceOwner: (session: string, id: string, owner: string | null, confirmation: Confirmation) =>
     request<undefined>("POST", `/auth/devices/${id}/owner`, { session }, { owner_user_id: owner, confirmation }),
   deleteRole: (session: string, roleId: string, confirmation: Confirmation | null) =>

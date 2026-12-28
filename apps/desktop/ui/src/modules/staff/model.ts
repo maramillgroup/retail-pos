@@ -115,6 +115,8 @@ const EVENTS: Record<string, string> = {
   pin_reset: tr("staff.event_pin_reset"),
   pin_change: tr("staff.event_pin_change"),
   badge: tr("staff.event_badge"),
+  phone_code: tr("staff.event_phone_code"),
+  phone_connected: tr("staff.phone_connected"),
   close: tr("staff.event_close"),
   open: tr("staff.event_open"),
   scheme: tr("pay.event_scheme"),

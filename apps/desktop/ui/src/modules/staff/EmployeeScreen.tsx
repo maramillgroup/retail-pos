@@ -25,13 +25,14 @@ import {
   type Column,
   type ConfirmBy,
 } from "@retail/ui-kit";
-import { api, RequestError, type EmployeeEvent, type EmployeeShift, type EmployeeView, type Me, type PayEntry, type StaffRole } from "../../api/client";
+import { api, RequestError, type EmployeeEvent, type EmployeeShift, type EmployeeView, type Me, type PayEntry, type StaffRole, type StoreDevice } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
 import type { ListView } from "../../app/prefs";
 import { MONTHS, MONTHS_IN } from "../money/Shifts";
 import { PrintExport } from "../print/PrintExport";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { EmployeePanel } from "./EmployeePanel";
+import { PhoneCodeDialog, phonesOf } from "./PhoneCodeDialog";
 import { SchemePanel } from "./SchemePanel";
 import { entryBasis, entryTitle, schemeFields, schemeText } from "./payModel";
 import { TempPin } from "./TempPin";
@@ -88,6 +89,9 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
   const [ask, setAsk] = useState<Ask | null>(null);
   const [pin, setPin] = useState<string | null>(null);
   const [share, setShare] = useState(false);
+  /** Личные телефоны; `null` — права «Устройства» нет или список не ответил: строки в карточке нет. */
+  const [phones, setPhones] = useState<StoreDevice[] | null>(null);
+  const [connect, setConnect] = useState(false);
   const [tick, setTick] = useState(0);
   const lock = useRef(onLock);
   lock.current = onLock;
@@ -112,6 +116,18 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
       live = false;
     };
   }, [session, id, tick]);
+  const canDevices = me.permissions.includes("settings.devices");
+  useEffect(() => {
+    if (!canDevices) return;
+    let live = true;
+    api.devices(session).then(
+      (all) => live && setPhones(phonesOf(all, id)),
+      () => live && setPhones(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [session, id, tick, canDevices]);
   const e = d?.employee;
   const name = e ? fullName(e) : tr("common.employee");
   useCrumbs([{ label: tr("kit.staff") }, { label: tr("settings.employees"), href: "#/staff" }, { label: name }]);
@@ -264,6 +280,18 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
               }}
             />
           )}
+          {connect && (
+            <PhoneCodeDialog
+              session={session}
+              user={id}
+              name={e.first_name}
+              onConnected={() => {
+                setConnect(false);
+                again(tr("staff.phone_connected"));
+              }}
+              onClose={() => setConnect(false)}
+            />
+          )}
           {toast && !pin && <Toast message={toast} onDone={() => setToast(null)} />}
           {share && (
             <PrintExport
@@ -309,12 +337,13 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
           />
         </DocSection>
       )}
-      <DocSection title={tr("staff.sign_in")} label={tr("staff.sign_in")}>
+      <DocSection title={tr("staff.sign_in")} label={tr("staff.sign_in")} tools={phones && !closed && <Button onClick={() => setConnect(true)}>{tr("settings.phone_connect")}</Button>}>
         <CardFields
           fields={[
             [tr("receipt.badge"), badge],
             [tr("kit.pin"), pinText],
             [tr("staff.last_login"), loginText(e)],
+            ...(phones && !closed ? [[tr("staff.own_phone"), phones.map((p) => p.name).join(", ") || tr("staff.phone_none")] as [string, string]] : []),
           ]}
           note={tr("staff.badge_hint")}
         />

@@ -17,6 +17,7 @@ export async function register(page: Page, name = "Телефон продавц
   const seed = readSeed();
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Подключение телефона" })).toBeVisible();
+  await page.getByRole("button", { name: "Войти как владелец" }).click();
   await page.getByLabel("E-mail").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByLabel("Название телефона").fill(name);
