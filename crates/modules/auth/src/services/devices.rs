@@ -82,11 +82,11 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
             action: audit::Action::Update,
             confirmed_by: who.by,
             diff: Some(serde_json::json!({ "owner_user_id": req.owner_user_id })),
-            comment: Some(i18n::tr(if req.owner_user_id.is_some() {
-                "device-made-personal"
+            comment: Some(if req.owner_user_id.is_some() {
+                i18n::tr("device-made-personal")
             } else {
-                "device-made-shared"
-            })),
+                i18n::tr("device-made-shared")
+            }),
         },
     )
     .await?;
