@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { buildXlsxBook } from "../../../../ui-kit/src/xlsx";
-import { confirmPin, fits, login, opener, register, watch } from "./helpers";
+import { fits, login, opener, register, watch } from "./helpers";
 
 // 1149: приёмка из Excel с телефона — весь путь от пустой приёмки до проведения, файл на 442 строки (данные вымышленные).
 const ROWS = 442;
@@ -101,7 +101,7 @@ test("пустая приёмка → «Загрузить из Excel» → 442 
   await page.getByRole("button", { name: "Провести", exact: true }).click();
   const anyway = page.getByRole("button", { name: "Провести всё равно" });
   if (await anyway.count()) await anyway.click();
-  await confirmPin(page);
+  await page.getByRole("dialog").last().getByRole("button", { name: "Подтвердить", exact: true }).click();
   await expect(page.locator(".m-price")).toContainText("Проведён", { timeout: 60_000 });
 });
 

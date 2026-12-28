@@ -75,6 +75,16 @@ export function SettingsGroup({ title, hint, children, foot, flat }: { title: st
   );
 }
 
+/** Подписи столбцов над строками с «PIN-кодом». */
+export function SettingHead({ first, second }: { first: string; second: string }) {
+  return (
+    <div className="uk-nset-head" aria-hidden="true">
+      <span>{first}</span>
+      <span>{second}</span>
+    </div>
+  );
+}
+
 /** Поле, в которое ставится курсор: текст или число; у таблеток, списков и только чтения его нет. */
 const FIRST_FIELD = 'input[type="text"]:not(:disabled, [readonly]), input:not([type], :disabled, [readonly]), textarea:not(:disabled, [readonly])';
 
@@ -88,6 +98,7 @@ export function SettingLine({
   on,
   onSwitch,
   disabled,
+  pin,
   error,
   warning,
   open,
@@ -100,6 +111,8 @@ export function SettingLine({
   onSwitch?: () => void;
   /** Переключатель недоступен. */
   disabled?: boolean;
+  /** Второй столбец «PIN-код» (ADR-0119): переключатель, а `null` — кода у этой строки нет. */
+  pin?: { label: string; on: boolean; onSwitch: () => void } | null;
   error?: string | null;
   warning?: string | null;
   /** Раскрытие снаружи; без него строка помнит его сама. */
@@ -157,6 +170,7 @@ export function SettingLine({
             }}
           />
         )}
+        {pin !== undefined && <span className="uk-nset-pin">{pin ? <Checkbox label={pin.label} checked={pin.on} onChange={pin.onSwitch} /> : <span aria-hidden="true">—</span>}</span>}
       </div>
       {error && (
         <p className="uk-set-err" role="alert">

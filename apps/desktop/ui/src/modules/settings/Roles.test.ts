@@ -1,4 +1,4 @@
-import { beyondYours, capital, mayAll, partsOf, sectionsOf, toggleRight, opensNothing, rightChanges } from "./Roles";
+import { beyondYours, capital, confirmsOf, mayAll, partsOf, sectionsOf, toggleRight, opensNothing, rightChanges } from "./Roles";
 
 const perm = (code: string, section: string, title: string) => ({ code, section, title, granted: false, require_pin: false, scoped: false, scope: "all" });
 
@@ -48,6 +48,18 @@ describe("Роли и права: разделы «N из M» (п. 12)", () => {
     expect(opensNothing(all, new Set(["pos.sell"]))).toBe(false);
     // Сервер прежней версии о разделах не сообщает — предупреждения нет.
     expect(opensNothing([perm("pos.return", "Касса", "возврат")], new Set())).toBe(false);
+  });
+
+  it("ADR-0119: в вопросе перед сохранением — запреты, разрешения и PIN-код", () => {
+    const back = { ...perm("pos.return", "Касса", "возврат"), granted: true, confirmable: true, askable: true, require_pin: true };
+    const out = { ...perm("pos.cash_out", "Касса", "изъятие"), confirmable: true, askable: true };
+    const was = confirmsOf({ permissions: [back, out], confirm_personal: false });
+    expect([...was.pins]).toEqual(["pos.return"]);
+    expect(rightChanges([back, out], new Set(["pos.return"]), new Set(), was)).toEqual([]);
+    expect(rightChanges([back, out], new Set(["pos.return"]), new Set(), { pins: new Set(), denied: new Set(["pos.cash_out"]), personal: false })).toEqual([
+      ["Запрещено", ["изъятие"]],
+      ["Без PIN-кода", ["возврат"]],
+    ]);
   });
 
   it("подзаголовки раздела по макету; неизвестное право — в карточке раздела (замечание 46 к b1.2)", () => {

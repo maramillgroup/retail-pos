@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { Button, ConfirmDialog, ConfirmPeopleContext, ErrorBanner, formatDateTime, SettingHint, SettingPick, SettingsGroup, Skeleton, type SettingOption } from "@retail/ui-kit";
 import { api, RequestError, type StoreDevice } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { tr } from "../../i18n";
 import { PhoneConnect } from "./PhoneConnect";
 
@@ -81,7 +82,7 @@ export function DevicesPart({ session }: { session: string }) {
         />
       )}
       {unlink && (
-        <ConfirmDialog
+        <ActionConfirm group="devices"
           anyone
           right="settings.devices"
           variant="pin"

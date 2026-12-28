@@ -81,6 +81,20 @@ pub struct EmployeeView {
     pub history: Vec<EmployeeEvent>,
     /// Зарплата; пусто — нет права на табель всех сотрудников.
     pub pay: Option<EmployeePay>,
+    /// Действия в кассе: что сотрудник делает сам, а что — с разрешением (ADR-0119).
+    #[serde(default)]
+    pub rights: Vec<EmployeeRight>,
+}
+
+/// Действие в кассе у сотрудника: `allow` — сам, `ask` — с разрешением другого, `deny` — нельзя.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct EmployeeRight {
+    pub code: String,
+    pub mode: String,
+    /// Предел при `allow`: у скидки — сотые доли процента, у возврата — тиын; пусто — без предела.
+    #[ts(type = "number | null")]
+    pub max: Option<i64>,
 }
 
 /// Смена сотрудника; `ended_at` пусто — работает сейчас.

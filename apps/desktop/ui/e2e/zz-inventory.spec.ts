@@ -25,7 +25,9 @@ async function enter(page: Page) {
 
 async function pinOk(page: Page, title: string, ok = "Подтвердить") {
   const d = page.getByRole("dialog", { name: title });
-  await d.getByLabel("PIN-код").fill("4821");
+  // Начало счёта — без PIN-кода (ADR-0119), остальное — с ним.
+  if (title.startsWith("Начать")) await expect(d.getByLabel("PIN-код")).toHaveCount(0);
+  else await d.getByLabel("PIN-код").fill("4821");
   await d.getByRole("button", { name: ok, exact: true }).click();
   await expect(d).toHaveCount(0);
 }

@@ -20,6 +20,7 @@ import {
   SettingsScreen,
   EmptyState,
   Segmented,
+  SettingHead,
   SettingLine,
   SettingsColumns,
   SettingsDock,
@@ -30,7 +31,7 @@ import {
 } from "@retail/ui-kit";
 import { api, RequestError, type NotifyScope, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
-import { useViewer } from "../../app/security";
+import { ActionConfirm, useViewer } from "../../app/security";
 import { cleanRoleName, roleNameError } from "./roleName";
 import { SettingsTabs } from "./tabs";
 import { tr, trForms } from "../../i18n";
@@ -66,9 +67,9 @@ const MENU: string[] = [
  */
 const PARTS: Record<string, [string, string[]][]> = {
   pos: [
-    [tr("common.sale"), ["pos.sell", "pos.customer.find", "pos.sell.no_stock", "pos.return"]],
-    [tr("settings.discounts"), ["pos.discount.birthday"]],
-    [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.shift.staff_end", "pos.cash_in_out"]],
+    [tr("common.sale"), ["pos.sell", "pos.line.remove", "pos.customer.find", "pos.sell.no_stock", "pos.return"]],
+    [tr("settings.discounts"), ["pos.discount.manual", "pos.discount.birthday"]],
+    [tr("settings.till_and_shift"), ["pos.shift.open_close", "pos.shift.staff_end", "pos.cash_in_out", "pos.cash_out"]],
   ],
   sales: [
     [tr("settings.checks_and_orders"), ["sales.receipts.view", "sales.orders.manage"]],
@@ -143,6 +144,34 @@ export function toggleRight(perms: RoleDetail["permissions"], on: Set<string>, c
   return n;
 }
 
+type Mode = "allow" | "ask" | "deny";
+const MODES: readonly (readonly [Mode, string])[] = [
+  ["allow", tr("settings.right_on")],
+  ["ask", tr("settings.right_ask")],
+  ["deny", tr("settings.right_off")],
+];
+/** Выданные права, у которых код включён, пока его не выключили: меняют деньги, остатки, цены или доступ. */
+const PIN_FIRST = [
+  "pos.return",
+  "pos.cash_in_out",
+  "pos.cash_out",
+  "pos.sell.no_stock",
+  "sales.promos.manage",
+  "sales.customers.delete",
+  "sales.customers.edit_birthdate",
+  "stock.writeoff.post",
+  "stock.inventory.post",
+  "stock.revalue.post",
+  "stock.unpost",
+  "money.month.close",
+  "staff.badges",
+  "staff.access.close",
+  "staff.payroll.pay",
+  "settings.roles",
+  "settings.devices",
+  "settings.backup.restore",
+];
+
 /** «Создать роль» поверх несохранённых прав — тот же вопрос, что и переход к другой роли. */
 const NEW_ROLE = "new";
 /** Право, у которого выбирают роли: уведомления каких ролей можно менять (ADR-0103). */
@@ -163,11 +192,24 @@ export function beyondYours(perms: Right[], p: Right): boolean {
   return !!need && !p.granted && !mayAll(need);
 }
 
-/** Без этих прав продавец действие начинает, а подтверждает сотрудник с правом (замечание 567). */
-const BY_OTHER = ["pos.return", "pos.cash_in_out", "pos.sell.no_stock", "pos.shift.staff_end"];
+/** Подтверждения роли (ADR-0119): у каких прав код, что запрещено и с разрешением, спрашивать ли на личных устройствах. */
+export interface RoleConfirms {
+  pins: Set<string>;
+  denied: Set<string>;
+  personal: boolean;
+}
 
-/** Что изменится при сохранении: добавлено, снято, область — с названиями прав (замечание 571). */
-export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>): [string, string[]][] {
+export const confirmsOf = (d: Pick<RoleDetail, "permissions" | "confirm_personal">): RoleConfirms => ({
+  pins: new Set(d.permissions.filter((p) => p.require_pin && p.confirmable).map((p) => p.code)),
+  denied: new Set(d.permissions.filter((p) => p.denied).map((p) => p.code)),
+  personal: d.confirm_personal,
+});
+
+/** Код у права есть, пока само право разрешено; у ручной скидки право — в карточке сотрудника. */
+const hasPin = (p: Right, on: Set<string>) => Boolean(p.confirmable && (p.by_employee || on.has(p.code)));
+
+/** Что изменится при сохранении: добавлено, снято, область, код — с названиями прав (замечание 571). */
+export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>, c?: RoleConfirms): [string, string[]][] {
   const names = (f: (p: Right) => boolean) => perms.filter(f).map((p) => p.title);
   const kept = (p: Right) => p.granted && on.has(p.code) && p.scoped;
   const list: [string, string[]][] = [
@@ -175,6 +217,14 @@ export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>):
     [tr("settings.rights_removed"), names((p) => p.granted && !on.has(p.code))],
     [tr("settings.rights_own"), names((p) => kept(p) && p.scope !== "own" && own.has(p.code))],
     [tr("settings.rights_all"), names((p) => kept(p) && p.scope === "own" && !own.has(p.code))],
+    ...(c
+      ? ([
+          [tr("settings.rights_denied"), names((p) => Boolean(p.askable) && !p.denied && c.denied.has(p.code) && !on.has(p.code))],
+          [tr("settings.rights_asked"), names((p) => Boolean(p.denied) && !c.denied.has(p.code) && !on.has(p.code))],
+          [tr("settings.pin_added"), names((p) => hasPin(p, on) && !p.require_pin && c.pins.has(p.code))],
+          [tr("settings.pin_removed"), names((p) => hasPin(p, on) && p.require_pin && !c.pins.has(p.code))],
+        ] as [string, string[]][])
+      : []),
   ];
   return list.filter(([, l]) => l.length > 0);
 }
@@ -197,6 +247,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
   const [on, setOn] = useState<Set<string>>(new Set());
   /** Права с областью «свои» (замечание 31 к b1.6). */
   const [own, setOwn] = useState<Set<string>>(new Set());
+  const [confirms, setConfirms] = useState<RoleConfirms>({ pins: new Set(), denied: new Set(), personal: false });
   const [blocks, setBlocks] = useState<Set<string>>(new Set());
   const [notify, setNotify] = useState<NotifyScope>({ all: true, roles: [] });
   /** Открытая группа разделов, не сбрасывается при смене роли. */
@@ -238,6 +289,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     setName(d.name);
     setOn(new Set(d.permissions.filter((p) => p.granted).map((p) => p.code)));
     setOwn(new Set(d.permissions.filter((p) => p.granted && p.scoped && p.scope === "own").map((p) => p.code)));
+    setConfirms(confirmsOf(d));
     setBlocks(new Set(d.home_blocks));
     setNotify(d.notify);
   }, []);
@@ -280,6 +332,8 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     detail !== null &&
     (name.trim() !== detail.name ||
       detail.permissions.some((p) => p.granted !== on.has(p.code) || (p.scoped && p.granted && (p.scope === "own") !== own.has(p.code))) ||
+      detail.permissions.some((p) => (hasPin(p, on) && p.require_pin !== confirms.pins.has(p.code)) || (Boolean(p.denied) !== confirms.denied.has(p.code) && !on.has(p.code))) ||
+      detail.confirm_personal !== confirms.personal ||
       detail.home_blocks.length !== blocks.size ||
       detail.home_blocks.some((b) => !blocks.has(b)) ||
       (on.has(NOTIFY_RIGHT) && !sameScope(detail.notify, notify)));
@@ -290,6 +344,8 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     if (!detail) return;
     const n = toggleRight(detail.permissions, on, code);
     setOn(n);
+    // Новое право кассы и склада — сразу с кодом, как у владельца; дальше решают сами.
+    if (n.has(code) && PIN_FIRST.includes(code)) switchPin(code, true);
     // Нужному праву нужна область «все»: выплата зарплаты — по чужому табелю.
     const need = detail.permissions.find((p) => p.code === code)?.requires;
     if (need && n.has(code)) setScope(need, "all");
@@ -300,6 +356,23 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     if (code === NOTIFY_RIGHT && n.has(code) && !right?.granted) setNotify(detail.notify_yours);
     // «Прибыль и маржа» на Главной и право её видеть — одно и то же.
     if (code === "home.profit" || !n.has("home.profit")) showProfit(n.has("home.profit"));
+  };
+  const switchPin = (code: string, yes: boolean) =>
+    setConfirms((c) => {
+      const pins = new Set(c.pins);
+      if (yes) pins.add(code);
+      else pins.delete(code);
+      return { ...c, pins };
+    });
+  /** Действие кассы: разрешено, с разрешением другого или запрещено. */
+  const setMode = (code: string, mode: Mode) => {
+    if ((mode === "allow") !== on.has(code)) toggle(code);
+    setConfirms((c) => {
+      const denied = new Set(c.denied);
+      if (mode === "deny") denied.add(code);
+      else denied.delete(code);
+      return { ...c, denied };
+    });
   };
   const showProfit = (yes: boolean) =>
     setBlocks((b) => {
@@ -328,6 +401,9 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       confirmation: by,
       own: [...own].filter((c) => on.has(c)),
       notify: on.has(NOTIFY_RIGHT) ? notify : null,
+      pins: detail.permissions.filter((p) => hasPin(p, on) && confirms.pins.has(p.code)).map((p) => p.code),
+      denied: [...confirms.denied].filter((c) => !on.has(c)),
+      confirm_personal: confirms.personal,
     });
     show(d);
     setSaving(false);
@@ -361,7 +437,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
   // У владельца нет блока продавца «Мои продажи и план» (ТЗ §5.3): строка без переключателя (замечание 179).
   const ownerRole = detail?.code === "owner";
   const inArea = sections.filter((x) => areaOf(x.items) === tab);
-  const items = inArea.flatMap((x) => x.items);
+  const items = inArea.flatMap((x) => x.items).filter((p) => !p.by_employee);
   const full = items.every((p) => on.has(p.code) || locked(p));
   /** Вся группа: выдать всё, что можно выдать, или снять всё. */
   const setAll = () => {
@@ -374,6 +450,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
     if (!full) {
       items.forEach((p) => !on.has(p.code) && !mayAll(p) && setScope(p.code, "own"));
       items.forEach((p) => p.requires && !locked(p) && setScope(p.requires, "all"));
+      items.forEach((p) => !on.has(p.code) && PIN_FIRST.includes(p.code) && switchPin(p.code, true));
     }
     if (items.some((p) => p.code === "home.profit")) showProfit(n.has("home.profit"));
   };
@@ -407,18 +484,50 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       />
     </div>
   );
-  const right = (p: Right) => {
+  const pinOf = (p: Right) =>
+    hasPin(p, on) ? { label: tr("settings.pin_for", { right: capital(p.title) }), on: confirms.pins.has(p.code), onSwitch: () => switchPin(p.code, !confirms.pins.has(p.code)) } : null;
+  /** Ручная скидка — право сотрудника, а не роли (ADR-0055); ищут её здесь (замечание 577). У роли — только код. */
+  const byEmployee = (p: Right) => (
+    <SettingLine
+      key={p.code}
+      name={capital(p.title)}
+      pin={pinOf(p)}
+      summary={
+        viewer?.permissions.includes("staff.view") ? (
+          <a className="uk-set-link" href="#/staff/employees">
+            {tr("settings.manual_discount_where")}
+          </a>
+        ) : (
+          tr("settings.manual_discount_where")
+        )
+      }
+    />
+  );
+  const right = (p: Right, pins: boolean) => {
+    if (p.by_employee) return byEmployee(p);
     const yes = on.has(p.code);
+    const mode: Mode = yes ? "allow" : confirms.denied.has(p.code) ? "deny" : "ask";
     const scope = own.has(p.code) ? "own" : "all";
     const summary = !yes
       ? locked(p)
         ? tr("settings.right_not_yours")
-        : BY_OTHER.includes(p.code) && on.has("pos.sell")
-          ? tr("settings.right_by_other")
-          : tr("settings.right_off")
-      : [tr("settings.right_on"), p.scoped && (scope === "own" ? tr("settings.own") : tr("settings.all_word")), p.require_pin && tr("settings.right_pin"), p.code === NOTIFY_RIGHT && notifyText.toLowerCase()].filter(Boolean).join(" · ");
+        : p.askable && mode === "ask"
+          ? tr("settings.right_ask")
+          : p.code === "pos.shift.staff_end" && on.has("pos.sell")
+            ? tr("settings.right_by_other")
+            : tr("settings.right_off")
+      : [tr("settings.right_on"), p.scoped && (scope === "own" ? tr("settings.own") : tr("settings.all_word")), p.code === NOTIFY_RIGHT && notifyText.toLowerCase()].filter(Boolean).join(" · ");
     return (
-      <SettingLine key={p.code} name={capital(p.title)} summary={summary} on={yes} disabled={!rightsEditable || (locked(p) && !yes)} onSwitch={() => toggle(p.code)}>
+      <SettingLine key={p.code} name={capital(p.title)} summary={summary} on={yes} disabled={!rightsEditable || (locked(p) && !yes)} pin={pins ? pinOf(p) : undefined} onSwitch={() => (p.askable ? setMode(p.code, yes ? "ask" : "allow") : toggle(p.code))}>
+        {p.askable && rightsEditable && (
+          <Segmented
+            label={tr("settings.right_mode", { right: capital(p.title) })}
+            value={mode}
+            options={MODES}
+            disabled={locked(p) && !yes}
+            onChange={(m) => setMode(p.code, m)}
+          />
+        )}
         {p.code === NOTIFY_RIGHT && yes && notifyRoles}
         {p.scoped && (
           <div className="uk-nset-field">
@@ -461,22 +570,8 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       place(
         pt.items.length,
         <SettingsGroup key={pt.title} title={pt.title}>
-          {pt.items.map(right)}
-          {/* Ручная скидка — право сотрудника, а не роли (ADR-0055); ищут её здесь (замечание 577). */}
-          {pt.items.some((p) => p.code === "pos.discount.birthday") && (
-            <SettingLine
-              name={tr("settings.manual_discount")}
-              summary={
-                viewer?.permissions.includes("staff.view") ? (
-                  <a className="uk-set-link" href="#/staff/employees">
-                    {tr("settings.manual_discount_where")}
-                  </a>
-                ) : (
-                  tr("settings.manual_discount_where")
-                )
-              }
-            />
-          )}
+          {pt.items.some((p) => p.confirmable) && <SettingHead first={tr("settings.right_col")} second={tr("kit.pin")} />}
+          {pt.items.map((p) => right(p, pt.items.some((x) => x.confirmable)))}
         </SettingsGroup>,
       );
     }
@@ -510,6 +605,12 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
               summary={tr("settings.rights_allowed", { count: items.filter((p) => on.has(p.code)).length, items: items.length })}
               on={detail.editable ? full : undefined}
               onSwitch={detail.editable ? setAll : undefined}
+            />
+            <SettingLine
+              name={tr("settings.confirm_personal")}
+              summary={confirms.personal ? tr("settings.confirm_personal_on") : tr("settings.confirm_personal_off")}
+              on={confirms.personal}
+              onSwitch={() => setConfirms((c) => ({ ...c, personal: !c.personal }))}
             />
           </SettingsGroup>
           {columns[0].cards}
@@ -585,13 +686,13 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       )}
 
       {saving && detail && (
-        <ConfirmDialog
+        <ActionConfirm group="roles"
           variant="pin"
           title={tr("settings.save_role_named", { name: name.trim() })}
           text={
             <>
               {tr("settings.rights_change_now")}
-              {rightChanges(detail.permissions, on, own).map(([what, list]) => (
+              {rightChanges(detail.permissions, on, own, confirms).map(([what, list]) => (
                 <span key={what} className="uk-role-diff">
                   <b>{what}:</b> {list.join(", ")}
                 </span>
@@ -626,7 +727,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
         />
       )}
       {deleting && detail && (
-        <ConfirmDialog
+        <ActionConfirm group="roles"
           variant="pin"
           title={tr("settings.delete_role_question", { detail: detail.name })}
           text={tr("settings.delete_role_text")}

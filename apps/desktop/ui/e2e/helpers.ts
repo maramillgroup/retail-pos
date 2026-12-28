@@ -350,6 +350,23 @@ export async function apiAs(page: Page, badge: string) {
   };
 }
 
+/** «PIN-код» у права роли «Владелец» (ADR-0119): включить или выключить. */
+export async function rolePin(call: Awaited<ReturnType<typeof apiAs>>, code: string, on: boolean) {
+  type Role = { role_id: string; code: string; name: string };
+  type Detail = { home_blocks: string[]; permissions: { code: string; granted: boolean; require_pin: boolean; scope: string }[] };
+  const owner = (await call<Role[]>("GET", "/auth/roles")).find((r) => r.code === "owner") as Role;
+  const d = await call<Detail>("GET", `/auth/roles/${owner.role_id}`);
+  const pins = d.permissions.filter((p) => p.require_pin && p.code !== code).map((p) => p.code);
+  await call("POST", `/auth/roles/${owner.role_id}`, {
+    name: owner.name,
+    permissions: d.permissions.filter((p) => p.granted).map((p) => p.code),
+    own: d.permissions.filter((p) => p.granted && p.scope === "own").map((p) => p.code),
+    home_blocks: d.home_blocks,
+    pins: on ? [...pins, code] : pins,
+    confirmation: { by: "pin", pin: "4821", user_id: null },
+  });
+}
+
 /** Свой товар на складе: сценарий не зависит от остатков, которые оставили другие. */
 export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string | string[], article: string, place: string | null = null) {
   const refs = await call<{ categories: { id: string; name: string }[]; size_scales: { name: string; values: { id: string; label: string }[] }[] }>("GET", "/catalog/references");

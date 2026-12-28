@@ -28,6 +28,7 @@ import {
   type XlsxSheet,
 } from "@retail/ui-kit";
 import { api, type Badge, type CompanyView, type LabelItem, type LocationView, type PrintSettings } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { PrintArea } from "../../app/PrintArea";
 import { showNotice } from "../../app/notice";
 import { prefs } from "../../app/prefs";
@@ -609,7 +610,7 @@ export function PrintExport({
         onClose={onClose}
       />
       {asking && labels?.kind === "badges" && (
-        <ConfirmDialog
+        <ActionConfirm group="badges"
           title={tr("print.badges_question")}
           text={tr("print.badges_question_text", { total })}
           okLabel={tr("common.do_print")}

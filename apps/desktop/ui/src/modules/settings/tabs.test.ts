@@ -14,7 +14,7 @@ describe("вкладки «Настроек» по правам (ADR-0081)", () 
     // «Устройства» — часть того же раздела: с одним этим правом открывается сразу она.
     expect(keys(["settings.devices"])[0]).toBe("security");
     expect(securityParts(["settings.devices"]).map((p) => p.key)).toEqual(["devices"]);
-    expect(securityParts(["settings.security", "settings.devices"]).map((p) => p.key)).toEqual(["overview", "confirm", "login", "devices"]);
+    expect(securityParts(["settings.security", "settings.devices"]).map((p) => p.key)).toEqual(["overview", "login", "devices"]);
     expect(keys(["settings.company"])).toEqual(["company", "notify", "print", "customers", "sync", "look"]);
     expect(["settings.devices", "settings.notify", "settings.assistant"].every((p) => opensSettings([p]))).toBe(true);
   });

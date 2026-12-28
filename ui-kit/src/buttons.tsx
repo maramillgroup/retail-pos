@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { tr } from "./i18n";
 
@@ -154,3 +154,21 @@ export const BUTTON_KINDS = [
   [tr("kit.b_pill"), "pill", tr("kit.b_pill_ex")],
   [tr("kit.b_tile"), "tile", tr("kit.b_tile_ex")],
 ] as const;
+
+/** Выбор одного из нескольких с пояснением у каждого: «С разрешением — каждый раз». */
+export function RadioList<K extends string>({ label, value, options, onChange }: { label: string; value: K; options: readonly { key: K; title: string; text?: string; disabled?: boolean }[]; onChange: (v: K) => void }) {
+  const name = useId();
+  return (
+    <div className="uk-sh__field" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <label key={o.key} className="uk-sh__check uk-sh__check--two" data-off={o.disabled ? true : undefined}>
+          <input type="radio" name={name} aria-label={o.title} checked={o.key === value} disabled={o.disabled} onChange={() => onChange(o.key)} />
+          <span>
+            <b>{o.title}</b>
+            {o.text && <small>{o.text}</small>}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}

@@ -687,7 +687,14 @@ pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> Ap
 
 /// Товар убрали из набираемого чека с подтверждением сотрудника на кассе: сам чек ещё на компьютере, остаётся запись.
 pub async fn remove_line(db: &Db, ctx: &Ctx, input: &RemoveLineInput) -> AppResult<()> {
-    let who = module_auth::confirm_by_any(db, ctx, Permission::PosSell, Some(&input.confirmation), Utc::now()).await?;
+    let who = module_auth::confirm_by_any(
+        db,
+        ctx,
+        Permission::PosLineRemove,
+        Some(&input.confirmation),
+        Utc::now(),
+    )
+    .await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let diff = serde_json::json!({ "removed_sku": input.sku_id, "qty": input.qty, "approved_by": who.user_id });
     record(&mut tx, ctx, "pos_checks", input.check_id, Action::Delete, who.by, diff).await?;
@@ -730,15 +737,19 @@ async fn discount_limits(
 /// Скидка больше предела подтвердившего — отказ с его пределом.
 async fn check_discount_limit(
     conn: &mut PgConnection,
-    user_id: Uuid,
+    who: &Confirmer,
     lines: &[&CartLineView],
     cur: Currency,
 ) -> AppResult<()> {
-    let limits = discount_limits(&mut *conn, user_id, lines, cur).await?;
+    let limits = discount_limits(&mut *conn, who.user_id, lines, cur).await?;
     if lines.iter().zip(&limits).all(|(l, max)| l.discount <= *max) {
         return Ok(());
     }
-    let bp = module_auth::discount_max_bp(conn, user_id).await?.unwrap_or(0);
+    // Свой предел превышен без кода — нужен другой сотрудник (ADR-0119).
+    if who.by == Confirmed::None {
+        return Err(AppError::ConfirmRequired);
+    }
+    let bp = module_auth::discount_max_bp(conn, who.user_id).await?.unwrap_or(0);
     let percent = if bp % 100 == 0 {
         (bp / 100).to_string()
     } else {
@@ -779,7 +790,7 @@ pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveI
         l.discount = l.manual;
     }
     if kind == DISCOUNT {
-        check_discount_limit(&mut tx, who.user_id, &q.lines.iter().collect::<Vec<_>>(), cur).await?;
+        check_discount_limit(&mut tx, &who, &q.lines.iter().collect::<Vec<_>>(), cur).await?;
     }
     for l in &q.lines {
         r::approve(
@@ -1035,7 +1046,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
                         other => other,
                     })?;
                 let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-                check_discount_limit(&mut tx, who.user_id, &discounted, cur).await?;
+                check_discount_limit(&mut tx, &who, &discounted, cur).await?;
                 tx.commit().await?;
                 discounted_by = Some(who);
             }
@@ -1235,8 +1246,8 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     view(db, ctx, input.id).await
 }
 
-/// Магазин подтверждает удаление товара из чека («PIN и защита»): отложенный чек тогда удаляется тоже с подтверждением
-/// (замечание 618).
+/// Удаление товара из чека — с подтверждением («PIN-код» роли или право у другого, ADR-0119): отложенный чек тогда
+/// удаляется тоже с подтверждением (замечание 618).
 async fn removal_confirmed(
     db: &Db,
     ctx: &Ctx,
@@ -1244,12 +1255,12 @@ async fn removal_confirmed(
     done_before: bool,
 ) -> AppResult<Option<Confirmer>> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let on = module_auth::confirm_on(&mut tx, "remove_line").await?;
+    let needs = module_auth::needs_pin(&mut tx, ctx, Permission::PosLineRemove).await?;
     tx.commit().await?;
-    if !on || (done_before && confirmation.is_none()) {
+    if !needs || (done_before && confirmation.is_none()) {
         return Ok(None);
     }
-    module_auth::confirm_by_any(db, ctx, Permission::PosSell, confirmation, Utc::now())
+    module_auth::confirm_by_any(db, ctx, Permission::PosLineRemove, confirmation, Utc::now())
         .await
         .map(Some)
 }
@@ -1567,6 +1578,16 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
         cash,
         card,
     } = plan_return(&mut tx, cur, sale.id, &sold, &input.lines).await?;
+    // Предел возврата у подтвердившего (ADR-0119): выше — разрешает другой сотрудник.
+    if let Some(max) = module_auth::return_max(&mut tx, who.user_id).await?
+        && total.amount() > max
+    {
+        return Err(if who.by == Confirmed::None {
+            AppError::ConfirmRequired
+        } else {
+            AppError::Validation(i18n::t!("return-above-limit", sum = tenge(max)))
+        });
+    }
     let sums = r::shift_sums(&mut tx, shift.id).await?;
     let have = in_till(&shift, &sums);
     if cash > have {
@@ -1693,7 +1714,12 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
         return Err(AppError::Validation(i18n::tr("note-length").into()));
     }
     let now = Utc::now();
-    let who = confirm_opt(db, ctx, Permission::PosCashInOut, input.confirmation.as_ref(), now).await?;
+    let right = if kind == "in" {
+        Permission::PosCashInOut
+    } else {
+        Permission::PosCashOut
+    };
+    let who = confirm_opt(db, ctx, right, input.confirmation.as_ref(), now).await?;
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     // Ответ потерялся, и операцию прислали снова: денег в кассе уже столько, сколько после неё (замечание 1101).
@@ -1902,7 +1928,10 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
         return Err(AppError::Validation(i18n::t!("shift-held-receipts", count = sums.held)));
     }
     // Вместе со сменой удаляются отложенные чеки — подтверждение то же, что у удаления товара (замечание 618).
-    if sums.held > 0 && confirmed.by == Confirmed::None && module_auth::confirm_on(&mut tx, "remove_line").await? {
+    if sums.held > 0
+        && confirmed.by == Confirmed::None
+        && module_auth::needs_pin(&mut tx, ctx, Permission::PosLineRemove).await?
+    {
         return Err(AppError::ConfirmRequired);
     }
     let expected = in_till(&shift, &sums);

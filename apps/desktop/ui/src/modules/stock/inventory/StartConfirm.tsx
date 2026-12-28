@@ -3,11 +3,10 @@ import { ConfirmDialog } from "@retail/ui-kit";
 import { RequestError } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { confirmation } from "./text";
-import { ActionConfirm } from "../../../app/security";
 
 /**
- * «Начать счёт» — с бейджем или PIN-кодом. Касса с открытой сменой без связи (ADR-0062): полную не начать, пока связь не
- * восстановят; владелец может начать под свою ответственность — вторым окном, с отметкой в документе.
+ * «Начать счёт» — без PIN-кода: остатки ещё не меняются (ADR-0119). Касса с открытой сменой без связи (ADR-0062): полную не начать, пока связь не
+ * восстановят; владелец может начать под свою ответственность — вторым окном с PIN-кодом и отметкой в документе.
  */
 export function StartConfirm({ full, owner, start, onClose }: { full: boolean; owner: boolean; start: (force: boolean, by: ReturnType<typeof confirmation>) => Promise<void>; onClose: () => void }) {
   const [offline, setOffline] = useState<string | null>(null);
@@ -23,9 +22,9 @@ export function StartConfirm({ full, owner, start, onClose }: { full: boolean; o
       />
     );
   return (
-    <ActionConfirm group="inventory"
+    <ConfirmDialog
       key="start"
-      variant="pin"
+      pin={false}
       title={tr(full ? "inventory.start_full" : "inventory.start_partial")}
       text={full ? tr("inventory.sales_stop") : undefined}
       okLabel={tr("inventory.start")}

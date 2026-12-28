@@ -473,7 +473,10 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
     let store_name = tenants::store_name(&mut tx, device.store_id).await?;
     let (store_logo, store_look) = module_core::logo::of_store(&mut tx, device.store_id).await?;
     let is_owner = super::authz::is_owner(&mut tx, user_id).await?;
-    let security = super::security::load(&mut tx).await?;
+    let mut security = super::security::load(&mut tx).await?;
+    security.confirm = super::security::confirms(&mut tx, ctx).await?;
+    let denied = repo::denied(&mut tx, user_id).await?;
+    let return_max = repo::return_max(&mut tx, user_id).await?;
     let own_device = devices::owner(&mut tx, device.device_id).await? == Some(user_id);
     tx.commit().await?;
     let granted = &ctx.granted.permissions;
@@ -496,6 +499,8 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
         is_owner,
         own_device,
         security,
+        denied,
+        return_max,
     })
 }
 

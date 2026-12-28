@@ -120,7 +120,7 @@ import { detectPlatform, prefs } from "../../app/prefs";
 import { PrintArea } from "../../app/PrintArea";
 import { goodsArticles } from "../stock/goods";
 import { tr, trForms } from "../../i18n";
-import { PosActionConfirm, useNeedsPin } from "../../app/security";
+import { PosActionConfirm, mayStart, useNeedsPin } from "../../app/security";
 
 const CHECK_FORMS: [string, string, string] = trForms("common.check_forms");
 /** Остался последний — словом единицы товара (замечание 513). */
@@ -476,6 +476,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   const [searching, setSearching] = useState<"" | "busy" | "none">("");
   const scanRef = useRef<HTMLInputElement>(null);
   const can = (p: string) => env.me.permissions.includes(p);
+  const canReturn = mayStart(env.me, "return");
+  const canCash = mayStart(env.me, "cash") || mayStart(env.me, "cash_out");
   const partT = part.trim() ? parseMoneyField(part, rules) : null;
   /** «Оплатить» нажали, а наличная часть «Смешанной» не введена (замечание 382). */
   const [partAsked, setPartAsked] = useState(false);
@@ -1011,10 +1013,10 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     const act: Record<string, (() => void) | undefined> = {
       F2: payNow,
       // Права на возврат и на внесение нет — подтверждает сотрудник с этим правом (замечание 567).
-      F3: stopped === null ? () => setModal({ kind: "find" }) : undefined,
+      F3: stopped === null && canReturn ? () => setModal({ kind: "find" }) : undefined,
       F4: () => setModal({ kind: "held" }),
       F7: () => setModal({ kind: "history" }),
-      F8: () => setModal({ kind: "cash" }),
+      F8: canCash ? () => setModal({ kind: "cash" }) : undefined,
       F9: () => pickPay("cash"),
       F10: () => pickPay("card"),
       [MIXED_KEY]: () => pickPay("mixed"),
@@ -1108,6 +1110,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     searching,
     scanRef,
     can,
+    canReturn,
+    canCash,
     partT,
     setPartAsked,
     held,
@@ -1154,6 +1158,8 @@ function Sale(props: SaleProps) {
     link,
     lines,
     setLines,
+    canReturn,
+    canCash,
     quote,
     setBirthday,
     checkId,
@@ -1291,7 +1297,7 @@ function Sale(props: SaleProps) {
               }}
               onInc={(sku) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: x.qty + 1 } : x)))}
               onRemove={(sku) => (askRemove ? setModal({ kind: "remove", sku }) : drop(sku))}
-              onDisc={can("pos.discount.manual") ? (sku) => setModal({ kind: "discount", sku }) : undefined}
+              onDisc={mayStart(env.me, "discount") ? (sku) => setModal({ kind: "discount", sku }) : undefined}
             />
           </>
         }
@@ -1383,10 +1389,10 @@ function Sale(props: SaleProps) {
         }
         keys={
           <>
-            {stopped === null && <PosKey label={tr("common.return")} keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
+            {stopped === null && canReturn && <PosKey label={tr("common.return")} keyName="F3" tone="return" onClick={() => setModal({ kind: "find" })} />}
             <PosKey label={tr("pos.held_count", { held: held.length })} keyName="F4" onClick={() => setModal({ kind: "held" })} />
             <PosKey label={tr("common.history")} keyName="F7" onClick={() => setModal({ kind: "history" })} />
-            <PosKey label={tr("pos.cash_in_out")} keyName="F8" onClick={() => setModal({ kind: "cash" })} />
+            {canCash && <PosKey label={tr("pos.cash_in_out")} keyName="F8" onClick={() => setModal({ kind: "cash" })} />}
           </>
         }
       />
@@ -1455,8 +1461,8 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
       )}
       {modal?.kind === "done" && <DoneDialog env={env} look={look} check={modal.check} note={modal.note} onClose={() => setModal(null)} />}
       {modal?.kind === "nostock" && quote && (
-        <PosConfirm
-          right="pos.sell.no_stock"
+        <PosActionConfirm
+          group="no_stock"
           title={tr("pos.not_in_stock")}
           text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: lineTitle(s), have: Math.max(s.have, 0), need: s.need }) + (s.reserved > 0 ? ` (${tr("orders.reserved_hint", { count: s.reserved }).toLowerCase()})` : "")).join("; ") })}
           okLabel={tr("pos.sell")}
@@ -1478,7 +1484,7 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
         <PromoDialog
           quote={quote}
           canBirthday={can("pos.discount.birthday")}
-          canManual={can("pos.discount.manual")}
+          canManual={mayStart(env.me, "discount")}
           onBirthday={() => {
             setBirthday(true);
             setModal(null);
@@ -2015,10 +2021,14 @@ function DiscountDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, how]);
   const pin = useNeedsPin("discount");
-  // Без подтверждения PIN-кодом скидка применяется сразу («PIN и защита», ADR-0068).
+  // PIN-код у роли выключен — скидка применяется сразу.
   const apply = (v: number) => {
     if (pin) return setAsk(true);
-    void onApply(v, { by: "pin", pin: "", user_id: null }).catch((e: unknown) => setErr(errText(env, e, tr("pos.discount_invalid")) ?? null));
+    void onApply(v, { by: "pin", pin: "", user_id: null }).catch((e: unknown) => {
+      // Больше своего предела — разрешает другой сотрудник (ADR-0119).
+      if (e instanceof RequestError && e.code === "confirm_required") return setAsk(true);
+      setErr(errText(env, e, tr("pos.discount_invalid")) ?? null);
+    });
   };
   useEffect(() => {
     if (!wait || amount === null) return;
@@ -2036,6 +2046,7 @@ function DiscountDialog({
     return (
       <PosActionConfirm
         group="discount"
+        over
         title={tr("pos.manual_discount")}
         text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
         okLabel={tr("pos.apply")}
@@ -2230,7 +2241,7 @@ function CheckDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   const ret = c?.kind === "return";
-  const returnable = c && !ret && c.lines.some((l) => l.qty > l.returned_qty);
+  const returnable = c && !ret && mayStart(env.me, "return") && c.lines.some((l) => l.qty > l.returned_qty);
   const cols: Column<CheckLineView>[] = [
     {
       key: "name",
@@ -2403,6 +2414,7 @@ function ReturnDialog({
     return (
       <PosActionConfirm
         group="return"
+        over={env.me.return_max !== null && sum > env.me.return_max}
         title={tr("pos.return_sum", { sum: formatMoney(sum), how }).trim()}
         text={[tr("pos.return_confirm", { check: noText(check.number) }), splitText].filter(Boolean).join(" ")}
         okLabel={tr("pos.do_return")}
@@ -2484,6 +2496,13 @@ function ReturnDialog({
 }
 
 /** Причины операции: у исправления остатка — те же, что у расхождения на закрытии. */
+type CashKind = "in" | "out" | "fix";
+// Коротко, в одну строку (замечание 375).
+const CASH_KINDS: [CashKind, string][] = [
+  ["in", tr("pos.cash_in")],
+  ["out", tr("pos.cash_out")],
+  ["fix", tr("pos.cash_fix")],
+];
 const CASH_REASONS = { in: "cash_in", out: "cash_out", fix: "cash_diff" } as const;
 
 /** Внесение, изъятие и «Исправить остаток» (макет RMK, окно 520 px; 1147, ADR-0114): выбор рядом, сумма 52 px, причина, примечание; проверки до PIN (277). */
@@ -2503,7 +2522,9 @@ function CashDialog({
   onClose: () => void;
   onDone: (p: PosState, text: string) => void;
 }) {
-  const [kind, setKind] = useState<"in" | "out" | "fix">("in");
+  // Запрещённых сотруднику операций в выборе нет (ADR-0119).
+  const kinds = CASH_KINDS.filter(([k]) => mayStart(env.me, k === "out" ? "cash_out" : "cash"));
+  const [kind, setKind] = useState<CashKind>(kinds[0]?.[0] ?? "in");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
@@ -2546,7 +2567,7 @@ function CashDialog({
   if (ask && v !== null)
     return (
       <PosActionConfirm
-        group="cash"
+        group={kind === "out" ? "cash_out" : "cash"}
         title={diff !== null ? diffText(diff, tr("pos.surplus"), tr("pos.shortage")) : kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
         onConfirm={async (by) => {
@@ -2569,12 +2590,7 @@ function CashDialog({
           setReason("");
           setErrs({});
         }}
-        options={[
-          // Коротко, в одну строку (замечание 375).
-          ["in", tr("pos.cash_in")],
-          ["out", tr("pos.cash_out")],
-          ["fix", tr("pos.cash_fix")],
-        ] as const}
+        options={kinds}
       />
       <div className="uk-rmk__step" data-pad="true">
       <div className="uk-rmk__step-main">

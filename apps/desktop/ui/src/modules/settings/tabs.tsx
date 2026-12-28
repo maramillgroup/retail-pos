@@ -35,7 +35,7 @@ export function settingsTabs(can: string[]): SectionTab[] {
   ];
 }
 
-export type SecurityPart = "overview" | "confirm" | "login" | "devices";
+export type SecurityPart = "overview" | "login" | "devices";
 
 /** Части «Конфиденциальности и безопасности» по правам (ADR-0109). */
 export function securityParts(can: string[]): { key: SecurityPart; label: string; href: string }[] {
@@ -44,7 +44,6 @@ export function securityParts(can: string[]): { key: SecurityPart; label: string
     ...(can.includes("settings.security")
       ? [
           { key: "overview" as const, label: tr("settings.security_overview"), href: root },
-          { key: "confirm" as const, label: tr("settings.security_confirm"), href: `${root}/confirm` },
           { key: "login" as const, label: tr("settings.security_login"), href: `${root}/login` },
         ]
       : []),

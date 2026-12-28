@@ -615,10 +615,15 @@ async fn discount_is_set_for_each_employee() {
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
     assert!(text(&r).contains("Свою скидку"), "{:?}", r.body);
 
-    // В правах роли ручной скидки нет, а в правах вошедшего — по его карточке.
+    // У роли ручная скидка не выдаётся, у неё только PIN-код; в правах вошедшего — по его карточке.
     let auth = [("authorization", s.owner.as_str())];
     let role = call(&s.app, "GET", &format!("/api/v1/auth/roles/{role}"), &auth, None).await;
-    assert!(!text(&role).contains("pos.discount.manual"));
+    let rights = role.body["permissions"].as_array().unwrap();
+    let discount = rights.iter().find(|p| p["code"] == "pos.discount.manual").unwrap();
+    assert_eq!(
+        (&discount["by_employee"], &discount["granted"]),
+        (&json!(true), &json!(false))
+    );
     let seller = login(&s.app, &s.seeded, RoleCode::Seller).await.1;
     for (who, has) in [(&s.owner, true), (&s.manager, true), (&seller, false)] {
         let me = call(
@@ -630,6 +635,94 @@ async fn discount_is_set_for_each_employee() {
         )
         .await;
         assert_eq!(text(&me).contains("pos.discount.manual"), has, "{:?}", me.body);
+    }
+    t.drop().await;
+}
+
+/// Действия в кассе у сотрудника (ADR-0119): своё значение важнее роли, совпавшее с ролью не хранится; себе и больше
+/// своего дать нельзя.
+#[tokio::test]
+async fn till_rights_of_one_employee() {
+    let t = TestDb::new().await;
+    let s = shop(&t).await;
+    let id = s.user(RoleCode::Seller);
+    let path = format!("/employees/{id}/rights");
+    let set = |code: &str, mode: &str, max: Value| json!({ "code": code, "mode": mode, "max": max });
+    let mode = |body: &Value, code: &str| {
+        let r = body["rights"].as_array().unwrap().iter();
+        r.clone().find(|r| r["code"] == code).unwrap().clone()
+    };
+    let card = s.get(&s.owner, &format!("/employees/{id}")).await.body;
+    assert_eq!(mode(&card, "pos.return")["mode"], "allow");
+    assert_eq!(mode(&card, "pos.cash_out")["mode"], "ask");
+    assert_eq!(mode(&card, "pos.discount.manual")["mode"], "ask");
+
+    let r = s
+        .post(&s.owner, &path, set("pos.return", "allow", json!(5_000_000)))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(mode(&r.body, "pos.return")["max"], 5_000_000);
+    assert_eq!(
+        r.body["history"][0]["changes"],
+        json!([{ "field": "right.pos.return", "old": "allow", "new": "allow 5000000" }])
+    );
+    for (code, m) in [("pos.cash_out", "deny"), ("pos.cash_in_out", "allow")] {
+        let r = s.post(&s.owner, &path, set(code, m, Value::Null)).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    // Действует сразу: внесение — своё право, изъятие запрещено.
+    let seller = login(&s.app, &s.seeded, RoleCode::Seller).await.1;
+    let auth = [("authorization", seller.as_str())];
+    let me = call(&s.app, "GET", "/api/v1/auth/me", &auth, None).await.body;
+    let has = |code: &str| me["permissions"].as_array().unwrap().contains(&json!(code));
+    assert!(has("pos.cash_in_out") && !has("pos.cash_out"));
+    assert_eq!(
+        (&me["denied"], &me["return_max"]),
+        (&json!(["pos.cash_out"]), &json!(5_000_000))
+    );
+    // Вернули как у роли — своего значения больше нет.
+    s.post(&s.owner, &path, set("pos.cash_out", "ask", Value::Null)).await;
+    let own: Value = sqlx::query_scalar("SELECT rights FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    assert_eq!(own, json!({ "pos.cash_in_out": "allow" }));
+
+    for bad in [
+        set("pos.discount.manual", "allow", Value::Null),
+        set("pos.return", "allow", json!(0)),
+        set("stock.unpost", "allow", Value::Null),
+        set("pos.return", "maybe", Value::Null),
+    ] {
+        let r = s.post(&s.owner, &path, bad).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    }
+    // Управляющий с правом менять карточки: скидка у него до 10 %, больше не даст; себе и владельцу не меняет.
+    sqlx::query(
+        "INSERT INTO role_permissions (tenant_id, role_id, permission, scope, require_pin)
+         SELECT tenant_id, id, 'staff.edit', 'all', false FROM roles WHERE code = 'manager'",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    let r = s
+        .post(&s.manager, &path, set("pos.discount.manual", "allow", json!(1_000)))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = s
+        .post(&s.manager, &path, set("pos.discount.manual", "allow", json!(1_001)))
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    for who in [RoleCode::Manager, RoleCode::Owner] {
+        let r = s
+            .post(
+                &s.manager,
+                &format!("/employees/{}/rights", s.user(who)),
+                set("pos.return", "allow", json!(100)),
+            )
+            .await;
+        assert!(r.status.is_client_error(), "{:?}", r.body);
     }
     t.drop().await;
 }

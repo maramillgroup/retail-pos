@@ -224,12 +224,10 @@ test("144: связь пропала на «Провести» с PIN — окн
   await clickPost(page);
   const dialog = page.getByRole("dialog", { name: "Провести приёмку" });
   await page.route("**/api/v1/stock/receipts/*/post", (r) => r.abort("internetdisconnected"));
-  await dialog.getByLabel("PIN-код").fill("4821");
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Нет связи с сервером");
   await page.unroute("**/api/v1/stock/receipts/*/post");
   await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("img", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
-  await dialog.getByLabel("PIN-код").fill("4821");
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await skipLabels(page);
   await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Banner, CardScreen, ColumnsMenu, ConfirmDialog, DataTable, DocActions, DocHeader, DocSection, KpiCards, SettingsNote, Skeleton, Toast, dmy, formatDateTime, formatMoney, formatPhone, localDay, todayIso, type Column } from "@retail/ui-kit";
+import { Banner, CardScreen, ColumnsMenu, DataTable, DocActions, DocHeader, DocSection, KpiCards, SettingsNote, Skeleton, Toast, dmy, formatDateTime, formatMoney, formatPhone, localDay, todayIso, type Column } from "@retail/ui-kit";
 import { api, RequestError, type CustomerEvent, type CustomerPurchase, type CustomerView } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { useCrumbs } from "../../app/crumbs";
 import type { ListView } from "../../app/prefs";
 import { tr } from "../../i18n";
@@ -150,7 +151,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
             />
           )}
           {erase && (
-            <ConfirmDialog
+            <ActionConfirm group="customer_delete"
               title={tr("customers.erase_question")}
               text={tr("customers.erase_text")}
               okLabel={tr("customers.erase_ok")}

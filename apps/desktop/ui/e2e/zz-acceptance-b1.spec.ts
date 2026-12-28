@@ -46,7 +46,8 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
   const post = async (title: string, pin: string, done: string) => {
     await clickPost(page);
     const dialog = page.getByRole("dialog", { name: title });
-    await dialog.getByLabel("PIN-код").fill(pin);
+    // Приёмка проводится без PIN-кода (ADR-0119).
+    if (title !== "Провести приёмку") await dialog.getByLabel("PIN-код").fill(pin);
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
     // После приёмки окно печати открывается само на этикетках (ADR-0049).
     if (title === "Провести приёмку") await skipLabels(page);

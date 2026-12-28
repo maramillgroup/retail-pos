@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, type ComponentType } from "react";
 import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, openWhatsApp, todayIso } from "@retail/ui-kit";
 import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
+import { mayStart } from "@desktop/app/security";
 import { noText } from "@desktop/app/docNumber";
 import { monthTitle } from "@desktop/modules/money/months";
 import { methodText } from "@desktop/modules/money/methods";
@@ -266,7 +267,7 @@ const Check = card<CheckView>(
   (c, env, reload) => {
     const ret = c.kind === "return";
     const money = (n: number) => formatMoney(ret ? -n : n);
-    const returnable = env.can("pos.sell") && !ret && c.lines.some((l) => l.qty > l.returned_qty);
+    const returnable = env.can("pos.sell") && mayStart(env.me, "return") && !ret && c.lines.some((l) => l.qty > l.returned_qty);
     const sections: CardSection[] = [
       {
         key: "goods",

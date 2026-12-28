@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, ConfirmDialog, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, signedPercentBp, type Column } from "@retail/ui-kit";
+import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, signedPercentBp, type Column } from "@retail/ui-kit";
 import { api, RequestError, type ProfitReport } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { useLink } from "../../api/link";
 import { useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
@@ -201,7 +202,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
             />
           )}
           {ask && closing && (
-            <ConfirmDialog
+            <ActionConfirm group="month"
               title={tr(ask === "close" ? "money.close_question" : "money.reopen_question", { month: monthTitle(closing) })}
               text={ask === "close" ? [payrollNote(report?.close_payroll ?? null, monthTitle(closing)), tr("money.close_text", { month: monthTitle(closing) })].filter(Boolean).join(" ") : tr("money.reopen_text", { month: monthTitle(closing) })}
               okLabel={tr(ask === "close" ? "money.close_month" : "money.reopen_month")}

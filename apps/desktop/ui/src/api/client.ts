@@ -242,6 +242,7 @@ import type { Confirmation } from "./generated/Confirmation";
 import type { Employee } from "./generated/Employee";
 import type { StaffRole } from "./generated/StaffRole";
 import type { EmployeeList } from "./generated/EmployeeList";
+import type { EmployeeRight } from "./generated/EmployeeRight";
 import type { EmployeeView } from "./generated/EmployeeView";
 import type { EmployeeShift } from "./generated/EmployeeShift";
 import type { EmployeeEvent } from "./generated/EmployeeEvent";
@@ -358,6 +359,7 @@ export type {
   Employee,
   StaffRole,
   EmployeeList,
+  EmployeeRight,
   EmployeeView,
   EmployeeShift,
   EmployeeEvent,
@@ -1019,6 +1021,7 @@ export const api = {
   employee: (session: string, id: string) => request<EmployeeView>("GET", `/staff/employees/${id}`, { session }),
   createEmployee: (session: string, body: EmployeeInput) => request<NewEmployee>("POST", "/staff/employees", { session }, body),
   updateEmployee: (session: string, id: string, body: EmployeeInput) => request<undefined>("POST", `/staff/employees/${id}`, { session }, body),
+  setEmployeeRight: (session: string, id: string, right: EmployeeRight) => request<EmployeeView>("POST", `/staff/employees/${id}/rights`, { session }, right),
   resetEmployeePin: (session: string, id: string, confirmation: Confirmation) =>
     request<TemporaryPin>("POST", `/staff/employees/${id}/pin`, { session }, { confirmation } satisfies StaffConfirm),
   closeAccess: (session: string, id: string, body: CloseAccess) => request<undefined>("POST", `/staff/employees/${id}/close`, { session }, body),

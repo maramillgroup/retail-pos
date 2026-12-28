@@ -3,7 +3,6 @@ import {
   Banner,
   Button,
   Checkbox,
-  ConfirmDialog,
   EmptyState,
   formatDateTime,
   localDay,
@@ -22,6 +21,7 @@ import {
   type SettingOption,
 } from "@retail/ui-kit";
 import { api, isLocalServer, type BackupBlocker, type BackupList, type BackupView, type Confirmation, type LocalStatus, type NotifySettings } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { useLink } from "../../api/link";
 import { NotifyLink } from "./NotifyLink";
 import { note } from "./saveNote";
@@ -227,7 +227,7 @@ export function BackupCards({ session, canRestore, onRestored }: { session: stri
         </SettingsGroup>
       )}
       {ask && (
-        <ConfirmDialog
+        <ActionConfirm group="backup"
           variant="pin"
           title={ask === "export" ? tr("settings.export_all") : tr("settings.download_copy")}
           text={ask === "export" ? tr("settings.export_private") : `${copyName(ask)}. ${tr("settings.copy_private")}`}
@@ -329,7 +329,7 @@ function RestorePanel({ session, copies, onUploaded, onRestored, onClose }: { se
         </SettingsRow>
       )}
       {ask && copy && (
-        <ConfirmDialog
+        <ActionConfirm group="backup"
           variant="pin"
           title={tr("settings.restore_question")}
           text={tr("settings.restore_question_text", { at: formatDateTime(copy.data_at) })}

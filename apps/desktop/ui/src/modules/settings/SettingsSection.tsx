@@ -44,10 +44,12 @@ export function SettingsSection({
   // владельца (замечание 303). Вкладки без права нет — открывается первая доступная (замечание 345, ADR-0081).
   const tabs = settingsTabs(permissions).filter((t) => t.href);
   // «Устройства» были отдельной вкладкой: прежний адрес открывает их в «Конфиденциальности и безопасности».
-  const at = hash.startsWith("#/settings/devices") ? "#/settings/security" : hash;
+  // «Подтверждения» теперь у каждой роли (ADR-0119): прежний адрес открывает «Роли и права».
+  const confirms = hash.startsWith("#/settings/security/confirm");
+  const at = confirms && roles ? "#/settings/roles" : hash.startsWith("#/settings/devices") ? "#/settings/security" : hash;
   const open = tabs.find((t) => t.href && at.startsWith(t.href)) ?? tabs[0];
   // «Уведомления», «Помощник» и «Внешний вид» показывает каркас по своему адресу.
-  const elsewhere = ["notify", "assist", "look"].includes(open.key) ? open.href : null;
+  const elsewhere = ["notify", "assist", "look"].includes(open.key) || (confirms && roles) ? open.href : null;
   useEffect(() => {
     if (elsewhere) replaceHash(elsewhere);
   }, [elsewhere]);

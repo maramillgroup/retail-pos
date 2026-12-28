@@ -169,7 +169,7 @@ export function useConfirm(): [ReactNode, (a: Ask) => Promise<void>] {
     <PinSheet
       title={ask.title}
       text={ask.text}
-      right={RIGHT[ask.group] ?? "pos.sell"}
+      right={RIGHT[ask.group]}
       onConfirm={async (by) => {
         await ask.run(by);
         setAsk(null);

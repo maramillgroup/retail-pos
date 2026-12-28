@@ -63,6 +63,10 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<StoreDevice>> {
 pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerRequest) -> AppResult<()> {
     let by = req.confirmation.as_ref();
     let who = super::confirm::confirm_by_any(db, ctx, Permission::SettingsDevices, by, Utc::now()).await?;
+    // Чьё устройство — всегда с кодом, как и подключение: на личном входят по Face ID (ADR-0119).
+    if who.by == audit::Confirmed::None {
+        return Err(AppError::ConfirmRequired);
+    }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if shift_open(&mut tx, device_id).await? {
         return Err(AppError::Validation(i18n::tr("device-owner-shift").into()));

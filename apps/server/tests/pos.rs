@@ -1349,14 +1349,20 @@ async fn removal_code_covers_held_checks_and_return_knows_the_till() {
         assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     };
 
-    // Подтверждение выключено — удаляется как раньше.
+    // У роли владельца PIN-код для этого выключен — удаляется сразу.
+    let code_needed = async |on: bool| {
+        sqlx::query("UPDATE role_permissions SET require_pin = $1 WHERE permission = 'pos.line.remove'")
+            .bind(on)
+            .execute(&t.owner)
+            .await
+            .unwrap();
+    };
+    code_needed(false).await;
     let a = Uuid::now_v7();
     hold(a, 1).await;
     assert_eq!(delete(a, Value::Null).await, StatusCode::NO_CONTENT);
 
-    let on = json!({ "switch": { "remove_line": true } });
-    let set = post(&app, &owner, "/api/v1/auth/security", on).await;
-    assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);
+    code_needed(true).await;
     hold(a, 2).await;
     assert_eq!(delete(a, Value::Null).await, StatusCode::PRECONDITION_REQUIRED);
     assert_eq!(delete(a, pin("0000")).await, StatusCode::UNPROCESSABLE_ENTITY);
@@ -1511,6 +1517,70 @@ async fn long_lists_come_in_portions_with_full_totals() {
     t.drop().await;
 }
 
+/// ADR-0119: возврат выше своего предела разрешает другой сотрудник; запрещённое действие не проходит и с чужим кодом.
+#[tokio::test]
+async fn return_limit_and_denied_action() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let (o, sel) = (user(&s, RoleCode::Owner), user(&s, RoleCode::Seller));
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (_, sku38, refs) = receipt(&app, &owner).await;
+    let (_, seller) = sign_in(&app, EMAIL, PASSWORD, sel.user_id, &sel.temporary_pin, SELLER_PIN).await;
+    let open = post(&app, &seller, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let sold = post(
+        &app,
+        &seller,
+        "/api/v1/pos/checks",
+        json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku38, "qty": 1 }],
+                "payments": [{ "method": "cash", "amount": 2_400_000, "cash_given": 2_400_000 }] }),
+    )
+    .await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    let reason = |op: &str| {
+        let list = refs["reasons"].as_array().unwrap();
+        let fits = |x: &&Value| x["operation"] == op && x["name"] != "другое" && x["name"] != "аванс или зарплата";
+        list.iter().find(fits).unwrap()["id"].clone()
+    };
+    let give = async |right: &str, mode: &str, max: Value| {
+        let body = json!({ "code": right, "mode": mode, "max": max });
+        let path = format!("/api/v1/staff/employees/{}/rights", sel.user_id);
+        let r = post(&app, &owner, &path, body).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    let by = |who: Uuid, code: &str| json!({ "by": "pin", "pin": code, "user_id": who });
+
+    // Изъятие запрещено продавцу — код владельца не помогает.
+    give("pos.cash_out", "deny", Value::Null).await;
+    let body = json!({ "id": Uuid::now_v7(), "kind": "out", "amount": 100, "reason_id": reason("cash_out"),
+        "comment": null, "confirmation": by(o.user_id, PIN) });
+    let out = post(&app, &seller, "/api/v1/pos/cash-ops", body.clone()).await;
+    assert_eq!(out.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", out.body);
+    give("pos.cash_out", "ask", Value::Null).await;
+    let out = post(&app, &seller, "/api/v1/pos/cash-ops", body).await;
+    assert_eq!(out.status, StatusCode::OK, "{:?}", out.body);
+    sqlx::query("DELETE FROM cash_operations")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+
+    // Предел возврата 10 000 ₸, возвращают 24 000 ₸.
+    give("pos.return", "allow", json!(1_000_000)).await;
+    let back = async |c: Value| {
+        let body = json!({ "id": Uuid::now_v7(), "original_check_id": sold.body["id"],
+            "lines": [{ "line_id": sold.body["lines"][0]["id"], "qty": 1 }], "reason_id": reason("return"),
+            "reason_text": null, "confirmation": c });
+        post(&app, &seller, "/api/v1/pos/returns", body).await
+    };
+    let own = back(by(sel.user_id, SELLER_PIN)).await;
+    assert_eq!(own.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", own.body);
+    assert!(own.body.to_string().contains("10\u{a0}000"), "{:?}", own.body);
+    let ok = back(by(o.user_id, PIN)).await;
+    assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+    t.drop().await;
+}
+
 /// 1002, 1029: подтверждение ручной скидки выключено — скидка записывается и чек проходит.
 #[tokio::test]
 async fn discount_without_confirmation_when_it_is_off() {
@@ -1522,9 +1592,10 @@ async fn discount_without_confirmation_when_it_is_off() {
     let (sku37, _, _) = receipt(&app, &owner).await;
     let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
-    let off = json!({ "switch": { "discount": false } });
-    let saved = post(&app, &owner, "/api/v1/auth/security", off).await;
-    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    sqlx::query("UPDATE roles SET discount_pin = false")
+        .execute(&t.owner)
+        .await
+        .unwrap();
 
     let check = Uuid::now_v7();
     let ok = post(

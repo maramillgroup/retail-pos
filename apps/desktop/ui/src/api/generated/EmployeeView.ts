@@ -2,6 +2,7 @@
 import type { Employee } from "./Employee";
 import type { EmployeeEvent } from "./EmployeeEvent";
 import type { EmployeePay } from "./EmployeePay";
+import type { EmployeeRight } from "./EmployeeRight";
 import type { EmployeeShift } from "./EmployeeShift";
 
 /**
@@ -23,4 +24,8 @@ month_sales: number, month_checks: number, shifts: Array<EmployeeShift>, history
 /**
  * Зарплата; пусто — нет права на табель всех сотрудников.
  */
-pay: EmployeePay | null, };
+pay: EmployeePay | null, 
+/**
+ * Действия в кассе: что сотрудник делает сам, а что — с разрешением (ADR-0119).
+ */
+rights: Array<EmployeeRight>, };

@@ -24,7 +24,7 @@ test("уведомление «Смена закрыта с расхождени
   // Строка нового уведомления — у того, кто в программе: блокировку после закрытия смены на время теста выключаем.
   const api = await apiAs(page, seed.users["Дарья"].badge);
   const security = await api<Record<string, unknown>>("GET", "/auth/security");
-  await api("POST", "/auth/security", { ...security, lock_after_shift: false });
+  await api("POST", "/auth/security", { lock_after_shift: false });
   await page.reload();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
@@ -83,7 +83,7 @@ test("уведомление «Смена закрыта с расхождени
   const done = await finishShift(page);
   const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
   await done.getByRole("button", { name: "Готово" }).click();
-  await api("POST", "/auth/security", security);
+  await api("POST", "/auth/security", { lock_after_shift: security.lock_after_shift });
 
   // Главная: счётчик вырос (уведомление создаёт сервер по событию закрытия смены).
   await page.evaluate(() => {

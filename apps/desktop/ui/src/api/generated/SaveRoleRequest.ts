@@ -10,4 +10,16 @@ export type SaveRoleRequest = { name: string, permissions: Array<string>, home_b
 /**
  * Уведомления каких ролей можно менять; `null` — не менялось.
  */
-notify: NotifyScope | null, };
+notify: NotifyScope | null, 
+/**
+ * У каких прав спрашивать PIN-код (ADR-0119); `null` — не менялось.
+ */
+pins: Array<string> | null, 
+/**
+ * Действия, запрещённые и с разрешением; `null` — не менялось.
+ */
+denied: Array<string> | null, 
+/**
+ * Подтверждать и на личных устройствах; `null` — не менялось.
+ */
+confirm_personal: boolean | null, };

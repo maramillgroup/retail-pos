@@ -17,9 +17,8 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::repo;
-use crate::services::authz::requires_pin;
+use crate::services::authz::{requires_pin, session_needs_pin};
 use crate::services::login::pin_attempt;
-use crate::services::security;
 
 /// Кто и чем подтвердил действие — для аудита.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +37,7 @@ pub async fn confirm(
 ) -> AppResult<Confirmed> {
     let user_id = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let required = requires_pin(&mut tx, user_id, permission)
+    let required = session_needs_pin(&mut tx, ctx, permission)
         .await?
         .ok_or(AppError::Forbidden)?;
     if !required {
@@ -76,13 +75,16 @@ pub(super) async fn own_pin(db: &Db, ctx: &Ctx, pin: &str, now: DateTime<Utc>) -
 }
 
 /// Права действий, которые за вошедшего подтверждает другой сотрудник.
-const BY_ANY: [Permission; 9] = [
+const BY_ANY: [Permission; 12] = [
     Permission::PosSell,
     Permission::PosShiftOpenClose,
     Permission::PosShiftStaffEnd,
     Permission::PosReturn,
+    Permission::PosDiscountManual,
     Permission::PosCashInOut,
+    Permission::PosCashOut,
     Permission::PosSellNoStock,
+    Permission::PosLineRemove,
     Permission::StockInventoryCount,
     Permission::StaffPayrollPay,
     Permission::SettingsDevices,
@@ -111,8 +113,8 @@ fn given(c: Option<&Confirmation>) -> Option<&Confirmation> {
     c.filter(|c| !matches!(c, Confirmation::Pin { pin, .. } if pin.is_empty()))
 }
 
-/// Подтверждение любым сотрудником, у которого есть право (с отметкой «PIN» или без). Подтверждение обязательно, кроме
-/// действий, для которых магазин его выключил (ADR-0068): тогда право должно быть у самого сотрудника сессии.
+/// Подтверждение любым сотрудником, у которого есть право (с отметкой «PIN» или без). Без подтверждения — только своё
+/// действие, если у роли для него «PIN-код» выключен (ADR-0119). Запрещённое вошедшему не разрешит и другой сотрудник.
 pub async fn confirm_by_any(
     db: &Db,
     ctx: &Ctx,
@@ -121,10 +123,18 @@ pub async fn confirm_by_any(
     now: DateTime<Utc>,
 ) -> AppResult<Confirmer> {
     let session_user = ctx.user()?;
+    if permission.askable() {
+        let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+        let denied = repo::denied(&mut tx, session_user).await?;
+        tx.commit().await?;
+        if denied.iter().any(|c| c == permission.code()) {
+            return Err(AppError::Validation(i18n::tr("confirm-denied").into()));
+        }
+    }
     let Some(c) = given(confirmation) else {
         let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-        let off = security::confirms(&mut tx, permission).await? == Some(false);
-        let free = off && requires_pin(&mut tx, session_user, permission).await?.is_some();
+        // Кто на смене, кто продал и кто считает — это о человеке, а не о действии: без кода не узнать.
+        let free = permission.confirmable() && session_needs_pin(&mut tx, ctx, permission).await? == Some(false);
         tx.commit().await?;
         return if free {
             Ok(Confirmer {

@@ -17,4 +17,8 @@ notify: NotifyScope,
 /**
  * Что из этого может выдать сам вошедший.
  */
-notify_yours: NotifyScope, };
+notify_yours: NotifyScope, 
+/**
+ * Подтверждать и на личных устройствах (ADR-0119).
+ */
+confirm_personal: boolean, };

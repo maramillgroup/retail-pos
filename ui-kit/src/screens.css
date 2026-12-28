@@ -1283,6 +1283,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-ev__name small { font-size: var(--text-13); color: var(--muted); }
 .uk-nset-ev[data-off] .uk-nset-ev__name b { color: var(--muted); font-weight: 500; }
 .uk-nset-ev__set { display: grid; gap: 16px; padding: 4px 0 20px; }
+.uk-nset-head { display: flex; justify-content: flex-end; gap: 16px; padding-bottom: 8px; color: var(--muted); font-size: var(--text-13); font-weight: 600; }
+.uk-nset-head > span { flex: none; min-width: 52px; text-align: center; }
+.uk-nset-pin { flex: none; display: flex; justify-content: center; width: 52px; color: var(--muted); }
 .uk-nset-field { display: grid; gap: 8px; justify-items: start; }
 .uk-nset-field__label { font-size: var(--text-13); color: var(--muted); }
 .uk-nset-chips { display: flex; flex-wrap: wrap; gap: 8px; }

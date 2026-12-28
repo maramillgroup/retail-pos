@@ -83,13 +83,22 @@ test("вход: у цифр одна кнопка — бейдж, а когда 
   await sheet.getByRole("button", { name: "Включить" }).click();
   await expect(line).toBeChecked();
 
+  // Свои действия на личном телефоне не подтверждают (ADR-0119): включаем это у роли «Владелец» — здесь ещё без кода.
+  await page.evaluate(() => (window.location.hash = "#/settings/roles"));
+  await page.getByRole("button", { name: /^Владелец/ }).first().click();
+  await page.getByRole("checkbox", { name: "Подтверждать и на личных устройствах" }).click();
+  await page.getByRole("button", { name: "Сохранить роль" }).click();
+  await expect(page.getByRole("dialog").locator("input")).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "Сохранить роль" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   // Операция — тоже по Face ID (замечание 964): окно подтверждения, затем журнал и отвязка телефона.
   const byFace = page.getByRole("dialog").getByRole("button", { name: "По отпечатку" });
   const flip = async () => {
     await page.evaluate(() => (window.location.hash = "#/settings/roles"));
     await page.getByRole("button", { name: /^Продавец/ }).first().click();
     await page.getByRole("button", { name: "Скидки", exact: true }).click();
-    await page.locator('.m-desk [role="switch"], .m-desk input[type="checkbox"]').first().click();
+    await page.getByRole("checkbox", { name: "Скидка ко дню рождения", exact: true }).click();
     await page.getByRole("button", { name: "Сохранить" }).click();
   };
   // Телефон узнал владельца — подтверждено без единого нажатия (замечание 1150).

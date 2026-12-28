@@ -121,13 +121,16 @@ permissions! {
     PosShiftOpenClose = "pos.shift.open_close", Allow, Allow, Allow;
     PosShiftStaffEnd = "pos.shift.staff_end", AllowPin, AllowPin, Deny;
     PosReturn = "pos.return", AllowPin, AllowPin, AllowPin;
+    // Внесение и «Исправить остаток»; изъятие и расход из кассы — отдельным правом (ADR-0119).
     PosCashInOut = "pos.cash_in_out", AllowPin, AllowPin, Deny;
+    PosCashOut = "pos.cash_out", AllowPin, AllowPin, Deny;
     PosDiscountManual = "pos.discount.manual", AllowPin, AllowPin, Deny;
     PosSellNoStock = "pos.sell.no_stock", AllowPin, AllowPin, Deny;
+    PosLineRemove = "pos.line.remove", Allow, Allow, Allow;
     PosDiscountBirthday = "pos.discount.birthday", Allow, Allow, Allow;
     PosCustomerFind = "pos.customer.find", Allow, Allow, Allow;
     SalesReceiptsView = "sales.receipts.view", Allow, Allow, Own;
-    SalesPromosManage = "sales.promos.manage", Allow, Allow, Deny;
+    SalesPromosManage = "sales.promos.manage", AllowPin, AllowPin, Deny;
     SalesCustomersView = "sales.customers.view", Allow, Allow, Deny;
     SalesCustomersEdit = "sales.customers.edit", Allow, Allow, Deny;
     SalesCustomersDelete = "sales.customers.delete", AllowPin, Deny, Deny;
@@ -137,7 +140,7 @@ permissions! {
     StockProductsViewCost = "stock.products.view_cost", Allow, Allow, Deny;
     StockProductsEdit = "stock.products.edit", Allow, Allow, Deny;
     StockReceiptDraft = "stock.receipt.draft", Allow, Allow, Own;
-    StockReceiptPost = "stock.receipt.post", AllowPin, AllowPin, Deny;
+    StockReceiptPost = "stock.receipt.post", Allow, Allow, Deny;
     StockWriteoffDraft = "stock.writeoff.draft", Allow, Allow, Own;
     StockWriteoffPost = "stock.writeoff.post", AllowPin, AllowPin, Deny;
     StockInventoryCount = "stock.inventory.count", Allow, Allow, Allow;
@@ -166,7 +169,7 @@ permissions! {
     AiKbEdit = "ai.kb.edit", Allow, Allow, Deny;
     AiTicketsAll = "ai.tickets.all", Allow, Allow, Own;
     SettingsCompany = "settings.company", Allow, Allow, Deny;
-    SettingsRoles = "settings.roles", Allow, Deny, Deny;
+    SettingsRoles = "settings.roles", AllowPin, Deny, Deny;
     SettingsSecurity = "settings.security", Allow, Deny, Deny;
     SettingsNotify = "settings.notify", Allow, Deny, Deny;
     // Личные и общие устройства магазина (ADR-0107).
@@ -187,6 +190,47 @@ impl Permission {
     /// Право действует только у владельца (ADR-0050 п. 6): в других ролях его не показывают и не сохраняют.
     pub fn owner_only(self) -> bool {
         matches!(self, Permission::StaffAccessClose)
+    }
+
+    /// Действие подтверждают PIN-кодом, и магазин решает это сам — у каждой роли (ADR-0119). Чего здесь нет, проходит
+    /// без кода либо, как вход, подключение устройства и окончание работы, с кодом всегда.
+    pub fn confirmable(self) -> bool {
+        use Permission::*;
+        matches!(
+            self,
+            PosReturn
+                | PosDiscountManual
+                | PosCashInOut
+                | PosCashOut
+                | PosSellNoStock
+                | PosLineRemove
+                | PosShiftOpenClose
+                | SalesPromosManage
+                | SalesCustomersDelete
+                | SalesCustomersEditBirthdate
+                | StockReceiptPost
+                | StockWriteoffPost
+                | StockInventoryPost
+                | StockRevaluePost
+                | StockUnpost
+                | MoneyMonthClose
+                | StaffBadges
+                | StaffAccessClose
+                | StaffPayrollPay
+                | SettingsRoles
+                | SettingsDevices
+                | SettingsBackupRestore
+        )
+    }
+
+    /// Действие в кассе, на которое сотрудник без права просит разрешение (ADR-0119): у роли и в карточке сотрудника три
+    /// значения — «Разрешено», «С разрешением», «Запрещено».
+    pub fn askable(self) -> bool {
+        use Permission::*;
+        matches!(
+            self,
+            PosReturn | PosDiscountManual | PosCashInOut | PosCashOut | PosSellNoStock | PosLineRemove
+        )
     }
 
     /// Право, без которого это не действует: нет экрана, где им пользуются (ADR-0081). Область нужного права — «все».
@@ -240,8 +284,8 @@ mod tests {
     fn matrix_matches_tz_5_2_size_and_codes_are_unique() {
         // 54 права ТЗ §5.2, «Продажа без остатка» (ADR-0038 п. 8), «Настройки уведомлений» (ADR-0046 п. 9),
         // «Личные данные сотрудников» (ADR-0050), «Изменить покупателя» (ADR-0066), «Снять со смены другого сотрудника»
-        // (ADR-0098), «Устройства» (ADR-0107).
-        assert_eq!(MATRIX.len(), 60);
+        // (ADR-0098), «Устройства» (ADR-0107), «Изъятие наличных» и «Удаление товара из чека» (ADR-0119).
+        assert_eq!(MATRIX.len(), 62);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
     }
@@ -272,7 +316,7 @@ mod tests {
     fn seller_defaults_follow_the_matrix() {
         let p = Permission::StockReceiptPost.def();
         assert_eq!(p.default_for(RoleCode::Seller), Grant::Deny);
-        assert_eq!(p.default_for(RoleCode::Manager), Grant::AllowPin);
+        assert_eq!(p.default_for(RoleCode::Manager), Grant::Allow);
         let r = Permission::SalesReceiptsView.def();
         assert_eq!(r.default_for(RoleCode::Seller).scope(), "own");
         assert!(Permission::PosReturn.def().seller.require_pin());
@@ -305,6 +349,19 @@ mod tests {
         }
         assert!(Permission::StaffAccessClose.owner_only());
         assert_eq!(Permission::StaffAccessClose.def().manager, Grant::Deny);
+    }
+
+    #[test]
+    fn pin_by_default_only_where_a_role_can_turn_it_off() {
+        let fixed = [Permission::PosShiftStaffEnd, Permission::SettingsModules];
+        for d in MATRIX.iter().filter(|d| !fixed.contains(&d.permission)) {
+            assert!(
+                !d.owner.require_pin() || d.permission.confirmable(),
+                "{}",
+                d.permission.code()
+            );
+        }
+        assert!(Permission::all().filter(|p| p.askable()).all(Permission::confirmable));
     }
 
     #[test]

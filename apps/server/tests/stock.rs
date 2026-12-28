@@ -146,17 +146,8 @@ async fn first_receipt(app: &Router, auth: &str, r: &Refs) -> (Uuid, Uuid, Uuid,
     assert_eq!(b["lines"][0]["size_label"], "37");
 
     let path = format!("/api/v1/stock/receipts/{doc_id}/post");
-    let no_confirm = post(app, auth, &path, json!({ "confirmation": null })).await;
-    assert_eq!(
-        (no_confirm.status, no_confirm.body["code"].as_str()),
-        (StatusCode::PRECONDITION_REQUIRED, Some("confirm_required"))
-    );
-    let wrong = post(app, auth, &path, pin("9081")).await;
-    assert_eq!(
-        (wrong.status, wrong.body["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("wrong_pin"))
-    );
-    let posted = post(app, auth, &path, pin(PIN)).await;
+    // Приёмка проводится без PIN-кода (ADR-0119).
+    let posted = post(app, auth, &path, json!({ "confirmation": null })).await;
     assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
     assert_eq!(posted.body["status"], "posted");
     (doc_id, sku37, sku38, posted.body)
@@ -178,7 +169,7 @@ async fn receipt_writeoff_and_unpost_follow_fifo_and_balances() {
         scalar(
             &t,
             &s,
-            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'post' AND confirmed_by = 'pin'",
+            "SELECT count(*) FROM audit_log WHERE entity_id = $1 AND action = 'post' AND confirmed_by = 'none'",
             receipt1
         )
         .await,
@@ -843,7 +834,7 @@ async fn search_history_and_labels_for_screens() {
     let wl = get(&app, &owner, &format!("/api/v1/stock/documents/{wid}/labels")).await;
     assert_eq!(wl.status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // История: создание, правки черновика одной записью «Изменение» (замечание 50 к b1.6), проведение с PIN,
+    // История: создание, правки черновика одной записью «Изменение» (замечание 50 к b1.6), проведение,
     // печать; новое сверху.
     let h = get(&app, &owner, &format!("/api/v1/stock/documents/{receipt}/history")).await;
     let actions: Vec<&str> = h
@@ -857,7 +848,7 @@ async fn search_history_and_labels_for_screens() {
     assert!(h.body[2]["comment"].as_str().is_some(), "{:?}", h.body);
     assert_eq!(
         (h.body[1]["confirmed_by"].as_str(), h.body[1]["author"].as_str()),
-        (Some("pin"), Some("Дарья С."))
+        (Some("none"), Some("Дарья С."))
     );
     assert_eq!(h.body[0]["author"], "Татьяна");
     assert_eq!(
