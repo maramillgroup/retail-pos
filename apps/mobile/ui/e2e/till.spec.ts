@@ -104,7 +104,7 @@ test("1101: ответ на оплату потерялся, чек измени
 });
 
 test("1115, 1130: связь вернулась — сдача и без новой цифры; отказ в оплате запоздавший расчёт не стирает", async () => {
-  await add("дутики");
+  await add("кроссовки");
   await expect.poll(due).toBeGreaterThan(0);
   const one = await due();
   await page.getByRole("button", { name: "Оплатить" }).click();
