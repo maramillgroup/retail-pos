@@ -128,6 +128,11 @@ jobs:
           # Версия в меню магазина — номер сборки из метки: «0.1.0-b1.3» (замечание 29 к b1.2).
           case "${GITHUB_REF_NAME:-}" in desktop-v*) export RETAIL_BUILD_LABEL="${GITHUB_REF_NAME#desktop-v}" ;; esac
           pnpm --filter @retail/desktop tauri build ${{ matrix.args }} --config ../../infra/desktop/tauri.local-server.json ${TAURI_EXTRA_ARGS:-}
+          if [ "${UPDATER:-}" = "true" ] && [ -n "${RETAIL_BUILD_LABEL:-}" ]; then
+            bundle=apps/desktop/src-tauri/target/release/bundle
+            [ "$RUNNER_OS" = Windows ] || bundle=apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle
+            infra/desktop/sign-update.sh "$bundle" "$RETAIL_BUILD_LABEL"
+          fi
 
       - name: Программе не нужна внешняя Visual C++ Runtime (ADR-0074)
         if: runner.os == 'Windows'

@@ -14,6 +14,7 @@ on:
       - apps/desktop/src-tauri/Cargo.lock
       - infra/desktop/check-update.mjs
       - infra/desktop/updater-config.mjs
+      - infra/desktop/sign-update.sh
       - .github/workflows/desktop-update.yml
 
 permissions:
@@ -65,6 +66,7 @@ jobs:
             rm -rf "$bundle"
             RETAIL_BUILD_LABEL="0.1.0-b1.$v" pnpm --filter @retail/desktop tauri build --debug \
               --config ../../infra/desktop/tauri.local-server.json --config ../../infra/desktop/tauri.updater.json
+            infra/desktop/sign-update.sh "$bundle" "0.1.0-b1.$v"
             mkdir -p "check/$v"
             if [ "$RUNNER_OS" = Windows ]; then cp "$bundle"/nsis/*.exe "$bundle"/nsis/*.exe.sig "check/$v/"; else cp "$bundle"/macos/*.app.tar.gz* "check/$v/"; fi
           done
