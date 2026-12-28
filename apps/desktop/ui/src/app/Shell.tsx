@@ -318,7 +318,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
     useCallback(() => {
       // Касса спрашивает сервер сама: набранный чек остаётся на экране, а не уходит в «Отложенные» (замечание 1101).
       if (window.location.hash.startsWith("#/pos")) return;
-      if (document.querySelector('[aria-modal="true"]') || document.querySelector(".uk-nset-ev__set") || hasUnsaved()) return;
+      // Выбранный файл Excel и его строки тоже остаются (замечание 1149).
+      if (document.querySelector('[aria-modal="true"], .uk-imp-steps') || document.querySelector(".uk-nset-ev__set") || hasUnsaved()) return;
       keepScroll();
       setEpoch((n) => n + 1);
     }, []),

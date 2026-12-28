@@ -1058,7 +1058,8 @@ export const api = {
   inventoryReviews: (session: string) => request<InventoryReviewList>("GET", "/stock/inventory-reviews", { session }),
   confirmReviews: (session: string, body: InventoryReviewConfirm) => request<InventoryReviewList>("POST", "/stock/inventory-reviews/confirm", { session }, body),
   rejectReviews: (session: string, body: InventoryReviewConfirm) => request<InventoryReviewList>("POST", "/stock/inventory-reviews/reject", { session }, body),
-  document: (session: string, id: string) => request<DocumentView>("GET", `/stock/documents/${id}`, { session }),
+  /** `fresh` — только ответ сервера: без связи — ошибка, а не прошлый ответ. */
+  document: (session: string, id: string, fresh = false) => request<DocumentView>("GET", `/stock/documents/${id}`, { session, fresh }),
   createDocument: (session: string, kind: DocKind, body: DocumentInput) =>
     request<DocumentView>("POST", `/stock/${kind}`, { session }, body),
   saveDocument: (session: string, kind: DocKind, id: string, body: DocumentInput) =>

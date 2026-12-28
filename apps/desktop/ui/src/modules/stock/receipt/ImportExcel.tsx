@@ -19,7 +19,7 @@ import {
   Segmented,
   ConfirmDialog,
 } from "@retail/ui-kit";
-import { api, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
+import { api, RequestError, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { useDropEmptyDraft } from "../drafts";
@@ -139,6 +139,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   const [rows, setRows] = useState<ImportRowInput[]>([]);
   const [check, setCheck] = useState<ImportCheck | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<"errors" | "choice" | "all">("errors");
   const [askCancel, setAskCancel] = useState(false);
   const [page, setPage] = useState(0);
@@ -147,6 +148,11 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   // Пустой черновик, созданный «Новым приходом из Excel», удаляется, если уйти не загрузив («Назад», «Отмена»,
   // переход в меню) — как пустые черновики везде (замечание 67 к b1.6, ADR-0031 п. 6).
   const imported = useRef(false);
+  // Ошибка — в поле зрения: таблица длинная, а кнопка внизу (замечание 1149).
+  const failed = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) failed.current?.scrollIntoView?.({ block: "center" });
+  }, [error]);
   const fresh = doc !== null && doc.lines.length === 0;
   useDropEmptyDraft(session, "receipts", id, () => fresh && !imported.current);
 
@@ -239,18 +245,29 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const apply = async () => {
-    if (!doc || !file) return;
-    setBusy(tr("receipt.adding_rows"));
+    // Второе нажатие, пока идёт первое, ничего не отправляет (замечание 1149).
+    if (!doc || !file || !check || imported.current) return;
+    imported.current = true;
+    setAdding(true);
+    setBusy(tr("receipt.adding_count", { count: check.ready, rows: plural(check.ready, LINES_ACC) }));
     setError(null);
     try {
       // Выбор в окне сопоставления запоминается для магазина (ADR-0028 п. 11).
       const columns = file.headers.flatMap((h, i) => (map[i] ? [{ header: h, field: map[i] as string }] : []));
       await api.importApply(session, id, { version: doc.version, file_name: file.file_name, rows, columns });
-      imported.current = true;
       window.location.hash = stockHref("receipts", id);
     } catch (e) {
-      const t = errorText(env, e, tr("receipt.add_rows_failed"));
-      if (t) setError(t);
+      // Ответ мог потеряться, а строки — добавиться: сервер добавляет все строки сразу или ни одной.
+      const now = await api.document(session, id, true).catch(() => null);
+      if (now && now.version !== doc.version && now.total_qty - doc.total_qty === check.qty) {
+        window.location.hash = stockHref("receipts", id);
+        return;
+      }
+      imported.current = false;
+      // Без связи общая плашка ничего не говорит о строках файла — ошибка нужна и здесь.
+      const t = errorText(env, e, tr("receipt.add_rows_failed")) ?? (e instanceof RequestError && e.offline ? tr("receipt.add_rows_failed") : null);
+      if (t) setError(`${t.replace(/[.\s]+$/, "")}. ${tr(now ? "receipt.nothing_added" : "receipt.add_again_safe")}`);
+      setAdding(false);
       setBusy(null);
     }
   };
@@ -405,7 +422,7 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           <b>{tr("receipt.upload_file")}</b>
           <span>{file ? `${file.file_name} · ${file.rows.length} ${plural(file.rows.length, LINES)}` : tr("receipt.file_limits")}</span>
           <Button variant="secondary" disabled={Boolean(busy)} onClick={() => input.current?.click()}>
-            {file ? tr("receipt.choose_other_file") : tr("receipt.choose_file")}
+            {busy && !check && !adding ? tr("receipt.loading_wait") : file ? tr("receipt.choose_other_file") : tr("receipt.choose_file")}
           </Button>
         </div>
         <div className="uk-imp-step" data-active={check ? "true" : undefined} aria-disabled={check ? undefined : "true"}>
@@ -430,8 +447,12 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
           }}
         />
       </div>
-      {error && <ErrorBanner message={error} />}
-      {busy && (
+      {error && !check && (
+        <div ref={failed}>
+          <ErrorBanner message={error} />
+        </div>
+      )}
+      {busy && !adding && (
         <div className="uk-imp-busy" role="status">
           {busy}
         </div>
@@ -487,10 +508,15 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
               footer={<Pager page={page} pageSize={perPage} total={shown.length} unit={plural(shown.length, LINES)} onPage={setPage} />}
             />
           )}
+          {error && (
+            <div ref={failed}>
+              <ErrorBanner message={error} />
+            </div>
+          )}
           <div className="uk-imp-foot">
-            <span>{check.choices ? tr("receipt.choices_hint") : check.errors ? tr("receipt.errors_hint") : tr("receipt.ready_qty", { qty: check.qty, qty2: plural(check.qty, trForms("common.pair_forms")) })}</span>
+            <span className={adding ? "uk-imp-busy" : undefined} role={adding ? "status" : undefined}>{adding ? busy : check.choices ? tr("receipt.choices_hint") : check.errors ? tr("receipt.errors_hint") : tr("receipt.ready_qty", { qty: check.qty, qty2: plural(check.qty, trForms("common.pair_forms")) })}</span>
             <Button variant="primary" size="lg" disabled={!ready || Boolean(busy)} onClick={() => void apply()}>
-              {tr("receipt.add")} {ready} {plural(ready, LINES_ACC)} {tr("receipt.to_receipt")}
+              {adding ? tr("receipt.loading_wait") : `${tr("receipt.add")} ${ready} ${plural(ready, LINES_ACC)} ${tr("receipt.to_receipt")}`}
             </Button>
           </div>
         </>

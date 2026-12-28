@@ -335,6 +335,24 @@ group("docs", "документы по шагам: приёмка, списан�
       await form(at, `${name}: товар выбран`);
     }
     await closeAll(page);
+    if (list !== "receipts") continue;
+    // Загрузка из Excel: файл, столбцы, строки, итог с кнопкой (замечание 1149).
+    await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
+    await page.getByRole("dialog").getByText("Загрузить из Excel").click();
+    await expect(page.getByText("Скачайте шаблон")).toBeVisible();
+    await see.look(`${name}: из Excel`);
+    const csv = ["Название;Категория;Группа;Размеры;Цена продажи", "Туфли из файла;Обувь;Проверка;36, 37×2;20000", "Туфли без цены;Обувь;Проверка;38;"].join("\n");
+    await page.getByLabel("Файл приёмки").setInputFiles({ name: "остатки.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+    await expect(page.getByRole("dialog")).toContainText("Группа");
+    await form(at, `${name}: столбцы файла`);
+    await page.getByRole("button", { name: "Проверить строки" }).click();
+    await expect(page.getByRole("button", { name: /^Добавить 1 / })).toBeEnabled();
+    await form(at, `${name}: строки файла`);
+    await page.route("**/import", (r) => r.abort());
+    await page.getByRole("button", { name: /^Добавить 1 / }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await see.look(`${name}: строки не добавились`);
+    await page.unroute("**/import");
   }
 });
 

@@ -95,8 +95,9 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   useReconnect(
     useCallback(() => {
       // Набранный чек остаётся на экране: касса сама спрашивает сервер. Документ по шагам — тоже: он открывался бы снова
-      // на первом шаге, а пустой черновик удалился бы, как при уходе с него (замечание 1139).
-      if (document.querySelector('[aria-modal="true"], .m-steps') || window.location.hash.startsWith("#/pos") || hasUnsaved()) return;
+      // на первом шаге, а пустой черновик удалился бы, как при уходе с него (замечание 1139). Загрузка из Excel — тоже:
+      // выбранный файл и его строки пропали бы (замечание 1149).
+      if (document.querySelector('[aria-modal="true"], .m-steps, .uk-imp-steps') || window.location.hash.startsWith("#/pos") || hasUnsaved()) return;
       setEpoch((n) => n + 1);
     }, []),
   );

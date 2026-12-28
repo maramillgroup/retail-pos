@@ -1774,6 +1774,33 @@ body {
 .m-desk :is(.uk-banner, .uk-done) {
   margin: 0 14px;
 }
+/* «Загрузить из Excel»: заголовок и вкладки не у самого края, итог с кнопкой — во всю ширину (замечание 1149). */
+.m-desk :is(.uk-imp-head, .uk-imp-tabs, .uk-imp-steps + .uk-imp-busy) {
+  padding: 0 14px;
+}
+.m-desk .uk-imp-tabs {
+  flex-wrap: wrap;
+}
+.m-desk .uk-imp-foot {
+  border: 0;
+  border-radius: 0;
+  padding: 14px;
+}
+.m-desk .uk-imp-muted {
+  color: var(--muted);
+}
+/* Столбец файла над полем программы: рядом название поля не помещалось. */
+.uk-cm__row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+}
+.uk-cm__row--head {
+  display: none;
+}
+.m-desk .uk-imp-foot .uk-btn {
+  width: 100%;
+}
 .m-desk .uk-kpis {
   display: grid;
   grid-template-columns: 1fr 1fr;

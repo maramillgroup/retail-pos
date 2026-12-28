@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, pick, resetViews, typePin } from "./helpers";
+import { apiAs, docMenu, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** «Заводской артикул» (ADR-0083): форма приёмки, загрузка из Excel, карточка и список. Товары — свои. */
@@ -91,6 +91,32 @@ test("форма приёмки: такой заводской артикул у
   const doc = await call<{ lines: { name: string; article: string; qty: number }[] }>("GET", `/stock/documents/${d.id}`);
   expect(doc.lines.find((l) => l.article === g.article)?.qty).toBe(3);
   expect(Number(doc.lines.find((l) => l.name === "Туфли белые")?.article)).toBeGreaterThan(Number(g.article));
+});
+
+test("1149: из пустой приёмки — «Загрузить из Excel»: черновик не удаляется, строки добавляются один раз", async ({ page }) => {
+  const call = await enter(page);
+  const d = await call<{ id: string }>("POST", "/stock/receipts", { doc_date: today(), lines: [] });
+  await go(page, `#/stock/receipts/${d.id}`);
+  await docMenu(page, "Загрузить из Excel");
+  const name = `Туфли ${Date.now() % 1_000_000}`;
+  const csv = ["Название;Категория;Размеры;Цена продажи", `${name};Обувь;37×2;20000`].join("\n");
+  await page.getByLabel("Файл приёмки").setInputFiles({ name: "приёмка.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+  const add = page.getByRole("button", { name: "Добавить 1 строку в приёмку" });
+  // Не дошло — ошибка рядом с кнопкой, строки на месте.
+  await page.route("**/import", (r) => r.abort());
+  await add.click();
+  await expect(page.getByRole("alert").filter({ hasText: "ничего не добавлено" })).toBeVisible();
+  await page.unroute("**/import");
+  await page.route("**/import", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    await r.continue();
+  });
+  await add.dblclick();
+  await expect(page.getByRole("button", { name: "Идёт загрузка. Подождите" })).toBeDisabled();
+  await expect(page.getByRole("table", { name: "Позиции" })).toContainText(name);
+  await page.unroute("**/import");
+  const doc = await call<{ total_qty: number }>("GET", `/stock/documents/${d.id}`);
+  expect(doc.total_qty).toBe(2);
 });
 
 test("Excel: похожий товар ждёт выбора; карточка и список показывают заводской артикул", async ({ page }) => {
