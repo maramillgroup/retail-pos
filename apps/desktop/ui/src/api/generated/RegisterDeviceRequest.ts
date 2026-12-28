@@ -7,4 +7,8 @@ export type RegisterDeviceRequest = { email: string, password: string, device_na
 /**
  * Чьё устройство (ADR-0107); нет — общее.
  */
-owner_user_id?: string, };
+owner_user_id?: string, 
+/**
+ * Какой из магазинов владельца; не нужен, когда он один (ADR-0110).
+ */
+store_id?: string, };

@@ -247,8 +247,9 @@ mod tests {
     #[test]
     fn every_account_route_is_listed() {
         // Меняют не учётные записи: регистрация и вход, Face ID (только на сервере учёта), подтверждения.
-        const OTHER: [&str; 13] = [
+        const OTHER: [&str; 14] = [
             "/devices/register",
+            "/devices/register/stores",
             "/devices/register/people",
             "/devices/unlink",
             "/login/pin",

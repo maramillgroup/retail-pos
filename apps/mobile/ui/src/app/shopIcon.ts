@@ -9,13 +9,13 @@ const YEAR = 31_536_000;
 /** Программа открыта со значка на экране «Домой», а не вкладкой браузера. */
 export const fromIcon = () => window.matchMedia("(display-mode: standalone)").matches;
 
-/** Страница уже со значком магазина. */
-const branded = () => document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.getAttribute("href")?.includes("/store/") === true;
+/** Страница уже со значком этого магазина: у владельца их бывает несколько (ADR-0110). */
+const branded = (code: string) => document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.getAttribute("href")?.includes(`/store/${code}/`) === true;
 
 /** Запомнить магазин телефона. `true` — страницу стоит открыть заново: значок на ней ещё общий. */
 export async function rememberShop(device: string): Promise<boolean> {
   if (inApp()) return false;
   const { code } = await api.phoneLink(device);
   document.cookie = `${COOKIE}=${code}; path=/phone/; max-age=${YEAR}; samesite=lax${window.location.protocol === "https:" ? "; secure" : ""}`;
-  return !fromIcon() && !branded();
+  return !fromIcon() && !branded(code);
 }

@@ -1,6 +1,7 @@
 //! Демонстрационный магазин для сервера разработки (ADR-0002: только тестовые данные).
 
 use contracts::RoleCode;
+use module_auth::services::owner::{self, Claim};
 use module_auth::{NewUser, create_user, issue_badge};
 use module_core::tenants::NewTenant;
 use platform::{AppResult, Db};
@@ -49,6 +50,14 @@ pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) 
         Some("female"),
     )
     .await?;
+    if !matches!(
+        owner::claim(&mut tx, tenant_id, owner_email, owner_password).await?,
+        Claim::New
+    ) {
+        return Err(platform::AppError::Config(
+            "этот e-mail уже у владельца другого магазина".into(),
+        ));
+    }
     let people: [(&str, Option<&str>, RoleCode); 3] = [
         ("Дарья", Some("С."), RoleCode::Owner),
         ("Марина", None, RoleCode::Manager),

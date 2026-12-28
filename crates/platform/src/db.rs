@@ -62,6 +62,16 @@ impl Db {
         Ok(tx)
     }
 
+    /// Перейти в другой магазин в той же транзакции: у одного владельца их несколько, и изменение либо действует во
+    /// всех, либо ни в одном (ADR-0110).
+    pub async fn switch_tenant(conn: &mut sqlx::PgConnection, tenant_id: Uuid) -> AppResult<()> {
+        sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+            .bind(tenant_id.to_string())
+            .execute(conn)
+            .await?;
+        Ok(())
+    }
+
     /// То же, но все запросы видят базу на один момент и ничего не меняют: копия данных магазина.
     pub async fn tenant_snapshot(&self, tenant_id: Uuid) -> AppResult<Transaction<'static, Postgres>> {
         let mut tx = self.pool.begin().await?;

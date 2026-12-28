@@ -135,12 +135,17 @@ export function App() {
     case "register":
       return (
         <Register
-          onRegistered={async (token, name) => {
+          onRegistered={async (token, name, first) => {
             prefs.saveDevice(token, name);
-            // Со второго открытия страница уже со значком магазина: его и поставят на экран «Домой».
-            if (await rememberShop(token).catch(() => false)) return window.location.reload();
+            // Со второго открытия страница уже со значком магазина: его и поставят на экран «Домой». У только что созданного
+            // магазина логотипа ещё нет, и открывать заново незачем.
+            if (!first && (await rememberShop(token).catch(() => false))) return window.location.replace(window.location.pathname);
             setDevice(token);
-            setPhase({ kind: "lock", reason: null, previous: null });
+            const lockScreen = () => setPhase({ kind: "lock", reason: null, previous: null });
+            if (!first) return lockScreen();
+            // Магазин только что создали: владелец входит сам, PIN-код он уже задал (ADR-0110).
+            setPhase({ kind: "loading" });
+            api.loginPin(token, first.user, first.pin).then((r) => onLogin(r, null, false), lockScreen);
           }}
         />
       );

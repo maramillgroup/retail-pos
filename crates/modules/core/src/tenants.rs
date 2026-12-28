@@ -65,6 +65,15 @@ pub async fn main_store(conn: &mut PgConnection) -> AppResult<Option<Uuid>> {
     repo::first_store(conn).await
 }
 
+/// Магазины тенанта: код, название, город. В этапе 1 он один.
+pub async fn stores(conn: &mut PgConnection) -> AppResult<Vec<(Uuid, String, String)>> {
+    Ok(
+        sqlx::query_as("SELECT id, name, city FROM stores ORDER BY created_at, id")
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
 /// Базовая валюта учёта тенанта (ISO 4217, ТЗ 6.1).
 pub async fn currency(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<String> {
     repo::tenant_currency(conn, tenant_id)

@@ -3,6 +3,7 @@ pub mod confirm;
 pub mod devices;
 pub mod face;
 pub mod login;
+pub mod owner;
 pub mod roles;
 pub mod security;
 pub mod staff;

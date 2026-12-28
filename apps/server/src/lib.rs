@@ -3,11 +3,13 @@
 pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
+pub mod mail;
 pub mod new_store;
 pub mod pg_install;
 pub mod phone;
 pub mod relay;
 pub mod seed;
+pub mod signup;
 
 use std::sync::Arc;
 
@@ -160,7 +162,7 @@ pub fn app_with_cors(state: AppState, origins: &[String]) -> Router {
 /// То же с резервными копиями магазинов — рабочий сервер учёта.
 pub fn app_with_backups(state: AppState, origins: &[String], backups: module_backup::Backups) -> Router {
     let router = module_backup::nest_into(
-        central_modules(Assistant::central()),
+        central_modules(Assistant::central(), signup::Signup::from_env()),
         module_backup::Place::Server(backups),
     );
     with_cors(finish(router, state), origins)
@@ -208,10 +210,12 @@ pub fn app(state: AppState) -> Router {
     app_with_assistant(state, Assistant::central())
 }
 
-/// Модули и регистрация покупателя: она есть только у сервера учёта, на компьютере магазина её нет.
-fn central_modules(assistant: Assistant) -> Router<AppState> {
-    module_sales::public_routes()
-        .nest_into(modules(assistant), "public")
+/// Модули, регистрация покупателя и создание магазина: они есть только у сервера учёта, на компьютере магазина их нет.
+fn central_modules(assistant: Assistant, signup: signup::Signup) -> Router<AppState> {
+    let router = module_sales::public_routes().nest_into(modules(assistant), "public");
+    signup::routes()
+        .nest_into(router, "owner")
+        .layer(Extension(signup))
         .route("/reg/{code}", get(signup_page))
 }
 
@@ -232,7 +236,12 @@ async fn signup_page() -> impl IntoResponse {
 
 /// То же с другими службами ИИ (тесты — с заглушкой).
 pub fn app_with_assistant(state: AppState, assistant: Assistant) -> Router {
-    finish(central_modules(assistant), state)
+    finish(central_modules(assistant, signup::Signup::from_env()), state)
+}
+
+/// То же со своими правилами создания магазинов (тесты — с заглушкой писем).
+pub fn app_with_signup(state: AppState, signup: signup::Signup) -> Router {
+    finish(central_modules(Assistant::central(), signup), state)
 }
 
 fn modules(assistant: Assistant) -> Router<AppState> {

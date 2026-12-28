@@ -3,8 +3,8 @@
 
 use chrono::{DateTime, Duration, Utc};
 use contracts::api::{
-    ChangePasswordRequest, Confirmation, LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest,
-    RegisterDeviceResponse, RegisterPeopleRequest,
+    ChangePasswordRequest, Confirmation, LockScreenUser, LoginResponse, Me, MenuItem, OwnerStore,
+    RegisterDeviceRequest, RegisterDeviceResponse, RegisterPeopleRequest,
 };
 use contracts::menu::visible_sections;
 use module_core::audit::{self, Action, Confirmed};
@@ -42,10 +42,10 @@ fn global_fail(add: bool) -> bool {
     g.1 > REGISTER_GLOBAL_PER_MINUTE
 }
 
-/// Владелец магазина по e-mail и паролю (ТЗ 4.3). Защита от перебора (замечание 223): 5 неверных
+/// Магазины владельца по его e-mail и паролю, хотя бы один (ТЗ 4.3). Защита от перебора (замечание 223): 5 неверных
 /// попыток на один e-mail — пауза 15 минут, со всех адресов — не больше 60 неверных в минуту; ответ и время ответа
 /// одинаковые, есть такой владелец или нет (пароль сверяется всегда — с хэшем владельца или с подставным).
-async fn owner_by_password(db: &Db, email: &str, password: &str) -> AppResult<repo::OwnerLogin> {
+async fn owner_by_password(db: &Db, email: &str, password: &str) -> AppResult<Vec<repo::OwnerLogin>> {
     let email = email.trim();
     let key = platform::files::sha256_hex(email.to_lowercase().as_bytes());
     let now = Utc::now();
@@ -60,29 +60,65 @@ async fn owner_by_password(db: &Db, email: &str, password: &str) -> AppResult<re
             minutes = minutes_left(until, now)
         )));
     }
-    let owner = repo::owner_by_email(&mut tx, email).await?;
+    let mut owners = repo::owners_by_email(&mut tx, email).await?;
     let dummy = DUMMY_HASH.get_or_init(|| secret::hash("нет такого владельца").unwrap_or_default());
-    let hash = owner.as_ref().and_then(|o| o.password_hash.as_deref()).unwrap_or(dummy);
+    let hash = super::owner::password_hash(&owners).unwrap_or(dummy);
     let password_ok = secret::verify(password, hash);
-    let owner = match owner {
-        Some(o) if password_ok && o.access_closed_at.is_none() && o.password_hash.is_some() => o,
-        _ => {
-            let failed = failed + 1;
-            let lock = (failed >= REGISTER_ATTEMPTS).then(|| now + Duration::minutes(REGISTER_PAUSE_MINUTES));
-            repo::record_register_failure(&mut tx, &key, if lock.is_some() { 0 } else { failed }, lock).await?;
-            tx.commit().await?;
-            global_fail(true);
-            return Err(AppError::Validation(i18n::tr("login-wrong-password").into()));
-        }
-    };
+    owners.retain(|o| o.access_closed_at.is_none() && o.password_hash.is_some());
+    if !password_ok || owners.is_empty() {
+        let failed = failed + 1;
+        let lock = (failed >= REGISTER_ATTEMPTS).then(|| now + Duration::minutes(REGISTER_PAUSE_MINUTES));
+        repo::record_register_failure(&mut tx, &key, if lock.is_some() { 0 } else { failed }, lock).await?;
+        tx.commit().await?;
+        global_fail(true);
+        return Err(AppError::Validation(i18n::tr("login-wrong-password").into()));
+    }
     repo::reset_register_attempts(&mut tx, &key).await?;
     tx.commit().await?;
-    Ok(owner)
+    Ok(owners)
+}
+
+/// Магазины владельца по e-mail и паролю — с тем, под кем он в каждом (ADR-0110).
+async fn stores_by_password(db: &Db, email: &str, password: &str) -> AppResult<Vec<(repo::OwnerLogin, OwnerStore)>> {
+    let mut found = Vec::new();
+    for owner in owner_by_password(db, email, password).await? {
+        let mut tx = db.tenant_tx(owner.tenant_id).await?;
+        let stores = tenants::stores(&mut tx).await?;
+        tx.commit().await?;
+        found.extend(
+            stores
+                .into_iter()
+                .map(|(store_id, name, city)| (owner.clone(), OwnerStore { store_id, name, city })),
+        );
+    }
+    Ok(found)
+}
+
+pub async fn owner_stores(db: &Db, email: &str, password: &str) -> AppResult<Vec<OwnerStore>> {
+    let found = stores_by_password(db, email, password).await?;
+    Ok(found.into_iter().map(|(_, s)| s).collect())
+}
+
+/// Магазин, который подключают. Их несколько, а какой — не сказано: программа прежней версии, наугад не подключаем.
+async fn chosen_store(
+    db: &Db,
+    email: &str,
+    password: &str,
+    store_id: Option<Uuid>,
+) -> AppResult<(repo::OwnerLogin, Uuid)> {
+    let mut found = stores_by_password(db, email, password).await?;
+    match store_id {
+        Some(id) => found.retain(|(_, s)| s.store_id == id),
+        None if found.len() > 1 => return Err(AppError::Validation(i18n::tr("register-choose-store").into())),
+        None => {}
+    }
+    let (owner, store) = found.pop().ok_or(AppError::NotFound)?;
+    Ok((owner, store.store_id))
 }
 
 /// Сотрудники, из которых владелец магазина выбирает, чьё подключается устройство (ADR-0107).
 pub async fn register_people(db: &Db, req: &RegisterPeopleRequest) -> AppResult<Vec<LockScreenUser>> {
-    let owner = owner_by_password(db, &req.email, &req.password).await?;
+    let (owner, _) = chosen_store(db, &req.email, &req.password, req.store_id).await?;
     let mut tx = db.tenant_tx(owner.tenant_id).await?;
     let mut users = repo::active_users(&mut tx).await?;
     tx.commit().await?;
@@ -93,9 +129,8 @@ pub async fn register_people(db: &Db, req: &RegisterPeopleRequest) -> AppResult<
 
 /// Регистрация компьютера или телефона по e-mail и паролю владельца (ТЗ 4.3).
 pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<RegisterDeviceResponse> {
-    let owner = owner_by_password(db, &req.email, &req.password).await?;
+    let (owner, store_id) = chosen_store(db, &req.email, &req.password, req.store_id).await?;
     let mut tx = db.tenant_tx(owner.tenant_id).await?;
-    let store_id = tenants::main_store(&mut tx).await?.ok_or(AppError::NotFound)?;
     let device = devices::register(
         &mut tx,
         devices::NewDevice {
@@ -399,7 +434,7 @@ pub async fn change_pin(db: &Db, ctx: &Ctx, current: &str, new_pin: &str) -> App
     Ok(())
 }
 
-/// Владелец меняет свой пароль: прежний сверяется так же, как при подключении устройства, — с паузой после неверных.
+/// Владелец меняет свой пароль, сразу для всех своих магазинов: прежний сверяется так же, как при подключении устройства, — с паузой после неверных.
 pub async fn change_password(db: &Db, ctx: &Ctx, req: &ChangePasswordRequest) -> AppResult<()> {
     let user_id = ctx.user()?;
     let new = req.new_password.as_str();
@@ -412,32 +447,19 @@ pub async fn change_password(db: &Db, ctx: &Ctx, req: &ChangePasswordRequest) ->
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let email = repo::own_email(&mut tx, user_id).await?.ok_or(AppError::Forbidden)?;
     tx.commit().await?;
-    let owner = owner_by_password(db, &email, &req.current_password)
+    let owners = owner_by_password(db, &email, &req.current_password)
         .await
         .map_err(|e| match e {
             AppError::Validation(_) => AppError::Validation(i18n::tr("password-wrong").into()),
             e => e,
         })?;
-    if owner.user_id != user_id {
+    if !owners.iter().any(|o| o.user_id == user_id) {
         return Err(AppError::Forbidden);
     }
+    let hash = secret::hash(new)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    repo::set_password(&mut tx, user_id, &secret::hash(new)?).await?;
-    audit::record(
-        &mut tx,
-        audit::Entry {
-            tenant_id: ctx.tenant_id,
-            user_id: Some(user_id),
-            device_id: ctx.device_id,
-            entity: "users",
-            entity_id: user_id,
-            action: Action::Update,
-            confirmed_by: Confirmed::None,
-            diff: None,
-            comment: Some(i18n::tr("password-changed")),
-        },
-    )
-    .await?;
+    let device = ctx.device_id.map(|d| (ctx.tenant_id, d));
+    super::owner::set_password(&mut tx, &email, &hash, device, i18n::tr("password-changed")).await?;
     tx.commit().await?;
     Ok(())
 }

@@ -150,7 +150,7 @@ export function ForcedPinChange(props: { session: string; knownCurrent: string |
 }
 
 /** Подпись и поле PIN — как в остальных окнах PIN (четыре кружка). */
-function PinRow({
+export function PinRow({
   label,
   value,
   onChange,
