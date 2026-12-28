@@ -207,5 +207,9 @@ test("1139: связь прервалась и вернулась — докум
   await expect.poll(() => page.evaluate(() => (window as unknown as { back: number }).back)).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
   await expect(steps.getByRole("button", { name: "Проверка", exact: true })).toHaveAttribute("aria-current", "page");
+  // Пустой черновик удаляется, когда с него уходят: иначе «+» на другом телефоне открыл бы его только для просмотра.
+  const dropped = page.waitForResponse((r) => r.url().endsWith("/delete"));
+  await open("#/stock/writeoffs");
+  await dropped;
   errors.splice(0);
 });
