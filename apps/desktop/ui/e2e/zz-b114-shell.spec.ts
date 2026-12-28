@@ -265,7 +265,7 @@ test("385: 640 и 760 px — без пустой полосы между ито�
 
 test("413, 414, 415: путь «Настройки › вкладка»; текст внизу чека и плитки тем — на всю ширину", async ({ page }) => {
   await enter(page);
-  for (const [hash, tab] of [["company", "Профиль компании"], ["roles", "Роли и права"], ["security", "PIN и защита"], ["notify", "Уведомления"], ["print", "Печать"], ["sync", "Связь и копии"], ["look", "Внешний вид"]]) {
+  for (const [hash, tab] of [["company", "Профиль компании"], ["roles", "Роли и права"], ["security", "Конфиденциальность и безопасность"], ["notify", "Уведомления"], ["print", "Печать"], ["sync", "Связь и копии"], ["look", "Внешний вид"]]) {
     await go(page, `#/settings/${hash}`);
     await expect(crumbs(page)).toHaveText(`Настройки›${tab}`);
   }

@@ -1,9 +1,13 @@
-import { useCallback } from "react";
-import { ErrorBanner, SettingHint, SettingLine, SettingPick, SettingsColumns, SettingsGroup, SettingsScreen, SettingSwitch, Skeleton, type SettingOption } from "@retail/ui-kit";
+import { useCallback, useContext, useEffect } from "react";
+import { ErrorBanner, SettingHint, SettingLine, SettingPick, SectionTabs, SettingsColumns, SettingsGroup, SettingsPages, SettingsScreen, SettingSwitch, Skeleton, type SettingOption } from "@retail/ui-kit";
 import { api, type SecuritySettings } from "../../api/client";
 import type { ConfirmGroup } from "../../app/security";
+import { replaceHash } from "../../app/nav";
+import { DevicesPart } from "./DevicesPart";
 import { NotifyLink } from "./NotifyLink";
-import { SettingsTabs } from "./tabs";
+import { OwnerPassword } from "./OwnerPassword";
+import { SecurityOverviewPart } from "./SecurityOverview";
+import { securityParts, SettingsAccess, SettingsTabs, type SecurityPart } from "./tabs";
 import { changed, useSetting } from "./useSetting";
 import { tr } from "../../i18n";
 
@@ -35,8 +39,39 @@ const PAUSES: SettingOption[] = [
   ["10/15", tr("settings.pin_pause", { n: 10, m: 15 })],
 ];
 
-/** «Настройки › PIN и защита» (ТЗ 4.3, 9.9; ADR-0068, 0086): право «PIN и защита», есть у владельца. */
-export function SecurityPage({ session, company, roles, onSecurity }: { session: string; company: boolean; roles: boolean; onSecurity: (s: SecuritySettings) => void }) {
+/**
+ * «Настройки › Конфиденциальность и безопасность» (ADR-0109): «Обзор», «Подтверждения», «Вход» — по праву
+ * `settings.security`, «Устройства» — по `settings.devices`. На телефоне части не разделены: его список карточек уже
+ * открывает каждую своей страницей.
+ */
+export function SecurityPage({ session, company, roles, own, hash, onSecurity }: { session: string; company: boolean; roles: boolean; /** Вошёл владелец. */ own: boolean; hash: string; onSecurity: (s: SecuritySettings) => void }) {
+  const can = useContext(SettingsAccess);
+  const phone = useContext(SettingsPages) !== null;
+  const parts = securityParts(can);
+  // Прежний адрес вкладки «Устройства».
+  const old = hash.startsWith("#/settings/devices");
+  const asked = parts.find((p) => (p.key === "devices" && old) || (p.key !== "overview" && hash.startsWith(p.href)));
+  const part = (asked ?? parts[0])?.key;
+  useEffect(() => {
+    if (old) replaceHash(phone ? `#/settings/security?card=${encodeURIComponent(tr("settings.devices_of_store"))}` : "#/settings/security/devices");
+  }, [old, phone]);
+  const open = (key: SecurityPart) => (phone ? parts.some((p) => p.key === key) : part === key);
+  return (
+    <SettingsScreen
+      tabs={
+        <>
+          <SettingsTabs current="security" company={company} roles={roles} />
+          {!phone && parts.length > 1 && <SectionTabs sub label={tr("settings.security_parts")} current={part ?? ""} tabs={parts} />}
+        </>
+      }
+    >
+      {can.includes("settings.security") && <Protection session={session} own={own} can={can} open={open} onSecurity={onSecurity} />}
+      {open("devices") && <DevicesPart session={session} />}
+    </SettingsScreen>
+  );
+}
+
+function Protection({ session, own, can, open, onSecurity }: { session: string; own: boolean; can: string[]; open: (p: SecurityPart) => boolean; onSecurity: (s: SecuritySettings) => void }) {
   const load = useCallback(() => api.security(session), [session]);
   const save = useCallback(
     async (s: SecuritySettings, was: SecuritySettings) => {
@@ -64,27 +99,46 @@ export function SecurityPage({ session, company, roles, onSecurity }: { session:
       <Skeleton />
     );
   return (
-    <SettingsScreen tabs={<SettingsTabs current="security" company={company} roles={roles} />}>
+    <>
       {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
+      {open("overview") && <SecurityOverviewPart session={session} settings={s} can={can} />}
+      {open("confirm") && (
       <SettingsColumns
         left={
           <>
             <SettingsGroup title={tr("settings.confirm_till")} hint={tr("settings.confirm_till_text")}>
               {confirms(TILL)}
             </SettingsGroup>
-            <SettingsGroup title={tr("settings.confirm_stock")} hint={tr("settings.confirm_stock_text")}>
-              {confirms(STOCK)}
+            <SettingsGroup title={tr("settings.confirm_always")} hint={tr("settings.confirm_always_hint")}>
+              <SettingLine name={tr("settings.confirm_always_list")} summary={tr("settings.confirm_always_short")}>
+                <SettingHint>{tr("settings.confirm_always_text")}</SettingHint>
+              </SettingLine>
+              <SettingLine name={tr("settings.confirm_no_right")} summary={tr("settings.confirm_no_right_short")}>
+                <SettingHint>{tr("settings.confirm_no_right_text")}</SettingHint>
+              </SettingLine>
             </SettingsGroup>
           </>
         }
-        right={
+        right={<SettingsGroup title={tr("settings.confirm_stock")} hint={tr("settings.confirm_stock_text")}>
+              {confirms(STOCK)}
+            </SettingsGroup>}
+      />
+      )}
+      {open("login") && (
+      <SettingsColumns
+        left={
           <>
             <SettingsGroup title={tr("settings.sign_in")} hint={tr("settings.sign_in_text")}>
               <SettingLine name={tr("settings.sign_in_how")} summary={tr("settings.sign_in_how_is")}>
                 <SettingHint>{tr("settings.sign_in_how_text")}</SettingHint>
                 <SettingHint>{tr("settings.lost_badge_text")}</SettingHint>
               </SettingLine>
+              {own && <OwnerPassword session={session} />}
             </SettingsGroup>
+          </>
+        }
+        right={
+          <>
             <SettingsGroup title={tr("settings.autolock")} hint={tr("settings.autolock_text")}>
               {!s ? (
                 <Skeleton />
@@ -112,17 +166,10 @@ export function SecurityPage({ session, company, roles, onSecurity }: { session:
               )}
               <NotifyLink name={tr("settings.wrong_pin_notice")} event="staff.wrong_pin" />
             </SettingsGroup>
-            <SettingsGroup title={tr("settings.confirm_always")} hint={tr("settings.confirm_always_hint")}>
-              <SettingLine name={tr("settings.confirm_always_list")} summary={tr("settings.confirm_always_short")}>
-                <SettingHint>{tr("settings.confirm_always_text")}</SettingHint>
-              </SettingLine>
-              <SettingLine name={tr("settings.confirm_no_right")} summary={tr("settings.confirm_no_right_short")}>
-                <SettingHint>{tr("settings.confirm_no_right_text")}</SettingHint>
-              </SettingLine>
-            </SettingsGroup>
           </>
         }
       />
-    </SettingsScreen>
+      )}
+    </>
   );
 }

@@ -12,7 +12,8 @@
 | --- | --- | --- |
 | `POST /devices/register` | Public | владелец регистрирует компьютер по e-mail и паролю, получает токен устройства |
 | `POST /devices/register/people` | Public | сотрудники магазина по e-mail и паролю владельца: чьим сделать телефон (ADR-0107) |
-| `GET /devices` | `settings.devices` | устройства магазина: общее или чьё |
+| `GET /devices` | `settings.devices` | устройства магазина: общее или чьё, когда было на связи, открыта ли смена |
+| `POST /devices/{id}/unlink` | `settings.devices` + PIN или бейдж | отвязать другое устройство (ADR-0109); личное владельца — только он сам |
 | `POST /devices/{id}/owner` | `settings.devices` + PIN или бейдж | сделать устройство личным или общим |
 | `GET /lock-screen/users` | Device | сотрудники для экрана блокировки; на личном устройстве — только его владелец |
 | `POST /login/pin` | Device | вход по PIN; 5 неверных — пауза 5 минут |
@@ -26,6 +27,8 @@
 | `GET /me` | Session | сотрудник, роль, права, меню по правам |
 | `GET /confirmers` | Session | кто может подтвердить действие за другого: сотрудники и их права из `BY_ANY` |
 | `POST /pin/change` | Session | смена своего PIN; временный PIN обязательно меняется при первом входе |
+| `POST /password/change` | Session, только владелец | смена пароля владельца, прежний обязателен (ADR-0109) |
+| `GET /security/overview` | `settings.security` | для «Обзора»: временные PIN-коды, число устройств |
 | `GET /roles` | `settings.roles` | роли магазина |
 | `POST /roles/{id}/name` | `settings.roles` | переименовать роль, в том числе встроенную; права не меняются |
 | `GET /roles/{id}` | `settings.roles` | роль: права по разделам матрицы 5.2, блоки Главной, можно ли менять права |

@@ -279,7 +279,7 @@ test("496–498: табель помещается в окно 1368, забыт�
 test("499, 504: слова в таблице Помощника не рвутся; ссылка в настройках — под названием строки", async ({ page }) => {
   await page.setViewportSize({ width: 1368, height: 860 });
   await enter(page);
-  for (const hash of ["#/settings/sync", "#/settings/security"]) {
+  for (const hash of ["#/settings/sync", "#/settings/security/login"]) {
     await go(page, hash);
     const link = page.getByRole("link", { name: "Настроить в «Уведомлениях»" });
     await expect(link).toBeVisible();

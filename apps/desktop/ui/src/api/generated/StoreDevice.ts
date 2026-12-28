@@ -11,4 +11,8 @@ owner_user_id: string | null,
 /**
  * Устройство, с которого смотрят.
  */
-this: boolean, };
+this: boolean, 
+/**
+ * Последний раз было на связи; `None` — неизвестно: списком без связи ответил компьютер.
+ */
+last_seen_at: string | null, shift_open: boolean, };
