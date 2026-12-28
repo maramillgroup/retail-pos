@@ -210,3 +210,23 @@ test("ручная скидка — у каждого сотрудника: на
   await expect(page.getByRole("checkbox", { name: /Ручная скидка/ })).toHaveCount(0);
   await expect(page.getByText(/Ручная скидка/)).toBeVisible();
 });
+
+test("личный телефон: QR-код и 6 цифр в карточке, отменённый код не подключает (ADR-0117)", async ({ page }) => {
+  await enter(page);
+  await openStaff(page);
+  await page.getByRole("table", { name: "Сотрудники" }).getByText("Татьяна").first().click();
+  await page.getByRole("button", { name: "Подключить телефон" }).click();
+  await page.getByRole("dialog").getByLabel("PIN-код").fill("4821");
+  await page.getByRole("button", { name: "Показать код" }).click();
+  const shown = page.getByRole("dialog", { name: "Личный телефон: Татьяна" });
+  await expect(shown.getByRole("img")).toBeVisible();
+  const code = ((await shown.getByLabel("Код подключения").textContent()) ?? "").replace(/\s/g, "");
+  expect(code).toMatch(/^\d{6}$/);
+  const device = await page.evaluate(() => window.localStorage.getItem("retail.device_token"));
+  const { code: shop } = (await (await page.request.get(`${API}/sales/phone-page`, { headers: { "x-device-token": device ?? "" } })).json()) as { code: string };
+  const check = () => page.request.post(`${API}/phone/check`, { data: { shop, code } });
+  expect((await check()).ok()).toBe(true);
+  await shown.getByRole("button", { name: "Отменить код" }).click();
+  await expect(shown).toHaveCount(0);
+  expect((await check()).status()).toBe(422);
+});
