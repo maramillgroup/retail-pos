@@ -6,13 +6,14 @@ import { installJournal } from "@desktop/app/journal";
 import { prefs } from "@desktop/app/prefs";
 import { App } from "./app/App";
 import { installNav } from "./app/nav";
-import { followKeyboard, followTheme, quietFields, quietFocus } from "./app/phone";
+import { followKeyboard, followTheme, keepPageInPlace, quietFields, quietFocus } from "./app/phone";
 import { listenPushTaps } from "./app/push";
 import "./style.css";
 
 installJournal(__APP_VERSION__);
 installNav();
 followKeyboard();
+keepPageInPlace();
 followTheme();
 quietFields();
 quietFocus();
