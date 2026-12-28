@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { fold } from "./format";
 import { Icon } from "./icons";
-import { boxInWindow } from "./place";
+import { useListPlace } from "./place";
 import { tr } from "./i18n";
 
 /**
@@ -45,16 +45,13 @@ export function PickList({
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  // Внизу нет места — список открывается вверх (замечание 75 к b1.6).
-  const [up, setUp] = useState(false);
-  // В таблице (прокрутка вбок) список не обрезается краем таблицы — стоит поверх окна у кнопки (замечание 212).
-  const [fixedAt, setFixedAt] = useState<CSSProperties | null>(null);
-  const floating = fixedAt !== null;
   const [active, setActive] = useState(-1);
   const [q, setQ] = useState("");
   const box = useRef<HTMLSpanElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  // Высота списка — до ~320 px; нижняя кромка боковой панели с кнопками — около 90 px.
+  const { place, put } = useListPlace(btn, box, open, 330);
   const typed = useRef({ text: "", at: 0 });
   const chosen = many ? value.split(";").filter(Boolean) : [value];
   const picked = options.filter(([v]) => chosen.includes(v));
@@ -73,15 +70,7 @@ export function PickList({
     setActive(at >= 0 && (value || !anchor) ? at : options.findIndex(([v]) => v === anchor));
     // На Mac щелчок мышью не ставит курсор на кнопку, и стрелки с Enter уходили мимо списка (замечание 519).
     if (!withSearch) btn.current?.focus();
-    const r = btn.current && boxInWindow(btn.current);
-    // Высота списка — до ~320 px; нижняя кромка боковой панели с кнопками — около 90 px.
-    const isUp = Boolean(r && r.height - r.bottom < 330 && r.top > r.height - r.bottom);
-    setUp(isUp);
-    setFixedAt(
-      r && box.current?.closest(".uk-table-wrap")
-        ? { position: "fixed", left: r.left, minWidth: r.width, ...(isUp ? { top: "auto", bottom: r.height - r.top + 4 } : { top: r.bottom + 4 }) }
-        : null,
-    );
+    put();
     setOpen(true);
   };
   const close = () => {
@@ -133,20 +122,8 @@ export function PickList({
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", away);
-    // Список поверх окна идёт за кнопкой при прокрутке страницы или таблицы (закрывался — и щелчок по пункту,
-    // перед которым окно чуть прокрутилось, уходил мимо).
-    const scrolled = (e: Event) => {
-      if (!floating || box.current?.contains(e.target as Node)) return;
-      const r = btn.current && boxInWindow(btn.current);
-      if (!r) return;
-      setFixedAt((f) => f && { ...f, left: r.left, ...(up ? { bottom: r.height - r.top + 4 } : { top: r.bottom + 4 }) });
-    };
-    window.addEventListener("scroll", scrolled, true);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      window.removeEventListener("scroll", scrolled, true);
-    };
-  }, [open, floating, up]);
+    return () => document.removeEventListener("mousedown", away);
+  }, [open]);
 
   const onKey = (e: KeyboardEvent) => {
     if (!open) {
@@ -205,7 +182,7 @@ export function PickList({
       {open && (
         // Щелчок в списке не доходит до <label> вокруг поля: иначе метка «нажимала» кнопку и список открывался снова
         // (замечание 75 к b1.6: «до» не закрывался после выбора).
-        <span className={up ? "uk-pick__pop uk-pick__pop--up" : "uk-pick__pop"} style={fixedAt ?? undefined} onClick={(e) => e.preventDefault()}>
+        <span className={place?.up ? "uk-pick__pop uk-pick__pop--up" : "uk-pick__pop"} style={place?.style} onClick={(e) => e.preventDefault()}>
           {withSearch && (
             <input
               className="uk-pick__search"

@@ -87,6 +87,7 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &ExpenseQuery) -> AppResult<ExpenseList
     let rows = r::rows(&mut tx, d.store_id, &f).await?;
     let today = r::today(&mut tx).await?;
     let pnl = super::profit::month(&mut tx, d.store_id, first_day(today)).await?;
+    let till = till::cash_in_store(&mut tx, d.store_id, d.device_id).await?;
     let list = ExpenseList {
         total: rows
             .iter()
@@ -98,7 +99,8 @@ pub async fn list(db: &Db, ctx: &Ctx, q: &ExpenseQuery) -> AppResult<ExpenseList
         rows: rows.into_iter().map(row).collect(),
         categories: module_catalog::expense_categories(&mut tx).await?,
         due: due(&mut tx, d.store_id, today).await?,
-        cash_now: till::cash_now(&mut tx, d.device_id).await?,
+        cash_now: till.map(|(cash, _)| cash),
+        cash_shift: till.and_then(|(_, shift)| shift),
         month: month_text(first_day(today)),
         month_expenses: pnl.expenses_total,
         month_profit: ctx.granted.has(Permission::MoneyProfitView).then_some(pnl.net),
