@@ -22,6 +22,7 @@ export const kk: Record<MobileKey, string> = {
   "m.pick_first": "Қызметкерді таңдаңыз",
   "m.face_title": "Face ID арқылы кіру",
   "m.face_title_any": "Саусақ ізі арқылы кіру",
+  "m.badge_enter": "Бейдж арқылы кіру",
   "m.face_enter": "Face ID арқылы кіру",
   "m.face_enter_any": "Саусақ ізі арқылы кіру",
   "m.face_not_yet": "Бұл телефонда Face ID арқылы кіру қосылмаған. PIN-кодты енгізіп, содан кейін қосыңыз",
