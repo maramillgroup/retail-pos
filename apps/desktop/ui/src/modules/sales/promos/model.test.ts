@@ -45,6 +45,13 @@ describe("акции: тексты и фильтры списка", () => {
     expect(matches(row({ kind: "birthday" }), { ...none, kind: "amount;percent" }, "")).toBe(false);
   });
 
+  it("«Действует» показывает и постоянные, «Постоянная» — только их (1030)", () => {
+    const shown = (status: string) => ["active", "permanent", "planned", "finished"].filter((s) => matches(row({ status: s }), { ...none, status }, ""));
+    expect(shown("active")).toEqual(["active", "permanent"]);
+    expect(shown("permanent")).toEqual(["permanent"]);
+    expect(shown("finished")).toEqual(["finished"]);
+  });
+
   it("период: акция действует хотя бы один его день, постоянная — всегда после начала", () => {
     expect(matches(row({}), { ...none, period: "2026-11-30..2026-12-31" }, "")).toBe(true);
     expect(matches(row({}), { ...none, period: "month" }, "", "2026-12-04")).toBe(false);

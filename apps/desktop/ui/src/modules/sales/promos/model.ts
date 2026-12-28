@@ -64,9 +64,12 @@ export const promoFilters = (): FilterDef<PromoFilters>[] => [
   { key: "kind", label: tr("common.kind"), at: "kind", type: "many", options: PROMO_KINDS },
 ];
 
-/** Акция подходит под фильтры: период — акция действует хотя бы один его день. */
+/**
+ * Акция подходит под фильтры: период — акция действует хотя бы один его день;
+ * «Действует» — и постоянные: по ТЗ §9 это не отдельный статус фильтра, они работают сейчас (1030).
+ */
 export function matches(p: PromoRow, f: PromoFilters, q: string, today = todayIso()): boolean {
-  if (f.status && !valuesOf(f.status).includes(p.status)) return false;
+  if (f.status && !valuesOf(f.status).some((v) => v === p.status || (v === "active" && p.status === "permanent"))) return false;
   if (f.kind && !valuesOf(f.kind).includes(p.kind)) return false;
   const { from, to } = periodDates(f.period, today);
   if (to && p.starts_on > to) return false;

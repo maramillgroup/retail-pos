@@ -45,9 +45,15 @@ export interface ListPlace {
 function listPlace(btn: HTMLElement, room: number, was?: boolean): ListPlace {
   const r = boxInWindow(btn);
   const below = r.height - r.bottom;
-  const up = was ?? (below < room && r.top > below);
-  const maxHeight = Math.max(120, (up ? r.top : below) - 12);
-  if (!clipped(btn)) return { up, style: { maxHeight } };
+  // Сверху место кончается не у края окна, а под закреплёнными вкладками или полосой: список вставал поверх них (замечание 1055).
+  const inWindow = clipped(btn);
+  const main = inWindow ? null : btn.closest<HTMLElement>(".uk-frame__main");
+  const edge = main?.querySelector<HTMLElement>(".uk-scr-page--set > .uk-stabs");
+  const top = edge ? boxInWindow(edge).bottom : main ? boxInWindow(main).top : 0;
+  const above = r.top - top;
+  const up = was ?? (below < room && above > below);
+  const maxHeight = Math.max(120, (up ? above : below) - 12);
+  if (!inWindow) return { up, style: { maxHeight } };
   return { up, style: { position: "fixed", left: r.left, minWidth: r.width, maxHeight, ...(up ? { top: "auto", bottom: r.height - r.top + 4 } : { top: r.bottom + 4 }) } };
 }
 
