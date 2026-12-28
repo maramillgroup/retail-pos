@@ -4,6 +4,8 @@
   if (window.CSS && CSS.supports && CSS.supports("width", "1cqi")) return;
   var root = document.getElementById("root");
   if (!root) return;
+  var boot = document.getElementById("boot");
+  if (boot) boot.parentNode.removeChild(boot);
   root.innerHTML =
     '<div style="padding:64px 24px;font:17px/1.5 sans-serif;text-align:center">' +
     "<b>Обновите браузер</b><br>На iPhone нужна iOS 16 или новее, на Android — Chrome 105 или новее." +

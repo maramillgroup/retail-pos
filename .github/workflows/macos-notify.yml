@@ -9,16 +9,20 @@ on:
     branches: [main]
     types: [labeled]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Машина GitHub; macos-latest бывает занята часами
+        default: macos-latest
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner }}
   cancel-in-progress: true
 
 jobs:
   macos:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'полная-проверка') || contains(github.event.pull_request.labels.*.name, 'mac')
     name: Уведомления на macOS
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -38,3 +42,5 @@ jobs:
         run: pnpm --filter @retail/desktop tauri build --debug --bundles app
       - name: Уведомления из свёрнутого окна (замечание 826)
         run: infra/macos/check-notify.sh apps/desktop/src-tauri/target/debug/bundle/macos/*.app
+      - name: Значок программы — логотип магазина (ADR-0089)
+        run: infra/macos/check-icon.sh apps/desktop/src-tauri/target/debug/bundle/macos/*.app

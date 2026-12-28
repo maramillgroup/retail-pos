@@ -1,5 +1,5 @@
-// Запуск программы (ADR-0089): логотип, название, анимация и шрифт магазина — из копии на этом компьютере (app/brand.ts),
-// до загрузки интерфейса и ответа сервера. Компьютер не подключён — буква и название программы. Тем же `retailBoot`
+// Запуск программы (ADR-0089): логотип, название, анимация и шрифт магазина — из копии на этом устройстве (app/brand.ts),
+// до загрузки интерфейса и ответа сервера. Не подключено — буква и название программы. Тем же `retailBoot`
 // показывает образец «Внешний вид». Сами анимации — boot-scenes.js.
 (() => {
   /** Длина появления, секунды (решение владельца 26.12.2026). */
@@ -23,8 +23,8 @@
     parent.append(e);
     return e;
   };
-  /** Шрифт и картинка лежат на компьютере; не прочитались за это время — запуск идёт без них. */
-  const soon = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 400))]).catch(() => undefined);
+  /** Шрифт и картинка лежат на устройстве; не прочитались за это время — запуск идёт без них. */
+  const soon = (p, ms = 400) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]).catch(() => undefined);
   const picture = async (src) => {
     const img = new Image();
     img.src = src;
@@ -44,7 +44,7 @@
     cv.setAttribute("aria-hidden", "true");
     add(box, "span", "name").textContent = name;
     if (wait) add(box, "div", "wait").textContent = wait;
-    const [img] = await Promise.all([logo ? soon(picture(logo)) : null, soon(document.fonts.load(`${weight} 40px "${family}"`, name))]);
+    const [img] = await Promise.all([logo ? soon(picture(logo), logo.startsWith("data:") ? 400 : 1500) : null, soon(document.fonts.load(`${weight} 40px "${family}"`, name))]);
     const o = { name, logo: img, font: { family: `"${family}", Inter, system-ui, sans-serif`, weight, scale } };
     // Когда образец останавливается: движение закончилось, у пульсации — между двумя ударами.
     const end = kind === "pulse" ? LENGTH : LENGTH * 1.2;
@@ -96,11 +96,18 @@
   } catch {
     // Хранилище недоступно — название программы.
   }
-  if (name) document.title = name;
+  const look = name ? read("retail.store_look") : {};
   const { data } = name ? read("retail.store_logo") : {};
-  const logo = typeof data === "string" && data.startsWith("data:image/") ? data : null;
+  let logo = typeof data === "string" && data.startsWith("data:image/") ? data : null;
+  // Телефон открыт по ссылке магазина, но ещё не подключён: название и логотип сервер уже поставил в страницу (ADR-0111).
+  const icon = document.querySelector('link[rel="apple-touch-icon"]')?.href ?? "";
+  if (!name && document.querySelector('link[rel="manifest"]')?.href.includes("/store/")) {
+    name = document.title;
+    if (icon.includes("/store/")) logo = icon.replace("icon-180.png", "icon-512.png");
+  }
+  if (name) document.title = name;
   // Нажали, пока программа ещё загружалась, — первый экран откроется сразу, как будет готов.
   for (const e of ["keydown", "pointerdown"]) addEventListener(e, () => (boot.dataset.skip = "true"), { capture: true, once: true });
-  void play(boot, { ...(name ? read("retail.store_look") : {}), name: name || boot.dataset.app, logo, wait: boot.dataset.wait });
+  void play(boot, { ...look, name: name || boot.dataset.app, logo, wait: boot.dataset.wait });
   setTimeout(() => boot.classList.add("boot--long"), 5000);
 })();

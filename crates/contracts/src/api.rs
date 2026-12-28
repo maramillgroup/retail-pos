@@ -39,14 +39,106 @@ pub struct RegisterDeviceRequest {
     #[serde(default)]
     #[ts(optional)]
     pub owner_user_id: Option<Uuid>,
+    /// Какой из магазинов владельца; не нужен, когда он один (ADR-0110).
+    #[serde(default)]
+    #[ts(optional)]
+    pub store_id: Option<Uuid>,
 }
 
-/// Подключение личного устройства: владелец магазина вошёл, выбирает, чьё оно.
+/// Магазин владельца в списке «Какой магазин подключить?».
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
+pub struct OwnerStore {
+    pub store_id: Uuid,
+    pub name: String,
+    pub city: String,
+}
+
+/// E-mail и пароль владельца: его магазины, а по выбранному — сотрудники, чьё это устройство (ADR-0107).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RegisterPeopleRequest {
     pub email: String,
     pub password: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub store_id: Option<Uuid>,
+}
+
+/// Что доступно до входа на этом сервере (ADR-0110).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SignupInfo {
+    /// Новые магазины создают в программе.
+    pub open: bool,
+    /// Сервер отправляет письма: e-mail подтверждают кодом, пароль можно восстановить.
+    pub mail: bool,
+}
+
+/// Новый магазин: его создаёт сам владелец на первом экране программы (ADR-0110).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CreateStoreRequest {
+    /// Один на всё заполнение формы: повтор запроса не создаёт второй магазин.
+    pub request_id: Uuid,
+    pub store_name: String,
+    pub city: String,
+    /// Пусто — как в первом магазине владельца; только вместе с `another`.
+    pub owner_name: String,
+    pub email: String,
+    pub password: String,
+    pub pin: String,
+    /// Код из письма; нужен, когда сервер отправляет письма.
+    #[serde(default)]
+    pub code: String,
+    pub device_name: String,
+    pub platform: String,
+    pub app_version: String,
+    /// Устройство личное: входит на нём только владелец (ADR-0107).
+    #[serde(default)]
+    pub personal: bool,
+    /// Ещё один магазин владельца, у которого магазин уже есть.
+    #[serde(default)]
+    pub another: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum CreateStoreResponse {
+    /// Магазин создан, устройство подключено к нему.
+    Created {
+        device_token: String,
+        store_name: String,
+        owner_id: Uuid,
+    },
+    /// Ничего не создано: у владельца уже есть магазины. Подключить один из них или создать ещё один — решает он.
+    HasStores { stores: Vec<OwnerStore> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailCodePurpose {
+    Signup,
+    Password,
+}
+
+/// Письмо с кодом: для нового магазина или нового пароля.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct EmailCodeRequest {
+    pub email: String,
+    pub purpose: EmailCodePurpose,
+}
+
+/// Новый пароль владельца по коду из письма.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ResetPasswordRequest {
+    pub email: String,
+    pub code: String,
+    pub new_password: String,
 }
 
 /// Устройство магазина в «Настройках» (ADR-0107).

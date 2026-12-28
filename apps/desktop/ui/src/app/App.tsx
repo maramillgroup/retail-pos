@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Banner, Button } from "@retail/ui-kit";
 import { api, CHANGED_EVENT, isLocalServer, RequestError, type LoginResponse, type Me } from "../api/client";
 import { RESTORED_EVENT, useReconnect } from "../api/link";
@@ -9,6 +9,7 @@ import { ForcedPinChange } from "./ChangePin";
 import { ConfirmStaff } from "./ConfirmStaff";
 import { LockScreen } from "./LockScreen";
 import { isNativeNav, leaveScreen, startHistory } from "./nav";
+import type { FirstLogin } from "./ownerEntry";
 import { detectPlatform, prefs } from "./prefs";
 import { RegisterDevice } from "./RegisterDevice";
 import { Shell } from "./Shell";
@@ -26,9 +27,10 @@ const ME_EVERY = 20_000;
 type Phase =
   | { kind: "register" }
   // Сервер на ПК ещё не связан с сервером учёта — начальная копия данных магазина (ADR-0044 п. 1).
+  // `first` — магазин только что создали: владелец входит сам, PIN-код он уже задал (ADR-0110).
   // `fresh` — компьютер только что зарегистрировали: копия загружается, даже если база ПК осталась от прежней
   // регистрации (замечание 836).
-  | { kind: "link"; token: string; error: string | null; fresh?: boolean }
+  | { kind: "link"; token: string; error: string | null; fresh?: boolean; first?: FirstLogin }
   // `resume` — «Сменить пользователя»: «Отмена» возвращает в ту же сессию (замечание 186).
   | { kind: "lock"; reason: string | null; previous?: string | null; resume?: { session: string; me: Me } }
   | { kind: "loading"; session: string; pin: string | null }
@@ -45,20 +47,23 @@ export function App() {
     return isLocalServer() ? { kind: "link", token, error: null } : { kind: "lock", reason: null, previous: prefs.lastUser() };
   });
 
+  // Владелец нового магазина попадает в него сразу; не вышло — обычный экран входа.
+  const enter = useRef<(token: string, first?: FirstLogin) => Promise<void>>(async () => undefined);
   // Сервер на ПК: база связана — сразу вход; нет — начальная копия с сервера учёта (нужна связь один раз).
   useEffect(() => {
     if (phase.kind !== "link" || phase.error !== null) return;
     let live = true;
     void (async () => {
       try {
-        if (phase.fresh || !(await api.localStatus()).linked) await api.localBootstrap(phase.token);
-        if (live) setPhase({ kind: "lock", reason: null, previous: prefs.lastUser() });
+        if (isLocalServer() && (phase.fresh || !(await api.localStatus()).linked)) await api.localBootstrap(phase.token);
+        if (live) await enter.current(phase.token, phase.first);
       } catch (e) {
         if (live)
           setPhase({
             kind: "link",
             token: phase.token,
             fresh: phase.fresh,
+            first: phase.first,
             error: e instanceof RequestError && !e.offline ? e.message : tr("app.first_run_needs_link"),
           });
       }
@@ -121,6 +126,12 @@ export function App() {
 
   const onLogin = useCallback((r: LoginResponse, pin: string | null) => void loadMe(r.session_token, pin), [loadMe]);
 
+  enter.current = async (token, first) => {
+    const session = first && (await api.loginPin(token, first.user, first.pin).catch(() => null));
+    if (session) onLogin(session, null);
+    else setPhase({ kind: "lock", reason: null, previous: prefs.lastUser() });
+  };
+
   const signedIn = phase.kind === "shell" || phase.kind === "change_pin";
   const autolock = phase.kind === "shell" ? phase.me.security.autolock_min : AUTOLOCK_MINUTES;
   useIdleLock(autolock, signedIn, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: autolock })));
@@ -182,10 +193,10 @@ export function App() {
     case "register":
       return (
         <RegisterDevice
-          onRegistered={(token, storeName) => {
+          onRegistered={(token, storeName, first) => {
             prefs.saveDevice(token, storeName);
             setDevice(token);
-            setPhase(isLocalServer() ? { kind: "link", token, error: null, fresh: true } : { kind: "lock", reason: null });
+            setPhase(first || isLocalServer() ? { kind: "link", token, error: null, fresh: true, first } : { kind: "lock", reason: null });
           }}
         />
       );
