@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useState } from "react";
 import { Button, ConfirmDialog, ConfirmPeopleContext, ErrorBanner, formatDateTime, SettingHint, SettingPick, SettingsGroup, Skeleton, type SettingOption } from "@retail/ui-kit";
 import { api, RequestError, type StoreDevice } from "../../api/client";
 import { tr } from "../../i18n";
+import { PhoneConnect } from "./PhoneConnect";
 
 /** Когда было на связи и открыта ли смена: по ним решают, отвязывать ли. */
 function seen(d: StoreDevice): string {
@@ -57,6 +58,7 @@ export function DevicesPart({ session }: { session: string }) {
               </SettingPick>
             ))}
       </SettingsGroup>
+      <PhoneConnect />
       {ask && (
         <ConfirmDialog
           anyone

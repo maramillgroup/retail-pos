@@ -5,6 +5,7 @@ mod repo;
 mod routes;
 mod services;
 mod settings;
+mod shop_page;
 mod signup;
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -15,6 +16,7 @@ use uuid::Uuid;
 pub use repo::{Person, people};
 pub(crate) use routes::{public_routes, routes};
 pub use services::{erase_expired, spawn_retention};
+pub use shop_page::{ShopFace, shop_face, shop_logo};
 
 /// Что нужно для скидки ко дню рождения (ТЗ §7.5).
 #[derive(Debug, Clone, sqlx::FromRow)]
