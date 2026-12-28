@@ -279,7 +279,7 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
           <IconBtn icon="search" label={tr("kit.search")} onClick={() => setSearch(true)} />
           <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => go("#/scan")} />
           {def.filter && <IconBtn icon="filter" label={tr("kit.filters")} badge={bar.chips.length} onClick={bar.toolbar.onToggleFilters} />}
-          <IconBtn icon="more" label={tr("kit.more_menu")} disabled={!menu.length} onClick={() => setPanel("menu")} />
+          <IconBtn icon="more" label={tr("kit.actions")} disabled={!menu.length} onClick={() => setPanel("menu")} />
           {plus.length > 0 && <IconBtn icon="plusBold" label={plus[0].label} accent onClick={() => (plus.length === 1 ? plus[0].run() : setPanel("plus"))} />}
         </Header>
       )}

@@ -21,6 +21,7 @@ import { EnvContext, type Env } from "./env";
 import { go, goRoot, parseRoute, replaceRoot, useHash } from "./nav";
 import { OPEN_SECTION, onPushTap, pushTarget } from "./push";
 import { Screen } from "./Screen";
+import { placeToasts } from "./toasts";
 
 export interface ShellProps {
   me: Me;
@@ -79,6 +80,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   }, [session]);
 
   const say = useCallback((text: string) => setToast(text), []);
+  useEffect(() => placeToasts(), []);
   useEffect(() => {
     if (toast === null) return;
     const t = window.setTimeout(() => setToast(null), 3500);
@@ -149,8 +151,12 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   }, [refreshNews]);
   useEffect(() => {
     if (!fresh) return;
-    const t = window.setTimeout(() => setFresh(null), 7000);
-    return () => window.clearTimeout(t);
+    // Пока открыто окно или набирают в поле, уведомление ждёт (`style.css`) — отсчёт идёт, только когда его видно.
+    let shown = 0;
+    const t = window.setInterval(() => {
+      if (document.querySelector(".m-toast[data-news]")?.getClientRects().length && ++shown >= 5) setFresh(null);
+    }, 1000);
+    return () => window.clearInterval(t);
   }, [fresh]);
 
   // Уведомление с заблокированного экрана (ADR-0104): нажатие открывает объект. Программа была закрыта — адрес ждал входа.
@@ -236,6 +242,13 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
                   </button>
                 ))}
               <div className="m-nav__foot">
+                {/* Раздела «Настройки» у роли нет, а тема, размер текста и Face ID — у каждого (замечание 1110). */}
+                {!allowed.includes("settings") && (
+                  <button type="button" className="m-nav" onClick={() => toMenu("#/settings/phone")}>
+                    <Icon name="settings" size={24} />
+                    {tr("m.phone_page")}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="m-nav"

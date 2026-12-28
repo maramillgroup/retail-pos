@@ -26,7 +26,7 @@ import { Rows, cap, dots, facts, named, pairs } from "./rows";
 import { Payroll } from "../staff/payroll";
 import { card, type CardProps, type CardSection } from "./CardScreen";
 
-const call = (phone: string): ActionItem => ({ key: "call", label: tr("m.call"), icon: "user", run: () => window.open(`tel:${phone}`) });
+const call = (phone: string): ActionItem => ({ key: "call", label: tr("m.call"), icon: "call", run: () => window.open(`tel:${phone}`) });
 const write = (phone: string, env: Env): ActionItem => ({ key: "whatsapp", label: "WhatsApp", icon: "whatsapp", run: () => void openWhatsApp(phone.replace(/\D/g, ""), "").catch(() => env.toast(tr("m.no_app"))) });
 
 /* Товар. Правят его только в приёмке, здесь — просмотр. */

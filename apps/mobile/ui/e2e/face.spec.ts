@@ -33,6 +33,21 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await face.click();
   await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
 
+  // Выбран другой сотрудник — Face ID не предлагается: вошла бы Дарья, а не он (замечание 1137).
+  await page.reload();
+  const people = page.getByRole("group", { name: "Сотрудник" });
+  await people.getByRole("button", { name: /Татьяна/ }).click();
+  await expect(face).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Отсканируйте свой бейдж" })).toBeVisible();
+  await people.getByRole("button", { name: /Дарья/ }).click();
+  await expect(face).toBeVisible();
+  // Прежний сотрудник забыт — выбран владелец Face ID, видно, кто войдёт.
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k !== "retail.device_token" && !k.includes("device")).forEach((k) => localStorage.removeItem(k)));
+  await page.reload();
+  await expect(people.getByRole("button", { name: /Дарья/ })).toHaveAttribute("aria-pressed", "true");
+  await face.click();
+  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+
   // Телефон не узнал человека — остаётся PIN-код.
   await page.reload();
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });

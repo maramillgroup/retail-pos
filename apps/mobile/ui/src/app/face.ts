@@ -63,9 +63,10 @@ async function answer({ challenge, credential_id }: { challenge: string; credent
   return { authenticator_data: text(r.authenticatorData), client_data: text(r.clientDataJSON), signature: text(r.signature) };
 }
 
-/** Вход; `null` — на этом телефоне Face ID ещё не включали. */
-export async function faceLogin(device: string): Promise<LoginResponse | null> {
+/** Вход; `null` — на этом телефоне Face ID выбранного сотрудника не включён: чужой ключ не спрашивается (замечание 1137). */
+export async function faceLogin(device: string, user: string): Promise<LoginResponse | null> {
   const start = await api.faceLoginStart(device);
+  if (start.user_id !== null && start.user_id !== user) return null;
   return start.credential_id === null ? null : api.faceLogin(device, await answer(start));
 }
 

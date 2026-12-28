@@ -10,6 +10,7 @@ import { useIdleLock } from "@desktop/app/useIdleLock";
 import { forgetPush } from "@desktop/modules/notify/push";
 import { dropHeld } from "@desktop/modules/pos/autoHold";
 import { tr } from "../i18n";
+import { BadgeCamera } from "../scan/BadgeCamera";
 import { FaceSheet } from "../ui/FaceSheet";
 import { Failed, Loading } from "../ui/parts";
 import { Login, Register } from "./Entry";
@@ -152,14 +153,20 @@ export function App() {
         </div>
       );
     case "change_pin":
-      return <ForcedPinChange session={phase.session} knownCurrent={phase.pin} onDone={() => void loadMe(phase.session, null)} onSwitchUser={() => lock(null)} />;
+      return (
+        <div className="m-app m-own-pin">
+          <ForcedPinChange session={phase.session} knownCurrent={phase.pin} onDone={() => void loadMe(phase.session, null)} onSwitchUser={() => lock(null)} />
+        </div>
+      );
     case "shell":
       return (
         <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
           <FaceConfirmContext.Provider value={faceConfirm}>
-            <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
-              {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
-            </Shell>
+            <BadgeCamera>
+              <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
+                {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
+              </Shell>
+            </BadgeCamera>
           </FaceConfirmContext.Provider>
         </ConfirmStaff>
       );

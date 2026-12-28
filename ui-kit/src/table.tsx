@@ -38,6 +38,8 @@ export interface Column<T> {
   hideBelow?: number;
   /** Переносимый столбец без «…» после двух строк: таблетки размеров переносятся целиком (замечание 10 к b1.3). */
   clamp?: boolean;
+  /** На телефоне: `lead` — главное число строки, справа; `named` — с названием столбца, хотя это не число. */
+  phone?: "lead" | "named";
 }
 
 /**
@@ -145,7 +147,7 @@ function PhoneTable<T>({ caption, columns, rows, rowKey, sort, rowHref, onRowCli
   const all = order ? order.flatMap((k) => columns.filter((c) => c.key === k)) : columns;
   const [main, ...rest] = all.filter((c) => !hidden?.includes(c.key));
   if (!main) return null;
-  const value = rest.filter((c) => alignOf(c) === "right").at(-1);
+  const value = rest.find((c) => c.phone === "lead") ?? rest.filter((c) => alignOf(c) === "right").at(-1);
   const status = rest.find((c) => alignOf(c) === "center");
   // Кнопка строки («Убрать») — столбец без названия: справа.
   const act = rest.find((c) => c !== value && c !== status && c.title === "" && alignOf(c) !== "right");
@@ -183,12 +185,16 @@ function PhoneTable<T>({ caption, columns, rows, rowKey, sort, rowHref, onRowCli
                   name
                 )}
               </div>
-              {!blank(side) && <div className="uk-prow__value">{side}</div>}
+              {!blank(side) && <div className="uk-prow__value">
+                  {side}
+                  {/* Число без знака валюты само за себя не говорит — под ним название столбца (замечание 1134). */}
+                  {value?.title && /^[−-]?\d+$/.test(String(side)) && <small>{value.title}</small>}
+                </div>}
               {facts.length > 0 && (
                 <div className="uk-prow__facts">
                   {facts.map(({ c, v }) => (
                     <span key={c.key}>
-                      {alignOf(c) === "right" && c.title && <i>{c.title} </i>}
+                      {(alignOf(c) === "right" || c.phone === "named") && c.title && <i>{c.title} </i>}
                       {v}
                     </span>
                   ))}

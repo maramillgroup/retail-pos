@@ -111,9 +111,9 @@ export function SizeTable({
         <thead>
           <tr>
             <th scope="col">{tr("kit.size")}</th>
-            {showStock && <th scope="col">{tr("kit.in_stock_col")}</th>}
-            {showBarcode && <th scope="col">{tr("kit.barcode")}</th>}
-            {showNtin && <th scope="col">{tr("kit.ntin")}</th>}
+            {showStock && <th scope="col" className="uk-szt__stock">{tr("kit.in_stock_col")}</th>}
+            {showBarcode && <th scope="col" className="uk-szt__code">{tr("kit.barcode")}</th>}
+            {showNtin && <th scope="col" className="uk-szt__code">{tr("kit.ntin")}</th>}
             <th scope="col" className="uk-szt__qty">
               {qtyHead}
             </th>
@@ -125,9 +125,9 @@ export function SizeTable({
               <td className="uk-szt__size">
                 <SizePills sizes={[{ label: r.size }]} />
               </td>
-              {showStock && <td className={r.stock?.startsWith("−") ? "uk-szt__minus" : undefined}>{r.stock ?? ""}</td>}
-              {showBarcode && <td className="uk-szt__code">{r.barcode}</td>}
-              {showNtin && <td className="uk-szt__code">{r.ntin}</td>}
+              {showStock && <td className={r.stock?.startsWith("−") ? "uk-szt__stock uk-szt__minus" : "uk-szt__stock"}>{r.stock ?? ""}</td>}
+              {showBarcode && <td className="uk-szt__code" data-label={tr("kit.barcode")}>{r.barcode}</td>}
+              {showNtin && <td className="uk-szt__code" data-label={tr("kit.ntin")}>{r.ntin}</td>}
               <td className="uk-szt__qty">
                 <Stepper value={r.qty} onChange={r.onQty} onInvalid={r.onInvalid} onError={(m) => setError(r.key, m)} max={r.max} label={tr("kit.qty_size", { r: r.size })} />
               </td>

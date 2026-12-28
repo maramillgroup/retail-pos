@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Icon, type IconName } from "@retail/ui-kit";
+import { Icon, NoBreak, type IconName } from "@retail/ui-kit";
 import { usePhotos } from "@desktop/modules/stock/receipt/photos";
 import { useBackLayer } from "../app/nav";
 import { useEnv } from "../app/env";
@@ -129,7 +129,9 @@ export function Block({ title, aside, children, label }: { title?: string; aside
     <section className="m-block" aria-label={label ?? title}>
       {title && (
         <div className="m-block__h">
-          <h2>{title}</h2>
+          <h2>
+            <NoBreak text={title} />
+          </h2>
           {aside}
         </div>
       )}

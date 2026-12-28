@@ -3,4 +3,8 @@
 /**
  * Сотрудник в списке экрана блокировки.
  */
-export type LockScreenUser = { user_id: string, display_name: string, role_name: string, };
+export type LockScreenUser = { user_id: string, display_name: string, role_name: string, 
+/**
+ * На этом телефоне включён его Face ID или отпечаток (ADR-0096): кнопка — только у него (замечание 1137).
+ */
+face: boolean, };

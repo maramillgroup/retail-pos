@@ -316,6 +316,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
   // (замечание 512). Раскрытая строка «Настроек» не закрывается: они перечитывают данные сами (`useSetting`).
   useReconnect(
     useCallback(() => {
+      // Касса спрашивает сервер сама: набранный чек остаётся на экране, а не уходит в «Отложенные» (замечание 1101).
+      if (window.location.hash.startsWith("#/pos")) return;
       if (document.querySelector('[aria-modal="true"]') || document.querySelector(".uk-nset-ev__set") || hasUnsaved()) return;
       keepScroll();
       setEpoch((n) => n + 1);

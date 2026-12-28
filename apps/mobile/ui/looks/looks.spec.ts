@@ -109,7 +109,7 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
     const more = page.getByRole("button", { name: "Действия" }).first();
     if (!(await more.count())) continue;
     await more.click();
-    const full = page.getByRole("button", { name: "Все действия и правка" });
+    const full = page.getByRole("button", { name: "Все действия" });
     if (await full.count()) {
       await full.click();
       await page.waitForTimeout(700);
@@ -253,6 +253,16 @@ group("docs", "документы по шагам: приёмка, списан�
     await steps.getByRole("button", { name: "Товары", exact: true }).click();
     await page.getByRole("button", { name: "Добавить товар" }).click();
     await form(at, `${name}: добавить товар`);
+    // Товар выбран: таблица размеров, цены (замечания 1102, 1106).
+    const find = page.locator(".uk-sp input[type=search], .uk-sp__find-row input").first();
+    if (await find.count()) {
+      await find.fill("туфли");
+      const hit = page.getByRole("option").first();
+      await hit.waitFor();
+      await hit.click();
+      await expect(page.locator(".uk-szt, .uk-rv-price").first()).toBeVisible();
+      await form(at, `${name}: товар выбран`);
+    }
     await closeAll(page);
   }
 });
@@ -286,6 +296,15 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await size.click();
   await expect(page.locator(".m-item")).toHaveCount(1);
   await see.look("Касса: чек с товаром");
+  // Отложенный чек: строка и две кнопки (замечание 1104); потом чек возвращается.
+  await page.getByRole("button", { name: /^Отложенные/ }).click();
+  const held = page.getByRole("dialog").last();
+  await held.getByRole("button", { name: /Отложить/ }).first().click();
+  await page.waitForTimeout(400);
+  if (!(await dialogs(page).count())) await page.getByRole("button", { name: /^Отложенные/ }).click();
+  await see.look("Касса: отложенный чек");
+  await page.getByRole("dialog").last().getByRole("button", { name: "Продолжить" }).click();
+  await expect(page.locator(".m-item")).toHaveCount(1);
   const chips = page.locator(".m-pos .m-chips button");
   for (const name of await chips.allInnerTexts()) {
     const b = page.locator(".m-pos .m-chips").getByRole("button", { name, exact: true });
@@ -331,6 +350,10 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await expect(win(/^Чек № .+ проведён$/)).toBeVisible();
   await see.look("Чек проведён");
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
+  await page.locator(".m-pos .m-chips").getByRole("button", { name: "История" }).click();
+  await page.waitForTimeout(400);
+  await see.look("Касса: история чеков смены");
+  await closeAll(page);
   // Последний на смене: «Окончание работы» ведёт к закрытию смены (замечание 903).
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
@@ -382,7 +405,7 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
     await open(`#/stock/${hash}`);
     await page.locator(".m-row", { hasText: "Проведён" }).last().click();
     await page.getByRole("button", { name: "Действия" }).first().click();
-    await page.getByRole("button", { name: "Все действия и правка" }).click();
+    await page.getByRole("button", { name: "Все действия" }).click();
     await page.waitForTimeout(700);
     await page.locator(".m-head").getByRole("button").last().click();
     await page.waitForTimeout(200);
@@ -411,4 +434,16 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
     await page.getByRole("option", { name: /Татьяна/ }).click();
     await see.look("Открытие смены: сотрудник выбран");
   }
+}, false);
+
+// Вход по временному PIN-коду: «Задайте свой PIN-код» (замечание 1103).
+group("own-pin", "свой PIN-код вместо временного", async ({ page, see }) => {
+  await page.route("**/api/v1/auth/me", async (route) => route.fulfill({ json: { ...((await (await route.fetch()).json()) as object), must_change_pin: true } }));
+  await page.goto("./");
+  await page.getByRole("button", { name: /Марина|Владелец|Дарья/ }).first().waitFor();
+  await login(page).catch(() => undefined);
+  await expect(page.getByRole("heading", { name: /^Задайте свой PIN.код$/ })).toBeVisible();
+  await see.look("Свой PIN-код");
+  await page.locator(".uk-pin-input input").first().focus();
+  await see.look("Свой PIN-код", true);
 }, false);

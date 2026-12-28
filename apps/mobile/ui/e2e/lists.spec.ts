@@ -344,12 +344,12 @@ test("клавиатура телефона сама не открывается
   expect(await typing()).toBe(true);
 });
 
-test("«Все действия и правка» открывает эту же запись, а не список; суммы не налезают на названия (замечание 956)", async () => {
+test("«Все действия» открывает эту же запись, а не список; суммы не налезают на названия (замечание 956)", async () => {
   for (const list of ["stock/products", "stock/receipts", "stock/writeoffs", "stock/revaluations", "stock/suppliers", "sales/customers"]) {
     await open(`#/${list}`);
     await page.locator(".m-rows .m-row").last().click();
     await page.getByRole("button", { name: "Действия" }).first().click();
-    await page.getByRole("button", { name: "Все действия и правка" }).click();
+    await page.getByRole("button", { name: "Все действия" }).click();
     await expect(page.locator(".m-desk"), list).toBeVisible();
     await page.waitForTimeout(700);
     // В списке есть «Поиск» и лента разделов, в записи их нет.
@@ -373,7 +373,7 @@ test("окно печати: кнопки на месте, даже когда �
   const size = page.viewportSize() ?? { width: 393, height: 727 };
   await open("#/analytics/sellers");
   await page.setViewportSize({ width: 360, height: 420 });
-  await page.getByRole("button", { name: "Действия" }).or(page.getByRole("button", { name: "Ещё", exact: true })).or(page.getByRole("button", { name: /Поделиться/ })).first().click();
+  await page.getByRole("button", { name: "Действия" }).or(page.getByRole("button", { name: /Поделиться/ })).first().click();
   const w = page.getByRole("dialog").last();
   if (!(await w.locator(".uk-sh__foot").count())) await w.getByRole("button", { name: /Поделиться/ }).click();
   const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Печать" });
