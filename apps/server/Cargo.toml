@@ -49,6 +49,8 @@ http-body-util = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
+# Значок программы для телефона из логотипа магазина (ADR-0111).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 
 [features]
 # Сервер на ПК со встроенной PostgreSQL (ADR-0044 п. 1): `retail-server local`. `local-bundled` — PostgreSQL внутри

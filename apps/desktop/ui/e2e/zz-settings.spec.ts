@@ -59,6 +59,9 @@ test("«Устройства» внутри раздела: чужое отвя�
   await expect(page).toHaveURL(/#\/settings\/security\/devices$/);
   const parts = page.getByRole("navigation", { name: "Части раздела «Конфиденциальность и безопасность»" });
   await expect(parts.locator('[aria-current="page"]')).toHaveText("Устройства");
+  // Телефон подключают по ссылке этого магазина: с ней у него значок с логотипом (замечание 1143).
+  await expect(page.getByRole("img", { name: "QR-код страницы программы для телефона" })).toBeVisible();
+  await expect(page.getByLabel("Ссылка на программу для телефона")).toHaveValue(/^http:\/\/127\.0\.0\.1:8080\/phone\/\?s=[0-9a-f]{12}$/);
   const other = await page.request.post("http://127.0.0.1:8080/api/v1/auth/devices/register", {
     data: { email: seed.email, password: seed.password, device_name: "Потерянный телефон", platform: "ios", app_version: "1" },
   });

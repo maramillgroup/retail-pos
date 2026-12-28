@@ -1,4 +1,5 @@
 import { api, type NotifyMine } from "../../api/client";
+import { prefs } from "../../app/prefs";
 
 /**
  * Уведомления на заблокированный экран телефона (ADR-0104). Телефон получает адрес у службы своей системы (Apple,
@@ -37,7 +38,9 @@ function remember(user: string | null) {
 }
 
 async function subscribe(session: string, key: string) {
-  await navigator.serviceWorker.register("./sw.js");
+  // Код магазина — для значка уведомления; не ответил — значок общий.
+  const shop = await api.phoneLink(prefs.deviceToken() ?? "").then((p) => p.code, () => null);
+  await navigator.serviceWorker.register(shop ? `./sw.js?s=${shop}` : "./sw.js");
   const { pushManager } = await navigator.serviceWorker.ready;
   let sub = await pushManager.getSubscription();
   // У сервера новый ключ: с прежним адресом он отправлять не сможет.

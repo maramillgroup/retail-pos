@@ -18,6 +18,7 @@ import { useFaceConfirm } from "./face";
 import { goRoot } from "./nav";
 import { phonePrefs } from "./phone";
 import { Shell } from "./Shell";
+import { rememberShop } from "./shopIcon";
 
 const AUTOLOCK_MINUTES = 30;
 /** Как часто проверять, не изменились ли права вошедшего, мс. */
@@ -35,6 +36,11 @@ type Phase =
 export function App() {
   const [device, setDevice] = useState<string | null>(() => prefs.deviceToken());
   const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null, previous: prefs.lastUser() } : { kind: "register" }));
+
+  // Телефон подключили раньше: значок магазина появится при следующем открытии страницы.
+  useEffect(() => {
+    if (device) void rememberShop(device).catch(() => undefined);
+  }, [device]);
 
   const faceConfirm = useFaceConfirm(phase.kind === "shell" ? phase.session : null);
 
@@ -129,8 +135,10 @@ export function App() {
     case "register":
       return (
         <Register
-          onRegistered={(token, name) => {
+          onRegistered={async (token, name) => {
             prefs.saveDevice(token, name);
+            // Со второго открытия страница уже со значком магазина: его и поставят на экран «Домой».
+            if (await rememberShop(token).catch(() => false)) return window.location.reload();
             setDevice(token);
             setPhase({ kind: "lock", reason: null, previous: null });
           }}

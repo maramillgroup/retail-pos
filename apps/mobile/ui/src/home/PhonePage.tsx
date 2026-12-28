@@ -5,11 +5,12 @@ import { ProfilePanel } from "@desktop/app/Profile";
 import { failText, useEnv } from "../app/env";
 import { faceChanged, faceText, useFaceAvailable } from "../app/face";
 import { go, goBack, goRoot } from "../app/nav";
-import { phonePrefs, savePhonePrefs } from "../app/phone";
+import { inApp, phonePrefs, savePhonePrefs } from "../app/phone";
 import { tabsOf } from "../app/sections";
 import { tr } from "../i18n";
 import { FaceSheet } from "../ui/FaceSheet";
 import { PinSheet } from "../ui/Pin";
+import { IconSheet } from "./IconSheet";
 import { Block, Chips, Header, IconBtn, Line, PickSheet, Seg, Switch } from "../ui/parts";
 
 /** «server-v0.1.0-b1.21-phone.1» → «b1.21-phone.1»: сборка — как у программы на компьютере (замечание 1116). */
@@ -19,7 +20,7 @@ export const buildName = (v: string) => /b\d+\.\d+.*$/.exec(v)?.[0] ?? v;
 export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?: () => void }) {
   const env = useEnv();
   const [p, setP] = useState(phonePrefs);
-  const [open, setOpen] = useState<"start" | "unlink" | "profile" | "face" | null>(null);
+  const [open, setOpen] = useState<"start" | "unlink" | "profile" | "face" | "icon" | null>(null);
   const save = (x: Partial<typeof p>) => setP(savePhonePrefs(x));
   const canFace = useFaceAvailable();
   const [face, setFace] = useState<FaceStatus | null>(null);
@@ -54,6 +55,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
           <span className="m-label m-gap">{tr("m.list_look")}</span>
           <Seg label={tr("m.list_look")} value={p.look} options={[["rows", tr("m.look_rows")], ["compact", tr("m.look_compact")]] as const} onChange={(look) => save({ look })} />
           <Switch label={tr("m.scan_sound")} on={p.vibrate} onChange={(vibrate) => save({ vibrate })} />
+          {!inApp() && <Line title={tr("m.icon_title")} onClick={() => setOpen("icon")} />}
         </Block>
         <Block label={env.me.display_name}>
           <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => setOpen("profile")} />
@@ -103,6 +105,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
           onClose={() => setOpen(null)}
         />
       )}
+      {open === "icon" && <IconSheet onClose={() => setOpen(null)} />}
       {open === "profile" && <ProfilePanel session={env.session} name={env.me.display_name} role={env.me.role_name} onClose={() => setOpen(null)} />}
     </>
   );
