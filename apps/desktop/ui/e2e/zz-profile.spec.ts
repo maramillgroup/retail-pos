@@ -156,7 +156,7 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   await expect(page.locator("#boot")).toHaveCount(0);
   await expect(page.locator(".uk-brand-mark img")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: store ?? "", exact: true })).toBeVisible();
-  await expect(page.getByText("Вход в систему", { exact: true })).toBeVisible();
+  await expect(page.getByText("Введите PIN-код или отсканируйте бейдж", { exact: true })).toBeVisible();
   await page.unroute("**/assets/*.js");
 
   // Кадр поправляется без повторной загрузки файла: он открывается таким, каким сохранён.
