@@ -213,7 +213,8 @@ group("entry", "подключение, вход, меню, главная, по
   await see.look("Какой магазин подключить");
   await page.getByRole("button", { name: "Добавить магазин" }).click();
   await see.look("Ещё один магазин");
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  // Только свои заглушки: остальные перехваты держит сама проверка — вырез и полоса внизу экрана.
+  for (const url of [`${owner}/signup`, `${owner}/code`, "**/api/v1/auth/devices/register/stores"]) await page.unroute(url);
   await page.reload();
   await page.getByLabel("E-mail").fill(readSeed().email);
   await page.getByLabel("Пароль").fill(readSeed().password);
