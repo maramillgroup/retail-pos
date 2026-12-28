@@ -40,6 +40,8 @@ let systemKeyboard = false;
 export function pinBySystemKeyboard() {
   systemKeyboard = true;
 }
+/** Клавиши «Далее» у неё нет: из заполненного поля в следующее переводит четвёртая цифра (замечание 1103). */
+export const pinGoesOn = () => systemKeyboard;
 /** При запуске программы: сохранённый выбор и куда его записывать. */
 export function initPinPad(on: boolean, save: (on: boolean) => void) {
   padInDialogs = on;

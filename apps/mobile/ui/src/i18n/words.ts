@@ -12,6 +12,7 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     // Подсказки в полях и надписи кнопок — короче: на узком телефоне длинные обрезаются.
     "common.search_placeholder": "Товар или штрихкод",
     "receipt.find_in_base_hint": "Найти в базе",
+    "receipt.no_supplier_text": "Поставщик не указан: приёмка не попадёт в закуп у поставщиков. Указать его можно на шаге «Накладная».",
     "receipt.as_in_invoice": "как в накладной",
     "receipt.as_supplier": "как в накладной",
     "receipt.name_example": "Ботильоны замша",
@@ -23,6 +24,8 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     "writeoff.add": "Добавить",
     "writeoff.add_total": "Добавить · {total}",
     "places.description_example": "у окна",
+    "pos.check_held": "Чек отложен. Он в «Отложенных»",
+    "pos.return_no_cash": "В кассе {have}, вернуть наличными нужно {need}. Внесите наличные и повторите возврат",
     "pos.check_no_or_scan": "Номер или скан",
     "pos.phone_tail_hint": "4 последние цифры",
     "pos.actual_amount": "сумма",
@@ -56,6 +59,7 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
   kk: {
     "common.search_placeholder": "Тауар не штрихкод",
     "receipt.find_in_base_hint": "Базадан табу",
+    "receipt.no_supplier_text": "Жеткізуші көрсетілмеген: қабылдау жеткізушілерден сатып алуға кірмейді. Оны «Жүкқұжат» қадамында көрсетуге болады.",
     "receipt.as_in_invoice": "жүкқұжаттағыдай",
     "receipt.as_supplier": "жүкқұжаттағыдай",
     "receipt.name_example": "Күдері ботильондар",
@@ -67,6 +71,8 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     "writeoff.add": "Қосу",
     "writeoff.add_total": "Қосу · {total}",
     "places.description_example": "терезе жанында",
+    "pos.check_held": "Чек кейінге қалдырылды. Ол «Кейінге қалдырылғандар» ішінде",
+    "pos.return_no_cash": "Кассада {have}, қолма-қол {need} қайтару керек. Қолма-қол ақша салып, қайтаруды қайталаңыз",
     "pos.check_no_or_scan": "Нөмір не скан",
     "pos.phone_tail_hint": "соңғы 4 сан",
     "pos.actual_amount": "сома",

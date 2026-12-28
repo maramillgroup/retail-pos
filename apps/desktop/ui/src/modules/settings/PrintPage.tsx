@@ -110,7 +110,7 @@ const SAMPLE_LABEL: LabelItem & { promo_price: number } = {
   brand: "Vera Moda",
   size_label: "38",
   sizes: ["36", "37", "38", "39"].map((label) => ({ label, in_stock: true })),
-  barcode: "4870001234567",
+  barcode: "4870001234560",
   location_code: "A-01-02",
   price: 2_400_000,
   old_price: null,

@@ -119,6 +119,7 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
 pub async fn lock_screen_users(db: &Db, device: DeviceCtx) -> AppResult<Vec<LockScreenUser>> {
     let mut tx = db.tenant_tx(device.tenant_id).await?;
     let users = repo::active_users(&mut tx).await?;
+    let face = super::face::owner(&mut tx, device.device_id).await?;
     tx.commit().await?;
     Ok(users
         .into_iter()
@@ -126,6 +127,7 @@ pub async fn lock_screen_users(db: &Db, device: DeviceCtx) -> AppResult<Vec<Lock
             user_id: u.id,
             display_name: display_name(&u.first_name, u.last_name.as_deref()),
             role_name: u.role_name,
+            face: face == Some(u.id),
         })
         .collect())
 }

@@ -105,6 +105,13 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     void load();
   }, [load]);
 
+  // Провели — экран начинается с итога и «На проверке», а не с места, где нажали кнопку (замечание 1133).
+  const was = useRef(doc?.status);
+  useEffect(() => {
+    if (was.current && was.current !== "posted" && doc?.status === "posted") document.querySelector(".uk-frame__main")?.scrollTo({ top: 0 });
+    was.current = doc?.status;
+  }, [doc?.status]);
+
   // Второй человек считает на своём компьютере — его места видны и здесь.
   const counting = doc?.status === "counting";
   const noPlaces = useNoPlaces(session, doc?.status === "draft");

@@ -195,11 +195,17 @@ async fn line_changes(conn: &mut PgConnection, before: &[r::LineRow], input: &Do
     let mut skus: Vec<Uuid> = old.iter().chain(new.iter()).map(|(s, _)| *s).collect();
     skus.dedup();
     let infos = module_catalog::sku_infos(&mut *conn, &skus).await?;
+    // Количества у строки ещё нет (переоценка: его задаёт сервер по остатку) — «× 0» не пишется (замечание 1123).
     let label = |sku: Uuid, q: i32| {
-        infos.iter().find(|i| i.sku_id == sku).map_or_else(
-            || format!("× {q}"),
-            |i| format!("{} · {} × {q}", i.name, i.size_label.as_deref().unwrap_or("—")),
-        )
+        let goods = infos
+            .iter()
+            .find(|i| i.sku_id == sku)
+            .map(|i| format!("{} · {}", i.name, i.size_label.as_deref().unwrap_or("—")));
+        match (goods, q) {
+            (Some(g), 0) => g,
+            (Some(g), q) => format!("{g} × {q}"),
+            (None, q) => format!("× {q}"),
+        }
     };
     let mut c = LineChanges::default();
     for (sku, q) in &new {

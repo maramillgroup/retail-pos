@@ -551,7 +551,8 @@ export const CHANGED_EVENT = "retail:changed";
 
 const PUSH_SHOWN = "/notify/push/shown";
 
-type Auth = { device?: string; session?: string };
+/** `fresh` — только ответ сервера: без связи последний прочитанный не подставляется. */
+type Auth = { device?: string; session?: string; fresh?: boolean };
 
 async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
   // Ошибки, уведомления и названия сервер отдаёт на языке программы (ADR-0048).
@@ -579,7 +580,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     // Общий поиск — только ответ на этот же запрос: чужие находки под набранным текстом — ошибка, а не данные.
     const alike = path.startsWith("/search?") ? undefined : lastGet.get(cacheKey(basePath(path), auth));
     const cached = method === "GET" ? (lastGet.get(cacheKey(path, auth)) ?? alike) : undefined;
-    if (cached !== undefined) return cached as T;
+    if (cached !== undefined && !auth.fresh) return cached as T;
     throw new RequestError(0, "offline", tr("app.offline_check_internet"));
   }
   markOnline();
@@ -873,6 +874,8 @@ export const api = {
   },
   // Касса (ADR-0038, ADR-0041) — расчёты и проверки на сервере.
   posState: (session: string) => request<PosState>("GET", "/pos/state", { session }),
+  /** Состояние кассы только с сервера: прежний ответ мог быть ещё до открытия смены (замечание 1101). */
+  posStateNow: (session: string) => request<PosState>("GET", "/pos/state", { session, fresh: true }),
   openShift: (session: string, cashStart: number, staff: Confirmation[] = [], by: Confirmation | null = null) =>
     request<PosState>("POST", "/pos/shifts/open", { session }, { cash_start: cashStart, staff, confirmation: by }),
   /** Продолжить здесь смену, открытую на другом компьютере (ADR-0082). */
@@ -914,6 +917,8 @@ export const api = {
   createCheck: (session: string, body: CheckInput) => request<CheckView>("POST", "/pos/checks", { session }, body),
   shiftChecks: (session: string) => request<CheckSummary[]>("GET", "/pos/checks", { session }),
   posCheck: (session: string, id: string) => request<CheckView>("GET", `/pos/checks/${id}`, { session }),
+  /** Проведён ли чек — прямо у сервера: прежний ответ здесь ввёл бы в заблуждение (замечание 1101). */
+  posCheckNow: (session: string, id: string) => request<CheckView>("GET", `/pos/checks/${id}`, { session, fresh: true }),
   /** «Печать копии» — строкой в «Историю» чека: из кассы и из карточки чека (замечание 420). */
   checkPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/printed`, { session }, {}),
   receiptPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/receipts/${id}/printed`, { session }, {}),

@@ -467,6 +467,93 @@ async fn shift_sale_return_cash_and_close() {
 /// Замечания к кассе b1.9: 273 — продажа и возврат в истории товара, «Продано за 30 дней» за вычетом возвратов;
 /// 275 — чек для возврата по номеру, дате и скану штрихкода; 276 — своя серия номеров у возврата; 272 — смена без
 /// Z-отчёта закрывается, Z дописывает владелец (ADR-0040).
+/// 1101: ответ на оплату потерялся, а чек изменили и прислали снова — сервер не выдаёт прежний чек за новый. Повтор
+/// без изменений — по-прежнему тот же чек.
+#[tokio::test]
+async fn changed_check_is_not_taken_for_the_posted_one() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (sku37, sku38, refs) = receipt(&app, &owner).await;
+    let reason = |op: &str| {
+        let list = refs["reasons"].as_array().unwrap();
+        id(&list
+            .iter()
+            .find(|x| x["operation"] == op && x["name"] != "другое")
+            .unwrap()["id"])
+    };
+    let open = json!({ "cash_start": 1_000_000 });
+    assert_eq!(
+        post(&app, &owner, "/api/v1/pos/shifts/open", open).await.status,
+        StatusCode::OK
+    );
+    let refused = |r: &common::Resp| {
+        assert_eq!(
+            (r.status, r.body["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_posted")),
+            "{:?}",
+            r.body
+        );
+    };
+
+    let a = Uuid::now_v7();
+    let one = json!([{ "sku_id": sku37, "qty": 1 }]);
+    let two = json!([{ "sku_id": sku37, "qty": 1 }, { "sku_id": sku38, "qty": 1 }]);
+    let sale = |lines: &Value, method: &str, amount: i64| json!({ "id": a, "lines": lines, "payments": [{ "method": method, "amount": amount, "cash_given": null }] });
+    let first = post(&app, &owner, "/api/v1/pos/checks", sale(&one, "cash", 2_400_000)).await;
+    assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+
+    let more = post(&app, &owner, "/api/v1/pos/checks", sale(&two, "cash", 4_800_000)).await;
+    refused(&more);
+    assert_eq!(
+        more.body["message"].as_str().unwrap().replace('\u{a0}', " "),
+        "Чек № 1 на 24 000 ₸ уже проведён: связь прервалась, но оплата прошла. Изменённое после оплаты в него не вошло"
+    );
+    // Другой способ оплаты — тоже другой чек; отложить его под тем же номером нельзя.
+    refused(&post(&app, &owner, "/api/v1/pos/checks", sale(&one, "card", 2_400_000)).await);
+    let hold = |lines: &Value| json!({ "id": a, "lines": lines, "hold": true });
+    refused(&post(&app, &owner, "/api/v1/pos/checks", hold(&two)).await);
+    let same = post(&app, &owner, "/api/v1/pos/checks", hold(&one)).await;
+    assert_eq!(
+        (same.status, same.body["status"].as_str()),
+        (StatusCode::OK, Some("paid"))
+    );
+    assert_eq!((balance(&t, &s, sku37).await, balance(&t, &s, sku38).await), (1, 3));
+
+    // Возврат: повтор — тот же, с другим количеством — отказ.
+    let b = Uuid::now_v7();
+    let pair = json!({ "id": b, "lines": [{ "sku_id": sku38, "qty": 2 }], "payments": [{ "method": "cash", "amount": 4_800_000, "cash_given": null }] });
+    let sold = post(&app, &owner, "/api/v1/pos/checks", pair).await;
+    assert_eq!(sold.status, StatusCode::OK, "{:?}", sold.body);
+    let r = Uuid::now_v7();
+    let ret = |qty: i32| {
+        json!({ "id": r, "original_check_id": b, "lines": [{ "line_id": sold.body["lines"][0]["id"], "qty": qty }],
+            "reason_id": reason("return"), "reason_text": null, "confirmation": pin(PIN) })
+    };
+    let back = post(&app, &owner, "/api/v1/pos/returns", ret(1)).await;
+    assert_eq!(back.status, StatusCode::OK, "{:?}", back.body);
+    let again = post(&app, &owner, "/api/v1/pos/returns", ret(1)).await;
+    assert_eq!(again.body["number"], back.body["number"]);
+    refused(&post(&app, &owner, "/api/v1/pos/returns", ret(2)).await);
+    assert_eq!(balance(&t, &s, sku38).await, 2);
+
+    // Изъятие: повтор проходит, хотя наличных осталось меньше суммы; другая сумма — отказ.
+    let c = Uuid::now_v7();
+    let out = |amount: i64| {
+        json!({ "id": c, "kind": "out", "amount": amount, "reason_id": reason("cash_out"), "staff_id": s.users[0].user_id,
+            "comment": null, "confirmation": pin(PIN) })
+    };
+    // 10 000 + 24 000 + 48 000 − 24 000 = 58 000 ₸.
+    let took = post(&app, &owner, "/api/v1/pos/cash-ops", out(4_000_000)).await;
+    assert_eq!(took.status, StatusCode::OK, "{:?}", took.body);
+    let retry = post(&app, &owner, "/api/v1/pos/cash-ops", out(4_000_000)).await;
+    assert_eq!(retry.status, StatusCode::OK, "{:?}", retry.body);
+    assert_eq!(retry.body["shift"]["cash_now"].as_i64(), Some(1_800_000));
+    refused(&post(&app, &owner, "/api/v1/pos/cash-ops", out(1_000_000)).await);
+}
+
 #[tokio::test]
 async fn history_search_return_series_and_late_z() {
     let t = TestDb::new().await;

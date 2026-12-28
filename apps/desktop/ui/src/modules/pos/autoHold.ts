@@ -1,5 +1,6 @@
 import { prefs } from "../../app/prefs";
 import { api, RequestError, type CheckInput } from "../../api/client";
+import { afterPosted } from "./posted";
 
 /**
  * Набранный чек сам уходит в «Отложенные», когда из кассы вышли, её заблокировали или сменили пользователя (замечания
@@ -9,7 +10,7 @@ import { api, RequestError, type CheckInput } from "../../api/client";
  * Чек, который ещё набирают, и ждущие отправки хранятся на компьютере: закрытие окна, выход из программы и выключение
  * питания их не теряют. Сессия на диск не пишется — после запуска отправляет вошедший, имя и время остаются набравшего.
  */
-type Waiting = { session: string | null; input: CheckInput };
+type Waiting = { session: string | null; input: CheckInput; /** Номер чека с добавленным после оплаты — один при повторах. */ restId?: string };
 
 let waiting: Waiting[] = restore();
 let draft: CheckInput | null = null;
@@ -41,6 +42,12 @@ async function send(session: string | null) {
       try {
         await api.createCheck(s, w.input);
       } catch (e) {
+        // Чек успели оплатить, а ответ потерялся: откладывается только добавленное после оплаты (замечание 1101).
+        if (e instanceof RequestError && e.code === "already_posted") {
+          const { rest } = afterPosted(w.input.lines, await api.posCheckNow(s, w.input.id));
+          if (rest.length > 0) await api.createCheck(s, { ...w.input, id: (w.restId ??= crypto.randomUUID()), lines: rest, order_id: null });
+          return;
+        }
         // Количество уменьшили так, что скидка больше суммы строки, — чек важнее скидки.
         if (!(e instanceof RequestError && e.status === 422) || !w.input.lines.some((l) => l.discount > 0)) throw e;
         await api.createCheck(s, { ...w.input, lines: w.input.lines.map((l) => ({ ...l, discount: 0 })) });

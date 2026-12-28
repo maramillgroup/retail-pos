@@ -26,7 +26,7 @@ function reviewColumns(env: StockEnv): Column<InventoryReviewRow>[] {
     { key: "diff", width: 80, title: tr("inventory.diff"), render: (r) => <b>{regrade(r) ? `${Math.abs(r.qty_diff)} ↔ ${Math.abs(r.qty_diff)}` : signedQty(r.qty_diff)}</b> },
     ...(can(env, "stock.products.view_cost") ? [{ key: "cost", width: 150, hideBelow: 800, title: tr("writeoff.by_cost"), render: (r: InventoryReviewRow) => signedMoney(r.cost_diff) }] : []),
     { key: "kind", width: 130, hideBelow: 560, title: tr("inventory.what"), render: (r) => <StatusPill kind={DIFF_PILL[r.kind] ?? "mute"}>{DIFF_TEXT[r.kind] ?? r.kind}</StatusPill> },
-    { key: "due", width: 120, title: tr("inventory.due"), render: (r) => (r.overdue ? <StatusPill kind="danger">{tr("inventory.overdue")}</StatusPill> : dmy(localDay(r.due_at))) },
+    { key: "due", width: 120, phone: "named", title: tr("inventory.due"), render: (r) => (r.overdue ? <StatusPill kind="danger">{tr("inventory.overdue")}</StatusPill> : dmy(localDay(r.due_at))) },
   ];
 }
 

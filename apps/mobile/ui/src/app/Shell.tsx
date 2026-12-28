@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
+import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, hasUnsaved, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
 import { CHANGED_EVENT, api, type Me, type NotificationView } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { useReconnect } from "@desktop/api/link";
@@ -21,6 +21,7 @@ import { EnvContext, type Env } from "./env";
 import { go, goRoot, parseRoute, replaceRoot, useHash } from "./nav";
 import { OPEN_SECTION, onPushTap, pushTarget } from "./push";
 import { Screen } from "./Screen";
+import { placeToasts } from "./toasts";
 
 export interface ShellProps {
   me: Me;
@@ -79,6 +80,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   }, [session]);
 
   const say = useCallback((text: string) => setToast(text), []);
+  useEffect(() => placeToasts(), []);
   useEffect(() => {
     if (toast === null) return;
     const t = window.setTimeout(() => setToast(null), 3500);
@@ -92,8 +94,10 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   // Связь вернулась — экран перечитывает данные; открытый лист с вводом не закрывается.
   useReconnect(
     useCallback(() => {
-      // Набранный чек остаётся на экране: касса сама спрашивает сервер.
-      if (!document.querySelector('[aria-modal="true"]') && !window.location.hash.startsWith("#/pos")) setEpoch((n) => n + 1);
+      // Набранный чек остаётся на экране: касса сама спрашивает сервер. Документ по шагам — тоже: он открывался бы снова
+      // на первом шаге, а пустой черновик удалился бы, как при уходе с него (замечание 1139).
+      if (document.querySelector('[aria-modal="true"], .m-steps') || window.location.hash.startsWith("#/pos") || hasUnsaved()) return;
+      setEpoch((n) => n + 1);
     }, []),
   );
   useEffect(() => {
@@ -161,8 +165,12 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   }, [refreshNews, session]);
   useEffect(() => {
     if (!fresh) return;
-    const t = window.setTimeout(() => setFresh(null), 7000);
-    return () => window.clearTimeout(t);
+    // Пока открыто окно или набирают в поле, уведомление ждёт (`style.css`) — отсчёт идёт, только когда его видно.
+    let shown = 0;
+    const t = window.setInterval(() => {
+      if (document.querySelector(".m-toast[data-news]")?.getClientRects().length && ++shown >= 5) setFresh(null);
+    }, 1000);
+    return () => window.clearInterval(t);
   }, [fresh]);
   // Строка появилась на прежнем экране, а потом открыли список: она уже в нём (замечание 1203).
   useEffect(() => {
@@ -252,6 +260,13 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
                   </button>
                 ))}
               <div className="m-nav__foot">
+                {/* Раздела «Настройки» у роли нет, а тема, размер текста и Face ID — у каждого (замечание 1110). */}
+                {!allowed.includes("settings") && (
+                  <button type="button" className="m-nav" onClick={() => toMenu("#/settings/phone")}>
+                    <Icon name="settings" size={24} />
+                    {tr("m.phone_page")}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="m-nav"

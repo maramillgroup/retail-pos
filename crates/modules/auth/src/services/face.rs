@@ -75,6 +75,14 @@ pub async fn status(db: &Db, ctx: &Ctx) -> AppResult<FaceStatus> {
     })
 }
 
+/// Кто включил Face ID на этом устройстве.
+pub(super) async fn owner(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT user_id FROM face_keys WHERE device_id = $1")
+        .bind(device_id)
+        .fetch_optional(conn)
+        .await?)
+}
+
 /// Включение, шаг 1: свой PIN-код — в ответ задание для телефона.
 pub async fn start(db: &Db, ctx: &Ctx, req: &FaceStartRequest, now: DateTime<Utc>) -> AppResult<FaceStart> {
     let user_id = ctx.user()?;
@@ -149,15 +157,18 @@ pub async fn confirm_start(db: &Db, ctx: &Ctx, now: DateTime<Utc>) -> AppResult<
 async fn ask(db: &Db, ctx: &Ctx, purpose: Purpose, now: DateTime<Utc>) -> AppResult<FaceLoginStart> {
     let device = ctx.device()?;
     let mut tx = db.tenant_tx(device.tenant_id).await?;
-    let credential_id: Option<String> = sqlx::query_scalar("SELECT credential_id FROM face_keys WHERE device_id = $1")
-        .bind(device.device_id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    let key: Option<(String, Uuid)> =
+        sqlx::query_as("SELECT credential_id, user_id FROM face_keys WHERE device_id = $1")
+            .bind(device.device_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (credential_id, user_id) = key.unzip();
     let challenge = challenge(&mut tx, ctx, purpose, now).await?;
     tx.commit().await?;
     Ok(FaceLoginStart {
         challenge,
         credential_id,
+        user_id,
     })
 }
 

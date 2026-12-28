@@ -116,3 +116,21 @@ test("118: вошедший без права продавать чек не т�
   expect(await flushHeld("без права")).toBeNull();
   expect(hasHeld()).toBe(true);
 });
+
+test("1101: чек успели оплатить, ответ потерялся — откладывается только добавленное после оплаты, под одним номером", async () => {
+  const [sold] = input.lines;
+  create.mockRejectedValueOnce(new RequestError(409, "already_posted", "Чек № 5 уже проведён"));
+  create.mockRejectedValueOnce(new RequestError(0, "offline", "нет связи"));
+  create.mockRejectedValueOnce(new RequestError(409, "already_posted", "Чек № 5 уже проведён"));
+  create.mockResolvedValueOnce(ok);
+  const read = vi.spyOn(api, "posCheckNow").mockResolvedValue({ lines: [{ sku_id: sold.sku_id, qty: sold.qty }] } as never);
+  holdLater("кассир", "u1", { ...input, lines: [...input.lines, { sku_id: "новый", qty: 1, discount: 0, discount_bp: null }] });
+  await flushHeld("следующий");
+  expect(await flushHeld("следующий")).toBeNull();
+  expect(hasHeld()).toBe(false);
+  const sent = create.mock.calls.map((c) => c[1]).filter((c) => c.id !== input.id);
+  expect(sent.at(-1)?.lines).toEqual([{ sku_id: "новый", qty: 1, discount: 0, discount_bp: null }]);
+  expect(sent.at(-1)?.hold).toBe(true);
+  expect(sent.at(-2)?.id).toBe(sent.at(-1)?.id);
+  read.mockRestore();
+});
