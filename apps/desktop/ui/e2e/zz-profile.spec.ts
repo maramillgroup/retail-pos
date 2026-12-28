@@ -239,3 +239,43 @@ test("анимация и шрифт запуска: образец меняет
   const api = await apiAs(page, seed.users["Дарья"].badge);
   await api("POST", "/core/company/look", { animation: "stroke", font: "inter" });
 });
+
+test("значок программы — логотип магазина: ставится один раз, после «Убрать» возвращается общий (ADR-0089, п. 8)", async ({ page }) => {
+  // Команды программы изображает подмена Tauri: записывает файл значка.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __TAURI_INTERNALS__: unknown };
+    const token = "e2e.device_token";
+    const icons = () => JSON.parse(localStorage.getItem("e2e.icons") ?? "[]") as number[][];
+    const commands: Record<string, (a: Record<string, string | null> & Uint8Array) => unknown> = {
+      device_token_get: () => localStorage.getItem(token),
+      device_token_set: (a) => (a.token ? localStorage.setItem(token, a.token) : localStorage.removeItem(token)),
+      printers: () => [],
+      log_read: () => "",
+      app_icon: (file) => localStorage.setItem("e2e.icons", JSON.stringify([...icons(), [file.length, ...file.slice(0, 6)]])),
+    };
+    w.__TAURI_INTERNALS__ = {
+      invoke: (cmd: string, args = {}) => Promise.resolve().then(() => commands[cmd]?.(args as never) ?? null),
+    };
+  });
+  const icons = () => page.evaluate(() => JSON.parse(localStorage.getItem("e2e.icons") ?? "[]") as number[][]);
+  await enter(page);
+  await go(page, "#/settings/company");
+  const head = page.getByRole("region", { name: "Логотип" });
+  await head.locator('input[type="file"]').setInputFiles(await picture(page));
+  await page.getByRole("dialog", { name: "Логотип" }).getByRole("button", { name: "Сохранить" }).click();
+  await expect.poll(async () => (await icons()).length).toBe(1);
+  // Не Mac — файл ICO, в нём девять размеров.
+  expect((await icons())[0].slice(1)).toEqual([0, 0, 1, 0, 9, 0]);
+
+  // Вошли снова — значок уже стоит, программа его не трогает.
+  await page.reload();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
+  await typePin(page, "4821");
+  await page.getByRole("button", { name: "Войти" }).click();
+  await go(page, "#/settings/company");
+  await expect(head.locator(".uk-mark img")).toBeVisible();
+  expect(await icons()).toHaveLength(1);
+
+  await head.getByRole("button", { name: "Убрать" }).click();
+  await expect.poll(async () => (await icons()).map((i) => i[0] > 0)).toEqual([true, false]);
+});
