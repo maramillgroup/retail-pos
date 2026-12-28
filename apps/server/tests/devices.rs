@@ -22,7 +22,8 @@ async fn post(app: &Router, path: &str, headers: &[(&str, &str)], body: Value) -
 
 /// Подключить устройство; `owner` — чьё оно.
 async fn register(app: &Router, name: &str, owner: Option<Uuid>) -> Resp {
-    let body = json!({"email": EMAIL, "password": PASSWORD, "device_name": name, "platform": "ios", "app_version": "1", "owner_user_id": owner});
+    let platform = if name == "Ноутбук" { "macos" } else { "ios" };
+    let body = json!({"email": EMAIL, "password": PASSWORD, "device_name": name, "platform": platform, "app_version": "1", "owner_user_id": owner});
     post(app, "/auth/devices/register", &[], body).await
 }
 
