@@ -37,15 +37,18 @@ pub fn routes() -> Routes {
 }
 
 async fn push(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) -> AppResult<Json<PushResult>> {
+    central::only_computer(&st.db, &ctx).await?;
     Ok(Json(central::push(&st.db, &ctx, &b).await?))
 }
 
 async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
+    central::only_computer(&st.db, &ctx).await?;
     central::take(&st.db, &ctx, b.document_id).await?;
     Ok(Json(()))
 }
 
 async fn take_shift(State(st): State<AppState>, ctx: Ctx, Json(b): Json<HandOver>) -> AppResult<Json<()>> {
+    central::only_computer(&st.db, &ctx).await?;
     central::take_shift(&st.db, &ctx, &b).await?;
     Ok(Json(()))
 }
@@ -65,20 +68,24 @@ async fn take_shift_on_phone(
 }
 
 async fn pull(State(st): State<AppState>, ctx: Ctx, Query(q): Query<PullQuery>) -> AppResult<Json<Pull>> {
+    central::only_computer(&st.db, &ctx).await?;
     Ok(Json(feed::pull(&st.db, &ctx, q.after, q.epoch).await?))
 }
 
 async fn files_missing(State(st): State<AppState>, ctx: Ctx, Json(b): Json<FilesInput>) -> AppResult<Json<Vec<Uuid>>> {
+    central::only_computer(&st.db, &ctx).await?;
     Ok(Json(files::missing(&st.db, &st.files, &ctx, &b.ids).await?))
 }
 
 async fn file_put(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, body: Bytes) -> AppResult<Json<()>> {
+    central::only_computer(&st.db, &ctx).await?;
     files::receive(&st.db, &st.files, &ctx, id, &body).await?;
     Ok(Json(()))
 }
 
 /// Содержимого ещё нет — 204.
 async fn file_get(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Response> {
+    central::only_computer(&st.db, &ctx).await?;
     Ok(match files::give(&st.db, &st.files, &ctx, id).await? {
         Some(b) => b.into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
@@ -86,6 +93,7 @@ async fn file_get(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) ->
 }
 
 async fn snapshot(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Snapshot>> {
+    central::only_computer(&st.db, &ctx).await?;
     Ok(Json(central::snapshot(&st.db, &ctx).await?))
 }
 
@@ -94,5 +102,6 @@ async fn presence(
     ctx: Ctx,
     Json(b): Json<PresenceInput>,
 ) -> AppResult<Json<Vec<Presence>>> {
+    central::only_computer(&st.db, &ctx).await?;
     Ok(Json(central::presence(&st.db, &ctx, &b).await?))
 }

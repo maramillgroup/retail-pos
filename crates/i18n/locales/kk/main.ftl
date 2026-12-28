@@ -779,6 +779,9 @@ sync-bad-row = Пакет жолы қате
 ## sync/local.rs
 
 sync-other-store = Осы компьютердің базасы басқа дүкенге байланысып қойған
+accounts-offline = Сервермен байланыс жоқ. Қызметкерлерді, рөлдерді және PIN-кодтарды байланыс пайда болғанда өзгертуге болады
+accounts-sign-in-again = Қызметкерлерді, рөлдерді немесе PIN-кодты өзгерту үшін бағдарламаны құлыптап, қайта кіріңіз: кірген кезде сервермен байланыс болмады
+accounts-pin-free = «PIN-кодсыз тексеру» қосулы кезде қызметкерлерді, рөлдерді және PIN-кодтарды өзгертуге болмайды. Оны өшіріп, бағдарламаға қайта кіріңіз
 
 ## platform/error.rs
 
@@ -1383,6 +1386,9 @@ notify-shift-total = № { $number } ауысым жабылды
 notify-shift-total-text = Түсім { $sum }, сату: { $checks }
 notify-cash-in = Қолма-қол ақша салу: { $sum }
 notify-cash-out = Қолма-қол ақша алу: { $sum }
+notify-cash-both = кіргізілді { $put }, алынды { $taken }
+notify-cash-put = кіргізілді { $sum }
+notify-cash-taken = алынды { $sum }
 notify-order-cancel = № { $no } тапсырыстың күші жойылды
 notify-my-receipt = № { $no } қабылдау өткізілді
 notify-my-writeoff = № { $no } есептен шығару өткізілді

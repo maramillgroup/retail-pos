@@ -2,7 +2,9 @@
 //! регистрация компьютера владельцем (ТЗ 4.3, 8.8, 9.7).
 
 use chrono::{DateTime, Duration, Utc};
-use contracts::api::{LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest, RegisterDeviceResponse};
+use contracts::api::{
+    Confirmation, LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest, RegisterDeviceResponse,
+};
 use contracts::menu::visible_sections;
 use module_core::audit::{self, Action, Confirmed};
 use module_core::{devices, tenants};
@@ -248,6 +250,50 @@ pub async fn login_badge(
     finish_login(tx, keys, device, user.id, change, (Confirmed::Badge, None), now).await
 }
 
+/// Сессия на сервере учёта для сотрудника, который только что вошёл на компьютере магазина: под ней компьютер передаёт
+/// правки сотрудников, ролей и PIN-кодов. Сам вход уже в журнале компьютера, вторая запись о нём не нужна.
+pub async fn computer_session(
+    db: &Db,
+    keys: &SessionKeys,
+    ctx: &Ctx,
+    given: &Confirmation,
+    now: DateTime<Utc>,
+) -> AppResult<LoginResponse> {
+    let device = ctx.device()?;
+    let mut tx = db.tenant_tx(device.tenant_id).await?;
+    if devices::is_phone(&mut tx, device.device_id).await? {
+        return Err(AppError::NotFound);
+    }
+    let user = match given {
+        Confirmation::Pin {
+            user_id: Some(user_id), ..
+        } => repo::user_auth(&mut tx, *user_id).await?,
+        Confirmation::Badge { code } => {
+            match repo::user_by_active_badge(&mut tx, &code.trim().to_ascii_uppercase()).await? {
+                Some(user_id) => repo::user_auth(&mut tx, user_id).await?,
+                None => None,
+            }
+        }
+        _ => None,
+    };
+    let user = user
+        .filter(|u| u.access_closed_at.is_none())
+        .ok_or(AppError::Unauthorized)?;
+    if let Confirmation::Pin { pin, .. } = given
+        && let Err(e) = pin_attempt(&mut tx, device.tenant_id, Some(device.device_id), &user, pin, now).await?
+    {
+        tx.commit().await?;
+        return Err(e);
+    }
+    tx.commit().await?;
+    let (session_token, expires) = keys.issue(device.tenant_id, user.id, device.device_id, now)?;
+    Ok(LoginResponse {
+        session_token,
+        expires_at: expires.to_rfc3339(),
+        must_change_pin: user.pin_temporary,
+    })
+}
+
 /// Сессия и запись в журнал: чем вошёл и пояснение.
 pub(super) async fn finish_login(
     mut tx: sqlx::Transaction<'static, sqlx::Postgres>,
@@ -292,8 +338,9 @@ pub async fn change_pin(db: &Db, ctx: &Ctx, current: &str, new_pin: &str) -> App
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::Unauthorized)?;
-    if !secret::verify(current, &user.pin_hash) {
-        return Err(AppError::WrongPin);
+    if let Err(e) = pin_attempt(&mut tx, ctx.tenant_id, ctx.device_id, &user, current, Utc::now()).await? {
+        tx.commit().await?;
+        return Err(e);
     }
     repo::set_pin(&mut tx, user_id, &secret::hash(new_pin)?, false).await?;
     audit::record(

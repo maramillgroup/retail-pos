@@ -9,7 +9,7 @@ use contracts::sync::{
     HandOver, Presence, PresenceInput, PushFailed, PushInput, PushResult, Snapshot, SnapshotTable, SyncRow,
 };
 use module_core::audit::Confirmed;
-use module_core::links;
+use module_core::{devices, links};
 use module_pos::services::handover::{self, Incoming};
 use platform::{AppError, AppResult, Ctx, Db};
 use serde_json::Value;
@@ -130,23 +130,90 @@ async fn merge(
         tables::update(conn, &r.tbl, s, &row, &keep).await?;
     }
     if lost {
-        echo(conn, from, r).await?;
+        echo(conn, from, &r.tbl, &r.pk).await?;
     }
     Ok(true)
 }
 
 /// Итог отличается от строки на этом ПК — она нужна и ему.
-async fn echo(conn: &mut PgConnection, from: &Sender, r: &SyncRow) -> AppResult<()> {
+async fn echo(conn: &mut PgConnection, from: &Sender, tbl: &str, pk: &Value) -> AppResult<()> {
     sqlx::query(
         "UPDATE sync_feed SET device_id = NULL, seq = NULL, n = nextval('sync_feed_n_seq')
          WHERE tenant_id = $1 AND tbl = $2 AND pk = $3",
     )
     .bind(from.tenant)
-    .bind(&r.tbl)
-    .bind(&r.pk)
+    .bind(tbl)
+    .bind(pk)
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// Строка с ПК не принята: ему и остальным уйдёт строка сервера, нет её на сервере — удаление. Отметки о выдаче у
+/// строки может ещё не быть.
+async fn give_back(conn: &mut PgConnection, from: &Sender, s: &Shape, r: &SyncRow) -> AppResult<()> {
+    // Ключ с неверными значениями остановится здесь, а не у компьютеров при выдаче.
+    let of = |v: &Value| -> Option<Value> {
+        let key = |c: &String| Some((c.clone(), v.get(c).filter(|v| !v.is_null())?.clone()));
+        s.pk.iter()
+            .map(key)
+            .collect::<Option<serde_json::Map<_, _>>>()
+            .map(Value::Object)
+    };
+    let pk = of(&r.pk)
+        .or_else(|| of(r.row.as_ref()?))
+        .ok_or_else(|| AppError::Validation(i18n::tr("sync-bad-row").into()))?;
+    tables::read(conn, &r.tbl, s, &pk).await?;
+    let key = if r.tbl == "tenants" { "id" } else { "tenant_id" };
+    sqlx::query("SELECT sync_feed_add($1, $2, $3)")
+        .bind(&r.tbl)
+        .bind(&pk)
+        .bind(serde_json::json!({ key: from.tenant }))
+        .execute(&mut *conn)
+        .await?;
+    echo(conn, from, &r.tbl, &pk).await
+}
+
+/// Учётные записи, роли и «PIN и защита» меняются на сервере учёта, с проверкой прав сотрудника (`accounts`): из
+/// пакета они не применяются, остальное в той же операции — да.
+fn server_only(r: &SyncRow) -> bool {
+    let security = |v: &Value| v.get("key").and_then(Value::as_str) == Some("security");
+    tables::SERVER_ONLY.contains(&r.tbl.as_str())
+        || r.tbl == "settings" && (security(&r.pk) || r.row.as_ref().is_some_and(security))
+}
+
+/// Изменился только счётчик неверных PIN-кодов: у каждого компьютера он свой.
+fn own_counter(r: &SyncRow) -> bool {
+    r.tbl == "users"
+        && r.cols.as_ref().is_some_and(|cols| {
+            cols.iter()
+                .all(|c| MARKS.contains(&c.as_str()) || tables::PIN_COUNTER.contains(&c.as_str()))
+        })
+}
+
+/// Есть ли у строки изменение, которого этот компьютер ещё не получил.
+async fn unseen(conn: &mut PgConnection, from: &Sender, r: &SyncRow) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM sync_feed
+                        WHERE tenant_id = $1 AND tbl = $2 AND pk = $3 AND (seq IS NULL OR seq > $4))",
+    )
+    .bind(from.tenant)
+    .bind(&r.tbl)
+    .bind(&r.pk)
+    .bind(from.pulled)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Запись журнала действий от имени другого устройства: в журнал идёт то, с которого пришла.
+fn foreign_audit(r: &SyncRow, row: &Value, device: Uuid) -> Option<Value> {
+    let named = row.get("device_id").and_then(Value::as_str)?;
+    if r.tbl != "audit_log" || named == device.to_string() {
+        return None;
+    }
+    let mut row = row.clone();
+    row["device_id"] = device.to_string().into();
+    Some(row)
 }
 
 /// Эти записи два компьютера без связи заводят под одним ключом: вид, размер товара, место, штрихкод.
@@ -192,6 +259,12 @@ async fn apply(
         let s = shapes
             .get(&r.tbl)
             .ok_or_else(|| AppError::Internal("нет описания таблицы".into()))?;
+        if server_only(r) {
+            if !own_counter(r) || unseen(conn, from, r).await? {
+                give_back(conn, from, s, r).await?;
+            }
+            continue;
+        }
         match (r.op.as_str(), &r.row) {
             ("upsert", Some(row)) => {
                 if !same_tenant(&r.tbl, row, &tenant) {
@@ -205,11 +278,16 @@ async fn apply(
                 } else {
                     row
                 };
+                let relabelled = foreign_audit(r, row, from.device);
+                if relabelled.is_some() {
+                    back = true;
+                }
+                let row = relabelled.as_ref().unwrap_or(row);
                 let changed;
                 let row = match handover::incoming(conn, from.device, &r.tbl, row, r.cols.as_deref()).await? {
                     Incoming::Apply => row,
                     Incoming::Skip => {
-                        echo(conn, from, r).await?;
+                        echo(conn, from, &r.tbl, &r.pk).await?;
                         continue;
                     }
                     Incoming::Changed(to) => {
@@ -226,7 +304,7 @@ async fn apply(
                     continue;
                 }
                 if made_before(conn, s, r, row).await? {
-                    echo(conn, from, r).await?;
+                    echo(conn, from, &r.tbl, &r.pk).await?;
                     continue;
                 }
                 // Основной штрихкод у размера один: первый пришедший.
@@ -234,13 +312,17 @@ async fn apply(
                     let mut second = row.clone();
                     second["is_primary"] = false.into();
                     tables::upsert(conn, &r.tbl, s, &second).await?;
-                    echo(conn, from, r).await?;
+                    echo(conn, from, &r.tbl, &r.pk).await?;
                     continue;
                 }
                 tables::upsert(conn, &r.tbl, s, row).await?;
                 if back {
-                    echo(conn, from, r).await?;
+                    echo(conn, from, &r.tbl, &r.pk).await?;
                 }
+            }
+            // Журнал действий только пополняется.
+            ("delete", _) if r.tbl == "audit_log" => {
+                return Err(AppError::Validation(i18n::tr("sync-bad-row").into()));
             }
             ("delete", _) => tables::delete(conn, &r.tbl, s, &r.pk).await?,
             _ => return Err(AppError::Validation(i18n::tr("sync-bad-row").into())),
@@ -420,13 +502,16 @@ pub async fn snapshot(db: &Db, ctx: &Ctx) -> AppResult<Snapshot> {
         .chain(tables::COUNTED)
         .chain(tables::SNAPSHOT_ONLY)
     {
-        let rows: Vec<Value> = sqlx::query(&data::select_rows(t))
+        let mut rows: Vec<Value> = sqlx::query(&data::select_rows(t))
             .bind(d.tenant_id)
             .fetch_all(&mut *tx)
             .await?
             .iter()
             .map(|r| r.get::<Value, _>("r"))
             .collect();
+        for r in &mut rows {
+            tables::hide_password(t, r);
+        }
         out.push(SnapshotTable {
             name: (*t).to_owned(),
             rows,
@@ -544,17 +629,20 @@ pub async fn take_shift(db: &Db, ctx: &Ctx, input: &HandOver) -> AppResult<()> {
     Ok(())
 }
 
+/// Обмен — только для компьютеров: у телефона своей базы нет (ADR-0094).
+pub(crate) async fn only_computer(db: &Db, ctx: &Ctx) -> AppResult<()> {
+    let d = ctx.device()?;
+    let mut tx = db.tenant_tx(d.tenant_id).await?;
+    let phone = devices::is_phone(&mut tx, d.device_id).await?;
+    tx.commit().await?;
+    if phone { Err(AppError::NotFound) } else { Ok(()) }
+}
+
 /// Телефон работает прямо на сервере учёта (ADR-0094); компьютер забирает через свой сервер — `local`.
 async fn only_phone(db: &Db, ctx: &Ctx) -> AppResult<()> {
     let d = ctx.device()?;
     let mut tx = db.tenant_tx(d.tenant_id).await?;
-    let phone: bool = sqlx::query_scalar(
-        "SELECT current_setting('retail.node', true) IS DISTINCT FROM 'local' AND platform IN ('android', 'ios')
-         FROM devices WHERE id = $1",
-    )
-    .bind(d.device_id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let phone = devices::is_phone(&mut tx, d.device_id).await?;
     tx.commit().await?;
     if phone { Ok(()) } else { Err(AppError::NotFound) }
 }

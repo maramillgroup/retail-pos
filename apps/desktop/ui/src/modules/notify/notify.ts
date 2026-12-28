@@ -93,6 +93,9 @@ export function objectHref(n: Target, me?: Viewer | null): string | null {
 /** Уведомления о заказах в кассе остаются, пока их не откроют или не закроют; остальные гаснут сами. */
 export const staysInTill = (n: Pick<NotificationView, "section">) => n.section === "orders";
 
+/** Пришло новое уведомление: открытые списки уведомлений загружаются заново (замечание 1203). */
+export const NEWS_EVENT = "retail:news";
+
 /** Сколько свежих непрочитанных спрашивает каркас. */
 export const NEWS_LIMIT = 20;
 
@@ -114,23 +117,32 @@ const OS_TRIES = 3;
  * Системные уведомления о новом: не показанное из-за сбоя системы повторяется при следующей проверке, пока не
  * прочитано, — раньше оно пропадало молча (замечание 826). Запрет системы не повторяется. Причина — в журнал, без
  * текста уведомления.
+ *
+ * Возвращает то, о чём должна сказать строка в программе: система этого не показала и больше пробовать не будет.
+ * Одно событие показывается один раз — либо системой, либо строкой (замечание 1202).
  */
 export function osNotifier(show: (title: string, sub: string) => Promise<OsNotified>, log: (text: string) => void) {
   let again: { n: NotificationView; tries: number }[] = [];
-  return async (added: NotificationView[], news: NotificationView[]): Promise<void> => {
+  return async (added: NotificationView[], news: NotificationView[]): Promise<NotificationView[]> => {
     const live = new Set(news.map((n) => n.id));
     const due = [...again.filter((x) => live.has(x.n.id)), ...added.filter((n) => n.desktop).map((n) => ({ n, tries: 0 }))];
     again = [];
+    const left = new Set(added.filter((n) => !n.desktop).map((n) => n.id));
     await Promise.all(
       due.map(async ({ n, tries }) => {
         try {
-          if ((await show(n.title, n.sub)) === "denied") log(tr("notify.os_denied", { event: n.event }));
+          const shown = await show(n.title, n.sub);
+          if (shown === "denied") log(tr("notify.os_denied", { event: n.event }));
+          if (shown !== "shown") left.add(n.id);
         } catch (e) {
           log(tr("notify.os_failed", { event: n.event, reason: e instanceof Error ? e.message : String(e) }));
           if (tries + 1 < OS_TRIES) again.push({ n, tries: tries + 1 });
+          else left.add(n.id);
         }
       }),
     );
+    // Порядок — как в ответе сервера: свежие сверху.
+    return news.filter((n) => left.has(n.id));
   };
 }
 

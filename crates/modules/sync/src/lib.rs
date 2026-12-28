@@ -7,6 +7,7 @@
 //! `batch_id` (client_uuid): повторная отправка не применяется второй раз; строка — состояние, а не приращение,
 //! поэтому и повтор строки не создаёт дубля.
 
+pub mod accounts;
 pub mod central;
 pub mod data;
 pub mod feed;

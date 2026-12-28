@@ -53,8 +53,12 @@ test("967: повернули телефон и вернули — страни�
   // Как iPhone после поворота: страница осталась сдвинутой на высоту полосы с часами.
   await page.addStyleTag({ content: "html { height: calc(100% + 59px) !important; }" }).then((s) => s.evaluate((e) => ((e as HTMLElement).id = "shift")));
   for (const turned of [{ width: size.height, height: size.width }, size]) {
-    await page.evaluate(() => window.scrollTo(0, 59));
-    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    // Сдвиг и замер — вместе: отложенная сверка прошлого поворота (до 700 мс) вернёт страницу на место и сама.
+    const moved = await page.evaluate(() => {
+      window.scrollTo(0, 59);
+      return window.scrollY;
+    });
+    expect(moved).toBeGreaterThan(0);
     await page.setViewportSize(turned);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await page.getByRole("button", { name: "Меню" }).click();

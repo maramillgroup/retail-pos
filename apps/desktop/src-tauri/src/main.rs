@@ -90,6 +90,10 @@ fn selftest_script() -> Option<String> {
     if case == "notify" {
         return Some(include_str!("selftest_notify.js").to_owned());
     }
+    // То же, когда окно открыто, а работают в другой программе (замечание 1202).
+    if case == "notify-behind" {
+        return Some(include_str!("selftest_notify_behind.js").to_owned());
+    }
     Some(format!(
         r#"if (window.top === window) window.addEventListener("load", () => {{
   const note = document.createElement("div");

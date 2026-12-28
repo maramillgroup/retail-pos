@@ -64,6 +64,8 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   print?: (rows: R[], env: Env) => PrintJob | null;
   plus?: (env: Env) => ActionItem[];
   menu?: (env: Env, reload: () => void, data: D | null) => ActionItem[];
+  /** Событие окна, по которому список загружается заново сразу. */
+  reloadOn?: string;
   /** Над строками: сообщение с действием («Ноябрь закончился»). */
   top?: (data: D, env: Env, reload: () => void) => ReactNode;
   empty?: string;
@@ -160,11 +162,14 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
       t = window.setTimeout(reload, 400);
     };
     window.addEventListener(CHANGED_EVENT, on);
+    const now = def.reloadOn;
+    if (now) window.addEventListener(now, reload);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener(CHANGED_EVENT, on);
+      if (now) window.removeEventListener(now, reload);
     };
-  }, [reload]);
+  }, [reload, def.reloadOn]);
 
   const found = useCallback(
     (data: D, f: Filters) => {

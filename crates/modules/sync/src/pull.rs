@@ -238,7 +238,11 @@ async fn apply_once(owner: &PgPool, rows: &[PulledRow], cursor: Option<i64>) -> 
             .fetch_all(&mut *tx)
             .await?
         {
-            latest.remove(&(r.get("tbl"), key(&r.get("pk"))));
+            let t: String = r.get("tbl");
+            // Своих правок у этих таблиц нет, кроме счётчика PIN-кодов, а его сохранит `one`.
+            if !tables::SERVER_ONLY.contains(&t.as_str()) {
+                latest.remove(&(t, key(&r.get("pk"))));
+            }
         }
         write(&mut tx, latest.into_values().collect()).await?;
     }
@@ -267,7 +271,26 @@ async fn one(conn: &mut PgConnection, shapes: &HashMap<String, Shape>, r: &Pulle
                 .execute(&mut *conn)
                 .await?;
             }
-            tables::upsert(conn, &r.tbl, s, row).await
+            // Счётчик неверных PIN-кодов у компьютера свой; новый PIN-код начинает его заново.
+            let counter: Option<Value> = if r.tbl == "users" {
+                sqlx::query_scalar(
+                    "SELECT jsonb_build_object('pin_failed_count', pin_failed_count, 'pin_locked_until', pin_locked_until)
+                     FROM users WHERE id = ($1 ->> 'id')::uuid AND pin_hash = $1 ->> 'pin_hash'",
+                )
+                .bind(row)
+                .fetch_optional(&mut *conn)
+                .await?
+            } else {
+                None
+            };
+            let Some(mut counter) = counter else {
+                return tables::upsert(conn, &r.tbl, s, row).await;
+            };
+            let mut row = row.clone();
+            for c in tables::PIN_COUNTER {
+                row[*c] = counter[*c].take();
+            }
+            tables::upsert(conn, &r.tbl, s, &row).await
         }
         None => tables::delete(conn, &r.tbl, s, &r.pk).await,
     }

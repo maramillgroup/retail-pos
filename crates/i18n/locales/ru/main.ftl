@@ -783,6 +783,9 @@ sync-bad-row = Неверная строка пакета
 ## sync/local.rs
 
 sync-other-store = База этого компьютера уже связана с другим магазином
+accounts-offline = Нет связи с сервером. Сотрудников, роли и PIN-коды можно изменить, когда связь появится
+accounts-sign-in-again = Чтобы изменить сотрудников, роли или PIN-код, заблокируйте программу и войдите снова: при входе не было связи с сервером
+accounts-pin-free = Пока включена «Проверка без PIN-кодов», сотрудников, роли и PIN-коды изменить нельзя. Выключите её и войдите в программу снова
 
 ## platform/error.rs
 
@@ -1403,6 +1406,9 @@ notify-shift-total = Смена № { $number } закрыта
 notify-shift-total-text = Выручка { $sum }, продаж: { $checks }
 notify-cash-in = Внесение наличных: { $sum }
 notify-cash-out = Изъятие наличных: { $sum }
+notify-cash-both = внесено { $put }, изъято { $taken }
+notify-cash-put = внесено { $sum }
+notify-cash-taken = изъято { $sum }
 notify-order-cancel = Заказ № { $no } отменён
 notify-my-receipt = Приёмка № { $no } проведена
 notify-my-writeoff = Списание № { $no } проведено
