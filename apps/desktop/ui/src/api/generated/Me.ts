@@ -13,6 +13,10 @@ store_logo: string | null, store_look: StoreLook, permissions: Array<string>, me
  */
 is_owner: boolean, 
 /**
+ * Устройство личное, вошедший — его владелец (ADR-0107): кто работает, программа не спрашивает (ADR-0113).
+ */
+own_device: boolean, 
+/**
  * Автоблокировка и подтверждения магазина — по ним работают окна программы.
  */
 security: SecuritySettings, };

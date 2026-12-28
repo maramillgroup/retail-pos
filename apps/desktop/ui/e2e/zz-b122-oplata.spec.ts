@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, receiveShoe, typePin } from "./helpers";
+import { apiAs, closeShift, pick, receiveShoe, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Оплата при пропавшей связи, проверка b1.21 (1101, 1115): код кассы у компьютера и телефона один. Действиями (ADR-0030). */
@@ -21,9 +21,7 @@ test("1101: ответ на оплату потерялся, чек измени
   const tag = `ОБР-${Date.now() % 1e6}`;
   await receiveShoe(await apiAs(page, seed.users["Дарья"].badge), `Лоферы ${tag}`, "37", tag);
   await page.evaluate(() => (window.location.hash = "#/pos"));
-  const start = page.getByRole("dialog", { name: "Открытие смены" });
-  await start.getByLabel("Наличные в кассе на начало (размен)").fill("0");
-  await start.getByRole("button", { name: "Открыть смену" }).click();
+  await openTill(page);
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   const lines = page.getByRole("table", { name: "Чек" }).locator("tbody tr");
   const total = page.getByRole("status", { name: /^Итого: / });

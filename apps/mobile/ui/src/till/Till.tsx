@@ -28,7 +28,7 @@ export function Till() {
   const env = useEnv();
   return (
     <div className="m-pos">
-      <PosSection session={env.session} me={env.me} onLock={env.onLock} view={PhoneSale} />
+      <PosSection session={env.session} me={env.me} onLock={env.onLock} onSwitch={env.onSwitch} view={PhoneSale} />
     </div>
   );
 }
@@ -127,7 +127,7 @@ function PhoneSale(p: SaleProps) {
           {s.stale.length > 0 && (
             <div className="m-box" data-tone="warn">
               {tr("pos.stale_marks", { names: s.staleNames })}
-              <button type="button" className="m-link" onClick={() => setModal({ kind: "crew" })}>
+              <button type="button" className="m-link" onClick={s.markAgain}>
                 {tr("pos.mark_again")}
               </button>
             </div>
@@ -212,7 +212,7 @@ function PhoneSale(p: SaleProps) {
               <section className="m-block m-gap" aria-label={tr("common.payment")}>
                 {pos.shared_sales ? (
                   <p className="m-note">{tr("pos.shared_sales")}</p>
-                ) : (
+                ) : env.me.own_device ? null : (
                   <Line icon="user" title={tr("common.seller")} value={pos.staff.find((x) => x.user_id === s.seller)?.name ?? tr("common.not_selected")} error={sellerErr} onClick={() => setOpen("seller")} />
                 )}
                 {(customer || s.can("pos.customer.find")) && <Line icon="sales" title={tr("sales.customer")} value={customer ? customerName(customer) : tr("common.not_selected")} onClick={() => setOpen("customer")} />}
@@ -266,6 +266,7 @@ function PhoneSale(p: SaleProps) {
             { key: "crew", label: tr("pos.shift_crew"), icon: "staff", run: () => setModal({ kind: "crew" }) },
             { key: "report", label: tr("pos.shift_report"), icon: "file", run: () => setModal({ kind: "report" }) },
             ...(cart.length > 0 ? photoItem : []),
+            ...(env.me.own_device ? [] : [{ key: "switch", label: tr("m.exit"), icon: "user" as const, run: env.onSwitch }]),
             { key: "lock", label: tr("pos.lock_till"), icon: "lock", run: () => env.onLock(null) },
             { key: "close", label: tr("pos.close_shift"), icon: "checkCircle", danger: true, run: () => void s.closeShift() },
           ]}

@@ -36,7 +36,10 @@ export function Register({ onRegistered }: { onRegistered: (token: string, store
     setError(null);
     try {
       if (!people) {
-        setPeople(await api.registerPeople({ email: email.trim(), password }));
+        const list = await api.registerPeople({ email: email.trim(), password });
+        setPeople(list);
+        // Первым сервер называет владельца магазина: чаще всего это его телефон (ADR-0113).
+        setOwner(list[0]?.user_id ?? null);
         return setBusy(false);
       }
       const r = await api.registerDevice({ email: email.trim(), password, device_name: name.trim(), platform: phonePlatform(navigator.userAgent), app_version: __APP_VERSION__, ...(kind === "personal" && owner ? { owner_user_id: owner } : {}) });
@@ -237,12 +240,20 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     return () => document.removeEventListener("visibilitychange", ask);
   }, [face, onBack]);
   const type = (v: string) => {
-    if (!who) return setError(tr("m.pick_first"));
+    // Сотрудники ещё загружаются: код набирают, вход — когда станет известно, чей телефон.
+    if (!who && users !== null) return setError(tr("m.pick_first"));
     setPin(v);
     setError(null);
     setMissed(false);
-    if (v.length === PIN_LENGTH) void enter(() => api.loginPin(device, who, v), v);
+    if (who && v.length === PIN_LENGTH) void enter(() => api.loginPin(device, who, v), v);
   };
+  useEffect(() => {
+    if (users === null || pin.length !== PIN_LENGTH || busy.current) return;
+    if (who) return void enter(() => api.loginPin(device, who, pin), pin);
+    setPin("");
+    setError(tr("m.pick_first"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [users]);
 
   return (
     <div className="m-app">

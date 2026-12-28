@@ -368,7 +368,8 @@ const BOOKS: &[Book] = &[
             ("comment", Text),
             ("employee", Text),
         ],
-        sql: "SELECT ARRAY[to_char(o.at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), h.number::text, o.kind,
+        sql: "SELECT ARRAY[to_char(o.at AT TIME ZONE $1, 'YYYY-MM-DD\"T\"HH24:MI:SS'), h.number::text,
+                     CASE WHEN NOT o.adjustment THEN o.kind WHEN o.kind = 'in' THEN 'surplus' ELSE 'shortage' END,
                      o.amount::text, r.name, o.comment, trim(concat(u.last_name, ' ', u.first_name))]
               FROM cash_operations o LEFT JOIN shifts h ON h.id = o.shift_id LEFT JOIN reasons r ON r.id = o.reason_id
               LEFT JOIN users u ON u.id = o.user_id ORDER BY o.at, o.id",

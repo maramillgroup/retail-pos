@@ -47,6 +47,7 @@ export const kk: Record<MobileKey, string> = {
   "m.sections": "Бөлімдер",
   "m.till_go": "КАССА",
   "m.exit": "Қызметкерді ауыстыру",
+  "m.lock": "Бұғаттау",
   "m.scan": "Сканерлеу",
   "m.sort": "Реті",
   "m.sort_by": "Реті: {name}",

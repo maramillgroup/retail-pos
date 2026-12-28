@@ -112,7 +112,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
     setWindow(null);
     setMenu(false);
   }, [hash]);
-  const env = useMemo<Env>(() => ({ session, me, onLock, toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, say, units]);
+  const env = useMemo<Env>(() => ({ session, me, onLock, onSwitch: () => confirmLeave(onChange), toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, onChange, say, units]);
 
   // Уведомления: число непрочитанных раз в 20 с и строка нового поверх экрана.
   const [unread, setUnread] = useState(0);
@@ -273,11 +273,12 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
                   className="m-nav"
                   onClick={() => {
                     setMenu(false);
-                    confirmLeave(onChange);
+                    // Личный телефон менять не на кого — его только блокируют (ADR-0113).
+                    confirmLeave(me.own_device ? () => onLock(null) : onChange);
                   }}
                 >
                   <Icon name="lock" size={24} />
-                  {tr("m.exit")}
+                  {tr(me.own_device ? "m.lock" : "m.exit")}
                 </button>
               </div>
             </Sheet>

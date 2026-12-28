@@ -106,9 +106,9 @@ import {
   type ReasonView,
   type ReturnQuote,
   type ShiftReport,
-  type StaffPerson,
   type StockProduct,
 } from "../../api/client";
+import { defaultSection } from "../../app/sections";
 import { isPlaceLabel, isPlaceQuery, noBarcodeText } from "../../app/scan";
 import { useLink, useReconnect } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
@@ -145,7 +145,6 @@ type Modal =
   | { kind: "cash" }
   | { kind: "close"; /** Последний на смене: его работа закончится вместе с ней (замечание 903). */ last?: string }
   | { kind: "crew" }
-  | { kind: "start" }
   | { kind: "discount"; sku: string }
   | { kind: "promo" }
   | { kind: "remove"; sku: string; /** Убрать одну штуку, а не всю строку. */ one?: boolean }
@@ -247,24 +246,20 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
   return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
 }
 
-const BY_TEXT = { pin: "kit.pin", badge: "pos.badge_word", face: "kit.face" } as const;
-
 /**
  * Бейдж или PIN-код сотрудника в окнах смены — тот же блок с кружками, что в окнах подтверждения (замечание 447): скан
- * бейджа — сразу; PIN — сначала сотрудник из списка, как на экране входа. `only` — PIN-код этого сотрудника, без списка;
- * `skip` — уже на смене, в списке их нет.
+ * бейджа — сразу; PIN — сначала сотрудник из списка, как на экране входа. `skip` — уже на смене, в списке их нет.
  */
-function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; only?: string }) {
+function BadgeField({ onBy, skip, okLabel }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; okLabel: string }) {
   const free = usePinFree();
   const [typed, setPin] = useState("");
   const pin = free ? PIN_FREE : typed;
   const [users, setUsers] = useState<LockScreenUser[]>([]);
-  const [who, setWho] = useState(only ?? "");
+  const [who, setWho] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pinRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (only) return;
     let live = true;
     api
       .lockScreenUsers(prefs.deviceToken() ?? "")
@@ -273,7 +268,7 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
     return () => {
       live = false;
     };
-  }, [only]);
+  }, []);
   useEffect(() => {
     if (who) pinRef.current?.focus();
   }, [who]);
@@ -283,7 +278,7 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
     setErr(null);
     try {
       await onBy(typeof by === "function" ? await by() : by);
-      setWho(only ?? "");
+      setWho("");
     } catch (e) {
       setErr(e instanceof Error ? e.message : tr("pos.failed"));
     } finally {
@@ -306,24 +301,22 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
   return (
     <>
       <PinBox>
-        {!only && (
-          <SelectBox
-            aria-label={tr("common.employee")}
-            value={who}
-            onChange={(e) => {
-              setWho(e.target.value);
-              setPin("");
-              setErr(null);
-            }}
-          >
-            <option value="" disabled>{users.length > 0 && rest.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
-            {rest.map((u) => (
-              <option key={u.user_id} value={u.user_id}>
-                {u.display_name} — {u.role_name}
-              </option>
-            ))}
-          </SelectBox>
-        )}
+        <SelectBox
+          aria-label={tr("common.employee")}
+          value={who}
+          onChange={(e) => {
+            setWho(e.target.value);
+            setPin("");
+            setErr(null);
+          }}
+        >
+          <option value="" disabled>{users.length > 0 && rest.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
+          {rest.map((u) => (
+            <option key={u.user_id} value={u.user_id}>
+              {u.display_name} — {u.role_name}
+            </option>
+          ))}
+        </SelectBox>
         {!free && (
           <PinEntry
             place="dialog"
@@ -341,59 +334,52 @@ function BadgeField({ onBy, skip, only }: { onBy: (by: Confirmation) => Promise<
         <FaceButton who={who} disabled={busy} onAsk={(ask) => void run(ask)} />
         <PosError>{err}</PosError>
       </PinBox>
-      <PosButton kind={only ? "go" : "plain"} disabled={busy} onClick={submit}>
-        {tr("pos.start_work")}
+      <PosButton kind="go" disabled={busy} onClick={submit}>
+        {okLabel}
       </PosButton>
     </>
   );
 }
 
 /**
- * Открытие смены (макет RMK): окно 560 px поверх кассы — «‹ На главную», дата, кто на смене (вошедший — сразу, другие —
- * бейджем или PIN), наличные на начало с подстановкой размена; пустой размен — вопрос (замечание 282).
+ * Открытие смены (ADR-0113): кто открывает, остаток наличных с прошлой смены этой кассы и одна кнопка. Сумму не вводят;
+ * не сошлась — исправляют после открытия. Других сотрудников отмечают в «Составе смены».
  */
 function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpened: (p: PosState) => void }) {
-  const rules = moneyRules(useNumbers());
-  const [cash, setCash] = useState(pos.cash_suggested !== null ? numberText(String(pos.cash_suggested / 100).replace(".", ",")) : "");
-  const [crew, setCrew] = useState<{ by: Confirmation; person: StaffPerson }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [ask, setAsk] = useState(false);
+  const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const pin = useNeedsPin("shift");
-  const [start, setStart] = useState<number | null>(null);
   // Открыто окно «Продолжить смену»: Enter в нём не открывает новую.
   const [taking, setTaking] = useState(false);
   // Без связи прежняя отметка не мешает: сервер запишет вошедшего и сюда (ADR-0082).
   const mine = pos.offline ? undefined : pos.elsewhere.find((s) => s.staff_ids.includes(env.me.user_id));
   const today = cap(new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
-  const open = async (zero: boolean) => {
-    const empty = cash.trim() === "";
-    if (empty && !zero) return setAsk(true);
-    const v = empty ? 0 : parseMoneyField(cash, rules);
-    if (v === null) return setError(tr("pos.enter_till_cash"));
-    setAsk(false);
+  const cash = formatMoney(pos.cash_suggested ?? 0);
+  const open = async () => {
+    if (busy) return;
     setError(null);
-    if (pin) return setStart(v);
+    if (pin) return setAsked(true);
     setBusy(true);
     try {
-      onOpened(await api.openShift(env.session, v, crew.map((c) => c.by)));
+      onOpened(await api.openShift(env.session, null));
     } catch (e) {
       setError(errText(env, e, tr("pos.shift_open_failed")));
     } finally {
       setBusy(false);
     }
   };
-  useEnter(() => void open(false), !ask && start === null && !taking);
+  useEnter(() => void open(), !asked && !taking);
   return (
     <div className="uk-rmk" data-mode="sale">
-      {start !== null && (
+      {asked && (
         <PosConfirm
           right="pos.shift.open_close"
           title={tr("pos.shift_opening")}
-          text={tr("pos.start_cash_sum", { sum: formatMoney(start) })}
+          text={tr("pos.start_cash_sum", { sum: cash })}
           okLabel={tr("pos.open_shift")}
-          onConfirm={async (by) => onOpened(await api.openShift(env.session, start, crew.map((c) => c.by), confirmation(by)))}
-          onClose={() => setStart(null)}
+          onConfirm={async (by) => onOpened(await api.openShift(env.session, confirmation(by)))}
+          onClose={() => setAsked(false)}
         />
       )}
       <PosModal
@@ -407,42 +393,27 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
       >
         <PosNote>{today}</PosNote>
         <OtherShifts env={env} pos={pos} onTaken={onOpened} onAsk={setTaking} />
-        <PosLabel>{tr("pos.shift_crew")}</PosLabel>
-        <PosNote>{tr("pos.shift_crew_hint")}</PosNote>
-        <BadgeField
-          skip={[env.me.user_id, ...crew.map((c) => c.person.user_id)]}
-          onBy={async (by) => {
-            const person = await api.identifyStaff(env.session, by);
-            if (person.user_id === env.me.user_id || crew.some((c) => c.person.user_id === person.user_id)) throw new Error(tr("pos.already_listed", { person: person.name }));
-            setCrew((c) => [...c, { by, person }]);
-          }}
+        {/* Общее устройство: кто работает и «Сменить сотрудника» — рядом; на личном он всегда один (ADR-0113). */}
+        <PosStaff
+          name={env.me.display_name}
+          here={!mine}
+          note={mine ? tr("pos.on_other_shift", { no: noText(mine.shift.number), name: mine.computer }) : tr("pos.will_open_shift")}
+          action={
+            env.onSwitch &&
+            !env.me.own_device && (
+              <PosButton kind="plain" small onClick={env.onSwitch}>
+                {tr("pos.switch_staff")}
+              </PosButton>
+            )
+          }
         />
-        {mine ? (
-          <PosStaff name={env.me.display_name} here={false} note={tr("pos.on_other_shift", { no: noText(mine.shift.number), name: mine.computer })} />
-        ) : (
-          <PosStaff name={env.me.display_name} note={tr("pos.will_open_shift")} />
-        )}
-        {crew.map((c) => (
-          <PosStaff key={c.person.user_id} name={c.person.name} note={tr(BY_TEXT[c.by.by])} />
-        ))}
-        {mine && crew.length === 0 && <PosNotice kind="warn">{tr("pos.on_other_shift_hint")}</PosNotice>}
+        {mine && <PosNotice kind="warn">{tr("pos.on_other_shift_hint")}</PosNotice>}
         {/* Закреплены внизу окна: видны при любом числе сотрудников и высоте экрана (замечания 602, 803). */}
         <div className="uk-rmk__actions" data-stack="true">
-        <PosField
-          label={tr("pos.start_cash")}
-          strong
-          money
-          value={cash}
-          error={error}
-          onChange={(e) => {
-            setCash(e.target.value);
-            setError(null);
-            setAsk(false);
-          }}
-        />
-        {pos.cash_suggested !== null && <PosNote small>{tr("pos.last_shift_float")} {formatMoney(pos.cash_suggested)} {tr("pos.auto_filled")}</PosNote>}
-        {ask && <PosAsk text={tr("pos.no_float_question")} okLabel={tr("pos.open_with_zero")} onYes={() => void open(true)} onNo={() => setAsk(false)} />}
-          <PosButton kind="open" disabled={busy} onClick={() => void open(false)}>
+          <PosTotal small label={tr(pos.cash_suggested === null ? "pos.cash_first" : "pos.cash_from_last")} value={cash} />
+          <PosNote small>{tr(pos.cash_suggested === null ? "pos.cash_first_hint" : "pos.cash_from_last_hint")}</PosNote>
+          <PosError>{error}</PosError>
+          <PosButton kind="open" disabled={busy} onClick={() => void open()}>
             {tr("pos.open_shift")}
           </PosButton>
         </div>
@@ -535,7 +506,9 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   // Вошедший на смене один — он и продавец; чужое имя само не подставляется (замечание 429); ушёл со смены — продавец
   // снимается. На смену вышел второй — выбранного программой снимает она же, выбранный человеком остаётся (замечание 807).
   const onShift = pos.staff.some((s) => s.user_id === env.me.user_id);
-  const ownSeller = onShift && pos.staff.length === 1 ? env.me.user_id : "";
+  // На личном устройстве продавец — всегда его владелец (ADR-0113).
+  const ownOf = (staff: PosState["staff"]) => (staff.some((s) => s.user_id === env.me.user_id) && (staff.length === 1 || env.me.own_device) ? env.me.user_id : "");
+  const ownSeller = ownOf(pos.staff);
   useEffect(() => {
     if (ownSeller) {
       if (seller !== ownSeller) pickSeller(ownSeller, true);
@@ -571,10 +544,25 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, tr("pos.order_failed")) ?? "" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Не отмечен на смене — продавать нельзя: касса предлагает «Начать работу» (замечание 429).
-  useEffect(() => {
-    if (!onShift) setModal((m) => m ?? { kind: "start" });
-  }, [onShift]);
+  // Не отмечен на смене — продавать нельзя (замечание 429). Кто вошёл, программа знает: отмечает его сама с первой
+  // оплатой или продолженным чеком, без окна и PIN-кода (ADR-0113).
+  const join = async (): Promise<PosState | null> => {
+    try {
+      const now = await api.addStaff(env.session, null);
+      setPos(now);
+      setToast(tr("pos.marked_on_shift"));
+      return now;
+    } catch (e) {
+      const text = errText(env, e, tr("pos.failed"));
+      if (text) setNotice({ kind: "error", text, until: "action" });
+      return null;
+    }
+  };
+  /** «Отметиться заново»: себя — сразу, остальных — в «Составе смены». */
+  const markAgain = () => (pos.staff.some((s) => s.stale && s.user_id === env.me.user_id) ? void join() : setModal({ kind: "crew" }));
+  /** Нажали «Оплатить» — вошедший отмечен, и оплата продолжается, когда касса узнала об этом. */
+  const [payAfterJoin, setPayAfterJoin] = useState(false);
+  const joining = useRef(false);
 
   const checkInput = (payments: CheckInput["payments"], hold: boolean): CheckInput => ({
     id: checkId,
@@ -748,6 +736,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     const by: Confirmation = { by: "badge", code };
     try {
       const p = await api.identifyStaff(env.session, by);
+      if (env.me.own_device && p.user_id !== env.me.user_id) return setNotice({ kind: "error", text: tr("pos.badge_of_other") });
       if (!pos.staff.some((s) => s.user_id === p.user_id && !s.stale)) setPos(await api.addStaff(env.session, by));
       pickSeller(p.user_id);
       // Общие продажи (ADR-0080): бейдж только отмечает на смене.
@@ -895,7 +884,20 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       if (quoteFailed) setLines(next);
       return setPayFor(next);
     }
-    if (!onShift) return setModal({ kind: "start" });
+    if (!onShift) {
+      // Второе нажатие, пока первое ждёт сервер, не отмечает дважды.
+      if (joining.current) return;
+      joining.current = true;
+      void join()
+        .then((now) => {
+          if (!now) return;
+          // Продаёт тот, кто вошёл: второй раз его не спрашивают.
+          if (!seller) pickSeller(env.me.user_id);
+          setPayAfterJoin(true);
+        })
+        .finally(() => (joining.current = false));
+      return;
+    }
     // Без продавца не оплатить; ошибка у поля «Продавец» (замечание 317).
     if (!seller && !pos.shared_sales) {
       setSellerErr(pos.staff.length >= 2 ? tr("pos.choose_seller") : tr("pos.choose_seller_one"));
@@ -914,6 +916,12 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     if (e instanceof RequestError && e.code === "already_posted") return api.posCheckNow(env.session, checkId);
     throw e;
   };
+  useEffect(() => {
+    if (!payAfterJoin || !onShift || (ownSeller && seller !== ownSeller)) return;
+    setPayAfterJoin(false);
+    payNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payAfterJoin, onShift, seller]);
   const payCheck = async (pays: { method: string; amount: number; cash_given: number | null }[]) => {
     setUnsure(null);
     let broken = checkId === lost.current;
@@ -971,7 +979,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     return can("pos.customer.find") ? api.foundCustomer(env.session, id).catch(() => short) : short;
   };
   const resume = async (s: CheckSummary) => {
-    if (!onShift) return setModal({ kind: "start" });
+    const staff = (onShift ? pos : await join())?.staff;
+    if (!staff) return;
     try {
       const c = await api.posCheck(env.session, s.id);
       const kept = await heldCustomer(c);
@@ -979,8 +988,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       // Акции считаются заново, ручная скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
       setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount_kind === "manual" ? l.discount : 0, discount_bp: null })));
       setBirthday(c.lines.some((l) => l.discount_kind === "birthday"));
-      if (c.seller_id === null) pickSeller(ownSeller, true);
-      else pickSeller(pos.staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
+      if (c.seller_id === null || env.me.own_device) pickSeller(ownOf(staff), true);
+      else pickSeller(staff.some((p) => p.user_id === c.seller_id) ? c.seller_id : "");
       setCustomer(kept);
       setOrder(c.order);
       if (c.order?.paid) setPay("card");
@@ -1119,6 +1128,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     stopped,
     stale,
     staleNames,
+    markAgain,
     payNow,
     hold,
     closeShift,
@@ -1178,6 +1188,7 @@ function Sale(props: SaleProps) {
     stopped,
     stale,
     staleNames,
+    markAgain,
     payNow,
     closeShift,
     onScanKey,
@@ -1259,7 +1270,7 @@ function Sale(props: SaleProps) {
               <PosNotice
                 kind="warn"
                 action={
-                  <PosButton kind="plain" small onClick={() => setModal({ kind: "crew" })}>
+                  <PosButton kind="plain" small onClick={markAgain}>
                     {tr("pos.mark_again")}
                   </PosButton>
                 }
@@ -1288,7 +1299,7 @@ function Sale(props: SaleProps) {
               <PosCard>
                 <PosNote>{tr("pos.shared_sales")}</PosNote>
               </PosCard>
-            ) : (
+            ) : env.me.own_device ? null : (
               <PosCard>
                 <PosLabel htmlFor="pos-seller">{tr("common.seller")}</PosLabel>
                 <PickList
@@ -1620,22 +1631,14 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
         />
       )}
       {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => {
-            // Смена закрыта — программа ждёт следующего сотрудника («PIN и защита», ADR-0068).
-            if (env.me.security.lock_after_shift) env.onLock(tr("pos.locked_after_shift"));
+            // Закрывший остаётся в программе и попадает на «Главную» (ADR-0113); замок — по настройке магазина.
+            if (env.me.security.lock_after_shift) return env.onLock(tr("pos.locked_after_shift"));
+            const next = defaultSection(env.me.menu.map((m) => m.section));
+            if (next && next !== "pos") window.location.hash = `#/${next}`;
             else void refresh();
           }}
         />}
       {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onCloseShift={(last) => void closeShift(last)} onClose={() => setModal(null)} />}
-      {modal?.kind === "start" && (
-        <StartDialog
-          env={env}
-          onClose={() => setModal(null)}
-          onDone={(p) => {
-            setPos(p);
-            setModal(null);
-          }}
-        />
-      )}
       {modal?.kind === "report" && <ReportDialog env={env} onClose={() => setModal(null)} />}
       {toast && <PosToast message={toast} onDone={() => setToast(null)} />}
     </>
@@ -2478,7 +2481,10 @@ function ReturnDialog({
   );
 }
 
-/** Внесение и изъятие (макет RMK, окно 520 px): выбор рядом, сумма 52 px, причина, примечание; проверки до PIN (277). */
+/** Причины операции: у исправления остатка — те же, что у расхождения на закрытии. */
+const CASH_REASONS = { in: "cash_in", out: "cash_out", fix: "cash_diff" } as const;
+
+/** Внесение, изъятие и «Исправить остаток» (макет RMK, окно 520 px; 1147, ADR-0114): выбор рядом, сумма 52 px, причина, примечание; проверки до PIN (277). */
 function CashDialog({
   env,
   rules,
@@ -2495,7 +2501,7 @@ function CashDialog({
   onClose: () => void;
   onDone: (p: PosState, text: string) => void;
 }) {
-  const [kind, setKind] = useState<"in" | "out">("in");
+  const [kind, setKind] = useState<"in" | "out" | "fix">("in");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
@@ -2510,9 +2516,11 @@ function CashDialog({
   const paysStaff = (p: CashPayees | null) => kind === "out" && Boolean(p?.reasons.includes(reason));
   const salary = paysStaff(payees);
   const id = useMemo(() => crypto.randomUUID(), []);
-  const list = reasons.filter((r) => r.operation === (kind === "in" ? "cash_in" : "cash_out"));
+  const list = reasons.filter((r) => r.operation === CASH_REASONS[kind]);
   const other = list.find((r) => r.id === reason)?.name === REASON_OTHER;
   const v = parseMoneyField(amount, rules);
+  // «Исправить остаток»: вводят посчитанное, разница с программой видна сразу (замечание 1147).
+  const diff = kind === "fix" && v !== null ? v - drawer : null;
   const next = async () => {
     // Список ещё не пришёл — дождаться: иначе изъятие на зарплату ушло бы без сотрудника.
     let who = payees;
@@ -2521,7 +2529,10 @@ function CashDialog({
       setPayees(who);
     }
     const e: Record<string, string> = {};
-    if (v === null || v <= 0) e.amount = tr("pos.enter_sum");
+    if (kind === "fix") {
+      if (v === null) e.amount = tr("pos.count_till");
+      else if (v === drawer) e.amount = tr("pos.cash_fix_same");
+    } else if (v === null || v <= 0) e.amount = tr("pos.enter_sum");
     else if (kind === "out" && v > drawer) e.amount = tr("pos.withdraw_max", { drawer: formatMoney(drawer) });
     if (!reason) e.reason = tr("kit.choose_reason");
     else if (other && !comment.trim()) e.comment = tr("pos.other_reason_note");
@@ -2534,9 +2545,11 @@ function CashDialog({
     return (
       <PosActionConfirm
         group="cash"
-        title={kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
+        title={diff !== null ? diffText(diff, tr("pos.surplus"), tr("pos.shortage")) : kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
         onConfirm={async (by) => {
+          if (kind === "fix")
+            return onDone(await api.cashFix(env.session, { id, counted: v, expected: drawer, reason_id: reason, comment: comment.trim() || null, confirmation: confirmation(by) }), tr("pos.cash_fix_done", { v: formatMoney(v) }));
           const p = await api.cashOp(env.session, { id, kind, amount: v, reason_id: reason, staff_id: salary ? payee : null, comment: comment.trim() || null, confirmation: confirmation(by) });
           onDone(p, kind === "in" ? tr("pos.cash_in_done", { v: formatMoney(v) }) : tr("pos.cash_out_done", { v: formatMoney(v) }));
         }}
@@ -2558,12 +2571,14 @@ function CashDialog({
           // Коротко, в одну строку (замечание 375).
           ["in", tr("pos.cash_in")],
           ["out", tr("pos.cash_out")],
+          ["fix", tr("pos.cash_fix")],
         ] as const}
       />
       <div className="uk-rmk__step" data-pad="true">
       <div className="uk-rmk__step-main">
+      {kind === "fix" && <PosRow label={tr("pos.expected_in_till")} value={formatMoney(drawer)} strong />}
       <PosField
-        label={tr("kit.sum")}
+        label={kind === "fix" ? tr("pos.count_till") : tr("kit.sum")}
         money
         value={amount}
         error={errs.amount}
@@ -2572,6 +2587,7 @@ function CashDialog({
           clear("amount");
         }}
       />
+      {diff !== null && <PosRow label={tr("common.difference")} value={diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />}
       <PosLabel htmlFor="pos-cash-reason">{tr("kit.reason")}</PosLabel>
       <PickList
         id="pos-cash-reason"
@@ -2811,6 +2827,7 @@ function CloseDialog({
               {step === 1 && (
                 <>
                   <PosField label={tr("pos.leave_float")} strong money autoFocus placeholder={tr("pos.all_counted_sum", { countedT: formatMoney(countedT ?? 0) })} value={next} error={nextOver ?? errs.next} onChange={(e) => field("next", setNext)(e.target.value)} />
+                  {rep.cash_adjusted !== 0 && <PosRow label={tr("pos.cash_fixed_word")} value={diffText(rep.cash_adjusted, tr("pos.surplus"), tr("pos.shortage"))} />}
                   <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
                 </>
               )}
@@ -2947,6 +2964,32 @@ function CrewDialog({ env, pos, setPos, onCloseShift, onClose }: { env: PosEnv; 
   const canClose = env.me.permissions.includes("pos.shift.open_close");
   const [err, setErr] = useState<string | null>(null);
   const [leave, setLeave] = useState<{ id: string; name: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [users, setUsers] = useState<LockScreenUser[] | null>(null);
+  useEffect(() => {
+    void api.lockScreenUsers(prefs.deviceToken() ?? "").then(setUsers, () => undefined);
+  }, []);
+  const here = pos.staff.filter((s) => !s.stale).map((s) => s.user_id);
+  // Бейдж отмечает сразу, без кнопки «Отметить сотрудника»; на личном устройстве отмечать некого.
+  useScanner((code) => {
+    const badge = code.toUpperCase();
+    if (!BADGE.test(badge)) return;
+    setErr(null);
+    void api.addStaff(env.session, { by: "badge", code: badge }).then(setPos, (e: unknown) => setErr(errText(env, e, tr("pos.failed"))));
+  }, !adding && !leave && !env.me.own_device);
+  if (adding)
+    return (
+      <PosModal title={tr("pos.add_staff")} width={520} onClose={() => setAdding(false)}>
+        <BadgeField
+          okLabel={tr("pos.add_staff_ok")}
+          skip={here}
+          onBy={async (by) => {
+            setPos(await api.addStaff(env.session, by));
+            setAdding(false);
+          }}
+        />
+      </PosModal>
+    );
   if (leave)
     return (
       <PosConfirm
@@ -2963,7 +3006,7 @@ function CrewDialog({ env, pos, setPos, onCloseShift, onClose }: { env: PosEnv; 
       />
     );
   return (
-    <PosModal title={tr("pos.shift_crew")} width={520} onClose={onClose}>
+    <PosModal title={tr("pos.shift_crew")} width={520} noScan={false} onClose={onClose}>
       {pos.shift && pos.staff.length === 0 && (
         <>
           <PosNote>{tr("pos.crew_empty", { shift: noText(pos.shift.number) })}</PosNote>
@@ -2987,26 +3030,11 @@ function CrewDialog({ env, pos, setPos, onCloseShift, onClose }: { env: PosEnv; 
         />
       ))}
       {err && <PosError>{err}</PosError>}
-      <PosNote>{tr("pos.start_work_hint")}</PosNote>
-      <BadgeField skip={pos.staff.filter((s) => !s.stale).map((s) => s.user_id)} onBy={async (by) => setPos(await api.addStaff(env.session, by))} />
-      <PosNote small>{tr("pos.timesheet_hint")}</PosNote>
-    </PosModal>
-  );
-}
-
-/** «Начать работу» (замечание 429): вошедший не отмечен на смене — свой бейдж или PIN-код, после этого можно продавать. */
-function StartDialog({ env, onClose, onDone }: { env: PosEnv; onClose: () => void; onDone: (p: PosState) => void }) {
-  return (
-    <PosModal title={tr("pos.start_work")} width={520} onClose={onClose}>
-      <PosNote>{tr("pos.not_on_shift", { name: env.me.display_name })}</PosNote>
-      <BadgeField
-        skip={[]}
-        only={env.me.user_id}
-        onBy={async (by) => {
-          if (by.by !== "pin" && (await api.identifyStaff(env.session, by)).user_id !== env.me.user_id) throw new Error(tr("pos.badge_of_other"));
-          onDone(await api.addStaff(env.session, by));
-        }}
-      />
+      {!env.me.own_device && (users === null || users.some((u) => !here.includes(u.user_id))) && (
+        <PosButton kind="plain" onClick={() => setAdding(true)}>
+          {tr("pos.add_staff")}
+        </PosButton>
+      )}
     </PosModal>
   );
 }

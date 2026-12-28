@@ -84,8 +84,10 @@ async fn owner_by_password(db: &Db, email: &str, password: &str) -> AppResult<re
 pub async fn register_people(db: &Db, req: &RegisterPeopleRequest) -> AppResult<Vec<LockScreenUser>> {
     let owner = owner_by_password(db, &req.email, &req.password).await?;
     let mut tx = db.tenant_tx(owner.tenant_id).await?;
-    let users = repo::active_users(&mut tx).await?;
+    let mut users = repo::active_users(&mut tx).await?;
     tx.commit().await?;
+    // Свой телефон подключает чаще всего сам владелец магазина — он первый и выбран сразу (ADR-0113).
+    users.sort_by_key(|u| u.id != owner.user_id);
     Ok(users.into_iter().map(lock_user).collect())
 }
 
@@ -451,6 +453,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
     let (store_logo, store_look) = module_core::logo::of_store(&mut tx, device.store_id).await?;
     let is_owner = super::authz::is_owner(&mut tx, user_id).await?;
     let security = super::security::load(&mut tx).await?;
+    let own_device = devices::owner(&mut tx, device.device_id).await? == Some(user_id);
     tx.commit().await?;
     let granted = &ctx.granted.permissions;
     Ok(Me {
@@ -470,6 +473,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
             .collect(),
         must_change_pin: profile.pin_temporary && !ctx.pin_free,
         is_owner,
+        own_device,
         security,
     })
 }

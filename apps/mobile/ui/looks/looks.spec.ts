@@ -364,20 +364,9 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await expect(win("Открытие смены").or(page.getByText(/^Смена № .+ · на связи$/))).toBeVisible();
   if (await win("Открытие смены").count()) {
     await see.look("Касса: открытие смены");
-    await win("Открытие смены").getByLabel("Наличные в кассе на начало (размен)").fill("10000");
-    await see.look("Касса: открытие смены", true);
     await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
   }
   await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
-  // Сотрудник ещё не на смене: касса просит отметиться.
-  const start = win("Начать работу");
-  if (await start.count()) {
-    await see.look("Касса: начать работу");
-    await start.locator("input").last().fill(readSeed().pin);
-    await page.waitForTimeout(500);
-    if (await start.count()) await start.getByRole("button").last().click();
-    await expect(start).toHaveCount(0);
-  }
   await see.look("Касса: пустой чек");
   await page.getByRole("searchbox").fill("кож");
   const size = page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first();
@@ -405,6 +394,14 @@ group("till", "касса: смена, чек, оплата, возврат, з�
     if (await dialogs(page).count()) await see.look(`Касса: ${name.replace(/ · \d+/, "")}`);
     await closeAll(page);
   }
+  // «Исправить остаток»: разница и причина (замечание 1147).
+  await page.getByRole("button", { name: "Внесение / изъятие" }).click();
+  const cash = win("Внесение / изъятие");
+  await cash.getByRole("radio", { name: "Исправить остаток" }).click();
+  await see.look("Касса: исправить остаток");
+  await cash.getByLabel("Посчитайте наличные в кассе").fill("1234500");
+  await see.look("Касса: исправить остаток, излишек", true);
+  await closeAll(page);
   for (const name of ["Действия со сменой"]) {
     await page.getByRole("button", { name }).click();
     await see.look(`Касса: ${name}`);
@@ -519,15 +516,21 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   await expect(face).toBeVisible();
   await see.look("Отключение телефона");
   await closeAll(page);
-  // Своё окно кассы: сотрудник, PIN-код и наличные вместе.
+  // «Отметить сотрудника»: список, PIN-код и кнопка вместе.
   await open("#/pos");
-  await page.waitForTimeout(500);
-  const shift = page.getByRole("dialog", { name: "Открытие смены" });
-  if (await shift.count()) {
-    await shift.getByLabel("Сотрудник").first().click();
-    await page.getByRole("option", { name: /Татьяна/ }).click();
-    await see.look("Открытие смены: сотрудник выбран");
-  }
+  const start = page.getByRole("button", { name: "Открыть смену" });
+  const shift = page.getByText(/^Смена № .+ · на связи$/);
+  await expect(start.or(shift)).toBeVisible();
+  if (await start.count()) await start.click();
+  await expect(shift).toBeVisible();
+  await page.getByRole("button", { name: "Действия со сменой" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
+  await page.getByRole("button", { name: "Отметить сотрудника" }).click();
+  const crew = page.getByRole("dialog", { name: "Отметить сотрудника" });
+  await see.look("Отметить сотрудника");
+  await crew.getByLabel("Сотрудник").first().click();
+  await page.getByRole("option", { name: /Татьяна/ }).click();
+  await see.look("Отметить сотрудника: выбран", true);
 }, false);
 
 // Вход по временному PIN-коду: «Задайте свой PIN-код» (замечание 1103).

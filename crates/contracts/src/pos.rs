@@ -96,12 +96,14 @@ pub struct StaffOnShift {
     pub stale: bool,
 }
 
-/// Открытие смены: наличные на начало; вошедший — на смене сразу.
+/// Открытие смены; вошедший — на смене сразу. Наличные на начало не вводят: это остаток, с которым закрыта прошлая смена
+/// этой кассы (ADR-0113); число присылает только прежняя версия программы.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct OpenShiftInput {
-    #[ts(type = "number")]
-    pub cash_start: i64,
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub cash_start: Option<i64>,
     /// Другие сотрудники — бейджем или PIN в окне открытия смены (макет RMK; ADR-0041).
     #[serde(default)]
     pub staff: Vec<Confirmation>,
@@ -148,11 +150,13 @@ pub struct LinkedCheck {
     pub total: i64,
 }
 
-/// «+ Добавить» на смену и «Окончание работы»: бейдж или PIN сотрудника.
+/// «Отметить сотрудника» на смене и «Окончание работы»: бейдж или PIN сотрудника. На смену без подтверждения отмечается
+/// сам вошедший (ADR-0113).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct StaffInput {
-    pub confirmation: Confirmation,
+    #[serde(default)]
+    pub confirmation: Option<Confirmation>,
 }
 
 /// Строка корзины: размер, количество, ручная скидка на строку (с PIN, ADR-0038 п. 5).
@@ -563,6 +567,23 @@ pub struct CashOpInput {
     pub confirmation: Option<Confirmation>,
 }
 
+/// «Исправить остаток» (замечание 1147): посчитали наличные в открытой смене; разницу с программой считает сервер.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CashFixInput {
+    pub id: Uuid,
+    /// Сколько наличных в кассе на самом деле.
+    #[ts(type = "number")]
+    pub counted: i64,
+    /// Сколько было по программе, когда считали: изменилось — пересчитать.
+    #[ts(type = "number")]
+    pub expected: i64,
+    /// Причина расхождения — те же, что при закрытии смены.
+    pub reason_id: Uuid,
+    pub comment: Option<String>,
+    pub confirmation: Option<Confirmation>,
+}
+
 /// Закрытие смены: должно быть в кассе, посчитано, расхождение с причиной, размен на завтра, Z-отчёт внешней кассы.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -600,6 +621,10 @@ pub struct ShiftReport {
     pub cash_in: i64,
     #[ts(type = "number")]
     pub cash_out: i64,
+    /// Исправления остатка за смену: излишки минус недостачи; во внесения и изъятия не входят (замечание 1147).
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub cash_adjusted: i64,
     /// Должно быть в кассе.
     #[ts(type = "number")]
     pub cash_expected: i64,

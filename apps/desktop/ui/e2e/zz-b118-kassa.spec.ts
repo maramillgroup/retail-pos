@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin } from "./helpers";
+import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.17: 519, 520, 521, 523–527, 529–533, 602, 605–607, 609–611, 614. Проверки действиями (ADR-0030). */
@@ -92,16 +92,12 @@ test("касса: оплаченный заказ не берут второй �
     version: null,
   });
 
-  // 602: двое на смене на экране ноутбука — «Открыть смену» видна целиком без прокрутки.
+  // 602: на экране ноутбука «Открыть смену» видна целиком без прокрутки.
   await go(page, "#/pos");
   const opening = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(opening).toBeFocused();
-  await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(opening.getByText(/^✓ Татьяна/)).toBeVisible();
-  const openBtn = opening.getByRole("button", { name: "Открыть смену" });
-  await expect(openBtn).toBeInViewport({ ratio: 1 });
-  await opening.getByLabel("Наличные в кассе на начало (размен)").fill("50000");
-  await openBtn.click();
+  await expect(opening.getByRole("button", { name: "Открыть смену" })).toBeInViewport({ ratio: 1 });
+  await openTill(page, seed.users["Татьяна"].badge);
   await expect(scan(page)).toBeVisible();
 
   // 533: чек, скидка, выбор способа и ошибка не двигают кнопки оплаты.
@@ -201,13 +197,13 @@ test("касса: оплаченный заказ не берут второй �
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeFocused();
-  await page.keyboard.type("50000");
+  await page.keyboard.type("0");
   await expect(close).toContainText("сходится");
   await close.getByRole("button", { name: "Далее" }).dblclick();
   await expect(close.locator("[aria-current=step]")).toContainText("Размен на завтра");
   await expect(close.locator("input").first()).toBeFocused();
-  await page.keyboard.type("50000");
-  await expect(close.locator("input").first()).toHaveValue(/^50\s000$/);
+  await page.keyboard.type("0");
+  await expect(close.locator("input").first()).toHaveValue("0");
   await close.getByRole("button", { name: "Далее" }).click();
   await expect(close.locator("input").first()).toBeFocused();
   await close.getByRole("button", { name: "Далее" }).click();
@@ -294,10 +290,7 @@ test("605, 606, 610, 611: касса при масштабе 125 % и крупн
   await go(page, "#/pos");
   const opening = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(opening).toBeFocused();
-  await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(opening.getByText(/^✓ Татьяна/)).toBeVisible();
-  await opening.getByLabel("Наличные в кассе на начало (размен)").fill("50000");
-  await opening.getByRole("button", { name: "Открыть смену" }).click();
+  await openTill(page, seed.users["Татьяна"].badge);
   await add(page, name);
   const cart = page.getByRole("table", { name: "Чек" });
   const side = page.getByRole("complementary", { name: "Итог и оплата" });
@@ -410,10 +403,7 @@ test("601: общие продажи — отметка с прошлого дн
     await go(page, "#/pos");
     const dlg = page.getByRole("dialog", { name: "Открытие смены" });
     await expect(dlg).toBeFocused();
-    await scanCode(page, seed.users["Татьяна"].badge);
-    await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
-    await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
-    await dlg.getByRole("button", { name: "Открыть смену" }).click();
+    await openTill(page, seed.users["Татьяна"].badge);
     await expect(page.getByText("Общие продажи", { exact: true })).toBeVisible();
     const warn = page.getByText(/^Отметка на смене с прошлого дня: Татьяна/);
     await expect(warn).toHaveCount(0);

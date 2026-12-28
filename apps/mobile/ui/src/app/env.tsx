@@ -8,6 +8,8 @@ export interface Env {
   session: string;
   me: Me;
   onLock: (reason: string | null) => void;
+  /** «Сменить сотрудника»: экран входа со стрелкой назад к прежнему. */
+  onSwitch: () => void;
   toast: (text: string) => void;
   can: (right: string) => boolean;
   /** Окно поверх экрана: форма или подтверждение. */

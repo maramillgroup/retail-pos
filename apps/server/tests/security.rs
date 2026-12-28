@@ -172,3 +172,44 @@ async fn owner_changes_the_password_and_overview_names_temporary_pins() {
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
     t.drop().await;
 }
+
+/// Замечание 1145: после закрытия смены программа не блокируется. Сохранённое вместе с другими правками «включено»
+/// выключается, выбранное владельцем остаётся.
+#[tokio::test]
+async fn staying_after_the_shift_is_the_default() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let (_, boss) = sign_in(&app, EMAIL, PASSWORD, owner.user_id, &owner.temporary_pin, "4821").await;
+    let locks = async || get(&app, &boss, "/security").await.body["lock_after_shift"].clone();
+    let migrate = async || {
+        sqlx::raw_sql(include_str!(
+            "../../../crates/modules/auth/migrations/110015_stay_after_shift.up.sql"
+        ))
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    };
+    assert_eq!(locks().await, json!(false));
+
+    // Прежняя программа сохранила «включено» заодно с другой настройкой.
+    sqlx::query(
+        "INSERT INTO settings (tenant_id, key, value)
+         SELECT id, 'security', '{\"autolock_min\": 15, \"lock_after_shift\": true, \"pin_attempts\": 5, \"pin_pause_min\": 5, \"confirm\": []}'
+         FROM tenants",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    assert_eq!(locks().await, json!(true));
+    migrate().await;
+    assert_eq!(locks().await, json!(false));
+    assert_eq!(get(&app, &boss, "/security").await.body["autolock_min"], json!(15));
+
+    let r = post(&app, &boss, "/security", json!({ "lock_after_shift": true })).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    migrate().await;
+    assert_eq!(locks().await, json!(true));
+    t.drop().await;
+}

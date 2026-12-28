@@ -45,6 +45,7 @@ export const ru = {
   "m.sections": "Разделы",
   "m.till_go": "КАССА",
   "m.exit": "Сменить сотрудника",
+  "m.lock": "Заблокировать",
   "m.scan": "Сканировать",
   "m.sort": "Порядок",
   "m.sort_by": "Порядок: {name}",

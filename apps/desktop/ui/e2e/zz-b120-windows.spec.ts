@@ -97,9 +97,8 @@ test("818: переоценка — позиции без полосы прок�
   await call("POST", `/stock/revaluations/${doc.id}/delete`);
 });
 
-test("819: открытие смены в невысоком окне — видны сумма размена, «Начать работу» и «Открыть смену»", async ({ page }) => {
+test("819: открытие смены в невысоком окне — видны остаток прошлой смены и «Открыть смену»", async ({ page }) => {
   const call = await enter(page);
-  // После закрытой смены под суммой есть ещё строка «размен прошлой смены».
   await call("POST", "/pos/shifts/open", { cash_start: 500_000 });
   await go(page, "#/pos");
   await closeShift(page);
@@ -108,8 +107,7 @@ test("819: открытие смены в невысоком окне — вид
   await expect(open).toBeVisible();
   for (const [width, height] of [[1107, 618], [1093, 582], [1366, 768]]) {
     await page.setViewportSize({ width, height });
-    await wholly(open.getByLabel("Наличные в кассе на начало"));
-    await wholly(open.getByRole("button", { name: "Начать работу" }));
+    await wholly(open.getByRole("status", { name: /^В кассе с прошлой смены: / }));
     await wholly(open.getByRole("button", { name: "Открыть смену" }));
   }
 });

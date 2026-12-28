@@ -70,7 +70,6 @@ test("товары, поиск и касса: артикул в любой ра�
   const start = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(start.or(page.getByText(/^Смена № .+ · на связи$/)).first()).toBeVisible();
   if (await start.count()) {
-    await start.getByLabel("Наличные в кассе на начало (размен)").fill("10000");
     await start.getByRole("button", { name: "Открыть смену" }).click();
     await expect(start).toHaveCount(0);
   }

@@ -21,7 +21,6 @@ export function checks(s: SecuritySettings, o: Overview, can: string[]): Check[]
   return [
     { key: "pins", ok: temporary === 0, name: tr("settings.check_pins"), text: temporary ? tr("settings.check_pins_bad", { names: o.temporary_pins.join(", ") }) : tr("settings.check_pins_ok"), href: can.includes("staff.view") ? "#/staff" : "" },
     { key: "lock", ok: s.autolock_min > 0, name: tr("settings.check_lock"), text: s.autolock_min ? tr("settings.check_lock_ok", { m: s.autolock_min }) : tr("settings.check_lock_bad"), href: "#/settings/security/login" },
-    { key: "shift", ok: s.lock_after_shift, name: tr("settings.lock_after_shift"), text: tr(s.lock_after_shift ? "kit.switched_on" : "settings.check_shift_bad"), href: "#/settings/security/login" },
     { key: "money", ok: loose === 0, name: tr("settings.check_money"), text: loose ? tr("settings.check_money_bad", { n: loose }) : tr("settings.check_money_ok"), href: "#/settings/security/confirm" },
   ];
 }

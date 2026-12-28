@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, menuCloseShift, pick, receiveShoe, scanCode, typePin } from "./helpers";
+import { apiAs, closeShift, menuCloseShift, pick, receiveShoe, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 616–637 к настройкам, ролям и кассе: то, что видно только в работе экранов. Остальное — тесты сервера. */
@@ -26,13 +26,7 @@ async function openShift(page: Page, badge?: string) {
   });
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(dlg).toBeFocused();
-  if (badge) {
-    await scanCode(page, badge);
-    await expect(dlg.getByText(/^✓ Татьяна/)).toBeVisible();
-  }
-  await dlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
-  await dlg.getByRole("button", { name: "Открыть смену" }).click();
-  await expect(page.getByLabel("Сканер или поиск товара")).toBeFocused();
+  await openTill(page, ...(badge ? [badge] : []));
 }
 
 async function add(page: Page, name: string) {

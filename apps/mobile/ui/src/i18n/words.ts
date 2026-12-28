@@ -30,7 +30,6 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     "pos.phone_tail_hint": "4 последние цифры",
     "pos.actual_amount": "сумма",
     // Просьба отсканировать бейдж или ввести код стоит сразу под этой строкой.
-    "pos.start_work_hint": "Начало работы другого сотрудника",
     "pos.all_counted_sum": "всё — {countedT}",
     "staff.position_hint": "старший продавец",
     "promos.name_example": "Осенние ботильоны",
@@ -76,7 +75,6 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     "pos.check_no_or_scan": "Нөмір не скан",
     "pos.phone_tail_hint": "соңғы 4 сан",
     "pos.actual_amount": "сома",
-    "pos.start_work_hint": "Басқа қызметкердің жұмысының басталуы",
     "pos.all_counted_sum": "барлығы — {countedT}",
     "staff.position_hint": "аға сатушы",
     "promos.name_example": "Күзгі ботильондар",

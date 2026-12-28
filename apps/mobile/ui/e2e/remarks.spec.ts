@@ -118,7 +118,6 @@ test("1104, 1109: отложенный чек и история смены — �
   await open("#/pos");
   const shift = page.getByRole("dialog", { name: "Открытие смены" });
   if (await shift.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-    await shift.getByLabel("Наличные в кассе на начало (размен)").fill("10000");
     await shift.getByRole("button", { name: "Открыть смену" }).click();
   }
   await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();

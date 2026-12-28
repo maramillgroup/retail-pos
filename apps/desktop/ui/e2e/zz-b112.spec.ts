@@ -30,7 +30,6 @@ async function openShift(page: Page) {
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
-    await page.getByLabel("Наличные в кассе на начало").fill("0");
     await open.click();
   }
   await expect(sale).toBeVisible();
@@ -136,7 +135,7 @@ test("набор 1: закрытие смены, размен на завтра,
   await leaveShift(page);
   // 354: новая смена — размен из посчитанного.
   const amount = sum.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  await expect(page.getByText(new RegExp(`Прошлую смену закрыли с разменом ${amount.replace(/ /g, "\\s")}\\s₸`))).toBeVisible();
+  await expect(page.getByRole("status", { name: new RegExp(`^В кассе с прошлой смены: ${amount.replace(/ /g, "\\s")}\\s₸$`) })).toBeVisible();
 
   // 274 / 324: «Финансы › Касса» — смена в списке, строка открывает смену; 355, 356 — наличные и итоги.
   await go(page, "#/money");

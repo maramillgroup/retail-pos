@@ -45,7 +45,6 @@ async function till(page: Page): Promise<boolean> {
   await expect(open.or(sale)).toBeVisible();
   const opened = await open.isVisible();
   if (opened) {
-    await page.getByLabel("Наличные в кассе на начало").fill("10000");
     await open.click();
   }
   await expect(sale).toBeVisible();
@@ -256,24 +255,15 @@ test("470: у продавца в кассе продажу без остатк�
   const opened = await till(page);
   await relogin(page, "Татьяна — Продавец", "5937");
   await go(page, "#/pos");
-  // Продавец ещё не на смене — сначала «Начать работу» своим PIN-кодом.
-  const start = page.getByRole("button", { name: "Начать работу" });
+  // Продавца ещё нет на смене: «Оплатить» отметит его и поставит продавцом (ADR-0113).
   const scan = page.getByLabel("Сканер или поиск товара");
   await expect(scan).toBeVisible();
-  if (await start.isVisible()) {
-    await page.getByLabel("PIN-код").fill("5937");
-    await start.click();
-    await expect(start).toHaveCount(0);
-  }
   await scan.fill(article);
   await page.getByRole("button", { name: /, размер 37/ }).first().click();
   const check = page.getByRole("table", { name: "Чек" });
   const more = check.getByRole("button", { name: /^Больше: / });
   for (let n = 0; n < 3; n++) await more.click();
   await expect(check.getByText(/в наличии 3$/).first()).toBeVisible();
-  // На смене двое (смену открыл владелец) — продавца чека выбирают.
-  const seller = page.getByRole("button", { name: "Продавец", exact: true });
-  if (await seller.isVisible()) await pick(page, "Продавец", "Татьяна");
   await page.keyboard.press("F2");
   const ask = page.getByRole("dialog", { name: "Нет на складе" });
   // У продавца права нет — выбран тот, у кого оно есть (замечание 617).

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, finishShift, menuCloseShift, openSetting, pick, receiveShoe, saving, typePin } from "./helpers";
+import { apiAs, finishShift, menuCloseShift, openSetting, pick, receiveShoe, saving, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -42,8 +42,7 @@ test("уведомление «Смена закрыта с расхождени
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(openDlg.or(sale)).toBeVisible();
   if (await openDlg.isVisible()) {
-    await openDlg.getByLabel("Наличные в кассе на начало (размен)").fill("0");
-    await openDlg.getByRole("button", { name: "Открыть смену" }).click();
+    await openTill(page);
   }
   await expect(sale).toBeVisible();
   // Новый заказ записал другой сотрудник: уведомление в полосе кассы ничего не сдвигает и само не гаснет, счётчик растёт.

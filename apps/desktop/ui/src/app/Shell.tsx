@@ -644,7 +644,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
   // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
     { label: tr("app.my_profile"), icon: "key", onClick: () => setProfile(true) },
-    { label: tr("app.change_user"), icon: "lock", onClick: () => onLock(tr("app.switch_user")) /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
+    { label: tr(me.own_device ? "app.lock" : "app.change_user"), icon: "lock", onClick: () => onLock(tr("app.switch_user")) /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
     ...(noHelpMenu
       ? [
           { label: tr("app.send_journal"), icon: "file" as const, onClick: () => setAskJournal(true) },
@@ -820,6 +820,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
               session={session}
               me={me}
               onLock={onLock}
+              onSwitch={() => onLock(tr("app.switch_user"))}
               notes={{ unread: tillUnread, next: tillNews[0] ?? null, onClose: (id) => setTillNews((q) => q.filter((n) => n.id !== id)), onChanged: refreshNotify }}
             />
           ) : section === "home" ? (

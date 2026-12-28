@@ -86,7 +86,6 @@ async function sellAndReturn(page: Page) {
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
-    await page.getByLabel("Наличные в кассе на начало").fill("10000");
     await open.click();
   }
   await expect(sale).toBeVisible();
@@ -289,9 +288,17 @@ test("ADR-0082: смена сломанного компьютера продо�
     return program;
   };
   const broken = await computer("Сломается");
-  await broken.page.getByLabel("Наличные в кассе на начало").fill("12345");
   await broken.page.getByRole("button", { name: "Открыть смену" }).click();
   await expect(broken.page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  await broken.page.getByRole("button", { name: /^Внесение \/ изъятие F8$/ }).click();
+  const cash = broken.page.getByRole("dialog", { name: "Внесение / изъятие" });
+  await cash.getByLabel("Сумма").fill("12345");
+  await pick(cash, "Причина", "Размен");
+  await cash.getByRole("button", { name: "Провести" }).click();
+  const sure = broken.page.getByRole("dialog", { name: /^Внесение / });
+  await sure.getByLabel("PIN-код").fill("4821");
+  await sure.getByRole("button", { name: "Провести" }).click();
+  await expect(broken.page.getByText(/^Внесено 12\s345\s₸$/)).toBeVisible();
   await expect
     .poll(async () => ((await (await broken.page.request.get(`${broken.pc}/api/v1/sync/local/status`)).json()) as { pending: number }).pending, { timeout: 30_000 })
     .toBe(0);

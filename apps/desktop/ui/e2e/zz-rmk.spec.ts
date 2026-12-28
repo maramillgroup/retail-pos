@@ -35,7 +35,6 @@ test("Касса: смена → продажа → чек → возврат �
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
-    await page.getByLabel("Наличные в кассе на начало").fill("10000");
     await open.click();
   }
   await expect(sale).toBeVisible();
@@ -88,20 +87,36 @@ test("Касса: смена → продажа → чек → возврат �
   await confirmPin(page, /^Внесение /, "Провести");
   await expect(page.getByText(/^Внесено 5\s000\s₸$/)).toBeVisible();
 
+  // 1147: посчитали на 200 ₸ больше — «Исправить остаток»: излишек с причиной, дальше касса считает от этой суммы.
+  await page.getByRole("button", { name: /^Внесение \/ изъятие F8$/ }).click();
+  await cash.getByRole("radio", { name: "Исправить остаток" }).click();
+  const was = Number((await cash.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1).innerText()).replace(/\D/g, ""));
+  const counted = cash.getByLabel("Посчитайте наличные в кассе");
+  await counted.fill(String(was));
+  await cash.getByRole("button", { name: "Провести" }).click();
+  await expect(cash.getByRole("alert").first()).toContainText("Сходится с программой");
+  await counted.fill(String(was + 200));
+  await expect(cash.locator(".uk-rmk__row", { hasText: "Расхождение" })).toContainText(/\+200\s₸ излишек/);
+  await pick(cash, "Причина", /^Ошибка сдачи/);
+  await cash.getByRole("button", { name: "Провести" }).click();
+  await confirmPin(page, /излишек$/, "Провести");
+  await expect(page.getByText(/^Остаток в кассе исправлен: /)).toBeVisible();
+
   // Закрытие смены: посчитано = должно быть, расхождения нет.
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
   const sum = (await expected.innerText()).replace(/[^\d,]/g, "");
+  expect(Number(sum)).toBe(was + 200);
   await close.getByLabel("Посчитайте наличные в кассе").fill(sum);
   await closeStep(close, "Размен на завтра");
   await close.getByLabel("Оставить на размен на завтра").fill("5000");
   // Z-отчёт не введён — об этом сказано на последнем шаге (ADR-0040 п. 1, ADR-0078).
   await finishShift(page);
   await leaveShift(page);
-  // Размен прошлой смены подставлен.
-  await expect(page.getByLabel("Наличные в кассе на начало")).toHaveValue(/^5\s?000$/);
+  // Остаток прошлой смены — на начало следующей.
+  await expect(page.getByRole("status", { name: /^В кассе с прошлой смены: 5\s000\s₸$/ })).toBeVisible();
 });
 
 async function box(l: Locator) {
@@ -133,20 +148,14 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   const openDlg = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(openDlg.or(sale)).toBeVisible();
   if (await openDlg.isVisible()) {
-    // 282: дата, «‹ На главную», бейдж или PIN-код кружками, как в окнах подтверждения (447), вошедший — «✓ Имя»; «Открыть смену» 60 px, сумма не ниже 52 px / 24 px (ADR-0078).
+    // 282, 1144: дата, «‹ На главную», вошедший — «✓ Имя», остаток прошлой смены; «Открыть смену» 60 px (ADR-0078, ADR-0113).
     await expect(openDlg.getByText(/^[А-ЯЁ][а-яё]+, \d{1,2} [а-яё]+$/)).toBeVisible();
     await expect(openDlg.getByRole("button", { name: "‹ На главную" })).toBeVisible();
-    await expect(openDlg.getByText("Отсканируйте свой бейдж или введите PIN-код")).toBeVisible();
     await expect(openDlg.getByText("✓ Дарья С.")).toBeVisible();
-    const cashStart = openDlg.getByLabel("Наличные в кассе на начало (размен)");
-    expect((await box(cashStart)).height).toBeGreaterThanOrEqual(52);
-    expect(await css(cashStart, "font-size")).toBe("24px");
+    await expect(openDlg.getByRole("status", { name: /^В кассе/ })).toBeVisible();
     const openBtn = openDlg.getByRole("button", { name: "Открыть смену" });
     expect((await box(openBtn)).height).toBeGreaterThanOrEqual(60);
-    // 282: пустой размен — вопрос.
-    await cashStart.fill("");
     await openBtn.click();
-    await openDlg.getByRole("alertdialog").getByRole("button", { name: "Открыть с 0 ₸" }).click();
   }
   await expect(sale).toBeVisible();
 
@@ -356,7 +365,6 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
-    await page.getByLabel("Наличные в кассе на начало").fill("0");
     await open.click();
   }
   // Продажа картой — чек для возврата.
@@ -417,7 +425,7 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   await page.getByRole("button", { name: /^Внесение \/ изъятие F8$/ }).click();
   const cash = page.getByRole("dialog", { name: "Внесение / изъятие" });
   // 375: «Внесение» / «Изъятие» — одной строкой; причина на всю ширину, «Выберите причину»; без «Финансы › Расходы».
-  await expect(cash.getByRole("radio")).toHaveText(["Внесение", "Изъятие"]);
+  await expect(cash.getByRole("radio")).toHaveText(["Внесение", "Изъятие", "Исправить остаток"]);
   const radios = await cash.getByRole("radio").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(radios).size).toBe(1);
   await expect(cash.getByRole("button", { name: "Причина", exact: true })).toContainText("Выберите причину");

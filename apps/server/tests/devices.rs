@@ -116,6 +116,11 @@ async fn personal_device_lets_only_its_owner_in() {
     let own = enter(&app, &phone, seller.user_id, "5937").await;
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
     let own = bearer(own.body["session_token"].as_str().unwrap());
+    // Программа знает, что устройство личное: кто работает, она не спрашивает (ADR-0113).
+    for (auth, mine) in [(&own, true), (&boss, false)] {
+        let me = call(&app, "GET", "/api/v1/auth/me", &[("authorization", auth)], None).await;
+        assert_eq!(me.body["own_device"], mine, "{:?}", me.body);
+    }
 
     // Список и владелец устройства — по праву «Устройства»; у продавца его нет ни для входа, ни для подтверждения.
     let list = |auth: String| {

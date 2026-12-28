@@ -7,6 +7,10 @@ import type { WaitingComputer } from "./WaitingComputer";
  */
 export type ShiftReport = { shift: ShiftView, sales_cash: number, sales_card: number, returns_cash: number, returns_card: number, cash_in: number, cash_out: number, 
 /**
+ * Исправления остатка за смену: излишки минус недостачи; во внесения и изъятия не входят (замечание 1147).
+ */
+cash_adjusted: number, 
+/**
  * Должно быть в кассе.
  */
 cash_expected: number, cash_counted: number | null, cash_diff: number | null, 

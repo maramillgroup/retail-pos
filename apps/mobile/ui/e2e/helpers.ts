@@ -24,7 +24,9 @@ export async function register(page: Page, name = "Телефон продавц
   await expect(page.getByRole("heading", { name: "Чей это телефон?" })).toBeVisible();
   const connect = page.getByRole("button", { name: "Подключить телефон" });
   if (owner) {
-    await expect(connect).toBeDisabled();
+    // Владелец магазина выбран сразу (ADR-0113).
+    await expect(page.getByRole("button", { name: /^Владелец телефона.*Дарья/ })).toBeVisible();
+    await expect(connect).toBeEnabled();
     await page.getByRole("button", { name: /^Владелец телефона/ }).click();
     await page.getByRole("dialog").getByRole("radio", { name: new RegExp(owner) }).click();
   } else await page.getByRole("radio", { name: "Общий" }).click();
@@ -194,12 +196,15 @@ function bars(code: string) {
 /**
  * Камера телефона для проверки: в кадре — штрихкод `code`; пустой — в кадре ничего нет. WebKit для Linux показывает
  * съёмку холста только один раз на страницу (второе видео — кадр 0×0), поэтому там, где камеру открывают несколько раз,
- * кадр берётся прямо с холста (`direct`), а настоящий показ видео проверяет касса.
+ * кадр берётся прямо с холста (`direct`), а настоящий показ видео проверяет касса. Съёмка там же иногда замирает на
+ * первом коде: следующие коды в WebKit тоже берутся с холста, первый уже прочитан с видео.
  */
 export async function fakeCamera(page: Page, code: string, direct = false) {
-  await page.evaluate(([stripes, still]) => {
-    const w = window as unknown as { cameraBars?: string };
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  await page.evaluate(([stripes, still, stalls]) => {
+    const w = window as unknown as { cameraBars?: string; cameraDirect?: () => void };
     const first = w.cameraBars === undefined;
+    if (stalls && w.cameraBars && stripes) w.cameraDirect?.();
     w.cameraBars = stripes;
     if (!first) return;
     // На прототипе: свойство самого `mediaDevices` WebKit теряет, когда создаёт объект заново.
@@ -216,6 +221,12 @@ export async function fakeCamera(page: Page, code: string, direct = false) {
       window.requestAnimationFrame(draw);
     };
     draw();
+    const real = CanvasRenderingContext2D.prototype.drawImage as (this: CanvasRenderingContext2D, ...a: unknown[]) => void;
+    w.cameraDirect = () => {
+      CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, from: unknown, ...rest: unknown[]) {
+        real.call(this, from instanceof HTMLVideoElement ? canvas : from, ...rest);
+      } as typeof CanvasRenderingContext2D.prototype.drawImage;
+    };
     if (!still) {
       MediaDevices.prototype.getUserMedia = () => Promise.resolve(canvas.captureStream(15));
       return;
@@ -224,11 +235,8 @@ export async function fakeCamera(page: Page, code: string, direct = false) {
     HTMLMediaElement.prototype.play = () => Promise.resolve();
     Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { get: () => canvas.width });
     Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { get: () => canvas.height });
-    const real = CanvasRenderingContext2D.prototype.drawImage as (this: CanvasRenderingContext2D, ...a: unknown[]) => void;
-    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, from: unknown, ...rest: unknown[]) {
-      real.call(this, from instanceof HTMLVideoElement ? canvas : from, ...rest);
-    } as typeof CanvasRenderingContext2D.prototype.drawImage;
-  }, [code && bars(code), direct] as const);
+    w.cameraDirect();
+  }, [code && bars(code), direct, webkit] as const);
 }
 
 /** Проверка упала: что на экране и работает ли в этом браузере камера. */
@@ -273,6 +281,6 @@ export async function closeShift(page: Page, step?: (n: number) => Promise<void>
   await page.waitForTimeout(600);
   await w.getByRole("button", { name: "Закрыть смену" }).click();
   await page.getByRole("dialog", { name: /^Смена № .+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
-  await page.waitForTimeout(300);
-  if (await page.getByText("Смена закрыта", { exact: true }).count()) await typePin(page, readSeed().pin);
+  // Закрывший остаётся в программе, на «Главной» (замечание 1145).
+  await expect(page.locator(".m-head").getByText("Главная", { exact: true })).toBeVisible();
 }

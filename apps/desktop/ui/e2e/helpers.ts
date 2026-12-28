@@ -290,29 +290,49 @@ export async function finishShift(page: Page): Promise<Locator> {
 }
 
 /**
- * «Готово» в окне закрытой смены: программа блокируется («PIN и защита», ADR-0068) — тот же сотрудник входит снова и
- * попадает в кассу.
+ * «Готово» в окне закрытой смены: закрывший остаётся в программе и попадает на «Главную» (замечание 1145) — и снова в кассу,
+ * к открытию смены.
  */
-export async function leaveShift(page: Page, pin = "4821") {
+export async function leaveShift(page: Page) {
   await page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
-  await expect(page.getByText("Смена закрыта", { exact: true })).toBeVisible();
-  await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
+  await page.evaluate(() => (window.location.hash = "#/pos"));
   await expect(page.getByRole("button", { name: "Открыть смену" })).toBeVisible();
+}
+
+/** Открыть смену в окне «Открытие смены» (ADR-0113); `badges` — кого ещё отметить: бейджем в «Составе смены». */
+export async function openTill(page: Page, ...badges: string[]) {
+  const dlg = page.getByRole("dialog", { name: "Открытие смены" });
+  await dlg.getByRole("button", { name: "Открыть смену" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
+  if (badges.length > 0) {
+    await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
+    const crew = page.getByRole("dialog", { name: "Состав смены" });
+    const staff = crew.locator(".uk-rmk__staff");
+    await expect(staff).toHaveCount(1);
+    for (const [i, code] of badges.entries()) {
+      await scanCode(page, code);
+      await expect(staff).toHaveCount(i + 2);
+    }
+    await page.keyboard.press("Escape");
+    await expect(crew).toHaveCount(0);
+  }
+  await expect(page.getByLabel("Сканер или поиск товара")).toBeFocused();
 }
 
 /**
  * Закрыть смену этого компьютера без расхождения. Сотрудник не может быть на двух сменах, а кто не на смене, не продаёт
  * (замечание 429): сценарий, открывший смену, закрывает её за собой.
  */
-export async function closeShift(page: Page, pin?: string) {
+export async function closeShift(page: Page) {
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
   await close.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
   await finishShift(page);
-  await leaveShift(page, pin);
+  await leaveShift(page);
 }
 
 /** Запросы к серверу от имени сотрудника (вход по бейджу) — подготовить данные, не проходя экраны. */

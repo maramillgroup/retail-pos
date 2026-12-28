@@ -2,6 +2,7 @@
 import type { Confirmation } from "./Confirmation";
 
 /**
- * «+ Добавить» на смену и «Окончание работы»: бейдж или PIN сотрудника.
+ * «Отметить сотрудника» на смене и «Окончание работы»: бейдж или PIN сотрудника. На смену без подтверждения отмечается
+ * сам вошедший (ADR-0113).
  */
-export type StaffInput = { confirmation: Confirmation, };
+export type StaffInput = { confirmation: Confirmation | null, };

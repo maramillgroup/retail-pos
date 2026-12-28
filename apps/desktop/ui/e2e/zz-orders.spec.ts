@@ -79,7 +79,6 @@ test("заказ онлайн: оформить, собрать, выдать ч
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(open.or(sale)).toBeVisible();
   if (await open.isVisible()) {
-    await page.getByLabel("Наличные в кассе на начало").fill("10000");
     await open.click();
   }
   await expect(page.getByRole("table", { name: "Чек" }).locator("tbody tr")).toHaveCount(1);

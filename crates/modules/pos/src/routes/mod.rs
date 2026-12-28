@@ -5,10 +5,10 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
-    ApproveInput, CashOpInput, CashPayees, CheckInput, CheckSearch, CheckSummary, CheckView, CloseShiftInput,
-    DeleteHeldInput, FiscalInput, OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList, ReceiptQuery,
-    RemoveLineInput, ReturnInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery, ShiftReport,
-    StaffInput, StaffPerson, ZInput,
+    ApproveInput, CashFixInput, CashOpInput, CashPayees, CheckInput, CheckSearch, CheckSummary, CheckView,
+    CloseShiftInput, DeleteHeldInput, FiscalInput, OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList,
+    ReceiptQuery, RemoveLineInput, ReturnInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery,
+    ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use contracts::promos::{PromoSales, PromoSalesView};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
@@ -65,6 +65,7 @@ pub fn routes() -> Routes {
         .post("/returns/quote", SELL, quote_return)
         .post("/returns", SELL, return_check)
         .post("/cash-ops", SELL, cash_op)
+        .post("/cash-fix", SELL, cash_fix)
         .get("/cash-ops/payees", SELL, payees)
 }
 
@@ -202,6 +203,10 @@ async fn quote_return(
 
 async fn return_check(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ReturnInput>) -> AppResult<Json<CheckView>> {
     Ok(Json(s::return_check(&st.db, &ctx, &b).await?))
+}
+
+async fn cash_fix(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CashFixInput>) -> AppResult<Json<PosState>> {
+    Ok(Json(s::cash_fix(&st.db, &ctx, &b).await?))
 }
 
 async fn cash_op(State(st): State<AppState>, ctx: Ctx, Json(b): Json<CashOpInput>) -> AppResult<Json<PosState>> {

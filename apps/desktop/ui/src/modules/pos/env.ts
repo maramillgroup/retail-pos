@@ -7,6 +7,8 @@ export interface PosEnv {
   session: string;
   me: Me;
   onLock: (reason: string | null) => void;
+  /** «Сменить сотрудника» на общем устройстве — экран входа. */
+  onSwitch?: () => void;
   /** Уведомления кассы; нет — в кассе они не показываются. */
   notes?: TillNotes;
 }

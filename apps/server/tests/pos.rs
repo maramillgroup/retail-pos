@@ -259,6 +259,35 @@ async fn shift_sale_return_cash_and_close() {
     assert_eq!(after.status, StatusCode::OK, "{:?}", after.body);
     assert_eq!(after.body["shift"]["cash_now"].as_i64(), Some(1_200_000));
 
+    // 1147: посчитали 11 500 ₸ вместо 12 000 ₸ — недостача 500 ₸, во внесения и изъятия не входит; вернули — излишек.
+    let fix = |counted: i64, expected: i64| {
+        json!({ "id": Uuid::now_v7(), "counted": counted, "expected": expected, "reason_id": reason("cash_diff"),
+            "comment": null, "confirmation": pin(PIN) })
+    };
+    for wrong in [fix(1_200_000, 1_200_000), fix(1_150_000, 1_000_000), fix(-1, 1_200_000)] {
+        let r = post(&app, &owner, "/api/v1/pos/cash-fix", wrong).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    }
+    let short = fix(1_150_000, 1_200_000);
+    for _ in 0..2 {
+        // Ответ потерялся, прислали снова — остаток исправлен один раз.
+        let r = post(&app, &owner, "/api/v1/pos/cash-fix", short.clone()).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        assert_eq!(r.body["shift"]["cash_now"].as_i64(), Some(1_150_000));
+    }
+    let rep = get(&app, &owner, "/api/v1/pos/shifts/current/report").await;
+    assert_eq!(
+        ["cash_in", "cash_out", "cash_adjusted", "cash_expected"].map(|k| rep.body[k].as_i64()),
+        [Some(500_000), Some(300_000), Some(-50_000), Some(1_150_000)]
+    );
+    let back = post(&app, &owner, "/api/v1/pos/cash-fix", fix(1_200_000, 1_150_000)).await;
+    assert_eq!(
+        back.body["shift"]["cash_now"].as_i64(),
+        Some(1_200_000),
+        "{:?}",
+        back.body
+    );
+
     // Отложенный чек: без оплаты и без списания; закрыть смену с ним — вопрос.
     let held = post(
         &app,
@@ -336,6 +365,8 @@ async fn shift_sale_return_cash_and_close() {
             format!("Возврат наличными · чек № {ret_no}\u{2011}В"),
             "Внесение".into(),
             "Изъятие".into(),
+            "Исправление остатка".into(),
+            "Исправление остатка".into(),
             "Должно быть в кассе".into(),
             "Посчитано при закрытии".into(),
         ]
@@ -343,7 +374,7 @@ async fn shift_sale_return_cash_and_close() {
     assert_eq!(cash[1]["at"], c1.body["at"], "{cash:?}");
     assert_eq!(cash[2]["amount"].as_i64(), Some(-2_400_000));
     assert_eq!(cash[2]["at"], r1.body["at"]);
-    let last = &cash[6];
+    let last = &cash[8];
     assert_eq!(
         (
             last["amount"].as_i64(),
@@ -1516,6 +1547,74 @@ async fn discount_without_confirmation_when_it_is_off() {
     // 1029: кода не спрашивали — история чека его и не показывает.
     let view = get(&app, &owner, &format!("/api/v1/pos/checks/{check}")).await.body;
     assert_eq!(view["history"][0]["confirmed_by"], "none", "{:?}", view["history"]);
+    t.drop().await;
+}
+
+/// 1144: наличные на начало не вводят — остаток прошлой смены этой кассы, у первой смены 0; вошедший, которого нет на
+/// смене, отмечается без PIN-кода, другой сотрудник — только со своим подтверждением (ADR-0113).
+#[tokio::test]
+async fn shift_starts_with_the_cash_left_and_marks_who_is_logged_in() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (device, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let me = get(&app, &owner, "/api/v1/auth/me").await.body;
+    assert_eq!(me["own_device"], json!(false));
+
+    let first = post(&app, &owner, "/api/v1/pos/shifts/open", json!({})).await;
+    assert_eq!(first.status, StatusCode::OK, "{:?}", first.body);
+    assert_eq!(first.body["shift"]["cash_start"], json!(0));
+    let reason: Uuid =
+        sqlx::query_scalar("SELECT id FROM reasons WHERE operation = 'cash_in' AND name <> 'другое' LIMIT 1")
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    let put = json!({ "id": Uuid::now_v7(), "kind": "in", "amount": 1_500_000, "reason_id": reason, "comment": null,
+        "confirmation": { "by": "pin", "pin": PIN } });
+    let put = post(&app, &owner, "/api/v1/pos/cash-ops", put).await;
+    assert_eq!(put.status, StatusCode::OK, "{:?}", put.body);
+    let close = json!({ "cash_counted": 1_500_000, "cash_next": 1_000_000, "diff_reason_id": null, "diff_comment": null,
+        "z_sum": null, "z_number": null });
+    let closed = post(&app, &owner, "/api/v1/pos/shifts/current/close", close).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+
+    // Смену открывает продавец: владельца на ней нет.
+    let sel = user(&s, RoleCode::Seller);
+    let entered = call(
+        &app,
+        "POST",
+        "/api/v1/auth/login/pin",
+        &[("x-device-token", &device)],
+        Some(json!({ "user_id": sel.user_id, "pin": sel.temporary_pin })),
+    )
+    .await;
+    let seller = format!("Bearer {}", entered.body["session_token"].as_str().unwrap());
+    let own = json!({ "current_pin": sel.temporary_pin, "new_pin": SELLER_PIN });
+    post(&app, &seller, "/api/v1/auth/pin/change", own).await;
+    let second = post(&app, &seller, "/api/v1/pos/shifts/open", json!({})).await;
+    assert_eq!(second.status, StatusCode::OK, "{:?}", second.body);
+    assert_eq!(second.body["shift"]["cash_start"], json!(1_000_000));
+    assert_eq!(second.body["staff"].as_array().map(Vec::len), Some(1));
+    let marked = post(&app, &owner, "/api/v1/pos/staff", json!({})).await;
+    assert_eq!(marked.status, StatusCode::OK, "{:?}", marked.body);
+    assert_eq!(marked.body["staff"].as_array().map(Vec::len), Some(2));
+    let by: String =
+        sqlx::query_scalar("SELECT confirmed_by FROM audit_log WHERE entity = 'shift_staff' ORDER BY at DESC LIMIT 1")
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(by, "none");
+    let again = post(&app, &owner, "/api/v1/pos/staff", json!({})).await;
+    assert_eq!(again.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", again.body);
+    // Со смены — только с подтверждением (ADR-0098), и узнать сотрудника без него нельзя.
+    for path in [
+        format!("/api/v1/pos/staff/{}/end", o.user_id),
+        "/api/v1/pos/staff/identify".to_owned(),
+    ] {
+        let r = post(&app, &owner, &path, json!({})).await;
+        assert_eq!(r.body["code"], "confirm_required", "{path}: {:?}", r.body);
+    }
     t.drop().await;
 }
 
