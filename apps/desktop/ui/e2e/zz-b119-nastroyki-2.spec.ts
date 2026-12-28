@@ -15,7 +15,6 @@ async function enter(page: Page) {
 async function login(page: Page, who: string | RegExp, pin: string) {
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -145,7 +144,7 @@ test("635, 620: продавцу о Z-отчёте — без «Финансы �
   });
   await expect(page.getByRole("button", { name: "Назад", exact: true })).toBeEnabled();
   await page.locator(".uk-store__btn").first().click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await login(page, /^Татьяна/, "5937");
   await expect(page.getByRole("button", { name: "Назад", exact: true })).toBeDisabled();
 

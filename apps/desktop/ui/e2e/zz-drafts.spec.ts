@@ -12,7 +12,6 @@ test("15: «+ Новая приёмка» и ушли, не добавив то�
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   const tabs = () => page.getByRole("navigation", { name: "Разделы склада" });
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
   await tabs().getByRole("link", { name: "Приёмка", exact: true }).click();

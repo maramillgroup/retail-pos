@@ -30,10 +30,10 @@ describe("разделы", () => {
 
 describe("смена PIN", () => {
   it("проверки до отправки", () => {
-    expect(validateNewPin("12", "4821", "4821")).toMatch(/текущий/);
+    expect(validateNewPin("12", "4821", "4821")).toMatch(/старый/);
     expect(validateNewPin("5937", "482", "482")).toMatch(/ровно 4/);
     expect(validateNewPin("5937", "4821", "4822")).toMatch(/не совпадают/);
-    expect(validateNewPin("4821", "4821", "4821")).toMatch(/совпадает с текущим/);
+    expect(validateNewPin("4821", "4821", "4821")).toMatch(/совпадает со старым/);
     expect(validateNewPin("5937", "4821", "4821")).toBeNull();
     expect([pinField("12", "4821", "4821"), pinField("5937", "482", "482"), pinField("5937", "4821", "4822"), pinField("4821", "4821", "4821")]).toEqual([
       "current",

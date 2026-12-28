@@ -442,3 +442,26 @@ export async function wholly(l: Locator) {
     )
     .toBe(true);
 }
+
+/** Новый сотрудник с временным PIN-кодом; `close` — закрыть ему доступ. */
+export async function newcomer(page: Page, ownerBadge: string) {
+  const call = await apiAs(page, ownerBadge);
+  const roles = await call<{ roles: { id: string; name: string }[] }>("GET", "/staff/employees");
+  const role = roles.roles.find((r) => r.name === "Продавец")?.id;
+  const name = `Новенькая ${Date.now() % 100000}`;
+  const made = await call<{ user_id: string; temporary_pin: string }>("POST", "/staff/employees", {
+    first_name: name,
+    last_name: null,
+    position: null,
+    role_id: role,
+    phone: null,
+    whatsapp: null,
+    hired_at: null,
+    note: null,
+    discount_max_bp: null,
+    birth_date: null,
+    personal_tax_id: null,
+  });
+  const close = () => call("POST", `/staff/employees/${made.user_id}/close`, { reason: "Проверка", confirmation: { by: "pin", pin: "4821", user_id: null } });
+  return { name, pin: made.temporary_pin, close };
+}

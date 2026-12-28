@@ -26,7 +26,6 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
     await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   });
 
@@ -1493,10 +1492,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
 
     // Управляющий (Марина): в «Изменить товар» единица — текстом, как в макете 05-edit.
     await page.locator(".uk-store__btn").click();
-    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
     await pick(page, "Сотрудник", "Марина — Управляющий");
     await typePin(page, "7395");
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
     await page.evaluate((h) => {
       window.location.hash = h;
@@ -1515,7 +1513,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
 
     // Продавец (ТЗ 5.2): карточку видит без закупочной и наценки; «Изменить» и «Переоценить» нет, этикетки печатать может.
     await page.locator(".uk-store__btn").click();
-    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
     await page.evaluate((h) => {
@@ -1561,10 +1559,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
     const crumbs = page.getByRole("navigation", { name: "Где вы" });
     // Прошлый тест закончился под продавцом — загружает и проводит приёмка владелец.
     await page.locator(".uk-store__btn").click();
-    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
     await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";

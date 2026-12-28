@@ -13,7 +13,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -163,7 +162,6 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   // Кадр поправляется без повторной загрузки файла: он открывается таким, каким сохранён.
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await go(page, "#/settings/company");
   await head.getByRole("button", { name: "Изменить кадр" }).click();
   await expect.poll(() => pixel(0.5, 0.5)).toBe("blue");
@@ -271,7 +269,6 @@ test("значок программы — логотип магазина: ст�
   await page.reload();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await go(page, "#/settings/company");
   await expect(head.locator(".uk-mark img")).toBeVisible();
   expect(await icons()).toHaveLength(1);

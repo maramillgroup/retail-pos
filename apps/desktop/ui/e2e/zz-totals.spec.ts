@@ -19,7 +19,6 @@ async function register(page: Page) {
 async function enter(page: Page, who: string, pin: string) {
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 

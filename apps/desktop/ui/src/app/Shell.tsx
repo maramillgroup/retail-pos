@@ -54,6 +54,7 @@ import { CrumbsProvider, withPage } from "./crumbs";
 import { ActorContext } from "./security";
 import { GlobalSearch } from "./GlobalSearch";
 import { goBack, isNativeNav, setHashQuietly, useNavButtons } from "./nav";
+import type { LockKind } from "./LockScreen";
 import { ProfilePanel } from "./Profile";
 import { ProgramUpdate } from "./ProgramUpdate";
 import { journal, journalText } from "./journal";
@@ -73,7 +74,7 @@ import { tr } from "../i18n";
  */
 const KIT_HASH = "#/kit";
 
-export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, storeLogo }: { me: Me; storeLogo: string | null; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void; session: string; onLock: (reason: string | null) => void; onUnlink: () => void; onSecurity: (s: Me["security"]) => void }) {
+export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, storeLogo }: { me: Me; storeLogo: string | null; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void; session: string; onLock: (reason: string | null, why?: LockKind) => void; onUnlink: () => void; onSecurity: (s: Me["security"]) => void }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
   // открывается уже в своём виде — без мигания порядка столбцов (замечание 21).
   prefs.setUser(me.user_id, session);
@@ -637,14 +638,16 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
       window.removeEventListener("wheel", onWheel);
     };
   }, []);
-  // Меню магазина — имя и роль, «Мой профиль», «Сменить пользователя» и версия (замечания 62, 139 к b1.6):
+  // Меню магазина — имя и роль, «Сменить сотрудника», «Мой профиль», «Заблокировать» и версия (замечания 62, 139 к b1.6):
   // «Отвязать» — в «Настройки › Связь и копии», журнал и поддержка — в «Справке» macOS.
   // На Windows и в браузере «Справки» нет — эти два пункта остаются здесь до «Помощника».
   const noHelpMenu = detectPlatform(navigator.userAgent) !== "macos";
   // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
   const menu: StoreMenuItem[] = [
+    // На личном компьютере менять некого (ADR-0107, ADR-0118).
+    ...(me.own_device ? [] : [{ label: tr("app.change_user"), icon: "user" as const, main: true, onClick: () => onLock(null, "switch") }]),
     { label: tr("app.my_profile"), icon: "key", onClick: () => setProfile(true) },
-    { label: tr(me.own_device ? "app.lock" : "app.change_user"), icon: "lock", onClick: () => onLock(tr("app.switch_user")) /* без повтора подсказки карточки входа (замечание 131 к b1.6) */ },
+    { label: tr("app.lock"), icon: "lock", onClick: () => onLock(null, "locked") },
     ...(noHelpMenu
       ? [
           { label: tr("app.send_journal"), icon: "file" as const, onClick: () => setAskJournal(true) },
@@ -820,7 +823,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
               session={session}
               me={me}
               onLock={onLock}
-              onSwitch={() => onLock(tr("app.switch_user"))}
+              onSwitch={() => onLock(null, "switch")}
               notes={{ unread: tillUnread, next: tillNews[0] ?? null, onClose: (id) => setTillNews((q) => q.filter((n) => n.id !== id)), onChanged: refreshNotify }}
             />
           ) : section === "home" ? (

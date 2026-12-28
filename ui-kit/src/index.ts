@@ -14,6 +14,9 @@ export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRow
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
 export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinGoesOn, pinOnPhone, pinPush, pinRound, setPinFree, usePinFree } from "./pin";
+export { usePinDone } from "./pin-done";
+export { EmployeeLine, EmployeePick, type Employee } from "./employee-pick";
+export { FormSteps, PasswordField } from "./form-steps";
 export { ScanBuffer, sendBadge, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
 export { latinText, otherLayout } from "./i18n/layout";
 export { SuggestInput } from "./suggest";

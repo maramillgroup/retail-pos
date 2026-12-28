@@ -37,16 +37,14 @@ async function signIn(page: Page, who: string, pin: string, temporary?: string) 
   if (await page.getByRole("navigation", { name: "Главное меню" }).isVisible().catch(() => false)) {
     // Кнопка магазина в полосе: в узком окне видна только буква — ищем по классу.
     await page.locator(".uk-store__btn").first().click();
-    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   }
   await pick(page, "Сотрудник", who);
   await typePin(page, temporary ?? pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   if (temporary) {
     await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
     await page.getByLabel("Новый PIN-код", { exact: true }).fill(pin);
-    await page.getByLabel("Новый PIN-код ещё раз").fill(pin);
-    await page.getByRole("button", { name: /Сохранить|Готово|Продолжить/ }).first().click();
+    await page.getByLabel("Повторите новый PIN-код").fill(pin);
   }
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
@@ -178,9 +176,9 @@ test.describe.serial("аудит экранов склада «как прода
       await page.waitForTimeout(800);
       await screen(page, `Дарья · ${w} · Из Excel (проверка)`, { rows: false });
       // Строки не добавлены — пустой черновик удаляется сам при уходе с экрана (ADR-0031 п. 6), не копится.
-      // Экран входа: меню магазина → «Сменить пользователя».
+      // Экран входа: меню магазина → «Сменить сотрудника».
       await page.locator(".uk-store__btn").first().click();
-      await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+      await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
       await page.waitForTimeout(400);
       current = `экран входа · ${w}`;
       await check(page, `экран входа · ${w}`);

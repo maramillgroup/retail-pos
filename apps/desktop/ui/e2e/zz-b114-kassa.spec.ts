@@ -11,7 +11,6 @@ const seed = readSeed();
 async function login(page: Page) {
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
 }
 
 async function enter(page: Page) {
@@ -316,10 +315,9 @@ test("1144: открытие смены — остаток прошлой сме
   await expect(dlg.getByRole("status")).toHaveAccessibleName(/^В кассе.*: 0\s₸$/);
   // Общий компьютер: «Сменить сотрудника» — экран входа.
   await dlg.getByRole("button", { name: "Сменить сотрудника" }).click();
-  await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await go(page, "#/pos");
   await openTill(page);
   await closeShift(page);

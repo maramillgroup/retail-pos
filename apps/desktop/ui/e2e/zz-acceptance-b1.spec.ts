@@ -27,10 +27,9 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
   };
   const switchTo = async (who: "Дарья" | "Марина") => {
     await page.locator(".uk-store__btn").click();
-    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
     await pick(page, "Сотрудник", who === "Дарья" ? "Дарья С. — Владелец" : "Марина — Управляющий");
     await typePin(page, who === "Дарья" ? "4821" : "7395");
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   };
   const openProduct = async () => {
@@ -66,7 +65,6 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     for (const who of ["Дарья", "Марина"]) await resetViews(page, seed.users[who].badge);
     await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   });
 
@@ -214,7 +212,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
 
   test("продавец: товар без закупочной и наценки, правки и уценки нет; проводить не может", async () => {
     await page.locator(".uk-store__btn").click();
-    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
     await openProduct();

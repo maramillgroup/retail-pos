@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { fold } from "./format";
 import { Icon } from "./icons";
 import { useListPlace } from "./place";
@@ -23,6 +23,7 @@ export function PickList({
   invalid,
   off,
   many = false,
+  show: draw,
 }: {
   label: string;
   value: string;
@@ -42,6 +43,8 @@ export function PickList({
   off?: Record<string, string>;
   /** Можно отметить несколько: `value` — значения через «;», пункт со значением `""` снимает все. Список не закрывается. */
   many?: boolean;
+  /** Свой вид значения в поле и в списке (сотрудник: круг, имя, роль); текст остаётся для поиска. */
+  show?: (v: string) => ReactNode;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -177,7 +180,7 @@ export function PickList({
         onClick={() => (open ? close() : show())}
         onKeyDown={onKey}
       >
-        {text}
+        {(!many && draw?.(value)) || text}
       </button>
       {open && (
         // Щелчок в списке не доходит до <label> вокруг поля: иначе метка «нажимала» кнопку и список открывался снова
@@ -222,7 +225,7 @@ export function PickList({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(i)}
               >
-                <span className="uk-pick__text">{t}</span>
+                <span className="uk-pick__text">{draw?.(v) ?? t}</span>
                 {marked(v) && <Icon name="check" size={16} strokeWidth={2.4} />}
                 {off?.[v] && <small className="uk-pick__why"> · {off[v]}</small>}
               </li>,

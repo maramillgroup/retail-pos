@@ -1,8 +1,9 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type ChangeEvent, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { Banner, Button, ChoiceTile, EntryScreen, PIN_LENGTH, PinKeys, pinGoesOn, TextField } from "@retail/ui-kit";
 import type { OwnerStore } from "../api/generated/OwnerStore";
 import { tr } from "../i18n";
 import { PinRow } from "./ChangePin";
+import { NewPassword, NO_PASSWORD } from "./NewPassword";
 import { pinProblem, useCreateStore, useRestorePassword, type DeviceAbout, type KnownOwner, type OnConnected, type OnPickStore, type StoreFields } from "./ownerEntry";
 
 /** Новый магазин на первом экране программы (ADR-0110): три коротких шага, затем владелец сразу в магазине. */
@@ -82,26 +83,46 @@ export function StoresScreen({ lead, stores, busy, error, add, onPick, onBack }:
   );
 }
 
+/** Поля восстановления пароля: e-mail, затем код из письма и новый пароль — на экране входа и в «Настройках». */
+export function useRestoreForm(onDone: (email: string) => void) {
+  const s = useRestorePassword(onDone);
+  const [v, setV] = useState(NO_PASSWORD);
+  const [differs, setDiffers] = useState(false);
+  const submit = () => {
+    if (s.busy) return;
+    if (!s.sent) return s.send();
+    setDiffers(v.next !== v.again);
+    if (v.next === v.again) s.save(v.first, v.next, v.again);
+  };
+  const body = s.sent ? (
+    <>
+      <NewPassword
+        step={tr("app.step_code")}
+        first={({ value, onChange, ...rest }) => <CodeField {...rest} value={String(value)} onChange={(code) => onChange?.({ target: { value: code } } as ChangeEvent<HTMLInputElement>)} />}
+        value={v}
+        onChange={(x) => {
+          setDiffers(false);
+          setV(x);
+        }}
+        problem={differs ? { at: "again", text: tr("settings.password_differs") } : null}
+      />
+      <Button variant="text" disabled={s.busy} onClick={s.send}>
+        {tr("app.send_again")}
+      </Button>
+    </>
+  ) : (
+    <TextField label={tr("app.owner_email")} type="email" autoComplete="username" required autoFocus value={s.email} onChange={(e) => s.setEmail(e.target.value)} />
+  );
+  return { s, body, submit, text: tr(s.sent ? "app.save_password" : "app.send_code"), lead: s.sent ? tr("app.restore_sent", { email: s.email.trim() }) : tr("app.restore_lead") };
+}
+
 /** «Забыли пароль?»: код приходит на e-mail владельца. */
 export function RestorePassword({ onDone, onBack }: { onDone: (email: string) => void; onBack: () => void }) {
-  const s = useRestorePassword(onDone);
-  const [code, setCode] = useState("");
-  const [password, setPassword] = useState("");
-  const [repeat, setRepeat] = useState("");
-  if (!s.sent)
-    return (
-      <EntryScreen title={tr("app.restore_password")} lead={tr("app.restore_lead")}>
-        <Card onSubmit={s.send} error={s.error} actions={<Actions onBack={onBack} busy={s.busy} text={tr("app.send_code")} />}>
-          <TextField label={tr("app.owner_email")} type="email" autoComplete="username" required autoFocus value={s.email} onChange={(e) => s.setEmail(e.target.value)} />
-        </Card>
-      </EntryScreen>
-    );
+  const { s, body, submit, text, lead } = useRestoreForm(onDone);
   return (
-    <EntryScreen title={tr("app.restore_password")} lead={tr("app.restore_sent", { email: s.email.trim() })}>
-      <Card onSubmit={() => s.save(code, password, repeat)} error={s.error} actions={<Actions onBack={s.back} busy={s.busy} text={tr("app.save_password")} />}>
-        <CodeField value={code} onChange={setCode} />
-        <TextField label={tr("settings.password_new")} type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <TextField label={tr("settings.password_again")} type="password" autoComplete="new-password" required value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+    <EntryScreen title={tr("app.restore_password")} lead={lead}>
+      <Card onSubmit={submit} error={s.error} actions={<Actions onBack={s.sent ? s.back : onBack} busy={s.busy} text={text} />}>
+        {body}
       </Card>
     </EntryScreen>
   );
@@ -136,8 +157,8 @@ function Actions({ onBack, busy, disabled = false, text }: { /** Нет — ст
   );
 }
 
-function CodeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <TextField label={tr("app.code_title")} inputMode="numeric" autoComplete="one-time-code" required autoFocus value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))} />;
+function CodeField({ value, onChange, ...rest }: Omit<ComponentProps<"input">, "value" | "onChange"> & { value: string; onChange: (v: string) => void }) {
+  return <TextField {...rest} label={tr("app.code_title")} inputMode="numeric" autoComplete="one-time-code" required autoFocus value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))} />;
 }
 
 function CodeForm({ busy, error, again, onBack, onDone, onResend }: { busy: boolean; error: string | null; again: boolean; onBack: () => void; onDone: (code: string) => void; onResend: () => void }) {

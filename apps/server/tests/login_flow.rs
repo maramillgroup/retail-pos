@@ -270,6 +270,9 @@ async fn five_wrong_pins_pause_login() {
     assert_eq!(fifth.status, StatusCode::LOCKED);
     let correct_but_paused = pin_login(&app, &device, manager.user_id, &manager.temporary_pin).await;
     assert_eq!(correct_but_paused.status, StatusCode::LOCKED);
+    // По этому числу программа показывает «Повторите через 4:32».
+    let left = correct_but_paused.body["retry_after"].as_i64().unwrap();
+    assert!((280..=300).contains(&left), "осталось {left} с");
     t.drop().await;
 }
 

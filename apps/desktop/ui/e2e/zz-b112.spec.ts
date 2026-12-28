@@ -15,7 +15,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -179,7 +178,6 @@ test("326: «Заблокировать кассу» — экран блокир
   await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   // Блокировали из кассы — снова касса (замечание 433); смена не закрылась — сразу продажа, без «Открыть смену».
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Открыть смену" })).toHaveCount(0);

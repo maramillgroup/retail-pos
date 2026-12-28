@@ -7,7 +7,7 @@ import { useBrand } from "./brand";
 import { dropHeld } from "../modules/pos/autoHold";
 import { ForcedPinChange } from "./ChangePin";
 import { ConfirmStaff } from "./ConfirmStaff";
-import { LockScreen } from "./LockScreen";
+import { LockScreen, type LockKind } from "./LockScreen";
 import { isNativeNav, leaveScreen, startHistory } from "./nav";
 import type { FirstLogin } from "./ownerEntry";
 import { detectPlatform, prefs } from "./prefs";
@@ -15,9 +15,6 @@ import { RegisterDevice } from "./RegisterDevice";
 import { Shell } from "./Shell";
 import { useIdleLock } from "./useIdleLock";
 import { tr } from "../i18n";
-
-/** «Сменить пользователя» из меню магазина — единственная блокировка с «Отменой» (автоблокировка и касса — без неё). */
-export const CHANGE_USER = tr("app.switch_user");
 
 /** Автоблокировка, пока настройки магазина не загружены (ТЗ 4.3, 9.9 `security.autolock_min`). */
 const AUTOLOCK_MINUTES = 30;
@@ -31,8 +28,8 @@ type Phase =
   // `fresh` — компьютер только что зарегистрировали: копия загружается, даже если база ПК осталась от прежней
   // регистрации (замечание 836).
   | { kind: "link"; token: string; error: string | null; fresh?: boolean; first?: FirstLogin }
-  // `resume` — «Сменить пользователя»: «Отмена» возвращает в ту же сессию (замечание 186).
-  | { kind: "lock"; reason: string | null; previous?: string | null; resume?: { session: string; me: Me } }
+  // `resume` — «Сменить сотрудника»: «Назад» возвращает в ту же сессию (замечание 186).
+  | { kind: "lock"; reason: string | null; why?: LockKind; previous?: string | null; resume?: { session: string; me: Me } }
   | { kind: "loading"; session: string; pin: string | null }
   | { kind: "change_pin"; session: string; pin: string | null }
   | { kind: "shell"; session: string; me: Me }
@@ -87,14 +84,15 @@ export function App() {
     };
   }, [inShell]);
 
-  // «Смена пользователя»: прежний сотрудник уже выбран в списке — вернуться можно его PIN или бейджем (ADR-0036 п. 4).
+  // Заблокировано — тот же сотрудник уже выбран. «Сменить сотрудника» — не выбран никто: прежнему хватит «Назад» (ADR-0118).
   const lock = useCallback(
-    (reason: string | null) =>
+    (reason: string | null, why?: LockKind) =>
       setPhase((p) => ({
         kind: "lock",
         reason,
-        previous: p.kind === "shell" ? p.me.user_id : prefs.lastUser(),
-        resume: reason === CHANGE_USER && p.kind === "shell" ? { session: p.session, me: p.me } : undefined,
+        why,
+        previous: why === "switch" ? null : p.kind === "shell" ? p.me.user_id : prefs.lastUser(),
+        resume: why === "switch" && p.kind === "shell" ? { session: p.session, me: p.me } : undefined,
       })),
     [],
   );
@@ -113,7 +111,11 @@ export function App() {
       setPhase({ kind: "loading", session, pin });
       try {
         const me = await api.me(session);
-        if (prefs.lastUser() !== me.user_id) startHistory();
+        if (prefs.lastUser() !== me.user_id) {
+          // Заблокировал один, вошёл другой — он начинает с «Главной», а не с чужого экрана.
+          if (window.location.hash !== "#/pos") leaveScreen();
+          startHistory();
+        }
         prefs.saveLastUser(me.user_id);
         setPhase(me.must_change_pin ? { kind: "change_pin", session, pin } : { kind: "shell", session, me });
       } catch (e) {
@@ -134,7 +136,7 @@ export function App() {
 
   const signedIn = phase.kind === "shell" || phase.kind === "change_pin";
   const autolock = phase.kind === "shell" ? phase.me.security.autolock_min : AUTOLOCK_MINUTES;
-  useIdleLock(autolock, signedIn, () => lock(tr("app.locked_idle", { AUTOLOCKMINUTES: autolock })));
+  useIdleLock(autolock, signedIn, () => lock(tr("app.idle_for", { minutes: autolock }), "locked"));
   // Магазин восстановили из копии: набранный чек и открытые экраны — уже от прежних данных.
   useEffect(() => {
     if (phase.kind !== "shell" && phase.kind !== "change_pin") return;
@@ -185,9 +187,9 @@ export function App() {
 
   useEffect(() => {
     if (phase.kind !== "lock") return;
-    // Заблокировали из кассы — после входа снова касса (замечание 433).
-    if (window.location.hash !== "#/pos") leaveScreen();
-  }, [phase.kind]);
+    // Заблокировали — тот же сотрудник вернётся на этот же экран (ADR-0118); из кассы — любой в кассу (замечание 433).
+    if (phase.why !== "locked" && window.location.hash !== "#/pos") leaveScreen();
+  }, [phase]);
 
   switch (phase.kind) {
     case "register":
@@ -207,6 +209,7 @@ export function App() {
           storeName={prefs.storeName()}
           logo={logo}
           reason={phase.reason}
+          kind={phase.why}
           previous={phase.previous ?? null}
           onLogin={onLogin}
           onDeviceRevoked={deviceRevoked}

@@ -1,12 +1,5 @@
-import { useId, useRef, useState, type FormEvent, type Ref } from "react";
-import {
-  Button,
-  PIN_LENGTH,
-  PinEntry,
-  PinKeys,
-  EntryScreen,
-  pinGoesOn,
-} from "@retail/ui-kit";
+import { useId, useRef, useState, type Ref } from "react";
+import { Button, EntryScreen, FormSteps, PinEntry, PinKeys, usePinDone } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 import { tr } from "../i18n";
 
@@ -30,8 +23,9 @@ export function pinField(current: string, next: string, repeat: string): PinFiel
 }
 
 /**
- * Смена своего PIN-кода (ТЗ 9.7, макет TopBar). `forced` — после входа по временному PIN:
- * отменить нельзя, можно только сменить пользователя.
+ * Смена своего PIN-кода (ТЗ 9.7, ADR-0118): старый, новый и повтор — на одном экране, шаги показаны сверху. Четвёртая
+ * цифра переводит в следующее поле, после повтора PIN-код сохраняется сам. `forced` — после входа по временному
+ * PIN-коду: отменить нельзя, можно только сменить сотрудника.
  */
 export function ChangePinForm({
   session,
@@ -46,52 +40,46 @@ export function ChangePinForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const [current, setCurrent] = useState(knownCurrent ?? "");
-  const [next, setNext] = useState("");
-  const [repeat, setRepeat] = useState("");
-  // Ошибка — у своего поля (замечание 6 к b1.5): неверный текущий — у текущего, «не совпадают» — у повтора,
-  // остальное — у нового PIN-кода.
+  const steps: PinField[] = knownCurrent === null ? ["current", "next", "repeat"] : ["next", "repeat"];
+  const [values, setValues] = useState({ current: knownCurrent ?? "", next: "", repeat: "" });
+  // Ошибка — у своего поля (замечание 6 к b1.5).
   const [{ error, at }, setProblem] = useState<{ error: string | null; at: PinField }>({ error: null, at: "next" });
   const [busy, setBusy] = useState(false);
-  // Полей два или три, а цифры на экране одни на все и пишут в поле с курсором (замечание 469).
-  const [active, setActive] = useState<PinField>(knownCurrent === null ? "current" : "next");
-
+  // Цифры на экране одни на все поля и пишут в поле с курсором (замечание 469).
+  const [active, setActive] = useState<PinField>(steps[0]);
   const refs = { current: useRef<HTMLInputElement>(null), next: useRef<HTMLInputElement>(null), repeat: useRef<HTMLInputElement>(null) };
   const focus = (f: PinField) => refs[f].current?.focus();
-  const values = { current, next, repeat };
-  const setters = { current: setCurrent, next: setNext, repeat: setRepeat };
-  const after: Partial<Record<PinField, PinField>> = { current: "next", next: "repeat" };
-
-  // Enter: из каждого поля — в следующее, из последнего — «Сохранить» (замечание 469).
-  const enter = (f: PinField) => {
-    const to = after[f];
-    if (!to) return void submit();
-    if (FOUR_DIGITS.test(values[f])) return focus(to);
-    setProblem({ error: tr(f === "current" ? "app.enter_current_pin" : "app.new_pin_4_digits"), at: f });
-  };
-  // На экранных цифрах Enter нет: четвёртая цифра сама переводит в следующее поле.
-  const typeKey = (v: string) => {
-    setters[active](v);
-    const to = after[active];
-    if (to && v.length === PIN_LENGTH && values[active].length < PIN_LENGTH) focus(to);
+  const fail = (text: string, f: PinField, clear: PinField[]) => {
+    setValues((v) => ({ ...v, ...Object.fromEntries(clear.map((k) => [k, ""])) }));
+    setProblem({ error: text, at: f });
+    focus(f);
   };
 
-  /** Набор в поле: на телефоне четвёртая цифра переводит дальше, на компьютере — Enter. */
-  const typed = (f: PinField) => (v: string) => {
-    setters[f](v);
-    const to = after[f];
-    if (to && pinGoesOn() && FOUR_DIGITS.test(v)) focus(to);
-  };
-
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
+  const type = (f: PinField, v: string) => {
     if (busy) return;
+    if (v) setProblem((p) => ({ ...p, error: null }));
+    setValues((all) => ({ ...all, [f]: v }));
+    const to = steps[steps.indexOf(f) + 1];
+    if (!to || !FOUR_DIGITS.test(v) || FOUR_DIGITS.test(values[f])) return;
+    if (f === "next" && v === values.current) return fail(tr("app.new_pin_same_as_current"), "next", ["next"]);
+    focus(to);
+  };
+  // Enter по привычке после четвёртой цифры: курсор уже в следующем, пустом поле — делать нечего.
+  const enter = (f: PinField) => {
+    if (values[f] === "" || busy) return;
+    if (!FOUR_DIGITS.test(values[f])) return setProblem({ error: tr(f === "current" ? "app.enter_current_pin" : "app.new_pin_4_digits"), at: f });
+    const to = steps[steps.indexOf(f) + 1];
+    if (to) focus(to);
+    else void save();
+  };
+
+  const save = async () => {
+    if (busy) return;
+    const { current, next, repeat } = values;
     const problem = validateNewPin(current, next, repeat);
     if (problem) {
-      const at = pinField(current, next, repeat);
-      setProblem({ error: problem, at });
-      focus(at);
-      return;
+      const f = pinField(current, next, repeat);
+      return fail(problem, f, f === "repeat" ? ["repeat"] : []);
     }
     setBusy(true);
     setProblem({ error: null, at: "next" });
@@ -99,35 +87,30 @@ export function ChangePinForm({
       await api.changePin(session, current, next);
       onDone();
     } catch (err) {
-      // После ошибки поля очищаются (замечание 23 к b1.2).
-      if (knownCurrent === null) setCurrent("");
-      setNext("");
-      setRepeat("");
+      // Не подошёл старый — новый и повтор остаются; не принят новый — вводят его и повтор заново.
       const validation = err instanceof RequestError && err.code === "validation";
-      const at = knownCurrent === null && !validation ? "current" : "next";
-      setProblem({ error: err instanceof RequestError ? err.message : tr("app.pin_change_failed"), at });
-      focus(at);
+      const old = knownCurrent === null && !validation;
+      fail(err instanceof RequestError ? err.message : tr("app.pin_change_failed"), old ? "current" : "next", old ? ["current"] : ["next", "repeat"]);
     } finally {
       setBusy(false);
     }
   };
+  // Старый PIN-код исправили — повтор уже набран, и сохранение не ждёт его четвёртой цифры.
+  const full = steps.every((f) => FOUR_DIGITS.test(values[f]));
+  usePinDone(full ? values[active] : "", () => void save(), !busy && error === null);
 
+  const label = { current: tr(forced ? "app.temporary_pin" : "app.current_pin"), next: tr("app.new_pin"), repeat: tr("app.new_pin_again") };
+  const step = { current: tr(forced ? "app.step_temporary" : "app.step_old"), next: tr("app.step_new"), repeat: tr("app.step_again") };
   return (
-    <form className="uk-pin-form" onSubmit={submit}>
-      {knownCurrent === null && (
-        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={typed("current")} autoFocus inputRef={refs.current} onEnter={() => enter("current")} onFocus={() => setActive("current")} error={at === "current" ? error : null} />
-      )}
-      <PinRow label={tr("app.new_pin")} value={next} onChange={typed("next")} autoFocus={knownCurrent !== null} inputRef={refs.next} onEnter={() => enter("next")} onFocus={() => setActive("next")} error={at === "next" ? error : null} />
-      <PinRow label={tr("app.new_pin_again")} value={repeat} onChange={setRepeat} inputRef={refs.repeat} onEnter={() => enter("repeat")} onFocus={() => setActive("repeat")} error={at === "repeat" ? error : null} />
-      <PinKeys value={values[active]} onChange={typeKey} disabled={busy}>
-        <span className="uk-field__hint">{tr("app.pin_hint")}</span>
-      </PinKeys>
-      <div className="uk-dialog__actions">
-        <Button onClick={onCancel}>{forced ? tr("app.change_user") : tr("kit.cancel")}</Button>
-        <Button type="submit" variant="primary" disabled={busy}>
-          {busy ? tr("app.saving") : tr("kit.save")}
-        </Button>
-      </div>
+    <form className="uk-pin-form" aria-busy={busy} onSubmit={(e) => e.preventDefault()}>
+      <FormSteps steps={steps.map((f) => step[f])} at={steps.indexOf(active)} onStep={(i) => focus(steps[i])} />
+      {steps.map((f, i) => (
+        <PinRow key={f} label={label[f]} value={values[f]} onChange={(v) => type(f, v)} autoFocus={i === 0} inputRef={refs[f]} onEnter={() => enter(f)} onFocus={() => setActive(f)} error={at === f ? error : null} />
+      ))}
+      <PinKeys value={values[active]} onChange={(v) => type(active, v)} disabled={busy} />
+      <Button block onClick={onCancel}>
+        {tr(forced ? "app.change_user" : "kit.cancel")}
+      </Button>
     </form>
   );
 }

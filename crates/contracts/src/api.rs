@@ -12,6 +12,10 @@ use crate::menu::Section;
 pub struct ApiError {
     pub code: String,
     pub message: String,
+    /// Через сколько секунд можно повторить: пауза после неверных PIN-кодов.
+    #[serde(default)]
+    #[ts(optional, type = "number")]
+    pub retry_after: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

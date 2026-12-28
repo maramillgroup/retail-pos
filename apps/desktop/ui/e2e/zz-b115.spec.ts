@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, docMenu, openSetting, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closeShift, docMenu, newcomer, openSetting, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -23,7 +23,6 @@ async function enter(page: Page, who = "Дарья С. — Владелец", pi
   await register(page);
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -33,7 +32,6 @@ async function relogin(page: Page, who = "Дарья С. — Владелец", 
   await page.reload();
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -56,29 +54,6 @@ const go = (page: Page, hash: string) =>
     window.location.hash = h;
   }, hash);
 const noWindowScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
-
-/** Новый сотрудник с временным PIN-кодом; `close` — закрыть ему доступ. */
-async function newcomer(page: Page) {
-  const call = await apiAs(page, seed.users["Дарья"].badge);
-  const roles = await call<{ roles: { id: string; name: string }[] }>("GET", "/staff/employees");
-  const role = roles.roles.find((r) => r.name === "Продавец")?.id;
-  const name = `Новенькая ${Date.now() % 100000}`;
-  const made = await call<{ user_id: string; temporary_pin: string }>("POST", "/staff/employees", {
-    first_name: name,
-    last_name: null,
-    position: null,
-    role_id: role,
-    phone: null,
-    whatsapp: null,
-    hired_at: null,
-    note: null,
-    discount_max_bp: null,
-    birth_date: null,
-    personal_tax_id: null,
-  });
-  const close = () => call("POST", `/staff/employees/${made.user_id}/close`, { reason: "Проверка", confirmation: { by: "pin", pin: "4821", user_id: null } });
-  return { name, pin: made.temporary_pin, close };
-}
 
 /** Проведённая приёмка одного товара (место `location`): 37 размер, 3 пары. */
 async function goods(call: Awaited<ReturnType<typeof apiAs>>, location: string | null) {
@@ -116,32 +91,27 @@ async function scanKeys(page: Page, chars: string, keys: string[]) {
   );
 }
 
-test("464, 449: вход целиком на экране 1366×768; цифры открывает и скрывает надпись под ними (ADR-0077)", async ({ page }) => {
+test("464, 449: вход целиком на экране 1366×768; цифры открыты всегда, надписи под ними нет (ADR-0118)", async ({ page }) => {
   await register(page);
   expect(await noWindowScroll(page)).toBe(true);
-  await expect(page.getByRole("button", { name: "Войти" })).toBeInViewport({ ratio: 1 });
-  const zero = await page.getByRole("button", { name: "0", exact: true }).boundingBox();
-  const keys = page.getByRole("button", { name: "Скрыть цифры" });
-  const button = await keys.boundingBox();
-  expect(zero && button && button.y >= zero.y + zero.height).toBe(true);
+  await expect(page.getByRole("button", { name: "0", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: /цифры$/ })).toHaveCount(0);
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
-  await keys.click();
-  await expect(page.getByRole("button", { name: "5", exact: true })).toHaveCount(0);
   await page.keyboard.type("4821");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 });
 
-test("469: смена PIN-кода — Enter переводит в следующее поле и сохраняет; цифры одни на оба поля", async ({ page }) => {
+test("469: смена PIN-кода — четвёртая цифра переводит в следующее поле и сохраняет, Enter не мешает; цифры одни на оба поля", async ({ page }) => {
   await register(page);
-  const who = await newcomer(page);
+  const who = await newcomer(page, seed.users["Дарья"].badge);
   await page.reload();
   await pick(page, "Сотрудник", `${who.name} — Продавец`);
   await typePin(page, who.pin);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
   const first = page.getByLabel("Новый PIN-код", { exact: true });
-  const second = page.getByLabel("Новый PIN-код ещё раз");
+  const second = page.getByLabel("Повторите новый PIN-код");
 
   // Неполный PIN-код — ошибка у поля, курсор на месте.
   await expect(first).toBeFocused();
@@ -178,7 +148,7 @@ test("469: смена PIN-кода — Enter переводит в следую�
 
 test("466, 467, 468, 470: считает другой по своему PIN-коду, временный PIN-код назван временным, Enter добавляет товар, метка места — в русской раскладке", async ({ page }) => {
   await enter(page);
-  const who = await newcomer(page);
+  const who = await newcomer(page, seed.users["Дарья"].badge);
   const call = await apiAs(page, seed.users["Дарья"].badge);
   type Zone = { id: string; locations: { rack: number }[] };
   const zone = (await call<Zone[]>("GET", "/catalog/locations"))[0] ?? { ...(await call<Zone>("POST", "/catalog/locations/zones", { letter: "A", name: "Зал" })), locations: [] };

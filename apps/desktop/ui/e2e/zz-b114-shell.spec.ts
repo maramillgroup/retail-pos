@@ -7,7 +7,6 @@ const seed = readSeed();
 
 async function signIn(page: Page) {
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeAttached();
 }
 
@@ -307,8 +306,9 @@ test("440: после смены пользователя «Назад» акт�
   await go(page, "#/sales");
   await expect(crumbs(page)).toHaveText(/^Продажи/);
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await signIn(page);
   await expect(crumbs(page)).toHaveText("Главная");
   await expect(back).toBeEnabled();
