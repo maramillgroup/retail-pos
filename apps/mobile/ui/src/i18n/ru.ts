@@ -20,6 +20,7 @@ export const ru = {
   "m.pick_first": "Выберите сотрудника",
   "m.face_title": "Вход по Face ID",
   "m.face_title_any": "Вход по отпечатку",
+  "m.badge_enter": "Войти по бейджу",
   "m.face_enter": "Войти по Face ID",
   "m.face_enter_any": "Войти по отпечатку",
   "m.face_not_yet": "Вход по Face ID на этом телефоне не включён. Введите PIN-код, затем включите его",

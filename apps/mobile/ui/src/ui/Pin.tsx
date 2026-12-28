@@ -35,7 +35,7 @@ export function PinPad({ value, onChange, disabled, corner }: { value: string; o
           {d}
         </button>
       ))}
-      {corner ?? <span />}
+      {corner || <span />}
       <button type="button" disabled={disabled} aria-label={tr("m.digit", { d: "0" })} onClick={() => onChange(pinPush(value, "0"))}>
         0
       </button>

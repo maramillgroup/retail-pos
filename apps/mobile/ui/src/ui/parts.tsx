@@ -220,13 +220,13 @@ export function Empty({ icon = "file", title, text, children }: { icon?: IconNam
   );
 }
 
-export function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
+export function Failed({ text, onRetry, action = onRetry && { label: tr("kit.retry"), run: onRetry } }: { text: string; onRetry?: () => void; action?: { label: string; run: () => void } }) {
   return (
     <div className="m-failed" role="alert">
       <p>{text}</p>
-      {onRetry && (
-        <button type="button" className="m-link" onClick={onRetry}>
-          {tr("kit.retry")}
+      {action && (
+        <button type="button" className="m-link" onClick={action.run}>
+          {action.label}
         </button>
       )}
     </div>

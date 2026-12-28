@@ -222,11 +222,25 @@ group("entry", "подключение, вход, меню, главная, по
   await see.look("Чей это телефон");
   await page.getByRole("button", { name: /^Владелец телефона/ }).click();
   await see.look("Чей это телефон: сотрудник");
-  // Телефон с Face ID или отпечатком: на личном — кнопка под именем.
+  // Телефон с Face ID или отпечатком: у цифр одна кнопка — бейдж, а когда Face ID включён, его значок (замечание 1142).
   await page.addInitScript(() => void Object.assign(window, { PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(true) } }));
   await register(page, "Вид: личный", "Дарья");
-  await expect(page.getByRole("button", { name: /^Войти по/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Отсканируйте свой бейдж" })).toBeVisible();
   await see.look("Вход: личный телефон");
+  const lock = "**/auth/lock-screen/users";
+  await page.route(lock, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: ((await r.json()) as object[]).map((u) => ({ ...u, face: true })) });
+  });
+  await page.reload();
+  const face = page.getByRole("button", { name: /^Войти по/ });
+  await expect(face).toBeVisible();
+  await see.look("Вход: Face ID включён");
+  await page.route("**/auth/login/face/start", (route) => route.fulfill({ status: 500, json: {} }));
+  await face.click();
+  await expect(page.getByRole("button", { name: "Войти по бейджу" })).toBeVisible();
+  await see.look("Вход: Face ID не сработал");
+  await page.unroute(lock);
   await page.evaluate(() => localStorage.clear());
   await register(page, "Вид: вход");
   await see.look("Вход: выбор сотрудника");

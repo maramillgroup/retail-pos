@@ -5,7 +5,7 @@ import { confirmPin, fits, login, readSeed, register, watch } from "./helpers";
 const HOME = (process.env.PHONE_URL ?? "http://127.0.0.1:8080/phone").replace("127.0.0.1", "localhost");
 test.use({ baseURL: `${HOME}/` });
 
-test("вход по Face ID: кнопка внизу, включение после PIN-кода, вход без PIN-кода, выключение", async ({ page, context }, info) => {
+test("вход: у цифр одна кнопка — бейдж, а когда включён, Face ID; включение после PIN-кода, выключение (замечание 1142)", async ({ page, context }, info) => {
   test.skip(info.project.name !== "android", "учебный телефон с распознаванием есть только у Chromium");
   const errors = watch(page);
   const cdp = await context.newCDPSession(page);
@@ -15,16 +15,15 @@ test("вход по Face ID: кнопка внизу, включение пос�
   });
   await register(page, "Телефон с Face ID", "Дарья");
   const face = page.getByRole("button", { name: "Войти по отпечатку" });
+  const badge = page.getByRole("button", { name: "Отсканируйте свой бейдж" });
   const menu = page.getByRole("button", { name: "Меню" });
   // Личный телефон (ADR-0107): имя владельца сразу, выбирать некого.
-  await expect(face).toBeVisible();
   await expect(page.locator(".m-entry__own")).toContainText("Дарья");
   await expect(page.getByRole("group", { name: "Сотрудник" })).toHaveCount(0);
-  await fits(page, "вход с Face ID");
-
-  // Ещё не включён: по нажатию — подсказка, после входа по PIN-коду — предложение включить.
-  await face.click();
-  await expect(page.getByRole("status").filter({ hasText: "не включён" })).toBeVisible();
+  // Ещё не включён: только бейдж; после входа по PIN-коду — предложение включить.
+  await expect(badge).toBeVisible();
+  await expect(face).toHaveCount(0);
+  await fits(page, "вход, Face ID не включён");
   await login(page);
   const sheet = page.getByRole("dialog", { name: "Вход по отпечатку" });
   await fits(page, "включение Face ID");
@@ -35,15 +34,27 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await page.reload();
   await expect(menu).toBeVisible();
 
-  // Телефон не узнал человека: сам — молча, по нажатию — объясняет; остаётся PIN-код.
+  // Телефон не узнал человека: сам — молча, по нажатию — объясняет; остаётся PIN-код, а под ошибкой — вход по бейджу.
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
   await page.reload();
   await expect(face).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  await fits(page, "вход, Face ID включён");
+  const byBadge = page.getByRole("button", { name: "Войти по бейджу" });
+  await expect(byBadge).toHaveCount(0);
+  const top = async () => Math.round((await page.getByRole("button", { name: "Цифра 1", exact: true }).boundingBox())?.y ?? 0);
+  const before = await top();
   await expect(async () => {
     await face.click();
     await expect(page.getByRole("alert")).toContainText(/Введите PIN.код/, { timeout: 1000 });
   }).toPass();
-  await login(page);
+  await expect(face).toBeVisible();
+  expect(await top()).toBe(before);
+  await fits(page, "вход, Face ID не узнал");
+  await byBadge.click();
+  await page.locator(".m-cam").getByLabel("Штрихкод", { exact: true }).fill(readSeed().badge);
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
 
   // «Этот телефон»: выключили и включили снова — своим PIN-кодом.
@@ -52,6 +63,13 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await expect(line).toBeChecked();
   await line.click();
   await expect(line).not.toBeChecked();
+  // Выключили — на экране входа снова бейдж, включить второй раз программа сама не предлагает.
+  await page.reload();
+  await expect(badge).toBeVisible();
+  await expect(face).toHaveCount(0);
+  await login(page);
+  await expect(sheet).toHaveCount(0);
+  await page.evaluate(() => (window.location.hash = "#/settings/phone"));
   await line.click();
   await confirmPin(page, readSeed().pin === "0000" ? "1111" : "0000");
   await expect(sheet.getByRole("alert")).toContainText(/Неверный PIN.код/);
