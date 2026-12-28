@@ -1007,6 +1007,23 @@ body {
   color: var(--muted);
   font-size: 14px;
 }
+.m-entry__whose {
+  display: grid;
+  gap: 14px;
+}
+.m-entry__own {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: 18px;
+}
+.m-entry__own .m-ava {
+  border-radius: 50%;
+}
+.m-entry__own .m-btn {
+  width: 100%;
+  margin-top: 8px;
+}
 .m-who {
   display: flex;
   justify-content: safe center;
@@ -1101,6 +1118,9 @@ body {
   .m-entry__top .m-logo {
     width: 52px;
     height: 52px;
+  }
+  .m-entry__own .m-ava {
+    display: none;
   }
 }
 

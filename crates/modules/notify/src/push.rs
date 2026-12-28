@@ -262,6 +262,9 @@ pub async fn subscribe(db: &Db, ctx: &Ctx, req: &PushInput) -> AppResult<()> {
         return Err(bad());
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if module_core::devices::owner(&mut tx, device).await? != Some(user) {
+        return Err(AppError::Validation(i18n::tr("push-shared-device").into()));
+    }
     // Телефон подключили заново: прежняя запись — тот же адрес, вторая копия не нужна.
     sqlx::query("DELETE FROM notify_push WHERE endpoint = $1 AND device_id <> $2")
         .bind(&req.endpoint)

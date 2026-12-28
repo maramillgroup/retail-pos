@@ -3,4 +3,8 @@
 /**
  * Face ID на этом телефоне (ADR-0096): чей включён; пусто — ничей.
  */
-export type FaceStatus = { user_id: string | null, display_name: string | null, };
+export type FaceStatus = { user_id: string | null, display_name: string | null, 
+/**
+ * Устройство личное: Face ID включается только на нём (ADR-0107).
+ */
+own_device: boolean, };

@@ -2,7 +2,9 @@
 //! регистрация компьютера владельцем (ТЗ 4.3, 8.8, 9.7).
 
 use chrono::{DateTime, Duration, Utc};
-use contracts::api::{LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest, RegisterDeviceResponse};
+use contracts::api::{
+    LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest, RegisterDeviceResponse, RegisterPeopleRequest,
+};
 use contracts::menu::visible_sections;
 use module_core::audit::{self, Action, Confirmed};
 use module_core::{devices, tenants};
@@ -39,11 +41,11 @@ fn global_fail(add: bool) -> bool {
     g.1 > REGISTER_GLOBAL_PER_MINUTE
 }
 
-/// Регистрация компьютера по e-mail и паролю владельца (ТЗ 4.3). Защита от перебора (замечание 223): 5 неверных
+/// Владелец магазина по e-mail и паролю (ТЗ 4.3). Защита от перебора (замечание 223): 5 неверных
 /// попыток на один e-mail — пауза 15 минут, со всех адресов — не больше 60 неверных в минуту; ответ и время ответа
 /// одинаковые, есть такой владелец или нет (пароль сверяется всегда — с хэшем владельца или с подставным).
-pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<RegisterDeviceResponse> {
-    let email = req.email.trim();
+async fn owner_by_password(db: &Db, email: &str, password: &str) -> AppResult<repo::OwnerLogin> {
+    let email = email.trim();
     let key = platform::files::sha256_hex(email.to_lowercase().as_bytes());
     let now = Utc::now();
     if global_fail(false) {
@@ -60,7 +62,7 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
     let owner = repo::owner_by_email(&mut tx, email).await?;
     let dummy = DUMMY_HASH.get_or_init(|| secret::hash("нет такого владельца").unwrap_or_default());
     let hash = owner.as_ref().and_then(|o| o.password_hash.as_deref()).unwrap_or(dummy);
-    let password_ok = secret::verify(&req.password, hash);
+    let password_ok = secret::verify(password, hash);
     let owner = match owner {
         Some(o) if password_ok && o.access_closed_at.is_none() && o.password_hash.is_some() => o,
         _ => {
@@ -74,6 +76,21 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
     };
     repo::reset_register_attempts(&mut tx, &key).await?;
     tx.commit().await?;
+    Ok(owner)
+}
+
+/// Сотрудники, из которых владелец магазина выбирает, чьё подключается устройство (ADR-0107).
+pub async fn register_people(db: &Db, req: &RegisterPeopleRequest) -> AppResult<Vec<LockScreenUser>> {
+    let owner = owner_by_password(db, &req.email, &req.password).await?;
+    let mut tx = db.tenant_tx(owner.tenant_id).await?;
+    let users = repo::active_users(&mut tx).await?;
+    tx.commit().await?;
+    Ok(users.into_iter().map(|u| lock_user(u, false)).collect())
+}
+
+/// Регистрация компьютера или телефона по e-mail и паролю владельца (ТЗ 4.3).
+pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<RegisterDeviceResponse> {
+    let owner = owner_by_password(db, &req.email, &req.password).await?;
     let mut tx = db.tenant_tx(owner.tenant_id).await?;
     let store_id = tenants::main_store(&mut tx).await?.ok_or(AppError::NotFound)?;
     let device = devices::register(
@@ -88,6 +105,10 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
         },
     )
     .await?;
+    if let Some(user) = req.owner_user_id {
+        super::devices::employee(&mut tx, user).await?;
+        devices::set_owner(&mut tx, device.device_id, Some(user), owner.user_id).await?;
+    }
     audit::record(
         &mut tx,
         audit::Entry {
@@ -98,7 +119,7 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
             entity_id: device.device_id,
             action: Action::Create,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "name": req.device_name.trim(), "platform": req.platform })),
+            diff: Some(serde_json::json!({ "name": req.device_name.trim(), "platform": req.platform, "owner_user_id": req.owner_user_id })),
             comment: None,
         },
     )
@@ -114,17 +135,25 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
     })
 }
 
+fn lock_user(u: repo::LockUser, own_device: bool) -> LockScreenUser {
+    LockScreenUser {
+        user_id: u.id,
+        display_name: display_name(&u.first_name, u.last_name.as_deref()),
+        role_name: u.role_name,
+        own_device,
+    }
+}
+
+/// Кто может войти: на общем устройстве — все действующие сотрудники, на личном — только его владелец (ADR-0107).
 pub async fn lock_screen_users(db: &Db, device: DeviceCtx) -> AppResult<Vec<LockScreenUser>> {
     let mut tx = db.tenant_tx(device.tenant_id).await?;
+    let owner = devices::owner(&mut tx, device.device_id).await?;
     let users = repo::active_users(&mut tx).await?;
     tx.commit().await?;
     Ok(users
         .into_iter()
-        .map(|u| LockScreenUser {
-            user_id: u.id,
-            display_name: display_name(&u.first_name, u.last_name.as_deref()),
-            role_name: u.role_name,
-        })
+        .filter(|u| owner.is_none_or(|o| o == u.id))
+        .map(|u| lock_user(u, owner.is_some()))
         .collect())
 }
 
@@ -139,6 +168,7 @@ pub async fn login_pin(
 ) -> AppResult<LoginResponse> {
     let device = ctx.device()?;
     let mut tx = db.tenant_tx(device.tenant_id).await?;
+    super::devices::may_enter(&mut tx, device.device_id, user_id).await?;
     let user = repo::user_auth(&mut tx, user_id).await?.ok_or(AppError::WrongPin)?;
     if user.access_closed_at.is_some() {
         return Err(AppError::WrongPin);
@@ -242,6 +272,7 @@ pub async fn login_badge(
     if user.access_closed_at.is_some() {
         return Err(AppError::Unauthorized);
     }
+    super::devices::may_enter(&mut tx, device.device_id, user_id).await?;
     let change = user.pin_temporary && !ctx.pin_free;
     finish_login(tx, keys, device, user.id, change, (Confirmed::Badge, None), now).await
 }

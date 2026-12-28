@@ -12,15 +12,25 @@ export function readSeed() {
   return { email: head[1], password: head[2], pin: pin[1], badge: /Дарья .*бейдж (\S+)/.exec(text)?.[1] ?? "" };
 }
 
-export async function register(page: Page, name = "Телефон продавца") {
+/** Подключить телефон: общий или личный — `owner`, часть имени владельца (ADR-0107). */
+export async function register(page: Page, name = "Телефон продавца", owner?: string) {
   const seed = readSeed();
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Подключение телефона" })).toBeVisible();
   await page.getByLabel("E-mail").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByLabel("Название телефона").fill(name);
-  await page.getByRole("button", { name: "Подключить телефон" }).click();
-  await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(page.getByRole("heading", { name: "Чей это телефон?" })).toBeVisible();
+  const connect = page.getByRole("button", { name: "Подключить телефон" });
+  if (owner) {
+    await expect(connect).toBeDisabled();
+    await page.getByRole("button", { name: /^Владелец телефона/ }).click();
+    await page.getByRole("dialog").getByRole("radio", { name: new RegExp(owner) }).click();
+  } else await page.getByRole("radio", { name: "Общий" }).click();
+  await connect.click();
+  if (owner) await expect(page.getByRole("button", { name: "Цифра 1", exact: true })).toBeVisible();
+  else await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
 }
 
 /** Вход: круглые цифры на экране. */
@@ -38,7 +48,12 @@ export async function confirmPin(page: Page, pin = readSeed().pin) {
 }
 
 export async function login(page: Page) {
-  await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /^.*Дарья/ }).click();
+  const digit = page.getByRole("button", { name: "Цифра 1", exact: true });
+  const daria = page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /^.*Дарья/ });
+  await expect(digit).toBeVisible();
+  // Личный телефон: имя не выбирают.
+  await expect(daria.or(page.locator(".m-entry__own"))).toBeVisible();
+  if (await daria.count()) await daria.click();
   await typePin(page, readSeed().pin);
   await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
 }

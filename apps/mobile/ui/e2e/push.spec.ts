@@ -40,7 +40,7 @@ test.beforeAll(async () => {
   page = await context.newPage();
   errors = watch(page);
   open = opener(page);
-  await register(page, "Уведомления на телефоне");
+  await register(page, "Уведомления на телефоне", "Дарья");
   await login(page);
 });
 test.afterAll(() => full?.close());

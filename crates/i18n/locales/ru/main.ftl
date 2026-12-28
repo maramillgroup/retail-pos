@@ -183,6 +183,7 @@ perm-ai-tickets-all = видеть обращения сотрудников
 perm-settings-company = Компания, Печать, Покупатели, Связь и копии
 perm-settings-roles = Роли и права
 perm-settings-security = PIN и защита
+perm-settings-devices = Устройства: личные и общие
 perm-settings-notify = Настройки уведомлений
 perm-settings-assistant = Помощник
 perm-settings-backup-restore = скачать и восстановить копию, выгрузить все данные
@@ -434,6 +435,13 @@ device-name-length = Название устройства — от 1 до 60 с
 device-platform-unknown = Неизвестная платформа устройства
 device-series-exhausted = Закончились серии чеков для касс магазина
 device-unlinked = Компьютер отвязан от магазина
+device-personal = Это личное устройство. Войти на нём может только его владелец
+device-owner-shift = На этом устройстве открыта смена. Закройте её, потом меняйте владельца
+device-owner-offline = Владелец устройства меняется только при связи с сервером
+device-made-personal = Устройство стало личным
+device-made-shared = Устройство стало общим
+face-shared-device = Face ID и отпечаток включаются только на личном устройстве. Назначить его можно в «Настройках», раздел «Устройства»
+push-shared-device = Уведомления на заблокированном экране приходят только на личное устройство
 
 ## core/files.rs
 

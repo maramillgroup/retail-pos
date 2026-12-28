@@ -180,6 +180,8 @@ import type { FaceConfirm } from "./generated/FaceConfirm";
 import type { FaceLoginStart } from "./generated/FaceLoginStart";
 import type { FaceStart } from "./generated/FaceStart";
 import type { FaceStatus } from "./generated/FaceStatus";
+import type { RegisterPeopleRequest } from "./generated/RegisterPeopleRequest";
+import type { StoreDevice } from "./generated/StoreDevice";
 import type { LoginResponse } from "./generated/LoginResponse";
 import type { Me } from "./generated/Me";
 import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
@@ -280,7 +282,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { FaceStatus, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { FaceStatus, StoreDevice, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -666,6 +668,8 @@ export const api = {
   exportAll: (session: string, by: Confirmation) => fileOf("/backup/export", session, by),
   // Регистрация — всегда на сервере учёта: компьютер связывает с магазином он (ADR-0044 п. 1).
   registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req, API_BASE),
+  /** Чьё это устройство — сотрудники магазина по e-mail и паролю владельца (ADR-0107). */
+  registerPeople: (req: RegisterPeopleRequest) => request<LockScreenUser[]>("POST", "/auth/devices/register/people", {}, req, API_BASE),
   /** Связать базу ПК с сервером учёта: начальная копия данных магазина. */
   localBootstrap: (deviceToken: string) =>
     request<LocalStatus>("POST", "/sync/local/bootstrap", {}, { upstream: API_BASE, device_token: deviceToken }),
@@ -826,6 +830,10 @@ export const api = {
    */
   unlinkDeviceByOwner: (session: string, confirmation: Confirmation) =>
     request<undefined>("POST", isLocalServer() ? "/sync/local/unlink" : "/auth/devices/unlink", { session }, { confirmation }),
+  /** Устройства магазина: личные и общие (ADR-0107). Владельца меняет сервер учёта — с компьютера только при связи. */
+  devices: (session: string) => request<StoreDevice[]>("GET", "/auth/devices", { session }),
+  setDeviceOwner: (session: string, id: string, owner: string | null, confirmation: Confirmation) =>
+    request<undefined>("POST", `${isLocalServer() ? "/sync/local" : "/auth"}/devices/${id}/owner`, { session }, { owner_user_id: owner, confirmation }),
   deleteRole: (session: string, roleId: string, confirmation: Confirmation | null) =>
     request<undefined>("POST", `/auth/roles/${roleId}/delete`, { session }, { confirmation }),
   renameRole: (session: string, roleId: string, name: string) =>

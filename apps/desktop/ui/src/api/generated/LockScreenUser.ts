@@ -3,4 +3,8 @@
 /**
  * Сотрудник в списке экрана блокировки.
  */
-export type LockScreenUser = { user_id: string, display_name: string, role_name: string, };
+export type LockScreenUser = { user_id: string, display_name: string, role_name: string, 
+/**
+ * Устройство личное, сотрудник — его владелец: других в списке нет (ADR-0107).
+ */
+own_device: boolean, };

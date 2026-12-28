@@ -6,7 +6,7 @@ import { tr } from "../../i18n";
 /** Права сотрудника для вкладок «Настроек»: вкладка без права не показывается (замечания 138, 303, 304). */
 export const SettingsAccess = createContext<string[]>([]);
 
-export type SettingsTab = "company" | "roles" | "security" | "notify" | "sync" | "print" | "customers" | "look" | "assist";
+export type SettingsTab = "company" | "roles" | "security" | "devices" | "notify" | "sync" | "print" | "customers" | "look" | "assist";
 
 /**
  * Вкладки «Настроек» (макет Roles). Вкладка без права не показывается вовсе (замечание 138 к b1.6); «скоро» — только
@@ -22,6 +22,7 @@ export function settingsTabs(can: string[]): SectionTab[] {
     ...(can.includes("settings.roles") ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
     // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350).
     ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security"), href: "#/settings/security" }] : []),
+    ...(can.includes("settings.devices") ? [{ key: "devices", label: tr("settings.devices"), href: "#/settings/devices" }] : []),
     // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
     { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
     // «Печать» — по праву «Компания» (ТЗ 5.2): без раздела «Настройки» вкладка вела на другой экран (ADR-0081).
@@ -37,7 +38,7 @@ export function settingsTabs(can: string[]): SectionTab[] {
 
 /** Раздел «Настройки» есть в меню: личные «Уведомления» и «Внешний вид» открываются и без него — из профиля. */
 export function opensSettings(can: string[]): boolean {
-  return ["settings.company", "settings.roles", "settings.security", "settings.notify", "settings.assistant"].some((p) => can.includes(p));
+  return ["settings.company", "settings.roles", "settings.security", "settings.devices", "settings.notify", "settings.assistant"].some((p) => can.includes(p));
 }
 
 export function SettingsTabs({ current, company, roles }: { current: SettingsTab; company: boolean; roles: boolean }) {

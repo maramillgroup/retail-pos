@@ -895,6 +895,11 @@ pub fn routes() -> Routes {
         .post("/bootstrap", Access::Public, bootstrap_route)
         .get("/status", Access::Public, status_route)
         .post("/unlink", Access::Permission(Permission::SettingsCompany), unlink_route)
+        .post(
+            "/devices/{id}/owner",
+            Access::Permission(Permission::SettingsDevices),
+            device_owner_route,
+        )
         .post("/take", Access::Session, take_route)
         .post(
             "/take-shift",
@@ -958,6 +963,40 @@ async fn unlink_route(
         }
     }
     module_core::devices::unlink(&s.db, ctx.device()?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Личное или общее устройство (ADR-0107) — решает сервер учёта: он сверяет PIN-код и смены всех устройств.
+/// Ответ сразу забирается и сюда.
+async fn device_owner_route(
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+    axum::extract::Path(id): axum::extract::Path<Uuid>,
+    Json(input): Json<contracts::api::DeviceOwnerRequest>,
+) -> AppResult<StatusCode> {
+    let offline = || AppError::Validation(i18n::tr("device-owner-offline").into());
+    let up = upstream_of(&st.owner, &st.net).await?.ok_or_else(offline)?;
+    // Смена, открытая здесь только что, должна быть уже на сервере.
+    exchange(&st.owner, &up).await.map_err(|_| offline())?;
+    let body = contracts::api::DeviceOwnerFromPc {
+        user_id: ctx.user()?,
+        input,
+    };
+    let r = up
+        .exchange(up.post(&format!("auth/devices/{id}/owner/from-pc")).json(&body))
+        .await
+        .map_err(|_| offline())?;
+    if !r.status().is_success() {
+        let e = r.json::<contracts::api::ApiError>().await.map_err(|_| offline())?;
+        return Err(match e.code.as_str() {
+            "wrong_pin" => AppError::ConfirmWrongPin,
+            "forbidden" => AppError::Forbidden,
+            _ => AppError::Validation(e.message),
+        });
+    }
+    if let Err(e) = exchange(&st.owner, &up).await {
+        tracing::info!(error = %e, "sync: устройство изменено, придёт при следующем обмене");
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -183,6 +183,7 @@ perm-ai-tickets-all = қызметкерлердің өтініштерін кө
 perm-settings-company = Компания, Басып шығару, Сатып алушылар, Байланыс және көшірмелер
 perm-settings-roles = Рөлдер мен құқықтар
 perm-settings-security = PIN және қорғаныс
+perm-settings-devices = Құрылғылар: жеке және ортақ
 perm-settings-notify = Хабарлама баптаулары
 perm-settings-assistant = Көмекші
 perm-settings-backup-restore = көшірмені жүктеп алу және қалпына келтіру, барлық деректі шығарып алу
@@ -434,6 +435,13 @@ device-name-length = Құрылғы атауы — 1-ден 60 таңбаға д
 device-platform-unknown = Құрылғының платформасы белгісіз
 device-series-exhausted = Дүкен кассаларына арналған чек сериялары таусылды
 device-unlinked = Компьютер дүкеннен ажыратылды
+device-personal = Бұл жеке құрылғы. Оған тек иесі кіре алады
+device-owner-shift = Бұл құрылғыда ауысым ашық. Алдымен оны жабыңыз, содан кейін иесін өзгертіңіз
+device-owner-offline = Құрылғы иесі сервермен байланыс болғанда ғана өзгертіледі
+device-made-personal = Құрылғы жеке болды
+device-made-shared = Құрылғы ортақ болды
+face-shared-device = Face ID мен саусақ ізі тек жеке құрылғыда қосылады. Оны дүкен иесі «Баптауларда» белгілейді
+push-shared-device = Құлыпталған экрандағы хабарламалар тек жеке құрылғыға келеді
 
 ## core/files.rs
 

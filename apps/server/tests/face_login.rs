@@ -47,6 +47,17 @@ async fn pin_login(app: &Router, device: &str, user: uuid::Uuid, pin: &str) -> S
     bearer(r.body["session_token"].as_str().unwrap())
 }
 
+/// Face ID действует только на личном устройстве (ADR-0107): чьё оно.
+async fn give(t: &TestDb, device: &str, user: uuid::Uuid) {
+    let id = uuid::Uuid::parse_str(device.split_once('.').unwrap().0).unwrap();
+    sqlx::query("UPDATE devices SET owner_user_id = $2 WHERE id = $1")
+        .bind(id)
+        .bind(user)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+}
+
 struct Phone {
     key: EcdsaKeyPair,
 }
@@ -134,6 +145,7 @@ async fn employee_enables_face_id_with_pin_and_logs_in() {
     let device = register(&app, "Телефон").await;
     let seller = s.users.iter().find(|u| u.role == RoleCode::Seller).unwrap();
     let auth = own_pin(&app, &device, seller, "5937").await;
+    give(&t, &device, seller.user_id).await;
     let https = format!("https://{HOST}");
     let phone = Phone::new();
 
@@ -183,6 +195,7 @@ async fn forged_answers_do_not_log_in() {
     let other = register(&app, "Другой телефон").await;
     let seller = s.users.iter().find(|u| u.role == RoleCode::Seller).unwrap();
     let auth = own_pin(&app, &device, seller, "5937").await;
+    give(&t, &device, seller.user_id).await;
     let phone = Phone::new();
     let on = phone.enable(&app, &auth, "5937", &format!("https://{HOST}")).await;
     assert_eq!(on.status, StatusCode::NO_CONTENT, "{:?}", on.body);
@@ -242,6 +255,7 @@ async fn pin_reset_and_closed_access_turn_face_id_off() {
     let device = register(&app, "Телефон").await;
     let seller = s.users.iter().find(|u| u.role == RoleCode::Seller).unwrap();
     let auth = own_pin(&app, &device, seller, "5937").await;
+    give(&t, &device, seller.user_id).await;
     let phone = Phone::new();
     let https = format!("https://{HOST}");
     for change in [
@@ -290,6 +304,7 @@ async fn face_id_confirms_with_the_rights_of_its_owner() {
     let (marina, tatiana) = (user(RoleCode::Manager), user(RoleCode::Seller));
     let manager = own_pin(&app, &device, marina, "5937").await;
     let seller = own_pin(&app, &device, tatiana, "6048").await;
+    give(&t, &device, tatiana.user_id).await;
     let https = format!("https://{HOST}");
     let writeoff = Permission::StockWriteoffPost;
     let ctx = |device_id, user: &seed::SeededUser| Ctx {
@@ -313,56 +328,57 @@ async fn face_id_confirms_with_the_rights_of_its_owner() {
     };
     let text = |r: &Resp| r.body["code"].as_str().unwrap().to_owned();
 
-    // Face ID продавца: права на списание у продавца нет, хотя вошла Марина, у которой оно есть.
+    // Телефон Татьяны: права на списание у продавца нет.
     let phone = Phone::new();
     assert_eq!(
         phone.enable(&app, &seller, "6048", &https).await.status,
         StatusCode::NO_CONTENT
     );
-    let r = confirm(&app, &manager, &phone).await;
+    let r = confirm(&app, &seller, &phone).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     let by = Confirmation::Face { code: text(&r) };
     let now = chrono::Utc::now();
     refused(
-        confirm_by_any(&t.db, &ctx(here, marina), writeoff, Some(&by), now).await,
+        confirm_by_any(&t.db, &ctx(here, tatiana), writeoff, Some(&by), now).await,
         "Face ID продавца",
     );
-    let sell = confirm_by_any(&t.db, &ctx(here, marina), Permission::PosSell, Some(&by), now).await;
+    let sell = confirm_by_any(&t.db, &ctx(here, tatiana), Permission::PosSell, Some(&by), now).await;
     let sell = sell.unwrap();
     assert_eq!((sell.by, sell.user_id), (Confirmed::Face, tatiana.user_id));
 
-    // Face ID Марины подтверждает за вошедшего продавца; прежний код продавца больше не действует.
+    // Телефон отдали Марине: код продавца больше не действует, входит и подтверждает только она.
+    give(&t, &device, marina.user_id).await;
     let phone = Phone::new();
     assert_eq!(
         phone.enable(&app, &manager, "5937", &https).await.status,
         StatusCode::NO_CONTENT
     );
     refused(
-        confirm_by_any(&t.db, &ctx(here, marina), Permission::PosSell, Some(&by), now).await,
-        "ключ заменён",
+        confirm_by_any(&t.db, &ctx(here, tatiana), Permission::PosSell, Some(&by), now).await,
+        "телефон чужой",
     );
     let by = Confirmation::Face {
-        code: text(&confirm(&app, &seller, &phone).await),
+        code: text(&confirm(&app, &manager, &phone).await),
     };
-    let ok = confirm_by_any(&t.db, &ctx(here, tatiana), writeoff, Some(&by), now)
+    let ok = confirm_by_any(&t.db, &ctx(here, marina), writeoff, Some(&by), now)
         .await
         .unwrap();
     assert_eq!(ok.user_id, marina.user_id);
     let later = now + chrono::Duration::minutes(6);
     for (c, at, what) in [
-        (ctx(there, tatiana), now, "другой телефон"),
-        (ctx(here, marina), now, "вошёл другой сотрудник"),
-        (ctx(here, tatiana), later, "код устарел"),
+        (ctx(there, marina), now, "другой телефон"),
+        (ctx(here, tatiana), now, "вошёл другой сотрудник"),
+        (ctx(here, marina), later, "код устарел"),
     ] {
         refused(confirm_by_any(&t.db, &c, writeoff, Some(&by), at).await, what);
     }
 
     // Подделка, повтор ответа и ответ на задание входа.
     assert_eq!(
-        confirm(&app, &seller, &Phone::new()).await.status,
+        confirm(&app, &manager, &Phone::new()).await.status,
         StatusCode::UNPROCESSABLE_ENTITY
     );
-    let auth = [("authorization", seller.as_str())];
+    let auth = [("authorization", manager.as_str())];
     let login = challenge(&app, &device).await;
     let r = post(&app, "/confirm/face", &auth, phone.answer(&login, HOST, 5)).await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "задание входа");

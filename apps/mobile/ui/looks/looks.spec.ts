@@ -132,6 +132,19 @@ group("entry", "подключение, вход, меню, главная, по
   await see.look("Подключение телефона");
   await page.getByLabel("Название телефона").focus();
   await see.look("Подключение телефона", true);
+  await page.getByLabel("E-mail").fill(readSeed().email);
+  await page.getByLabel("Пароль").fill(readSeed().password);
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(page.getByRole("heading", { name: "Чей это телефон?" })).toBeVisible();
+  await see.look("Чей это телефон");
+  await page.getByRole("button", { name: /^Владелец телефона/ }).click();
+  await see.look("Чей это телефон: сотрудник");
+  // Телефон с Face ID или отпечатком: на личном — кнопка под именем.
+  await page.addInitScript(() => void Object.assign(window, { PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(true) } }));
+  await register(page, "Вид: личный", "Дарья");
+  await expect(page.getByRole("button", { name: /^Войти по/ })).toBeVisible();
+  await see.look("Вход: личный телефон");
+  await page.evaluate(() => localStorage.clear());
   await register(page, "Вид: вход");
   await see.look("Вход: выбор сотрудника");
   await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /Дарья/ }).click();
@@ -195,7 +208,7 @@ group("forms", "формы «+»", async (at) => {
 });
 
 for (const [id, tabs] of [
-  ["settings-a", ["company", "security", "roles", "phone"]],
+  ["settings-a", ["company", "security", "roles", "devices", "phone"]],
   ["settings-b", ["print", "customers", "assist", "sync", "look", "notify"]],
 ] as const)
   group(id, `Настройки: ${tabs.join(", ")}`, async (at) => {

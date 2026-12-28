@@ -13,13 +13,16 @@ test("вход по Face ID: кнопка внизу, включение пос�
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   });
-  await register(page, "Телефон с Face ID");
+  await register(page, "Телефон с Face ID", "Дарья");
   const face = page.getByRole("button", { name: "Войти по отпечатку" });
+  const menu = page.getByRole("button", { name: "Меню" });
+  // Личный телефон (ADR-0107): имя владельца сразу, выбирать некого.
   await expect(face).toBeVisible();
-  await expect(page.getByRole("button", { name: "Отсканируйте свой бейдж" })).toHaveCount(0);
+  await expect(page.locator(".m-entry__own")).toContainText("Дарья");
+  await expect(page.getByRole("group", { name: "Сотрудник" })).toHaveCount(0);
   await fits(page, "вход с Face ID");
 
-  // Ещё не включён: подсказка, вход по PIN-коду и предложение включить.
+  // Ещё не включён: по нажатию — подсказка, после входа по PIN-коду — предложение включить.
   await face.click();
   await expect(page.getByRole("status").filter({ hasText: "не включён" })).toBeVisible();
   await login(page);
@@ -28,16 +31,18 @@ test("вход по Face ID: кнопка внизу, включение пос�
   await sheet.getByRole("button", { name: "Включить" }).click();
   await expect(sheet).toBeHidden();
 
-  // Закрыли программу — вход одним нажатием.
+  // Закрыли программу и открыли снова — вход без единого нажатия.
   await page.reload();
-  await face.click();
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+  await expect(menu).toBeVisible();
 
-  // Телефон не узнал человека — остаётся PIN-код.
-  await page.reload();
+  // Телефон не узнал человека: сам — молча, по нажатию — объясняет; остаётся PIN-код.
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
-  await face.click();
-  await expect(page.getByRole("alert")).toContainText(/Введите PIN.код/);
+  await page.reload();
+  await expect(face).toBeVisible();
+  await expect(async () => {
+    await face.click();
+    await expect(page.getByRole("alert")).toContainText(/Введите PIN.код/, { timeout: 1000 });
+  }).toPass();
   await login(page);
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
 
@@ -91,7 +96,7 @@ test("телефон без блокировки экрана: вход по б�
     Object.assign(window, { PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(w.lockOn === true) } });
   });
   const by = info.project.name === "android" ? "отпечатку" : "Face ID";
-  await register(page, "Телефон без отпечатка");
+  await register(page, "Телефон без отпечатка", "Дарья");
   await expect(page.getByRole("button", { name: "Отсканируйте свой бейдж" })).toBeVisible();
   await expect(page.getByRole("button", { name: `Войти по ${by}` })).toHaveCount(0);
   await login(page);
@@ -107,5 +112,33 @@ test("телефон без блокировки экрана: вход по б�
   });
   await expect(line).toBeVisible();
   await expect(page.getByText(/^Недоступен\./)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("«Устройства»: телефон делают общим и снова личным, на общем Face ID нет (ADR-0107)", async ({ page }, info) => {
+  const errors = watch(page);
+  const name = `Сменный ${info.project.name}`;
+  await register(page, name, "Дарья");
+  await login(page);
+  await page.evaluate(() => (window.location.hash = "#/settings/phone"));
+  await page.getByRole("button", { name: /^Тип телефона/ }).click();
+  const row = page.getByRole("button", { name: new RegExp(`^${name} \\(это устройство\\)`) });
+  await expect(row).toContainText("Личное · Дарья");
+  await row.click();
+  await fits(page, "«Устройства»");
+  await page.getByRole("radio", { name: "Общее", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("сможет войти любой сотрудник");
+  const w = page.getByRole("dialog");
+  for (const pin of [readSeed().pin === "0000" ? "1111" : "0000", readSeed().pin]) {
+    if (pin === readSeed().pin) await expect(w).toContainText(/Неверный PIN.код/);
+    await w.locator("input").last().fill(pin);
+    await w.getByRole("button", { name: "Сохранить" }).click();
+  }
+  await expect(row).toContainText("Общее");
+  await page.evaluate(() => (window.location.hash = "#/settings/phone"));
+  await expect(page.getByText(/^Включается только на личном телефоне/)).toBeVisible();
+  await fits(page, "«Этот телефон», общий");
+  await page.reload();
+  await expect(page.getByRole("group", { name: "Сотрудник" }).getByRole("button")).not.toHaveCount(1);
   expect(errors).toEqual([]);
 });

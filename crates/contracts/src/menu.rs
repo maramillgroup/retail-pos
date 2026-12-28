@@ -71,6 +71,7 @@ impl Section {
                 SettingsRoles,
                 SettingsSecurity,
                 SettingsNotify,
+                SettingsDevices,
                 SettingsAssistant,
             ],
         }
