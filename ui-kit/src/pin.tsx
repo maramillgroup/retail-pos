@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { Fragment, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { Icon } from "./icons";
 import { tr } from "./i18n";
 
@@ -35,13 +35,18 @@ export function pinPush(pin: string, digit: string): string {
 let padInDialogs = false;
 let savePad: (on: boolean) => void = () => undefined;
 const padListeners = new Set<() => void>();
-/** Своих цифр в окнах нет — набирают клавиатурой устройства (телефон, замечание 951). */
-let systemKeyboard = false;
-export function pinBySystemKeyboard() {
-  systemKeyboard = true;
+/**
+ * Чем набирают в окнах телефона: `round` — круглые цифры программы, как на входе, курсора и клавиатуры телефона нет
+ * (ADR-0120); `system` — клавиатура телефона (замечание 951). Выбор — одной строкой при запуске программы телефона.
+ */
+let onPhone: "round" | "system" | null = null;
+export function pinOnPhone(by: "round" | "system") {
+  onPhone = by;
 }
-/** Клавиши «Далее» у неё нет: из заполненного поля в следующее переводит четвёртая цифра (замечание 1103). */
-export const pinGoesOn = () => systemKeyboard;
+/** Круглые цифры телефона в окнах: левая нижняя клавиша — бейдж или Face ID, отдельной кнопки под ними нет. */
+export const pinRound = () => onPhone === "round";
+/** Enter на телефоне нет: из заполненного поля в следующее переводит четвёртая цифра (замечание 1103). */
+export const pinGoesOn = () => onPhone !== null;
 /** При запуске программы: сохранённый выбор и куда его записывать. */
 export function initPinPad(on: boolean, save: (on: boolean) => void) {
   padInDialogs = on;
@@ -66,12 +71,12 @@ function usePadInDialogs(): boolean {
  * Цифры под кружками — круглые, один вид на входе и в окнах: 1–9, 0 и «стереть» (ADR-0077). Нажатие не забирает курсор
  * из поля PIN-кода: можно продолжать с клавиатуры.
  */
-function PinPad({ place, value, onChange, disabled }: { place: "entry" | "dialog"; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+function PinPad({ place, value, onChange, disabled, corner }: { place: "entry" | "dialog"; value: string; onChange: (v: string) => void; disabled?: boolean; /** Слева от «0». */ corner?: ReactNode }) {
   return (
     <div className="uk-pinpad" data-place={place}>
       {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "erase"].map((d) =>
         d === "" ? (
-          <span key="gap" />
+          <Fragment key="gap">{corner || <span />}</Fragment>
         ) : (
           <button
             key={d}
@@ -106,7 +111,14 @@ function PadToggle({ open, disabled, onToggle }: { open: boolean; disabled?: boo
 export function PinKeys({ value, onChange, disabled, children }: { value: string; onChange: (v: string) => void; disabled?: boolean; children?: ReactNode }) {
   const open = usePadInDialogs();
   // У телефона своя цифровая клавиатура: второй под ней не бывает (замечание 951).
-  if (systemKeyboard) return children ? <div className="uk-pin-keys">{children}</div> : null;
+  if (onPhone === "system") return children ? <div className="uk-pin-keys">{children}</div> : null;
+  if (pinRound())
+    return (
+      <div className="uk-pin-keys">
+        {children}
+        <PinPad place="dialog" value={value} onChange={onChange} disabled={disabled} />
+      </div>
+    );
   return (
     <div className="uk-pin-keys">
       {children}
@@ -120,8 +132,8 @@ export function PinKeys({ value, onChange, disabled, children }: { value: string
  * PIN-код — один вид на всё приложение (ADR-0059, ADR-0077; замечания 23, 159, 352, 447, 449): четыре кружка без рамки,
  * набор с клавиатуры, Enter — `onSubmit` или кнопка формы. Под кружками — круглые цифры и надпись «Показать цифры» /
  * «Скрыть цифры», которая их открывает и закрывает. На входе (`place="entry"`) они открыты, в остальных местах (`place="dialog"`)
- * закрыты, пока на этом компьютере их не откроют. Других полей для PIN-кода нет. На телефоне своих цифр нет: касание
- * кружков открывает клавиатуру телефона (замечание 951).
+ * закрыты, пока на этом компьютере их не откроют. Других полей для PIN-кода нет. На телефоне цифры в окне видны сразу, а
+ * кружки — не поле ввода: курсора в них нет, клавиатура телефона не открывается (ADR-0120).
  *
  * Не поле пароля: система и браузер не подставляют сохранённое. Скан бейджа при курсоре в поле забирает `useScanner`
  * (`data-scan="badge"`).
@@ -140,6 +152,7 @@ export function PinEntry({
   onReject,
   keys: ownKeys = true,
   invalid = false,
+  corner,
 }: {
   place: "entry" | "dialog";
   value: string;
@@ -158,12 +171,59 @@ export function PinEntry({
   keys?: boolean;
   /** PIN-код не подошёл: пустые кружки красные, пока не начали набирать снова. */
   invalid?: boolean;
+  /** Клавиша слева от «0» — только у круглых цифр телефона. */
+  corner?: ReactNode;
 }) {
-  const keys = ownKeys && !systemKeyboard;
+  const keys = ownKeys && onPhone === null;
   const [entryPad, setEntryPad] = useState(true);
   const dialogPad = usePadInDialogs();
   const open = keys && (place === "entry" ? entryPad : dialogPad);
   const box = useRef<HTMLSpanElement>(null);
+  const dots = (
+    <span className="uk-pin-dots" aria-hidden="true">
+      {Array.from({ length: PIN_LENGTH }, (_, i) => (
+        <span key={i} className="uk-pin-dot" data-on={i < value.length ? "true" : "false"} data-next={i === value.length ? "true" : undefined} />
+      ))}
+    </span>
+  );
+  if (place === "dialog" && pinRound()) {
+    const press = (v: string) => {
+      // Из причины или суммы — сразу к цифрам: клавиатура телефона закрывается, цифры на экране целиком.
+      box.current?.querySelector("button")?.focus();
+      onChange(v);
+    };
+    return (
+      <>
+        <span ref={box} className="uk-pin-input" data-disabled={disabled ? "true" : undefined} data-invalid={invalid && value === "" ? "true" : undefined}>
+          <button
+            // У кружков спрашивают только `focus()`, а он есть и у поля, и у кнопки.
+            ref={inputRef as unknown as Ref<HTMLButtonElement>}
+            id={id}
+            type="button"
+            className="uk-pin-input__field"
+            data-scan="badge"
+            data-entered={value.length}
+            aria-label={id ? undefined : label}
+            autoFocus={autoFocus}
+            disabled={disabled}
+            onFocus={onFocus}
+            onClick={(e) => e.currentTarget.focus()}
+            onKeyDown={(e) => {
+              // Подключённая к телефону клавиатура или сканер.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (onSubmit) onSubmit();
+                else e.currentTarget.form?.requestSubmit();
+              } else if (e.key === "Backspace") onChange(value.slice(0, -1));
+              else if (/^\d$/.test(e.key)) onChange(pinPush(value, e.key));
+            }}
+          />
+          {dots}
+        </span>
+        {ownKeys && <PinPad place={place} value={value} onChange={press} disabled={disabled} corner={corner} />}
+      </>
+    );
+  }
   return (
     <>
       <span ref={box} className="uk-pin-input" data-disabled={disabled ? "true" : undefined} data-invalid={invalid && value === "" ? "true" : undefined}>
@@ -198,11 +258,7 @@ export function PinEntry({
             if (v !== value || !/\D/.test(raw)) onChange(v);
           }}
         />
-        <span className="uk-pin-dots" aria-hidden="true">
-          {Array.from({ length: PIN_LENGTH }, (_, i) => (
-            <span key={i} className="uk-pin-dot" data-on={i < value.length ? "true" : "false"} data-next={i === value.length ? "true" : undefined} />
-          ))}
-        </span>
+        {dots}
       </span>
       {open && <PinPad place={place} value={value} onChange={onChange} disabled={disabled} />}
       {keys && (

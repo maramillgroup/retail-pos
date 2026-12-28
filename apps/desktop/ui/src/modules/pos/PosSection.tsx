@@ -53,6 +53,7 @@ import {
   PIN_FREE,
   PIN_LENGTH,
   PinBox,
+  PinCorner,
   PinEntry,
   SelectBox,
   Skeleton,
@@ -329,6 +330,7 @@ function BadgeField({ onBy, skip, okLabel }: { onBy: (by: Confirmation) => Promi
             }}
             onSubmit={submit}
             onReject={() => setErr(tr("kit.pin_digits_only"))}
+            corner={<PinCorner who={who} disabled={busy} onAsk={(ask) => void run(ask)} />}
           />
         )}
         <FaceButton who={who} disabled={busy} onAsk={(ask) => void run(ask)} />

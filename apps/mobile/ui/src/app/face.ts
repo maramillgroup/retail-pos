@@ -17,7 +17,9 @@ const apple = () => phonePlatform(navigator.userAgent) === "ios";
 export const faceIcon = () => (apple() ? "face" : "finger");
 export const faceText = {
   title: () => tr(apple() ? "m.face_title" : "m.face_title_any"),
+  name: () => tr(apple() ? "m.face_name" : "m.face_name_any"),
   enter: () => tr(apple() ? "m.face_enter" : "m.face_enter_any"),
+  orPin: () => tr(apple() ? "m.face_or_pin" : "m.face_or_pin_any"),
   notYet: () => tr(apple() ? "m.face_not_yet" : "m.face_not_yet_any"),
   confirm: () => tr(apple() ? "m.face_confirm" : "m.face_confirm_any"),
   absent: () => tr(apple() ? "m.face_absent" : "m.face_absent_any"),
@@ -95,8 +97,8 @@ export function useFaceConfirm(session: string | null): FaceConfirm | null {
             user,
             label: faceText.confirm(),
             icon: faceIcon(),
-            ask: async () => {
-              const signed = await answer(await api.faceConfirmStart(session)).catch((e: unknown) => {
+            ask: async (signal) => {
+              const signed = await answer(await api.faceConfirmStart(session), signal).catch((e: unknown) => {
                 throw e instanceof FaceRefused ? new FaceRefused(tr("m.face_not_confirmed")) : e;
               });
               return (await api.faceConfirm(session, signed)).code;

@@ -64,12 +64,22 @@ export async function shareText(text: string): Promise<"shared" | "copied"> {
 /** Оболочка приложения; `null` — страница открыта в браузере (iPhone через Safari, ADR-0095). */
 export const nativeShell = shell;
 
-/** Сколько экрана закрыла клавиатура iPhone: переменные `--view-top` и `--view-bottom` для экрана и окон. */
+/**
+ * Сколько экрана закрыла клавиатура iPhone: переменные `--view-top` и `--view-bottom` для экрана и окон. `data-osk` —
+ * клавиатура открыта (и на Android, где экран над ней становится ниже): круглым цифрам PIN-кода места нет (ADR-0120).
+ */
 export function followKeyboard() {
   const view = window.visualViewport;
   if (!view) return;
   const root = document.documentElement;
+  let width = 0;
+  let tall = 0;
   const fit = () => {
+    if (width !== view.width) [width, tall] = [view.width, 0];
+    if (view.scale <= 1.01) {
+      tall = Math.max(tall, view.height, window.innerHeight);
+      root.toggleAttribute("data-osk", tall - view.height > 120);
+    }
     // Страницу увеличили пальцами — это не клавиатура.
     const hidden = view.scale > 1.01 ? 0 : Math.round(window.innerHeight - view.height);
     root.style.setProperty("--view-top", hidden > 80 ? `${Math.round(view.offsetTop)}px` : "0px");
@@ -85,6 +95,7 @@ export function followKeyboard() {
     window.clearTimeout(later);
     later = window.setTimeout(show, 120);
   };
+  fit();
   view.addEventListener("resize", () => {
     fit();
     settle();

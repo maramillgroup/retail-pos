@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { login, opener, readSeed, register, swipe, typePin } from "../e2e/helpers";
+import { login, newPin, opener, person, readSeed, register, swipe, typePin } from "../e2e/helpers";
 import { fakeSafeArea, Looker, watchFocus } from "./look";
 
 // Каждый экран, окно и форма телефона — на наборе телефонов и во всех темах. Группы независимы: у каждой свой телефон.
@@ -221,8 +221,7 @@ group("entry", "подключение, вход, меню, главная, по
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(page.getByRole("heading", { name: /^Придумайте PIN.код$/ })).toBeVisible();
   await see.look("Новый магазин: PIN-код");
-  await page.getByLabel(/^PIN.код$/).fill("4821");
-  await page.getByLabel(/^PIN.код ещё раз$/).fill("4821");
+  await newPin(page, "4821");
   await page.getByRole("button", { name: "Далее" }).click();
   await page.getByLabel("Код из письма").fill("123456");
   await page.getByRole("button", { name: "Создать магазин" }).click();
@@ -272,8 +271,10 @@ group("entry", "подключение, вход, меню, главная, по
   await page.unroute(lock);
   await page.evaluate(() => localStorage.clear());
   await register(page, "Вид: вход");
+  await see.look("Вход: общий телефон");
+  await person(page).click();
   await see.look("Вход: выбор сотрудника");
-  await page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /Дарья/ }).click();
+  await page.getByRole("radio", { name: /Дарья/ }).click();
   await typePin(page, readSeed().pin === "0000" ? "1111" : "0000");
   await expect(page.getByRole("alert")).toBeVisible();
   await see.look("Вход: неверный PIN-код");
@@ -283,6 +284,27 @@ group("entry", "подключение, вход, меню, главная, по
   await closeAll(page);
   await open("#/home");
   await see.look("Главная");
+  // Меню сотрудника, «Мой профиль», смена сотрудника и блокировка (макеты, страницы 3–5).
+  await page.locator(".m-me").click();
+  await see.look("Меню сотрудника");
+  await page.getByRole("button", { name: "Мой профиль" }).click();
+  await see.look("Мой профиль");
+  await page.getByRole("button", { name: /^Сменить PIN.код$/ }).click();
+  await see.look("Мой профиль: смена PIN-кода");
+  await closeAll(page);
+  await open("#/home");
+  await page.locator(".m-me").click();
+  await page.getByRole("button", { name: "Сменить сотрудника" }).click();
+  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
+  await expect(page.locator(".m-entry__who")).toContainText("Выберите");
+  await see.look("Смена сотрудника");
+  await page.getByRole("button", { name: "Назад" }).click();
+  await page.locator(".m-me").click();
+  await page.getByRole("button", { name: "Заблокировать" }).click();
+  await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
+  await expect(page.locator(".m-entry__who")).toContainText("Дарья");
+  await see.look("Программа заблокирована");
+  await login(page);
   await page.getByRole("button", { name: "Меню" }).click();
   await see.look("Меню");
   await closeAll(page);
@@ -605,10 +627,9 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
 group("own-pin", "свой PIN-код вместо временного", async ({ page, see }) => {
   await page.route("**/api/v1/auth/me", async (route) => route.fulfill({ json: { ...((await (await route.fetch()).json()) as object), must_change_pin: true } }));
   await page.goto("./");
-  await page.getByRole("button", { name: /Марина|Владелец|Дарья/ }).first().waitFor();
   await login(page).catch(() => undefined);
   await expect(page.getByRole("heading", { name: /^Задайте свой PIN.код$/ })).toBeVisible();
   await see.look("Свой PIN-код");
-  await page.locator(".uk-pin-input input").first().focus();
-  await see.look("Свой PIN-код", true);
+  await page.locator(".uk-pin-input button").nth(1).click();
+  await see.look("Свой PIN-код: второе поле");
 }, false);

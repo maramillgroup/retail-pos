@@ -7,8 +7,9 @@ import { qtyText, stockHref } from "@desktop/modules/stock/kinds";
 import { useEnv, useLoad } from "../app/env";
 import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
-import { Block, Chips, Empty, Failed, Header, IconBtn, Line, Loading } from "../ui/parts";
+import { Block, Chips, Empty, Failed, Header, IconBtn, Line, Loading, initial } from "../ui/parts";
 import { Row } from "../ui/Row";
+import { PersonSheet, ProfilePage } from "./Profile";
 
 const REFRESH_MS = 60_000;
 const LOW = 2;
@@ -17,6 +18,7 @@ const LOW = 2;
 export function Home({ unread, onMenu }: { unread: number; onMenu: () => void }) {
   const env = useEnv();
   const [period, setPeriod] = useState<HomePeriod>("day");
+  const [open, setOpen] = useState<"person" | "profile" | null>(null);
   const { data: h, error, reload, stale } = useLoad(`home ${period}`, () => api.home(env.session, period));
   useEffect(() => {
     const t = window.setInterval(reload, REFRESH_MS);
@@ -28,6 +30,9 @@ export function Home({ unread, onMenu }: { unread: number; onMenu: () => void })
         <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
         <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => go("#/scan")} />
         <IconBtn icon="bell" label={tr("kit.notifications")} badge={unread} onClick={() => go("#/notifications")} />
+        <button type="button" className="m-me" aria-label={env.me.display_name} onClick={() => setOpen("person")}>
+          <span className="m-ava">{initial(env.me.display_name)}</span>
+        </button>
       </Header>
       <Chips
         label={tr("home.period")}
@@ -44,6 +49,8 @@ export function Home({ unread, onMenu }: { unread: number; onMenu: () => void })
         {!h && !error && <Loading />}
         {h && <Blocks h={h} period={period} />}
       </div>
+      {open === "person" && <PersonSheet onProfile={() => setOpen("profile")} onClose={() => setOpen(null)} />}
+      {open === "profile" && <ProfilePage onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -71,10 +78,11 @@ function Blocks({ h, period }: { h: HomeView; period: HomePeriod }) {
             {revenue.change && <p>{revenue.change.text}</p>}
             {columns.length > 0 && (
               <div className="m-bars" role="img" aria-label={columns.map((c) => c.text).join("; ")}>
-                {columns.map((c) => (
+                {/* Много часов и крупный шрифт — подпись через одну: соседние накладываются. */}
+                {columns.map((c, i) => (
                   <span key={c.key} data-zero={c.value <= 0 || undefined}>
                     <i style={{ height: `${Math.max(0, (c.value / top) * 72)}px` }} />
-                    {c.label || "\u00a0"}
+                    {(columns.length <= 8 || i % 2 === 0) && c.label ? c.label : "\u00a0"}
                   </span>
                 ))}
               </div>

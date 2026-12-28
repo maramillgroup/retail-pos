@@ -46,6 +46,14 @@ test("«Состав смены» и меню: отмечать некого, в
   await page.getByRole("button", { name: "Меню" }).click();
   await expect(page.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
   await page.getByRole("button", { name: "Заблокировать" }).click();
+  await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
+  await login(page);
+  // И в меню сотрудника на «Главной»: менять некого, остальное такое же.
+  await page.locator(".m-me").click();
+  const mine = page.getByRole("dialog", { name: /^Дарья/ });
+  await expect(mine.getByRole("button", { name: "Мой профиль" })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
+  await mine.getByRole("button", { name: "Заблокировать" }).click();
   await expect(page.getByRole("button", { name: "Цифра 1", exact: true })).toBeVisible();
 });
 

@@ -33,7 +33,14 @@ export async function register(page: Page, name = "Телефон продавц
   } else await page.getByRole("radio", { name: "Общий" }).click();
   await connect.click();
   if (owner) await expect(page.getByRole("button", { name: "Цифра 1", exact: true })).toBeVisible();
-  else await expect(page.getByRole("group", { name: "Сотрудник" })).toBeVisible();
+  else await expect(person(page)).toBeVisible();
+}
+
+/** Вход на общем телефоне: кто войдёт — кнопка, которая открывает список. */
+export const person = (page: Page) => page.getByRole("button", { name: /^Сотрудник: ./ });
+export async function pickPerson(page: Page, name: RegExp) {
+  await person(page).click();
+  await page.getByRole("dialog", { name: "Сотрудник" }).getByRole("radio", { name }).click();
 }
 
 /** Вход: круглые цифры на экране. */
@@ -41,22 +48,29 @@ export async function typePin(page: Page, pin: string) {
   for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
 }
 
-/** Окно подтверждения: своих цифр в нём нет (замечание 951), курсор в поле, набирают клавиатурой телефона. */
+/** Окно подтверждения: круглые цифры программы; поля с курсором нет, клавиатура телефона не открывается (1150, ADR-0120). */
 export async function confirmPin(page: Page, pin = readSeed().pin) {
-  const field = page.getByRole("textbox", { name: /^PIN.код$/ });
-  await expect(field).toBeFocused();
-  await expect(field).toHaveAttribute("inputmode", "numeric");
-  await expect(page.getByRole("button", { name: /Показать цифры|Скрыть цифры|^Цифра / })).toHaveCount(0);
-  await page.keyboard.type(pin);
+  const w = page.getByRole("dialog").last();
+  const pad = w.locator(".uk-pinpad");
+  await expect(pad).toBeVisible();
+  await expect(w.locator(".uk-pin-input input")).toHaveCount(0);
+  await expect(w.getByRole("button", { name: /Показать цифры|Скрыть цифры/ })).toHaveCount(0);
+  for (const d of pin) await pad.getByRole("button", { name: d, exact: true }).click();
+  expect(await page.evaluate(() => document.activeElement?.matches("input, textarea") ?? false)).toBe(false);
+}
+
+/** Свой новый PIN-код: дважды круглыми цифрами, четвёртая ведёт к повтору. */
+export async function newPin(page: Page, pin: string) {
+  const pad = page.locator(".uk-pinpad");
+  for (const d of pin + pin) await pad.getByRole("button", { name: d, exact: true }).click();
 }
 
 export async function login(page: Page) {
   const digit = page.getByRole("button", { name: "Цифра 1", exact: true });
-  const daria = page.getByRole("group", { name: "Сотрудник" }).getByRole("button", { name: /^.*Дарья/ });
   await expect(digit).toBeVisible();
   // Личный телефон: имя не выбирают.
-  await expect(daria.or(page.locator(".m-entry__own"))).toBeVisible();
-  if (await daria.count()) await daria.click();
+  await expect(person(page).or(page.locator(".m-entry__own"))).toBeVisible();
+  if (await person(page).count()) await pickPerson(page, /Дарья/);
   await typePin(page, readSeed().pin);
   await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
 }

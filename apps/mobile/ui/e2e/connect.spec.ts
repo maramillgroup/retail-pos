@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fits, login, readSeed, register, typePin, watch } from "./helpers";
+import { confirmPin, fits, login, newPin, register, typePin, watch } from "./helpers";
 
 const enter = (page: Page, code: string) => page.getByLabel("Код подключения").fill(code);
 
@@ -22,7 +22,7 @@ test("новый сотрудник: код в карточке, телефон 
   const connect = page.getByRole("button", { name: "Подключить телефон" });
   const show = async () => {
     await connect.click();
-    await page.getByRole("textbox", { name: /^PIN.код$/ }).fill(readSeed().pin);
+    await confirmPin(page);
     const text = page.getByLabel("Код подключения", { exact: true });
     const send = page.getByRole("button", { name: "Показать код" });
     await expect(text.or(send)).toBeVisible();
@@ -49,8 +49,7 @@ test("новый сотрудник: код в карточке, телефон 
   await enter(phone, code);
   await expect(phone.getByRole("heading", { name: first })).toBeVisible();
   await fits(phone, "свой PIN-код");
-  await phone.getByLabel(/^PIN.код$/).fill("5937");
-  await phone.getByLabel(/^PIN.код ещё раз$/).fill("5937");
+  await newPin(phone, "5937");
   await phone.getByRole("button", { name: "Далее" }).click();
   await expect(phone.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
   // Окно с кодом закрылось само, телефон — в карточке.

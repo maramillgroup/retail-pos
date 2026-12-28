@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { ConfirmPeopleContext, FaceButton, FaceConfirmContext, Icon, PIN_LENGTH, PinEntry, pinPush, useScanner, type ConfirmBy } from "@retail/ui-kit";
+import { ConfirmPeopleContext, FaceButton, FaceConfirmContext, Icon, PIN_LENGTH, PinCorner, PinEntry, pinPush, useFaceAtOnce, useScanner, type ConfirmBy } from "@retail/ui-kit";
 import type { Confirmation } from "@desktop/api/client";
 import { RIGHT, needsPin, type ConfirmGroup } from "@desktop/app/security";
 import { failText, useEnv } from "../app/env";
@@ -17,7 +17,7 @@ export function PinDots({ value, bad }: { value: string; bad?: boolean }) {
   );
 }
 
-/** Круглые цифры входа — единственное место, где они есть; в окнах набирают клавиатурой телефона (`PinEntry`); `corner` — левая нижняя клавиша. Код с внешней клавиатуры тоже принимается. */
+/** Круглые цифры входа; в окнах такие же у `PinEntry` (ADR-0120). `corner` — левая нижняя клавиша. Код с внешней клавиатуры тоже принимается. */
 export function PinPad({ value, onChange, disabled, corner }: { value: string; onChange: (v: string) => void; disabled?: boolean; corner?: ReactNode }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -63,6 +63,7 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
   const [busy, setBusy] = useState(false);
   const send = async (by: ConfirmBy | (() => Promise<ConfirmBy>)) => {
     if (busy) return;
+    stopFace();
     setBusy(true);
     setError(null);
     try {
@@ -73,9 +74,11 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
       setBusy(false);
     }
   };
+  const stopFace = useFaceAtOnce(who?.id, true, (by) => void send(by));
   useScanner((code) => void send({ by: "badge", code }), !busy);
   const type = (v: string) => {
     if (busy) return;
+    stopFace();
     setPin(v);
     if (error) setError(null);
     if (v.length === PIN_LENGTH) void send({ by: "pin", pin: v, user_id: who?.id ?? null });
@@ -90,7 +93,7 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
           {people.length > 1 && <Icon name="chevronDown" size={20} />}
         </button>
       )}
-      <PinEntry place="dialog" autoFocus value={pin} invalid={error !== null} onChange={type} />
+      <PinEntry place="dialog" autoFocus value={pin} invalid={error !== null} onChange={type} corner={<PinCorner who={who?.id} disabled={busy} onAsk={(ask) => void send(ask)} />} />
       <FaceButton who={who?.id} disabled={busy} onAsk={(ask) => void send(ask)} />
       {error && <Failed text={error} />}
       {choose && (
@@ -99,6 +102,7 @@ export function PinSheet({ title, text, right, onConfirm, onClose }: { title: st
           options={people.map((p) => ({ key: p.id, label: p.label }))}
           value={who?.id}
           onPick={(id) => {
+            stopFace();
             setPicked(id);
             setPin("");
             setChoose(false);

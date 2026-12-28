@@ -1,16 +1,14 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { api, type FaceStatus } from "@desktop/api/client";
+import { useState, type ReactNode } from "react";
+import { api } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
-import { ProfilePanel } from "@desktop/app/Profile";
-import { failText, useEnv } from "../app/env";
-import { faceChanged, faceText, useFaceAvailable } from "../app/face";
+import { useEnv } from "../app/env";
 import { go, goBack, goRoot } from "../app/nav";
 import { inApp, phonePrefs, savePhonePrefs } from "../app/phone";
 import { tabsOf } from "../app/sections";
 import { tr } from "../i18n";
-import { FaceSheet } from "../ui/FaceSheet";
 import { PinSheet } from "../ui/Pin";
 import { IconSheet } from "./IconSheet";
+import { ProfilePage } from "./Profile";
 import { Block, Chips, Header, IconBtn, Line, PickSheet, Seg, Switch } from "../ui/parts";
 
 /** «server-v0.1.0-b1.21-phone.1» → «b1.21-phone.1»: сборка — как у программы на компьютере (замечание 1116). */
@@ -20,25 +18,8 @@ export const buildName = (v: string) => /b\d+\.\d+.*$/.exec(v)?.[0] ?? v;
 export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?: () => void }) {
   const env = useEnv();
   const [p, setP] = useState(phonePrefs);
-  const [open, setOpen] = useState<"start" | "unlink" | "profile" | "face" | "icon" | null>(null);
+  const [open, setOpen] = useState<"start" | "unlink" | "profile" | "icon" | null>(null);
   const save = (x: Partial<typeof p>) => setP(savePhonePrefs(x));
-  const canFace = useFaceAvailable();
-  const [face, setFace] = useState<FaceStatus | null>(null);
-  const { session, toast } = env;
-  const loadFace = () => void api.faceStatus(session).then(setFace, () => undefined);
-  useEffect(() => void api.faceStatus(session).then(setFace, () => undefined), [session]);
-  const mine = face?.user_id === env.me.user_id;
-  const switchFace = async (on: boolean) => {
-    if (on) return setOpen("face");
-    try {
-      await api.faceDisable(session);
-      faceChanged();
-      loadFace();
-    } catch (e) {
-      const text = failText(env, e, tr("kit.do_failed"));
-      if (text) toast(text);
-    }
-  };
   const tabs = tabsOf(env.me, "settings");
   const starts = env.me.menu.map((m) => ({ key: m.section as string, label: m.title }));
   const start = starts.find((s) => s.key === p.start)?.label ?? tr("m.home");
@@ -59,10 +40,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
         </Block>
         <Block label={env.me.display_name}>
           <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => setOpen("profile")} />
-          {face && <Line title={tr("m.device_type")} value={tr(face.own_device ? "m.device_personal" : "m.device_shared")} onClick={env.me.permissions.includes("settings.devices") ? () => go(`#/settings/security?card=${encodeURIComponent(tr("settings.devices_of_store"))}`) : undefined} />}
-          {face && !face.own_device && <Line title={faceText.title()} sub={tr("m.face_shared")} />}
-          {canFace && face?.own_device && <Switch label={faceText.title()} sub={tr("m.face_what")} on={mine} onChange={(on) => void switchFace(on)} />}
-          {canFace === false && face?.own_device && <Line title={faceText.title()} sub={faceText.absent()} />}
+          <Line title={tr("m.device_type")} value={tr(env.me.own_device ? "m.device_personal" : "m.device_shared")} onClick={env.me.permissions.includes("settings.devices") ? () => go(`#/settings/security?card=${encodeURIComponent(tr("settings.devices_of_store"))}`) : undefined} />
           <Line title={tr("common.appearance")} onClick={() => go("#/settings/look")} />
         </Block>
         <Block title={tr("m.about")}>
@@ -95,18 +73,8 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
           onClose={() => setOpen(null)}
         />
       )}
-      {open === "face" && (
-        <FaceSheet
-          known={null}
-          onDone={() => {
-            setOpen(null);
-            loadFace();
-          }}
-          onClose={() => setOpen(null)}
-        />
-      )}
       {open === "icon" && <IconSheet onClose={() => setOpen(null)} />}
-      {open === "profile" && <ProfilePanel session={env.session} name={env.me.display_name} role={env.me.role_name} onClose={() => setOpen(null)} />}
+      {open === "profile" && <ProfilePage onClose={() => setOpen(null)} />}
     </>
   );
 }

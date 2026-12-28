@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { explain, fakeCamera, fits, login, opener, readSeed, register, swipe, watch } from "./helpers";
+import { confirmPin, explain, fakeCamera, fits, login, opener, register, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -45,9 +45,7 @@ const post = async () => {
   await page.getByRole("button", { name: "Провести", exact: true }).click();
   const anyway = page.getByRole("button", { name: "Провести всё равно" });
   if (await anyway.count()) await anyway.click();
-  const ask = page.getByRole("dialog").last();
-  await ask.locator("input").last().fill(readSeed().pin);
-  await ask.getByRole("button", { name: "Подтвердить", exact: true }).click();
+  await confirmPin(page);
   await expect(page.locator(".m-price")).toContainText("Проведён");
 };
 
@@ -119,8 +117,7 @@ test("переоценка по шагам: новая цена, действи�
 test("инвентаризация: камера вместо сканера считает товар на месте, ответ виден под камерой", async () => {
   const sign = async () => {
     const ask = page.getByRole("dialog").last();
-    await ask.locator("input").last().fill(readSeed().pin);
-    await ask.getByRole("button").last().click();
+    await confirmPin(page);
     await expect(ask).toBeHidden();
   };
   // Место хранения: в демо-данных их нет.

@@ -7,7 +7,7 @@ import { tr } from "../i18n";
 export interface Env {
   session: string;
   me: Me;
-  onLock: (reason: string | null) => void;
+  onLock: (reason: string | null, locked?: boolean) => void;
   /** «Сменить сотрудника»: экран входа со стрелкой назад к прежнему. */
   onSwitch: () => void;
   toast: (text: string) => void;

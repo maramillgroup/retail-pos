@@ -40,7 +40,7 @@ body {
   user-select: text;
   -webkit-user-select: text;
 }
-:where(.m-app, .m-veil) :where(button[class^="m-"], :is(.m-chips, .m-seg, .m-pad, .m-who, .m-active, .m-swipe__side, .m-sizes, .m-qty) button) {
+:where(.m-app, .m-veil) :where(button[class^="m-"], :is(.m-chips, .m-seg, .m-pad, .m-active, .m-swipe__side, .m-sizes, .m-qty) button) {
   border: 0;
   margin: 0;
   cursor: pointer;
@@ -1070,38 +1070,71 @@ body {
 .m-entry__own .m-ava {
   border-radius: 50%;
 }
-.m-who {
+/* Сотрудник на общем телефоне: кто войдёт, нажатие открывает список */
+:is(.m-app, .m-veil) .m-entry__who {
   display: flex;
-  justify-content: safe center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-:is(.m-app, .m-veil) .m-who button {
-  flex: 0 0 106px;
-  padding: 10px 4px;
-  border-radius: 22px;
-  background: none;
-  font-size: 14px;
-  font-weight: 600;
-  text-align: center;
-}
-.m-who .m-ava {
-  margin: 0 auto 6px;
-  border-radius: 50%;
-}
-.m-who small {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-}
-:is(.m-app, .m-veil) .m-who [aria-pressed="true"] {
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding-left: 10px;
+  border-radius: 20px;
   background: var(--surface);
 }
-.m-who [aria-pressed="true"] .m-ava {
+.m-entry__who .m-ava {
+  border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
+}
+.m-entry__who > b {
+  padding-left: 8px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.m-entry__who svg {
+  top: calc(50% - 10px);
+}
+.m-entry .m-entry__cap {
+  min-height: 40px;
+  margin-bottom: 12px;
+  display: grid;
+  align-items: end;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.m-entry .m-entry__cap[data-bad] {
+  color: var(--danger);
+  font-weight: 600;
+}
+/* «Мой профиль» и свой значок на «Главной» */
+.m-person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.m-person .m-ava {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  font-size: 22px;
+}
+.m-person b {
+  display: block;
+  font-size: 20px;
+  line-height: 1.2;
+}
+.m-person small {
+  font-size: 14px;
+  color: var(--muted);
+}
+:is(.m-app, .m-veil) .m-me {
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+.m-me .m-ava {
+  border-radius: 50%;
 }
 .m-dots {
   display: flex;
@@ -2469,7 +2502,42 @@ body {
   min-height: 40px;
   font-size: 15px;
 }
-/* PIN-код в окнах: кружки как на входе; касание открывает клавиатуру телефона (замечание 951) */
+/* PIN-код в окнах: кружки и круглые цифры как на входе (ADR-0120). Пишут причину или сумму — цифры не толпятся над
+   клавиатурой телефона: вернутся, когда она закроется или коснутся кружков. */
+:root .uk-pinpad[data-place="dialog"] {
+  --pin-key: 66px;
+  gap: 8px 22px;
+}
+@media (max-height: 700px) {
+  :root .uk-pinpad[data-place="dialog"] {
+    --pin-key: 54px;
+    gap: 6px 24px;
+  }
+}
+/* Просьбы ввести PIN-код над цифрами нет: кружки, цифры и значок бейджа говорят то же, а место нужно цифрам. */
+.uk-cf__pinbox:has(.uk-pinpad) .uk-cf__hint {
+  display: none;
+}
+.uk-cf .uk-cf__pinbox:has(.uk-pinpad) .uk-pin-input {
+  min-height: 44px;
+}
+/* На боку — в два ряда: 1–6 и 7–0. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root .uk-pinpad[data-place="dialog"] {
+    --pin-key: 48px;
+    grid-template-columns: repeat(6, var(--pin-key));
+    gap: 6px 16px;
+  }
+}
+:root[data-osk] .uk-pinpad {
+  display: none;
+}
+.uk-pinpad__key--erase {
+  color: var(--accent-ink);
+}
+button.uk-pin-input__field {
+  outline: none;
+}
 .uk-pin-input {
   min-width: 220px;
   min-height: 56px;
@@ -2714,6 +2782,15 @@ body {
   min-height: 0;
   align-items: flex-start;
 }
+/* «Сохранить» — на экране вместе с цифрами: кнопки рядом */
+.m-own-pin .uk-dialog__actions {
+  flex-wrap: nowrap;
+}
+.m-own-pin .uk-dialog__actions > .uk-btn {
+  flex: 1 1 0;
+  padding-inline: 8px;
+  white-space: normal;
+}
 /* 1104: отложенный чек: кнопки под строкой, поровну */
 .m-pos .uk-rmk__item-box:has(> .uk-rmk__btn ~ .uk-rmk__btn) {
   flex-wrap: wrap;
@@ -2862,19 +2939,18 @@ body {
 }
 /* 1127: сообщение под кружками — по центру, место под него есть заранее */
 .m-entry__pin {
-  min-height: 74px;
+  min-height: 80px;
   text-align: center;
 }
-/* Место под «Телефон не подтвердил» и «Войти по бейджу» — заранее: цифры не сдвигаются (1127, 1142). */
+/* Место под «Войти по бейджу» — заранее: цифры не сдвигаются (1127, 1142). */
 .m-entry__pin[data-face] {
-  min-height: 114px;
+  min-height: 132px;
 }
-.m-entry__pin .m-failed {
-  margin: 6px 0 0;
-  padding: 8px 14px;
-}
-.m-entry__pin .m-note {
-  text-align: center;
+.m-entry__pin .m-btn {
+  min-height: 44px;
+  margin: 8px auto 0;
+  background: none;
+  color: var(--accent-ink);
 }
 /* 1134 */
 .uk-prow__value small {

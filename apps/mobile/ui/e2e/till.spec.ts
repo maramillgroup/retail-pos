@@ -9,11 +9,9 @@ const win = (name: string | RegExp) => page.getByRole("dialog", { name });
 const money = (t: string) => Number(t.replace(/[^\d]/g, ""));
 const due = async () => money(await page.locator(".m-pay b").innerText());
 
-/** PIN-код в окне кассы: своих цифр нет, набирают клавиатурой телефона (замечание 951). */
-async function sign(ok: string) {
-  const w = page.getByRole("dialog").last();
+/** PIN-код в окне кассы — круглыми цифрами программы (ADR-0120). */
+async function sign() {
   await confirmPin(page);
-  await w.getByRole("button", { name: ok, exact: true }).click();
 }
 
 /** Найти товар и добавить размер, которого хватит на две пары. */
@@ -172,10 +170,10 @@ test("сдвиг строки чека: «Ещё 1» и «Удалить»; кн
   await win(/^Отложенные/).getByRole("button", { name: "Продолжить" }).click();
   await expect(page.locator(".m-item")).toHaveCount(1);
   await page.locator(".m-qty").getByRole("button").first().click();
-  if (await page.getByRole("dialog").count()) await sign("Уменьшить");
+  if (await page.getByRole("dialog").count()) await sign();
   await expect(page.locator(".m-qty output")).toHaveText("1");
   await page.locator(".m-qty").getByRole("button").first().click();
-  if (await page.getByRole("dialog").count()) await sign("Убрать");
+  if (await page.getByRole("dialog").count()) await sign();
   await expect(page.locator(".m-item")).toHaveCount(0);
 });
 
@@ -201,22 +199,19 @@ test("сканер: камера браузера читает штрихкод,
   await expect(page.locator(".m-qty output")).toHaveText(["1", "1"]);
   for (const left of [1, 0]) {
     await page.locator(".m-qty").first().getByRole("button").first().click();
-    if (await page.getByRole("dialog").count()) await sign("Убрать");
+    if (await page.getByRole("dialog").count()) await sign();
     await expect(page.locator(".m-item")).toHaveCount(left);
   }
 });
 
-test("состав смены: просьба о бейдже и PIN-коде одна, «PIN‑код» не делится на строки (замечание 963)", async () => {
+test("состав смены: у круглых цифр значок бейджа, лишней просьбы нет (замечания 963, 1150)", async () => {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
   await expect(win("Состав смены").getByRole("button", { name: "Окончание работы" })).toBeVisible();
   await win("Состав смены").getByRole("button", { name: "Отметить сотрудника" }).click();
   const w = win("Отметить сотрудника");
-  // Второе слово — кнопка «Сканировать бейдж» (замечание 1113), просьба одна.
-  await expect(w.getByRole("button", { name: "Сканировать бейдж" })).toBeVisible();
-  const text = await w.innerText();
-  expect(text.replace("Сканировать бейдж", "").match(/бейдж/g)).toHaveLength(1);
-  expect(text).not.toContain("PIN-код");
+  await expect(w.locator(".uk-pinpad").getByRole("button", { name: "Сканировать бейдж" })).toBeVisible();
+  expect(await w.innerText()).not.toMatch(/бейдж|PIN/);
   await w.getByRole("button", { name: "Закрыть" }).click();
   await win("Состав смены").getByRole("button", { name: "Закрыть" }).click();
   await expect(win("Состав смены")).toHaveCount(0);
@@ -232,7 +227,7 @@ test("возврат из карточки чека", async () => {
   await w.getByRole("button", { name: "Причина возврата" }).click();
   await page.getByRole("option").nth(0).click();
   await w.getByRole("button", { name: /^Вернуть/ }).click();
-  await sign("Вернуть");
+  await sign();
   await win(/^Возврат № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
 });
 

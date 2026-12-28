@@ -27,7 +27,7 @@ export interface ShellProps {
   me: Me;
   session: string;
   logo: string | null;
-  onLock: (reason: string | null) => void;
+  onLock: (reason: string | null, locked?: boolean) => void;
   /** «Сменить сотрудника»: с возвратом, если передумали. */
   onChange: () => void;
   onUnlink: () => void;
@@ -274,7 +274,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
                   onClick={() => {
                     setMenu(false);
                     // Личный телефон менять не на кого — его только блокируют (ADR-0113).
-                    confirmLeave(me.own_device ? () => onLock(null) : onChange);
+                    confirmLeave(me.own_device ? () => onLock(null, true) : onChange);
                   }}
                 >
                   <Icon name="lock" size={24} />

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fits, typePin, watch } from "./helpers";
+import { fits, newPin, typePin, watch } from "./helpers";
 
 // Магазин создают с телефона (ADR-0110): телефон становится личным телефоном владельца.
 test("новый магазин с телефона: владелец сразу в нём, потом входит без выбора имени", async ({ page }) => {
@@ -15,8 +15,7 @@ test("новый магазин с телефона: владелец сразу
   await page.getByLabel(/^Пароль(?! ещё)/).fill("long-password-1");
   await page.getByLabel("Пароль ещё раз").fill("long-password-1");
   await page.getByRole("button", { name: "Далее" }).click();
-  await page.getByLabel(/^PIN.код$/).fill("4821");
-  await page.getByLabel(/^PIN.код ещё раз$/).fill("4821");
+  await newPin(page, "4821");
   await fits(page, "свой PIN-код");
   await page.getByRole("button", { name: "Создать магазин" }).click();
   await expect(page.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
@@ -35,8 +34,7 @@ test("ещё один магазин с телефона: владелец вы�
   const menu = page.getByRole("button", { name: "Меню" });
   // Сервер проверки собран без оптимизации и пароли сверяет долго — отсюда ожидание до 15 секунд.
   const ownPin = async (pin: string) => {
-    await page.getByLabel(/^PIN.код$/).fill(pin);
-    await page.getByLabel(/^PIN.код ещё раз$/).fill(pin);
+    await newPin(page, pin);
     await page.getByRole("button", { name: "Создать магазин" }).click();
   };
   const about = async (name: string) => {
