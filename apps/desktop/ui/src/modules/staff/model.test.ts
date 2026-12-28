@@ -71,7 +71,7 @@ describe("Сотрудники (ADR-0050)", () => {
     expect([canIssue(manager, person({})), canIssue(manager, person({ closed_at: "2026-12-01T00:00:00Z" })), canIssue({ ...manager, permissions: [] }, person({}))]).toEqual([true, false, false]);
     expect([canEdit(boss, owner), canEdit(manager, owner), canEdit(manager, person({}))]).toEqual([true, false, true]);
     expect([canClose(boss, person({})), canClose(boss, owner), canClose(manager, person({}))]).toEqual([true, false, false]);
-    // Второй владелец из прежних не закрывает доступ тому, кто зарегистрировал магазин (ADR-0113); закрытый раньше — откроет.
+    // Второй владелец из прежних не закрывает доступ тому, кто зарегистрировал магазин (ADR-0115); закрытый раньше — откроет.
     const main = person({ user_id: "u9", role_code: "owner", registered: true });
     expect([canClose(boss, main), canClose(boss, { ...main, closed_at: "2026-12-01T00:00:00Z" })]).toEqual([false, true]);
   });

@@ -176,7 +176,7 @@ pub const HOME_BLOCKS: &[&str] = &[
     "recent_events",
 ];
 
-/// Название без лишних пробелов: «Старший  кассир » и «Старший кассир» — одно и то же (ADR-0114).
+/// Название без лишних пробелов: «Старший  кассир » и «Старший кассир» — одно и то же (ADR-0116).
 fn role_name_checked(name: &str) -> AppResult<String> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() || name.chars().count() > 40 {
@@ -185,7 +185,7 @@ fn role_name_checked(name: &str) -> AppResult<String> {
     Ok(name)
 }
 
-/// Названия ролей магазина не повторяются (ADR-0114). Замок — до конца транзакции: две роли, созданные одновременно,
+/// Названия ролей магазина не повторяются (ADR-0116). Замок — до конца транзакции: две роли, созданные одновременно,
 /// одинаковыми не станут.
 async fn name_free(conn: &mut PgConnection, name: &str, code: &str, except: Option<Uuid>) -> AppResult<()> {
     // Так называется только роль владельца — на обоих языках, даже если он назвал её иначе.

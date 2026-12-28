@@ -94,7 +94,7 @@ export const canIssue = (me: Who, e: Pick<Employee, "user_id" | "role_code" | "c
 /** Карточку владельца меняет только владелец. */
 export const canEdit = (me: Who, e: Pick<Employee, "role_code">) => me.permissions.includes("staff.edit") && (e.role_code !== "owner" || me.is_owner);
 
-/** Доступ закрывает и открывает только владелец, себе — нельзя; у того, кто зарегистрировал магазин, — только открыть (ADR-0113). */
+/** Доступ закрывает и открывает только владелец, себе — нельзя; у того, кто зарегистрировал магазин, — только открыть (ADR-0115). */
 export const canClose = (me: Who, e: Pick<Employee, "user_id" | "role_code" | "registered" | "closed_at">) =>
   me.is_owner && me.permissions.includes("staff.access.close") && e.user_id !== me.user_id && !(e.registered && e.role_code === "owner" && !e.closed_at);
 

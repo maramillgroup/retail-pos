@@ -4,7 +4,7 @@ import { tr } from "../../i18n";
 /** Название без лишних пробелов — так его и хранит сервер. */
 export const cleanRoleName = (v: string) => v.trim().replace(/\s+/g, " ");
 
-/** Названия ролей не повторяются (ADR-0114): ошибка — у поля, до PIN-кода. `role` — переименуемая роль. */
+/** Названия ролей не повторяются (ADR-0116): ошибка — у поля, до PIN-кода. `role` — переименуемая роль. */
 export function roleNameError(v: string, roles: Pick<RoleSummary, "role_id" | "name" | "code">[], role?: string): string | null {
   const name = cleanRoleName(v);
   if (!name) return tr("settings.enter_role_name");

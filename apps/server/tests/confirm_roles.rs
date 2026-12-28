@@ -382,7 +382,7 @@ async fn role_permissions_are_saved_with_pin_and_checked_on_server() {
     assert_eq!(dup.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", dup.body);
     assert!(dup.body.to_string().contains("уже есть"), "{:?}", dup.body);
     let cashier = created.body["role_id"].as_str().unwrap().to_owned();
-    // ADR-0114: лишние пробелы не делают название другим, «Владелец» — только у роли владельца.
+    // ADR-0116: лишние пробелы не делают название другим, «Владелец» — только у роли владельца.
     for (name, why) in [("  КАССИР ", "уже есть"), ("владелец", "название роли владельца")]
     {
         let made = post("/api/v1/auth/roles".into(), json!({ "name": name, "copy_from": null })).await;
@@ -881,7 +881,7 @@ async fn confirmers_have_rights_and_a_held_role_names_who_holds_it() {
     t.drop().await;
 }
 
-/// Повторы названий, которые уже есть (ADR-0114): роли не объединяются, у второй — номер, запись в журнале.
+/// Повторы названий, которые уже есть (ADR-0116): роли не объединяются, у второй — номер, запись в журнале.
 #[tokio::test]
 async fn existing_role_name_twins_get_a_number() {
     let t = TestDb::new().await;
@@ -904,7 +904,7 @@ async fn existing_role_name_twins_get_a_number() {
             .unwrap();
     }
     let run = async || {
-        let sql = include_str!("../../../crates/modules/auth/migrations/110015_role_names.up.sql");
+        let sql = include_str!("../../../crates/modules/auth/migrations/110016_role_names.up.sql");
         sqlx::raw_sql(sql).execute(&t.owner).await.unwrap();
         sqlx::query_scalar::<_, String>("SELECT name FROM roles ORDER BY code = 'custom', created_at, name")
             .fetch_all(&t.owner)
@@ -925,7 +925,7 @@ async fn existing_role_name_twins_get_a_number() {
     );
     assert!(names[..3].contains(&"Владелец".to_owned()));
     assert_eq!(run().await, names, "повторный запуск ничего не меняет");
-    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE comment LIKE '%ADR-0114%'")
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE comment LIKE '%ADR-0116%'")
         .fetch_one(&t.owner)
         .await
         .unwrap();

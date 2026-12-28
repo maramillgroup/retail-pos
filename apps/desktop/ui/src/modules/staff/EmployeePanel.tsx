@@ -94,7 +94,7 @@ export function EmployeePanel({
   const personal = me.permissions.includes("staff.personal.view");
   const canPrint = me.permissions.includes("staff.badges");
   const self = view?.employee.user_id === me.user_id;
-  // Владелец в магазине один — кто его зарегистрировал (ADR-0113): роль «Владелец» видна только тому, у кого она есть.
+  // Владелец в магазине один — кто его зарегистрировал (ADR-0115): роль «Владелец» видна только тому, у кого она есть.
   const choices = roles.filter((r) => r.code !== "owner" || r.id === initial.role || (me.is_owner && view?.employee.registered));
   const fixed = Boolean(view?.employee.registered) && view?.employee.role_code === "owner";
   const set = (p: Partial<Form>) => {
