@@ -201,7 +201,7 @@ test("заставка запуска не мешает работать: наж
 
 test("анимация и шрифт запуска: образец меняется сразу, следующий запуск — уже с ними", async ({ page }) => {
   await enter(page);
-  await go(page, "#/settings/company");
+  await go(page, "#/settings/look");
   const card = page.getByRole("region", { name: "Запуск программы" });
   const animations = card.getByRole("radiogroup", { name: "Анимация" });
   await expect(animations.getByRole("radio")).toHaveCount(11);

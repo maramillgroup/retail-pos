@@ -104,4 +104,8 @@ test("связанные права отмечаются и снимаются �
   // Без права «Настройки уведомлений» — только «Мои устройства» (ADR-0103).
   await expect(page.getByRole("region", { name: "Мои устройства" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Ошибки" })).toHaveCount(0);
+  // «Запуск программы» общий для магазина: без права «Компания» во «Внешнем виде» его нет (ADR-0112).
+  await tabs.getByRole("link", { name: "Внешний вид" }).click();
+  await expect(page.getByRole("heading", { name: "Мои таблицы" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Запуск программы" })).toHaveCount(0);
 });

@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { Button, ConfirmDialog, SettingLine, SettingPick, SettingsColumns, SettingsGroup, SettingsPages, SettingsScreen, ThemePicker, type SettingOption } from "@retail/ui-kit";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "../../app/prefs";
+import { StartCard, type StoreStart } from "./StartCard";
 import { SettingsTabs } from "./tabs";
 import { tr } from "../../i18n";
 
@@ -25,11 +26,14 @@ export function LookPage({
   roles,
   menuMode,
   onMenuMode,
+  store,
 }: {
   company: boolean;
   roles: boolean;
   menuMode: MenuMode;
   onMenuMode: (m: MenuMode) => void;
+  /** «Запуск программы» — общий для магазина, меняет только сотрудник с правом «Компания» (ADR-0112). */
+  store: StoreStart;
 }) {
   // У телефона меню своё, выдвижное.
   const phone = useContext(SettingsPages) !== null;
@@ -83,6 +87,7 @@ export function LookPage({
                 </span>
               </SettingLine>
             </SettingsGroup>
+            {company && <StartCard {...store} />}
           </>
         }
       />

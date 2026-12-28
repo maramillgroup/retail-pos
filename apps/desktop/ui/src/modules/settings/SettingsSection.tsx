@@ -28,7 +28,7 @@ export function SettingsSection({
   onLock: (reason: string | null) => void;
   onNumbers: (n: NumberSettings) => void;
   onSecurity: (s: SecuritySettings) => void;
-  onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void;
+  onStore: (p: Partial<Pick<Me, "store_name" | "store_logo">>) => void;
   onUnlink: () => void;
   storeName: string;
 }) {

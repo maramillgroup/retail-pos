@@ -3,6 +3,7 @@ import { Button, ErrorBanner, Pill, SettingsGroup, Skeleton } from "@retail/ui-k
 import { api, type Me, type StoreLook } from "../../api/client";
 import { useBootPlay } from "../../app/boot-player";
 import { tr } from "../../i18n";
+import { usePhotos } from "../stock/receipt/photos";
 import { useSetting } from "./useSetting";
 
 const ANIMATIONS: [string, string][] = [
@@ -33,8 +34,17 @@ const FONTS: [string, string][] = [
 /** Показ на весь экран закрывается сам. */
 const SHOW_MS = 4500;
 
-/** «Запуск программы» (ADR-0089): анимация логотипа и шрифт названия магазина с образцом. Общие для компьютеров магазина. */
-export function StartCard({ session, name, logo, onStore }: { session: string; name: string; logo: string | null; onStore: (p: Partial<Pick<Me, "store_look">>) => void }) {
+export interface StoreStart {
+  session: string;
+  /** Название магазина. */
+  name: string;
+  logoId: string | null;
+  onStore: (p: Partial<Pick<Me, "store_look">>) => void;
+}
+
+/** «Настройки › Внешний вид › Запуск программы» (ADR-0089, 0112): анимация логотипа и шрифт названия магазина с образцом. Общие для компьютеров магазина. */
+export function StartCard({ session, name, logoId, onStore }: StoreStart) {
+  const [logo] = usePhotos(session, [logoId]);
   const load = useCallback(() => api.storeLook(session), [session]);
   const save = useCallback(
     async (v: StoreLook) => {

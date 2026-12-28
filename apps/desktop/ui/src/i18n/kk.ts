@@ -1380,7 +1380,7 @@ export const kk: Record<StringKey, string> = {
   "settings.test_tools_text": "Тек сынақ серверінде, иесіне қолжетімді",
   "settings.company": "Компания профилі",
   "settings.start": "Бағдарламаны іске қосу",
-  "settings.start_text": "Дүкен компьютерлерінде бағдарлама ашылғандағы логотип пен атау",
+  "settings.start_text": "Дүкенге ортақ: барлық компьютерде бағдарлама ашылғандағы логотип пен атау",
   "settings.start_animation": "Анимация",
   "settings.name_font": "Атау қарпі",
   "settings.start_sample": "Іске қосу үлгісі",

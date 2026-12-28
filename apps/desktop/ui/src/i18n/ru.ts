@@ -1381,7 +1381,7 @@ export const ru = {
   "settings.test_tools_text": "Только на тестовом сервере, доступно владельцу",
   "settings.company": "Профиль компании",
   "settings.start": "Запуск программы",
-  "settings.start_text": "Логотип и название при открытии программы на компьютерах магазина",
+  "settings.start_text": "Общее для магазина: логотип и название при открытии программы на всех компьютерах",
   "settings.start_animation": "Анимация",
   "settings.name_font": "Шрифт названия",
   "settings.start_sample": "Образец запуска",

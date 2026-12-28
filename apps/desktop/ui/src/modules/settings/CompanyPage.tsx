@@ -37,7 +37,6 @@ import { tr } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
 import { DAYS } from "./days";
 import { SalesCard } from "./SalesCard";
-import { StartCard } from "./StartCard";
 import { SettingsTabs } from "./tabs";
 import { useSetting } from "./useSetting";
 
@@ -63,7 +62,7 @@ const taxCheck = (v: string) => (v.trim() ? taxIdError(v) : tr("settings.enter_b
  * «Настройки › Профиль компании» (ТЗ 9.9; ADR-0033, 0068, 0080, 0086, 0089): логотип, магазин, организация, контакты,
  * числа и регион. Общие для магазина; номера, IBAN и реквизиты проверяет сервер по правилам страны.
  */
-export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session: string; canRoles: boolean; onNumbers: (n: NumberSettings) => void; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void }) {
+export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session: string; canRoles: boolean; onNumbers: (n: NumberSettings) => void; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo">>) => void }) {
   const loadCompany = useCallback(() => api.company(session), [session]);
   const saveCompany = useCallback(
     async (c: CompanyView) => {
@@ -310,7 +309,6 @@ export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session
         }
         right={
           <>
-            {c && <StartCard session={session} name={c.name} logo={logoUrl} onStore={onStore} />}
             <SalesCard session={session} />
             {contacts}
             {rounding}
