@@ -1,10 +1,12 @@
 //! Демонстрационный магазин для сервера разработки (ADR-0002: только тестовые данные).
 
 use contracts::RoleCode;
-use module_auth::{NewUser, create_builtin_roles, create_user, issue_badge};
-use module_core::tenants::{self, NewTenant};
+use module_auth::{NewUser, create_user, issue_badge};
+use module_core::tenants::NewTenant;
 use platform::{AppResult, Db};
 use uuid::Uuid;
+
+use crate::new_store;
 
 pub struct SeededUser {
     pub user_id: Uuid,
@@ -26,7 +28,8 @@ pub struct Seeded {
 pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) -> AppResult<Seeded> {
     let tenant_id = Uuid::now_v7();
     let mut tx = db.tenant_tx(tenant_id).await?;
-    let t = tenants::create(
+    // Демо-магазин женской обуви: «Пол новых товаров» — женский (ADR-0036 п. 3).
+    let t = new_store::empty(
         &mut tx,
         tenant_id,
         NewTenant {
@@ -43,17 +46,9 @@ pub async fn demo(db: &Db, name: &str, owner_email: &str, owner_password: &str) 
             store_name: name,
             city: "Астана",
         },
+        Some("female"),
     )
     .await?;
-    // Демо-магазин женской обуви: «Пол новых товаров» — женский (ADR-0036 п. 3).
-    sqlx::query!(
-        "UPDATE stores SET new_product_gender = 'female' WHERE id = $1",
-        t.store_id
-    )
-    .execute(&mut *tx)
-    .await?;
-    create_builtin_roles(&mut tx, tenant_id).await?;
-    module_catalog::setup_defaults(&mut tx, tenant_id).await?;
     let people: [(&str, Option<&str>, RoleCode); 3] = [
         ("Дарья", Some("С."), RoleCode::Owner),
         ("Марина", None, RoleCode::Manager),
