@@ -21,8 +21,14 @@ let page: Page;
 let errors: string[];
 let open: (hash: string) => Promise<void>;
 
-/** Удалить открытый черновик: «+» открывает начатую приёмку, а нужна пустая. */
+/** Удалить открытый черновик: «+» открывает начатую приёмку, а нужна пустая. Начатую на другом телефоне сначала забирают. */
 async function drop() {
+  const take = page.getByRole("button", { name: "Продолжить здесь" });
+  if (await take.count()) {
+    await take.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Продолжить здесь" }).click();
+    await expect(take).toHaveCount(0);
+  }
   await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /Удалить/ }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: /Удалить/ }).click();
@@ -37,8 +43,10 @@ test.beforeAll(async ({ browser }) => {
   await login(page);
   await open("#/stock/receipts");
   await page.getByRole("button", { name: "Новая приёмка" }).click();
-  await expect(page.locator(".m-steps").getByRole("button", { name: "Товары", exact: true })).toHaveAttribute("aria-current", "page");
-  await drop();
+  // Новая пустая открывается на «Накладной», начатая — на «Товарах».
+  const step = page.locator('.m-steps [aria-current="page"]');
+  await expect(step).toHaveText(/Накладная|Товары/);
+  if ((await step.innerText()) === "Товары") await drop();
 });
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 
@@ -130,4 +138,5 @@ test("связь пропала и вернулась — выбранный ф�
   await page.unroute("**/api/v1/**");
   await add().click();
   await loaded("XC");
+  await drop();
 });
