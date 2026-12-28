@@ -59,6 +59,7 @@ jobs:
             kill -INT $rec 2>/dev/null || true
             kill "$pid" || true
             sleep 2
+            kill -9 $rec 2>/dev/null || true
           done
 
       - name: Белого кадра до заставки нет
