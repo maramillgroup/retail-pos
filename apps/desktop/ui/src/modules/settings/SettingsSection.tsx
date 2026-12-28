@@ -4,6 +4,7 @@ import type { Me, SecuritySettings } from "../../api/client";
 import { replaceHash } from "../../app/nav";
 import { CompanyPage } from "./CompanyPage";
 import { CustomersPage } from "./CustomersPage";
+import { DevicesPage } from "./DevicesPage";
 import { PrintPage } from "./PrintPage";
 import { RolesPage } from "./Roles";
 import { SecurityPage } from "./SecurityPage";
@@ -54,6 +55,8 @@ export function SettingsSection({
       <SyncPage session={session} owner={owner} roles={roles} canRestore={permissions.includes("settings.backup.restore")} storeName={storeName} onUnlink={onUnlink} />
     ) : open.key === "security" ? (
       <SecurityPage session={session} company={company} roles={roles} onSecurity={onSecurity} />
+    ) : open.key === "devices" ? (
+      <DevicesPage session={session} company={company} roles={roles} />
     ) : open.key === "print" ? (
       <PrintPage session={session} roles={roles} company={company} storeName={storeName} />
     ) : open.key === "customers" ? (

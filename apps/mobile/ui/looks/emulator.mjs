@@ -84,6 +84,8 @@ const phone = {
 await page.getByLabel("E-mail").fill(email);
 await page.getByLabel("Пароль").fill(password);
 await page.getByLabel("Название телефона").fill("Эмулятор");
+await page.getByRole("button", { name: "Далее" }).click();
+await page.getByRole("radio", { name: "Общий" }).click();
 await page.getByRole("button", { name: "Подключить телефон" }).click();
 await page.getByRole("button", { name: /Дарья/ }).click();
 for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();

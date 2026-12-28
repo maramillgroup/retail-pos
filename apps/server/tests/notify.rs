@@ -1866,8 +1866,16 @@ async fn push_to_the_locked_phone() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
+    // Общее устройство: заблокированный экран видят все, поэтому не включается (ADR-0107).
+    let shared = get(&app, &owner, "/api/v1/notify/settings").await.body["mine"]["own_device"].clone();
+    assert_eq!(shared, false);
+    let refused = post(&app, &owner, "/api/v1/notify/push", phone_subscription("a")).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    sql("UPDATE devices SET owner_user_id = (SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'owner')".into()).await;
+
     printer().await;
     let mine = get(&app, &owner, "/api/v1/notify/settings").await.body["mine"].clone();
+    assert_eq!(mine["own_device"], true);
     assert_eq!(mine["push_here"], false);
     assert!(mine["push_key"].as_str().is_some_and(|k| k.len() == 87), "{mine}");
     assert_eq!(
@@ -1976,10 +1984,13 @@ async fn push_to_the_locked_phone() {
         false
     );
 
-    // Телефон отвязали или сотрудник выключил — не отправляется.
+    // Телефон сделали общим, отвязали или сотрудник выключил — не отправляется.
     post(&app, &owner, "/api/v1/notify/push", phone_subscription("b")).await;
     sql(format!("UPDATE notify_push SET endpoint = '{base}/ok'")).await;
     printer().await;
+    sql("UPDATE devices SET owner_user_id = NULL".into()).await;
+    assert_eq!(deliver().await, 0);
+    sql("UPDATE devices SET owner_user_id = (SELECT user_id FROM notify_push)".into()).await;
     sql("UPDATE devices SET revoked_at = now()".into()).await;
     assert_eq!(deliver().await, 0);
     sql("UPDATE devices SET revoked_at = NULL".into()).await;

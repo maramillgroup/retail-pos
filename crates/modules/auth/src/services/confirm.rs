@@ -76,7 +76,7 @@ pub(super) async fn own_pin(db: &Db, ctx: &Ctx, pin: &str, now: DateTime<Utc>) -
 }
 
 /// Права действий, которые за вошедшего подтверждает другой сотрудник.
-const BY_ANY: [Permission; 8] = [
+const BY_ANY: [Permission; 9] = [
     Permission::PosSell,
     Permission::PosShiftOpenClose,
     Permission::PosShiftStaffEnd,
@@ -85,6 +85,7 @@ const BY_ANY: [Permission; 8] = [
     Permission::PosSellNoStock,
     Permission::StockInventoryCount,
     Permission::StaffPayrollPay,
+    Permission::SettingsDevices,
 ];
 
 /// Действующие сотрудники и что из [`BY_ANY`] им разрешено.

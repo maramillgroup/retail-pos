@@ -8,6 +8,7 @@ pub const MANIFEST: Manifest = Manifest {
     permissions: &[
         Permission::SettingsRoles,
         Permission::SettingsSecurity,
+        Permission::SettingsDevices,
         Permission::SelfPinChange,
         Permission::SelfLook,
     ],

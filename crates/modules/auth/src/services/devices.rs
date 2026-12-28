@@ -1,17 +1,105 @@
-//! «Отвязать этот компьютер»: кто может и когда.
+//! Устройства магазина: личные и общие (ADR-0107), «Отвязать этот компьютер» — кто может и когда.
 
-use contracts::api::DeleteRoleRequest;
+use chrono::Utc;
+use contracts::Permission;
+use contracts::api::{DeleteRoleRequest, DeviceOwnerRequest, StoreDevice};
+use module_core::{audit, devices};
 use platform::{AppError, AppResult, Ctx, Db};
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::repo;
+
+/// Войти на личном устройстве может только его владелец.
+pub(super) async fn may_enter(conn: &mut PgConnection, device_id: Uuid, user_id: Uuid) -> AppResult<()> {
+    match devices::owner(conn, device_id).await? {
+        Some(owner) if owner != user_id => Err(AppError::Validation(i18n::tr("device-personal").into())),
+        _ => Ok(()),
+    }
+}
+
+/// Действующий сотрудник, которому отдают устройство.
+pub(super) async fn employee(conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    match repo::user_auth(conn, user_id).await? {
+        Some(u) if u.access_closed_at.is_none() => Ok(()),
+        _ => Err(AppError::Validation(i18n::tr("confirm-employee-not-found").into())),
+    }
+}
+
+async fn shift_open(conn: &mut PgConnection, device_id: Uuid) -> AppResult<bool> {
+    Ok(
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM shifts WHERE device_id = $1 AND status = 'open')")
+            .bind(device_id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<StoreDevice>> {
+    let here = ctx.device()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let rows = devices::active(&mut tx, here.store_id).await?;
+    tx.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|d| StoreDevice {
+            this: d.id == here.device_id,
+            device_id: d.id,
+            name: d.name,
+            platform: d.platform,
+            owner_user_id: d.owner_user_id,
+        })
+        .collect())
+}
+
+/// Сделать устройство личным или общим — на сервере учёта, с PIN-кодом или бейджем того, у кого есть право «Устройства».
+/// Открытая смена — на чьё-то имя: сначала её закрывают. Ключ Face ID прежнего владельца удаляется, уведомления на
+/// заблокированный экран ему больше не отправляются (`notify_push_pending`).
+pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerRequest) -> AppResult<()> {
+    let by = req.confirmation.as_ref();
+    let who = super::confirm::confirm_by_any(db, ctx, Permission::SettingsDevices, by, Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if shift_open(&mut tx, device_id).await? {
+        return Err(AppError::Validation(i18n::tr("device-owner-shift").into()));
+    }
+    if let Some(user) = req.owner_user_id {
+        employee(&mut tx, user).await?;
+    }
+    devices::set_owner(&mut tx, device_id, req.owner_user_id, who.user_id).await?;
+    sqlx::query("DELETE FROM face_keys WHERE device_id = $1 AND user_id IS DISTINCT FROM $2")
+        .bind(device_id)
+        .bind(req.owner_user_id)
+        .execute(&mut *tx)
+        .await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(who.user_id),
+            device_id: ctx.device_id,
+            entity: "devices",
+            entity_id: device_id,
+            action: audit::Action::Update,
+            confirmed_by: who.by,
+            diff: Some(serde_json::json!({ "owner_user_id": req.owner_user_id })),
+            comment: Some(if req.owner_user_id.is_some() {
+                i18n::tr("device-made-personal")
+            } else {
+                i18n::tr("device-made-shared")
+            }),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
 
 /// PIN-код владельца (§8.3; замечание 5 к b1.5) и закрытая смена: открытую на отвязанном компьютере уже не закрыть, и
 /// она не даёт восстановить магазин из копии (замечание 624).
 pub async fn confirm_unlink(db: &Db, ctx: &Ctx, req: &DeleteRoleRequest) -> AppResult<()> {
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let open: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM shifts WHERE device_id = $1 AND status = 'open')")
-        .bind(device)
-        .fetch_one(&mut *tx)
-        .await?;
+    let open = shift_open(&mut tx, device).await?;
     tx.commit().await?;
     if open {
         return Err(AppError::Validation(i18n::tr("device-unlink-shift").into()));

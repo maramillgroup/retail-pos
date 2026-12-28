@@ -124,6 +124,10 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<NotifySettings> {
             .bind(ctx.device_id)
             .fetch_one(&mut *tx)
             .await?;
+    let own_device = match ctx.device_id {
+        Some(d) => module_core::devices::owner(&mut tx, d).await? == Some(user),
+        None => false,
+    };
     tx.commit().await?;
     let listed = || reg::EVENTS.iter().filter(|def| can_manage && def.listed());
     let events = listed()
@@ -185,6 +189,7 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<NotifySettings> {
             bot: crate::telegram::bot_name(),
             push_key: crate::push::public_key(),
             push_here,
+            own_device,
         },
     })
 }

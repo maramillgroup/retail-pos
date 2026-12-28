@@ -169,6 +169,8 @@ permissions! {
     SettingsRoles = "settings.roles", Allow, Deny, Deny;
     SettingsSecurity = "settings.security", Allow, Deny, Deny;
     SettingsNotify = "settings.notify", Allow, Deny, Deny;
+    // Личные и общие устройства магазина (ADR-0107).
+    SettingsDevices = "settings.devices", AllowPin, Deny, Deny;
     SettingsAssistant = "settings.assistant", Allow, Deny, Deny;
     SettingsBackupRestore = "settings.backup.restore", AllowPin, Deny, Deny;
     SettingsModules = "settings.modules", AllowPin, Deny, Deny;
@@ -238,8 +240,8 @@ mod tests {
     fn matrix_matches_tz_5_2_size_and_codes_are_unique() {
         // 54 права ТЗ §5.2, «Продажа без остатка» (ADR-0038 п. 8), «Настройки уведомлений» (ADR-0046 п. 9),
         // «Личные данные сотрудников» (ADR-0050), «Изменить покупателя» (ADR-0066), «Снять со смены другого сотрудника»
-        // (ADR-0098).
-        assert_eq!(MATRIX.len(), 59);
+        // (ADR-0098), «Устройства» (ADR-0107).
+        assert_eq!(MATRIX.len(), 60);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
     }

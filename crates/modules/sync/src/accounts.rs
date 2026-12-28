@@ -24,13 +24,14 @@ const MAX_BODY: usize = 1024 * 1024;
 /// Дольше сессия не действует и на сервере.
 const KEEP: Duration = Duration::from_secs(12 * 3600);
 
-/// Меняет ли `POST` по этому пути (после `/api/v1`) сотрудников, роли, PIN-коды или «PIN и защиту».
+/// Меняет ли `POST` по этому пути (после `/api/v1`) сотрудников, роли, PIN-коды, «PIN и защиту» или владельца устройства.
 pub fn is_account_change(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     matches!(
         parts.as_slice(),
         ["auth", "pin", "change"]
             | ["auth", "security" | "roles"]
+            | ["auth", "devices", _, "owner"]
             | ["auth", "roles", _]
             | ["auth", "roles", _, "name" | "delete"]
             | ["staff", "employees" | "badges"]
@@ -117,6 +118,10 @@ impl Accounts {
             crate::local::Upstream::ping(&up).await.map_err(|_| offline())?;
             return Err(AppError::Validation(i18n::tr("accounts-sign-in-again").into()));
         };
+        if path.starts_with("auth/devices/") {
+            // Владельца не меняют при открытой смене: открытая здесь только что должна быть уже на сервере.
+            crate::local::exchange(&self.owner, &up).await.map_err(|_| offline())?;
+        }
         let req = up
             .post(path)
             .header("content-type", "application/json")
@@ -220,8 +225,9 @@ mod tests {
     #[test]
     fn every_account_route_is_listed() {
         // Меняют не учётные записи: регистрация и вход, Face ID (только на сервере учёта), подтверждения.
-        const OTHER: [&str; 12] = [
+        const OTHER: [&str; 13] = [
             "/devices/register",
+            "/devices/register/people",
             "/devices/unlink",
             "/login/pin",
             "/login/badge",

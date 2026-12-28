@@ -73,5 +73,5 @@ export async function disablePush(session: string) {
 export async function renewPush(session: string, user: string) {
   if (window.localStorage.getItem(KEY) !== user || pushSupport() !== "yes" || !pushAllowed()) return;
   const { mine }: { mine: NotifyMine } = await api.notifySettings(session);
-  if (mine.push_key) await subscribe(session, mine.push_key);
+  if (mine.push_key && mine.own_device) await subscribe(session, mine.push_key);
 }

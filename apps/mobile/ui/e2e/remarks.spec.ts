@@ -213,3 +213,34 @@ test("1139: связь прервалась и вернулась — докум
   await dropped;
   errors.splice(0);
 });
+
+test("1140: набирали в поле и сразу нажали кнопку — пришедшее уведомление не перехватывает нажатие", async () => {
+  await page.reload();
+  await login(page);
+  await open("#/stock/writeoffs");
+  const news = page.waitForRequest((r) => /notifications\?.*news=true/.test(r.url()));
+  await page.getByRole("button", { name: "Новое списание" }).click();
+  const { authorization } = await (await news).allHeaders();
+  const comment = page.getByRole("textbox", { name: "Комментарий" });
+  await comment.fill("с телефона");
+  const title = `Принтер кассы ${Date.now()}`;
+  const events = (await news).url().replace(/notifications\?.*/, "client-events");
+  expect((await page.request.post(events, { headers: { authorization }, data: { event: "system.printer", title, sub: "" } })).status()).toBe(204);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const toast = page.locator(".m-toast[data-news]");
+  await expect(toast).toHaveText(title);
+  await expect(toast).toBeHidden();
+  // Кнопка — там, где уведомление появилось бы без поиска места: 136 px от низа экрана.
+  const next = page.getByRole("button", { name: "Далее: Товары" });
+  const size = page.viewportSize();
+  const at = await next.boundingBox();
+  if (!size || !at) throw new Error("кнопки нет на экране");
+  await page.setViewportSize({ width: size.width, height: Math.round(at.y + at.height / 2 + 160) });
+  await next.click();
+  await expect(page.getByText("Товаров пока нет")).toBeVisible();
+  await expect(toast).toBeVisible();
+  await page.setViewportSize(size);
+  const dropped = page.waitForResponse((r) => r.url().endsWith("/delete"));
+  await open("#/stock/writeoffs");
+  await dropped;
+});

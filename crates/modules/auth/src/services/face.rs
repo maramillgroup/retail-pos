@@ -11,6 +11,7 @@ use contracts::api::{
     LoginResponse,
 };
 use module_core::audit::{self, Action, Confirmed};
+use module_core::devices;
 use platform::session::SessionKeys;
 use platform::{AppError, AppResult, Ctx, Db};
 use ring::rand::SecureRandom;
@@ -32,6 +33,10 @@ const SPKI_P256: [u8; 26] = [
 ];
 /// Признаки ответа телефона: человек присутствует и узнан (лицо, отпечаток или код телефона).
 const PRESENT_AND_VERIFIED: u8 = 0b101;
+
+/// Ключ действует только на личном устройстве и только у его владельца (ADR-0107).
+const OWN_KEY: &str =
+    "FROM face_keys k JOIN devices d ON d.id = k.device_id AND d.owner_user_id = k.user_id WHERE k.device_id = $1";
 
 fn failed() -> AppError {
     AppError::Validation(i18n::tr("face-login-failed").into())
@@ -63,21 +68,24 @@ fn bytes(text: &str) -> AppResult<Vec<u8>> {
 pub async fn status(db: &Db, ctx: &Ctx) -> AppResult<FaceStatus> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let owner: Option<(Uuid, String, Option<String>)> = sqlx::query_as(
-        "SELECT u.id, u.first_name, u.last_name FROM face_keys k JOIN users u ON u.id = k.user_id WHERE k.device_id = $1",
+        "SELECT u.id, u.first_name, u.last_name FROM face_keys k JOIN users u ON u.id = k.user_id
+         JOIN devices d ON d.id = k.device_id AND d.owner_user_id = k.user_id WHERE k.device_id = $1",
     )
     .bind(ctx.device()?.device_id)
     .fetch_optional(&mut *tx)
     .await?;
+    let own_device = devices::owner(&mut tx, ctx.device()?.device_id).await? == Some(ctx.user()?);
     tx.commit().await?;
     Ok(FaceStatus {
         user_id: owner.as_ref().map(|o| o.0),
         display_name: owner.map(|(_, first, last)| display_name(&first, last.as_deref())),
+        own_device,
     })
 }
 
-/// Кто включил Face ID на этом устройстве.
+/// Чей Face ID действует на этом устройстве.
 pub(super) async fn owner(conn: &mut PgConnection, device_id: Uuid) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar("SELECT user_id FROM face_keys WHERE device_id = $1")
+    Ok(sqlx::query_scalar(&format!("SELECT k.user_id {OWN_KEY}"))
         .bind(device_id)
         .fetch_optional(conn)
         .await?)
@@ -88,6 +96,9 @@ pub async fn start(db: &Db, ctx: &Ctx, req: &FaceStartRequest, now: DateTime<Utc
     let user_id = ctx.user()?;
     super::confirm::own_pin(db, ctx, &req.pin, now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if devices::owner(&mut tx, ctx.device()?.device_id).await? != Some(user_id) {
+        return Err(AppError::Validation(i18n::tr("face-shared-device").into()));
+    }
     let challenge = challenge(&mut tx, ctx, Purpose::Enable(user_id), now).await?;
     tx.commit().await?;
     Ok(FaceStart { challenge })
@@ -157,11 +168,10 @@ pub async fn confirm_start(db: &Db, ctx: &Ctx, now: DateTime<Utc>) -> AppResult<
 async fn ask(db: &Db, ctx: &Ctx, purpose: Purpose, now: DateTime<Utc>) -> AppResult<FaceLoginStart> {
     let device = ctx.device()?;
     let mut tx = db.tenant_tx(device.tenant_id).await?;
-    let key: Option<(String, Uuid)> =
-        sqlx::query_as("SELECT credential_id, user_id FROM face_keys WHERE device_id = $1")
-            .bind(device.device_id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let key: Option<(String, Uuid)> = sqlx::query_as(&format!("SELECT k.credential_id, k.user_id {OWN_KEY}"))
+        .bind(device.device_id)
+        .fetch_optional(&mut *tx)
+        .await?;
     let (credential_id, user_id) = key.unzip();
     let challenge = challenge(&mut tx, ctx, purpose, now).await?;
     tx.commit().await?;
@@ -234,6 +244,7 @@ pub(super) async fn confirmed(
 ) -> AppResult<Option<Uuid>> {
     Ok(sqlx::query_scalar(
         "SELECT c.user_id FROM face_confirms c JOIN face_keys k ON k.device_id = c.device_id AND k.user_id = c.user_id
+         JOIN devices d ON d.id = k.device_id AND d.owner_user_id = k.user_id
          WHERE c.code = $1 AND c.device_id = $2 AND c.session_user_id = $3 AND c.expires_at > $4",
     )
     .bind(code)
@@ -247,7 +258,7 @@ pub(super) async fn confirmed(
 /// Проверить ответ телефона его ключом. Возвращает владельца ключа; доступ закрыт или PIN-код временный — отказ.
 async fn recognized(conn: &mut PgConnection, ctx: &Ctx, expected: &str, req: &FaceLoginRequest) -> AppResult<Uuid> {
     let (user_id, public_key, origin): (Uuid, Vec<u8>, String) =
-        sqlx::query_as("SELECT user_id, public_key, origin FROM face_keys WHERE device_id = $1")
+        sqlx::query_as(&format!("SELECT k.user_id, k.public_key, k.origin {OWN_KEY}"))
             .bind(ctx.device()?.device_id)
             .fetch_optional(&mut *conn)
             .await?
