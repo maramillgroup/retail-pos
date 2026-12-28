@@ -123,7 +123,8 @@ function BackArrow({ onBack }: { onBack: () => void }) {
 
 /**
  * Вход. Общий телефон: сотрудник из ленты и PIN-код, или бейдж — камерой либо сканером (ТЗ 8.8); Face ID нет. Личный
- * (ADR-0107): имя не выбирают, сразу Face ID или отпечаток, запасной — PIN-код владельца. Четвёртая цифра входит сама.
+ * (ADR-0107): имя не выбирают, запасной вход — PIN-код владельца. Четвёртая цифра входит сама. Рядом с цифрами одна
+ * кнопка: Face ID включён — его значок, не включён — бейдж (замечание 1142).
  */
 export function Login({ device, storeName, logo, reason, previous, onLogin, onRevoked, onBack }: { device: string; storeName: string; logo: string | null; reason: string | null; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void; onRevoked: () => void; onBack?: () => void }) {
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
@@ -135,10 +136,13 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
   const busy = useRef(false);
   const free = usePinFree();
   const own = users?.find((u) => u.own_device) ?? null;
-  const face = useFaceAvailable() === true && own !== null;
-  // Face ID не включён: после входа по PIN-коду программа предложит включить — по нажатию и один раз сама.
+  const can = useFaceAvailable();
+  const face = can === true && own?.face === true;
+  // Выключили, пока экран был открыт: после входа по PIN-коду программа предложит включить снова.
   const wantFace = useRef(false);
   const [note, setNote] = useState<string | null>(null);
+  // Телефон не узнал: под ошибкой появляется вход по бейджу — рядом с цифрами остаётся Face ID, его можно повторить.
+  const [missed, setMissed] = useState(false);
 
   const load = useCallback(() => {
     setFailed(null);
@@ -169,8 +173,13 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     busy.current = true;
     waiting.current?.abort();
     setError(null);
+    setMissed(false);
     try {
-      onLogin(await go(), typed, wantFace.current);
+      const r = await go();
+      // Телефон умеет, а Face ID ещё не включён — предложить включить один раз.
+      const offer = can === true && own !== null && !own.face && phonePrefs().faceAsked !== own.user_id;
+      if (offer) savePhonePrefs({ faceAsked: own.user_id });
+      onLogin(r, typed, offer || wantFace.current);
     } catch (e) {
       setPin("");
       if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
@@ -188,15 +197,14 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     const { signal } = (waiting.current = new AbortController());
     setPin("");
     setError(null);
+    setMissed(false);
     setNote(null);
     try {
       const r = await faceLogin(device, signal);
       if (signal.aborted) return;
       if (r) return onLogin(r, null, false);
-      if (self) {
-        wantFace.current = phonePrefs().faceAsked !== own?.user_id;
-        if (own) savePhonePrefs({ faceAsked: own.user_id });
-      } else {
+      load();
+      if (!self) {
         wantFace.current = true;
         setNote(faceText.notYet());
       }
@@ -205,7 +213,10 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
       if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
       // Сам телефон без нажатия мог не показать окно (Safari): остаётся кнопка.
       else if (self) return;
-      else setError(e instanceof RequestError && e.offline ? tr("m.no_link") : tr(e instanceof FaceRefused ? "m.face_refused" : "m.face_failed"));
+      else {
+        setError(e instanceof RequestError && e.offline ? tr("m.no_link") : tr(e instanceof FaceRefused ? "m.face_refused" : "m.face_failed"));
+        setMissed(!(e instanceof RequestError && e.offline));
+      }
     }
   };
   // Личный телефон открыли — Face ID сразу, один раз. «Сменить сотрудника» и свёрнутая программа его не вызывают.
@@ -227,6 +238,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     if (!who) return setError(tr("m.pick_first"));
     setPin(v);
     setError(null);
+    setMissed(false);
     if (v.length === PIN_LENGTH) void enter(() => api.loginPin(device, who, v), v);
   };
 
@@ -246,11 +258,6 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
             <div className="m-entry__own">
               <span className="m-ava">{initial(own.display_name)}</span>
               <b>{own.display_name}</b>
-              {face && (
-                <Btn kind="main" icon={faceIcon()} onClick={() => void byFace()}>
-                  {faceText.enter()}
-                </Btn>
-              )}
             </div>
           ) : users?.length === 0 ? (
             <Failed text={tr("m.device_closed")} onRetry={load} />
@@ -275,12 +282,12 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               ))}
             </div>
           )}
-          <div className="m-entry__pin">
+          <div className="m-entry__pin" data-face={face || undefined}>
             <PinDots value={pin} bad={error !== null && !pin} />
-            {error ? <Failed text={error} /> : note && <p className="m-note" role="status">{note}</p>}
+            {error ? <Failed text={error} action={missed ? { label: tr("m.badge_enter"), run: () => setScan(true) } : undefined} /> : note && <p className="m-note" role="status">{note}</p>}
           </div>
           {free ? (
-            <Btn kind={face ? undefined : "main"} disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
+            <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
               {tr("kit.enter")}
             </Btn>
           ) : (
@@ -288,9 +295,18 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               value={pin}
               onChange={type}
               corner={
-                <button type="button" data-plain aria-label={tr("app.scan_your_badge")} onClick={() => setScan(true)}>
-                  <Icon name="barcode" size={28} />
-                </button>
+                face ? (
+                  <button type="button" data-plain aria-label={faceText.enter()} onClick={() => void byFace()}>
+                    <Icon name={faceIcon()} size={32} />
+                  </button>
+                ) : (
+                  // Пока не известно, чей телефон, места не занимает ничто: значок не меняется на глазах.
+                  (users !== null || failed !== null) && (
+                    <button type="button" data-plain aria-label={tr("app.scan_your_badge")} onClick={() => setScan(true)}>
+                      <Icon name="barcode" size={28} />
+                    </button>
+                  )
+                )
               }
             />
           )}
