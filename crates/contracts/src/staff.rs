@@ -18,6 +18,8 @@ pub struct Employee {
     pub role_name: String,
     /// `owner` / `manager` / `seller` / `custom`.
     pub role_code: String,
+    /// Владелец, который зарегистрировал магазин: вход по e-mail и паролю. Его роль и доступ не меняются (ADR-0115).
+    pub registered: bool,
     pub phone: Option<String>,
     pub whatsapp: Option<String>,
     pub hired_at: Option<String>,
