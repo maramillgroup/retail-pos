@@ -19,7 +19,10 @@ def frames(path):
     cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", path]
     cmd += ["-vf", f"fps={FPS},scale={W}:{H}:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
     run = subprocess.run(cmd, capture_output=True, check=False)
-    return np.frombuffer(run.stdout, np.uint8).reshape(-1, H, W, 3) if run.returncode == 0 else None
+    if run.returncode != 0:
+        print(run.stderr.decode(errors="replace").strip()[:300])
+        return None
+    return np.frombuffer(run.stdout, np.uint8).reshape(-1, H, W, 3)
 
 
 def kind_of(color):
