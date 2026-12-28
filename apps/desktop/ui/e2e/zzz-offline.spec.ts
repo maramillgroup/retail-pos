@@ -271,6 +271,26 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   await program.close();
 });
 
+test("ADR-0110: магазин создан на компьютере — владелец сразу в нём, данные уже в базе ПК", async ({ context }) => {
+  test.setTimeout(180_000);
+  const program = await start(context, mkdtempSync(join(tmpdir(), "retail-pc-")));
+  const { page } = program;
+  await page.getByRole("button", { name: "Создать магазин" }).click();
+  await page.getByLabel("Название магазина").fill("Обувь у дома");
+  await page.getByLabel("Город").fill("Астана");
+  await page.getByLabel("Ваше имя").fill("Дана");
+  await page.getByLabel("E-mail").fill(`pc-${Date.now()}@e2e.test`);
+  await page.getByLabel("Пароль").fill("long-password-1");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await page.getByLabel("PIN-код", { exact: true }).fill("4821");
+  await page.getByLabel("PIN-код ещё раз").fill("4821");
+  await page.getByRole("button", { name: "Создать магазин" }).click();
+  await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".uk-store__btn")).toContainText("Дана");
+  await expect(link(page, "На связи")).toBeVisible();
+  await program.close();
+});
+
 test("ADR-0082: смена сломанного компьютера продолжается на другом, один продавец, наличные пересчитаны", async ({ browser }) => {
   test.setTimeout(420_000);
   const computer = async (name: string) => {

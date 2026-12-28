@@ -49,6 +49,72 @@ pub struct RegisterPeopleRequest {
     pub password: String,
 }
 
+/// Что доступно до входа на этом сервере (ADR-0110).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SignupInfo {
+    /// Новые магазины создают в программе.
+    pub open: bool,
+    /// Сервер отправляет письма: e-mail подтверждают кодом, пароль можно восстановить.
+    pub mail: bool,
+}
+
+/// Новый магазин: его создаёт сам владелец на первом экране программы (ADR-0110).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CreateStoreRequest {
+    pub store_name: String,
+    pub city: String,
+    pub owner_name: String,
+    pub email: String,
+    pub password: String,
+    pub pin: String,
+    /// Код из письма; нужен, когда сервер отправляет письма.
+    #[serde(default)]
+    pub code: String,
+    pub device_name: String,
+    pub platform: String,
+    pub app_version: String,
+    /// Устройство личное: входит на нём только владелец (ADR-0107).
+    #[serde(default)]
+    pub personal: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CreateStoreResponse {
+    pub device_token: String,
+    pub store_name: String,
+    pub owner_id: Uuid,
+    /// `false` — магазин с этим e-mail и паролем уже был, устройство подключено к нему.
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum EmailCodePurpose {
+    Signup,
+    Password,
+}
+
+/// Письмо с кодом: для нового магазина или нового пароля.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct EmailCodeRequest {
+    pub email: String,
+    pub purpose: EmailCodePurpose,
+}
+
+/// Новый пароль владельца по коду из письма.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ResetPasswordRequest {
+    pub email: String,
+    pub code: String,
+    pub new_password: String,
+}
+
 /// Устройство магазина в «Настройках» (ADR-0107).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[ts(export)]

@@ -17,8 +17,8 @@ pub use services::confirm::{Confirmer, confirm, confirm_by_any, confirm_by_owner
 pub use services::roles::{create_builtin_roles, within_own};
 pub use services::security::confirm_on;
 pub use services::staff::{
-    Account, NewUser, close_access, create_employee, create_user, default_discount, issue_badge, open_access,
-    reset_pin, update_employee,
+    Account, CreatedUser, NewUser, close_access, create_employee, create_user, default_discount, issue_badge,
+    open_access, reset_pin, update_employee,
 };
 
 pub fn migrations() -> ModuleMigrations {

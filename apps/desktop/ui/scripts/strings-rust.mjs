@@ -13,6 +13,7 @@ const RU = /[А-Яа-яЁё]/;
 const ALLOW = {
   "apps/server/src/demo_goods.rs": true, // товары демо-магазина
   "apps/server/src/seed.rs": true,
+  "apps/server/src/mail.rs": true, // причины сбоя почты — в журнал сервера
   "apps/server/src/main.rs": ["Демо-магазин обуви"],
   "apps/server/src/pg_install.rs": [/^отпечаток |^нет отпечатка|^программ нет$|^нет файла |^не читается файл /], // журнал сервера
   "apps/desktop/src-tauri/src/main.rs": [/Самопроверка/], // сборка для проверки в Actions

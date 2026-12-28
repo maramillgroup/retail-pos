@@ -129,10 +129,14 @@ export function App() {
     case "register":
       return (
         <Register
-          onRegistered={(token, name) => {
+          onRegistered={(token, name, first) => {
             prefs.saveDevice(token, name);
             setDevice(token);
-            setPhase({ kind: "lock", reason: null, previous: null });
+            const lockScreen = () => setPhase({ kind: "lock", reason: null, previous: null });
+            if (!first) return lockScreen();
+            // Магазин только что создали: владелец входит сам, PIN-код он уже задал (ADR-0110).
+            setPhase({ kind: "loading" });
+            api.loginPin(token, first.user, first.pin).then((r) => onLogin(r, null, false), lockScreen);
           }}
         />
       );

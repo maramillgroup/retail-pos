@@ -96,6 +96,8 @@ calamine = { version = "=0.39.0", default-features = false }
 # Claude — первый поставщик ИИ Помощника (ADR-0069).
 anthropic = "0.5"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# Письма владельцу: код подтверждения и восстановления пароля (ADR-0110).
+lettre = { version = "0.11.27", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 
 # Резервные копии (ADR-0068): архив, шифрование частями, временный файл, отдача файла потоком.
 aes-gcm = { version = "0.10", features = ["stream"] }

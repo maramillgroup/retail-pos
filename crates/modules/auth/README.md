@@ -4,9 +4,9 @@
 
 | | |
 | --- | --- |
-| Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges, face_confirms (миграции `11xxxx`) |
+| Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges, face_confirms, email_codes, owner_requests (миграции `11xxxx`) |
 | Права | объявляет `settings.roles`, `settings.security`, `settings.devices`, `self.pin.change`, `self.look` |
-| Публичный интерфейс | `granted` (права сотрудника для проверки доступа), `confirm` (подтверждение важного действия PIN или бейджем), `create_builtin_roles`, `create_user`, `issue_badge` |
+| Публичный интерфейс | `granted` (права сотрудника для проверки доступа), `confirm` (подтверждение важного действия PIN или бейджем), `create_builtin_roles`, `create_user`, `issue_badge`, `services::owner` (коды из писем, новый пароль и пределы обращений до входа, ADR-0110) |
 
 | Маршрут `/api/v1/auth` | Доступ | Что делает |
 | --- | --- | --- |

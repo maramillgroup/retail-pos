@@ -186,6 +186,11 @@ import type { StoreDevice } from "./generated/StoreDevice";
 import type { SecurityOverview } from "./generated/SecurityOverview";
 import type { LoginResponse } from "./generated/LoginResponse";
 import type { Me } from "./generated/Me";
+import type { CreateStoreRequest } from "./generated/CreateStoreRequest";
+import type { CreateStoreResponse } from "./generated/CreateStoreResponse";
+import type { EmailCodeRequest } from "./generated/EmailCodeRequest";
+import type { ResetPasswordRequest } from "./generated/ResetPasswordRequest";
+import type { SignupInfo } from "./generated/SignupInfo";
 import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
 import type { RegisterDeviceResponse } from "./generated/RegisterDeviceResponse";
 import type { RoleSummary } from "./generated/RoleSummary";
@@ -675,6 +680,11 @@ export const api = {
   exportAll: (session: string, by: Confirmation) => fileOf("/backup/export", session, by),
   // Регистрация — всегда на сервере учёта: компьютер связывает с магазином он (ADR-0044 п. 1).
   registerDevice: (req: RegisterDeviceRequest) => request<RegisterDeviceResponse>("POST", "/auth/devices/register", {}, req, API_BASE),
+  /** Новый магазин и забытый пароль — до входа, тоже на сервере учёта (ADR-0110). */
+  signupInfo: () => request<SignupInfo>("GET", "/owner/signup", {}, undefined, API_BASE),
+  createStore: (req: CreateStoreRequest) => request<CreateStoreResponse>("POST", "/owner/signup", {}, req, API_BASE),
+  emailCode: (req: EmailCodeRequest) => request<null>("POST", "/owner/code", {}, req, API_BASE),
+  resetPassword: (req: ResetPasswordRequest) => request<null>("POST", "/owner/password", {}, req, API_BASE),
   /** Чьё это устройство — сотрудники магазина по e-mail и паролю владельца (ADR-0107). */
   registerPeople: (req: RegisterPeopleRequest) => request<LockScreenUser[]>("POST", "/auth/devices/register/people", {}, req, API_BASE),
   /** Связать базу ПК с сервером учёта: начальная копия данных магазина. */
