@@ -57,8 +57,13 @@ async function push(data: Record<string, unknown>) {
     });
   });
   await cdp.send("ServiceWorker.enable");
+  const before = await done();
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(scope).origin, registrationId: await registration, data: JSON.stringify(data) });
+  await expect.poll(done, "сообщение дошло и показано").toBe(before + 1);
 }
+
+/** Сколько уведомлений система показала. Спросить `getNotifications`, пока показ идёт, — Chromium сотрёт это уведомление. */
+const done = () => worker.evaluate(() => (self as unknown as { done: number }).done);
 
 const shown = () =>
   worker.evaluate(async () => (await (self as unknown as { registration: ServiceWorkerRegistration }).registration.getNotifications()).map((n) => [n.title, n.body]));
@@ -82,6 +87,15 @@ test("включается в «Моих устройствах» и остаё�
   await row().click();
   expect((await saved).status()).toBe(204);
   worker = await sw;
+  await worker.evaluate(() => {
+    const scope = self as unknown as { done: number; registration: ServiceWorkerRegistration };
+    const show = scope.registration.showNotification.bind(scope.registration);
+    scope.done = 0;
+    scope.registration.showNotification = async (...args) => {
+      await show(...args);
+      scope.done += 1;
+    };
+  });
   await expect(row()).toBeChecked();
 });
 
