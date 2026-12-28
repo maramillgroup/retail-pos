@@ -111,7 +111,7 @@ test("новый сотрудник: временный PIN один раз, б�
   expect(await badgeWorks(page, second.code)).toBe(true);
   await expect(page.getByRole("table", { name: "История" })).toContainText("Выпущен новый бейдж");
 
-  // Закрыть доступ — с причиной; бейдж перестаёт работать, в списке сотрудника нет.
+  // Закрыть доступ — с причиной; бейдж перестаёт работать.
   await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("menuitem", { name: "Закрыть доступ" }).click();
   const close = page.getByRole("dialog", { name: /^Закрыть доступ/ });
@@ -125,10 +125,15 @@ test("новый сотрудник: временный PIN один раз, б�
   await expect(page.getByRole("table", { name: "История" })).toContainText("Увольнение");
   await expect(page.getByRole("button", { name: "Сбросить PIN-код" })).toHaveCount(0);
   expect(await badgeWorks(page, second.code)).toBe(false);
-  // Поиск в списке остался — с фильтром «Доступ: открыт» находить некого.
+  // Поиск в списке остался. Закрытый виден вместе со всеми, с фильтром «Доступ: Открыт» его нет (ADR-0102).
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Персонал" }).click();
   await expect(page.getByPlaceholder("Поиск: имя или телефон")).toHaveValue(name);
+  await expect(page.locator("a.uk-rowlink")).toHaveCount(1);
+  await page.getByRole("button", { name: "Фильтры" }).click();
+  await pick(page, "Доступ", "Открыт");
+  await page.getByRole("button", { name: /^Показать 0 / }).click();
   await expect(page.locator("a.uk-rowlink")).toHaveCount(0);
+  await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
 });
 
 /** Экран шире окна — что именно вылезло вправо; помещается — пусто. */
