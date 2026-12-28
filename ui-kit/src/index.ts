@@ -62,6 +62,7 @@ export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, Se
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";
 export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow } from "./sizes";
+export { setAppIcon } from "./app-icon";
 export { BrandMark, LogoEditor, ProfileHead, logoData, prepareLogo } from "./logo";
 export { packCrop, unpackCrop, type LogoCrop } from "./logo-crop";
 export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osNotifyAllowed, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, sharePdf, setSupportMenu, setWindowTitle, printPage, saveBytes, saveFile, savePdf, sheetPaper, type OsNotified, type PrintPaper, type PrintResult, type SystemPrinter, copyText, checkUpdate, downloadUpdate, installUpdate, updateState, type AppUpdate } from "./native";

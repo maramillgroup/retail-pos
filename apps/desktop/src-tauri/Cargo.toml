@@ -39,7 +39,7 @@ block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSDictionary", "NSGeometry", "NSArray", "NSBundle"] }
 # Системные уведомления: разрешение и показ (src/os_notify.rs).
 objc2-user-notifications = { version = "0.3", features = ["block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
-objc2-app-kit = { version = "0.3", features = ["NSPrintInfo", "NSPrintOperation", "NSPrinter", "NSView", "NSResponder", "NSWindow", "NSSharingService", "NSRunningApplication"] }
+objc2-app-kit = { version = "0.3", features = ["NSPrintInfo", "NSPrintOperation", "NSPrinter", "NSView", "NSResponder", "NSWindow", "NSSharingService", "NSRunningApplication", "NSApplication", "NSImage", "NSWorkspace"] }
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "objc2-app-kit"] }
 # Токен компьютера — в Связке ключей (src/secret.rs).
 keyring = { version = "3", features = ["apple-native"] }
@@ -48,7 +48,7 @@ keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
 # «Поделиться» (src/share.rs): окно «Поделиться» Windows с файлом.
-windows = { version = "0.61", features = ["ApplicationModel_DataTransfer", "Storage", "Storage_Streams", "Win32_UI_Shell", "Win32_System_Com", "Win32_Foundation"] }
+windows = { version = "0.61", features = ["ApplicationModel_DataTransfer", "Storage", "Storage_Streams", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_Foundation"] }
 windows-collections = "0.2"
 windows-sys = { version = "0.59", features = ["Win32_Graphics_Printing", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 # Токен компьютера — в Диспетчере учётных данных (src/secret.rs).

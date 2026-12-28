@@ -47,6 +47,10 @@ if (windows) {
   rmSync("/Applications/Учёт магазина.app", { recursive: true, force: true });
   execFileSync("tar", ["-xzf", find(oldDir, end), "-C", "/Applications"]);
   exe = "/Applications/Учёт магазина.app/Contents/MacOS/retail-desktop";
+  // Значок пакета — логотип магазина (ADR-0089): обновление ставится и поверх него.
+  const icon = `ObjC.import("AppKit"); const w = $.NSWorkspace.sharedWorkspace;
+    w.setIconForFileOptions(w.iconForFile("/System/Library/CoreServices/Finder.app"), "/Applications/Учёт магазина.app", 0)`;
+  if (execFileSync("osascript", ["-l", "JavaScript", "-e", icon], { encoding: "utf8" }).trim() !== "true") throw new Error("значок пакета не поставлен");
 }
 const oldBytes = readFileSync(exe);
 console.log(`прежняя программа: ${exe}`);

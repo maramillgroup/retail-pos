@@ -266,6 +266,16 @@ export async function setWindowTitle(title: string | null): Promise<void> {
   if (t) await t.invoke("window_title", { title }).catch(() => undefined);
 }
 
+/** Готовый файл значка программы (PNG на Mac, ICO на Windows); пустой — вернуть общий. В браузере значка нет. */
+export async function saveAppIcon(file: Uint8Array): Promise<boolean> {
+  const t = app();
+  if (!t) return false;
+  return t.invoke("app_icon", file).then(
+    () => true,
+    () => false,
+  );
+}
+
 /**
  * Адрес сервера на ПК (ADR-0044 п. 1): программа запускает его рядом с собой. `null` — в этой сборке его нет (или
  * интерфейс открыт в браузере) — работа напрямую с сервером учёта. Не запустился — тоже, причина — в `failed`.
