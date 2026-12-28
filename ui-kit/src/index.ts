@@ -13,8 +13,8 @@ export { Banner, Button, Dialog, EmptyState, ErrorBanner, IconButton, KpiCards, 
 export { BarChart, CardLink, CardRow, ChartCard, ChartLegend, ChartNote, FactRows, FeedList, HeatMap, ReportBar, ShareBars, SizeTiles, type Bar, type FeedItem, type HeatCell, type ShareItem } from "./charts";
 export { COLUMN_SKIP, ColumnMapDialog, type ColumnMapField } from "./columnmap";
 export { Icon, type IconName } from "./icons";
-export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinBySystemKeyboard, pinPush, setPinFree, usePinFree } from "./pin";
-export { ScanBuffer, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
+export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinBySystemKeyboard, pinGoesOn, pinPush, setPinFree, usePinFree } from "./pin";
+export { ScanBuffer, sendBadge, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
 export { latinText, otherLayout } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
@@ -23,7 +23,7 @@ export { PeriodPick, RangeCalendar, periodDates, periodOf, periodTerms, periodTe
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { PhoneContext, usePhone, type PhoneKit } from "./phone";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
-export { ConfirmDialog, ConfirmPeopleContext, FaceButton, FaceConfirmContext, type ConfirmBy, type ConfirmPeople, type FaceConfirm } from "./confirm";
+export { BadgeCameraContext, ConfirmDialog, ConfirmPeopleContext, FaceButton, FaceConfirmContext, type ConfirmBy, type ConfirmPeople, type FaceConfirm } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { QrCode, QrPoster, qrModules } from "./qr";
 export { PHONE_PLACEHOLDER, currencySign, fold, formatDate, formatDateTime, formatCount, formatMoney, formatPhone, formatPercentBp, formatQty, localDay, parseMoney, phoneError, phoneText, plural, setCurrencySign, signedPercentBp, todayIso } from "./format";
@@ -132,3 +132,4 @@ export { ManyList, type ManyOption } from "./manylist";
 export { NOTIFY_CATEGORIES, NOTIFY_TYPES, NotifyChips, NotifyField, AreaTabs, SETTINGS_AREAS, notifyArea, type SettingsArea, NotifyTypeCard } from "./notify-settings";
 export { ChatAnswer, ChatDay, ChatDoc, ChatFeed, ChatFoot, ChatFrame, ChatHello, ChatRate, ChatSources, ChatUser, Composer, FileTiles, KbArticle, KbList, RemovableNote, RichText, TicketMessage, type ChatFile, type ChatRow } from "./assistant";
 export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";
+export { NoBreak } from "./nobreak";

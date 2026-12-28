@@ -2572,3 +2572,295 @@ body {
 .m-desk .uk-set-dock > .uk-btn {
   flex: 1 1 0;
 }
+
+/* Проверка b1.21 на телефонах, замечания 1101–1136 */
+/* 1102: таблица размеров целиком в ширину экрана: размер, остаток и количество — строкой, штрихкод и НКТ — под ними */
+.uk-szt-wrap {
+  overflow-x: visible;
+}
+.uk-szt,
+.uk-szt :is(thead, tbody) {
+  display: block;
+}
+.uk-szt tr {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+}
+.uk-szt tbody tr:last-child {
+  border-bottom: 0;
+}
+.uk-szt :is(th, td) {
+  border-bottom: 0;
+}
+.uk-szt .uk-szt__qty {
+  grid-area: 1 / 3;
+}
+.uk-szt .uk-stepper__btn {
+  width: 40px;
+  height: 40px;
+}
+@media (max-width: 340px) {
+  .uk-szt .uk-stepper__btn {
+    width: 36px;
+  }
+}
+.uk-szt .uk-stepper .uk-numf > input.uk-stepper__input {
+  width: 52px;
+  min-height: 40px;
+}
+.uk-szt th.uk-szt__code {
+  display: none;
+}
+.uk-szt td.uk-szt__code {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 0;
+}
+.uk-szt td.uk-szt__code:empty {
+  display: none;
+}
+.uk-szt td.uk-szt__code::before {
+  content: attr(data-label);
+  flex: 0 0 84px;
+}
+.uk-szt td.uk-szt__code > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.uk-szt__code input {
+  width: 100%;
+  min-height: 44px;
+}
+/* 1103: свой PIN-код: карточка сверху, над клавиатурой, прокручивается вся */
+.m-own-pin .uk-center-screen {
+  flex: 1;
+  min-height: 0;
+  align-items: flex-start;
+}
+/* 1104: отложенный чек: кнопки под строкой, поровну */
+.m-pos .uk-rmk__item-box:has(> .uk-rmk__btn ~ .uk-rmk__btn) {
+  flex-wrap: wrap;
+}
+.m-pos .uk-rmk__item-box:has(> .uk-rmk__btn ~ .uk-rmk__btn) > .uk-rmk__item {
+  flex: 1 0 100%;
+}
+.m-pos .uk-rmk__item-box:has(> .uk-rmk__btn ~ .uk-rmk__btn) > .uk-rmk__btn {
+  flex: 1 1 0;
+}
+/* 1106: подписи не ложатся на соседние поля */
+.uk-sp__range label {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.uk-sp__range label > :not(input) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.uk-psum {
+  flex-wrap: wrap;
+}
+.uk-psum__text {
+  flex: 1 1 0;
+  overflow-wrap: anywhere;
+}
+.uk-psum__link {
+  flex: 1 0 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+}
+.uk-rv-price__arrow {
+  display: none;
+}
+.uk-rv-price__old {
+  flex: 1 0 100%;
+}
+/* 1113: камера для бейджа — поверх окна подтверждения */
+.m-over {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+}
+:root[data-camera]:has(.m-over) :is(.m-app, .m-veil, .uk-cf-bg) {
+  visibility: hidden;
+}
+/* 1108 и 1111: окна кассы на невысоком экране и на боку: «Отмена» и «Далее» закреплены и видны целиком */
+@media (max-height: 520px) {
+  .m-pos .uk-rmk__modal > .uk-rmk__actions:not(:has(input), :has(> :nth-child(3))) {
+    position: sticky;
+  }
+}
+.uk-rmk__steps {
+  gap: 2px;
+}
+@media (max-width: 400px) {
+  .uk-rmk__steps i {
+    width: 28px;
+    height: 28px;
+  }
+  .uk-rmk__steps button {
+    min-height: 40px;
+  }
+  .uk-rmk__steps button[aria-current] {
+    padding-right: 13px;
+  }
+  .uk-szt tr {
+    grid-template-columns: calc(14px + 3.6 * var(--text-13)) minmax(0, 1fr) auto;
+  }
+  .uk-szt :is(th, td) {
+    padding-inline: 8px;
+  }
+  .uk-szt thead tr {
+    grid-template-columns: minmax(calc(14px + 3.6 * var(--text-13)), auto) minmax(0, 1fr) auto;
+  }
+  .uk-szt td.uk-szt__qty {
+    padding-inline: 4px 8px !important;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .m-pos .uk-rmk__modal {
+    max-height: calc(100% - 6px);
+    gap: 8px;
+    padding-top: 10px;
+  }
+  .m-pos .uk-rmk__modal > .uk-rmk__actions {
+    padding-block: 6px max(6px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
+  }
+  /* 1111: касса на боку: чек слева, итог и «Оплатить» справа */
+  .m-pos {
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 236px;
+  }
+  .m-pos > :is(header, .m-chips) {
+    grid-column: 1 / -1;
+  }
+  .m-pos > .m-scroll {
+    grid-column: 1;
+    min-height: 0;
+  }
+  .m-pos > .m-pay {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    border-radius: 26px 0 0 0;
+  }
+}
+/* 1112: пройденный шаг заказа читается так же, как текущий */
+:is(.m-app, .m-veil) :is(.uk-guide__card--done, .uk-guide__card--active, .uk-steps__item[aria-current]):disabled {
+  opacity: 1;
+}
+/* 1119: окна одного вида: лист снизу */
+.uk-scrim {
+  align-items: flex-end;
+  padding: 0;
+}
+.uk-scrim > .uk-dialog {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  max-height: calc(100% - env(safe-area-inset-top) - 16px);
+  overscroll-behavior: contain;
+  padding: 22px 16px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 18px);
+  border-radius: 30px 30px 0 0;
+  animation: m-up 0.2s ease-out;
+}
+/* 1121: обводка поиска в кассе целиком */
+.m-pos .m-scroll > .m-pad16:first-child {
+  padding-top: 6px;
+}
+/* 1122: итоги документа на всех шагах: подпись бледная, число жирное */
+.m-desk .uk-dt__item {
+  color: var(--muted);
+}
+.m-desk .uk-dt__item strong {
+  color: var(--ink);
+}
+/* 1125: адрес и телефон поставщика — целиком */
+.m-row__b > span:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* 1127: сообщение под кружками — по центру, место под него есть заранее */
+.m-entry__pin {
+  min-height: 74px;
+  text-align: center;
+}
+.m-entry__pin .m-failed {
+  margin: 6px 0 0;
+  padding: 8px 14px;
+}
+.m-entry__pin .m-note {
+  text-align: center;
+}
+/* 1134 */
+.uk-prow__value small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+/* 1135: показатели карточки — по два в ряд, с отступом от края */
+.m-desk .uk-stats {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 14px;
+}
+.m-desk .uk-stat {
+  padding: 12px 14px;
+  border-radius: 20px;
+}
+.m-desk .uk-stat b {
+  font-size: 19px;
+}
+/* 1136: сумма — на строке названия */
+.uk-prow__value {
+  align-self: start;
+}
+/* 1114: сообщения одного вида; место для них ищет `app/toasts.ts`. Уведомление ждёт, пока открыто окно, набирают в поле
+   или на экране другое сообщение. */
+.m-app .uk-rmk__toast,
+:is(.uk-toast, .uk-ds__toast, .uk-undo) {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  max-width: none;
+  transform: none;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--tooltip-bg);
+  color: var(--tooltip-ink);
+  font: 600 15px/1.3 Inter, system-ui, sans-serif;
+  text-align: center;
+  box-shadow: none;
+}
+.uk-undo {
+  justify-content: center;
+}
+.m-toast[role="status"] {
+  pointer-events: none;
+}
+:root:has(.m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim, .uk-toast, .uk-ds__toast, .uk-undo, .uk-rmk__toast) .m-toast[data-news],
+:root:has(:is(input, textarea):focus) .m-toast[data-news] {
+  display: none;
+}
+/* «Размеры» в аналитике: ряд из 5–7 размеров виден целиком, длинный прокручивается */
+.uk-heat.uk-heat--wide {
+  min-width: 0;
+  table-layout: auto;
+}
+.uk-heat--wide th[scope="row"],
+.uk-heat--wide thead td {
+  width: 100px;
+  max-width: 100px;
+}
+.uk-heat--wide .uk-heat__cell {
+  min-width: 32px;
+}

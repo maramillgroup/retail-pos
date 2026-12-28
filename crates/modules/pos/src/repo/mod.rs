@@ -337,6 +337,16 @@ pub async fn lines(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<Lin
     .await?)
 }
 
+/// Строки возврата: какая строка продажи и сколько вернули.
+pub async fn returned_lines(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<(Uuid, i32)>> {
+    Ok(sqlx::query_as(
+        "SELECT original_line_id, qty FROM pos_check_lines WHERE check_id = $1 AND original_line_id IS NOT NULL",
+    )
+    .bind(check_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 pub struct PaymentRow {
     pub method: String,
     pub amount: i64,
@@ -757,6 +767,16 @@ pub async fn shift_sums(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Sh
     )
     .fetch_one(conn)
     .await?)
+}
+
+/// Уже проведённое внесение или изъятие: вид, сумма, причина.
+pub async fn cash_op(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<(String, i64, Option<Uuid>)>> {
+    Ok(
+        sqlx::query_as("SELECT kind, amount, reason_id FROM cash_operations WHERE id = $1")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

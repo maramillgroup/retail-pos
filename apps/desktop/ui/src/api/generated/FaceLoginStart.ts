@@ -3,4 +3,8 @@
 /**
  * Начало входа; `credential_id` пуст — Face ID на телефоне не включён.
  */
-export type FaceLoginStart = { challenge: string, credential_id: string | null, };
+export type FaceLoginStart = { challenge: string, credential_id: string | null, 
+/**
+ * Чей ключ: войдёт он, кого бы ни выбрали на экране.
+ */
+user_id: string | null, };

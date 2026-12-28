@@ -75,6 +75,9 @@ export const useScanTarget = (): ScanTarget | null => useSyncExternalStore(watch
 /** Код с камеры — тому же обработчику, что и код сканера. */
 export const sendScan = (code: string): boolean => waiting.some((w) => w.take(code));
 
+/** Код бейджа с камеры — окну, которое ждёт подтверждения: оно открыто последним, экран под ним кода не получает. */
+export const sendBadge = (code: string): boolean => [...waiting].reverse().some((w) => w.take(code));
+
 /**
  * Слушает сканер на всём окне; поля ввода не перехватываются. `accept` — берёт ли этот обработчик код: если нет, скан не перехватывается и достаётся другим (общий сканер окна
  * уступает сканерам документов, этикеток и окон подтверждения). `minLength` — самый короткий код: метка места «LA2» — 3 знака.

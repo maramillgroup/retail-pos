@@ -145,7 +145,8 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
     api.lockScreenUsers(device).then(
       (list) => {
         setUsers(list);
-        setWho((w) => (list.some((u) => u.user_id === w) ? w : list.length === 1 ? (list[0]?.user_id ?? null) : null));
+        // Никто не выбран — выбран тот, чей Face ID на этом телефоне: видно, кто войдёт.
+        setWho((w) => (list.some((u) => u.user_id === w) ? w : (list.length === 1 ? list[0] : list.find((u) => u.face))?.user_id ?? null));
       },
       (e: unknown) => {
         if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
@@ -262,6 +263,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
                   aria-pressed={u.user_id === who}
                   onClick={() => {
                     setWho(u.user_id);
+                    setNote(null);
                     setPin("");
                     setError(null);
                   }}
@@ -273,7 +275,7 @@ export function Login({ device, storeName, logo, reason, previous, onLogin, onRe
               ))}
             </div>
           )}
-          <div>
+          <div className="m-entry__pin">
             <PinDots value={pin} bad={error !== null && !pin} />
             {error ? <Failed text={error} /> : note && <p className="m-note" role="status">{note}</p>}
           </div>

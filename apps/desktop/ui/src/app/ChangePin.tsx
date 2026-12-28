@@ -5,6 +5,7 @@ import {
   PinEntry,
   PinKeys,
   EntryScreen,
+  pinGoesOn,
 } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
 import { tr } from "../i18n";
@@ -75,6 +76,13 @@ export function ChangePinForm({
     if (to && v.length === PIN_LENGTH && values[active].length < PIN_LENGTH) focus(to);
   };
 
+  /** Набор в поле: на телефоне четвёртая цифра переводит дальше, на компьютере — Enter. */
+  const typed = (f: PinField) => (v: string) => {
+    setters[f](v);
+    const to = after[f];
+    if (to && pinGoesOn() && FOUR_DIGITS.test(v)) focus(to);
+  };
+
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     if (busy) return;
@@ -107,9 +115,9 @@ export function ChangePinForm({
   return (
     <form className="uk-pin-form" onSubmit={submit}>
       {knownCurrent === null && (
-        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={setCurrent} autoFocus inputRef={refs.current} onEnter={() => enter("current")} onFocus={() => setActive("current")} error={at === "current" ? error : null} />
+        <PinRow label={forced ? tr("app.temporary_pin") : tr("app.current_pin")} value={current} onChange={typed("current")} autoFocus inputRef={refs.current} onEnter={() => enter("current")} onFocus={() => setActive("current")} error={at === "current" ? error : null} />
       )}
-      <PinRow label={tr("app.new_pin")} value={next} onChange={setNext} autoFocus={knownCurrent !== null} inputRef={refs.next} onEnter={() => enter("next")} onFocus={() => setActive("next")} error={at === "next" ? error : null} />
+      <PinRow label={tr("app.new_pin")} value={next} onChange={typed("next")} autoFocus={knownCurrent !== null} inputRef={refs.next} onEnter={() => enter("next")} onFocus={() => setActive("next")} error={at === "next" ? error : null} />
       <PinRow label={tr("app.new_pin_again")} value={repeat} onChange={setRepeat} inputRef={refs.repeat} onEnter={() => enter("repeat")} onFocus={() => setActive("repeat")} error={at === "repeat" ? error : null} />
       <PinKeys value={values[active]} onChange={typeKey} disabled={busy}>
         <span className="uk-field__hint">{tr("app.pin_hint")}</span>

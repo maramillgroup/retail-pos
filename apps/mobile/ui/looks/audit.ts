@@ -83,6 +83,14 @@ export function audit(opts: { bottom: number; top: number; keyboard: boolean }):
     }
   }
 
+  // Поля и кнопки таблицы — на экране, а не за краем полосы прокрутки: до них сдвигом не догадаться (замечание 1102).
+  for (const t of all.filter((e) => e.matches("table, .uk-rmk__item-box"))) {
+    if (t.closest(".uk-sh, .uk-pv")) continue;
+    const far = Math.max(...[...t.querySelectorAll("input, button")].map((e) => e.getBoundingClientRect().right - W), 0);
+    if (far > 1) add("поле или кнопка таблицы за краем экрана", t, far);
+    else if (t.matches("table:not(.uk-heat)") && t.scrollWidth > W + 1) add("таблица шире экрана: на телефоне нужны строки", t, t.scrollWidth - W);
+  }
+
   // 2. Надпись не обрезана, не выходит за свою кнопку и за край.
   for (const { e, r, full: lines, lines: shown } of texts) {
     const lane = inLane(e);

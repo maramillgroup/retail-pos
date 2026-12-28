@@ -169,6 +169,30 @@ async fn employee_enables_face_id_with_pin_and_logs_in() {
     let st = call(&app, "GET", "/api/v1/auth/face", &[("authorization", &auth)], None).await;
     assert_eq!(st.body["user_id"], json!(seller.user_id));
 
+    // 1137: экран входа знает, чей Face ID на телефоне; на другом устройстве его нет.
+    let users = |token: String| {
+        let app = &app;
+        async move {
+            let list = call(
+                app,
+                "GET",
+                "/api/v1/auth/lock-screen/users",
+                &[("x-device-token", &token)],
+                None,
+            )
+            .await;
+            let list = list.body.as_array().unwrap().clone();
+            list.iter()
+                .filter(|u| u["face"] == true)
+                .map(|u| u["user_id"].clone())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(users(device.clone()).await, vec![json!(seller.user_id)]);
+    assert_eq!(users(register(&app, "Второй телефон").await).await, Vec::<Value>::new());
+    let start = post(&app, "/login/face/start", &[("x-device-token", &device)], json!({})).await;
+    assert_eq!(start.body["user_id"], json!(seller.user_id));
+
     let ok = phone.login(&app, &device).await;
     assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
     assert_eq!(ok.body["must_change_pin"], false);

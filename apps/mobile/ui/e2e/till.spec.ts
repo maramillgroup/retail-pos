@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { closeShift, confirmPin, fakeCamera, fits, login, opener, register, swipe, watch, readable } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -17,8 +17,8 @@ async function sign(ok: string) {
 }
 
 /** Найти товар и добавить размер, которого хватит на две пары. */
-async function add() {
-  await page.getByRole("searchbox").fill("кож");
+async function add(what = "кож") {
+  await page.getByRole("searchbox").fill(what);
   await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^([2-9]|\d\d)$/ }) }).first().click();
 }
 
@@ -60,6 +60,82 @@ test("продажа наличными: поиск, количество, сд�
   await expect(win(/^Чек № .+ проведён$/)).toBeVisible();
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
   await expect(page.locator(".m-item")).toHaveCount(0);
+});
+
+/** Ответ на оплату не дошёл: сервер чек принял, телефон об этом не узнал и остаётся без связи. */
+async function loseAnswer() {
+  let lost = false;
+  await page.route("**/api/v1/pos/**", async (r) => {
+    if (lost) return r.abort();
+    if (!r.request().url().endsWith("/pos/checks") || r.request().method() !== "POST") return r.continue();
+    lost = true;
+    await r.fetch();
+    return r.abort();
+  });
+}
+
+test("1101: ответ на оплату потерялся, чек изменили — второй раз за то же не платят, добавленное остаётся в новом чеке", async () => {
+  await add("дутики");
+  await expect.poll(due).toBeGreaterThan(0);
+  const one = await due();
+  await page.getByRole("button", { name: "Оплатить" }).click();
+  await win(/^Оплата наличными/).getByLabel("Получено от покупателя").fill(String(one));
+  await loseAnswer();
+  await win(/^Оплата наличными/).getByRole("button", { name: "Провести оплату" }).click();
+  await expect(win(/^Оплата наличными/).getByRole("alert")).toContainText("Неизвестно, прошла ли оплата");
+  await win(/^Оплата наличными/).getByRole("button", { name: "Отмена" }).click();
+  await page.getByRole("button", { name: "Ещё 1" }).last().click();
+  // Связь вернулась — касса сама узнаёт, что чек проведён.
+  await page.unroute("**/api/v1/pos/**");
+  const done = win(/^Чек № .+ проведён$/);
+  await expect(done).toContainText("остались в новом чеке");
+  await expect.poll(async () => money(await done.innerText().then((t) => /Итого\s+([\d\s]+)/.exec(t)?.[1] ?? "0"))).toBe(one);
+  await done.getByRole("button", { name: "Готово" }).click();
+  await expect(page.locator(".m-item")).toHaveCount(1);
+  await expect.poll(due).toBe(one);
+  await page.getByRole("button", { name: "Оплатить" }).click();
+  await win(/^Оплата наличными/).getByRole("button", { name: "Провести оплату" }).click();
+  // Второй чек — с одной парой и без слов о связи.
+  await expect(done).toBeVisible();
+  await expect(done).not.toContainText("Связь прерывалась");
+  await done.getByRole("button", { name: "Готово" }).click();
+  await expect(page.locator(".m-item")).toHaveCount(0);
+  errors.splice(0);
+});
+
+test("1115, 1130: связь вернулась — сдача и без новой цифры; отказ в оплате запоздавший расчёт не стирает", async () => {
+  await add("дутики");
+  await expect.poll(due).toBeGreaterThan(0);
+  const one = await due();
+  await page.getByRole("button", { name: "Оплатить" }).click();
+  const pay = win(/^Оплата наличными/);
+  await pay.getByRole("button", { name: "Провести оплату" }).waitFor();
+  await page.route("**/api/v1/pos/quote", (r) => r.abort());
+  await pay.getByLabel("Получено от покупателя").fill(String(one + 5000));
+  await expect(pay.getByRole("alert")).toContainText("Нет связи");
+  await page.unroute("**/api/v1/pos/quote");
+  await expect(pay.getByRole("alert")).toHaveCount(0);
+  await expect(pay.locator(".uk-rmk__total, [class*=total]").last()).toContainText("5 000");
+  // Расчёт идёт 1,5 с, отказ приходит раньше.
+  const slow = async (r: Route) => {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.continue();
+  };
+  await page.route("**/api/v1/pos/quote", slow);
+  await page.route("**/api/v1/pos/checks", (r) => r.fulfill({ status: 422, json: { code: "validation", message: "Остаток изменился" } }));
+  const counted = page.waitForResponse("**/api/v1/pos/quote");
+  await pay.getByLabel("Получено от покупателя").fill(String(one));
+  await page.waitForRequest("**/api/v1/pos/quote");
+  await pay.getByRole("button", { name: "Провести оплату" }).click();
+  await expect(pay.getByRole("alert")).toContainText("Остаток изменился");
+  await counted;
+  await page.waitForTimeout(500);
+  await expect(pay.getByRole("alert")).toContainText("Остаток изменился");
+  await page.unroute("**/api/v1/pos/quote");
+  await page.unroute("**/api/v1/pos/checks");
+  await pay.getByRole("button", { name: "Провести оплату" }).click();
+  await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
+  errors.splice(0);
 });
 
 test("смешанная оплата: способ и наличная часть выбираются в окне оплаты", async () => {
@@ -135,7 +211,9 @@ test("состав смены: просьба о бейдже и PIN-коде о
   const w = win("Состав смены");
   await expect(w.getByRole("button", { name: "Окончание работы" })).toBeVisible();
   const text = await w.innerText();
-  expect(text.match(/бейдж/g)).toHaveLength(1);
+  // Второе слово — кнопка «Сканировать бейдж» (замечание 1113), просьба одна.
+  await expect(w.getByRole("button", { name: "Сканировать бейдж" })).toBeVisible();
+  expect(text.replace("Сканировать бейдж", "").match(/бейдж/g)).toHaveLength(1);
   expect(text).not.toContain("PIN-код");
   await w.getByRole("button", { name: "Закрыть" }).click();
   await expect(w).toHaveCount(0);

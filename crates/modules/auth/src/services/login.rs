@@ -85,7 +85,7 @@ pub async fn register_people(db: &Db, req: &RegisterPeopleRequest) -> AppResult<
     let mut tx = db.tenant_tx(owner.tenant_id).await?;
     let users = repo::active_users(&mut tx).await?;
     tx.commit().await?;
-    Ok(users.into_iter().map(|u| lock_user(u, false)).collect())
+    Ok(users.into_iter().map(lock_user).collect())
 }
 
 /// Регистрация компьютера или телефона по e-mail и паролю владельца (ТЗ 4.3).
@@ -135,12 +135,13 @@ pub async fn register_device(db: &Db, req: &RegisterDeviceRequest) -> AppResult<
     })
 }
 
-fn lock_user(u: repo::LockUser, own_device: bool) -> LockScreenUser {
+fn lock_user(u: repo::LockUser) -> LockScreenUser {
     LockScreenUser {
         user_id: u.id,
         display_name: display_name(&u.first_name, u.last_name.as_deref()),
         role_name: u.role_name,
-        own_device,
+        own_device: false,
+        face: false,
     }
 }
 
@@ -149,11 +150,16 @@ pub async fn lock_screen_users(db: &Db, device: DeviceCtx) -> AppResult<Vec<Lock
     let mut tx = db.tenant_tx(device.tenant_id).await?;
     let owner = devices::owner(&mut tx, device.device_id).await?;
     let users = repo::active_users(&mut tx).await?;
+    let face = super::face::owner(&mut tx, device.device_id).await?;
     tx.commit().await?;
     Ok(users
         .into_iter()
         .filter(|u| owner.is_none_or(|o| o == u.id))
-        .map(|u| lock_user(u, owner.is_some()))
+        .map(|u| LockScreenUser {
+            own_device: owner.is_some(),
+            face: face == Some(u.id),
+            ..lock_user(u)
+        })
         .collect())
 }
 

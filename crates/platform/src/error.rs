@@ -35,6 +35,9 @@ pub enum AppError {
     /// Запись изменили на другом компьютере (§8.6 «конфликт версий»).
     #[error("{0}")]
     Conflict(String),
+    /// Чек, возврат или кассовая операция с этим номером уже проведены, а прислали другое (замечание 1101).
+    #[error("{0}")]
+    AlreadyPosted(String),
     /// Полную инвентаризацию не начать: касса с открытой сменой без связи. Владелец может начать под свою ответственность.
     #[error("{0}")]
     RegistersOffline(String),
@@ -84,6 +87,7 @@ impl AppError {
             AppError::Locked(_) => (StatusCode::LOCKED, "locked"),
             AppError::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            AppError::AlreadyPosted(_) => (StatusCode::CONFLICT, "already_posted"),
             AppError::RegistersOffline(_) => (StatusCode::CONFLICT, "registers_offline"),
             AppError::NoNumber => (StatusCode::CONFLICT, "no_number"),
             AppError::ServerOld => (StatusCode::CONFLICT, "server_old"),

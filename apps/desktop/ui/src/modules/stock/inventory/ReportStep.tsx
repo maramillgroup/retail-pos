@@ -23,6 +23,8 @@ export function ReportStep({ env, doc, units, onDecided }: { env: StockEnv; doc:
   // С правом на закупочную цену — сумма и под ней количество, без него — количество.
   const loss = (label: string, sum: number | null, qty: string) => ({ label, value: seeCost ? signedMoney(sum) : qty || none, sub: seeCost ? (qty ? tr("inventory.qty_by_cost", { qty }) : none) : undefined });
   const moved = review?.moved.length ?? 0;
+  // Пересортица — две строки расхождения и одно решение. Не отклонённых больше, чем ждут, — часть подтверждена.
+  const accepted = (review?.rows ?? []).filter((r) => !r.rejected && !(r.kind === "regrade" && r.qty_diff > 0)).length > doc.reviews_open;
   const tiles = [
     { label: tr("inventory.fact"), value: unitsText(units, doc.qty) || "0", sub: [placesCount(doc.places_done), countTime(doc.started_at, doc.finished_at)].filter(Boolean).join(" · ") },
     ...(review && full
@@ -53,7 +55,8 @@ export function ReportStep({ env, doc, units, onDecided }: { env: StockEnv; doc:
           </>
         ) : (
           <>
-            {tr(moved ? "inventory.done_partial" : "inventory.done_unchanged")}
+            {accepted && `${tr("inventory.done_accepted")} `}
+            {(moved > 0 || !accepted) && tr(moved ? "inventory.done_partial" : "inventory.done_unchanged")}
             {doc.reviews_open > 0 && (
               <>
                 {" "}

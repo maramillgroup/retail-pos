@@ -95,6 +95,9 @@ pub struct LockScreenUser {
     pub role_name: String,
     /// Устройство личное, сотрудник — его владелец: других в списке нет (ADR-0107).
     pub own_device: bool,
+    /// На этом телефоне включён его Face ID или отпечаток (ADR-0096): кнопка — только у него (замечание 1137).
+    #[serde(default)]
+    pub face: bool,
 }
 
 /// Кто может подтвердить действие другого сотрудника (замечание 617): в окне — только те, у кого есть нужное право.
@@ -168,6 +171,8 @@ pub struct FaceEnableRequest {
 pub struct FaceLoginStart {
     pub challenge: String,
     pub credential_id: Option<String>,
+    /// Чей ключ: войдёт он, кого бы ни выбрали на экране.
+    pub user_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

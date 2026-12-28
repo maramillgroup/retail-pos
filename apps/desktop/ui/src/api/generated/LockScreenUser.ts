@@ -7,4 +7,8 @@ export type LockScreenUser = { user_id: string, display_name: string, role_name:
 /**
  * Устройство личное, сотрудник — его владелец: других в списке нет (ADR-0107).
  */
-own_device: boolean, };
+own_device: boolean, 
+/**
+ * На этом телефоне включён его Face ID или отпечаток (ADR-0096): кнопка — только у него (замечание 1137).
+ */
+face: boolean, };

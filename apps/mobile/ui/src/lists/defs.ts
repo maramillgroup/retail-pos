@@ -32,7 +32,7 @@ import type { ListDef } from "./ListScreen";
 
 /** Списки программы: что загрузить и как показать строку. Права, отбор и суммы — на сервере, те же, что на компьютере. */
 
-const dots = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+const dots = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join("\u00a0· ");
 const PAIRS = trForms("common.pair_forms");
 const pairs = (n: number) => `${n} ${plural(n, PAIRS)}`;
 

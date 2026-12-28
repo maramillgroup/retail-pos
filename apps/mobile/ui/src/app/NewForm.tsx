@@ -48,8 +48,8 @@ export function NewForm({ what, parent, title }: { what: string; parent: string;
 function Form({ what, close }: { what: string; close: () => void }): ReactNode {
   const { session, me, onLock, toast } = useEnv();
   const env = { session, me, onLock };
-  const saved = () => {
-    toast(tr("staff.saved"));
+  const saved = (text: string) => () => {
+    toast(text);
     close();
   };
   const open = (href: string) => window.location.replace(href);
@@ -57,11 +57,11 @@ function Form({ what, close }: { what: string; close: () => void }): ReactNode {
     case "stock/inventory:1":
       return <NewInventory env={env} onClose={close} />;
     case "stock/suppliers:1":
-      return <SupplierPanel session={session} supplier={null} canEdit onSaved={saved} onClose={close} />;
+      return <SupplierPanel session={session} supplier={null} canEdit onSaved={saved(tr("m.supplier_added"))} onClose={close} />;
     case "stock/places:1":
     case "stock/places:place":
     case "stock/places:rack":
-      return <PlaceForm rack={what.endsWith("rack")} close={close} saved={saved} />;
+      return <PlaceForm rack={what.endsWith("rack")} close={close} saved={saved(tr(what.endsWith("rack") ? "m.rack_added" : "m.place_added"))} />;
     case "sales/promos:1":
       return <PromoPanel env={env} promo={null} onClose={close} onSaved={(p) => open(`#/sales/promos/${p.promo.id}`)} />;
     case "sales/orders:1":
@@ -73,7 +73,7 @@ function Form({ what, close }: { what: string; close: () => void }): ReactNode {
         </SettingsAccess.Provider>
       );
     case "money/expenses:1":
-      return <ExpenseForm close={close} saved={saved} />;
+      return <ExpenseForm close={close} saved={saved(tr("m.expense_added"))} />;
     case "staff/employees:1":
       return <EmployeeForm close={close} />;
     default:

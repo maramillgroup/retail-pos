@@ -2041,3 +2041,58 @@ async fn new_program_version_is_offered_and_told_once() {
     tx.commit().await.unwrap();
     assert_eq!(call(&app, "GET", path, &[], None).await.status, StatusCode::NO_CONTENT);
 }
+
+/// Замечания 1123, 1124: добавление в черновик переоценки пишется без «× 0», а уведомление называет пары, а не штуки.
+#[tokio::test]
+async fn a_revaluation_is_told_in_pairs() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (sku37, sku38, refs) = receipt(&app, &owner).await;
+    let reason = refs["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["operation"] == "revalue")
+        .unwrap()["id"]
+        .clone();
+    let draft = post(
+        &app,
+        &owner,
+        "/api/v1/stock/revaluations",
+        json!({ "doc_date": "2026-12-02", "lines": [] }),
+    )
+    .await;
+    let doc = id(&draft.body["id"]);
+    let saved = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{doc}"),
+        json!({ "version": draft.body["version"], "doc_date": "2026-12-02", "reason_id": reason, "lines": [
+            { "sku_id": sku37, "new_price": 1_900_000 }, { "sku_id": sku38, "new_price": 1_900_000 }
+        ] }),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let history = get(&app, &owner, &format!("/api/v1/stock/documents/{doc}/history"))
+        .await
+        .body;
+    let comments = history.to_string();
+    assert!(comments.contains("добавлено: Ботильоны замша · 37"), "{comments}");
+    assert!(!comments.contains("× 0"), "{comments}");
+
+    let posted = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/revaluations/{doc}/post"),
+        json!({ "confirmation": pin("4821") }),
+    )
+    .await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    run_outbox(&t).await;
+    let all = get(&app, &owner, "/api/v1/notify/notifications").await.body;
+    let mine = of(all["items"].as_array().unwrap(), "my.revalue");
+    let sub = mine[0]["sub"].as_str().unwrap();
+    assert!(sub.contains("5 пар") && !sub.contains("шт"), "{sub}");
+}

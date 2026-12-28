@@ -6,7 +6,7 @@ import { Row, type RowView } from "../ui/Row";
 
 const PAIRS = trForms("common.pair_forms");
 export const pairs = (n: number) => `${n} ${plural(n, PAIRS)}`;
-export const dots = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+export const dots = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join("\u00a0· ");
 export const named = (list: [string, string][], key: string) => list.find(([k]) => k === key)?.[1] ?? key;
 export const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export const facts = (items: ([string, string | null | undefined] | null)[]): FactItem[] => items.flatMap((i) => (i && i[1] ? [{ label: i[0], value: i[1] }] : []));

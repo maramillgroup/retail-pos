@@ -87,6 +87,7 @@ import { OrderPlate } from "./OrderPlate";
 import { CheckTape, checkNo, lineTitle, promoText } from "./CheckTape";
 import { useReceiptLook, type ReceiptLook } from "./receiptLook";
 import { flushHeld, hasHeld, holdLater, keepDraft } from "./autoHold";
+import { afterPosted } from "./posted";
 import {
   api,
   RequestError,
@@ -109,7 +110,7 @@ import {
   type StockProduct,
 } from "../../api/client";
 import { isPlaceLabel, isPlaceQuery, noBarcodeText } from "../../app/scan";
-import { useLink } from "../../api/link";
+import { useLink, useReconnect } from "../../api/link";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
 import { setHashQuietly } from "../../app/nav";
@@ -137,7 +138,7 @@ const MIXED_KEY = detectPlatform(navigator.userAgent) === "macos" ? "F12" : "F11
 
 type Modal =
   | { kind: "pay" }
-  | { kind: "done"; check: CheckView }
+  | { kind: "done"; check: CheckView; /** Связь прерывалась — что вышло с чеком (замечание 1101). */ note?: string }
   | { kind: "held" }
   | { kind: "history" }
   | { kind: "check"; id: string; back: boolean }
@@ -224,13 +225,17 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
       .then((r) => setReasons(r.reasons))
       .catch(() => undefined);
   }, [load, env.session]);
+  // Касса не загрузилась без связи — загружается сама, когда связь вернётся. Набранный чек остаётся на экране.
+  useReconnect(() => {
+    if (!pos) void load();
+  });
   // Смены нет: что происходит на других компьютерах и есть ли связь, видно без перезахода в кассу (ADR-0082).
   const waiting = pos !== null && !pos.shift;
   useEffect(() => {
     if (!waiting) return;
     const t = window.setInterval(() => {
       api
-        .posState(env.session)
+        .posStateNow(env.session)
         .then((p) => (p.shift ? void load() : setPos(p)))
         .catch(() => undefined);
     }, 5_000);
@@ -505,7 +510,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     setCheckId(crypto.randomUUID());
     void api
       .deleteHeld(env.session, id)
-      .then(() => api.posState(env.session))
+      .then(() => api.posStateNow(env.session))
       .then(setPos)
       .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -700,7 +705,10 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     if (modal === null) scanRef.current?.focus();
   }, [modal, lines]);
 
-  const add = (sku: string, label: string) => {
+  /** Добавленный товар до ответа сервера: название и цена уже были в поиске (замечание 1131). */
+  const known = useRef(new Map<string, { label: string; price?: number }>());
+  const add = (sku: string, label: string, price?: number) => {
+    known.current.set(sku, { label, price });
     setLines((ls) => {
       const i = ls.findIndex((l) => l.sku_id === sku);
       if (i < 0) return [...ls, { sku_id: sku, qty: 1, discount: 0 }];
@@ -784,7 +792,57 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     setPartAsked(false);
     setCheckId(crypto.randomUUID());
   };
-  const refresh = async () => setPos(await api.posState(env.session));
+  const refresh = async () => setPos(await api.posStateNow(env.session));
+  /** Чек, про который неизвестно, проведён ли он: на оплату не пришёл ответ (замечание 1101). */
+  const [unsure, setUnsure] = useState<string | null>(null);
+  const settled = useRef("");
+  const lost = useRef("");
+  // Чек проведён: новый чек — пустой или с тем, что добавили после оплаты; деньги за проведённое второй раз не взять.
+  const settle = (c: CheckView, broken: boolean) => {
+    if (settled.current === c.id) return;
+    settled.current = c.id;
+    setUnsure(null);
+    // На экране уже другой чек — его не трогать.
+    const mine = c.id === checkId;
+    const { rest, gone } = mine ? afterPosted(lines, c) : { rest: [], gone: false };
+    if (mine) {
+      const [buyer, by, auto] = [customer, seller, autoSeller.current];
+      reset();
+      // Следующий чек — снова «Наличные» (замечание 422).
+      setPay("cash");
+      if (rest.length > 0) {
+        setLines(rest);
+        setCustomer(buyer);
+        pickSeller(by, auto);
+      }
+    }
+    const note = rest.length > 0 ? (gone ? "pos.paid_check_differs" : "pos.paid_rest_stays") : gone ? "pos.paid_more_than_cart" : "pos.paid_after_all";
+    setModal({ kind: "done", check: c, note: broken ? tr(note) : undefined });
+    void refresh().catch(() => undefined);
+  };
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
+  // Спрашивать, пока не ответят: проведён — показать, нет такого чека — оплачивать заново тем же номером.
+  useEffect(() => {
+    if (unsure === null) return;
+    let live = true;
+    const ask = () =>
+      api.posCheckNow(env.session, unsure).then(
+        (c) => {
+          if (!live) return;
+          if (c.status === "held") setUnsure(null);
+          else settleRef.current(c, true);
+        },
+        (e: unknown) => {
+          if (live && e instanceof RequestError && !e.offline && e.status < 500) setUnsure(null);
+        },
+      );
+    const t = window.setInterval(() => void ask(), 2_500);
+    return () => {
+      live = false;
+      window.clearInterval(t);
+    };
+  }, [unsure, env.session]);
   const askRemove = useNeedsPin("remove_line");
   const less = (sku: string) => setLines((ls) => ls.map((x) => (x.sku_id === sku ? { ...x, qty: Math.max(1, x.qty - 1) } : x)));
   const drop = (sku: string) => setLines((ls) => ls.filter((x) => x.sku_id !== sku));
@@ -801,7 +859,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   useEffect(() => {
     const t = window.setInterval(() => {
       api
-        .posState(env.session)
+        .posStateNow(env.session)
         .then((p) => {
           if (closing.current) return;
           // Смену продолжили на другом компьютере — касса здесь закрывается (ADR-0082).
@@ -844,10 +902,43 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     if (quote.shortages.length > 0 && noStock !== shortKey(quote)) return setModal({ kind: "nostock" });
     setModal({ kind: "pay" });
   };
+  /** Сервер ответил «этот чек уже проведён, а прислали другое» — взять проведённый. */
+  const posted = (e: unknown): Promise<CheckView> => {
+    if (e instanceof RequestError && e.code === "already_posted") return api.posCheckNow(env.session, checkId);
+    throw e;
+  };
+  const payCheck = async (pays: { method: string; amount: number; cash_given: number | null }[]) => {
+    setUnsure(null);
+    let broken = checkId === lost.current;
+    const sent = api.createCheck(env.session, checkInput(pays, false));
+    paying.current = sent;
+    const c = await sent
+      .catch((e: unknown) => {
+        broken = true;
+        return posted(e);
+      })
+      .catch((e: unknown) => {
+        // Остаток или цена изменились — пересчитать: окно подтверждения спросит снова (замечание 434).
+        setLines((ls) => [...ls]);
+        if (e instanceof RequestError && (e.offline || e.status >= 500)) {
+          lost.current = checkId;
+          setUnsure(checkId);
+          throw new RequestError(0, "unsure", tr("pos.payment_unsure"));
+        }
+        throw e;
+      })
+      .finally(() => (paying.current = undefined));
+    settle(c, broken);
+  };
   const hold = async (): Promise<boolean> => {
     if (lines.length === 0) return true;
     try {
-      await api.createCheck(env.session, checkInput([], true));
+      const c = await api.createCheck(env.session, checkInput([], true)).catch(posted);
+      // Чек, который откладывают, уже оплачен: ответ на оплату потерялся.
+      if (c.status !== "held") {
+        settle(c, true);
+        return false;
+      }
       reset();
       // Следующий чек — снова «Наличные», как после оплаты (замечания 422 и 1003).
       setPay("cash");
@@ -856,6 +947,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       setToast(tr("pos.check_held"));
       return true;
     } catch (e) {
+      setModal(null);
       setNotice({ kind: "error", text: errText(env, e, tr("pos.hold_failed")) ?? "" });
       return false;
     }
@@ -863,7 +955,6 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   // Смену закрывают с набранным чеком — он уходит в «Отложенные», и окно спросит о нём, а не потеряет.
   const closeShift = async (last?: string) => {
     if (await hold()) setModal({ kind: "close", last });
-    else setModal(null);
   };
   // Покупатель отложенного чека; без права искать покупателей — только имя, чтобы чек его не потерял.
   const heldCustomer = async (c: CheckView): Promise<CustomerFound | null> => {
@@ -877,7 +968,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     try {
       const c = await api.posCheck(env.session, s.id);
       const kept = await heldCustomer(c);
-      if (!(await hold())) return setModal(null);
+      if (!(await hold())) return;
       // Акции считаются заново, ручная скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
       setLines(c.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount_kind === "manual" ? l.discount : 0, discount_bp: null })));
       setBirthday(c.lines.some((l) => l.discount_kind === "birthday"));
@@ -931,7 +1022,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     if (e.key !== "Enter") return;
     e.preventDefault();
     const picked = at && found[at[0]]?.skus[at[1]];
-    if (picked) return add(picked.sku_id, `${found[at[0]].name} · ${picked.size_label ?? "—"}`);
+    if (picked) return add(picked.sku_id, `${found[at[0]].name} · ${picked.size_label ?? "—"}`, found[at[0]].sale_price);
     const t = q.trim();
     // Пустое поле — Enter оплачивает (ADR-0041).
     if (!t) return payNow();
@@ -939,26 +1030,28 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     const latin = latinText(t);
     if (/^\d{6,}$/.test(t) || BADGE.test(latin.toUpperCase()) || (found.length === 0 && isPlaceLabel(t))) return void scan(latin);
     const only = found.length === 1 ? found[0].skus.filter((s) => freeOf(s) > 0) : [];
-    if (only.length === 1) add(only[0].sku_id, `${found[0].name} · ${only[0].size_label ?? "—"}`);
+    if (only.length === 1) add(only[0].sku_id, `${found[0].name} · ${only[0].size_label ?? "—"}`, found[0].sale_price);
   };
 
   const view = (sku: string) => quote?.lines.find((x) => x.sku_id === sku);
   const cart: PosLine[] = lines.map((l, i) => {
     const v = view(l.sku_id);
+    const early = v ? undefined : known.current.get(l.sku_id);
     const last = v && v.stock === l.qty ? LAST[v.unit_code] ?? LAST.pcs : null;
     return {
       key: l.sku_id,
       n: i + 1,
-      name: v ? lineTitle(v) : "…",
+      name: v ? lineTitle(v) : (early?.label ?? "…"),
       code: v?.barcode ?? "",
       stock: last ?? (v ? String(v.stock).replace("-", "−") : ""),
       stockText: last ?? (v ? tr("pos.in_store", { stock: v.stock }) : ""),
       short: v && v.stock < l.qty ? [tr("pos.short_line", { qty: l.qty, stock: Math.max(v.stock, 0) }), v.reserved > 0 ? tr("orders.reserved_hint", { count: v.reserved }).toLowerCase() : ""].filter(Boolean).join(" · ") : undefined,
       qty: l.qty,
-      price: formatMoney(v?.price ?? 0),
+      price: v ? formatMoney(v.price) : early?.price === undefined ? "…" : formatMoney(early.price),
       disc: v && v.discount > 0 ? `−${formatMoney(v.discount)}` : "",
       promo: v ? promoText(v) : undefined,
-      sum: formatMoney(v?.amount ?? 0),
+      // Сумму считает сервер: до ответа известна только цена одной пары.
+      sum: v ? formatMoney(v.amount) : early?.price !== undefined && l.qty === 1 ? formatMoney(early.price) : "…",
       noDisc: v?.prepaid ? tr("pos.order_no_discount") : undefined,
     };
   });
@@ -1004,7 +1097,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     setDropHeld,
     checkInput,
     look,
-    paying,
+    payCheck,
+    unsure,
     partBad,
     payOff,
     pickPay,
@@ -1142,7 +1236,7 @@ function Sale(props: SaleProps) {
                             label={freeOf(s) > 0 ? `${s.size_label ?? "—"} · ${freeOf(s)}` : (s.size_label ?? "—")}
                             none={freeOf(s) <= 0}
                             ariaLabel={tr("pos.product_size", { p: p.name, sizeLabel: s.size_label ?? "—", qty: freeOf(s) > 0 ? tr("pos.in_store_suffix", { qty: freeOf(s) }) : tr("pos.none_in_store_suffix") })}
-                            onClick={() => add(s.sku_id, `${p.name} · ${s.size_label ?? "—"}`)}
+                            onClick={() => add(s.sku_id, `${p.name} · ${s.size_label ?? "—"}`, p.sale_price)}
                           />
                         ))}
                       />
@@ -1295,7 +1389,6 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
     customer,
     order,
     pay,
-    setPay,
     modal,
     toast,
     setModal,
@@ -1308,10 +1401,9 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
     held,
     dropHeld,
     setDropHeld,
-    checkInput,
     look,
-    paying,
-    reset,
+    payCheck,
+    unsure,
     refresh,
     askRemove,
     less,
@@ -1337,25 +1429,11 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           rules={rules}
           top={payTop}
           onClose={() => setModal(null)}
-          onPaid={async (pays) => {
-            const sent = api.createCheck(env.session, checkInput(pays, false));
-            paying.current = sent;
-            const c = await sent
-              .catch((e: unknown) => {
-                // Остаток или цена изменились — пересчитать: окно подтверждения спросит снова (замечание 434).
-                setLines((ls) => [...ls]);
-                throw e;
-              })
-              .finally(() => (paying.current = undefined));
-            reset();
-            // Следующий чек — снова «Наличные» (замечание 422).
-            setPay("cash");
-            await refresh();
-            setModal({ kind: "done", check: c });
-          }}
+          unsure={unsure !== null}
+          onPaid={payCheck}
         />
       )}
-      {modal?.kind === "done" && <DoneDialog env={env} look={look} check={modal.check} onClose={() => setModal(null)} />}
+      {modal?.kind === "done" && <DoneDialog env={env} look={look} check={modal.check} note={modal.note} onClose={() => setModal(null)} />}
       {modal?.kind === "nostock" && quote && (
         <PosConfirm
           right="pos.sell.no_stock"
@@ -1522,7 +1600,11 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           drawer={shift?.cash_now ?? 0}
           rules={rules}
           reasons={reasons}
-          onClose={() => setModal(null)}
+          onClose={() => {
+            setModal(null);
+            // Операция могла пройти, хотя ответ не пришёл (замечание 1101): наличные в кассе — заново.
+            void refresh().catch(() => undefined);
+          }}
           onDone={(p, text) => {
             setPos(p);
             setModal(null);
@@ -1579,6 +1661,7 @@ function PayDialog({
   part,
   rules,
   top,
+  unsure,
   onClose,
   onPaid,
 }: {
@@ -1592,18 +1675,32 @@ function PayDialog({
   part: number | null;
   rules: ReturnType<typeof moneyRules>;
   top?: ReactNode;
+  /** Ответ на оплату не пришёл, касса узнаёт, прошла ли она (замечание 1101). */
+  unsure: boolean;
   onClose: () => void;
   onPaid: (pays: { method: string; amount: number; cash_given: number | null }[]) => Promise<void>;
 }) {
   const [given, setGiven] = useState("");
   const [calc, setCalc] = useState<(QuoteView & { part: number | null }) | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** `calc` — расчёт сдачи не удался: уходит со следующим расчётом. Отказ в самой оплате остаётся, пока его не прочитали
+   *  и не изменили сумму: запоздавший расчёт его не стирает (замечание 1130). */
+  const [error, setErrorAs] = useState<{ text: string; calc: boolean } | null>(null);
+  const setError = (text: string | null) => setErrorAs(text === null ? null : { text, calc: false });
   const [busy, setBusy] = useState(false);
+  /** Расчёт не дошёл до сервера — повторять, пока связь не вернётся: ошибка уходит сама (замечание 1115). */
+  const [again, setAgain] = useState(0);
+  // Узнали, что оплата не прошла, — провести её можно снова.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !unsure) setError(null);
+    asked.current = unsure;
+  }, [unsure]);
   const givenT = given.trim() ? parseMoneyField(given, rules) : null;
   const cashDue = method === "mixed" ? (part ?? 0) : quote.total;
   useEffect(() => {
     if (method === "card") return;
     let live = true;
+    let retry = 0;
     const t = window.setTimeout(() => {
       api
         .quote(env.session, lines, { cash_given: givenT, cash_part: method === "mixed" ? part : null, customer_id: customerId, birthday, order_id: orderId })
@@ -1611,19 +1708,22 @@ function PayDialog({
           if (!live) return;
           setCalc({ ...q, part });
           // Ошибка пересчёта для недонабранной суммы не остаётся после исправления (замечание 316).
-          setError(null);
+          setErrorAs((x) => (x?.calc ? null : x));
         })
         .catch((e: unknown) => {
           // «Получено меньше» — только по «Провести оплату», не пока сумма набирается.
-          if (live && !(e instanceof RequestError && e.status === 422)) setError(errText(env, e, tr("pos.calc_failed")));
+          if (!live || (e instanceof RequestError && e.status === 422)) return;
+          setErrorAs((x) => (x && !x.calc ? x : { text: errText(env, e, tr("pos.calc_failed")) ?? "", calc: true }));
+          if (e instanceof RequestError && e.offline) retry = window.setTimeout(() => setAgain((n) => n + 1), 2_000);
         });
     }, 100);
     return () => {
       live = false;
       window.clearTimeout(t);
+      window.clearTimeout(retry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [givenT, method, part]);
+  }, [givenT, method, part, again]);
   // Остаток картой ещё считает сервер — проводить рано.
   const rest = part !== null && calc?.part === part ? calc.card_rest : null;
   const wait = busy || (method === "mixed" && rest === null);
@@ -1672,7 +1772,7 @@ function PayDialog({
             label={tr("pos.received_from_customer")}
             money
             value={given}
-            error={error}
+            error={error?.text}
             onChange={(e) => {
               setGiven(e.target.value);
               setError(null);
@@ -1695,13 +1795,13 @@ function PayDialog({
           <PosTotal small label={tr("pos.change")} value={givenT !== null && calc?.change != null ? formatMoney(calc.change) : "—"} />
         </>
       )}
-      {method === "card" && <PosError>{error}</PosError>}
+      {method === "card" && <PosError>{error?.text}</PosError>}
       <div className="uk-rmk__actions">
         <PosButton kind="plain" onClick={onClose}>
           {tr("kit.cancel")}
         </PosButton>
         <PosButton kind="go" disabled={wait} onClick={() => void submit()}>
-          {issue ? tr("pos.issue") : tr("pos.make_payment")}
+          {busy ? tr("pos.paying") : issue ? tr("pos.issue") : tr("pos.make_payment")}
         </PosButton>
       </div>
     </PosModal>
@@ -1712,7 +1812,7 @@ function PayDialog({
  * «Чек проведён» (в макете окна нет — кассовый вид): итог, получено, сдача крупно; № фискального чека внешней кассы —
  * только цифры (замечание 289); «Печать», «Отправить в WhatsApp», «Готово» (Enter).
  */
-function DoneDialog({ env, look, check, onClose }: { env: PosEnv; look: ReceiptLook | null; check: CheckView; onClose: () => void }) {
+function DoneDialog({ env, look, check, note, onClose }: { env: PosEnv; look: ReceiptLook | null; check: CheckView; note?: string; onClose: () => void }) {
   const after = prefs.afterPay();
   const [fiscal, setFiscal] = useState(check.fiscal_number ?? "");
   const [fiscalErr, setFiscalErr] = useState<string | null>(null);
@@ -1753,6 +1853,7 @@ function DoneDialog({ env, look, check, onClose }: { env: PosEnv; look: ReceiptL
   ].join("\n");
   return (
     <PosModal view title={tr("pos.check_posted", { ret: ret ? tr("common.return") : tr("kit.check"), check: checkNo(check.kind, check.number) })} width={520} onClose={() => void finish()}>
+      {note && <PosNote>{note}</PosNote>}
       <PosRow label={ret ? tr("pos.to_return") : tr("kit.total")} value={formatMoney(check.total)} strong />
       {check.payments.length > 1 && check.payments.map((p) => <PosRow key={p.method} label={p.method === "cash" ? tr("common.in_cash") : tr("common.by_card")} value={formatMoney(p.amount)} />)}
       {given !== null && <PosRow label={tr("pos.received")} value={formatMoney(given)} />}

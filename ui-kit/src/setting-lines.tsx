@@ -3,6 +3,7 @@ import { Checkbox, Pill } from "./buttons";
 import { useLeaveGuard } from "./leave";
 import { PickList } from "./picklist";
 import { tr } from "./i18n";
+import { NoBreak } from "./nobreak";
 
 /**
  * «Настройки» по образцу «Уведомлений» (ADR-0086): вкладка — карточки по смыслу в две колонки, в карточке — строки
@@ -128,7 +129,9 @@ export function SettingLine({
   };
   const text = (
     <>
-      <b>{name}</b>
+      <b>
+        <NoBreak text={name} />
+      </b>
       {summary !== undefined && summary !== "" && <small>{summary}</small>}
     </>
   );
