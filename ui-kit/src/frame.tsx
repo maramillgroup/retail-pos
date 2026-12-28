@@ -39,6 +39,7 @@ export function TopBar({
   userLine,
   menu,
   link,
+  update,
   bell,
 }: {
   crumbs: Crumb[];
@@ -59,6 +60,8 @@ export function TopBar({
   menu: StoreMenuItem[];
   /** Индикатор связи (`LinkDot`) — справа, перед меню магазина, на всех экранах (замечание 313). */
   link?: ReactNode;
+  /** Новая версия программы (`UpdateButton`) — перед меню магазина. */
+  update?: ReactNode;
   /** Колокольчик уведомлений и центр уведомлений — крайний справа (ADR-0046; макет TopBar). */
   bell?: ReactNode;
 }) {
@@ -132,6 +135,7 @@ export function TopBar({
       {/* Связь, сотрудник и колокольчик — одна группа справа на любой ширине (замечание 383). */}
       <div className="uk-topbar__right">
         {link}
+        {update}
         <div className="uk-store" ref={box}>
           <button type="button" className="uk-store__btn" aria-label={userName} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
             {/* Название магазина — в строке заголовка окна, здесь — кто вошёл (ADR-0089). Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}

@@ -1499,3 +1499,33 @@ pub async fn backup_failed(db: &Db, tenant: Uuid, on_pc: bool) -> AppResult<usiz
     tx.commit().await?;
     Ok(n)
 }
+
+/// «Вышла новая версия программы» (ADR-0105) — во всех магазинах сервера; об одной версии — один раз.
+pub async fn update_available(db: &Db, version: &str) -> AppResult<usize> {
+    let Some(def) = reg::event("system.update") else {
+        return Ok(0);
+    };
+    let mut tx = db.system_tx().await?;
+    let tenants: Vec<Uuid> = sqlx::query_scalar("SELECT notify_all_tenants()")
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let mut n = 0;
+    for tenant in tenants {
+        let mut tx = db.tenant_tx(tenant).await?;
+        n += create(
+            &mut tx,
+            tenant,
+            None,
+            def,
+            &format!("{}:{version}", def.code),
+            &i18n::t!("notify-update", version = version),
+            i18n::tr("notify-update-text"),
+            "",
+            None,
+        )
+        .await?;
+        tx.commit().await?;
+    }
+    Ok(n)
+}
