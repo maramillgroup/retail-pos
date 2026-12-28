@@ -163,7 +163,9 @@ test("1203: журнал и центр уведомлений открыты —
     window.location.hash = "#/notifications";
   });
   const row = (title: string) => page.getByRole("row").filter({ hasText: title });
-  await expect(page.getByRole("row").first()).toBeVisible();
+  // Поиск прошлого сценария запомнен за сотрудником.
+  await page.getByPlaceholder("Поиск по тексту уведомления").fill("");
+  await expect(page.getByRole("row").nth(1)).toBeVisible();
   const first = `Принтер журнала ${Date.now()}`;
   await say(first);
   await expect(row(first)).toBeVisible({ timeout: 30_000 });
