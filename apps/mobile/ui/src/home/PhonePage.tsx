@@ -57,7 +57,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
         </Block>
         <Block label={env.me.display_name}>
           <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => setOpen("profile")} />
-          {face && <Line title={tr("m.device_type")} value={tr(face.own_device ? "m.device_personal" : "m.device_shared")} onClick={env.me.permissions.includes("settings.devices") ? () => go("#/settings/devices") : undefined} />}
+          {face && <Line title={tr("m.device_type")} value={tr(face.own_device ? "m.device_personal" : "m.device_shared")} onClick={env.me.permissions.includes("settings.devices") ? () => go(`#/settings/security?card=${encodeURIComponent(tr("settings.devices_of_store"))}`) : undefined} />}
           {face && !face.own_device && <Line title={faceText.title()} sub={tr("m.face_shared")} />}
           {canFace && face?.own_device && <Switch label={faceText.title()} sub={tr("m.face_what")} on={mine} onChange={(on) => void switchFace(on)} />}
           {canFace === false && face?.own_device && <Line title={faceText.title()} sub={faceText.absent()} />}

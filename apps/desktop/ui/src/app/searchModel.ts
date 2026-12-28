@@ -3,7 +3,7 @@ import type { Me, SearchHit, SearchResult } from "../api/client";
 import { tr } from "../i18n";
 import { receiptNo } from "../modules/sales/Receipts";
 import { orderHref, orderNo, statusText, statusTone } from "../modules/sales/orders/model";
-import { settingsTabs } from "../modules/settings/tabs";
+import { securityParts, settingsTabs, type SecurityPart } from "../modules/settings/tabs";
 import { KB_HASH, TICKETS_HASH } from "../modules/assistant/links";
 import { stockTabs } from "../modules/stock/StockSection";
 import { KIND_BY_TYPE, KINDS, stockHref } from "../modules/stock/kinds";
@@ -161,9 +161,10 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.wrong_pin"), tr("settings.wrong_pin_after"), tr("settings.wrong_pin_notice")],
     [tr("settings.confirm_till")],
     [tr("settings.confirm_stock")],
-    [tr("settings.sign_in"), tr("settings.sign_in_how")],
+    [tr("settings.sign_in"), tr("settings.sign_in_how"), tr("settings.owner_password")],
+    [tr("settings.protection"), tr("settings.check_pins"), tr("settings.check_money")],
+    [tr("settings.devices_of_store"), tr("settings.device_unlink")],
   ],
-  devices: [[tr("settings.devices_of_store")]],
   customers: [
     [tr("customers.form")],
     [tr("customers.rules_and_consent"), tr("customers.rules"), tr("customers.pd_consent"), tr("customers.ask_marketing"), tr("customers.keep")],
@@ -186,12 +187,22 @@ const SETTINGS: Record<string, Card[]> = {
   look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.my_tables")], [tr("settings.menu_left")]],
 };
 
+/** Карточки «Конфиденциальности и безопасности» — каждая в своей части (ADR-0109). */
+const SECURITY_AT: Record<string, SecurityPart> = {
+  [tr("settings.confirm_till")]: "confirm",
+  [tr("settings.confirm_stock")]: "confirm",
+  [tr("settings.autolock")]: "login",
+  [tr("settings.wrong_pin")]: "login",
+  [tr("settings.sign_in")]: "login",
+  [tr("settings.protection")]: "overview",
+  [tr("settings.devices_of_store")]: "devices",
+};
+
 /** Как ещё ищут вкладку: «роль», «права», «телеграм». */
 const TAB_WORDS: Record<string, string> = {
   company: tr("search.words_company"),
   roles: tr("search.words_roles"),
-  security: tr("search.words_security"),
-  devices: tr("search.words_devices"),
+  security: `${tr("search.words_security")} ${tr("search.words_devices")}`,
   notify: tr("search.words_notify"),
   print: tr("search.words_print"),
   sync: tr("search.words_sync"),
@@ -215,6 +226,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
   const name = (s: string) => me.menu.find((m) => m.section === s)?.title;
   const settings = tr("settings.settings");
   const tabs = settingsTabs(me.permissions).filter((t) => t.href);
+  const parts = securityParts(me.permissions);
   return [
     ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section, words: SECTION_WORDS[m.section] })),
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),
@@ -231,7 +243,13 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
     ...(name("assistant") ? [{ title: tr("assistant.kb"), path: name("assistant"), href: KB_HASH, icon: "assistant" as const }] : []),
     ...(name("assistant") && can("ai.tickets.all") ? [{ title: tr("assistant.tickets"), path: name("assistant"), href: TICKETS_HASH, icon: "assistant" as const }] : []),
     ...tabs.map((t): Page => ({ title: t.label, path: settings, href: t.href ?? "", icon: "settings", words: TAB_WORDS[t.key] })),
-    ...tabs.flatMap((t) => (SETTINGS[t.key] ?? []).map(([title, ...rows]): Page => ({ title, rows, path: `${settings} › ${t.label}`, href: t.href ?? "", icon: "settings" }))),
+    ...tabs.flatMap((t) =>
+      (SETTINGS[t.key] ?? []).flatMap(([title, ...rows]): Page[] => {
+        // Части нет — нет и права: в поиске карточки не показывать.
+        const part = t.key === "security" ? parts.find((p) => p.key === SECURITY_AT[title]) : t;
+        return part ? [{ title, rows, path: `${settings} › ${t.label}`, href: part.href ?? "", icon: "settings" }] : [];
+      }),
+    ),
   ];
 }
 

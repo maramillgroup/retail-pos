@@ -39,6 +39,9 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<StoreDevice>> {
     let here = ctx.device()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let rows = devices::active(&mut tx, here.store_id).await?;
+    let open: Vec<Uuid> = sqlx::query_scalar("SELECT device_id FROM shifts WHERE status = 'open'")
+        .fetch_all(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(rows
         .into_iter()
@@ -48,6 +51,8 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<StoreDevice>> {
             name: d.name,
             platform: d.platform,
             owner_user_id: d.owner_user_id,
+            last_seen_at: d.last_seen_at.map(|t| t.to_rfc3339()),
+            shift_open: open.contains(&d.id),
         })
         .collect())
 }
@@ -87,6 +92,45 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
             } else {
                 i18n::tr("device-made-shared")
             }),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Отвязать другое устройство магазина, в том числе потерянное (ADR-0109): войти с него больше нельзя. Открытая на нём
+/// смена остаётся, её продолжают на другом устройстве (ADR-0082). Устройство владельца магазина отвязывает он сам.
+pub async fn revoke(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeleteRoleRequest) -> AppResult<()> {
+    if ctx.device()?.device_id == device_id {
+        return Err(AppError::Validation(i18n::tr("device-unlink-here").into()));
+    }
+    let by = req.confirmation.as_ref();
+    let who = super::confirm::confirm_by_any(db, ctx, Permission::SettingsDevices, by, Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if let Some(owner) = devices::owner(&mut tx, device_id).await?
+        && super::authz::is_owner(&mut tx, owner).await?
+        && !super::authz::is_owner(&mut tx, who.user_id).await?
+    {
+        return Err(AppError::Validation(i18n::tr("device-unlink-of-owner").into()));
+    }
+    let name = devices::revoke(&mut tx, device_id, who.user_id).await?;
+    sqlx::query("DELETE FROM face_keys WHERE device_id = $1")
+        .bind(device_id)
+        .execute(&mut *tx)
+        .await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(who.user_id),
+            device_id: ctx.device_id,
+            entity: "devices",
+            entity_id: device_id,
+            action: audit::Action::Update,
+            confirmed_by: who.by,
+            diff: Some(serde_json::json!({ "revoked": true, "name": name })),
+            comment: Some(i18n::tr("device-unlinked-remotely")),
         },
     )
     .await?;

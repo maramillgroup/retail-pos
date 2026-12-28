@@ -3961,6 +3961,58 @@ async fn accounts_are_changed_on_the_server_from_a_computer() {
     let again = pin_login(&lapp, &device, o.user_id, PIN).await;
     assert_eq!(rename(&again, "Новый вход").await.status, StatusCode::NO_CONTENT);
     assert_eq!(name(&local_db.owner).await, "Новый вход");
+
+    // Пароль владельца и чужое устройство — тоже на сервере (ADR-0109).
+    let body = json!({ "current_password": PASSWORD, "new_password": "another-password-1" });
+    let r = post(&lapp, &again, "/api/v1/auth/password/change", body).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let register = async |password: &str| {
+        let body = json!({ "email": EMAIL, "password": password, "device_name": "Телефон", "platform": "ios", "app_version": "1" });
+        call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await
+    };
+    assert_eq!(register(PASSWORD).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let phone = register("another-password-1").await;
+    let list = call(&lapp, "GET", "/api/v1/auth/devices", &[("authorization", &again)], None).await;
+    let list = list.body.as_array().unwrap().clone();
+    assert_eq!(list.len(), 2, "{list:?}");
+    assert!(list.iter().any(|d| d["this"] == true && d["last_seen_at"].is_string()));
+    let unlink = format!(
+        "/api/v1/auth/devices/{}/unlink",
+        phone.body["device_id"].as_str().unwrap()
+    );
+    let r = post(&lapp, &again, &unlink, confirm()).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let token = phone.body["device_token"].as_str().unwrap();
+    let r = call(
+        &capp,
+        "GET",
+        "/api/v1/auth/lock-screen/users",
+        &[("x-device-token", token)],
+        None,
+    )
+    .await;
+    assert_eq!(r.body["code"], "device_unknown");
+
+    // Отвязали сам этот компьютер: обмен узнаёт об этом, и войти на нём нельзя; его база цела.
+    sqlx::query("UPDATE devices SET revoked_at = now()")
+        .execute(&central.owner)
+        .await
+        .unwrap();
+    let keep: local::Keep = Arc::new(|| Box::pin(async { Ok(None) }));
+    local::spawn_pusher(local_db.owner.clone(), Net::open(&file), keep);
+    let users = "/api/v1/auth/lock-screen/users";
+    let mut last = Value::Null;
+    for _ in 0..50 {
+        last = call(&lapp, "GET", users, &[("x-device-token", &device)], None)
+            .await
+            .body;
+        if last["code"] == "device_unknown" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    assert_eq!(last["code"], "device_unknown");
+    assert_eq!(name(&local_db.owner).await, "Новый вход");
     std::fs::remove_file(&file).ok();
     central.drop().await;
     local_db.drop().await;

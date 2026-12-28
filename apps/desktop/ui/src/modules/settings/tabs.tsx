@@ -6,7 +6,7 @@ import { tr } from "../../i18n";
 /** Права сотрудника для вкладок «Настроек»: вкладка без права не показывается (замечания 138, 303, 304). */
 export const SettingsAccess = createContext<string[]>([]);
 
-export type SettingsTab = "company" | "roles" | "security" | "devices" | "notify" | "sync" | "print" | "customers" | "look" | "assist";
+export type SettingsTab = "company" | "roles" | "security" | "notify" | "sync" | "print" | "customers" | "look" | "assist";
 
 /**
  * Вкладки «Настроек» (макет Roles). Вкладка без права не показывается вовсе (замечание 138 к b1.6); «скоро» — только
@@ -20,9 +20,8 @@ export function settingsTabs(can: string[]): SectionTab[] {
   return [
     ...(company ? [{ key: "company", label: tr("settings.company"), href: "#/settings/company" }] : []),
     ...(can.includes("settings.roles") ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
-    // «PIN и защита» — сразу после «Ролей и прав», перед «Печатью» (замечание 350).
-    ...(can.includes("settings.security") ? [{ key: "security", label: tr("settings.pin_and_security"), href: "#/settings/security" }] : []),
-    ...(can.includes("settings.devices") ? [{ key: "devices", label: tr("settings.devices"), href: "#/settings/devices" }] : []),
+    // «Конфиденциальность и безопасность» — сразу после «Ролей и прав», перед «Печатью» (замечание 350).
+    ...(securityParts(can).length ? [{ key: "security", label: tr("settings.security_section"), href: "#/settings/security" }] : []),
     // Уведомления — у каждого: своя роль и «Мои каналы» (ADR-0046 п. 7).
     { key: "notify", label: tr("kit.notifications"), href: "#/settings/notify" },
     // «Печать» — по праву «Компания» (ТЗ 5.2): без раздела «Настройки» вкладка вела на другой экран (ADR-0081).
@@ -33,6 +32,23 @@ export function settingsTabs(can: string[]): SectionTab[] {
     // Внешний вид — у каждого (право «Внешний вид» есть у всех ролей; ТЗ 1.11, замечание 349).
     { key: "look", label: tr("common.appearance"), href: "#/settings/look" },
     ...(can.includes("settings.modules") ? [{ key: "modules", label: tr("settings.modules") }] : []),
+  ];
+}
+
+export type SecurityPart = "overview" | "confirm" | "login" | "devices";
+
+/** Части «Конфиденциальности и безопасности» по правам (ADR-0109). */
+export function securityParts(can: string[]): { key: SecurityPart; label: string; href: string }[] {
+  const root = "#/settings/security";
+  return [
+    ...(can.includes("settings.security")
+      ? [
+          { key: "overview" as const, label: tr("settings.security_overview"), href: root },
+          { key: "confirm" as const, label: tr("settings.security_confirm"), href: `${root}/confirm` },
+          { key: "login" as const, label: tr("settings.security_login"), href: `${root}/login` },
+        ]
+      : []),
+    ...(can.includes("settings.devices") ? [{ key: "devices" as const, label: tr("settings.devices"), href: `${root}/devices` }] : []),
   ];
 }
 

@@ -144,6 +144,12 @@ impl HttpUpstream {
         if !r.status().is_success() {
             let code = r.status().as_u16();
             let text = r.text().await.unwrap_or_default();
+            // Устройство отвязали на сервере учёта. Другой ответ 401 (прокси) этого не значит.
+            if code == 401
+                && serde_json::from_str::<contracts::api::ApiError>(&text).is_ok_and(|e| e.code == "device_unknown")
+            {
+                return Err(AppError::DeviceUnknown);
+            }
             // Отказ с объяснением для сотрудника (документ не забрать) — показать как есть.
             if code == 409
                 && let Ok(e) = serde_json::from_str::<contracts::api::ApiError>(&text)
@@ -808,19 +814,31 @@ pub async fn upstream_of(owner: &PgPool, net: &Net) -> AppResult<Option<HttpUpst
 pub(crate) async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     push_all(owner, up).await?;
     match presence_once(owner, up).await {
-        Err(AppError::DataRestored) => return Err(AppError::DataRestored),
+        Err(e @ (AppError::DataRestored | AppError::DeviceUnknown)) => return Err(e),
         // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
         Err(e) => tracing::debug!(error = %e, "sync: состояние компьютеров не получено"),
         Ok(()) => {}
     }
     match crate::pull::pull_all(owner, up).await {
-        Err(AppError::DataRestored) => Err(AppError::DataRestored),
+        Err(e @ (AppError::DataRestored | AppError::DeviceUnknown)) => Err(e),
         Err(e) => {
             tracing::info!(error = %e, "sync: чужие изменения не получены");
             Ok(())
         }
         Ok(_) => Ok(()),
     }
+}
+
+/// Компьютер отвязали на сервере учёта (ADR-0109): войти на нём больше нельзя, неотправленное остаётся в его базе и
+/// уйдёт, если подключить его к тому же магазину.
+async fn unlinked(owner: &PgPool) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE devices SET revoked_at = now(), updated_at = now()
+         WHERE revoked_at IS NULL AND id = (SELECT device_id FROM sync_state WHERE id = 1)",
+    )
+    .execute(owner)
+    .await?;
+    Ok(())
 }
 
 /// Отправка в фоне: сразу при изменениях, без связи — повтор с растущей паузой от 1 с до 5 мин (ТЗ §3.3); выход в
@@ -846,6 +864,10 @@ pub fn spawn_pusher(owner: PgPool, net: Net, keep: Keep) {
                 Err(AppError::DataRestored) => {
                     tracing::info!("sync: магазин восстановлен из копии — данные загружаются заново");
                     reload(&owner, &up, &keep).await
+                }
+                Err(AppError::DeviceUnknown) => {
+                    tracing::info!("sync: компьютер отвязан на сервере учёта");
+                    unlinked(&owner).await
                 }
                 other => other,
             };

@@ -183,6 +183,7 @@ import type { FaceStart } from "./generated/FaceStart";
 import type { FaceStatus } from "./generated/FaceStatus";
 import type { RegisterPeopleRequest } from "./generated/RegisterPeopleRequest";
 import type { StoreDevice } from "./generated/StoreDevice";
+import type { SecurityOverview } from "./generated/SecurityOverview";
 import type { LoginResponse } from "./generated/LoginResponse";
 import type { Me } from "./generated/Me";
 import type { RegisterDeviceRequest } from "./generated/RegisterDeviceRequest";
@@ -283,7 +284,7 @@ import type { TicketRow } from "./generated/TicketRow";
 import type { TicketView } from "./generated/TicketView";
 import { lang, tr } from "../i18n";
 
-export type { FaceStatus, StoreDevice, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
+export type { FaceStatus, StoreDevice, SecurityOverview, BackupBlocker, BackupList, BackupView, CompanyDetails, CompanyLogo, StoreLook, SalesSettings, SecuritySettings, CompanyInput, CompanyView, LockScreenUser, LoginResponse, Me, PrintSettings, ReceiptSettings, RoleDetail, RoleSummary, SaveRoleRequest };
 export type {
   AiDialogRow,
   AiDialogView,
@@ -815,6 +816,10 @@ export const api = {
   output: (session: string, o: OutputInput) => request<undefined>("POST", "/core/output", { session }, o),
   security: (session: string) => request<SecuritySettings>("GET", "/auth/security", { session }),
   saveSecurity: (session: string, s: Partial<SaveSecuritySettings>) => request<SecuritySettings>("POST", "/auth/security", { session }, s),
+  securityOverview: (session: string) => request<SecurityOverview>("GET", "/auth/security/overview", { session }),
+  changePassword: (session: string, current: string, next: string) =>
+    request<undefined>("POST", "/auth/password/change", { session }, { current_password: current, new_password: next }),
+  unlinkDevice: (session: string, id: string, confirmation: Confirmation) => request<undefined>("POST", `/auth/devices/${id}/unlink`, { session }, { confirmation }),
   companyDetails: (session: string) => request<CompanyDetails>("GET", "/core/company/details", { session }),
   /** Логотип магазина (ADR-0089). */
   companyLogo: (session: string) => request<CompanyLogo>("GET", "/core/company/logo", { session }),

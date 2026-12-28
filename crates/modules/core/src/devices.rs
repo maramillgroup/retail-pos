@@ -1,6 +1,7 @@
 //! Зарегистрированные компьютеры (ТЗ 4.3, 6.2 `devices`).
 //! Токен устройства: `<id устройства>.<секрет>`; на сервере хранится только хеш секрета.
 
+use chrono::{DateTime, Utc};
 use platform::{AppError, AppResult, Db, DeviceCtx, secret};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -112,6 +113,20 @@ pub async fn unlink(db: &Db, device: DeviceCtx) -> AppResult<()> {
     Ok(())
 }
 
+/// Отвязать устройство магазина с другого (ADR-0109). Возвращает название; отвязанного или чужого — нет. Запись в журнал
+/// действий — у вызывающего: он знает, кто подтвердил.
+pub async fn revoke(conn: &mut PgConnection, device_id: Uuid, by: Uuid) -> AppResult<String> {
+    sqlx::query_scalar(
+        "UPDATE devices SET revoked_at = now(), updated_at = now(), updated_by = $2, version = version + 1
+         WHERE id = $1 AND revoked_at IS NULL RETURNING name",
+    )
+    .bind(device_id)
+    .bind(by)
+    .fetch_optional(conn)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
 /// Магазин действующего устройства; для отключённого — ошибка. Личное устройство стало чужим — вход заново.
 pub async fn store_of(db: &Db, tenant_id: Uuid, device_id: Uuid, user_id: Uuid) -> AppResult<Uuid> {
     let mut tx = db.tenant_tx(tenant_id).await?;
@@ -155,12 +170,16 @@ pub struct Device {
     pub name: String,
     pub platform: String,
     pub owner_user_id: Option<Uuid>,
+    /// Есть только на сервере учёта: на компьютере — время начальной копии.
+    pub last_seen_at: Option<DateTime<Utc>>,
 }
 
 /// Действующие устройства магазина, сначала подключённые раньше.
 pub async fn active(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<Device>> {
     Ok(sqlx::query_as(
-        "SELECT id, name, platform, owner_user_id FROM devices WHERE store_id = $1 AND revoked_at IS NULL
+        "SELECT id, name, platform, owner_user_id,
+                CASE WHEN current_setting('retail.node', true) IS DISTINCT FROM 'local' THEN last_seen_at END AS last_seen_at
+         FROM devices WHERE store_id = $1 AND revoked_at IS NULL
          ORDER BY created_at, id",
     )
     .bind(store_id)

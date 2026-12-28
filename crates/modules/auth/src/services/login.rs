@@ -3,8 +3,8 @@
 
 use chrono::{DateTime, Duration, Utc};
 use contracts::api::{
-    Confirmation, LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest, RegisterDeviceResponse,
-    RegisterPeopleRequest,
+    ChangePasswordRequest, Confirmation, LockScreenUser, LoginResponse, Me, MenuItem, RegisterDeviceRequest,
+    RegisterDeviceResponse, RegisterPeopleRequest,
 };
 use contracts::menu::visible_sections;
 use module_core::audit::{self, Action, Confirmed};
@@ -390,6 +390,49 @@ pub async fn change_pin(db: &Db, ctx: &Ctx, current: &str, new_pin: &str) -> App
             confirmed_by: Confirmed::Pin,
             diff: None,
             comment: Some(i18n::tr("pin-changed-own")),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Владелец меняет свой пароль: прежний сверяется так же, как при подключении устройства, — с паузой после неверных.
+pub async fn change_password(db: &Db, ctx: &Ctx, req: &ChangePasswordRequest) -> AppResult<()> {
+    let user_id = ctx.user()?;
+    let new = req.new_password.as_str();
+    if new.chars().count() < super::staff::PASSWORD_MIN {
+        return Err(AppError::Validation(i18n::tr("staff-password-length").into()));
+    }
+    if new == req.current_password {
+        return Err(AppError::Validation(i18n::tr("password-same").into()));
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let email = repo::own_email(&mut tx, user_id).await?.ok_or(AppError::Forbidden)?;
+    tx.commit().await?;
+    let owner = owner_by_password(db, &email, &req.current_password)
+        .await
+        .map_err(|e| match e {
+            AppError::Validation(_) => AppError::Validation(i18n::tr("password-wrong").into()),
+            e => e,
+        })?;
+    if owner.user_id != user_id {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    repo::set_password(&mut tx, user_id, &secret::hash(new)?).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(user_id),
+            device_id: ctx.device_id,
+            entity: "users",
+            entity_id: user_id,
+            action: Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: None,
+            comment: Some(i18n::tr("password-changed")),
         },
     )
     .await?;

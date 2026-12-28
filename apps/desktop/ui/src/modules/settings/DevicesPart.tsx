@@ -1,11 +1,20 @@
 import { useCallback, useContext, useEffect, useState } from "react";
-import { ConfirmDialog, ConfirmPeopleContext, ErrorBanner, SettingPick, SettingsGroup, SettingsScreen, Skeleton, type SettingOption } from "@retail/ui-kit";
+import { Button, ConfirmDialog, ConfirmPeopleContext, ErrorBanner, formatDateTime, SettingHint, SettingPick, SettingsGroup, Skeleton, type SettingOption } from "@retail/ui-kit";
 import { api, RequestError, type StoreDevice } from "../../api/client";
 import { tr } from "../../i18n";
-import { SettingsTabs } from "./tabs";
 
-/** «Настройки › Устройства» (ADR-0107): чьё устройство — личное одного сотрудника или общее. Право «Устройства». */
-export function DevicesPage({ session, company, roles }: { session: string; company: boolean; roles: boolean }) {
+/** Когда было на связи и открыта ли смена: по ним решают, отвязывать ли. */
+function seen(d: StoreDevice): string {
+  return [
+    d.last_seen_at && !d.this ? tr("settings.device_seen", { at: formatDateTime(d.last_seen_at) }) : "",
+    d.shift_open ? tr("settings.device_shift_open") : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** «Устройства» (ADR-0107, 0109): чьё устройство — личное одного сотрудника или общее; отвязать другое. Право «Устройства». */
+export function DevicesPart({ session }: { session: string }) {
   const [devices, setDevices] = useState<StoreDevice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const people = useContext(ConfirmPeopleContext)?.people ?? [];
@@ -20,23 +29,32 @@ export function DevicesPage({ session, company, roles }: { session: string; comp
   useEffect(() => void load(), [load]);
   // Владельца меняют с PIN-кодом: строка ждёт ответа окна.
   const [ask, setAsk] = useState<{ device: StoreDevice; owner: string | null; done: () => void } | null>(null);
+  const [unlink, setUnlink] = useState<StoreDevice | null>(null);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.label ?? tr("settings.device_owner_closed");
   const options: SettingOption[] = [["", tr("settings.device_shared")], ...people.map((p): SettingOption => [p.id, p.label])];
   return (
-    <SettingsScreen tabs={<SettingsTabs current="devices" company={company} roles={roles} />}>
+    <>
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
-      <SettingsGroup flat title={tr("settings.devices_of_store")} hint={tr("settings.devices_hint")}>
+      <SettingsGroup title={tr("settings.devices_of_store")} hint={tr("settings.devices_hint")}>
         {devices === null
           ? !error && <Skeleton />
           : devices.map((d) => (
               <SettingPick
                 key={d.device_id}
                 name={d.this ? tr("settings.device_this", { name: d.name }) : d.name}
-                summary={d.owner_user_id ? tr("settings.device_personal", { name: nameOf(d.owner_user_id) }) : tr("settings.device_shared")}
+                summary={[d.owner_user_id ? tr("settings.device_personal", { name: nameOf(d.owner_user_id) }) : tr("settings.device_shared"), seen(d)].filter(Boolean).join(" · ")}
                 value={d.owner_user_id ?? ""}
                 options={options}
                 onSave={(v) => new Promise((resolve) => setAsk({ device: d, owner: v || null, done: () => resolve(null) }))}
-              />
+              >
+                {d.this ? (
+                  <SettingHint>{tr("settings.device_unlink_here")}</SettingHint>
+                ) : (
+                  <div>
+                    <Button onClick={() => setUnlink(d)}>{tr("settings.device_unlink")}</Button>
+                  </div>
+                )}
+              </SettingPick>
             ))}
       </SettingsGroup>
       {ask && (
@@ -60,6 +78,22 @@ export function DevicesPage({ session, company, roles }: { session: string; comp
           }}
         />
       )}
-    </SettingsScreen>
+      {unlink && (
+        <ConfirmDialog
+          anyone
+          right="settings.devices"
+          variant="pin"
+          title={tr("settings.device_unlink_question", { device: unlink.name })}
+          text={[tr("settings.device_unlink_text"), unlink.shift_open ? tr("settings.device_unlink_shift") : ""].filter(Boolean).join(" ")}
+          okLabel={tr("common.unlink")}
+          onConfirm={async (by) => {
+            await api.unlinkDevice(session, unlink.device_id, by);
+            setUnlink(null);
+            await load();
+          }}
+          onClose={() => setUnlink(null)}
+        />
+      )}
+    </>
   );
 }
