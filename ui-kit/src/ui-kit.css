@@ -167,6 +167,8 @@ h1, h2, h3 { margin: 0; }
 /* Сообщение не мешает нажать на то, что под ним (замечание 1001); свои кнопки и ссылки в нём нажимаются. */
 .uk-toast { pointer-events: none; }
 .uk-toast :is(a, button) { pointer-events: auto; }
+/* Внизу стоит уведомление — сообщение встаёт над ним (замечание 1053). */
+body:has(.uk-nt-banner) :is(.uk-toast, .uk-undo, .uk-ds__toast) { bottom: 88px; }
 
 /* Окно подтверждения (8.3). */
 .uk-confirm { display: flex; flex-direction: column; gap: var(--space-3); }

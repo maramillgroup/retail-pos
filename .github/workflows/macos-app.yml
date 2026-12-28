@@ -61,6 +61,12 @@ jobs:
             sleep 2
           done
 
+      - name: Белого кадра до заставки нет
+        run: |
+          python3 -m venv "$RUNNER_TEMP/frames"
+          "$RUNNER_TEMP/frames/bin/pip" install --quiet imageio-ffmpeg numpy
+          "$RUNNER_TEMP/frames/bin/python" infra/desktop/check-start-white.py selftest/start-1.mov selftest/start-2.mov
+
       - name: Самопроверка с записью экрана
         run: |
           mkdir -p selftest

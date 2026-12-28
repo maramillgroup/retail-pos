@@ -168,8 +168,9 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
           onPick={(p) => {
             // Размер один — добавляем сразу, иначе выбирают таблеткой размера.
             const free = p.skus.filter((s) => freeOf(s) > 0);
-            if (free.length === 1) add(p, free[0]);
-            else setError(tr(free.length ? "orders.choose_size" : "orders.nothing_free"));
+            if (free.length === 1) return add(p, free[0]);
+            setError(tr(free.length ? "orders.choose_size" : "orders.nothing_free"));
+            return false;
           }}
           onCode={(code) => void scan(code)}
           empty={tr("common.nothing_in_stock")}

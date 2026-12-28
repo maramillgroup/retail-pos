@@ -3324,6 +3324,11 @@ async fn a_shift_continues_on_another_computer() {
     assert_eq!(before["shift"], Value::Null);
     let id = before["elsewhere"][0]["shift"]["id"].clone();
     assert_eq!(before["elsewhere"][0]["shift"]["cash_now"], 100_000 + PAIR);
+    // Кто на той смене: ему эту кассу открывать незачем — программа скажет до открытия (замечание 1054).
+    assert_eq!(
+        before["elsewhere"][0]["staff_ids"],
+        json!([pos_state(&a).await["staff"][0]["user_id"]])
+    );
 
     // Нет связи на новом компьютере — смена остаётся где была.
     b.up.online.store(false, Ordering::SeqCst);

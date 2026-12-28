@@ -6,6 +6,10 @@ import type { ShiftView } from "./ShiftView";
  */
 export type OtherShift = { shift: ShiftView, device_id: string, computer: string, staff: Array<string>, 
 /**
+ * Они же — кодами: свою смену сотрудник узнаёт до открытия новой (замечание 1054).
+ */
+staff_ids: Array<string>, 
+/**
  * Когда компьютер последний раз был на связи; нет — неизвестно.
  */
 seen_at: string | null, online: boolean, };
