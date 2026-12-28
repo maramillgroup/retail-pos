@@ -996,7 +996,7 @@ body {
   gap: 14px;
 }
 /* В форме стрелка назад уходит вместе с полями: на месте она закрывала бы их подписи */
-.m-entry:has(> .m-field) {
+.m-entry:has(> .m-field, > .uk-card) {
   position: relative;
 }
 .m-entry__top {
@@ -1020,6 +1020,46 @@ body {
 .m-entry__whose {
   display: grid;
   gap: 14px;
+}
+/* Код подключения телефона: шесть клеток, набирают в прозрачное поле поверх них */
+.m-code {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 46px));
+  justify-content: center;
+  gap: 8px;
+}
+.m-code span {
+  height: 58px;
+  border-radius: 14px;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 700;
+}
+.m-code[aria-busy="true"] span {
+  opacity: 0.5;
+}
+.m-code:focus-within span[data-next] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.m-code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 24px;
+}
+.m-steps {
+  margin: 0;
+  padding: 6px 18px 6px 38px;
+  border-radius: 22px;
+  background: var(--surface);
+  font-size: 17px;
+}
+.m-steps li {
+  padding: 12px 0;
 }
 .m-entry__own {
   display: grid;

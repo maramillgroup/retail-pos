@@ -206,6 +206,78 @@ async fn edit_without_personal_right_keeps_personal_data() {
     t.drop().await;
 }
 
+/// Владелец в магазине один (ADR-0115): роль «Владелец» другим не назначают; у второго, назначенного раньше, она остаётся,
+/// но снять роль и закрыть доступ тому, кто зарегистрировал магазин, он не может.
+#[tokio::test]
+async fn shop_has_one_owner() {
+    let t = TestDb::new().await;
+    let s = shop(&t).await;
+    let (owner_role, seller_role) = (s.role("owner").await, s.role("seller").await);
+    let (main, seller) = (s.user(RoleCode::Owner), s.user(RoleCode::Seller));
+    let refused = |r: &Resp, about: &str| {
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+        assert!(text(r).contains(about), "{:?}", r.body);
+    };
+
+    let r = s
+        .post(&s.owner, "/employees", person("Партнёр", &owner_role, "+77015550001"))
+        .await;
+    refused(&r, "Владелец в магазине один");
+    let r = s
+        .post(
+            &s.owner,
+            &format!("/employees/{seller}"),
+            person("Партнёр", &owner_role, "+77015550001"),
+        )
+        .await;
+    refused(&r, "Владелец в магазине один");
+
+    // Второй владелец из времени до этого правила.
+    sqlx::query("UPDATE users SET role_id = (SELECT id FROM roles r WHERE r.tenant_id = users.tenant_id AND r.code = 'owner') WHERE id = $1")
+        .bind(seller)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let second = login(&s.app, &s.seeded, RoleCode::Seller).await.1;
+    let list = s.get(&second, "/employees").await.body;
+    let registered = |id: Uuid| {
+        let all = list["rows"].as_array().unwrap();
+        all.iter().find(|e| e["user_id"] == json!(id)).unwrap()["registered"].clone()
+    };
+    assert_eq!((registered(main), registered(seller)), (json!(true), json!(false)));
+    // Его карточка сохраняется, роль при этом не пропадает.
+    let same = person("Татьяна", &owner_role, "+77015550001");
+    let r = s.post(&s.owner, &format!("/employees/{seller}"), same).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+
+    let r = s
+        .post(
+            &second,
+            &format!("/employees/{main}"),
+            person("Дарья", &seller_role, "+77015550002"),
+        )
+        .await;
+    refused(&r, "не меняются");
+    let mut close = confirm(PIN);
+    close["reason"] = json!("fired");
+    refused(
+        &s.post(&second, &format!("/employees/{main}/close"), close).await,
+        "не меняются",
+    );
+
+    // Владелец меняет ему роль — вернуть «Владельца» уже нельзя.
+    let path = format!("/employees/{seller}");
+    let r = s
+        .post(&s.owner, &path, person("Татьяна", &seller_role, "+77015550001"))
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    let r = s
+        .post(&s.owner, &path, person("Татьяна", &owner_role, "+77015550001"))
+        .await;
+    refused(&r, "Владелец в магазине один");
+    t.drop().await;
+}
+
 #[tokio::test]
 async fn pin_reset_shows_temporary_once_and_owner_is_protected() {
     let t = TestDb::new().await;

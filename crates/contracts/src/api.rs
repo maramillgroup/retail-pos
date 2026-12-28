@@ -180,6 +180,60 @@ pub struct SecurityOverview {
     pub own_password: bool,
 }
 
+/// Код для личного телефона сотрудника (ADR-0117).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PhoneCodeRequest {
+    pub user_id: Uuid,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Показывается один раз; действует `minutes` минут и только для этого сотрудника.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PhoneCode {
+    pub code: String,
+    #[ts(type = "number")]
+    pub minutes: i64,
+}
+
+/// `shop` — код магазина из адреса страницы `/phone/?s=<код>`.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PhoneCodeCheck {
+    pub shop: String,
+    pub code: String,
+}
+
+/// Кому подключают телефон.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PhoneCodeFor {
+    pub store_name: String,
+    pub display_name: String,
+    /// PIN-код ещё временный — сотрудник задаёт свой.
+    pub new_pin: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PhoneCodeConnect {
+    pub shop: String,
+    pub code: String,
+    pub platform: String,
+    pub app_version: String,
+    /// Свой PIN-код вместо временного.
+    pub pin: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PhoneConnected {
+    pub device_token: String,
+    pub store_name: String,
+    pub user_id: Uuid,
+}
+
 /// Кому принадлежит устройство: сотрудник — личное, `None` — общее. Подтверждает владелец магазина.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

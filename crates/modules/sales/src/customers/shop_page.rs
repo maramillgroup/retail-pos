@@ -14,6 +14,11 @@ pub struct ShopFace {
     pub logo: Option<Uuid>,
 }
 
+/// Магазин по коду из адреса страницы; `NotFound` — такого нет.
+pub async fn shop_tenant(db: &Db, code: &str) -> AppResult<Uuid> {
+    signup::tenant(db, code).await
+}
+
 /// `NotFound` — магазина с таким кодом нет.
 pub async fn shop_face(db: &Db, code: &str) -> AppResult<ShopFace> {
     let mut tx = db.tenant_tx(signup::tenant(db, code).await?).await?;

@@ -81,6 +81,7 @@ const phone = {
   back: async () => sh("input keyevent 111"),
   shot: async (name) => writeFileSync(`${dir}/${name}.png`, adb("exec-out", "screencap", "-p")),
 };
+await page.getByRole("button", { name: "Войти как владелец" }).click();
 await page.getByLabel("E-mail").fill(email);
 await page.getByLabel("Пароль").fill(password);
 await page.getByLabel("Название телефона").fill("Эмулятор");

@@ -174,13 +174,39 @@ group("entry", "подключение, вход, меню, главная, по
   await page.goto("./");
   await expect(page.getByRole("heading", { name: "Подключение телефона" })).toBeVisible();
   await see.look("Подключение телефона");
+  await page.getByRole("button", { name: "Войти как владелец" }).click();
+  await see.look("Подключение телефона: владелец");
   await page.getByLabel("Название телефона").focus();
-  await see.look("Подключение телефона", true);
+  await see.look("Подключение телефона: владелец", true);
+  // Телефон сотрудника по коду из его карточки (ADR-0117).
+  const codes = "**/api/v1/phone/check";
+  await page.route(codes, (r) => r.fulfill({ status: 422, json: { code: "validation", message: "Код устарел, попросите новый" } }));
+  await page.goto("./?s=looks");
+  await page.getByLabel("Код подключения").focus();
+  await see.look("Подключение телефона: код", true);
+  await page.getByLabel("Код подключения").fill("482915");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await see.look("Подключение телефона: код устарел");
+  await page.unroute(codes);
+  await page.route(codes, (r) => r.fulfill({ json: { store_name: "Магазин женской обуви и сумок на Центральном рынке", display_name: "Александра-Мария К.", new_pin: true } }));
+  await page.goto("./?s=another#c=482915");
+  const skip = page.getByRole("button", { name: "Продолжить без значка" });
+  const invited = page.getByRole("heading", { name: "Александра-Мария К." });
+  await expect(skip.or(invited)).toBeVisible();
+  if (await skip.count()) {
+    await see.look("Подключение телефона: значок на экран «Домой»");
+    await skip.click();
+  }
+  await expect(invited).toBeVisible();
+  await see.look("Подключение телефона: свой PIN-код");
+  await page.unroute(codes);
+  await page.goto("./");
   // Новый магазин и забытый пароль (ADR-0110): писем у проверки нет, ответы сервера — заглушкой.
   const owner = "**/api/v1/owner";
   await page.route(`${owner}/signup`, (r) => (r.request().method() === "GET" ? r.fulfill({ json: { open: true, mail: true } }) : r.fulfill({ status: 422, json: { code: "validation", message: "Неверный код" } })));
   await page.route(`${owner}/code`, (r) => r.fulfill({ status: 204 }));
   await page.reload();
+  await page.getByRole("button", { name: "Войти как владелец" }).click();
   await page.getByRole("button", { name: "Забыли пароль?" }).click();
   await see.look("Восстановление пароля: e-mail");
   await page.getByLabel("E-mail владельца").fill("dana@e2e.test");
@@ -206,6 +232,7 @@ group("entry", "подключение, вход, меню, главная, по
   const several = [["Обувь у дома", "Астана"], ["Магазин женской обуви и сумок на Центральном рынке", "Усть-Каменогорск"]].map(([name, city], i) => ({ store_id: `00000000-0000-7000-8000-00000000000${i}`, name, city }));
   await page.route("**/api/v1/auth/devices/register/stores", (r) => r.fulfill({ json: several }));
   await page.reload();
+  await page.getByRole("button", { name: "Войти как владелец" }).click();
   await page.getByLabel("E-mail").fill("dana@e2e.test");
   await page.getByLabel("Пароль").fill("long-password-1");
   await page.getByRole("button", { name: "Далее" }).click();
@@ -216,6 +243,7 @@ group("entry", "подключение, вход, меню, главная, по
   // Только свои заглушки: остальные перехваты держит сама проверка — вырез и полоса внизу экрана.
   for (const url of [`${owner}/signup`, `${owner}/code`, "**/api/v1/auth/devices/register/stores"]) await page.unroute(url);
   await page.reload();
+  await page.getByRole("button", { name: "Войти как владелец" }).click();
   await page.getByLabel("E-mail").fill(readSeed().email);
   await page.getByLabel("Пароль").fill(readSeed().password);
   await page.getByRole("button", { name: "Далее" }).click();

@@ -314,12 +314,14 @@
     draw(g, s, t) {
       fill(g, s);
       const { W, H, R, cx, cy } = s;
-      // Влетает издалека, делает два витка вокруг логотипа и улетает.
+      // Влетает издалека, делает два витка вокруг логотипа и улетает. На узком и высоком экране размах — от высоты: от
+      // ширины телефона лента не улетала и ложилась поперёк логотипа.
+      const span = Math.max(W, H * 1.6);
       const orbit = (side, up) => (u) => {
         const m = clamp(u, -0.4, 1.7);
         const a = side * (m * TAU * 1.9 + up);
         const far = Math.abs(m - 0.5) * 2;
-        const r = R * 1.5 + Math.max(0, far - 0.3) ** 2 * W * 0.95;
+        const r = R * 1.5 + Math.max(0, far - 0.3) ** 2 * span * 0.95;
         return [cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.34 + (m - 0.5) * -H * 0.55 * side, Math.sin(a)];
       };
       const low = (u) => [lerp(-W * 0.12, W * 1.12, u), s.ny - s.px * 0.3 + Math.sin(u * 9 + 0.6) * H * 0.07 * (1 - part(t, 0.5, 0.9) * 0.4), Math.cos(u * 9)];
