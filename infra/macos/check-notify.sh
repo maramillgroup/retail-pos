@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Системные уведомления на машине macOS (замечание 826): check-notify.sh <пакет .app>. Только для CI: на своём Mac
 # заменит разрешение программы на уведомления. Программа (RETAIL_SELFTEST=notify) сворачивает окно и показывает два
-# уведомления; скрипт, как сотрудник, нажимает «Allow» на вопросе системы и само уведомление.
+# уведомления; скрипт, как сотрудник, нажимает «Allow» на вопросе системы и само уведомление. Затем (notify-behind,
+# замечание 1202) окно остаётся открытым, а поверх открывается другая программа.
 set -euo pipefail
 src="${1:?путь к .app}"
 work="$(mktemp -d)"
@@ -65,3 +66,14 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 echo "Уведомления из свёрнутого окна показаны, нажатие возвращает окно"
+
+pkill -f "$app/Contents/MacOS" || true
+sleep 3
+log="$work/behind.log"
+open -n -a "$app" --env RETAIL_SELFTEST=notify-behind --stderr "$log" --stdout /dev/null
+wait_for() { for _ in $(seq 1 60); do grep -q "$1" "$log" 2>/dev/null && return 0; sleep 0.5; done; cat "$log"; echo "НЕТ: $2"; exit 1; }
+wait_for 'за окном: window_open' 'работают в программе — система уведомление не показывает'
+open -a TextEdit
+wait_for 'за окном: shown' 'работают в другой программе — система уведомление показывает'
+cat "$log"
+echo "Окно закрыто другой программой: уведомление показано"

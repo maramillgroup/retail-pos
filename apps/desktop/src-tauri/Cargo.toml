@@ -23,7 +23,7 @@ serde_json = "1"
 percent-encoding = "2"
 tokio = { version = "1", features = ["sync", "time"] }
 
-# Системные уведомления Windows, когда программа свёрнута (ADR-0046 п. 7); macOS — src/os_notify.rs.
+# Системные уведомления Windows, когда сотрудник не в программе (ADR-0046 п. 7); macOS — src/os_notify.rs.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 tauri-plugin-notification = "2"
 
@@ -34,7 +34,7 @@ block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSURL", "NSDictionary", "NSGeometry", "NSArray", "NSBundle"] }
 # Системные уведомления: разрешение и показ (src/os_notify.rs).
 objc2-user-notifications = { version = "0.3", features = ["block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
-objc2-app-kit = { version = "0.3", features = ["NSPrintInfo", "NSPrintOperation", "NSPrinter", "NSView", "NSResponder", "NSWindow", "NSSharingService"] }
+objc2-app-kit = { version = "0.3", features = ["NSPrintInfo", "NSPrintOperation", "NSPrinter", "NSView", "NSResponder", "NSWindow", "NSSharingService", "NSRunningApplication"] }
 objc2-web-kit = { version = "0.3", features = ["WKWebView", "objc2-app-kit"] }
 # Токен компьютера — в Связке ключей (src/secret.rs).
 keyring = { version = "3", features = ["apple-native"] }
@@ -45,7 +45,7 @@ webview2-com = "0.38"
 # «Поделиться» (src/share.rs): окно «Поделиться» Windows с файлом.
 windows = { version = "0.61", features = ["ApplicationModel_DataTransfer", "Storage", "Storage_Streams", "Win32_UI_Shell", "Win32_System_Com", "Win32_Foundation"] }
 windows-collections = "0.2"
-windows-sys = { version = "0.59", features = ["Win32_Graphics_Printing", "Win32_Foundation"] }
+windows-sys = { version = "0.59", features = ["Win32_Graphics_Printing", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 # Токен компьютера — в Диспетчере учётных данных (src/secret.rs).
 keyring = { version = "3", features = ["windows-native"] }
 

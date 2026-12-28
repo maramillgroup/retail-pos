@@ -22,3 +22,28 @@ try {
 } finally {
   if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 }
+
+# Окно открыто, но работают в другой программе (notify-behind, замечание 1202).
+$log = Join-Path $env:RUNNER_TEMP "notify-behind.log"
+$env:RETAIL_SELFTEST = "notify-behind"
+$shell = New-Object -ComObject WScript.Shell
+function Wait-Log([string]$Text, [string]$Why, [scriptblock]$Each) {
+  foreach ($i in 1..40) {
+    & $Each
+    Start-Sleep -Seconds 1
+    if ((Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue) -match $Text) { return }
+  }
+  Get-Content $log -Encoding UTF8
+  throw $Why
+}
+$other = $null
+$p = Start-Process -FilePath (Resolve-Path $Exe) -RedirectStandardError $log -PassThru
+try {
+  Wait-Log "за окном: window_open" "работают в программе, а система показала уведомление" { [void]$shell.AppActivate($p.Id) }
+  $other = Start-Process notepad -PassThru
+  Wait-Log "за окном: shown" "работают в другой программе, а уведомления нет" { [void]$shell.AppActivate($other.Id) }
+  Get-Content $log -Encoding UTF8
+  Write-Host "Окно закрыто другой программой: уведомление показано"
+} finally {
+  foreach ($x in $p, $other) { if ($x -and -not $x.HasExited) { Stop-Process -Id $x.Id -Force } }
+}
