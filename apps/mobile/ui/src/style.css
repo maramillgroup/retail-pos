@@ -995,6 +995,10 @@ body {
   justify-content: space-evenly;
   gap: 14px;
 }
+/* В форме стрелка назад уходит вместе с полями: на месте она закрывала бы их подписи */
+.m-entry:has(> .m-field) {
+  position: relative;
+}
 .m-entry__top {
   text-align: center;
 }

@@ -33,6 +33,11 @@ pub async fn register(conn: &mut PgConnection, d: NewDevice<'_>) -> AppResult<Re
     if !PLATFORMS.contains(&d.platform) {
         return Err(AppError::Validation(i18n::tr("device-platform-unknown").into()));
     }
+    // Два устройства подключают одновременно: серии чеков им выбирают по очереди.
+    sqlx::query("SELECT id FROM stores WHERE id = $1 FOR UPDATE")
+        .bind(d.store_id)
+        .execute(&mut *conn)
+        .await?;
     let used = repo::used_series(conn, d.store_id).await?;
     let series = next_series(&used).ok_or_else(|| AppError::Validation(i18n::tr("device-series-exhausted").into()))?;
     let device_id = Uuid::now_v7();

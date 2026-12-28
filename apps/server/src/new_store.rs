@@ -2,7 +2,8 @@
 //! сотрудников — только владелец, товаров и документов нет. Сведения о магазине — в файле на сервере, не в коде.
 
 use contracts::RoleCode;
-use module_auth::{NewUser, create_builtin_roles, create_user, issue_badge};
+use module_auth::services::owner::{self, Claim};
+use module_auth::{CreatedUser, NewUser, create_builtin_roles, create_user, issue_badge};
 use module_core::country::pack;
 use module_core::tenants::{self, CreatedTenant, NewTenant};
 use platform::{AppError, AppResult, Db};
@@ -12,7 +13,7 @@ use uuid::Uuid;
 
 /// Файл с данными магазина. Обязательны название, город и владелец; организацию можно заполнить потом в «Профиле
 /// компании».
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoreFile {
     pub name: String,
@@ -59,6 +60,28 @@ pub(crate) async fn empty(
 }
 
 pub async fn create(db: &Db, f: &StoreFile, password: &str) -> AppResult<NewStore> {
+    let tenant_id = Uuid::now_v7();
+    let mut tx = db.tenant_tx(tenant_id).await?;
+    let owner = insert(&mut tx, tenant_id, f, password, false).await?;
+    let badge = issue_badge(&mut tx, tenant_id, owner.user_id).await?;
+    tx.commit().await?;
+    Ok(NewStore {
+        tenant_id,
+        owner_id: owner.user_id,
+        temporary_pin: owner.temporary_pin,
+        badge,
+    })
+}
+
+/// Магазин и его владелец с временным PIN-кодом. Транзакция открыта для `tenant_id`. `claimed` — e-mail уже
+/// занят для этого владельца (`owner::claim`); иначе он должен быть свободен.
+pub(crate) async fn insert(
+    tx: &mut PgConnection,
+    tenant_id: Uuid,
+    f: &StoreFile,
+    password: &str,
+    claimed: bool,
+) -> AppResult<CreatedUser> {
     let (name, city, email) = (f.name.trim(), f.city.trim(), f.owner_email.trim());
     if name.is_empty() || name.chars().count() > 120 {
         return Err(AppError::Config("name — название магазина, от 1 до 120 знаков".into()));
@@ -94,10 +117,13 @@ pub async fn create(db: &Db, f: &StoreFile, password: &str) -> AppResult<NewStor
     let region = pack.region();
     let timezone = region.timezones.first().map(String::as_str).unwrap_or_default();
 
-    let tenant_id = Uuid::now_v7();
-    let mut tx = db.tenant_tx(tenant_id).await?;
+    if !claimed && !matches!(owner::claim(&mut *tx, tenant_id, email, password).await?, Claim::New) {
+        return Err(AppError::Config(
+            "этот e-mail уже у владельца другого магазина: ещё один магазин он создаёт сам в программе".into(),
+        ));
+    }
     empty(
-        &mut tx,
+        &mut *tx,
         tenant_id,
         NewTenant {
             name,
@@ -114,8 +140,8 @@ pub async fn create(db: &Db, f: &StoreFile, password: &str) -> AppResult<NewStor
         gender,
     )
     .await?;
-    let owner = create_user(
-        &mut tx,
+    create_user(
+        tx,
         NewUser {
             tenant_id,
             first_name: &f.owner_first_name,
@@ -127,18 +153,4 @@ pub async fn create(db: &Db, f: &StoreFile, password: &str) -> AppResult<NewStor
         },
     )
     .await
-    .map_err(|e| match &e {
-        AppError::Db(sqlx::Error::Database(d)) if d.is_unique_violation() => {
-            AppError::Config("этот e-mail уже у владельца другого магазина: укажите другой".into())
-        }
-        _ => e,
-    })?;
-    let badge = issue_badge(&mut tx, tenant_id, owner.user_id).await?;
-    tx.commit().await?;
-    Ok(NewStore {
-        tenant_id,
-        owner_id: owner.user_id,
-        temporary_pin: owner.temporary_pin,
-        badge,
-    })
 }
