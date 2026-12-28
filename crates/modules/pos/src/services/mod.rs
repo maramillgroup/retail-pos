@@ -810,10 +810,11 @@ fn approved_by<T>(
         .map(|i| approvals.iter().find(|a| matches(i, a)))
         .collect::<Option<_>>()?;
     found.first().map(|a| Confirmer {
-        by: if a.confirmed_by == Confirmed::Badge.as_str() {
-            Confirmed::Badge
-        } else {
-            Confirmed::Pin
+        // Подтверждение в магазине выключено — в истории чека его и нет (замечание 1029).
+        by: match a.confirmed_by.as_str() {
+            "badge" => Confirmed::Badge,
+            "none" => Confirmed::None,
+            _ => Confirmed::Pin,
         },
         user_id: a.approved_by,
     })

@@ -1157,3 +1157,90 @@ async fn invoice_with_a_known_factory_article_asks_the_employee() {
     assert_eq!(count(&w.t, "SELECT count(*) FROM products").await, 1);
     w.t.drop().await;
 }
+
+/// Фото таблицы остатков (ADR-0106): свой артикул и прочие столбцы сохраняются, закупочная от цены продажи — только по
+/// просьбе, повтор артикула не прибавляется молча, об оборванном чтении сказано прямо.
+#[tokio::test]
+async fn stock_table_photo_keeps_own_article_and_traits() {
+    let w = world().await;
+    let d = w.dialog(&w.owner, "receipt").await;
+    let row = |article: &str, price: &str, choice: &str| {
+        json!({ "article": article, "factory_article": format!("F-{article}"), "name": "Туфли", "category": "Обувь",
+                "sizes": "36, 37 ×2", "price": price, "choice": choice,
+                "attributes": [{ "name": "Подошва", "value": "ТЭП" }] })
+    };
+    let doc = async |id: &Value| {
+        let path = format!("/api/v1/stock/documents/{}", id.as_str().unwrap());
+        get(&w.app, &w.owner, &path).await.body
+    };
+    let reply = |w: &World| serde_json::from_str::<Value>(&w.ai.outcome().0).unwrap();
+
+    // Без просьбы закупочной цены нет.
+    w.ai.calls(
+        "create_receipt_draft",
+        json!({ "lines": [row("7001", "21000", ""), row("7002", "22000", "")] }),
+    );
+    let a = w.ask(&w.owner, &d, "Вот таблица").await;
+    let id = a["cards"][0]["id"].clone();
+    let v = doc(&id).await;
+    assert_eq!(v["total_qty"], 6);
+    for l in v["lines"].as_array().unwrap() {
+        assert!(["7001", "7002"].contains(&l["article"].as_str().unwrap()), "{l}");
+        assert!(l["unit_cost"].is_null(), "{l}");
+    }
+    let traits: Vec<String> = sqlx::query_scalar("SELECT attributes::text FROM products")
+        .fetch_all(&w.t.owner)
+        .await
+        .unwrap();
+    assert!(
+        traits.len() == 2 && traits.iter().all(|t| t.contains("Подошва") && t.contains("ТЭП")),
+        "{traits:?}"
+    );
+
+    // Снимки перекрылись: строка уже в черновике — вопрос, а не лишние пары.
+    w.ai.calls(
+        "create_receipt_draft",
+        json!({ "document_id": id, "lines": [row("7002", "22000", ""), row("7003", "9000", "")] }),
+    );
+    w.ask(&w.owner, &d, "Дальше").await;
+    let out = reply(&w);
+    assert_eq!(out["created"], false, "{out}");
+    assert_eq!(out["already_in_store"].as_array().unwrap().len(), 1);
+    assert_eq!(out["already_in_store"][0]["article"], "7002");
+    assert_eq!(doc(&id).await["total_qty"], 6);
+
+    // По просьбе: цена ÷ 2,1 до 100, мелкая — до 1; пометка — в комментарии.
+    let lines = json!([
+        row("7011", "21000", ""),
+        row("7012", "22000", ""),
+        row("7013", "900", "")
+    ]);
+    w.ai.calls(
+        "create_receipt_draft",
+        json!({ "cost_from_price_markup": 110, "lines": lines }),
+    );
+    let a = w.ask(&w.owner, &d, "Закупочную посчитай, наценка 110 %").await;
+    let v = doc(&a["cards"][0]["id"]).await;
+    for (article, cost) in [("7011", 1_000_000), ("7012", 1_050_000), ("7013", 42_900)] {
+        let all = v["lines"].as_array().unwrap();
+        assert!(
+            all.iter()
+                .filter(|l| l["article"] == article)
+                .all(|l| l["unit_cost"] == cost),
+            "{article}: {all:?}"
+        );
+    }
+    assert!(v["comment"].as_str().unwrap().contains("110"));
+    assert_eq!(reply(&w)["estimated_costs"], 3);
+
+    // Помощник не остановился в отведённых шагах: черновик есть, в ответе — что прочитано не всё.
+    for n in 0..12 {
+        w.ai.calls(
+            "create_receipt_draft",
+            json!({ "document_id": id, "lines": [row(&format!("71{n:02}"), "5000", "")] }),
+        );
+    }
+    let a = w.ask(&w.owner, &d, "Остальное").await;
+    assert!(a["text"].as_str().unwrap().contains("Прочитано не всё"), "{a}");
+    w.t.drop().await;
+}

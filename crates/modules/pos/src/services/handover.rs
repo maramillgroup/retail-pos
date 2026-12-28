@@ -53,17 +53,18 @@ pub async fn elsewhere(conn: &mut PgConnection, device: Uuid, store: Uuid) -> Ap
     .await?;
     let mut out = Vec::with_capacity(found.len());
     for f in found {
-        let staff = r::staff(conn, f.id)
+        let (staff_ids, staff) = r::staff(conn, f.id)
             .await?
             .into_iter()
-            .map(|p| name(Some(p.first_name), p.last_name))
-            .collect();
+            .map(|p| (p.user_id, name(Some(p.first_name), p.last_name)))
+            .unzip();
         let row = r::shift(conn, f.id).await?.ok_or(AppError::NotFound)?;
         out.push(OtherShift {
             shift: shift_view(conn, row).await?,
             device_id: f.device_id,
             computer: f.computer,
             staff,
+            staff_ids,
             seen_at: f.seen_at.map(|t| t.to_rfc3339()),
             online: f.online,
         });

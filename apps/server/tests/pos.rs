@@ -1480,7 +1480,7 @@ async fn long_lists_come_in_portions_with_full_totals() {
     t.drop().await;
 }
 
-/// 1002: подтверждение ручной скидки выключено — скидка записывается и чек проходит.
+/// 1002, 1029: подтверждение ручной скидки выключено — скидка записывается и чек проходит.
 #[tokio::test]
 async fn discount_without_confirmation_when_it_is_off() {
     let t = TestDb::new().await;
@@ -1513,6 +1513,9 @@ async fn discount_without_confirmation_when_it_is_off() {
     )
     .await;
     assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    // 1029: кода не спрашивали — история чека его и не показывает.
+    let view = get(&app, &owner, &format!("/api/v1/pos/checks/{check}")).await.body;
+    assert_eq!(view["history"][0]["confirmed_by"], "none", "{:?}", view["history"]);
     t.drop().await;
 }
 

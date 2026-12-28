@@ -171,6 +171,20 @@ test("1203: журнал и центр уведомлений открыты —
   await expect(row(first)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(first)).toHaveCount(1);
 
+  // Строка появилась на другом экране, потом открыли журнал — поверх журнала её нет.
+  await page.evaluate(() => {
+    window.location.hash = "#/home";
+  });
+  const between = `Принтер зала ${Date.now()}`;
+  await say(between);
+  const line = page.locator(".uk-nt-banner", { hasText: between });
+  await expect(line).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => {
+    window.location.hash = "#/notifications";
+  });
+  await expect(line).toHaveCount(0, { timeout: 2000 });
+  await expect(row(between)).toBeVisible();
+
   await page.evaluate(() => {
     window.location.hash = "#/home";
   });

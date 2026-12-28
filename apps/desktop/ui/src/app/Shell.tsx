@@ -408,6 +408,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
   who.current = session;
   const osNews = useRef(osNotifier(osNotify, (text) => journal("notify", text)));
   const [fresh, setFresh] = useState<{ list: NotificationList; more: number } | null>(null);
+  // Строка появилась на прежнем экране, а потом открыли журнал или центр: она уже в них (замечание 1203).
+  useEffect(() => {
+    if (ntOpen || hash.startsWith(NOTIFY_LOG_HASH)) setFresh(null);
+  }, [ntOpen, hash]);
   // «Принтер не отвечает» — всем ролям; один принтер — не чаще раза в 10 минут.
   useEffect(() => {
     const last = new Map<string, number>();

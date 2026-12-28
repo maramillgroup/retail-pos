@@ -55,11 +55,22 @@ jobs:
             sleep 3
             apps/desktop/src-tauri/target/debug/retail-desktop > "selftest/start-$n.log" 2>&1 &
             pid=$!
-            for i in $(seq 1 20); do kill -0 $rec 2>/dev/null || break; sleep 1; done
-            kill -INT $rec 2>/dev/null || true
+            # Время записи идёт по новым кадрам: на неподвижном экране она не заканчивается, и файл остаётся без
+            # заголовка. Программа закрывается раньше — кадр меняется, и запись дописывается.
+            sleep 9
             kill "$pid" || true
-            sleep 2
+            for i in $(seq 1 15); do kill -0 $rec 2>/dev/null || break; screencapture -x "$RUNNER_TEMP/tick.png" || true; sleep 1; done
+            kill -INT $rec 2>/dev/null || true
+            sleep 3
+            kill -9 $rec 2>/dev/null || true
+            ls -la "selftest/start-$n.mov" || true
           done
+
+      - name: Белого кадра до заставки нет
+        run: |
+          python3 -m venv "$RUNNER_TEMP/frames"
+          "$RUNNER_TEMP/frames/bin/pip" install --quiet imageio-ffmpeg numpy
+          "$RUNNER_TEMP/frames/bin/python" infra/desktop/check-start-white.py selftest/start-1.mov selftest/start-2.mov
 
       - name: Самопроверка с записью экрана
         run: |

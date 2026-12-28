@@ -172,6 +172,10 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
     }, 1000);
     return () => window.clearInterval(t);
   }, [fresh]);
+  // Строка появилась на прежнем экране, а потом открыли список: она уже в нём (замечание 1203).
+  useEffect(() => {
+    if (hash.startsWith("#/notifications")) setFresh(null);
+  }, [hash]);
 
   // Уведомление с заблокированного экрана (ADR-0104): нажатие открывает объект. Программа была закрыта — адрес ждал входа.
   const tapped = useCallback(

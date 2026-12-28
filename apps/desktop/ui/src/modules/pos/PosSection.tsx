@@ -363,6 +363,8 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
   const [start, setStart] = useState<number | null>(null);
   // Открыто окно «Продолжить смену»: Enter в нём не открывает новую.
   const [taking, setTaking] = useState(false);
+  // Без связи прежняя отметка не мешает: сервер запишет вошедшего и сюда (ADR-0082).
+  const mine = pos.offline ? undefined : pos.elsewhere.find((s) => s.staff_ids.includes(env.me.user_id));
   const today = cap(new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
   const open = async (zero: boolean) => {
     const empty = cash.trim() === "";
@@ -415,10 +417,15 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
             setCrew((c) => [...c, { by, person }]);
           }}
         />
-        <PosStaff name={env.me.display_name} note={tr("pos.will_open_shift")} />
+        {mine ? (
+          <PosStaff name={env.me.display_name} here={false} note={tr("pos.on_other_shift", { no: noText(mine.shift.number), name: mine.computer })} />
+        ) : (
+          <PosStaff name={env.me.display_name} note={tr("pos.will_open_shift")} />
+        )}
         {crew.map((c) => (
           <PosStaff key={c.person.user_id} name={c.person.name} note={tr(BY_TEXT[c.by.by])} />
         ))}
+        {mine && crew.length === 0 && <PosNotice kind="warn">{tr("pos.on_other_shift_hint")}</PosNotice>}
         {/* Закреплены внизу окна: видны при любом числе сотрудников и высоте экрана (замечания 602, 803). */}
         <div className="uk-rmk__actions" data-stack="true">
         <PosField
@@ -2064,7 +2071,7 @@ function DiscountDialog({
           </PosButton>
         )}
         <PosButton kind="go" onClick={next}>
-          {tr("pos.next_pin")}
+          {tr(pin ? "pos.next_pin" : "pos.apply")}
         </PosButton>
       </div>
     </PosModal>

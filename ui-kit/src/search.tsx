@@ -28,7 +28,8 @@ export function ProductSearch<T>({
   /** Точное совпадение с запросом (артикул или штрихкод) — первым и сразу по Enter. */
   exact: (item: T, q: string) => boolean;
   keyOf: (item: T) => string;
-  onPick: (item: T) => void;
+  /** `false` — выбран ещё не до конца (нужен размер): набранное и список остаются (замечание 1052). */
+  onPick: (item: T) => unknown;
   onCode?: (code: string) => void;
   /** Содержимое строки; щелчок по строке — выбор, по кнопкам внутри — их действие (`done` — очистить поиск). */
   renderRow: (item: T, done: () => void) => ReactNode;
@@ -78,8 +79,8 @@ export function ProductSearch<T>({
     input.current?.focus();
   };
   const pick = (item: T) => {
-    done();
-    onPick(item);
+    if (onPick(item) === false) input.current?.focus();
+    else done();
   };
 
   const enter = async () => {
