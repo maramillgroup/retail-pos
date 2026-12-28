@@ -217,8 +217,6 @@ input.uk-check:disabled { opacity: .45; }
 
 /* Вход. */
 .uk-lock-card, .uk-form-card { border-radius: var(--radius-xl); }
-/* Невысокий экран (1366×768) — отступы прежние: вход и смена PIN-кода помещаются без прокрутки. */
-@media (min-height: 801px) { .uk-lock-card, .uk-form-card { padding: 28px 32px; } }
 .uk-brand-mark { border-radius: 50%; }
 
 /* Показатели и главная. */
