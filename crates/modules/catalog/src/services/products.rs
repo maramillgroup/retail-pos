@@ -324,10 +324,9 @@ async fn check_sizes(conn: &mut PgConnection, scale: Option<Uuid>, sizes: &[NewS
 /// до конца транзакции, поэтому одновременные приходы не получат один и тот же код.
 async fn next_internal_barcode(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<String> {
     r::lock_barcode_counter(conn, tenant_id).await?;
-    let last = r::internal_codes(conn)
+    let last = r::last_internal_code(conn)
         .await?
-        .first()
-        .and_then(|c| internal_counter(c))
+        .and_then(|c| internal_counter(&c))
         .unwrap_or(u64::from(r::node_no(conn).await?) * 100_000_000);
     internal_ean13(last + 1).ok_or_else(|| AppError::Internal(i18n::tr("barcode-pool-empty").into()))
 }

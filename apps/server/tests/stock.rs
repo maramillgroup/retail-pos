@@ -6193,3 +6193,88 @@ async fn factory_article_numbers_similar_goods_and_search() {
     }
     t.drop().await;
 }
+
+/// Внутренний штрихкод сервера с этим номером счётчика.
+fn internal_code(no: u32) -> String {
+    let body = format!("2000{no:08}");
+    let sum: u32 = body
+        .bytes()
+        .enumerate()
+        .map(|(i, b)| u32::from(b - b'0') * if i % 2 == 0 { 1 } else { 3 })
+        .sum();
+    format!("{body}{}", (10 - sum % 10) % 10)
+}
+
+/// Большой магазин: загрузка из Excel не замедляется от числа уже выданных штрихкодов и записей журнала обмена.
+#[tokio::test]
+async fn excel_import_stays_fast_with_many_barcodes() {
+    const HAVE: u32 = 20_000;
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let r = refs(&app, &owner).await;
+    first_receipt(&app, &owner, &r).await;
+    let codes: Vec<String> = (1000..1000 + HAVE).map(internal_code).collect();
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    sqlx::query(
+        "INSERT INTO barcodes (tenant_id, code, sku_id, kind, is_primary)
+         SELECT $1, c, (SELECT id FROM skus LIMIT 1), 'internal', false FROM unnest($2::text[]) c",
+    )
+    .bind(s.tenant_id)
+    .bind(&codes)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    // Код, выданный до восстановления из копии, занят и больше последнего в таблице.
+    sqlx::query("INSERT INTO barcode_used (tenant_id, code) VALUES ($1, $2)")
+        .bind(s.tenant_id)
+        .bind(internal_code(50_000))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let rows: Vec<Value> = (0..200)
+        .map(|i| {
+            json!({ "line": i + 2, "article": format!("BIG-{i}"), "name": "Туфли тестовые", "category": "Обувь",
+                "product_type": "", "gender": "", "season": "", "color": "", "brand": "", "material": "", "country": "",
+                "attributes": [], "sizes": "36, 37, 38", "cost": "1000", "price": "2000", "barcode": "" })
+        })
+        .collect();
+    let d = post(
+        &app,
+        &owner,
+        "/api/v1/stock/receipts",
+        json!({ "doc_date": DATE, "lines": [] }),
+    )
+    .await;
+    let doc = id(&d.body["id"]);
+    let started = std::time::Instant::now();
+    let applied = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/receipts/{doc}/import"),
+        json!({ "version": d.body["version"], "file_name": "big.csv", "rows": rows, "columns": [] }),
+    )
+    .await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    let posted = post(&app, &owner, &format!("/api/v1/stock/receipts/{doc}/post"), pin(PIN)).await;
+    assert_eq!(posted.status, StatusCode::OK, "{:?}", posted.body);
+    let elapsed = started.elapsed();
+    eprintln!("ИМПОРТ в большой магазин: 200 строк за {} мс", elapsed.as_millis());
+    assert!(elapsed.as_secs() < 20, "загрузка 200 строк — {elapsed:?}");
+
+    // 600 новых кодов идут подряд после занятого.
+    let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
+    let new: Vec<String> = sqlx::query_scalar(
+        "SELECT b.code FROM barcodes b JOIN skus k ON k.id = b.sku_id JOIN products p ON p.id = k.product_id
+         WHERE p.article LIKE 'BIG-%' ORDER BY b.code",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(new, (50_001..50_601).map(internal_code).collect::<Vec<_>>());
+    drop(tx);
+    t.drop().await;
+}

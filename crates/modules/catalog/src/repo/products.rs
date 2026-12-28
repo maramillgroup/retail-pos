@@ -232,13 +232,21 @@ pub async fn node_no(conn: &mut PgConnection) -> AppResult<u32> {
     Ok(u32::try_from(n).unwrap_or(0))
 }
 
-/// Последний внутренний код, выданный этим компьютером.
-pub async fn internal_codes(conn: &mut PgConnection) -> AppResult<Vec<String>> {
+/// Последний внутренний код, выданный этим компьютером: «2» + 3 цифры номера компьютера + 8 цифр счётчика + контрольная.
+/// Код берётся с конца диапазона по ключу таблицы, без перебора: приёмка из Excel спрашивает его на каждый размер.
+pub async fn last_internal_code(conn: &mut PgConnection) -> AppResult<Option<String>> {
     Ok(sqlx::query_scalar(
-        "SELECT code FROM (SELECT code FROM barcodes WHERE kind = 'internal' UNION ALL SELECT code FROM barcode_used) c
-         WHERE code LIKE '2' || lpad(node_no()::text, 3, '0') || '%' ORDER BY length(code) DESC, code DESC LIMIT 1",
+        "WITH n AS MATERIALIZED (SELECT '2' || lpad(node_no()::text, 3, '0') AS node)
+         SELECT max(code) FROM (
+            (SELECT code FROM barcodes
+             WHERE code BETWEEN (SELECT node || '000000000' FROM n) AND (SELECT node || '999999999' FROM n)
+               AND kind = 'internal' AND length(code) = 13 ORDER BY code DESC LIMIT 1)
+            UNION ALL
+            (SELECT code FROM barcode_used
+             WHERE code BETWEEN (SELECT node || '000000000' FROM n) AND (SELECT node || '999999999' FROM n)
+               AND length(code) = 13 ORDER BY code DESC LIMIT 1)) c",
     )
-    .fetch_all(conn)
+    .fetch_one(conn)
     .await?)
 }
 
