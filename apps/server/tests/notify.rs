@@ -1066,6 +1066,58 @@ async fn a_digest_is_one_notification_about_many_events() {
     t.drop().await;
 }
 
+/// 1056: в сводке о наличных видно, сколько внесено и сколько изъято.
+#[tokio::test]
+async fn the_cash_digest_names_what_was_put_in_and_taken_out() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", "owner@notify.test", PASSWORD).await.unwrap();
+    let owner = login(&app, &s, "owner@notify.test", RoleCode::Owner, "4821").await;
+    let (_, _, refs) = receipt(&app, &owner).await;
+    post(
+        &app,
+        &owner,
+        "/api/v1/pos/shifts/open",
+        json!({ "cash_start": 5_000_000 }),
+    )
+    .await;
+    for (kind, amount) in [("in", 2_000_000), ("in", 2_000_000), ("out", 4_500_000)] {
+        let reason = refs["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| {
+                x["operation"] == format!("cash_{kind}") && x["name"] != "другое" && x["name"] != "аванс или зарплата"
+            })
+            .unwrap()["id"]
+            .clone();
+        let r = post(
+            &app,
+            &owner,
+            "/api/v1/pos/cash-ops",
+            json!({ "id": Uuid::now_v7(), "kind": kind, "amount": amount,
+            "reason_id": reason, "comment": null, "confirmation": pin("4821") }),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    run_outbox(&t).await;
+    sqlx::query("UPDATE notifications SET due = now() WHERE event = 'pos.cash'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    digest(&t).await;
+    let (_, items) = unread(&app, &owner).await;
+    let got = of(&items, "pos.cash");
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0]["title"], "Внесение и изъятие наличных: 3");
+    assert_eq!(
+        got[0]["sub"].as_str().unwrap().replace('\u{a0}', " "),
+        "внесено 40 000 ₸, изъято 45 000 ₸"
+    );
+    t.drop().await;
+}
+
 /// ADR-0084: касса видит только текущую работу; подтверждение получает тот, кто провёл, и в непрочитанные оно не входит.
 #[tokio::test]
 async fn the_till_shows_current_work_and_own_operations() {
