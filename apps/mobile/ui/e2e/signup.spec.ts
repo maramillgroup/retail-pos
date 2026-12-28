@@ -32,6 +32,7 @@ test("ещё один магазин с телефона: владелец вы�
   const errors = watch(page);
   const email = `several-${test.info().project.name}-${Date.now()}@e2e.test`;
   const menu = page.getByRole("button", { name: "Меню" });
+  // Сервер проверки собран без оптимизации и пароли сверяет долго — отсюда ожидание до 15 секунд.
   const ownPin = async (pin: string) => {
     await page.getByLabel(/^PIN.код$/).fill(pin);
     await page.getByLabel(/^PIN.код ещё раз$/).fill(pin);
@@ -45,7 +46,7 @@ test("ещё один магазин с телефона: владелец вы�
   };
   await about("Обувь у дома");
   await ownPin("4821");
-  await expect(menu).toBeVisible();
+  await expect(menu).toBeVisible({ timeout: 15_000 });
 
   await page.evaluate(() => localStorage.clear());
   await about("Обувь на рынке");
@@ -53,7 +54,7 @@ test("ещё один магазин с телефона: владелец вы�
   await expect(page.getByRole("heading", { name: "Какой магазин подключить?" })).toBeVisible();
   await fits(page, "какой магазин");
   await page.getByRole("button", { name: "Создать «Обувь на рынке»" }).click();
-  await expect(menu).toBeVisible();
+  await expect(menu).toBeVisible({ timeout: 15_000 });
 
   await page.evaluate(() => localStorage.clear());
   await page.goto("./");
@@ -67,7 +68,9 @@ test("ещё один магазин с телефона: владелец вы�
   await page.getByRole("radio", { name: /^Дана/ }).click();
   await page.getByRole("button", { name: "Подключить телефон" }).click();
   await expect(page.getByRole("heading", { name: "Обувь у дома" })).toBeVisible();
+  // PIN-код принимается, когда программа уже знает, чей телефон.
+  await expect(page.locator(".m-entry__own")).toContainText("Дана");
   await typePin(page, "4821");
-  await expect(menu).toBeVisible();
+  await expect(menu).toBeVisible({ timeout: 15_000 });
   expect(errors).toEqual([]);
 });

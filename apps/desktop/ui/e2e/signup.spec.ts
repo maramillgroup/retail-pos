@@ -55,6 +55,7 @@ test("занятый e-mail: понятный отказ", async ({ page }) => {
 
 test("несколько магазинов: ещё один — по решению владельца, какой подключить — из списка", async ({ page }) => {
   const email = `several-${Date.now()}@e2e.test`;
+  // Сервер проверки собран без оптимизации и пароли сверяет долго — отсюда ожидание до 15 секунд.
   const menu = page.getByRole("navigation", { name: "Главное меню" });
   const create = page.getByRole("button", { name: "Создать магазин" });
   const again = async () => {
@@ -65,7 +66,7 @@ test("несколько магазинов: ещё один — по решен
   await page.getByRole("button", { name: "Далее" }).click();
   await ownPin(page, "4821");
   await create.click();
-  await expect(menu).toBeVisible();
+  await expect(menu).toBeVisible({ timeout: 15_000 });
 
   // Тот же e-mail в «Создать магазин»: сам собой второй не появляется.
   await again();
@@ -77,7 +78,7 @@ test("несколько магазинов: ещё один — по решен
   await expect(page.getByRole("heading", { name: "Какой магазин подключить?" })).toBeVisible();
   await expect(page.getByRole("radio")).toHaveCount(1);
   await page.getByRole("button", { name: "Создать «Обувь на рынке»" }).click();
-  await expect(menu).toBeVisible();
+  await expect(menu).toBeVisible({ timeout: 15_000 });
 
   // Вход по e-mail и паролю: магазинов два, владелец выбирает; здесь же добавляет третий.
   await again();
@@ -105,7 +106,7 @@ test("несколько магазинов: ещё один — по решен
   await page.getByRole("button", { name: "Далее" }).click();
   await ownPin(page, "5836");
   await create.click();
-  await expect(menu).toBeVisible();
+  await expect(menu).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".uk-store__btn")).toContainText("Дана");
 });
 
