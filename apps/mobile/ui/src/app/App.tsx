@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FaceConfirmContext } from "@retail/ui-kit";
 import { api, CHANGED_EVENT, RequestError, type LoginResponse, type Me } from "@desktop/api/client";
 import { RESTORED_EVENT, useReconnect } from "@desktop/api/link";
+import { bootDone } from "@desktop/app/boot";
 import { useBrand } from "@desktop/app/brand";
 import { ForcedPinChange } from "@desktop/app/ChangePin";
 import { ConfirmStaff } from "@desktop/app/ConfirmStaff";
@@ -36,6 +37,9 @@ type Phase =
 export function App() {
   const [device, setDevice] = useState<string | null>(() => prefs.deviceToken());
   const [phase, setPhase] = useState<Phase>(() => (prefs.deviceToken() ? { kind: "lock", reason: null, previous: prefs.lastUser() } : { kind: "register" }));
+
+  // Первый экран готов — заставка запуска доигрывает поверх него и уходит.
+  useEffect(bootDone, []);
 
   // Телефон подключили раньше: значок магазина появится при следующем открытии страницы.
   useEffect(() => {
