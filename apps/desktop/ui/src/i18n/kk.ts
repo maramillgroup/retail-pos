@@ -1761,6 +1761,7 @@ export const kk: Record<StringKey, string> = {
   "staff.choose_role": "Рөлді таңдаңыз",
   "staff.position_hint": "Мысалы: аға сатушы",
   "staff.own_role_hint": "Өз рөліңізді өзгерту мүмкін емес",
+  "staff.owner_role_hint": "Дүкен иесінің рөлін өзгерту мүмкін емес",
   "staff.whatsapp_hint": "Нөмір телефоннан өзгеше болса, толтырыңыз",
   "staff.print_badge_after": "Сақтағаннан кейін бейджді басып шығару",
   "staff.pin_auto_hint": "Уақытша PIN-кодты бағдарлама өзі жасап, бір рет көрсетеді",

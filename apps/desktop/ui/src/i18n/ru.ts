@@ -1762,6 +1762,7 @@ export const ru = {
   "staff.choose_role": "Выберите роль",
   "staff.position_hint": "Например: старший продавец",
   "staff.own_role_hint": "Свою роль изменить нельзя",
+  "staff.owner_role_hint": "Роль владельца изменить нельзя",
   "staff.whatsapp_hint": "Заполните, если номер отличается от телефона",
   "staff.print_badge_after": "Напечатать бейдж после сохранения",
   "staff.pin_auto_hint": "Временный PIN-код программа создаст сама и покажет один раз",

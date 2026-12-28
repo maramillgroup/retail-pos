@@ -94,8 +94,9 @@ export function EmployeePanel({
   const personal = me.permissions.includes("staff.personal.view");
   const canPrint = me.permissions.includes("staff.badges");
   const self = view?.employee.user_id === me.user_id;
-  // Роль «Владелец» назначает только владелец.
-  const choices = roles.filter((r) => r.code !== "owner" || me.is_owner || r.id === f.role);
+  // Владелец в магазине один — кто его зарегистрировал (ADR-0113): роль «Владелец» видна только тому, у кого она есть.
+  const choices = roles.filter((r) => r.code !== "owner" || r.id === initial.role || (me.is_owner && view?.employee.registered));
+  const fixed = Boolean(view?.employee.registered) && view?.employee.role_code === "owner";
   const set = (p: Partial<Form>) => {
     setF((x) => ({ ...x, ...p }));
     setErrs((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !(k in p))));
@@ -194,9 +195,9 @@ export function EmployeePanel({
       {text(tr("staff.first_name"), "first", 60, { required: true })}
       {text(tr("staff.last_name"), "last", 60)}
       {text(tr("staff.position"), "position", 60, { placeholder: tr("staff.position_hint") })}
-      <PanelRow label={tr("common.role")} wide required error={errs.role} hint={self ? tr("staff.own_role_hint") : undefined}>
+      <PanelRow label={tr("common.role")} wide required error={errs.role} hint={self ? tr("staff.own_role_hint") : fixed ? tr("staff.owner_role_hint") : undefined}>
         {(id) => (
-          <SelectBox id={id} value={f.role} disabled={self} onChange={(e) => setRole(e.target.value)}>
+          <SelectBox id={id} value={f.role} disabled={self || fixed} onChange={(e) => setRole(e.target.value)}>
             <option value="" disabled>{tr("staff.choose_role")}</option>
             {choices.map((r) => (
               <option key={r.id} value={r.id}>

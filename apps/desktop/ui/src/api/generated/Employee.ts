@@ -8,7 +8,11 @@ export type Employee = { user_id: string, first_name: string, last_name: string 
 /**
  * `owner` / `manager` / `seller` / `custom`.
  */
-role_code: string, phone: string | null, whatsapp: string | null, hired_at: string | null, note: string | null, 
+role_code: string, 
+/**
+ * Владелец, который зарегистрировал магазин: вход по e-mail и паролю. Его роль и доступ не меняются (ADR-0113).
+ */
+registered: boolean, phone: string | null, whatsapp: string | null, hired_at: string | null, note: string | null, 
 /**
  * Только с правом `staff.personal.view`; без него сервер отдаёт пустое поле.
  */

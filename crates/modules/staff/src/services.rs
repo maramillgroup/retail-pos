@@ -1,6 +1,7 @@
 //! Правила персонала (ТЗ §9.7, решения владельца 23.12.2026; ADR-0050). Кто что меняет, проверяет сервер:
 //! PIN-код и бейдж владельца — только сам владелец; доступ закрывает и открывает только владелец; карточку владельца
-//! и роль «Владелец» меняет только владелец; личные данные — только с правом `staff.personal.view`.
+//! меняет только владелец; личные данные — только с правом `staff.personal.view`. Владелец в магазине один — тот, кто
+//! его зарегистрировал: роль «Владелец» другим не назначают, его роль и доступ не меняет никто (ADR-0113).
 
 use std::collections::BTreeMap;
 
@@ -47,6 +48,7 @@ fn employee(r: EmployeeRow, personal: bool, pay: Option<(Option<PayScheme>, i64)
         role_id: r.role_id,
         role_name: r.role_name,
         role_code: r.role_code,
+        registered: r.registered,
         phone: r.phone,
         whatsapp: r.whatsapp,
         hired_at: date(r.hired_at),
@@ -254,13 +256,19 @@ impl Clean {
     }
 }
 
-/// Выбранная роль; «Владелец» назначает только владелец, остальные — не шире прав того, кто назначает (ADR-0081).
-async fn role(conn: &mut PgConnection, ctx: &Ctx, role_id: Uuid) -> AppResult<repo::RoleRow> {
+/// Выбранная роль — не шире прав того, кто назначает (ADR-0081). «Владелец» — только тому, кто зарегистрировал магазин
+/// (`registered`), и назначает её владелец: так возвращают роль, снятую до ADR-0113.
+async fn role(conn: &mut PgConnection, ctx: &Ctx, role_id: Uuid, registered: bool) -> AppResult<repo::RoleRow> {
     let Some(role) = repo::roles(conn).await?.into_iter().find(|r| r.id == role_id) else {
         return refuse(i18n::tr("staff-role-choose"));
     };
-    if role.code == "owner" && !module_auth::is_owner(conn, ctx.user()?).await? {
-        return refuse(i18n::tr("staff-owner-by-owner"));
+    if role.code == "owner" {
+        if !registered {
+            return refuse(i18n::tr("staff-owner-one"));
+        }
+        if !module_auth::is_owner(conn, ctx.user()?).await? {
+            return refuse(i18n::tr("staff-owner-by-owner"));
+        }
     }
     module_auth::within_own(conn, ctx, role.id).await?;
     Ok(role)
@@ -296,7 +304,7 @@ pub async fn create(db: &Db, ctx: &Ctx, b: &EmployeeInput) -> AppResult<NewEmplo
     let by = ctx.user()?;
     let c = clean(b, personal(ctx))?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let role = role(&mut tx, ctx, c.role_id).await?;
+    let role = role(&mut tx, ctx, c.role_id, false).await?;
     let created = module_auth::create_employee(&mut tx, ctx.tenant_id, &c.account(), by).await?;
     repo::save_profile(&mut tx, ctx.tenant_id, created.user_id, &c.profile(personal(ctx)), by).await?;
     let mut changes = vec![EmployeeChange {
@@ -335,7 +343,10 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &EmployeeInput) -> AppResul
         if id == by {
             return refuse(i18n::tr("staff-own-role"));
         }
-        role_name = role(&mut tx, ctx, c.role_id).await?.name;
+        if old.registered && old.role_code == "owner" {
+            return refuse(i18n::tr("staff-owner-fixed"));
+        }
+        role_name = role(&mut tx, ctx, c.role_id, old.registered).await?.name;
     }
     // Право менять карточки не даёт поднять скидку самому себе.
     if old.discount_max_bp != c.discount_max_bp && id == by && !module_auth::is_owner(&mut tx, by).await? {
@@ -443,8 +454,12 @@ pub async fn close(db: &Db, ctx: &Ctx, id: Uuid, b: &CloseAccess) -> AppResult<(
     if id == by {
         return refuse(i18n::tr("staff-own-access"));
     }
-    if target(&mut tx, id).await?.closed_at.is_some() {
+    let e = target(&mut tx, id).await?;
+    if e.closed_at.is_some() {
         return refuse(i18n::tr("staff-already-closed"));
+    }
+    if e.registered && e.role_code == "owner" {
+        return refuse(i18n::tr("staff-owner-fixed"));
     }
     tx.commit().await?;
     let right = Permission::StaffAccessClose;

@@ -14,6 +14,8 @@ pub struct EmployeeRow {
     pub role_id: Uuid,
     pub role_name: String,
     pub role_code: String,
+    /// Есть e-mail для входа — он зарегистрировал магазин.
+    pub registered: bool,
     pub phone: Option<String>,
     pub whatsapp: Option<String>,
     pub hired_at: Option<NaiveDate>,
@@ -35,7 +37,8 @@ pub struct EmployeeRow {
 pub async fn employees(conn: &mut PgConnection, id: Option<Uuid>) -> AppResult<Vec<EmployeeRow>> {
     Ok(sqlx::query_as::<_, EmployeeRow>(
         "SELECT u.id AS user_id, u.first_name, u.last_name, p.position, u.role_id, r.name AS role_name,
-                r.code AS role_code, u.phone, p.whatsapp, p.hired_at, p.note, p.birth_date, p.personal_tax_id,
+                r.code AS role_code, u.email IS NOT NULL AS registered, u.phone, p.whatsapp, p.hired_at, p.note,
+                p.birth_date, p.personal_tax_id,
                 u.discount_max_bp,
                 EXISTS (SELECT 1 FROM shift_staff ss WHERE ss.user_id = u.id AND ss.ended_at IS NULL) AS on_shift,
                 l.at AS login_at, d.name AS login_device, b.issued_at AS badge_at, u.pin_temporary,
