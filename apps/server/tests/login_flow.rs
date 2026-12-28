@@ -273,6 +273,34 @@ async fn five_wrong_pins_pause_login() {
     t.drop().await;
 }
 
+/// Прежний PIN-код при смене считается так же, как при входе: пять неверных — пауза.
+#[tokio::test]
+async fn wrong_current_pins_pause_the_change() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", OWNER_EMAIL, OWNER_PASSWORD).await.unwrap();
+    let device = register(&app).await;
+    let m = user(&s, RoleCode::Manager);
+    let login = pin_login(&app, &device, m.user_id, &m.temporary_pin).await;
+    let auth = bearer(login.body["session_token"].as_str().unwrap());
+    let wrong = if m.temporary_pin == "9081" { "9082" } else { "9081" };
+    let change = async |current: &str| {
+        let body = json!({ "current_pin": current, "new_pin": "7395" });
+        let head = [("authorization", auth.as_str())];
+        call(&app, "POST", "/api/v1/auth/pin/change", &head, Some(body)).await
+    };
+    for attempt in 1..=4 {
+        let r = change(wrong).await;
+        assert!(
+            r.status.is_client_error() && r.status != StatusCode::LOCKED,
+            "попытка {attempt}"
+        );
+    }
+    assert_eq!(change(wrong).await.status, StatusCode::LOCKED);
+    assert_eq!(change(&m.temporary_pin).await.status, StatusCode::LOCKED);
+    t.drop().await;
+}
+
 #[tokio::test]
 async fn requests_without_valid_device_or_session_are_rejected() {
     let t = TestDb::new().await;

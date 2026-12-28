@@ -86,10 +86,16 @@ async fn read(conn: &mut PgConnection, t: &str, keys: &[Value]) -> AppResult<Vec
         .fetch_all(conn)
         .await?
         .iter()
-        .map(|r| PulledRow {
-            tbl: t.to_owned(),
-            pk: r.get("pk"),
-            row: r.get("row"),
+        .map(|r| {
+            let mut row: Option<Value> = r.get("row");
+            if let Some(row) = &mut row {
+                tables::hide_password(t, row);
+            }
+            PulledRow {
+                tbl: t.to_owned(),
+                pk: r.get("pk"),
+                row,
+            }
         })
         .collect())
 }

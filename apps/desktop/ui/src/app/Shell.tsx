@@ -55,6 +55,7 @@ import { ActorContext } from "./security";
 import { GlobalSearch } from "./GlobalSearch";
 import { goBack, isNativeNav, setHashQuietly, useNavButtons } from "./nav";
 import { ProfilePanel } from "./Profile";
+import { ProgramUpdate } from "./ProgramUpdate";
 import { journal, journalText } from "./journal";
 import { applyLook, defaultMenuMode, detectPlatform, effectiveMenuMode, nextMenuMode, prefs, type MenuMode } from "./prefs";
 import { AssistantSection } from "../modules/assistant/AssistantSection";
@@ -653,6 +654,10 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
             userLine={me.role_name}
             menu={menu}
             link={<LinkDot offline={link.offline} since={link.since} onlineOnly={link.localFailed} />}
+            // Новая версия (ADR-0105) — тем, кто настраивает компанию и видит смену; в кассе — нет.
+            update={
+              section !== "pos" && ["settings.company", "pos.sell"].every((p) => me.permissions.includes(p)) ? <ProgramUpdate session={session} offline={link.offline} /> : undefined
+            }
             // В кассе — свой колокольчик в её полосе (ADR-0084).
             bell={
               section === "pos" ? undefined : (

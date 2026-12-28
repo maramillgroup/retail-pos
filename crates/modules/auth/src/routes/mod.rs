@@ -6,10 +6,10 @@ use axum::http::{HeaderMap, StatusCode, header};
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, CreateRoleRequest, DeleteRoleRequest, FaceConfirm,
-    FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus, LockScreenUser,
-    LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RenameRoleRequest, RoleDetail,
-    RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
+    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest, DeleteRoleRequest,
+    FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus,
+    LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse,
+    RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecuritySettings,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -29,6 +29,7 @@ pub fn routes() -> Routes {
         .get("/confirmers", Access::Session, confirmers)
         .post("/login/pin", Access::Device, login_pin)
         .post("/login/badge", Access::Device, login_badge)
+        .post("/login/computer", Access::Device, computer_session)
         .post("/login/face/start", Access::Device, face_login_start)
         .post("/login/face", Access::Device, face_login)
         .get("/face", Access::Session, face_status)
@@ -124,6 +125,16 @@ async fn login_badge(
 ) -> AppResult<Json<LoginResponse>> {
     Ok(Json(
         login::login_badge(&s.db, &s.sessions, &ctx, &req.code, Utc::now()).await?,
+    ))
+}
+
+async fn computer_session(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<Confirmation>,
+) -> AppResult<Json<LoginResponse>> {
+    Ok(Json(
+        login::computer_session(&s.db, &s.sessions, &ctx, &req, Utc::now()).await?,
     ))
 }
 

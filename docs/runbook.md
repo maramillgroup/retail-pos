@@ -42,6 +42,14 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
    - ждёт ответа `/health`, а если ответа нет — возвращает прежний релиз.
 3. Проверить: `curl "$API_BASE/api/v1/core/health"` (адрес — из переменной Actions `API_BASE`).
 
+### Обновление программы на компьютерах (ADR-0105)
+
+1. Сервер учёта обновить раньше компьютеров (выше).
+2. Метка `desktop-v…` собирает установщики, файлы обновления с подписями и `desktop-update.json` в релизе.
+3. На сервере: `infra/deploy/publish-desktop.sh desktop-v0.1.0-b1.22`. Программы покажут значок загрузки, магазины получат уведомление.
+4. Что предлагается сейчас: `retail-server desktop-release show`. Больше не предлагать: `infra/deploy/publish-desktop.sh off`; уже установленное это не меняет.
+5. Ключ подписи: секреты Actions `TAURI_SIGNING_PRIVATE_KEY` и `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, переменная `UPDATE_PUBKEY`. Не менять и хранить вторую копию отдельно: программы с прежним открытым ключом обновления с новым не примут.
+
 ### Откат
 
 `sudo ln -sfn /opt/retail-pos/releases/<прежняя метка> /opt/retail-pos/current && sudo systemctl restart retail-pos`.

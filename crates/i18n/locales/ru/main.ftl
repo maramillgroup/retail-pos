@@ -123,6 +123,7 @@ event-system-sync-held-name = Данные не приняты сервером
 event-system-pc-server-name = Работа без связи недоступна
 event-system-printer-name = Принтер недоступен
 event-assistant-budget-name = Предел расходов на Помощника
+event-system-update-name = Новая версия программы
 event-system-device-name = Подключение устройства
 event-assistant-asks-limit-name = Предел вопросов Помощнику
 event-assistant-ticket-reply-name = Ответ поддержки
@@ -492,6 +493,8 @@ notify-offline-minutes = Нет связи с сервером дольше { $m
 notify-offline-text = Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся
 notify-backup-failed = Резервная копия базы на компьютере не создана
 notify-backup-text = Проверьте свободное место на диске компьютера
+notify-update = Вышла новая версия программы: { $version }
+notify-update-text = Нажмите значок загрузки в верхней строке программы на компьютере
 notify-sync-held = Часть данных не принята сервером
 notify-sync-held-text = Записи сохранены на компьютере «{ $name }», программа отправит их снова. Повторится — отправьте журнал в поддержку
 
@@ -776,6 +779,9 @@ sync-bad-row = Неверная строка пакета
 ## sync/local.rs
 
 sync-other-store = База этого компьютера уже связана с другим магазином
+accounts-offline = Нет связи с сервером. Сотрудников, роли и PIN-коды можно изменить, когда связь появится
+accounts-sign-in-again = Чтобы изменить сотрудников, роли или PIN-код, заблокируйте программу и войдите снова: при входе не было связи с сервером
+accounts-pin-free = Пока включена «Проверка без PIN-кодов», сотрудников, роли и PIN-коды изменить нельзя. Выключите её и войдите в программу снова
 
 ## platform/error.rs
 
