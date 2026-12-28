@@ -8,9 +8,9 @@ use contracts::Permission;
 use contracts::api::{
     BadgeLoginRequest, ChangePasswordRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest,
     DeleteRoleRequest, DeviceOwnerRequest, FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart,
-    FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me, OwnerStore, PinLoginRequest,
-    RegisterDeviceRequest, RegisterDeviceResponse, RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary,
-    SaveRoleRequest, SaveSecuritySettings, SecurityOverview, SecuritySettings, StoreDevice,
+    FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me, OwnerStore, PhoneCode, PhoneCodeRequest,
+    PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse, RegisterPeopleRequest, RenameRoleRequest,
+    RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings, SecurityOverview, SecuritySettings, StoreDevice,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -37,6 +37,16 @@ pub fn routes() -> Routes {
             "/devices/{id}/unlink",
             Access::Permission(Permission::SettingsDevices),
             unlink_other,
+        )
+        .post(
+            "/devices/codes",
+            Access::Permission(Permission::SettingsDevices),
+            phone_code,
+        )
+        .post(
+            "/devices/codes/{user}/cancel",
+            Access::Permission(Permission::SettingsDevices),
+            cancel_phone_code,
         )
         .post("/password/change", Access::Session, change_password)
         .get(
@@ -125,6 +135,19 @@ async fn unlink_other(
     Json(req): Json<DeleteRoleRequest>,
 ) -> AppResult<StatusCode> {
     crate::services::devices::revoke(&s.db, &ctx, id, &req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn phone_code(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<PhoneCodeRequest>,
+) -> AppResult<Json<PhoneCode>> {
+    Ok(Json(crate::services::phone::issue(&s.db, &ctx, &req).await?))
+}
+
+async fn cancel_phone_code(State(s): State<AppState>, ctx: Ctx, Path(user): Path<Uuid>) -> AppResult<StatusCode> {
+    crate::services::phone::cancel(&s.db, &ctx, user).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -7,11 +7,11 @@ import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
 import { PinDots, PinPad } from "../ui/Pin";
 import { Btn, Failed, Field, IconBtn, initial, Line, PickSheet, Seg } from "../ui/parts";
+import { Connect } from "./Connect";
 import { CreateStore, RestorePassword, StoresStep } from "./CreateStore";
 import { FaceRefused, faceIcon, faceLogin, faceText, useFaceAvailable } from "./face";
 import { useBackLayer } from "./nav";
-import { inApp, phonePlatform, phonePrefs, savePhonePrefs } from "./phone";
-import { fromIcon } from "./shopIcon";
+import { phonePlatform, phonePrefs, savePhonePrefs } from "./phone";
 
 /** Логотип магазина в круге или первая буква его названия. */
 export function Logo({ name, logo }: { name: string; logo: string | null }) {
@@ -19,7 +19,8 @@ export function Logo({ name, logo }: { name: string; logo: string | null }) {
 }
 
 /**
- * Первый запуск: владелец магазина подключает телефон своим e-mail и паролем (ТЗ 4.3, ADR-0094), затем выбирает, чей он:
+ * Первый запуск: сотрудник подключает свой телефон кодом (ADR-0117), владелец магазина — e-mail и паролем (ТЗ 4.3,
+ * ADR-0094), затем выбирает, чей он:
  * личный одного сотрудника или общий (ADR-0107). Магазина ещё нет — его создают здесь же (ADR-0110).
  */
 export function Register({ onRegistered }: { onRegistered: OnConnected }) {
@@ -32,7 +33,7 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
   const [kind, setKind] = useState<"personal" | "shared">("personal");
   const [owner, setOwner] = useState<string | null>(null);
   const [choose, setChoose] = useState(false);
-  const [mode, setMode] = useState<"enter" | "create" | "another" | "restore">("enter");
+  const [mode, setMode] = useState<"code" | "enter" | "create" | "another" | "restore">("code");
   /** Магазинов несколько: какой подключить. */
   const [stores, setStores] = useState<OwnerStore[] | null>(null);
   const [store, setStore] = useState<OwnerStore | null>(null);
@@ -64,6 +65,7 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
     e.preventDefault();
     void go();
   };
+  if (mode === "code") return <Connect canCreate={server.open} onOwner={() => setMode("enter")} onCreate={() => setMode("create")} onConnected={onRegistered} />;
   if (mode === "create" || mode === "another")
     return (
       <CreateStore
@@ -77,7 +79,7 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
           setMode("enter");
           void go(picked, known);
         }}
-        onBack={() => setMode("enter")}
+        onBack={() => setMode(mode === "create" ? "code" : "enter")}
       />
     );
   if (mode === "restore")
@@ -156,6 +158,12 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
     <div className="m-app">
       <div className="m-scroll">
         <form className="m-entry" onSubmit={submit}>
+          <BackArrow
+            onBack={() => {
+              setMode("code");
+              setError(null);
+            }}
+          />
           <div className="m-entry__top">
             <span className="m-logo">
               <Icon name="pos" size={34} />
@@ -163,7 +171,6 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
             <h1>{tr("m.register_title")}</h1>
             <p>{tr("m.register_lead")}</p>
           </div>
-          {phonePlatform(navigator.userAgent) === "ios" && !inApp() && !fromIcon() && <p className="m-note">{tr("m.icon_first")}</p>}
           <Field label={tr("app.owner_email")} type="email" inputMode="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <Field label={tr("app.password")} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Field label={tr("m.phone_name")} hint={tr("m.phone_name_hint")} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
@@ -173,11 +180,6 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
             {tr("m.register_next")}
           </Btn>
           {server.mail && <Btn onClick={() => setMode("restore")}>{tr("app.forgot_password")}</Btn>}
-          {server.open && (
-            <Btn kind="soft" onClick={() => setMode("create")}>
-              {tr("app.create_store")}
-            </Btn>
-          )}
         </form>
       </div>
     </div>

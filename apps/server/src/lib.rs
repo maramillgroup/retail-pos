@@ -1,5 +1,6 @@
 //! Сборка сервера из модулей (ТЗ 3.6, 3.8 `apps/server`).
 
+mod connect;
 pub mod demo_goods;
 #[cfg(feature = "local")]
 pub mod local;
@@ -213,6 +214,7 @@ pub fn app(state: AppState) -> Router {
 /// Модули, регистрация покупателя и создание магазина: они есть только у сервера учёта, на компьютере магазина их нет.
 fn central_modules(assistant: Assistant, signup: signup::Signup) -> Router<AppState> {
     let router = module_sales::public_routes().nest_into(modules(assistant), "public");
+    let router = connect::routes().nest_into(router, "phone");
     signup::routes()
         .nest_into(router, "owner")
         .layer(Extension(signup))

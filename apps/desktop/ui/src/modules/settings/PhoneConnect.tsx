@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ErrorBanner, QrCode, SettingHint, SettingsGroup, Skeleton } from "@retail/ui-kit";
-import { api, API_BASE, RequestError } from "../../api/client";
-import { prefs } from "../../app/prefs";
+import { RequestError } from "../../api/client";
+import { phonePageLink } from "../../app/phoneLink";
 import { tr } from "../../i18n";
 import { LinkCopy } from "../sales/SignupInvite";
 
@@ -12,8 +12,7 @@ export function PhoneConnect() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      // Телефон открывает страницу сервера учёта, а не этого компьютера.
-      setLink(new URL((await api.phoneLink(prefs.deviceToken() ?? "")).path, API_BASE || window.location.href).href);
+      setLink(await phonePageLink());
     } catch (e) {
       setError(e instanceof RequestError ? e.message : tr("app.data_load_failed"));
     }

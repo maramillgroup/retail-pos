@@ -15,9 +15,9 @@ import { BadgeCamera } from "../scan/BadgeCamera";
 import { FaceSheet } from "../ui/FaceSheet";
 import { Failed, Loading } from "../ui/parts";
 import { Login, Register } from "./Entry";
-import { useFaceConfirm } from "./face";
+import { useFaceAvailable, useFaceConfirm } from "./face";
 import { goRoot } from "./nav";
-import { phonePrefs } from "./phone";
+import { phonePrefs, savePhonePrefs } from "./phone";
 import { Shell } from "./Shell";
 import { rememberShop } from "./shopIcon";
 
@@ -87,6 +87,8 @@ export function App() {
     [loadMe],
   );
 
+  const canFace = useFaceAvailable() === true;
+
   const shell = phase.kind === "shell" ? phase : null;
   const session = shell?.session ?? null;
   const waiting = phase.kind === "lock" ? phase.back : undefined;
@@ -147,9 +149,13 @@ export function App() {
             setDevice(token);
             const lockScreen = () => setPhase({ kind: "lock", reason: null, previous: null });
             if (!first) return lockScreen();
-            // Магазин только что создали: владелец входит сам, PIN-код он уже задал (ADR-0110).
+            // Магазин только что создали или телефон подключили кодом: PIN-код уже задан, сотрудник входит сразу и может
+            // включить Face ID (ADR-0110, 0117).
             setPhase({ kind: "loading" });
-            api.loginPin(token, first.user, first.pin).then((r) => onLogin(r, null, false), lockScreen);
+            api.loginPin(token, first.user, first.pin).then((r) => {
+              if (canFace) savePhonePrefs({ faceAsked: first.user });
+              onLogin(r, first.pin, canFace);
+            }, lockScreen);
           }}
         />
       );

@@ -108,10 +108,11 @@ export function RestorePassword({ onDone, onBack }: { onDone: (email: string) =>
   );
 }
 
-function Step({ title, lead, onBack, onSubmit, children }: { title: string; lead: string; onBack: () => void; onSubmit?: () => void; children: ReactNode }) {
+/** Один шаг до входа: значок, заголовок, пояснение и содержимое. */
+export function Step({ title, lead, onBack, onSubmit, children }: { title: string; lead: string; onBack?: () => void; onSubmit?: () => void; children: ReactNode }) {
   const body = (
     <>
-      <BackArrow onBack={onBack} />
+      {onBack && <BackArrow onBack={onBack} />}
       <div className="m-entry__top">
         <span className="m-logo">
           <Icon name="pos" size={34} />

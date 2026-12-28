@@ -592,7 +592,12 @@ pub(crate) async fn device(conn: &mut PgConnection, payload: &Value) -> AppResul
         return Ok(());
     };
     let title = i18n::t!("notify-device", name = name);
-    let sub = i18n::tr("notify-device-text");
+    let by_code = payload.get("by_code").and_then(Value::as_bool) == Some(true);
+    let sub = if by_code {
+        i18n::tr("notify-device-text-code")
+    } else {
+        i18n::tr("notify-device-text")
+    };
     let at = Place {
         tenant,
         store: Some(store),

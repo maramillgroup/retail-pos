@@ -34,6 +34,8 @@ pub fn is_account_change(path: &str) -> bool {
             | ["auth", "devices", _, "unlink"]
             | ["auth", "security" | "roles"]
             | ["auth", "devices", _, "owner"]
+            | ["auth", "devices", "codes"]
+            | ["auth", "devices", "codes", _, "cancel"]
             | ["auth", "roles", _]
             | ["auth", "roles", _, "name" | "delete"]
             | ["staff", "employees" | "badges"]

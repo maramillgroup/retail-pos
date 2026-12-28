@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges, face_confirms, email_codes, owner_requests (миграции `11xxxx`) |
+| Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges, face_confirms, email_codes, owner_requests, phone_codes (миграции `11xxxx`) |
 | Права | объявляет `settings.roles`, `settings.security`, `settings.devices`, `self.pin.change`, `self.look` |
 | Публичный интерфейс | `granted` (права сотрудника для проверки доступа), `confirm` (подтверждение важного действия PIN или бейджем), `create_builtin_roles`, `create_user`, `issue_badge`, `services::owner` (коды из писем, новый пароль и пределы обращений до входа, ADR-0110) |
 
@@ -16,6 +16,8 @@
 | `GET /devices` | `settings.devices` | устройства магазина: общее или чьё, когда было на связи, открыта ли смена |
 | `POST /devices/{id}/unlink` | `settings.devices` + PIN или бейдж | отвязать другое устройство (ADR-0109); личное владельца — только он сам |
 | `POST /devices/{id}/owner` | `settings.devices` + PIN или бейдж | сделать устройство личным или общим |
+| `POST /devices/codes` | `settings.devices` + PIN или бейдж | одноразовый код для личного телефона сотрудника (ADR-0117) |
+| `POST /devices/codes/{user}/cancel` | `settings.devices` | отменить код |
 | `GET /lock-screen/users` | Device | сотрудники для экрана блокировки; на личном устройстве — только его владелец |
 | `POST /login/pin` | Device | вход по PIN; 5 неверных — пауза 5 минут |
 | `POST /login/badge` | Device | вход по бейджу |
