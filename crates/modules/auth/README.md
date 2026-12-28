@@ -14,6 +14,7 @@
 | `GET /lock-screen/users` | Device | сотрудники для экрана блокировки |
 | `POST /login/pin` | Device | вход по PIN; 5 неверных — пауза 5 минут |
 | `POST /login/badge` | Device | вход по бейджу |
+| `POST /login/computer` | Device | вход сотрудника, который уже вошёл на компьютере: сессия для изменений на сервере учёта (ADR-0108) |
 | `POST /login/face/start`, `POST /login/face` | Device | вход на телефоне по Face ID: одноразовое задание и подпись телефона (ADR-0096) |
 | `GET /face` | Session | чей Face ID включён на этом телефоне |
 | `POST /face/start`, `POST /face` | Session + свой PIN | включить Face ID для себя |
