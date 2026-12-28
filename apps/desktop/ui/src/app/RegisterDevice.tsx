@@ -6,7 +6,8 @@ import {
   EntryScreen,
 } from "@retail/ui-kit";
 import { api, RequestError } from "../api/client";
-import { CreateStore, RestorePassword } from "./CreateStore";
+import type { OwnerStore } from "../api/generated/OwnerStore";
+import { CreateStore, RestorePassword, StoresScreen } from "./CreateStore";
 import { useSignupInfo, type OnConnected } from "./ownerEntry";
 import { detectPlatform } from "./prefs";
 import { tr } from "../i18n";
@@ -21,19 +22,22 @@ export function RegisterDevice({ onRegistered }: { onRegistered: OnConnected }) 
   const [deviceName, setDeviceName] = useState(tr("app.register_name_example"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<"enter" | "create" | "restore">("enter");
+  const [mode, setMode] = useState<"enter" | "create" | "another" | "restore">("enter");
+  /** Магазинов несколько: какой подключить. */
+  const [stores, setStores] = useState<OwnerStore[] | null>(null);
   const [restored, setRestored] = useState(false);
   const server = useSignupInfo();
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const connect = async (store?: OwnerStore, owner = { email: email.trim(), password }) => {
     setBusy(true);
     setError(null);
     setRestored(false);
     try {
+      const all = store ? [store] : await api.ownerStores(owner);
+      if (all.length > 1) return setStores(all);
       const r = await api.registerDevice({
-        email: email.trim(),
-        password,
+        ...owner,
+        store_id: all[0]?.store_id,
         device_name: deviceName.trim(),
         platform: detectPlatform(navigator.userAgent),
         app_version: __APP_VERSION__,
@@ -46,9 +50,28 @@ export function RegisterDevice({ onRegistered }: { onRegistered: OnConnected }) 
     }
   };
 
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void connect();
+  };
+
   const enter = () => setMode("enter");
-  if (mode === "create")
-    return <CreateStore mail={server.mail} device={{ device_name: tr("app.register_name_example"), platform: detectPlatform(navigator.userAgent), personal: false }} onConnected={onRegistered} onBack={enter} />;
+  if (mode === "create" || mode === "another")
+    return (
+      <CreateStore
+        mail={server.mail}
+        device={{ device_name: mode === "another" ? deviceName.trim() : tr("app.register_name_example"), platform: detectPlatform(navigator.userAgent), personal: false }}
+        owner={mode === "another" ? { email: email.trim(), password } : undefined}
+        onConnected={onRegistered}
+        onPick={(owner, store) => {
+          setEmail(owner.email);
+          setPassword(owner.password);
+          enter();
+          void connect(store, owner);
+        }}
+        onBack={enter}
+      />
+    );
   if (mode === "restore")
     return (
       <RestorePassword
@@ -59,6 +82,21 @@ export function RegisterDevice({ onRegistered }: { onRegistered: OnConnected }) 
           setError(null);
           setRestored(true);
           enter();
+        }}
+      />
+    );
+  if (stores)
+    return (
+      <StoresScreen
+        lead={tr("app.which_store_lead")}
+        stores={stores}
+        busy={busy}
+        error={error}
+        add={server.open ? { text: tr("app.add_store"), go: () => setMode("another") } : undefined}
+        onPick={(store) => void connect(store)}
+        onBack={() => {
+          setStores(null);
+          setError(null);
         }}
       />
     );

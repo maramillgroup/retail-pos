@@ -244,7 +244,7 @@ label:has(> input[type="checkbox"]:disabled) { color: var(--faint); cursor: not-
 .uk-pillbtn:disabled { cursor: default; opacity: 0.55; }
 .uk-pillbtn:focus-visible, .uk-tile:focus-visible, .uk-seg2__opt:focus-visible, .uk-disc-head:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 
-/* Плитка выбора — только «Вид этикетки». */
+/* Плитка выбора: «Вид этикетки», «Какой магазин подключить?». */
 .uk-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3) var(--space-4);
   border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
@@ -256,6 +256,8 @@ label:has(> input[type="checkbox"]:disabled) { color: var(--faint); cursor: not-
 .uk-tile__title { font-size: var(--text-13); font-weight: 700; }
 .uk-tile__meta { font-size: var(--text-13); font-weight: 600; color: var(--accent-ink); }
 .uk-tile__desc { font-size: var(--text-13); color: var(--muted); }
+.uk-entry-stores { display: grid; gap: var(--space-2); }
+.uk-entry-stores .uk-tile { min-height: 60px; justify-content: center; overflow-wrap: anywhere; }
 
 /* Флажок, в том числе «частично». */
 .uk-check { width: 20px; height: 20px; margin: 0; accent-color: var(--accent-ink); cursor: pointer; flex: 0 0 auto; }

@@ -8,9 +8,9 @@ use contracts::Permission;
 use contracts::api::{
     BadgeLoginRequest, ChangePasswordRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest,
     DeleteRoleRequest, DeviceOwnerRequest, FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart,
-    FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest,
-    RegisterDeviceResponse, RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest,
-    SaveSecuritySettings, SecurityOverview, SecuritySettings, StoreDevice,
+    FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me, OwnerStore, PinLoginRequest,
+    RegisterDeviceRequest, RegisterDeviceResponse, RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary,
+    SaveRoleRequest, SaveSecuritySettings, SecurityOverview, SecuritySettings, StoreDevice,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -21,6 +21,7 @@ use crate::services::{face, login, roles as role_service};
 pub fn routes() -> Routes {
     Routes::new()
         .post("/devices/register", Access::Public, register_device)
+        .post("/devices/register/stores", Access::Public, register_stores)
         .post("/devices/register/people", Access::Public, register_people)
         .get(
             "/devices",
@@ -145,6 +146,13 @@ async fn register_device(
     Json(req): Json<RegisterDeviceRequest>,
 ) -> AppResult<Json<RegisterDeviceResponse>> {
     Ok(Json(login::register_device(&s.db, &req).await?))
+}
+
+async fn register_stores(
+    State(s): State<AppState>,
+    Json(req): Json<RegisterPeopleRequest>,
+) -> AppResult<Json<Vec<OwnerStore>>> {
+    Ok(Json(login::owner_stores(&s.db, &req.email, &req.password).await?))
 }
 
 async fn register_people(

@@ -181,6 +181,7 @@ import type { FaceConfirm } from "./generated/FaceConfirm";
 import type { FaceLoginStart } from "./generated/FaceLoginStart";
 import type { FaceStart } from "./generated/FaceStart";
 import type { FaceStatus } from "./generated/FaceStatus";
+import type { OwnerStore } from "./generated/OwnerStore";
 import type { RegisterPeopleRequest } from "./generated/RegisterPeopleRequest";
 import type { StoreDevice } from "./generated/StoreDevice";
 import type { SecurityOverview } from "./generated/SecurityOverview";
@@ -685,6 +686,8 @@ export const api = {
   createStore: (req: CreateStoreRequest) => request<CreateStoreResponse>("POST", "/owner/signup", {}, req, API_BASE),
   emailCode: (req: EmailCodeRequest) => request<null>("POST", "/owner/code", {}, req, API_BASE),
   resetPassword: (req: ResetPasswordRequest) => request<null>("POST", "/owner/password", {}, req, API_BASE),
+  /** Магазины владельца по его e-mail и паролю: какой подключить (ADR-0110). */
+  ownerStores: (req: RegisterPeopleRequest) => request<OwnerStore[]>("POST", "/auth/devices/register/stores", {}, req, API_BASE),
   /** Чьё это устройство — сотрудники магазина по e-mail и паролю владельца (ADR-0107). */
   registerPeople: (req: RegisterPeopleRequest) => request<LockScreenUser[]>("POST", "/auth/devices/register/people", {}, req, API_BASE),
   /** Связать базу ПК с сервером учёта: начальная копия данных магазина. */

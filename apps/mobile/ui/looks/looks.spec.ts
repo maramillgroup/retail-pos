@@ -202,6 +202,17 @@ group("entry", "подключение, вход, меню, главная, по
   await page.getByRole("button", { name: "Создать магазин" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await see.look("Новый магазин: код из письма");
+  // Магазинов у владельца несколько.
+  const several = [["Обувь у дома", "Астана"], ["Магазин женской обуви и сумок на Центральном рынке", "Усть-Каменогорск"]].map(([name, city], i) => ({ store_id: `00000000-0000-7000-8000-00000000000${i}`, name, city }));
+  await page.route("**/api/v1/auth/devices/register/stores", (r) => r.fulfill({ json: several }));
+  await page.reload();
+  await page.getByLabel("E-mail").fill("dana@e2e.test");
+  await page.getByLabel("Пароль").fill("long-password-1");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(page.getByRole("heading", { name: "Какой магазин подключить?" })).toBeVisible();
+  await see.look("Какой магазин подключить");
+  await page.getByRole("button", { name: "Добавить магазин" }).click();
+  await see.look("Ещё один магазин");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.reload();
   await page.getByLabel("E-mail").fill(readSeed().email);

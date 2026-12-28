@@ -11,7 +11,9 @@ use contracts::api::{
     CreateStoreRequest, CreateStoreResponse, EmailCodePurpose, EmailCodeRequest, RegisterDeviceRequest,
     ResetPasswordRequest, SignupInfo,
 };
+use module_auth::services::owner::Claim;
 use module_auth::services::{login, owner};
+use module_core::tenants;
 use platform::{Access, AppError, AppResult, AppState, Db, Routes};
 use uuid::Uuid;
 
@@ -101,21 +103,57 @@ async fn create_store(db: &Db, rules: &Signup, ip: IpAddr, req: &CreateStoreRequ
     }
     check(req)?;
     owner::take(db, "store", ip, rules.per_hour, rules.per_day).await?;
-    // Ответ мог не дойти, и владелец нажал ещё раз: магазин уже есть, второго не создаём.
-    let existing = owner::find(db, &req.email).await?;
-    if let Some(owner_id) = existing
-        && let Ok(r) = connect(db, req, owner_id, false).await
-    {
-        return Ok(r);
-    }
-    if rules.mail.is_some() {
+    // Неверный пароль считается здесь же, как при подключении устройства: перебирать его через эту форму нельзя.
+    let taken = owner::exists(db, &req.email).await?;
+    let stores = if taken {
+        login::owner_stores(db, &req.email, &req.password)
+            .await
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let new_owner = stores.is_empty();
+    if new_owner && rules.mail.is_some() {
         owner::check_code(db, &req.email, EmailCodePurpose::Signup, &req.code).await?;
     }
-    if existing.is_some() {
+    if taken && new_owner {
         return refuse(i18n::tr("store-email-taken"));
     }
-    let owner_id = insert(db, rules, req).await?;
-    connect(db, req, owner_id, true).await
+    let tenant_id = req.request_id;
+    let mut tx = db.tenant_tx(tenant_id).await?;
+    let first_name = match owner::claim(&mut tx, tenant_id, &req.email, &req.password).await? {
+        Claim::Taken => return refuse(i18n::tr("store-email-taken")),
+        // Ответ не дошёл, и владелец нажал ещё раз: магазин уже есть, второго не создаём.
+        Claim::Owner {
+            already: Some(owner_id),
+            ..
+        } => {
+            tx.commit().await?;
+            return connect(db, req, tenant_id, owner_id).await;
+        }
+        Claim::Owner { .. } if !req.another => return Ok(CreateStoreResponse::HasStores { stores }),
+        Claim::Owner { first_name, .. } => Some(first_name),
+        Claim::New => None,
+    };
+    let typed = req.owner_name.trim();
+    let store = StoreFile {
+        name: req.store_name.clone(),
+        city: req.city.clone(),
+        owner_email: req.email.clone(),
+        owner_first_name: if typed.is_empty() {
+            first_name.unwrap_or_default()
+        } else {
+            typed.to_owned()
+        },
+        ..StoreFile::default()
+    };
+    let user = new_store::insert(&mut tx, tenant_id, &store, &req.password, true).await?;
+    owner::set_own_pin(&mut tx, user.user_id, &req.pin).await?;
+    if new_owner && rules.mail.is_some() {
+        owner::use_code(&mut tx, &req.email, EmailCodePurpose::Signup).await?;
+    }
+    tx.commit().await?;
+    connect(db, req, tenant_id, user.user_id).await
 }
 
 /// Поля формы — до любых записей; пароль и PIN-код — по тем же правилам, что и в программе.
@@ -127,7 +165,8 @@ fn check(req: &CreateStoreRequest) -> AppResult<()> {
     if !fits(&req.city, 60) {
         return refuse(i18n::tr("store-city-length"));
     }
-    if !fits(&req.owner_name, 60) {
+    // Имя пустым бывает только у ещё одного магазина: владелец уже известен.
+    if !(req.another && req.owner_name.trim().is_empty() || fits(&req.owner_name, 60)) {
         return refuse(i18n::tr("staff-name-length"));
     }
     if !owner::email_ok(&req.email) {
@@ -136,31 +175,11 @@ fn check(req: &CreateStoreRequest) -> AppResult<()> {
     owner::reject_secrets(&req.password, Some(&req.pin))
 }
 
-async fn insert(db: &Db, rules: &Signup, req: &CreateStoreRequest) -> AppResult<Uuid> {
-    let store = StoreFile {
-        name: req.store_name.clone(),
-        city: req.city.clone(),
-        owner_email: req.email.clone(),
-        owner_first_name: req.owner_name.clone(),
-        ..StoreFile::default()
-    };
-    let tenant_id = Uuid::now_v7();
-    let mut tx = db.tenant_tx(tenant_id).await?;
-    let created = new_store::insert(&mut tx, tenant_id, &store, &req.password).await;
-    let user = match created {
-        Err(e) if new_store::email_taken(&e) => return refuse(i18n::tr("store-email-taken")),
-        other => other?,
-    };
-    owner::set_own_pin(&mut tx, user.user_id, &req.pin).await?;
-    if rules.mail.is_some() {
-        owner::use_code(&mut tx, &req.email, EmailCodePurpose::Signup).await?;
-    }
-    tx.commit().await?;
-    Ok(user.user_id)
-}
-
 /// Подключает устройство, с которого создают магазин, — так же, как по e-mail и паролю владельца.
-async fn connect(db: &Db, req: &CreateStoreRequest, owner_id: Uuid, created: bool) -> AppResult<CreateStoreResponse> {
+async fn connect(db: &Db, req: &CreateStoreRequest, tenant_id: Uuid, owner_id: Uuid) -> AppResult<CreateStoreResponse> {
+    let mut tx = db.tenant_tx(tenant_id).await?;
+    let store_id = tenants::main_store(&mut tx).await?;
+    tx.commit().await?;
     let device = login::register_device(
         db,
         &RegisterDeviceRequest {
@@ -170,14 +189,14 @@ async fn connect(db: &Db, req: &CreateStoreRequest, owner_id: Uuid, created: boo
             platform: req.platform.clone(),
             app_version: req.app_version.clone(),
             owner_user_id: req.personal.then_some(owner_id),
+            store_id,
         },
     )
     .await?;
-    Ok(CreateStoreResponse {
+    Ok(CreateStoreResponse::Created {
         device_token: device.device_token,
         store_name: device.store_name,
         owner_id,
-        created,
     })
 }
 
@@ -223,13 +242,13 @@ async fn send_code(
     // Письмо уходит после ответа: ни по ответу, ни по его времени не узнать, есть ли такой владелец.
     let db = st.db.clone();
     tokio::spawn(async move {
-        match owner::find(&db, &to).await {
-            Ok(Some(_)) => {
+        match owner::exists(&db, &to).await {
+            Ok(true) => {
                 if let Err(e) = mail.send(&to, subject, &text).await {
                     tracing::error!("письмо для восстановления пароля не отправлено: {e}");
                 }
             }
-            Ok(None) => {}
+            Ok(false) => {}
             Err(e) => tracing::error!("восстановление пароля: {e}"),
         }
     });

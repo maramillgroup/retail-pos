@@ -3,7 +3,15 @@
 /**
  * Новый магазин: его создаёт сам владелец на первом экране программы (ADR-0110).
  */
-export type CreateStoreRequest = { store_name: string, city: string, owner_name: string, email: string, password: string, pin: string, 
+export type CreateStoreRequest = { 
+/**
+ * Один на всё заполнение формы: повтор запроса не создаёт второй магазин.
+ */
+request_id: string, store_name: string, city: string, 
+/**
+ * Пусто — как в первом магазине владельца; только вместе с `another`.
+ */
+owner_name: string, email: string, password: string, pin: string, 
 /**
  * Код из письма; нужен, когда сервер отправляет письма.
  */
@@ -11,4 +19,8 @@ code: string, device_name: string, platform: string, app_version: string,
 /**
  * Устройство личное: входит на нём только владелец (ADR-0107).
  */
-personal: boolean, };
+personal: boolean, 
+/**
+ * Ещё один магазин владельца, у которого магазин уже есть.
+ */
+another: boolean, };

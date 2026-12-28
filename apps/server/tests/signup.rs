@@ -70,7 +70,7 @@ fn app(t: &TestDb, rules: Signup) -> Router {
 }
 
 fn store(change: impl FnOnce(&mut Value)) -> Value {
-    let mut v = json!({ "store_name": "Обувь у дома", "city": "Астана", "owner_name": "Дана", "email": EMAIL,
+    let mut v = json!({ "request_id": uuid::Uuid::now_v7(), "store_name": "Обувь у дома", "city": "Астана", "owner_name": "Дана", "email": EMAIL,
         "password": PASSWORD, "pin": PIN, "device_name": "Касса 1", "platform": "windows", "app_version": "0.1.0" });
     change(&mut v);
     v
@@ -120,8 +120,8 @@ async fn owner_creates_store_and_enters_it_with_own_pin() {
     let r = post(&app, "signup", store(|_| {})).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(
-        (r.body["store_name"].as_str(), r.body["created"].as_bool()),
-        (Some("Обувь у дома"), Some(true))
+        (r.body["store_name"].as_str(), r.body["result"].as_str()),
+        (Some("Обувь у дома"), Some("created"))
     );
     let l = login(&app, &r, PIN).await;
     assert_eq!(l.status, StatusCode::OK, "{:?}", l.body);
@@ -146,19 +146,154 @@ async fn owner_creates_store_and_enters_it_with_own_pin() {
 async fn repeated_request_does_not_create_second_store() {
     let t = TestDb::new().await;
     let app = app(&t, rules(None));
-    let first = post(&app, "signup", store(|_| {})).await;
-    let again = post(&app, "signup", store(|_| {})).await;
+    let form = store(|_| {});
+    let first = post(&app, "signup", form.clone()).await;
+    let again = post(&app, "signup", form).await;
     assert_eq!(again.status, StatusCode::OK, "{:?}", again.body);
-    assert_eq!(again.body["created"], false);
     assert_eq!(again.body["owner_id"], first.body["owner_id"]);
     let other = post(&app, "signup", store(|v| v["password"] = json!("another-password"))).await;
     assert_eq!(other.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(message(&other).contains("магазин уже есть"), "{:?}", other.body);
-    // Одновременные нажатия — тоже один магазин.
-    let body = || store(|v| v["email"] = json!("twice@first-store.test"));
-    let (a, b) = tokio::join!(post(&app, "signup", body()), post(&app, "signup", body()));
-    assert!(a.status == StatusCode::OK || b.status == StatusCode::OK);
+    // Одновременные нажатия — тоже один магазин, и оба ответа — с ним.
+    let twice = store(|v| v["email"] = json!("twice@first-store.test"));
+    let (a, b) = tokio::join!(post(&app, "signup", twice.clone()), post(&app, "signup", twice));
+    assert_eq!((a.status, b.status), (StatusCode::OK, StatusCode::OK));
+    assert_eq!(a.body["owner_id"], b.body["owner_id"]);
     assert_eq!(stores(&t).await, 2);
+    // Две разные формы с одним новым e-mail и разными паролями: пароль у владельца один, вторая — отказ.
+    let form = |password: &str| {
+        store(|v| {
+            v["email"] = json!("race@first-store.test");
+            v["password"] = json!(password);
+        })
+    };
+    let (a, b) = tokio::join!(
+        post(&app, "signup", form("first-password")),
+        post(&app, "signup", form("second-password"))
+    );
+    assert!((a.status == StatusCode::OK) != (b.status == StatusCode::OK));
+    assert_eq!(stores(&t).await, 3);
+    t.drop().await;
+}
+
+async fn auth(app: &Router, path: &str, change: impl FnOnce(&mut Value)) -> Resp {
+    let mut v = json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Касса 2", "platform": "windows",
+        "app_version": "0.1.0" });
+    change(&mut v);
+    call(
+        app,
+        "POST",
+        &format!("/api/v1/auth/devices/register{path}"),
+        &[],
+        Some(v),
+    )
+    .await
+}
+
+/// Один e-mail и пароль — несколько магазинов: какой подключить, выбирает владелец, данные у каждого свои.
+#[tokio::test]
+async fn owner_has_several_stores_under_one_password() {
+    let t = TestDb::new().await;
+    let mail = Arc::new(Post::default());
+    let app = app(&t, rules(None));
+    let first = post(&app, "signup", store(|_| {})).await;
+    // С одним магазином ничего не спрашивают.
+    assert_eq!(auth(&app, "", |_| {}).await.status, StatusCode::OK);
+
+    // Магазин уже есть: сам собой второй не появляется.
+    let asked = post(&app, "signup", store(|v| v["store_name"] = json!("Обувь на рынке"))).await;
+    assert_eq!(asked.body["result"], "has_stores", "{:?}", asked.body);
+    assert_eq!(asked.body["stores"][0]["name"], "Обувь у дома");
+    assert_eq!(stores(&t).await, 1);
+    let second = post(
+        &app,
+        "signup",
+        store(|v| {
+            v["another"] = json!(true);
+            v["store_name"] = json!("Обувь на рынке");
+            v["city"] = json!("Алматы");
+            v["owner_name"] = json!("");
+            v["pin"] = json!("7359");
+        }),
+    )
+    .await;
+    assert_eq!(second.body["store_name"], "Обувь на рынке", "{:?}", second.body);
+    assert_ne!(second.body["owner_id"], first.body["owner_id"]);
+    // PIN-код в каждом магазине свой, имя владельца — из первого.
+    assert_eq!(login(&app, &second, PIN).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(login(&app, &second, "7359").await.status, StatusCode::OK);
+    assert_eq!(login(&app, &first, PIN).await.status, StatusCode::OK);
+
+    let list = auth(&app, "/stores", |_| {}).await.body;
+    let names: Vec<_> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["name"].as_str().unwrap(), s["city"].as_str().unwrap()))
+        .collect();
+    assert_eq!(names, [("Обувь у дома", "Астана"), ("Обувь на рынке", "Алматы")]);
+    let wrong = auth(&app, "/stores", |v| v["password"] = json!("wrong-password")).await;
+    assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Программа прежней версии магазин не называет: наугад не подключаем.
+    let blind = auth(&app, "", |_| {}).await;
+    assert!(message(&blind).contains("несколько магазинов"), "{:?}", blind.body);
+    let market = &list[1]["store_id"];
+    let people = auth(&app, "/people", |v| v["store_id"] = market.clone()).await;
+    assert_eq!(people.body.as_array().unwrap().len(), 1);
+    assert_eq!(people.body[0]["user_id"], second.body["owner_id"]);
+    assert_eq!(people.body[0]["display_name"], "Дана");
+    let device = auth(&app, "", |v| v["store_id"] = market.clone()).await;
+    assert_eq!(device.body["store_name"], "Обувь на рынке", "{:?}", device.body);
+    let foreign = post(&app, "signup", store(|v| v["email"] = json!("other@first-store.test"))).await;
+    assert_eq!(foreign.status, StatusCode::OK);
+    let theirs = auth(&app, "/stores", |v| v["email"] = json!("other@first-store.test"))
+        .await
+        .body;
+    let stolen = auth(&app, "", |v| v["store_id"] = theirs[0]["store_id"].clone()).await;
+    assert_eq!(stolen.status, StatusCode::NOT_FOUND);
+
+    // Новый пароль — сразу для всех магазинов, из любого.
+    let session = login(&app, &second, "7359").await.body["session_token"].clone();
+    let change = call(
+        &app,
+        "POST",
+        "/api/v1/auth/password/change",
+        &[("authorization", &common::bearer(session.as_str().unwrap()))],
+        Some(json!({ "current_password": PASSWORD, "new_password": "second-long-password" })),
+    )
+    .await;
+    assert_eq!(change.status, StatusCode::NO_CONTENT, "{:?}", change.body);
+    let both = async |password: &str| {
+        let r = auth(&app, "/stores", |v| v["password"] = json!(password)).await;
+        r.body.as_array().map(Vec::len)
+    };
+    assert_eq!(both(PASSWORD).await, None);
+    assert_eq!(both("second-long-password").await, Some(2));
+    let with_mail = self::app(&t, rules(Some(mail.clone())));
+    post(&with_mail, "code", json!({ "email": EMAIL, "purpose": "password" })).await;
+    let code = mail.code(1).await;
+    let reset = json!({ "email": EMAIL, "code": code, "new_password": "third-long-password" });
+    assert_eq!(post(&with_mail, "password", reset).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(both("third-long-password").await, Some(2));
+    let hashes: i64 =
+        sqlx::query_scalar("SELECT count(DISTINCT password_hash) FROM users WHERE lower(email) = lower($1)")
+            .bind(EMAIL)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(hashes, 1);
+    // Ещё один магазин с почтой: e-mail уже подтверждён, код не нужен.
+    let third = post(
+        &with_mail,
+        "signup",
+        store(|v| {
+            v["another"] = json!(true);
+            v["password"] = json!("third-long-password");
+        }),
+    )
+    .await;
+    assert_eq!(third.body["result"], "created", "{:?}", third.body);
     t.drop().await;
 }
 

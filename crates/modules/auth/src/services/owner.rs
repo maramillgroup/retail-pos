@@ -187,12 +187,90 @@ pub async fn use_code(conn: &mut PgConnection, email: &str, purpose: EmailCodePu
     Ok(())
 }
 
-/// Владелец магазина с этим e-mail; без доступа — нет.
-pub async fn find(db: &Db, email: &str) -> AppResult<Option<Uuid>> {
+/// Есть ли владелец с этим e-mail; без доступа ко всем своим магазинам — нет.
+pub async fn exists(db: &Db, email: &str) -> AppResult<bool> {
     let mut tx = db.system_tx().await?;
-    let owner = repo::owner_by_email(&mut tx, email.trim()).await?;
+    let owners = repo::owners_by_email(&mut tx, email.trim()).await?;
     tx.commit().await?;
-    Ok(owner.filter(|o| o.access_closed_at.is_none()).map(|o| o.user_id))
+    Ok(owners.iter().any(|o| o.access_closed_at.is_none()))
+}
+
+/// Пароль у всех магазинов владельца один.
+pub(crate) fn password_hash(owners: &[repo::OwnerLogin]) -> Option<&str> {
+    owners.iter().find_map(|o| o.password_hash.as_deref())
+}
+
+/// До конца транзакции новые магазины и пароль этого владельца меняет только она.
+async fn lock(conn: &mut PgConnection, email: &str) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 110014))")
+        .bind(key(email))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Кто создаёт магазин с этим e-mail.
+pub enum Claim {
+    /// E-mail свободен.
+    New,
+    /// Владелец, чей пароль верен: его имя в первом магазине и он же в магазине `tenant_id`, если тот уже создан.
+    Owner { first_name: String, already: Option<Uuid> },
+    /// E-mail занят, пароль другой.
+    Taken,
+}
+
+/// Занимает e-mail до конца транзакции: два магазина с одним e-mail и разными паролями не появятся. Транзакция открыта
+/// для `tenant_id` и остаётся в нём.
+pub async fn claim(conn: &mut PgConnection, tenant_id: Uuid, email: &str, password: &str) -> AppResult<Claim> {
+    let email = email.trim();
+    lock(conn, email).await?;
+    let owners = repo::owners_by_email(conn, email).await?;
+    let Some(first) = owners.first() else {
+        return Ok(Claim::New);
+    };
+    let open = owners.iter().any(|o| o.access_closed_at.is_none());
+    if !open || !password_hash(&owners).is_some_and(|h| secret::verify(password, h)) {
+        return Ok(Claim::Taken);
+    }
+    let already = owners.iter().find(|o| o.tenant_id == tenant_id).map(|o| o.user_id);
+    Db::switch_tenant(conn, first.tenant_id).await?;
+    let first_name = sqlx::query_scalar("SELECT first_name FROM users WHERE id = $1")
+        .bind(first.user_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    Db::switch_tenant(conn, tenant_id).await?;
+    Ok(Claim::Owner { first_name, already })
+}
+
+/// Новый пароль во всех магазинах владельца — одной транзакцией. `device` — магазин и устройство, с которого меняют.
+pub(crate) async fn set_password(
+    conn: &mut PgConnection,
+    email: &str,
+    hash: &str,
+    device: Option<(Uuid, Uuid)>,
+    comment: &str,
+) -> AppResult<()> {
+    lock(conn, email).await?;
+    for owner in repo::owners_by_email(conn, email.trim()).await? {
+        Db::switch_tenant(conn, owner.tenant_id).await?;
+        repo::set_password(conn, owner.user_id, hash).await?;
+        audit::record(
+            conn,
+            audit::Entry {
+                tenant_id: owner.tenant_id,
+                user_id: Some(owner.user_id),
+                device_id: device.filter(|(t, _)| *t == owner.tenant_id).map(|(_, d)| d),
+                entity: "users",
+                entity_id: owner.user_id,
+                action: Action::Update,
+                confirmed_by: Confirmed::None,
+                diff: None,
+                comment: Some(comment),
+            },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// PIN-код, который владелец придумал сам, вместо временного.
@@ -200,36 +278,18 @@ pub async fn set_own_pin(conn: &mut PgConnection, user_id: Uuid, pin: &str) -> A
     repo::set_pin(conn, user_id, &secret::hash(pin)?, false).await
 }
 
-/// Новый пароль по коду из письма. Подключённые устройства продолжают работать: пароль нужен только для новых.
+/// Новый пароль по коду из письма, сразу для всех магазинов владельца. Подключённые устройства продолжают работать: пароль нужен только для новых.
 pub async fn reset_password(db: &Db, email: &str, code: &str, password: &str) -> AppResult<()> {
     reject_secrets(password, None)?;
     check_code(db, email, EmailCodePurpose::Password, code).await?;
     let hash = secret::hash(password)?;
+    if !exists(db, email).await? {
+        return Err(AppError::Validation(i18n::tr("email-code-wrong").into()));
+    }
     let mut tx = db.system_tx().await?;
-    let owner = repo::owner_by_email(&mut tx, email.trim()).await?;
-    tx.commit().await?;
-    let owner = owner
-        .filter(|o| o.access_closed_at.is_none())
-        .ok_or_else(|| AppError::Validation(i18n::tr("email-code-wrong").into()))?;
-    let mut tx = db.tenant_tx(owner.tenant_id).await?;
     use_code(&mut tx, email, EmailCodePurpose::Password).await?;
-    repo::set_password(&mut tx, owner.user_id, &hash).await?;
     repo::reset_register_attempts(&mut tx, &key(email)).await?;
-    audit::record(
-        &mut tx,
-        audit::Entry {
-            tenant_id: owner.tenant_id,
-            user_id: Some(owner.user_id),
-            device_id: None,
-            entity: "users",
-            entity_id: owner.user_id,
-            action: Action::Update,
-            confirmed_by: Confirmed::None,
-            diff: None,
-            comment: Some(i18n::tr("password-restored")),
-        },
-    )
-    .await?;
+    set_password(&mut tx, email, &hash, None, i18n::tr("password-restored")).await?;
     tx.commit().await?;
     Ok(())
 }

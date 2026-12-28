@@ -1,15 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "@retail/ui-kit";
 import { OwnPinForm } from "@desktop/app/CreateStore";
-import { useCreateStore, useRestorePassword, type OnConnected, type StoreFields } from "@desktop/app/ownerEntry";
+import { useCreateStore, useRestorePassword, type KnownOwner, type OnConnected, type OnPickStore, type StoreFields } from "@desktop/app/ownerEntry";
 import { tr } from "../i18n";
-import { Btn, Failed, Field } from "../ui/parts";
+import type { OwnerStore } from "@desktop/api/generated/OwnerStore";
+import { Btn, Failed, Field, Line } from "../ui/parts";
 import { BackArrow } from "./Entry";
 import { phonePlatform } from "./phone";
 
 /** Новый магазин с телефона (ADR-0110). Телефон становится личным телефоном владельца: дальше он входит без выбора имени. */
-export function CreateStore({ mail, onConnected, onBack }: { mail: boolean; onConnected: OnConnected; onBack: () => void }) {
-  const s = useCreateStore(mail, { device_name: tr("m.phone_name_example"), platform: phonePlatform(navigator.userAgent), personal: true }, onConnected);
+export function CreateStore({ mail, owner, deviceName, onConnected, onPick, onBack }: { mail: boolean; /** Добавляет ещё один магазин. */ owner?: KnownOwner; deviceName?: string; onConnected: OnConnected; onPick: OnPickStore; onBack: () => void }) {
+  const s = useCreateStore(mail, { device_name: deviceName || tr("m.phone_name_example"), platform: phonePlatform(navigator.userAgent), personal: true }, onConnected, owner);
   const [code, setCode] = useState("");
   const field = (key: keyof StoreFields, label: string, rest: { type?: string; inputMode?: "email"; autoComplete?: string; hint?: string; maxLength?: number } = {}) => (
     <Field label={label} required value={s.fields[key]} onChange={(e) => s.set(key, e.target.value)} {...rest} />
@@ -18,7 +19,7 @@ export function CreateStore({ mail, onConnected, onBack }: { mail: boolean; onCo
     return (
       <Step title={tr("app.own_pin")} lead={tr("app.own_pin_lead")} onBack={s.back}>
         <div className="uk-card uk-form-card">
-          <OwnPinForm busy={s.busy} error={s.error} last={!mail} onDone={s.pinDone} />
+          <OwnPinForm busy={s.busy} error={s.error} last={!s.mail} onDone={s.pinDone} />
         </div>
       </Step>
     );
@@ -33,6 +34,26 @@ export function CreateStore({ mail, onConnected, onBack }: { mail: boolean; onCo
         </Btn>
       </Step>
     );
+  if (s.step === "stores")
+    return (
+      <StoresStep
+        lead={tr("app.has_stores_lead", { email: s.email })}
+        stores={s.stores}
+        busy={s.busy}
+        error={s.error}
+        add={{ text: tr("app.create_another", { name: s.fields.store_name.trim() }), go: s.another }}
+        onPick={(store) => onPick({ email: s.email, password: s.fields.password }, store)}
+        onBack={s.back}
+      />
+    );
+  if (owner)
+    return (
+      <Step title={tr("app.new_store")} lead={tr("app.another_store_lead")} onBack={onBack} onSubmit={s.aboutDone}>
+        {field("store_name", tr("common.store_name"), { maxLength: 120 })}
+        {field("city", tr("settings.city"), { maxLength: 60 })}
+        <Go busy={s.busy} error={s.error} text={tr("m.next")} />
+      </Step>
+    );
   return (
     <Step title={tr("app.new_store")} lead={tr("app.new_store_lead")} onBack={onBack} onSubmit={s.aboutDone}>
       {field("store_name", tr("common.store_name"), { maxLength: 120 })}
@@ -41,6 +62,25 @@ export function CreateStore({ mail, onConnected, onBack }: { mail: boolean; onCo
       {field("email", tr("app.your_email"), { type: "email", inputMode: "email", autoComplete: "username", hint: mail ? tr("app.your_email_hint") : undefined })}
       {field("password", tr("app.password"), { type: "password", autoComplete: "new-password", hint: tr("app.password_hint") })}
       <Go busy={s.busy} error={s.error} text={tr("m.next")} />
+    </Step>
+  );
+}
+
+/** «Какой магазин подключить?»: у владельца их несколько (ADR-0110). */
+export function StoresStep({ lead, stores, busy, error, add, onPick, onBack }: { lead: string; stores: OwnerStore[]; busy: boolean; error: string | null; add?: { text: string; go: () => void }; onPick: (store: OwnerStore) => void; onBack: () => void }) {
+  return (
+    <Step title={tr("app.which_store")} lead={lead} onBack={onBack}>
+      <div className="m-entry__whose">
+        {stores.map((x) => (
+          <Line key={x.store_id} title={x.name} sub={x.city} disabled={busy} onClick={() => onPick(x)} />
+        ))}
+      </div>
+      {error && <Failed text={error} />}
+      {add && (
+        <Btn kind="soft" disabled={busy} onClick={add.go}>
+          {add.text}
+        </Btn>
+      )}
     </Step>
   );
 }

@@ -53,6 +53,62 @@ test("занятый e-mail: понятный отказ", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("магазин уже есть");
 });
 
+test("несколько магазинов: ещё один — по решению владельца, какой подключить — из списка", async ({ page }) => {
+  const email = `several-${Date.now()}@e2e.test`;
+  const menu = page.getByRole("navigation", { name: "Главное меню" });
+  const create = page.getByRole("button", { name: "Создать магазин" });
+  const again = async () => {
+    await page.evaluate(() => localStorage.clear());
+    await page.goto("/");
+  };
+  await about(page, email);
+  await page.getByRole("button", { name: "Далее" }).click();
+  await ownPin(page, "4821");
+  await create.click();
+  await expect(menu).toBeVisible();
+
+  // Тот же e-mail в «Создать магазин»: сам собой второй не появляется.
+  await again();
+  await about(page, email);
+  await page.getByLabel("Название магазина").fill("Обувь на рынке");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await ownPin(page, "7359");
+  await create.click();
+  await expect(page.getByRole("heading", { name: "Какой магазин подключить?" })).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(1);
+  await page.getByRole("button", { name: "Создать «Обувь на рынке»" }).click();
+  await expect(menu).toBeVisible();
+
+  // Вход по e-mail и паролю: магазинов два, владелец выбирает; здесь же добавляет третий.
+  await again();
+  await page.getByLabel("E-mail владельца").fill(email);
+  await page.getByLabel("Пароль").fill("long-password-1");
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await expect(page.getByRole("radio")).toHaveCount(2);
+  const connect = page.getByRole("button", { name: "Подключить", exact: true });
+  await expect(connect).toBeDisabled();
+  await page.getByRole("button", { name: "Добавить магазин" }).click();
+  await expect(page.getByLabel("E-mail")).toHaveCount(0);
+  await page.getByRole("button", { name: "Назад" }).click();
+  await page.getByRole("radio", { name: "Обувь на рынке" }).click();
+  await connect.click();
+  await expect(page.getByText("Обувь на рынке").first()).toBeVisible();
+  await expect(page.getByText("Дана").first()).toBeVisible();
+
+  await again();
+  await page.getByLabel("E-mail владельца").fill(email);
+  await page.getByLabel("Пароль").fill("long-password-1");
+  await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
+  await page.getByRole("button", { name: "Добавить магазин" }).click();
+  await page.getByLabel("Название магазина").fill("Сумки");
+  await page.getByLabel("Город").fill("Алматы");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await ownPin(page, "5836");
+  await create.click();
+  await expect(menu).toBeVisible();
+  await expect(page.locator(".uk-store__btn")).toContainText("Дана");
+});
+
 test("с почтой: код из письма, повторная отправка и восстановление пароля", async ({ page }) => {
   const asked: unknown[] = [];
   await page.route(`${API}/signup`, async (r) => {

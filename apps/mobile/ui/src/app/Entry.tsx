@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon, PIN_FREE, PIN_LENGTH, usePinFree, useScanner } from "@retail/ui-kit";
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "@desktop/api/client";
+import type { OwnerStore } from "@desktop/api/generated/OwnerStore";
 import { useSignupInfo, type OnConnected } from "@desktop/app/ownerEntry";
 import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
 import { PinDots, PinPad } from "../ui/Pin";
 import { Btn, Failed, Field, IconBtn, initial, Line, PickSheet, Seg } from "../ui/parts";
-import { CreateStore, RestorePassword } from "./CreateStore";
+import { CreateStore, RestorePassword, StoresStep } from "./CreateStore";
 import { FaceRefused, faceIcon, faceLogin, faceText, useFaceAvailable } from "./face";
 import { useBackLayer } from "./nav";
 import { phonePlatform, phonePrefs, savePhonePrefs } from "./phone";
@@ -30,28 +31,54 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
   const [kind, setKind] = useState<"personal" | "shared">("personal");
   const [owner, setOwner] = useState<string | null>(null);
   const [choose, setChoose] = useState(false);
-  const [mode, setMode] = useState<"enter" | "create" | "restore">("enter");
+  const [mode, setMode] = useState<"enter" | "create" | "another" | "restore">("enter");
+  /** Магазинов несколько: какой подключить. */
+  const [stores, setStores] = useState<OwnerStore[] | null>(null);
+  const [store, setStore] = useState<OwnerStore | null>(null);
   const [restored, setRestored] = useState(false);
   const server = useSignupInfo();
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const go = async (picked?: OwnerStore, known = { email: email.trim(), password }) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     setRestored(false);
     try {
       if (!people) {
-        setPeople(await api.registerPeople({ email: email.trim(), password }));
+        const all = picked ? [picked] : await api.ownerStores(known);
+        if (all.length > 1) setStores(all);
+        else {
+          setPeople(await api.registerPeople({ ...known, store_id: all[0]?.store_id }));
+          setStore(all[0] ?? null);
+        }
         return setBusy(false);
       }
-      const r = await api.registerDevice({ email: email.trim(), password, device_name: name.trim(), platform: phonePlatform(navigator.userAgent), app_version: __APP_VERSION__, ...(kind === "personal" && owner ? { owner_user_id: owner } : {}) });
+      const r = await api.registerDevice({ ...known, store_id: store?.store_id, device_name: name.trim(), platform: phonePlatform(navigator.userAgent), app_version: __APP_VERSION__, ...(kind === "personal" && owner ? { owner_user_id: owner } : {}) });
       onRegistered(r.device_token, r.store_name);
     } catch (err) {
       setError(err instanceof RequestError ? (err.offline ? tr("m.no_link") : err.message) : tr("app.device_register_failed"));
       setBusy(false);
     }
   };
-  if (mode === "create") return <CreateStore mail={server.mail} onConnected={onRegistered} onBack={() => setMode("enter")} />;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void go();
+  };
+  if (mode === "create" || mode === "another")
+    return (
+      <CreateStore
+        mail={server.mail}
+        owner={mode === "another" ? { email: email.trim(), password } : undefined}
+        deviceName={mode === "another" ? name.trim() : undefined}
+        onConnected={onRegistered}
+        onPick={(known, picked) => {
+          setEmail(known.email);
+          setPassword(known.password);
+          setMode("enter");
+          void go(picked, known);
+        }}
+        onBack={() => setMode("enter")}
+      />
+    );
   if (mode === "restore")
     return (
       <RestorePassword
@@ -69,10 +96,11 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
     return (
       <div className="m-app">
         <div className="m-scroll">
-          <form className="m-entry" onSubmit={(e) => void submit(e)}>
+          <form className="m-entry" onSubmit={submit}>
             <BackArrow
               onBack={() => {
                 setPeople(null);
+                setOwner(null);
                 setError(null);
               }}
             />
@@ -81,6 +109,7 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
                 <Icon name="pos" size={34} />
               </span>
               <h1>{tr("m.register_whose")}</h1>
+              {stores && store && <p>{store.name}</p>}
             </div>
             <div className="m-entry__whose">
               <Seg label={tr("m.device_type")} value={kind} options={[["personal", tr("m.device_personal")], ["shared", tr("m.device_shared")]] as const} onChange={setKind} />
@@ -107,10 +136,25 @@ export function Register({ onRegistered }: { onRegistered: OnConnected }) {
         )}
       </div>
     );
+  if (stores)
+    return (
+      <StoresStep
+        lead={tr("app.which_store_lead")}
+        stores={stores}
+        busy={busy}
+        error={error}
+        add={server.open ? { text: tr("app.add_store"), go: () => setMode("another") } : undefined}
+        onPick={(picked) => void go(picked)}
+        onBack={() => {
+          setStores(null);
+          setError(null);
+        }}
+      />
+    );
   return (
     <div className="m-app">
       <div className="m-scroll">
-        <form className="m-entry" onSubmit={(e) => void submit(e)}>
+        <form className="m-entry" onSubmit={submit}>
           <div className="m-entry__top">
             <span className="m-logo">
               <Icon name="pos" size={34} />

@@ -39,14 +39,30 @@ pub struct RegisterDeviceRequest {
     #[serde(default)]
     #[ts(optional)]
     pub owner_user_id: Option<Uuid>,
+    /// Какой из магазинов владельца; не нужен, когда он один (ADR-0110).
+    #[serde(default)]
+    #[ts(optional)]
+    pub store_id: Option<Uuid>,
 }
 
-/// Подключение личного устройства: владелец магазина вошёл, выбирает, чьё оно.
+/// Магазин владельца в списке «Какой магазин подключить?».
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
+pub struct OwnerStore {
+    pub store_id: Uuid,
+    pub name: String,
+    pub city: String,
+}
+
+/// E-mail и пароль владельца: его магазины, а по выбранному — сотрудники, чьё это устройство (ADR-0107).
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RegisterPeopleRequest {
     pub email: String,
     pub password: String,
+    #[serde(default)]
+    #[ts(optional)]
+    pub store_id: Option<Uuid>,
 }
 
 /// Что доступно до входа на этом сервере (ADR-0110).
@@ -63,8 +79,11 @@ pub struct SignupInfo {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CreateStoreRequest {
+    /// Один на всё заполнение формы: повтор запроса не создаёт второй магазин.
+    pub request_id: Uuid,
     pub store_name: String,
     pub city: String,
+    /// Пусто — как в первом магазине владельца; только вместе с `another`.
     pub owner_name: String,
     pub email: String,
     pub password: String,
@@ -78,16 +97,23 @@ pub struct CreateStoreRequest {
     /// Устройство личное: входит на нём только владелец (ADR-0107).
     #[serde(default)]
     pub personal: bool,
+    /// Ещё один магазин владельца, у которого магазин уже есть.
+    #[serde(default)]
+    pub another: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct CreateStoreResponse {
-    pub device_token: String,
-    pub store_name: String,
-    pub owner_id: Uuid,
-    /// `false` — магазин с этим e-mail и паролем уже был, устройство подключено к нему.
-    pub created: bool,
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum CreateStoreResponse {
+    /// Магазин создан, устройство подключено к нему.
+    Created {
+        device_token: String,
+        store_name: String,
+        owner_id: Uuid,
+    },
+    /// Ничего не создано: у владельца уже есть магазины. Подключить один из них или создать ещё один — решает он.
+    HasStores { stores: Vec<OwnerStore> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -11,6 +11,7 @@
 | Маршрут `/api/v1/auth` | Доступ | Что делает |
 | --- | --- | --- |
 | `POST /devices/register` | Public | владелец регистрирует компьютер по e-mail и паролю, получает токен устройства |
+| `POST /devices/register/stores` | Public | магазины владельца по его e-mail и паролю: какой подключить (ADR-0110) |
 | `POST /devices/register/people` | Public | сотрудники магазина по e-mail и паролю владельца: чьим сделать телефон (ADR-0107) |
 | `GET /devices` | `settings.devices` | устройства магазина: общее или чьё, когда было на связи, открыта ли смена |
 | `POST /devices/{id}/unlink` | `settings.devices` + PIN или бейдж | отвязать другое устройство (ADR-0109); личное владельца — только он сам |

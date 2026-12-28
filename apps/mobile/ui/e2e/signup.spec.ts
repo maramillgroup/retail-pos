@@ -27,3 +27,47 @@ test("новый магазин с телефона: владелец сразу
   await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("ещё один магазин с телефона: владелец выбирает, какой подключить", async ({ page }) => {
+  const errors = watch(page);
+  const email = `several-${test.info().project.name}-${Date.now()}@e2e.test`;
+  const menu = page.getByRole("button", { name: "Меню" });
+  const ownPin = async (pin: string) => {
+    await page.getByLabel(/^PIN.код$/).fill(pin);
+    await page.getByLabel(/^PIN.код ещё раз$/).fill(pin);
+    await page.getByRole("button", { name: "Создать магазин" }).click();
+  };
+  const about = async (name: string) => {
+    await page.goto("./");
+    await page.getByRole("button", { name: "Создать магазин" }).click();
+    for (const [label, text] of [["Название магазина", name], ["Город", "Астана"], ["Ваше имя", "Дана"], ["E-mail", email], ["Пароль", "long-password-1"]] as const) await page.getByLabel(label).fill(text);
+    await page.getByRole("button", { name: "Далее" }).click();
+  };
+  await about("Обувь у дома");
+  await ownPin("4821");
+  await expect(menu).toBeVisible();
+
+  await page.evaluate(() => localStorage.clear());
+  await about("Обувь на рынке");
+  await ownPin("7359");
+  await expect(page.getByRole("heading", { name: "Какой магазин подключить?" })).toBeVisible();
+  await fits(page, "какой магазин");
+  await page.getByRole("button", { name: "Создать «Обувь на рынке»" }).click();
+  await expect(menu).toBeVisible();
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("./");
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Пароль").fill("long-password-1");
+  await page.getByRole("button", { name: "Далее" }).click();
+  await page.getByRole("button", { name: /Обувь у дома/ }).click();
+  await expect(page.getByRole("heading", { name: "Чей это телефон?" })).toBeVisible();
+  await expect(page.getByText("Обувь у дома")).toBeVisible();
+  await page.getByRole("button", { name: /^Владелец телефона/ }).click();
+  await page.getByRole("radio", { name: /^Дана/ }).click();
+  await page.getByRole("button", { name: "Подключить телефон" }).click();
+  await expect(page.getByRole("heading", { name: "Обувь у дома" })).toBeVisible();
+  await typePin(page, "4821");
+  await expect(menu).toBeVisible();
+  expect(errors).toEqual([]);
+});

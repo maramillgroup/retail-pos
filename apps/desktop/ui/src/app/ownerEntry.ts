@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, RequestError } from "../api/client";
+import type { OwnerStore } from "../api/generated/OwnerStore";
 import type { SignupInfo } from "../api/generated/SignupInfo";
 import { tr } from "../i18n";
 
@@ -50,6 +51,13 @@ export function pinProblem(pin: string, again: string): { text: string; at: "pin
 const EMPTY = { store_name: "", city: "", owner_name: "", email: "", password: "" };
 export type StoreFields = typeof EMPTY;
 
+/** Владелец, чей пароль уже проверен: он добавляет ещё один магазин. */
+export interface KnownOwner {
+  email: string;
+  password: string;
+}
+export type OnPickStore = (owner: KnownOwner, store: OwnerStore) => void;
+
 function useStep() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,10 +75,18 @@ function useStep() {
   return { busy, error, setError, run };
 }
 
-/** Новый магазин: сведения, затем PIN-код, затем код из письма — когда сервер отправляет письма. */
-export function useCreateStore(mail: boolean, device: DeviceAbout, onConnected: OnConnected) {
-  const [step, setStep] = useState<"about" | "pin" | "code">("about");
-  const [fields, setFields] = useState<StoreFields>(EMPTY);
+/**
+ * Новый магазин: сведения, затем PIN-код, затем код из письма — когда сервер отправляет письма. Ещё один магазин
+ * (`owner`): только название, город и PIN-код. Если оказалось, что магазины у владельца уже есть, — шаг «stores»:
+ * подключить один из них или всё-таки создать новый.
+ */
+export function useCreateStore(serverMail: boolean, device: DeviceAbout, onConnected: OnConnected, owner?: KnownOwner) {
+  const mail = serverMail && !owner;
+  const [step, setStep] = useState<"about" | "pin" | "code" | "stores">("about");
+  const [fields, setFields] = useState<StoreFields>({ ...EMPTY, ...owner });
+  const [stores, setStores] = useState<OwnerStore[]>([]);
+  // Один на форму: повтор после обрыва связи второго магазина не создаёт.
+  const [requestId] = useState(() => crypto.randomUUID());
   const [pin, setPin] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [again, setAgain] = useState(false);
@@ -80,9 +96,11 @@ export function useCreateStore(mail: boolean, device: DeviceAbout, onConnected: 
     await api.emailCode({ email, purpose: "signup" });
     setSentTo(email);
   };
-  const create = async (ownPin: string, code: string) => {
-    const r = await api.createStore({ ...fields, email, pin: ownPin, code, ...device, app_version: __APP_VERSION__ });
-    onConnected(r.device_token, r.store_name, r.created ? { user: r.owner_id, pin: ownPin } : undefined);
+  const create = async (ownPin: string, code: string, another = owner !== undefined) => {
+    const r = await api.createStore({ request_id: requestId, ...fields, email, pin: ownPin, code, another, ...device, app_version: __APP_VERSION__ });
+    if (r.result === "created") return onConnected(r.device_token, r.store_name, { user: r.owner_id, pin: ownPin });
+    setStores(r.stores);
+    setStep("stores");
   };
   return {
     step,
@@ -90,6 +108,9 @@ export function useCreateStore(mail: boolean, device: DeviceAbout, onConnected: 
     busy,
     error,
     email,
+    /** Код из письма — последним шагом. */
+    mail,
+    stores,
     /** Письмо отправлено ещё раз. */
     again,
     set: (key: keyof StoreFields, value: string) => {
@@ -113,6 +134,7 @@ export function useCreateStore(mail: boolean, device: DeviceAbout, onConnected: 
       if (mail) setStep("code");
       else void run(() => create(value, ""));
     },
+    another: () => void run(() => create(pin, "", true)),
     codeDone: (code: string) => void run(() => create(pin, code)),
     resend: () =>
       void run(async () => {

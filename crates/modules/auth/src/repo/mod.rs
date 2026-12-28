@@ -7,6 +7,7 @@ use uuid::Uuid;
 use contracts::Permission;
 use platform::AppResult;
 
+#[derive(Clone)]
 pub struct OwnerLogin {
     pub tenant_id: Uuid,
     pub user_id: Uuid,
@@ -14,20 +15,24 @@ pub struct OwnerLogin {
     pub access_closed_at: Option<DateTime<Utc>>,
 }
 
-pub async fn owner_by_email(conn: &mut PgConnection, email: &str) -> AppResult<Option<OwnerLogin>> {
-    let row = sqlx::query!(
+/// Владелец в каждом из своих магазинов, первый созданный — первым.
+pub async fn owners_by_email(conn: &mut PgConnection, email: &str) -> AppResult<Vec<OwnerLogin>> {
+    let rows = sqlx::query!(
         r#"SELECT tenant_id AS "tenant_id!", user_id AS "user_id!", password_hash, access_closed_at
            FROM auth_owner_lookup($1)"#,
         email
     )
-    .fetch_optional(conn)
+    .fetch_all(conn)
     .await?;
-    Ok(row.map(|r| OwnerLogin {
-        tenant_id: r.tenant_id,
-        user_id: r.user_id,
-        password_hash: r.password_hash,
-        access_closed_at: r.access_closed_at,
-    }))
+    Ok(rows
+        .into_iter()
+        .map(|r| OwnerLogin {
+            tenant_id: r.tenant_id,
+            user_id: r.user_id,
+            password_hash: r.password_hash,
+            access_closed_at: r.access_closed_at,
+        })
+        .collect())
 }
 
 pub struct UserAuth {
