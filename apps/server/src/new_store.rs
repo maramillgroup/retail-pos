@@ -58,31 +58,32 @@ pub(crate) async fn empty(
     Ok(t)
 }
 
-fn bad(text: &str) -> AppError {
-    AppError::Config(text.into())
-}
-
 pub async fn create(db: &Db, f: &StoreFile, password: &str) -> AppResult<NewStore> {
     let (name, city, email) = (f.name.trim(), f.city.trim(), f.owner_email.trim());
     if name.is_empty() || name.chars().count() > 120 {
-        return Err(bad("name — название магазина, от 1 до 120 знаков"));
+        return Err(AppError::Config("name — название магазина, от 1 до 120 знаков".into()));
     }
     if city.is_empty() {
-        return Err(bad("city — город магазина"));
+        return Err(AppError::Config("city — город магазина".into()));
     }
     if !email.contains('@') {
-        return Err(bad("owner_email — e-mail владельца"));
+        return Err(AppError::Config("owner_email — e-mail владельца".into()));
     }
     let gender = match f.new_product_gender.trim() {
         "" => None,
         g @ ("female" | "male") => Some(g),
-        _ => return Err(bad("new_product_gender — female, male или пусто")),
+        _ => return Err(AppError::Config("new_product_gender — female, male или пусто".into())),
     };
     let pack = pack();
     let form = match f.legal_form.trim() {
         "" => pack.legal_forms().first().copied().unwrap_or_default(),
         x if pack.legal_forms().contains(&x) => x,
-        _ => return Err(bad(&format!("legal_form — один из: {}", pack.legal_forms().join(", ")))),
+        _ => {
+            return Err(AppError::Config(format!(
+                "legal_form — один из: {}",
+                pack.legal_forms().join(", ")
+            )));
+        }
     };
     let tax_id = f.tax_id.trim();
     if !tax_id.is_empty()
@@ -128,7 +129,7 @@ pub async fn create(db: &Db, f: &StoreFile, password: &str) -> AppResult<NewStor
     .await
     .map_err(|e| match &e {
         AppError::Db(sqlx::Error::Database(d)) if d.is_unique_violation() => {
-            bad("этот e-mail уже у владельца другого магазина: укажите другой")
+            AppError::Config("этот e-mail уже у владельца другого магазина: укажите другой".into())
         }
         _ => e,
     })?;
