@@ -51,6 +51,8 @@ export function CodeScanner({ title, many = false, hint, tray, onCode, onClose }
           buzz();
           await handler.current(code);
           if (!many) return;
+          // Пока искали товар, камеру не смотрели: коробка могла остаться в кадре — отсчёт от ответа сервера (замечание 969).
+          last.at = Date.now();
         }
       } catch (e) {
         camera?.stop();
