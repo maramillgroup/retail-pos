@@ -191,6 +191,8 @@ test("сканер: камера браузера читает штрихкод,
   await page.getByRole("button", { name: /^Готово/ }).click();
   await expect(page.locator(".m-cam__video")).toHaveCount(0);
   await expect(page.locator(".m-item")).toHaveCount(2);
+  // Коробку убрали: оставшаяся в кадре при новом открытии камеры считалась бы ещё раз.
+  await fakeCamera(page, "");
   // Крестик закрывает камеру так же, как «Готово» (замечание 902).
   await page.getByRole("button", { name: "Сканировать", exact: true }).click();
   await page.locator(".m-cam").getByRole("button", { name: "Закрыть" }).click();
