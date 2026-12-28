@@ -191,7 +191,7 @@ group("entry", "подключение, вход, меню, главная, по
   await page.getByRole("button", { name: "Создать магазин" }).click();
   await expect(page.getByRole("heading", { name: "Новый магазин" })).toBeVisible();
   await see.look("Новый магазин");
-  for (const [label, text] of [["Название магазина", "Обувь у дома"], ["Город", "Астана"], ["Ваше имя", "Дана"], ["E-mail", "dana@e2e.test"], ["Пароль", "long-password-1"]] as const) await page.getByLabel(label).fill(text);
+  for (const [label, text] of [["Название магазина", "Обувь у дома"], ["Город", "Астана"], ["Ваше имя", "Дана"], ["E-mail", "dana@e2e.test"], [/^Пароль(?! ещё)/, "long-password-1"], ["Пароль ещё раз", "long-password-1"]] as const) await page.getByLabel(label).fill(text);
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(page.getByRole("heading", { name: /^Придумайте PIN.код$/ })).toBeVisible();
   await see.look("Новый магазин: PIN-код");
