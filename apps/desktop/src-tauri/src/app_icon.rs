@@ -104,7 +104,7 @@ mod platform {
             &NSString::from_str(&bundle.to_string_lossy()),
             NSWorkspaceIconCreationOptions(0),
         );
-        crate::selftest_log(format!("значок пакета: {done}"));
+        crate::selftest_log(format!("bundle icon: {done}"));
         if done {
             let _ = fs::write(dir.join(MARK), want.unwrap_or_default());
         }
@@ -149,7 +149,7 @@ mod platform {
                 if com.is_ok() {
                     CoUninitialize();
                 }
-                crate::selftest_log(format!("ярлыков со своим значком: {changed}"));
+                crate::selftest_log(format!("shortcuts: {changed}"));
             }
         });
     }

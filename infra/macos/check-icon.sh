@@ -38,10 +38,10 @@ start icon set
 after="$(look)"
 echo "значок: было $before, стало $after"
 [ "$before" != "$after" ] || { echo "НЕТ: значок пакета не изменился"; exit 1; }
-grep -q "значок пакета: true" "$work/set.log" || { echo "НЕТ: macOS не дала сменить значок"; exit 1; }
+grep -q "bundle icon: true" "$work/set.log" || { echo "НЕТ: macOS не дала сменить значок"; exit 1; }
 signed "со своим значком"
 start icon again
-if grep -q "значок пакета" "$work/again.log"; then echo "НЕТ: второй запуск снова меняет пакет"; exit 1; fi
+if grep -q "bundle icon" "$work/again.log"; then echo "НЕТ: второй запуск снова меняет пакет"; exit 1; fi
 "$here/check-notify.sh" "$app"
 start icon-clear clear
 [ "$(look)" = "$before" ] || { echo "НЕТ: общий значок не вернулся"; exit 1; }

@@ -40,7 +40,7 @@ function Start-Check([string]$Case, [int]$Times) {
       Start-Sleep -Seconds 1
       $text = Get-Content $log -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
       # Ярлыки проверяются после смены значка, а когда он уже стоял — ещё и при запуске.
-      if (($text -match "значок: ") -and ([regex]::Matches($text, "ярлыков").Count -ge $Times)) { break }
+      if (($text -match "значок: ") -and ([regex]::Matches($text, "shortcuts").Count -ge $Times)) { break }
     }
     $p.Refresh()
     $script:icons = @(0, 1) | ForEach-Object { [Check.Icon]::SendMessageW($p.MainWindowHandle, 0x7F, [IntPtr]$_, [IntPtr]::Zero) }
