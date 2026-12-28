@@ -14,10 +14,10 @@
 | `POST /devices/register/people` | Public | сотрудники магазина по e-mail и паролю владельца: чьим сделать телефон (ADR-0107) |
 | `GET /devices` | `settings.devices` | устройства магазина: общее или чьё |
 | `POST /devices/{id}/owner` | `settings.devices` + PIN или бейдж | сделать устройство личным или общим |
-| `POST /devices/{id}/owner/from-pc` | Device | то же с компьютера: пересылает сервер ПК, право сверяется заново |
 | `GET /lock-screen/users` | Device | сотрудники для экрана блокировки; на личном устройстве — только его владелец |
 | `POST /login/pin` | Device | вход по PIN; 5 неверных — пауза 5 минут |
 | `POST /login/badge` | Device | вход по бейджу |
+| `POST /login/computer` | Device | вход сотрудника, который уже вошёл на компьютере: сессия для изменений на сервере учёта (ADR-0108) |
 | `POST /login/face/start`, `POST /login/face` | Device | вход на телефоне по Face ID: одноразовое задание и подпись телефона (ADR-0096) |
 | `GET /face` | Session | чей Face ID включён на этом телефоне |
 | `POST /face/start`, `POST /face` | Session + свой PIN | включить Face ID для себя |

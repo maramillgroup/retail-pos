@@ -70,13 +70,6 @@ pub struct DeviceOwnerRequest {
     pub confirmation: Option<Confirmation>,
 }
 
-/// То же с компьютера: он передаёт запрос вошедшего сотрудника серверу учёта, подтверждение сверяет сервер.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DeviceOwnerFromPc {
-    pub user_id: Uuid,
-    pub input: DeviceOwnerRequest,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RegisterDeviceResponse {

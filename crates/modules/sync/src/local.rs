@@ -22,6 +22,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
+use crate::accounts;
 use crate::central::MAX_ROWS;
 use crate::data::Replace;
 use crate::net::Net;
@@ -111,7 +112,7 @@ impl HttpUpstream {
     }
 
     /// Единственный выход ПК к серверу учёта.
-    async fn exchange(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
+    pub(crate) async fn exchange(&self, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
         if self.net.blocks(&self.base) {
             return Err(AppError::Internal("нет связи с сервером: выход в сеть закрыт".into()));
         }
@@ -311,6 +312,19 @@ async fn keep_shift(tx: &mut PgConnection, device: Uuid, now: &[Value]) -> AppRe
 /// Прежний сервер учёта номеров компьютеров не присылает: они считаются здесь по его же правилу (замечание 483).
 async fn number_devices(tx: &mut PgConnection) -> AppResult<()> {
     sqlx::query("SELECT number_devices()").execute(tx).await?;
+    Ok(())
+}
+
+/// База, созданная прежней версией программы: пароль владельца из неё убирается, он нужен только серверу учёта.
+pub async fn forget_passwords(owner: &PgPool) -> AppResult<()> {
+    let mut tx = owner.begin().await?;
+    sqlx::query("SELECT set_config('retail.sync_quiet', 'on', true)")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE users SET password_hash = '' WHERE password_hash <> ''")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -791,7 +805,7 @@ pub async fn upstream_of(owner: &PgPool, net: &Net) -> AppResult<Option<HttpUpst
 
 /// Один обмен: отправить своё, узнать о других компьютерах, забрать чужое. Чужое — после вести о них: всё, что они к ней
 /// передали, придёт (`settled`). Без связи — ошибка; чужое и состояние компьютеров своей отправке не мешают.
-async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
+pub(crate) async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     push_all(owner, up).await?;
     match presence_once(owner, up).await {
         Err(AppError::DataRestored) => return Err(AppError::DataRestored),
@@ -895,11 +909,6 @@ pub fn routes() -> Routes {
         .post("/bootstrap", Access::Public, bootstrap_route)
         .get("/status", Access::Public, status_route)
         .post("/unlink", Access::Permission(Permission::SettingsCompany), unlink_route)
-        .post(
-            "/devices/{id}/owner",
-            Access::Permission(Permission::SettingsDevices),
-            device_owner_route,
-        )
         .post("/take", Access::Session, take_route)
         .post(
             "/take-shift",
@@ -918,6 +927,10 @@ pub fn routes() -> Routes {
 pub fn nest_into(app: Router<AppState>, owner: PgPool, net: Net) -> Router<AppState> {
     routes()
         .nest_into(app, "sync/local")
+        .layer(axum::middleware::from_fn_with_state(
+            accounts::Accounts::new(owner.clone(), net.clone()),
+            accounts::layer,
+        ))
         .layer(Extension(Arc::new(LocalState { owner, net })))
 }
 
@@ -963,40 +976,6 @@ async fn unlink_route(
         }
     }
     module_core::devices::unlink(&s.db, ctx.device()?).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Личное или общее устройство (ADR-0107) — решает сервер учёта: он сверяет PIN-код и смены всех устройств.
-/// Ответ сразу забирается и сюда.
-async fn device_owner_route(
-    Extension(st): Extension<Arc<LocalState>>,
-    ctx: Ctx,
-    axum::extract::Path(id): axum::extract::Path<Uuid>,
-    Json(input): Json<contracts::api::DeviceOwnerRequest>,
-) -> AppResult<StatusCode> {
-    let offline = || AppError::Validation(i18n::tr("device-owner-offline").into());
-    let up = upstream_of(&st.owner, &st.net).await?.ok_or_else(offline)?;
-    // Смена, открытая здесь только что, должна быть уже на сервере.
-    exchange(&st.owner, &up).await.map_err(|_| offline())?;
-    let body = contracts::api::DeviceOwnerFromPc {
-        user_id: ctx.user()?,
-        input,
-    };
-    let r = up
-        .exchange(up.post(&format!("auth/devices/{id}/owner/from-pc")).json(&body))
-        .await
-        .map_err(|_| offline())?;
-    if !r.status().is_success() {
-        let e = r.json::<contracts::api::ApiError>().await.map_err(|_| offline())?;
-        return Err(match e.code.as_str() {
-            "wrong_pin" => AppError::ConfirmWrongPin,
-            "forbidden" => AppError::Forbidden,
-            _ => AppError::Validation(e.message),
-        });
-    }
-    if let Err(e) = exchange(&st.owner, &up).await {
-        tracing::info!(error = %e, "sync: устройство изменено, придёт при следующем обмене");
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 

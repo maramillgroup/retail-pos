@@ -94,19 +94,6 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
     Ok(())
 }
 
-/// Запрос с компьютера: право вошедшего сверяется заново.
-pub async fn behalf(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<Ctx> {
-    let granted = super::authz::granted(db, ctx.tenant_id, user_id, false).await?;
-    if !granted.has(Permission::SettingsDevices) {
-        return Err(AppError::Forbidden);
-    }
-    Ok(Ctx {
-        user_id: Some(user_id),
-        granted,
-        ..ctx.clone()
-    })
-}
-
 /// PIN-код владельца (§8.3; замечание 5 к b1.5) и закрытая смена: открытую на отвязанном компьютере уже не закрыть, и
 /// она не даёт восстановить магазин из копии (замечание 624).
 pub async fn confirm_unlink(db: &Db, ctx: &Ctx, req: &DeleteRoleRequest) -> AppResult<()> {

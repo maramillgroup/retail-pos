@@ -70,9 +70,9 @@ async fn names(app: &Router, device: &str) -> Vec<(String, bool)> {
         .collect()
 }
 
-async fn set(app: &Router, auth: &str, prefix: &str, device: &str, to: Option<Uuid>, by: (Uuid, &str)) -> Resp {
+async fn set(app: &Router, auth: &str, device: &str, to: Option<Uuid>, by: (Uuid, &str)) -> Resp {
     let body = json!({"owner_user_id": to, "confirmation": {"by": "pin", "pin": by.1, "user_id": by.0}});
-    let path = format!("{prefix}/devices/{}/owner", id_of(device));
+    let path = format!("/auth/devices/{}/owner", id_of(device));
     post(app, &path, &[("authorization", auth)], body).await
 }
 
@@ -128,11 +128,11 @@ async fn personal_device_lets_only_its_owner_in() {
     assert_eq!(rows[0]["owner_user_id"], Value::Null);
     assert_eq!(rows[1]["owner_user_id"], json!(seller.user_id));
     let by = (owner.user_id, "4821");
-    let not_yours = set(&app, &sale, "/auth", &phone, None, by).await;
+    let not_yours = set(&app, &sale, &phone, None, by).await;
     assert_eq!(not_yours.status, StatusCode::FORBIDDEN);
-    let no_right = set(&app, &boss, "/auth", &phone, None, (seller.user_id, "5937")).await;
+    let no_right = set(&app, &boss, &phone, None, (seller.user_id, "5937")).await;
     assert_eq!(no_right.status, StatusCode::UNPROCESSABLE_ENTITY);
-    let wrong = set(&app, &boss, "/auth", &phone, None, (owner.user_id, "1111")).await;
+    let wrong = set(&app, &boss, &phone, None, (owner.user_id, "1111")).await;
     assert_eq!(wrong.body["code"], "wrong_pin");
 
     // Открыта смена — владельца не меняют.
@@ -140,7 +140,7 @@ async fn personal_device_lets_only_its_owner_in() {
                       "confirmation": {"by": "pin", "pin": "5937", "user_id": seller.user_id}});
     let r = post(&app, "/pos/shifts/open", &[("authorization", &own)], open).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    let busy = set(&app, &boss, "/auth", &phone, Some(manager.user_id), by).await;
+    let busy = set(&app, &boss, &phone, Some(manager.user_id), by).await;
     assert!(busy.body["message"].as_str().unwrap().contains("открыта смена"));
     sqlx::query("UPDATE shifts SET status = 'closed', closed_at = now(), closed_by = opened_by, cash_counted = 0")
         .execute(&t.owner)
@@ -155,7 +155,7 @@ async fn personal_device_lets_only_its_owner_in() {
     .execute(&t.owner)
     .await
     .unwrap();
-    let ok = set(&app, &boss, "/auth", &phone, Some(manager.user_id), by).await;
+    let ok = set(&app, &boss, &phone, Some(manager.user_id), by).await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
     let me = call(&app, "GET", "/api/v1/auth/me", &[("authorization", &own)], None).await;
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
@@ -176,7 +176,7 @@ async fn personal_device_lets_only_its_owner_in() {
         .await
         .unwrap();
     assert!(names(&app, &phone).await.is_empty());
-    let ok = set(&app, &boss, "/auth", &phone, None, by).await;
+    let ok = set(&app, &boss, &phone, None, by).await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
     assert_eq!(names(&app, &phone).await.len(), s.users.len() - 1);
     t.drop().await;
@@ -209,25 +209,17 @@ async fn owner_is_set_from_a_computer_and_works_there() {
     let r = enter(&lapp, &device, owner.user_id, "4821").await;
     let auth = bearer(r.body["session_token"].as_str().unwrap());
 
-    let wrong = set(
-        &lapp,
-        &auth,
-        "/sync/local",
-        &phone,
-        Some(seller.user_id),
-        (owner.user_id, "1111"),
-    )
-    .await;
+    let wrong = set(&lapp, &auth, &phone, Some(seller.user_id), (owner.user_id, "1111")).await;
     assert_eq!(wrong.body["code"], "wrong_pin", "{:?}", wrong.body);
     let by = (owner.user_id, "4821");
-    let ok = set(&lapp, &auth, "/sync/local", &phone, Some(seller.user_id), by).await;
+    let ok = set(&lapp, &auth, &phone, Some(seller.user_id), by).await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
     assert_eq!(names(&capp, &phone).await, vec![(seller.user_id.to_string(), true)]);
     let rows = call(&lapp, "GET", "/api/v1/auth/devices", &[("authorization", &auth)], None).await;
     assert_eq!(rows.body[1]["owner_user_id"], json!(seller.user_id));
 
     // Сам компьютер стал личным: без связи на нём тоже входит только его владелец.
-    let ok = set(&lapp, &auth, "/sync/local", &device, Some(owner.user_id), by).await;
+    let ok = set(&lapp, &auth, &device, Some(owner.user_id), by).await;
     assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
     assert_eq!(names(&lapp, &device).await, vec![(owner.user_id.to_string(), true)]);
     let foreign = enter(&lapp, &device, seller.user_id, &seller.temporary_pin).await;

@@ -842,7 +842,7 @@ export const api = {
   /** Устройства магазина: личные и общие (ADR-0107). Владельца меняет сервер учёта — с компьютера только при связи. */
   devices: (session: string) => request<StoreDevice[]>("GET", "/auth/devices", { session }),
   setDeviceOwner: (session: string, id: string, owner: string | null, confirmation: Confirmation) =>
-    request<undefined>("POST", `${isLocalServer() ? "/sync/local" : "/auth"}/devices/${id}/owner`, { session }, { owner_user_id: owner, confirmation }),
+    request<undefined>("POST", `/auth/devices/${id}/owner`, { session }, { owner_user_id: owner, confirmation }),
   deleteRole: (session: string, roleId: string, confirmation: Confirmation | null) =>
     request<undefined>("POST", `/auth/roles/${roleId}/delete`, { session }, { confirmation }),
   renameRole: (session: string, roleId: string, name: string) =>

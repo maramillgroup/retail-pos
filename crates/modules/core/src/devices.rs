@@ -78,6 +78,17 @@ pub async fn verify(db: &Db, token: &str) -> AppResult<DeviceCtx> {
     })
 }
 
+/// Телефон: своей базы у него нет, работает прямо на сервере учёта (ADR-0094).
+pub async fn is_phone(conn: &mut PgConnection, device_id: Uuid) -> AppResult<bool> {
+    Ok(
+        sqlx::query_scalar("SELECT platform IN ('android', 'ios') FROM devices WHERE id = $1")
+            .bind(device_id)
+            .fetch_optional(conn)
+            .await?
+            .unwrap_or(false),
+    )
+}
+
 /// «Отвязать этот компьютер» (замечание 38 к b1.3): токен больше не действует; запись — в журнал действий.
 pub async fn unlink(db: &Db, device: DeviceCtx) -> AppResult<()> {
     let mut tx = db.tenant_tx(device.tenant_id).await?;

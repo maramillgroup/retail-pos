@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, CreateRoleRequest, DeleteRoleRequest, DeviceOwnerFromPc,
+    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest, DeleteRoleRequest,
     DeviceOwnerRequest, FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest,
     FaceStatus, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse,
     RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings,
@@ -33,7 +33,6 @@ pub fn routes() -> Routes {
             device_owner,
         )
         // С компьютера: сотрудник и подтверждение — в запросе, сверяет их сервер учёта.
-        .post("/devices/{id}/owner/from-pc", Access::Device, device_owner_from_pc)
         .post(
             "/devices/unlink",
             Access::Permission(Permission::SettingsCompany),
@@ -43,6 +42,7 @@ pub fn routes() -> Routes {
         .get("/confirmers", Access::Session, confirmers)
         .post("/login/pin", Access::Device, login_pin)
         .post("/login/badge", Access::Device, login_badge)
+        .post("/login/computer", Access::Device, computer_session)
         .post("/login/face/start", Access::Device, face_login_start)
         .post("/login/face", Access::Device, face_login)
         .get("/face", Access::Session, face_status)
@@ -134,17 +134,6 @@ async fn device_owner(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn device_owner_from_pc(
-    State(s): State<AppState>,
-    ctx: Ctx,
-    Path(id): Path<Uuid>,
-    Json(req): Json<DeviceOwnerFromPc>,
-) -> AppResult<StatusCode> {
-    let ctx = crate::services::devices::behalf(&s.db, &ctx, req.user_id).await?;
-    crate::services::devices::set_owner(&s.db, &ctx, id, &req.input).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 async fn confirmers(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<ConfirmPerson>>> {
     Ok(Json(crate::services::confirm::people(&s.db, &ctx).await?))
 }
@@ -170,6 +159,16 @@ async fn login_badge(
 ) -> AppResult<Json<LoginResponse>> {
     Ok(Json(
         login::login_badge(&s.db, &s.sessions, &ctx, &req.code, Utc::now()).await?,
+    ))
+}
+
+async fn computer_session(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<Confirmation>,
+) -> AppResult<Json<LoginResponse>> {
+    Ok(Json(
+        login::computer_session(&s.db, &s.sessions, &ctx, &req, Utc::now()).await?,
     ))
 }
 
