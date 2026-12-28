@@ -2848,7 +2848,7 @@ body {
   pointer-events: none;
 }
 :root:has(.m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim, .uk-toast, .uk-ds__toast, .uk-undo, .uk-rmk__toast) .m-toast[data-news],
-:root:has(:is(input, textarea):focus) .m-toast[data-news] {
+:root[data-typing] .m-toast[data-news] {
   display: none;
 }
 /* «Размеры» в аналитике: ряд из 5–7 размеров виден целиком, длинный прокручивается */
