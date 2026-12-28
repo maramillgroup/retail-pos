@@ -88,6 +88,35 @@ export function followKeyboard() {
   document.addEventListener("focusin", settle);
 }
 
+/** Когда проверять сдвиг после поворота, мс: iPhone переставляет экран не сразу, а за несколько кадров. */
+const SETTLE = [0, 100, 300, 700];
+
+/**
+ * После поворота со значка iOS 27 оставляет страницу сдвинутой на высоту полосы с часами: нарисовано всё на месте, а
+ * касания попадают мимо кнопок (замечание 967). Сама программа страницу не прокручивает — прокручиваются только области
+ * внутри неё, поэтому любой сдвиг лишний. Пока открыта клавиатура или страница увеличена, сдвиг ведёт сам телефон.
+ */
+export function keepPageInPlace() {
+  const view = window.visualViewport;
+  const root = document.documentElement;
+  const fix = () => {
+    if (view && (view.scale > 1.01 || window.innerHeight - view.height > 80)) return;
+    // `scrollY` при этом сдвиге бывает и 0 — его видно по положению страницы и видимой области.
+    const off = [window.scrollX, window.scrollY, view?.offsetTop ?? 0, root.getBoundingClientRect().top];
+    if (off.some((v) => Math.abs(v) >= 1)) window.scrollTo(0, 0);
+  };
+  let timers: number[] = [];
+  const settle = () => {
+    timers.forEach((t) => window.clearTimeout(t));
+    timers = SETTLE.map((ms) => window.setTimeout(fix, ms));
+  };
+  view?.addEventListener("resize", settle);
+  for (const e of ["resize", "orientationchange", "pageshow"]) window.addEventListener(e, settle);
+  document.addEventListener("visibilitychange", settle);
+  // Сдвиг появился позже: первое же касание возвращает страницу на место.
+  document.addEventListener("touchstart", fix, { capture: true, passive: true });
+}
+
 /** Полоса под часами — в цвет экрана: тема меняется — меняется и она (замечание 841). */
 export function followTheme() {
   const root = document.documentElement;

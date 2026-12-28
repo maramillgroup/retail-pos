@@ -47,6 +47,23 @@ test("меню: у владельца все разделы, каждый под
   }
 });
 
+test("967: повернули телефон и вернули — страница на месте, меню и «Настройки» нажимаются", async () => {
+  const size = page.viewportSize() ?? { width: 393, height: 659 };
+  const menu = page.getByRole("dialog");
+  // Как iPhone после поворота: страница осталась сдвинутой на высоту полосы с часами.
+  await page.addStyleTag({ content: "html { height: calc(100% + 59px) !important; }" }).then((s) => s.evaluate((e) => ((e as HTMLElement).id = "shift")));
+  for (const turned of [{ width: size.height, height: size.width }, size]) {
+    await page.evaluate(() => window.scrollTo(0, 59));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await page.setViewportSize(turned);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.getByRole("button", { name: "Меню" }).click();
+    await menu.getByRole("button", { name: "Настройки", exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "Настройки", exact: true })).toBeVisible();
+  }
+  await page.evaluate(() => document.getElementById("shift")?.remove());
+});
+
 test("«Сменить сотрудника»: передумали — «Назад» возвращает на тот же экран без PIN-кода", async () => {
   const back = page.getByRole("button", { name: "Назад" });
   for (const how of ["стрелка", "телефон"]) {
