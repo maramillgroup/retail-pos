@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { logoData, setWindowTitle } from "@retail/ui-kit";
+import { logoData, setAppIcon, setWindowTitle } from "@retail/ui-kit";
 import { api, type Me } from "../api/client";
 import { tr } from "../i18n";
 import { prefs } from "./prefs";
 
 /**
  * Название и логотип магазина на этом компьютере (ADR-0089): строка заголовка окна, вход и меню магазина. Копия хранится
- * на компьютере — по ней же рисуется запуск программы (public/boot.js), в том числе без связи. Возвращает картинку.
+ * на компьютере — по ней же рисуется запуск программы (public/boot.js), в том числе без связи, и ставится значок
+ * программы. Возвращает картинку.
  */
 export function useBrand(device: string | null, session: string | null, me: Me | null): string | null {
   const [logo, setLogo] = useState(() => prefs.storeLogo()?.data ?? null);
@@ -49,5 +50,12 @@ export function useBrand(device: string | null, session: string | null, me: Me |
       live = false;
     };
   }, [session, name, id]);
+  // Значок программы — тот же логотип. Пока не вошли, магазин ещё не ответил: значок не трогается.
+  useEffect(() => {
+    const kept = prefs.storeLogo();
+    const want = !device ? "" : !name ? null : !id ? "" : kept?.id === id ? id : null;
+    if (want === null || want === prefs.appIcon()) return;
+    void setAppIcon(want && kept ? kept.data : null).then((done) => done && prefs.saveAppIcon(want));
+  }, [device, name, id, logo]);
   return logo;
 }

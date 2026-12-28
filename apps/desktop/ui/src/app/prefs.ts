@@ -13,6 +13,8 @@ const STORE_KEY = "retail.store_name";
 const LOGO_KEY = "retail.store_logo";
 /** Анимация и шрифт запуска — их читает public/boot.js. */
 const LOOK_KEY = "retail.store_look";
+/** Чей логотип стоит значком программы (ADR-0089, п. 8). */
+const ICON_KEY = "retail.app_icon";
 const MENU_KEY = "retail.menu_mode";
 /** Кто входил последним на этом компьютере — выбран в списке при следующем запуске (замечание 186). */
 const LOCAL_FAILURE_KEY = "retail.local_failure";
@@ -167,6 +169,9 @@ export const prefs = {
       return null;
     }
   },
+  /** Логотип, который уже стоит значком программы на этом компьютере: номер файла; пусто — общий значок. */
+  appIcon: (): string => get(ICON_KEY) ?? "",
+  saveAppIcon: (id: string) => set(ICON_KEY, id || null),
   saveStoreLook: (look: StoreLook) => set(LOOK_KEY, JSON.stringify(look)),
   saveStoreLogo: (logo: { id: string; data: string } | null) => set(LOGO_KEY, logo && JSON.stringify({ ...logo, large: true })),
   saveDevice: (token: string, storeName: string) => {

@@ -43,6 +43,9 @@ jobs:
       - name: Уведомления из свёрнутого окна (замечание 826)
         shell: powershell
         run: infra/desktop/check-notify-windows.ps1 -Exe apps/desktop/src-tauri/target/debug/retail-desktop.exe
+      - name: Значок программы — логотип магазина (ADR-0089)
+        shell: powershell
+        run: infra/desktop/check-icon-windows.ps1 -Exe apps/desktop/src-tauri/target/debug/retail-desktop.exe
 
   # Сервер ПК со встроенной базой: своя Visual C++ Runtime, чистая Windows, обновление прежней сборки (ADR-0074) — и
   # пробный установщик. Раньше это собиралось только по метке релиза.

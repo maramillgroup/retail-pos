@@ -38,3 +38,5 @@ jobs:
         run: pnpm --filter @retail/desktop tauri build --debug --bundles app
       - name: Уведомления из свёрнутого окна (замечание 826)
         run: infra/macos/check-notify.sh apps/desktop/src-tauri/target/debug/bundle/macos/*.app
+      - name: Значок программы — логотип магазина (ADR-0089)
+        run: infra/macos/check-icon.sh apps/desktop/src-tauri/target/debug/bundle/macos/*.app
