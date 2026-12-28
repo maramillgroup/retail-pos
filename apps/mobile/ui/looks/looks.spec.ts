@@ -328,7 +328,8 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   const { page, see, open } = at;
   const win = (name: string | RegExp) => page.getByRole("dialog", { name });
   await open("#/pos");
-  await page.waitForTimeout(500);
+  // Касса загрузилась: смены нет — окно открытия, есть — её строка. Раньше решать нельзя: окно пропускалось.
+  await expect(win("Открытие смены").or(page.getByText(/^Смена № .+ · на связи$/))).toBeVisible();
   if (await win("Открытие смены").count()) {
     await see.look("Касса: открытие смены");
     await win("Открытие смены").getByLabel("Наличные в кассе на начало (размен)").fill("10000");

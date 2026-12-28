@@ -830,12 +830,15 @@ pub(crate) async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()>
 }
 
 /// Компьютер отвязали на сервере учёта (ADR-0109): войти на нём больше нельзя, неотправленное остаётся в его базе и
-/// уйдёт, если подключить его к тому же магазину.
-async fn unlinked(owner: &PgPool) -> AppResult<()> {
+/// уйдёт, если подключить его к тому же магазину. Отмечается регистрация, с которой обращались: пока шёл обмен,
+/// компьютер могли подключить заново, и новая остаётся действующей.
+pub async fn unlinked(owner: &PgPool, up: &HttpUpstream) -> AppResult<()> {
     sqlx::query(
         "UPDATE devices SET revoked_at = now(), updated_at = now()
-         WHERE revoked_at IS NULL AND id = (SELECT device_id FROM sync_state WHERE id = 1)",
+         WHERE revoked_at IS NULL
+           AND id = (SELECT device_id FROM sync_state WHERE id = 1 AND device_token = $1)",
     )
+    .bind(&up.token)
     .execute(owner)
     .await?;
     Ok(())
@@ -867,7 +870,7 @@ pub fn spawn_pusher(owner: PgPool, net: Net, keep: Keep) {
                 }
                 Err(AppError::DeviceUnknown) => {
                     tracing::info!("sync: компьютер отвязан на сервере учёта");
-                    unlinked(&owner).await
+                    unlinked(&owner, &up).await
                 }
                 other => other,
             };
