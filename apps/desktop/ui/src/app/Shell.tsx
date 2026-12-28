@@ -779,6 +779,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
                   setMenuMode(m);
                   prefs.saveMenuMode(m);
                 }}
+                store={{ session, name: me.store_name, logoId: me.store_logo, onStore }}
               />
             </SettingsAccess.Provider>
           ) : hash.startsWith(NOTIFY_SETTINGS_HASH) ? (

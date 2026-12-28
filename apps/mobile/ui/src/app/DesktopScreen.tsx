@@ -96,7 +96,7 @@ function useSettingsPager(hash: string, section: Section, onName: (name: string 
 function Body({ hash, section, session, me, onLock, onNumbers, onMe, onUnlink }: { hash: string; section: Section; session: string; me: Me; onLock: (reason: string | null) => void; onNumbers: (n: NumberSettings) => void; onMe: (p: Partial<Me>) => void; onUnlink: () => void }) {
   const company = me.permissions.includes("settings.company");
   const roles = me.permissions.includes("settings.roles");
-  if (hash.startsWith(LOOK_HASH)) return <LookPage company={company} roles={roles} menuMode="hidden" onMenuMode={() => undefined} />;
+  if (hash.startsWith(LOOK_HASH)) return <LookPage company={company} roles={roles} menuMode="hidden" onMenuMode={() => undefined} store={{ session, name: me.store_name, logoId: me.store_logo, onStore: onMe }} />;
   if (hash.startsWith(NOTIFY_SETTINGS_HASH)) return <NotifySettingsPage session={session} company={company} roles={roles} onLock={onLock} />;
   if (hash.startsWith(ASSISTANT_SETTINGS_HASH) && me.permissions.includes("settings.assistant")) return <AssistantSettingsPage session={session} company={company} roles={roles} onLock={onLock} />;
   switch (section) {

@@ -67,6 +67,8 @@ describe("общий поиск: разделы и настройки — по �
     expect(titles(owner, "роль")).toEqual(["Роли и права"]);
     const row = (q: string) => findPages(pagesOf(owner), q)[0]?.rows.map((r) => [r.title, r.sub?.split(" › ").pop()]);
     expect(row("часы работы")).toEqual([["Магазин", "Часы работы"]]);
+    // «Запуск программы» — во «Внешнем виде» (ADR-0112).
+    expect(findPages(pagesOf(owner), "запуск программы")[0]?.rows.map((r) => r.href)).toEqual(["#/settings/look"]);
     expect(row("ндс")?.[0]).toEqual(["Организация", "Плательщик НДС"]);
   });
 
@@ -75,6 +77,7 @@ describe("общий поиск: разделы и настройки — по �
     expect(titles(seller, "поставщики")).toEqual([]);
     expect(titles(seller, "роли")).toEqual([]);
     expect(titles(seller, "принтер")).toEqual([]);
+    expect(titles(seller, "запуск программы")).toEqual([]);
     expect(titles(seller, "внешний вид")).toEqual(["Внешний вид"]);
   });
 

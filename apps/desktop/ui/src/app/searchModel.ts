@@ -184,7 +184,7 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.export_data")],
     [tr("settings.this_computer"), tr("settings.unlink_line")],
   ],
-  look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.my_tables")], [tr("settings.menu_left")]],
+  look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.my_tables")], [tr("settings.menu_left")], [tr("settings.start"), tr("settings.start_animation"), tr("settings.name_font")]],
 };
 
 /** Карточки «Конфиденциальности и безопасности» — каждая в своей части (ADR-0109). */
@@ -245,6 +245,8 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
     ...tabs.map((t): Page => ({ title: t.label, path: settings, href: t.href ?? "", icon: "settings", words: TAB_WORDS[t.key] })),
     ...tabs.flatMap((t) =>
       (SETTINGS[t.key] ?? []).flatMap(([title, ...rows]): Page[] => {
+        // «Внешний вид» есть у каждого, а «Запуск программы» в нём — по праву «Компания» (ADR-0112).
+        if (title === tr("settings.start") && !can("settings.company")) return [];
         // Части нет — нет и права: в поиске карточки не показывать.
         const part = t.key === "security" ? parts.find((p) => p.key === SECURITY_AT[title]) : t;
         return part ? [{ title, rows, path: `${settings} › ${t.label}`, href: part.href ?? "", icon: "settings" }] : [];

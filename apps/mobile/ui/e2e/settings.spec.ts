@@ -42,7 +42,7 @@ test("подключённый телефон ставит на экран «Д�
 
 test("вкладка — список страниц, внутри только выбранная, «Назад» возвращает к списку", async () => {
   await open("#/settings/company");
-  await expect(entries()).toHaveText(["Магазин", "Организация", "Банковские реквизиты", "Запуск программы", "Продажи сотрудников", "Контакты для покупателей", "Числа и округление", "Регион и язык"]);
+  await expect(entries()).toHaveText(["Магазин", "Организация", "Банковские реквизиты", "Продажи сотрудников", "Контакты для покупателей", "Числа и округление", "Регион и язык"]);
   await fits(page, "Профиль компании");
   for (const name of ["Магазин", "Числа и округление"]) {
     await enter(name);
@@ -50,7 +50,7 @@ test("вкладка — список страниц, внутри только 
     await expect(page.locator(".uk-set-group")).toHaveCount(1);
     await expect(entries()).toHaveCount(0);
     await back();
-    await expect(entries()).toHaveCount(8);
+    await expect(entries()).toHaveCount(7);
   }
 });
 
