@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use contracts::Permission;
-use contracts::api::{SaveSecuritySettings, SecuritySettings};
+use contracts::api::{SaveSecuritySettings, SecurityOverview, SecuritySettings};
 use module_core::settings;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -43,6 +43,30 @@ pub async fn get(db: &Db, ctx: &Ctx) -> AppResult<SecuritySettings> {
     let s = load(&mut tx).await?;
     tx.commit().await?;
     Ok(s)
+}
+
+/// «Обзор» раздела: что ещё не сделано для защиты магазина.
+pub async fn overview(db: &Db, ctx: &Ctx) -> AppResult<SecurityOverview> {
+    let store = ctx.device()?.store_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let temporary: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT first_name, last_name FROM users WHERE pin_temporary AND access_closed_at IS NULL ORDER BY first_name, id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let devices = module_core::devices::active(&mut tx, store).await?;
+    let email = crate::repo::own_email(&mut tx, ctx.user()?).await?;
+    tx.commit().await?;
+    let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    Ok(SecurityOverview {
+        temporary_pins: temporary
+            .iter()
+            .map(|(first, last)| super::display_name(first, last.as_deref()))
+            .collect(),
+        devices: count(devices.len()),
+        devices_personal: count(devices.iter().filter(|d| d.owner_user_id.is_some()).count()),
+        own_password: email.is_some(),
+    })
 }
 
 /// Действующие настройки с правкой.

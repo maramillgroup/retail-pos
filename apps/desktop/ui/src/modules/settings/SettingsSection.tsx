@@ -4,7 +4,6 @@ import type { Me, SecuritySettings } from "../../api/client";
 import { replaceHash } from "../../app/nav";
 import { CompanyPage } from "./CompanyPage";
 import { CustomersPage } from "./CustomersPage";
-import { DevicesPage } from "./DevicesPage";
 import { PrintPage } from "./PrintPage";
 import { RolesPage } from "./Roles";
 import { SecurityPage } from "./SecurityPage";
@@ -44,7 +43,9 @@ export function SettingsSection({
   // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — по праву «Компания», отвязка — PIN-кодом
   // владельца (замечание 303). Вкладки без права нет — открывается первая доступная (замечание 345, ADR-0081).
   const tabs = settingsTabs(permissions).filter((t) => t.href);
-  const open = tabs.find((t) => t.href && hash.startsWith(t.href)) ?? tabs[0];
+  // «Устройства» были отдельной вкладкой: прежний адрес открывает их в «Конфиденциальности и безопасности».
+  const at = hash.startsWith("#/settings/devices") ? "#/settings/security" : hash;
+  const open = tabs.find((t) => t.href && at.startsWith(t.href)) ?? tabs[0];
   // «Уведомления», «Помощник» и «Внешний вид» показывает каркас по своему адресу.
   const elsewhere = ["notify", "assist", "look"].includes(open.key) ? open.href : null;
   useEffect(() => {
@@ -54,9 +55,7 @@ export function SettingsSection({
     open.key === "sync" ? (
       <SyncPage session={session} owner={owner} roles={roles} canRestore={permissions.includes("settings.backup.restore")} storeName={storeName} onUnlink={onUnlink} />
     ) : open.key === "security" ? (
-      <SecurityPage session={session} company={company} roles={roles} onSecurity={onSecurity} />
-    ) : open.key === "devices" ? (
-      <DevicesPage session={session} company={company} roles={roles} />
+      <SecurityPage session={session} company={company} roles={roles} own={owner} hash={hash} onSecurity={onSecurity} />
     ) : open.key === "print" ? (
       <PrintPage session={session} roles={roles} company={company} storeName={storeName} />
     ) : open.key === "customers" ? (

@@ -60,6 +60,32 @@ pub struct StoreDevice {
     pub owner_user_id: Option<Uuid>,
     /// Устройство, с которого смотрят.
     pub this: bool,
+    /// Последний раз было на связи; `None` — неизвестно: списком без связи ответил компьютер.
+    #[serde(default)]
+    pub last_seen_at: Option<String>,
+    #[serde(default)]
+    pub shift_open: bool,
+}
+
+/// Новый пароль владельца — тем, кто знает прежний (ADR-0109).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+/// «Обзор» раздела «Конфиденциальность и безопасность» (ADR-0109).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
+pub struct SecurityOverview {
+    /// Сотрудники, которые ещё не сменили временный PIN-код.
+    pub temporary_pins: Vec<String>,
+    pub devices: i32,
+    /// Из них личные.
+    pub devices_personal: i32,
+    /// Вошедший меняет здесь пароль владельца.
+    pub own_password: bool,
 }
 
 /// Кому принадлежит устройство: сотрудник — личное, `None` — общее. Подтверждает владелец магазина.
@@ -420,7 +446,7 @@ pub struct MenuItem {
     pub title: String,
 }
 
-/// «Настройки › PIN и защита» (ТЗ 9.9; ADR-0068).
+/// «Настройки › Конфиденциальность и безопасность» (ТЗ 9.9; ADR-0068, 0109).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SecuritySettings {

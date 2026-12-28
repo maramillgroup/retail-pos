@@ -183,7 +183,7 @@ perm-ai-kb-edit = добавлять и менять статьи базы зн�
 perm-ai-tickets-all = видеть обращения сотрудников
 perm-settings-company = Компания, Печать, Покупатели, Связь и копии
 perm-settings-roles = Роли и права
-perm-settings-security = PIN и защита
+perm-settings-security = Конфиденциальность и безопасность
 perm-settings-devices = Устройства: личные и общие
 perm-settings-notify = Настройки уведомлений
 perm-settings-assistant = Помощник
@@ -1370,8 +1370,8 @@ export-confirmed-face = Face ID
 export-confirmed-none = Не требовалось
 
 # «PIN и защита» (ADR-0068)
-security-unknown = Такого значения в «PIN и защите» нет
-security-title = PIN и защита
+security-unknown = Такого значения в «Конфиденциальности и безопасности» нет
+security-title = Конфиденциальность и безопасность
 
 # «Компания»: контакты и реквизиты (ADR-0068)
 work-hours-format = Часы работы: время открытия и закрытия, например 10:00 и 20:00
@@ -1495,3 +1495,11 @@ export-pay-bonus = Премия
 export-pay-deduction = Удержание
 export-pay-advance = Аванс
 export-pay-payout = Выплата
+
+# «Конфиденциальность и безопасность» (ADR-0109)
+device-unlink-here = На этом устройстве работаете вы. Отвязать его: «Связь и копии», «Отключение компьютера», на телефоне — «Этот телефон»
+device-unlink-of-owner = Устройство владельца магазина отвязывает только владелец
+device-unlinked-remotely = Устройство отвязано с другого устройства
+password-same = Новый пароль совпадает с прежним
+password-wrong = Прежний пароль неверен
+password-changed = Пароль владельца изменён

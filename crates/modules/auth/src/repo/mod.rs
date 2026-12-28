@@ -102,6 +102,28 @@ pub async fn set_pin(conn: &mut PgConnection, user_id: Uuid, pin_hash: &str, tem
     Ok(())
 }
 
+/// E-mail владельца — с ним задан и пароль; у других сотрудников его нет.
+pub async fn own_email(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<String>> {
+    Ok(
+        sqlx::query_scalar::<_, Option<String>>("SELECT email::text FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(conn)
+            .await?
+            .flatten(),
+    )
+}
+
+pub async fn set_password(conn: &mut PgConnection, user_id: Uuid, password_hash: &str) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE users SET password_hash = $2, updated_at = now(), updated_by = $1, version = version + 1 WHERE id = $1",
+    )
+    .bind(user_id)
+    .bind(password_hash)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub struct LockUser {
     pub id: Uuid,
     pub first_name: String,

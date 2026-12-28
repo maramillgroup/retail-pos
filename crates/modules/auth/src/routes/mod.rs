@@ -6,11 +6,11 @@ use axum::http::{HeaderMap, StatusCode, header};
 use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
-    BadgeLoginRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest, DeleteRoleRequest,
-    DeviceOwnerRequest, FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest,
-    FaceStatus, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse,
-    RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings,
-    SecuritySettings, StoreDevice,
+    BadgeLoginRequest, ChangePasswordRequest, ChangePinRequest, ConfirmPerson, Confirmation, CreateRoleRequest,
+    DeleteRoleRequest, DeviceOwnerRequest, FaceConfirm, FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart,
+    FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me, PinLoginRequest, RegisterDeviceRequest,
+    RegisterDeviceResponse, RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest,
+    SaveSecuritySettings, SecurityOverview, SecuritySettings, StoreDevice,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -32,7 +32,17 @@ pub fn routes() -> Routes {
             Access::Permission(Permission::SettingsDevices),
             device_owner,
         )
-        // С компьютера: сотрудник и подтверждение — в запросе, сверяет их сервер учёта.
+        .post(
+            "/devices/{id}/unlink",
+            Access::Permission(Permission::SettingsDevices),
+            unlink_other,
+        )
+        .post("/password/change", Access::Session, change_password)
+        .get(
+            "/security/overview",
+            Access::Permission(Permission::SettingsSecurity),
+            security_overview,
+        )
         .post(
             "/devices/unlink",
             Access::Permission(Permission::SettingsCompany),
@@ -104,6 +114,30 @@ async fn unlink_device(
     crate::services::devices::confirm_unlink(&s.db, &ctx, &req).await?;
     module_core::devices::unlink(&s.db, ctx.device()?).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Отвязать другое устройство магазина (ADR-0109).
+async fn unlink_other(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DeleteRoleRequest>,
+) -> AppResult<StatusCode> {
+    crate::services::devices::revoke(&s.db, &ctx, id, &req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn change_password(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(req): Json<ChangePasswordRequest>,
+) -> AppResult<StatusCode> {
+    login::change_password(&s.db, &ctx, &req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn security_overview(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<SecurityOverview>> {
+    Ok(Json(crate::services::security::overview(&s.db, &ctx).await?))
 }
 
 async fn register_device(

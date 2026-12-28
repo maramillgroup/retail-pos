@@ -18,6 +18,9 @@ pub struct NewUser<'a> {
     pub password: Option<&'a str>,
 }
 
+/// Самый короткий пароль владельца.
+pub(crate) const PASSWORD_MIN: usize = 10;
+
 pub struct CreatedUser {
     pub user_id: Uuid,
     /// Временный PIN: показывается один раз, при входе требуется сменить.
@@ -35,7 +38,7 @@ pub async fn create_user(conn: &mut PgConnection, u: NewUser<'_>) -> AppResult<C
     if u.email.is_some() && u.role != RoleCode::Owner {
         return Err(AppError::Validation(i18n::tr("staff-email-owner-only").into()));
     }
-    if u.password.is_some_and(|p| p.chars().count() < 10) {
+    if u.password.is_some_and(|p| p.chars().count() < PASSWORD_MIN) {
         return Err(AppError::Validation(i18n::tr("staff-password-length").into()));
     }
     let role_id = repo::role_id_by_code(conn, u.role.as_str())

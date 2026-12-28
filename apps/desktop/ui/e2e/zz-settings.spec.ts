@@ -29,22 +29,58 @@ async function confirmPin(page: Page) {
   return dialog;
 }
 
-test("«PIN и защита»: выключили подтверждение — окно без PIN-кода сразу, без повторного входа", async ({ page }) => {
+test("«Конфиденциальность и безопасность»: выключили подтверждение — окно без PIN-кода сразу, без повторного входа", async ({ page }) => {
   await enter(page);
   const api = await apiAs(page, seed.users["Дарья"].badge);
   const before = await api<Record<string, unknown>>("GET", "/auth/security");
-  await go(page, "#/settings/security");
+  await go(page, "#/settings/security/confirm");
   const cash = page.getByRole("checkbox", { name: "Внесение и изъятие наличных" });
   await expect(cash).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Удаление товара из чека" })).not.toBeChecked();
   await saving(page, () => cash.click());
+  await go(page, "#/settings/security/login");
   await pickSetting(page, "Блокировать при бездействии", "Через 15 минут");
   await expect(page.getByText("Сохранено")).toBeVisible();
-  await go(page, "#/settings/company");
+  // «Обзор» показывает то же, что задано в соседних частях.
   await go(page, "#/settings/security");
+  await expect(page.locator(".uk-set-card", { hasText: "Защита магазина" })).toContainText("Через 15 мин");
+  await expect(page.locator(".uk-set-card", { hasText: "Защита магазина" })).toContainText("Без подтверждения выполняется действий: 1 из 4");
+  await go(page, "#/settings/security/confirm");
   await expect(cash).not.toBeChecked();
+  await go(page, "#/settings/security/login");
   await expect(await openSetting(page, "Блокировать при бездействии")).toContainText("Через 15 минут");
   await api("POST", "/auth/security", before);
+});
+
+test("«Устройства» внутри раздела: чужое отвязывается с PIN-кодом, своё — нет; пароль владельца", async ({ page }) => {
+  await enter(page);
+  // Прежний адрес вкладки открывает ту же часть.
+  await go(page, "#/settings/devices");
+  await expect(page).toHaveURL(/#\/settings\/security\/devices$/);
+  const parts = page.getByRole("navigation", { name: "Части раздела «Конфиденциальность и безопасность»" });
+  await expect(parts.locator('[aria-current="page"]')).toHaveText("Устройства");
+  const other = await page.request.post("http://127.0.0.1:8080/api/v1/auth/devices/register", {
+    data: { email: seed.email, password: seed.password, device_name: "Потерянный телефон", platform: "ios", app_version: "1" },
+  });
+  expect(other.ok()).toBe(true);
+  await go(page, "#/settings/company");
+  await go(page, "#/settings/security/devices");
+  const row = await openSetting(page, "Потерянный телефон");
+  await row.getByRole("button", { name: "Отвязать устройство" }).click();
+  const dialog = await confirmPin(page);
+  await dialog.getByRole("button", { name: "Отвязать", exact: true }).click();
+  await expect(page.getByText("Потерянный телефон")).toHaveCount(0);
+
+  await go(page, "#/settings/security/login");
+  const password = await openSetting(page, "Пароль владельца");
+  await password.getByLabel("Прежний пароль").fill("wrong-password-1");
+  await password.getByLabel("Новый пароль, от 10 символов").fill("another-password-1");
+  await password.getByLabel("Новый пароль ещё раз").fill("another-password-2");
+  await password.getByRole("button", { name: "Сменить пароль" }).click();
+  await expect(password).toContainText("Новый пароль введён по-разному");
+  await password.getByLabel("Новый пароль ещё раз").fill("another-password-1");
+  await password.getByRole("button", { name: "Сменить пароль" }).click();
+  await expect(password).toContainText("Прежний пароль неверен");
 });
 
 test("«Компания»: контакты, часы работы, НДС и счёт сохраняются сразу; ошибка счёта — у поля", async ({ page }) => {

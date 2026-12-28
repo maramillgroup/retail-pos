@@ -183,7 +183,7 @@ perm-ai-kb-edit = білім базасының мақалаларын қосу 
 perm-ai-tickets-all = қызметкерлердің өтініштерін көру
 perm-settings-company = Компания, Басып шығару, Сатып алушылар, Байланыс және көшірмелер
 perm-settings-roles = Рөлдер мен құқықтар
-perm-settings-security = PIN және қорғаныс
+perm-settings-security = Құпиялылық және қауіпсіздік
 perm-settings-devices = Құрылғылар: жеке және ортақ
 perm-settings-notify = Хабарлама баптаулары
 perm-settings-assistant = Көмекші
@@ -1350,8 +1350,8 @@ export-confirmed-face = Face ID
 export-confirmed-none = Қажет болмады
 
 # «PIN и защита» (ADR-0068)
-security-unknown = «PIN және қорғаныс» бөлімінде мұндай мән жоқ
-security-title = PIN және қорғаныс
+security-unknown = «Құпиялылық және қауіпсіздік» бөлімінде мұндай мән жоқ
+security-title = Құпиялылық және қауіпсіздік
 
 # «Компания»: контакты и реквизиты (ADR-0068)
 work-hours-format = Жұмыс уақыты: ашылу және жабылу уақыты, мысалы 10:00 және 20:00
@@ -1471,3 +1471,11 @@ export-pay-bonus = Сыйлықақы
 export-pay-deduction = Ұстап қалу
 export-pay-advance = Аванс
 export-pay-payout = Төлем
+
+# «Конфиденциальность и безопасность» (ADR-0109)
+device-unlink-here = Бұл құрылғыда өзіңіз жұмыс істеп отырсыз. Оны ажырату: «Байланыс және көшірмелер», «Компьютерді ажырату», телефонда — «Осы телефон»
+device-unlink-of-owner = Дүкен иесінің құрылғысын тек иесі ажыратады
+device-unlinked-remotely = Құрылғы басқа құрылғыдан ажыратылды
+password-same = Жаңа құпиясөз бұрынғысымен бірдей
+password-wrong = Бұрынғы құпиясөз қате
+password-changed = Иесінің құпиясөзі өзгертілді

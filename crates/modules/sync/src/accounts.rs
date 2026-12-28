@@ -24,12 +24,14 @@ const MAX_BODY: usize = 1024 * 1024;
 /// Дольше сессия не действует и на сервере.
 const KEEP: Duration = Duration::from_secs(12 * 3600);
 
-/// Меняет ли `POST` по этому пути (после `/api/v1`) сотрудников, роли, PIN-коды, «PIN и защиту» или владельца устройства.
+/// Меняет ли `POST` по этому пути (после `/api/v1`) сотрудников, роли, PIN-коды, пароль владельца, защиту магазина или
+/// чужое устройство.
 pub fn is_account_change(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     matches!(
         parts.as_slice(),
-        ["auth", "pin", "change"]
+        ["auth", "pin" | "password", "change"]
+            | ["auth", "devices", _, "unlink"]
             | ["auth", "security" | "roles"]
             | ["auth", "devices", _, "owner"]
             | ["auth", "roles", _]
@@ -156,6 +158,25 @@ fn offline() -> AppError {
     AppError::Validation(i18n::tr("accounts-offline").into())
 }
 
+/// Список устройств: когда каждое было на связи, знает только сервер учёта. `None` — ответит сам компьютер.
+async fn devices(st: &Accounts, token: Option<&str>) -> Option<Response> {
+    let up = st.upstream().await.ok()?;
+    let session = st.session(token?).await?;
+    let r = up.exchange(up.get("auth/devices").bearer_auth(session)).await.ok()?;
+    if !r.status().is_success() {
+        return None;
+    }
+    Some(axum::Json(r.json::<serde_json::Value>().await.ok()?).into_response())
+}
+
+fn session_of(headers: &axum::http::HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+}
+
 /// Чем вошли, если это запрос входа.
 fn login_of(path: &str, body: &[u8]) -> Option<Confirmation> {
     match path {
@@ -183,6 +204,12 @@ async fn read(body: Body) -> AppResult<Bytes> {
 /// Слой над маршрутами сервера ПК.
 pub(crate) async fn layer(State(st): State<Arc<Accounts>>, req: Request, next: Next) -> Response {
     let path = req.uri().path().strip_prefix("/api/v1/").unwrap_or_default().to_owned();
+    if req.method() == Method::GET && path == "auth/devices" {
+        return match devices(&st, session_of(req.headers())).await {
+            Some(r) => r,
+            None => next.run(req).await,
+        };
+    }
     let login = matches!(path.as_str(), "auth/login/pin" | "auth/login/badge");
     if req.method() != Method::POST || !(login || is_account_change(&path)) {
         return next.run(req).await;
@@ -196,12 +223,7 @@ async fn handle(st: &Arc<Accounts>, path: &str, login: bool, req: Request, next:
     let (head, body) = req.into_parts();
     let body = read(body).await?;
     if !login {
-        let token = head
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .ok_or(AppError::Unauthorized)?;
+        let token = session_of(&head.headers).ok_or(AppError::Unauthorized)?;
         return st.change(path, token, body).await;
     }
     let given = login_of(path, &body);

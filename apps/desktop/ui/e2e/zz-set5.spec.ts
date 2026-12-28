@@ -33,12 +33,12 @@ test("310: «Числа» — выбор 0 / 1 / 2, пример в строке
   await expect(prices).toContainText("12 500,50 ₸");
 });
 
-test("345, 350: «Настройки» открываются на первой вкладке; «PIN и защита» — после «Ролей и прав», перед «Печатью»", async ({ page }) => {
+test("345, 350: «Настройки» открываются на первой вкладке; «Конфиденциальность и безопасность» — после «Ролей и прав», перед «Печатью»", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   const tabs = page.getByRole("navigation", { name: "Разделы настроек" });
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Профиль компании");
   const names = (await tabs.locator(".uk-stabs__tab").allInnerTexts()).map((t) => t.replace(/скоро/i, "").trim());
-  expect(names.indexOf("PIN и защита")).toBe(names.indexOf("Роли и права") + 1);
-  expect(names.indexOf("PIN и защита")).toBeLessThan(names.indexOf("Печать"));
+  expect(names.indexOf("Конфиденциальность и безопасность")).toBe(names.indexOf("Роли и права") + 1);
+  expect(names.indexOf("Конфиденциальность и безопасность")).toBeLessThan(names.indexOf("Печать"));
 });
