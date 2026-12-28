@@ -324,16 +324,25 @@ div.imp-step { cursor: default; }
 .uk-lock-card__title { font-size: var(--text-section); font-weight: 600; }
 .uk-lock-card__sub { font-size: var(--text-table); color: var(--muted); margin-top: -8px; }
 .uk-lock-card__user { width: 100%; }
-/* Вход целиком на невысоком экране, 1366×768 (замечание 464): знак магазина меньше, отступы и цифры ниже. */
+/* Вход, регистрация и смена PIN-кода — целиком в окне любой высоты (замечания 464, 1025). `--room` — сколько высоты есть
+   сверх самой тесной раскладки, 604 px: в ней помещаются и ошибка, и «Отмена». Все размеры растут вместе с ней до
+   просторных на 1019 px, поэтому порога, за которым экран перестаёт помещаться, нет. При масштабе 90 и 115 % (`zoom`)
+   в окно входит другое число точек. Множитель = (просторный − тесный) / 415. */
+.uk-center-screen { --screen-h: 100vh; --room: clamp(0px, var(--screen-h) - 604px, 415px); padding: calc(var(--space-1) + var(--room) * 0.0578) var(--space-4); }
+:root[data-scale="90"] .uk-center-screen { --screen-h: calc(100vh / 0.9); }
+:root[data-scale="115"] .uk-center-screen { --screen-h: calc(100vh / 1.15); }
+.uk-center-screen .uk-scr-narrow { gap: calc(var(--space-1) + var(--room) * 0.0289); }
+.uk-center-screen .uk-brand-mark { width: calc(32px + var(--room) * 0.0771); height: calc(32px + var(--room) * 0.0771); }
+.uk-center-screen .uk-screen-title { font-size: calc(var(--text-22) + var(--room) * 0.0144); }
+.uk-center-screen :is(.uk-lock-card, .uk-form-card) { padding: calc(var(--space-3) + var(--room) * 0.0385) calc(var(--space-4) + var(--room) * 0.0385); }
+.uk-center-screen :is(.uk-lock-card, .uk-form-card, .uk-pin-form) { gap: calc(var(--space-1) + var(--room) * 0.0192); }
+.uk-center-screen .uk-lock-card__sub { margin-top: 0; }
+.uk-center-screen .uk-pin-input, .uk-center-screen .uk-btn--text { min-height: calc(32px + var(--room) * 0.0289); }
+.uk-center-screen .uk-btn--lg { min-height: calc(44px + var(--room) * 0.0192); }
+.uk-center-screen .uk-pinpad { --pin-key: calc(36px + var(--room) * 0.0771); gap: calc(var(--space-1) + var(--room) * 0.0192) var(--space-5); }
+.uk-center-screen .uk-pinpad[data-place="dialog"] { --pin-key: calc(36px + var(--room) * 0.0481); gap: calc(var(--space-1) + var(--room) * 0.0096) var(--space-5); }
 @media (max-height: 800px) {
-  .uk-center-screen { padding: var(--space-3) var(--space-4); }
-  .uk-center-screen .uk-scr-narrow { gap: var(--space-2); }
-  .uk-center-screen .uk-brand-mark { width: 40px; height: 40px; }
-  .uk-form-card { padding: var(--space-4); }
-  .uk-form-card .uk-pin-form { gap: var(--space-2); }
-  .uk-lock-card { padding: var(--space-4); gap: var(--space-2); }
   .uk-pinpad[data-place="dialog"] { --pin-key: 44px; gap: var(--space-1) var(--space-5); }
-  .uk-lock-card .uk-pinpad { --pin-key: 48px; gap: var(--space-2) var(--space-5); }
 }
 
 /* Каркас окна — AppFrame из ui-kit (макеты TopBar, Sidebar). */
