@@ -113,6 +113,8 @@ pub(crate) fn hide_password(t: &str, row: &mut serde_json::Value) {
 pub const NOT_COPIED: &[&str] = &[
     "outbox",
     "support_logs",
+    // Какую версию программы предлагает сервер учёта (ADR-0105) — одна запись на сервер.
+    "desktop_release",
     "sync_batches",
     "sync_state",
     // Номер данных и список копий ведёт сервер учёта (ADR-0068).

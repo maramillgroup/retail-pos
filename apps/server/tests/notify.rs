@@ -759,7 +759,7 @@ async fn an_event_has_its_own_recipients() {
     assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);
     let set = set.body;
     assert_eq!((&set["can_manage"], &set["whole"]), (&json!(true), &json!(true)));
-    assert_eq!(set["events"].as_array().unwrap().len(), 45);
+    assert_eq!(set["events"].as_array().unwrap().len(), 46);
     assert_eq!(set["digest"], json!({ "minute": 540, "weekday": 1 }));
     assert_eq!(setting(&set, "pos.return", "threshold").as_i64(), Some(2_000_000));
     assert_eq!(
@@ -1901,4 +1901,44 @@ async fn push_to_the_locked_phone() {
     );
     assert_eq!(deliver().await, 0);
     t.drop().await;
+}
+
+/// Новая версия программы (ADR-0105): сервер отдаёт опубликованную сборку, о версии магазин узнаёт один раз.
+#[tokio::test]
+async fn new_program_version_is_offered_and_told_once() {
+    let t = TestDb::new().await;
+    let s = seed::demo(&t.db, "Магазин", "owner@demo.test", PASSWORD).await.unwrap();
+    let app = t.app();
+    let owner = login(&app, &s, "owner@demo.test", RoleCode::Owner, "4821").await;
+    let path = "/api/v1/core/desktop-release";
+    assert_eq!(call(&app, "GET", path, &[], None).await.status, StatusCode::NO_CONTENT);
+
+    let mut tx = t.db.system_tx().await.unwrap();
+    let release = |url: &str| {
+        json!({ "version": "0.1.0-b1.22",
+                "platforms": { "windows-x86_64": { "url": url, "signature": "подпись" } } })
+    };
+    // Файл без шифрования и сборка без файлов не публикуются.
+    for bad in [release("http://files.test/a.exe"), json!({ "version": "1" }), json!({})] {
+        assert!(module_core::desktop::set(&mut tx, &bad).await.is_err());
+    }
+    let good = release("https://files.test/a.exe");
+    let version = module_core::desktop::set(&mut tx, &good).await.unwrap();
+    tx.commit().await.unwrap();
+    // Программа спрашивает и до входа сотрудника, без токена.
+    assert_eq!(call(&app, "GET", path, &[], None).await.body, good);
+
+    // Владельцу и управляющему, продавцу — нет; повторная публикация не повторяет уведомление.
+    assert_eq!(module_notify::update_available(&t.db, &version).await.unwrap(), 2);
+    assert_eq!(module_notify::update_available(&t.db, &version).await.unwrap(), 0);
+    let (_, items) = unread(&app, &owner).await;
+    assert_eq!(
+        of(&items, "system.update")[0]["title"],
+        "Вышла новая версия программы: 0.1.0-b1.22"
+    );
+
+    let mut tx = t.db.system_tx().await.unwrap();
+    module_core::desktop::clear(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(call(&app, "GET", path, &[], None).await.status, StatusCode::NO_CONTENT);
 }

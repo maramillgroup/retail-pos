@@ -1,0 +1,75 @@
+name: Обновление программы
+
+# Программа сама обновляется на настоящих macOS и Windows (ADR-0105): две сборки с пробным ключом, прежняя находит новую,
+# ставит её и открывает снова с той же базой (infra/desktop/check-update.mjs). Долгая проверка: вручную и на PR, которые
+# меняют само обновление.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - apps/desktop/src-tauri/src/update.rs
+      - apps/desktop/src-tauri/src/local_server.rs
+      - apps/desktop/src-tauri/Cargo.lock
+      - infra/desktop/check-update.mjs
+      - infra/desktop/updater-config.mjs
+      - infra/desktop/sign-update.sh
+      - .github/workflows/desktop-update.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Обновление на ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g pnpm@9.15.4
+      - run: pnpm install --frozen-lockfile
+      - name: Rust из rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop/src-tauri
+            .
+      - name: Сервер на ПК со встроенной базой
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: infra/desktop/build-local-server.sh
+      - name: Иконки из app-icon.svg
+        run: pnpm --filter @retail/desktop tauri icon src-tauri/icons/app-icon.svg
+      - name: Две сборки с пробным ключом
+        run: |
+          pnpm --filter @retail/desktop exec tauri signer generate --ci -p proba -w "$PWD/proba.key" > /dev/null
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat proba.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=proba
+          UPDATE_PUBKEY="$(cat proba.key.pub)" node infra/desktop/updater-config.mjs infra/desktop/tauri.updater.json
+          bundle=apps/desktop/src-tauri/target/debug/bundle
+          for v in 9 10; do
+            rm -rf "$bundle"
+            RETAIL_BUILD_LABEL="0.1.0-b1.$v" pnpm --filter @retail/desktop tauri build --debug \
+              --config ../../infra/desktop/tauri.local-server.json --config ../../infra/desktop/tauri.updater.json
+            infra/desktop/sign-update.sh "$bundle" "0.1.0-b1.$v"
+            mkdir -p "check/$v"
+            if [ "$RUNNER_OS" = Windows ]; then cp "$bundle"/nsis/*.exe "$bundle"/nsis/*.exe.sig "check/$v/"; else cp "$bundle"/macos/*.app.tar.gz* "check/$v/"; fi
+          done
+          ls -lR check
+      - name: Прежняя программа обновляется сама
+        run: node infra/desktop/check-update.mjs check/9 check/10 0.1.0-b1.10
