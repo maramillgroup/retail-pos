@@ -32,10 +32,14 @@
     return img;
   };
 
+  /** Safari 16 после шрифтов названия сам закрывает страницу на одном из следующих экранов — в нём везде Inter; `ray()` знает Safari 17. */
+  const plain = navigator.vendor.startsWith("Apple") && !CSS.supports("offset-path", "ray(1deg)");
+  document.documentElement.toggleAttribute("data-plain-fonts", plain);
+
   /** Проигрывает запуск в `box`; появление закончилось — `data-played` и событие `boot:played`. */
   async function play(box, { name, logo, animation, font, wait }) {
     const kind = retailScenes.has(animation) ? animation : "stroke";
-    const face = Object.hasOwn(FONTS, font) ? font : "inter";
+    const face = !plain && Object.hasOwn(FONTS, font) ? font : "inter";
     const [family, weight, scale] = FONTS[face];
     box.replaceChildren();
     box.className = `boot boot--${kind} boot--font-${face}`;
