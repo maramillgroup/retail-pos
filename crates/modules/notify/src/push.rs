@@ -438,19 +438,46 @@ fn cut(text: &str, max: usize) -> String {
     text.chars().take(max - 1).chain(['…']).collect()
 }
 
+/// Столько знаков заголовка видно на заблокированном экране iPhone рядом со временем.
+const LINE: usize = 30;
+
+/// Заголовок и текст одного уведомления. Длинный заголовок делится по двоеточию: «Размер заканчивается», а товар —
+/// первой строкой текста, иначе телефон его обрежет.
+fn split(title: &str, sub: &str) -> (String, String) {
+    let (head, tail) = match title.split_once(": ") {
+        Some((head, tail)) if title.chars().count() > LINE => (head, tail),
+        _ => (title, ""),
+    };
+    let body: Vec<&str> = [tail, sub].into_iter().filter(|t| !t.is_empty()).collect();
+    (cut(head, MAX_TITLE), cut(&body.join("\n"), MAX_BODY))
+}
+
 /// Сообщение телефону: одно уведомление — с объектом, который откроется по нажатию; несколько — «Уведомлений: N» и
-/// последние заголовки, по нажатию — список уведомлений.
+/// последние заголовки, по нажатию — список уведомлений. В заголовках сводок уже есть число событий, поэтому со
+/// сводками общего числа нет: «Уведомлений: 3» над «2», «2» и «2» выглядит ошибкой.
 fn message(items: &[Pending]) -> String {
     match items {
-        [n] => json!({
-            "id": n.id, "event": n.event, "title": cut(&n.title, MAX_TITLE), "body": cut(&n.sub, MAX_BODY),
-            "object_kind": n.object_kind, "object_id": n.object_id,
-        }),
-        _ => {
-            let last: Vec<&str> = items.iter().rev().take(4).map(|n| n.title.as_str()).collect();
+        [n] => {
+            let (title, body) = split(&n.title, &n.sub);
             json!({
-                "id": null, "event": "", "title": i18n::t!("telegram-digest", count = items.len()),
-                "body": cut(&last.join("\n"), MAX_BODY), "object_kind": "", "object_id": null,
+                "id": n.id, "event": n.event, "title": title, "body": body,
+                "object_kind": n.object_kind, "object_id": n.object_id,
+            })
+        }
+        _ => {
+            let digests = items.iter().filter(|n| n.object_kind == "digest").count();
+            let title = match digests {
+                0 => i18n::t!("telegram-digest", count = items.len()),
+                n if n == items.len() => i18n::tr("push-digests").to_string(),
+                _ => i18n::tr("push-several").to_string(),
+            };
+            let shown = if items.len() > 4 { 3 } else { items.len() };
+            let mut last: Vec<String> = items.iter().rev().take(shown).map(|n| n.title.clone()).collect();
+            if items.len() > shown {
+                last.push(i18n::t!("push-more", count = items.len() - shown));
+            }
+            json!({
+                "id": null, "event": "", "title": title, "body": cut(&last.join("\n"), MAX_BODY), "object_kind": "", "object_id": null,
             })
         }
     }
@@ -552,5 +579,32 @@ mod tests {
         assert_eq!(v["title"], "Уведомлений: 2");
         assert_eq!(v["body"], "Б\nА");
         assert_eq!(v["object_id"], serde_json::Value::Null);
+
+        let digest = |title: &str| Pending {
+            object_kind: "digest".into(),
+            ..one(title, "")
+        };
+        let text = |items: &[Pending]| {
+            let v: serde_json::Value = serde_json::from_str(&message(items)).unwrap();
+            (
+                v["title"].as_str().unwrap().to_owned(),
+                v["body"].as_str().unwrap().to_owned(),
+            )
+        };
+        let three = [digest("Цены: 2"), digest("Остаток: 2"), digest("Наличные: 2")];
+        assert_eq!(text(&three).0, "Сводка событий");
+        assert_eq!(text(&[digest("Цены: 2"), one("Возврат", "")]).0, "Новые уведомления");
+        let five: Vec<Pending> = ["1", "2", "3", "4", "5"].map(|t| one(t, "")).into();
+        assert_eq!(text(&five), ("Уведомлений: 5".into(), "5\n4\n3\nи ещё 2".into()));
+
+        // Главное видно на заблокированном экране: длинный заголовок делится, короткий — нет.
+        assert_eq!(
+            text(&[one("Размер заканчивается: Туфли лаковые, 37", "остаток: 1")]),
+            ("Размер заканчивается".into(), "Туфли лаковые, 37\nостаток: 1".into())
+        );
+        assert_eq!(
+            text(&[one("Изъятие наличных: 25 000 ₸", "")]).0,
+            "Изъятие наличных: 25 000 ₸"
+        );
     }
 }

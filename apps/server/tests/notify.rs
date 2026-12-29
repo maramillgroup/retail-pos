@@ -105,7 +105,7 @@ async fn shift_closed_with_difference_notifies_owner_and_manager_once() {
     let (n, items) = unread(&app, &owner).await;
     assert_eq!(n, 1, "{items:?}");
     let it = &items[0];
-    assert_eq!(it["title"], "Смена № 1 закрыта с недостачей 100\u{a0}₸");
+    assert_eq!(it["title"], "Недостача 100\u{a0}₸, смена № 1");
     assert_eq!(
         (it["section"].as_str(), it["level"].as_str()),
         (Some("pos"), Some("error"))
@@ -652,10 +652,7 @@ async fn staff_and_system_events() {
     // Резервная копия — владельцу и управляющему, продавцу — нет.
     assert_eq!(module_notify::backup_failed(&t.db, s.tenant_id, true).await.unwrap(), 2);
     let (_, items) = unread(&app, &seller).await;
-    assert_eq!(
-        of(&items, "system.offline")[0]["title"],
-        "Нет связи с сервером дольше 1 ч"
-    );
+    assert_eq!(of(&items, "system.offline")[0]["title"], "Нет связи дольше 1 ч");
     assert_eq!(of(&items, "system.offline")[0]["level"], "error");
     assert!(of(&items, "system.backup_failed").is_empty());
 
@@ -1421,7 +1418,7 @@ async fn telegram_binding_and_delivery() {
         sent[0].1["text"]
             .as_str()
             .unwrap()
-            .starts_with("Смена № 1 закрыта с недостачей 100\u{a0}₸"),
+            .starts_with("Недостача 100\u{a0}₸, смена № 1"),
         "{sent:?}"
     );
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 0);
@@ -1446,7 +1443,10 @@ async fn telegram_binding_and_delivery() {
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 1);
     let sent = fake.sent();
     assert!(
-        sent[0].1["text"].as_str().unwrap().starts_with("Резервная копия"),
+        sent[0].1["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Не создана резервная копия"),
         "{sent:?}"
     );
     // Тихие часы кончились — отложенное уходит; телефона в тексте нет.
