@@ -6,9 +6,9 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::{Extension, Json};
 use contracts::Permission;
 use contracts::assistant::{
-    AiDialogEdit, AiDialogRow, AiDialogView, AiFile, AiMessageInput, AiRating, AssistantBudget, AssistantSettings,
-    AssistantSettingsView, AssistantState, KbArticle, KbArticleInput, KbList, KbVote, NewAiDialog, NewTicket,
-    SpeechText, SupportMessage, TicketFilter, TicketList, TicketReply, TicketView,
+    AiDialogEdit, AiDialogRow, AiDialogView, AiFile, AiLinks, AiMessageInput, AiRating, AssistantBudget,
+    AssistantSettings, AssistantSettingsView, AssistantState, KbArticle, KbArticleInput, KbList, KbVote, NewAiDialog,
+    NewTicket, SpeechText, SupportMessage, TicketFilter, TicketList, TicketReply, TicketView,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::gate::{Answer, Assistant};
 use crate::llm::{Ask, Reply};
-use crate::{chat, kb, settings, tickets};
+use crate::{chat, kb, links, settings, tickets};
 
 /// Фото накладной (до 10 по 2 МБ) в base64 вместе с диалогом.
 const RELAY_BYTES: usize = 40 * 1024 * 1024;
@@ -52,6 +52,8 @@ pub fn routes() -> Routes {
         .post("/tickets/{id}/messages", TICKETS, ticket_reply)
         .get("/settings", SETTINGS, settings_view)
         .post("/settings", SETTINGS, settings_save)
+        .get("/links", SETTINGS, link_list)
+        .post("/links/{id}/revoke", SETTINGS, link_revoke)
         .post_large("/relay/ask", Access::Device, RELAY_BYTES, relay_ask)
         .post("/relay/speech", Access::Device, relay_speech)
         .get("/relay/budget", Access::Device, relay_budget)
@@ -217,6 +219,20 @@ async fn settings_view(
 
 async fn settings_save(State(s): State<AppState>, ctx: Ctx, Json(b): Json<AssistantSettings>) -> AppResult<StatusCode> {
     settings::save(&s.db, &ctx, &b).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn link_list(
+    State(s): State<AppState>,
+    here: Option<Extension<links::Here>>,
+    ctx: Ctx,
+    headers: HeaderMap,
+) -> AppResult<Json<AiLinks>> {
+    Ok(Json(links::list(&s.db, &ctx, &headers, here.is_some()).await?))
+}
+
+async fn link_revoke(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    links::revoke(&s.db, &ctx, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

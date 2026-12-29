@@ -40,7 +40,7 @@ async fn main() {
         Some("push-key") => module_notify::push::new_key().map(|key| println!("RETAIL_PUSH_KEY={key}")),
         _ => Err(AppError::Config(
             "команда: serve | migrate | migrate-undo | create-store <файл.json> | seed-demo <e-mail владельца> [--goods] | \
-             seed-demo-notify | ai-config show | ai-config set <chat|receipt|speech|limits> '<json>' | \
+             seed-demo-notify | ai-config show | ai-config set <chat|receipt|speech|limits|links> '<json>' | \
              desktop-release show | desktop-release set <файл> | desktop-release off | support-code | push-key"
                 .into(),
         )),
@@ -103,7 +103,7 @@ async fn ai_config(args: &[String]) -> AppResult<()> {
         }
         _ => {
             return Err(AppError::Config(
-                "ai-config show | ai-config set <chat|receipt|speech|limits> '<json>'".into(),
+                "ai-config show | ai-config set <chat|receipt|speech|limits|links> '<json>'".into(),
             ));
         }
     }

@@ -30,7 +30,7 @@ macro_rules! articles {
 
 /// Статьи программы по порядку показа.
 const BUILT_IN: &[BuiltIn] = articles! {
-    "start": "first-day", "phone", "filters", "analytics", "login-pin", "offline", "assistant";
+    "start": "first-day", "phone", "filters", "analytics", "login-pin", "offline", "assistant", "own-ai";
     "sales": "open-shift", "sale", "discount", "return", "park-check", "close-shift", "find-check",
         "online-orders", "customers", "promotions";
     "stock": "receipt", "receipt-photo", "receipt-excel", "product-card", "labels", "writeoff", "revaluation", "inventory",

@@ -19,7 +19,7 @@ module-pos = { workspace = true }
 module-money = { workspace = true }
 module-notify = { workspace = true }
 anthropic = { workspace = true }
-axum = { workspace = true }
+axum = { workspace = true, features = ["form"] }
 sqlx = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -30,6 +30,7 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 reqwest = { workspace = true, features = ["multipart"] }
 base64 = { workspace = true }
+sha2 = { workspace = true }
 
 [dev-dependencies]
 anthropic = { workspace = true, features = ["test-util"] }

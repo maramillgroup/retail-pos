@@ -5,6 +5,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Duration, Utc};
 use hmac::{Hmac, Mac};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -77,6 +78,25 @@ impl SessionKeys {
         self.sign(format!("derive:{purpose}").as_bytes())
     }
 
+    /// Подписанные данные для другой цели: подпись одной цели для другой не годится. Срок проверяет тот, кто открывает.
+    pub fn seal<T: Serialize>(&self, purpose: &str, value: &T) -> Result<String, AppError> {
+        let payload = serde_json::to_vec(value).map_err(|e| AppError::Internal(e.to_string()))?;
+        let body = URL_SAFE_NO_PAD.encode(payload);
+        let sig = URL_SAFE_NO_PAD.encode(self.sign(format!("seal:{purpose}:{body}").as_bytes())?);
+        Ok(format!("{body}.{sig}"))
+    }
+
+    /// Данные из [`SessionKeys::seal`]; чужая подпись, другая цель, испорченная строка — `None`.
+    pub fn open<T: DeserializeOwned>(&self, purpose: &str, sealed: &str) -> Option<T> {
+        let (body, sig) = sealed.split_once('.')?;
+        let sig = URL_SAFE_NO_PAD.decode(sig).ok()?;
+        let expected = self.sign(format!("seal:{purpose}:{body}").as_bytes()).ok()?;
+        if expected.ct_eq(&sig).unwrap_u8() != 1 {
+            return None;
+        }
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(body).ok()?).ok()
+    }
+
     fn sign(&self, data: &[u8]) -> Result<Vec<u8>, AppError> {
         let mut mac = HmacSha256::new_from_slice(&self.secret).map_err(|e| AppError::Internal(e.to_string()))?;
         mac.update(data);
@@ -100,6 +120,20 @@ mod tests {
         let c = keys().verify(&token, now).unwrap();
         assert_eq!((c.tenant_id, c.user_id, c.device_id), (t, u, d));
         assert_eq!(c.exp, exp.timestamp());
+    }
+
+    #[test]
+    fn sealed_value_opens_only_for_its_purpose() {
+        let sealed = keys().seal("a", &7).unwrap();
+        assert_eq!(keys().open::<i32>("a", &sealed), Some(7));
+        assert_eq!(keys().open::<i32>("b", &sealed), None);
+        assert_eq!(keys().open::<i32>("a", &format!("{sealed}A")), None);
+        // Токен сессии — не подписанные данные, и наоборот.
+        let (token, _) = keys()
+            .issue(Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7(), Utc::now())
+            .unwrap();
+        assert!(keys().open::<Claims>("a", &token).is_none());
+        assert!(keys().verify(&sealed, Utc::now()).is_err());
     }
 
     #[test]

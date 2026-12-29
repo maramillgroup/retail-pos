@@ -146,12 +146,34 @@ impl Found {
     }
 }
 
+/// Меняет ли инструмент что-нибудь: черновики создаёт только [`Kind::Draft`].
+pub fn drafts(name: &str) -> bool {
+    DEFS.iter().any(|d| d.name == name && d.kind == Kind::Draft)
+}
+
+/// Кто поручил работу: диалог Помощника или свой ИИ владельца (ADR-0130).
+#[derive(Clone, Copy)]
+pub enum By<'a> {
+    Dialog(Uuid),
+    Link { id: Uuid, service: &'a str },
+}
+
+impl By<'_> {
+    /// Пометка в комментарии черновика: его готовил не человек и не Помощник программы.
+    fn mark(self) -> Option<String> {
+        match self {
+            By::Dialog(_) => None,
+            By::Link { service, .. } => Some(i18n::t!("ai-link-mark", name = service)),
+        }
+    }
+}
+
 /// Выполнить инструмент. `Err` — текст ошибки для ИИ.
 pub async fn run(
     db: &Db,
     ctx: &Ctx,
     s: &AssistantSettings,
-    dialog: Uuid,
+    by: By<'_>,
     (name, input): (&str, &Value),
     found: &mut Found,
 ) -> Result<String, String> {
@@ -167,8 +189,8 @@ pub async fn run(
         "list_documents" => list_documents(db, ctx, args(input)?, found).await,
         "sales" => sales(db, ctx, args(input)?, found).await,
         "shifts" => shifts(db, ctx, args(input)?, found).await,
-        "create_receipt_draft" => receipt_draft(db, ctx, dialog, args(input)?, found).await,
-        "create_writeoff_draft" => writeoff_draft(db, ctx, args(input)?, found).await,
+        "create_receipt_draft" => receipt_draft(db, ctx, by, args(input)?, found).await,
+        "create_writeoff_draft" => writeoff_draft(db, ctx, by, args(input)?, found).await,
         _ => Err(AppError::NotFound),
     };
     match done {
@@ -689,7 +711,7 @@ fn cost_from_price(price: i64, percent: i64) -> Option<i64> {
     if near < 100_000 { Some(near) } else { round(10_000) }
 }
 
-async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: &mut Found) -> AppResult<Value> {
+async fn receipt_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: ReceiptArgs, found: &mut Found) -> AppResult<Value> {
     let mut rows = Vec::with_capacity(a.lines.len());
     let mut doubts = HashMap::new();
     for (n, l) in (1_i32..).zip(&a.lines) {
@@ -816,7 +838,7 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
     }
     let (id, version, created) = match a.document_id {
         // Дополнять можно только черновик этого диалога: чужие и набранные вручную Помощник не трогает.
-        Some(id) if found.cards.iter().any(|c| c.id == id) || ours(db, ctx, dialog, id).await? => {
+        Some(id) if found.cards.iter().any(|c| c.id == id) || ours(db, ctx, by, id).await? => {
             (id, drafts::view(db, ctx, id).await?.version, false)
         }
         Some(_) => return Err(AppError::NotFound),
@@ -828,6 +850,7 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
             // Поставщика нет в списке — его название остаётся в комментарии черновика.
             let unknown = a.supplier.as_ref().filter(|_| supplier_id.is_none());
             let comment = [
+                by.mark(),
                 unknown.map(|n| i18n::t!("ai-supplier-comment", name = n)),
                 a.cost_from_price_markup
                     .filter(|_| estimated > 0)
@@ -852,7 +875,10 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
     };
     let input = ImportApplyInput {
         version,
-        file_name: i18n::tr("ai-photo-file").into(),
+        file_name: match by {
+            By::Dialog(_) => i18n::tr("ai-photo-file").into(),
+            By::Link { service, .. } => service.into(),
+        },
         rows,
         columns: vec![],
     };
@@ -878,16 +904,25 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, dialog: Uuid, a: ReceiptArgs, found: 
     }))
 }
 
-async fn ours(db: &Db, ctx: &Ctx, dialog: Uuid, document: Uuid) -> AppResult<bool> {
+/// Черновик начат в этом же диалоге или этим же подключённым ИИ.
+async fn ours(db: &Db, ctx: &Ctx, by: By<'_>, document: Uuid) -> AppResult<bool> {
+    let (sql, from) = match by {
+        By::Dialog(id) => (
+            "SELECT EXISTS (SELECT 1 FROM ai_drafts d JOIN ai_messages m ON m.id = d.message_id
+                            WHERE m.dialog_id = $1 AND d.entity_id = $2)",
+            id,
+        ),
+        By::Link { id, .. } => (
+            "SELECT EXISTS (SELECT 1 FROM ai_link_drafts WHERE link_id = $1 AND document_id = $2)",
+            id,
+        ),
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM ai_drafts d JOIN ai_messages m ON m.id = d.message_id
-                        WHERE m.dialog_id = $1 AND d.entity_id = $2)",
-    )
-    .bind(dialog)
-    .bind(document)
-    .fetch_one(&mut *tx)
-    .await?)
+    Ok(sqlx::query_scalar(sql)
+        .bind(from)
+        .bind(document)
+        .fetch_one(&mut *tx)
+        .await?)
 }
 
 fn products_in(d: &DocumentView) -> usize {
@@ -941,7 +976,7 @@ struct WriteoffArgs {
     lines: Vec<WriteoffLine>,
 }
 
-async fn writeoff_draft(db: &Db, ctx: &Ctx, a: WriteoffArgs, found: &mut Found) -> AppResult<Value> {
+async fn writeoff_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: WriteoffArgs, found: &mut Found) -> AppResult<Value> {
     if a.lines.is_empty() {
         return Err(AppError::Validation(i18n::tr("ai-no-lines").into()));
     }
@@ -972,7 +1007,14 @@ async fn writeoff_draft(db: &Db, ctx: &Ctx, a: WriteoffArgs, found: &mut Found) 
     }
     let input = DocumentInput {
         doc_date: today(db, ctx).await?,
-        comment: a.comment,
+        comment: Some(
+            [by.mark(), a.comment]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(". "),
+        )
+        .filter(|c| !c.is_empty()),
         lines,
         ..DocumentInput::default()
     };

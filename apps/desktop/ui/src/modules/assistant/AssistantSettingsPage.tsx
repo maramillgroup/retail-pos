@@ -3,6 +3,7 @@ import { ErrorBanner, SettingHint, SettingLine, SettingPick, SettingsColumns, Se
 import { api, RequestError, type AssistantSettingsView } from "../../api/client";
 import { SettingsTabs } from "../settings/tabs";
 import { useSetting } from "../settings/useSetting";
+import { OwnAi } from "./OwnAi";
 import { tr } from "../../i18n";
 
 /** «Настройки › Помощник» — вкладка раздела «Настройки» (право `settings.assistant`). */
@@ -66,32 +67,35 @@ export function AssistantSettingsPage({ session, company, roles, onLock }: { ses
       ) : (
         <SettingsColumns
           left={
-            <SettingsGroup title={tr("assistant.set_limits")} hint={tr("assistant.set_limits_hint")}>
-              <SettingLine
-                name={tr("assistant.set_spent")}
-                summary={budget ? tr("assistant.set_spent_of", { spent: dollars(budget.spent_cents), limit: dollars(budget.limit_cents) }) : tr("assistant.set_no_link")}
-              >
-                <SettingHint>{tr("assistant.set_spent_hint", { count: data.requests, date: nextMonth() })}</SettingHint>
-                {budget && !budget.ready && <SettingHint>{tr("assistant.not_ready")}</SettingHint>}
-              </SettingLine>
-              <SettingText
-                name={tr("assistant.set_day")}
-                value={String(s.limit_per_user_day)}
-                numeric
-                hint={tr("assistant.set_day_hint")}
-                check={dayError}
-                onSave={(v) => set({ limit_per_user_day: Number(v) })}
-              />
-              <SettingPick name={tr("assistant.set_on_limit")} value={s.on_limit} options={ON_LIMIT} onSave={(on_limit) => set({ on_limit })} />
-              <SettingPick
-                name={tr("assistant.set_warn")}
-                value={String(s.notify_at_pct)}
-                options={percents.map((n): SettingOption => [String(n), `${n} %`])}
-                summary={tr("assistant.set_warn_at", { n: s.notify_at_pct })}
-                hint={tr("assistant.set_warn_hint")}
-                onSave={(v) => set({ notify_at_pct: Number(v) })}
-              />
-            </SettingsGroup>
+            <>
+              <SettingsGroup title={tr("assistant.set_limits")} hint={tr("assistant.set_limits_hint")}>
+                <SettingLine
+                  name={tr("assistant.set_spent")}
+                  summary={budget ? tr("assistant.set_spent_of", { spent: dollars(budget.spent_cents), limit: dollars(budget.limit_cents) }) : tr("assistant.set_no_link")}
+                >
+                  <SettingHint>{tr("assistant.set_spent_hint", { count: data.requests, date: nextMonth() })}</SettingHint>
+                  {budget && !budget.ready && <SettingHint>{tr("assistant.not_ready")}</SettingHint>}
+                </SettingLine>
+                <SettingText
+                  name={tr("assistant.set_day")}
+                  value={String(s.limit_per_user_day)}
+                  numeric
+                  hint={tr("assistant.set_day_hint")}
+                  check={dayError}
+                  onSave={(v) => set({ limit_per_user_day: Number(v) })}
+                />
+                <SettingPick name={tr("assistant.set_on_limit")} value={s.on_limit} options={ON_LIMIT} onSave={(on_limit) => set({ on_limit })} />
+                <SettingPick
+                  name={tr("assistant.set_warn")}
+                  value={String(s.notify_at_pct)}
+                  options={percents.map((n): SettingOption => [String(n), `${n} %`])}
+                  summary={tr("assistant.set_warn_at", { n: s.notify_at_pct })}
+                  hint={tr("assistant.set_warn_hint")}
+                  onSave={(v) => set({ notify_at_pct: Number(v) })}
+                />
+              </SettingsGroup>
+              <OwnAi session={session} />
+            </>
           }
           right={
             <>

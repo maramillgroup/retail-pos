@@ -287,6 +287,7 @@ import type { AiMessageInput } from "./generated/AiMessageInput";
 import type { AiMessageView } from "./generated/AiMessageView";
 import type { AiSource } from "./generated/AiSource";
 import type { AssistantSettings } from "./generated/AssistantSettings";
+import type { AiLinks } from "./generated/AiLinks";
 import type { AssistantSettingsView } from "./generated/AssistantSettingsView";
 import type { AssistantState } from "./generated/AssistantState";
 import type { KbArticle } from "./generated/KbArticle";
@@ -310,6 +311,7 @@ export type {
   AiMessageView,
   AiSource,
   AssistantSettings,
+  AiLinks,
   AssistantSettingsView,
   AssistantState,
   KbArticle,
@@ -1201,6 +1203,8 @@ export const api = {
   newTicket: (session: string, body: NewTicket) => request<TicketView>("POST", "/assistant/tickets", { session }, body),
   replyTicket: (session: string, id: string, body: TicketReply) => request<TicketView>("POST", `/assistant/tickets/${id}/messages`, { session }, body),
   assistantSettings: (session: string) => request<AssistantSettingsView>("GET", "/assistant/settings", { session }),
+  aiLinks: (session: string) => request<AiLinks>("GET", "/assistant/links", { session }),
+  revokeAiLink: (session: string, id: string) => request<undefined>("POST", `/assistant/links/${id}/revoke`, { session }, {}),
   saveAssistantSettings: (session: string, body: AssistantSettings) => request<undefined>("POST", "/assistant/settings", { session }, body),
   /** Сомнительные строки прихода из накладной проверены — подсветка снимается. */
   linesChecked: (session: string, id: string, skuIds: string[]) => request<DocumentView>("POST", `/stock/receipts/${id}/checked`, { session }, { sku_ids: skuIds }),
