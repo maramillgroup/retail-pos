@@ -108,8 +108,9 @@ test("люди: вправо — «Позвонить», влево — WhatsApp
 });
 
 test("сдвиг влево у проведённого — «Отменить»: причина и PIN-код, передумали — список на месте", async () => {
+  // Последнее — демо-списание: первое могли начать на другом телефоне прежние проверки.
   await open("#/stock/writeoffs");
-  await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).first(), -90);
+  await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).last(), -90);
   await side("right").getByRole("button", { name: "Отменить" }).click();
   const ask = page.getByRole("dialog").last();
   await expect(ask.getByLabel(/^Причина/).first()).toBeVisible();
@@ -117,6 +118,36 @@ test("сдвиг влево у проведённого — «Отменить»
   await ask.getByRole("button", { name: "Отмена", exact: true }).click();
   await expect(page.locator(".m-act")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Склад" })).toBeVisible();
+});
+
+test("«Отменить» у документа с другого устройства: сначала «Продолжить здесь», дальше причина и PIN-код", async () => {
+  await open("#/stock/writeoffs");
+  // Списание проведено на этом телефоне; сервер отвечает, что оно начато на другом, пока его не заберут.
+  let away = true;
+  await page.route(/\/stock\/documents\/[^/]+$/, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), elsewhere: away ? "Телефон на складе" : null } });
+  });
+  await page.route(/\/sync\/phone\/take$/, async (route) => {
+    away = false;
+    await route.fulfill({ status: 204 });
+  });
+  const cancel = async () => {
+    await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).first(), -90);
+    await side("right").getByRole("button", { name: "Отменить" }).click();
+  };
+  const ask = page.getByRole("dialog", { name: "Документ с другого устройства" });
+  await cancel();
+  await expect(ask).toContainText("Телефон на складе");
+  await ask.getByRole("button", { name: "Закрыть" }).click();
+  await expect(page.locator(".m-act")).toHaveCount(0);
+  await cancel();
+  await ask.getByRole("button", { name: "Продолжить здесь" }).click();
+  await expect(page.getByRole("dialog").last().getByLabel(/^Причина/).first()).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  await page.getByRole("dialog").last().getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(page.locator(".m-act")).toHaveCount(0);
+  await page.unrouteAll();
 });
 
 test("удержание — выбрать несколько: «Поделиться» и «Выбрать все», проведённые не удаляют", async () => {

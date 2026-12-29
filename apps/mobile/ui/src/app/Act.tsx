@@ -49,6 +49,8 @@ function Act({ screen, id, icon, onDone }: { screen: ActScreen; id: string; icon
       icon,
       started: false,
       onMissing: (why?: string) => {
+        // Документ с другого устройства: сначала окно «Продолжить здесь» (`Elsewhere`).
+        if (document.querySelector("[data-elsewhere]")) return;
         toast(why ?? tr("m.act_missing"));
         done.current();
       },
@@ -57,7 +59,7 @@ function Act({ screen, id, icon, onDone }: { screen: ActScreen; id: string; icon
   );
   const kit = useMemo(() => phoneKit(null, act), [act]);
   useEffect(() => {
-    const from = Date.now();
+    let from = Date.now();
     let seen = false;
     const shown = () => {
       if (!act.started || !document.querySelector(WINDOW)) return false;
@@ -68,6 +70,11 @@ function Act({ screen, id, icon, onDone }: { screen: ActScreen; id: string; icon
     watch.observe(document.body, { childList: true, subtree: true });
     const t = window.setInterval(() => {
       if (shown()) return;
+      // «Продолжить здесь»: документ забран, начатое действие открывается заново.
+      if (seen && !act.started) {
+        seen = false;
+        from = Date.now();
+      }
       const wrong = box.current?.querySelector('[role="alert"]')?.textContent;
       if (!seen && !wrong && Date.now() - from < WAIT_MS) return;
       window.clearInterval(t);
