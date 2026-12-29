@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, closeShift, fakeCamera, fits, login, opener, person, readSeed, register, reload, watch } from "./helpers";
+import { bottom, closeShift, fakeCamera, fits, login, opener, person, readSeed, register, watch } from "./helpers";
 
 /**
  * Коды во всех полях, где их сканируют и набирают: товар, артикул, метка и код места, чек, неизвестный. Артикул и место —
@@ -117,7 +117,7 @@ test("новый заказ: камера из шапки, название то
 
 test("вход: бейдж с маленькой буквы, как и с большой", async () => {
   await open("#/home");
-  await reload(page);
+  await page.reload();
   await expect(person(page)).toBeVisible();
   const scan = page.getByRole("button", { name: "Отсканируйте свой бейдж" });
   test.skip(!(await scan.count()), "на этом телефоне вместо бейджа Face ID");

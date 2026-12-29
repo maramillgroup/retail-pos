@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, type Request } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 /** Вывод `retail-server seed-demo … --goods` (файл из переменной SEED_FILE). */
 export function readSeed() {
@@ -214,27 +214,16 @@ export async function fits(page: Page, where: string) {
   expect.soft(bad, where).toEqual([]);
 }
 
-const pending = new WeakMap<Page, Set<Request>>();
-
 /** Ошибки страницы и сервера: после каждого шага их не должно быть. `interactive-widget` — для Android, Safari его пропускает. */
 export function watch(page: Page): string[] {
   const errors: string[] = [];
-  const open = new Set<Request>();
-  pending.set(page, open);
-  page.on("request", (r) => open.add(r));
-  page.on("requestfinished", (r) => open.delete(r));
-  page.on("requestfailed", (r) => open.delete(r));
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|interactive-widget/.test(m.text()) && errors.push(m.text()));
+  // Страницу открыли заново, а ответ ещё шёл: Safari пишет прерванный запрос как «due to access control checks». Для адреса
+  // самой страницы (и её blob:) настоящего отказа по источнику не бывает; ошибки сервера ловит `response` ниже.
+  const cut = (text: string) => text.endsWith("due to access control checks.") && text.includes(`/${new URL(page.url()).host}/`);
+  page.on("pageerror", (e) => !cut(e.message) && errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !cut(m.text()) && !/Failed to load resource|interactive-widget/.test(m.text()) && errors.push(m.text()));
   page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`));
   return errors;
-}
-
-/** Ответы сервера дошли — страницу можно открывать заново: прерванный запрос Safari пишет в журнал как ошибку. */
-export const settled = (page: Page) => expect.poll(() => pending.get(page)?.size ?? 0, "ответы сервера дошли").toBe(0);
-export async function reload(page: Page) {
-  await settled(page);
-  await page.reload();
 }
 
 /** Открыть экран по адресу и дождаться данных. */

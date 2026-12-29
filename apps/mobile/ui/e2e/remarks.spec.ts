@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { actions, closeShift, confirmPin, docStep, login, opener, pickPerson, readSeed, register, reload, tile, watch } from "./helpers";
+import { actions, closeShift, confirmPin, docStep, login, opener, pickPerson, readSeed, register, tile, watch } from "./helpers";
 
 // Замечания проверки b1.21 на телефонах (1102–1136).
 test.describe.configure({ mode: "serial" });
@@ -147,7 +147,7 @@ test("1110: у роли без «Настроек» «Этот телефон» 
     await route.fulfill({ json: { ...me, menu: me.menu.filter((m) => m.section !== "settings") } });
   });
   await open("#/home");
-  await reload(page);
+  await page.reload();
   await login(page);
   await tile(page, "Персонал");
   await page.getByRole("navigation", { name: "Персонал" }).getByRole("button", { name: "Мой профиль" }).click();
@@ -171,7 +171,7 @@ test("1118: казахские буквы бывают жирными, как о
 });
 
 test("1119: «Новая инвентаризация» — лист снизу, как остальные окна", async () => {
-  await reload(page);
+  await page.reload();
   await login(page);
   await open("#/stock/inventory?new=1");
   const size = page.viewportSize();
@@ -211,7 +211,7 @@ test("1139: связь прервалась и вернулась — докум
 });
 
 test("1140: набирали в поле и сразу нажали кнопку — пришедшее уведомление не перехватывает нажатие", async () => {
-  await reload(page);
+  await page.reload();
   await login(page);
   await open("#/stock/writeoffs");
   const news = page.waitForRequest((r) => /notifications\?.*news=true/.test(r.url()));

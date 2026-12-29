@@ -1,5 +1,5 @@
 import { chromium, expect, test, type Browser, type BrowserContext, type Page, type Worker } from "@playwright/test";
-import { fits, login, opener, readSeed, register, reload, typePin, watch } from "./helpers";
+import { fits, login, opener, readSeed, register, typePin, watch } from "./helpers";
 
 // Уведомления на заблокированный экран (ADR-0104). Службы Google в проверке нет: адрес выдаёт подмена (такого имени нет, сервер туда не достучится), само сообщение
 // приходит от браузера — дальше всё настоящее: `sw.js`, уведомление системы, переход по нажатию.
@@ -162,7 +162,7 @@ test("сообщение показывается, нажатие открыва
 });
 
 test("программа заблокирована: сначала PIN-код, потом экран из уведомления", async () => {
-  await reload(page);
+  await page.reload();
   await expect(page.getByRole("button", { name: "Цифра 1", exact: true })).toBeVisible();
   await push({ id: null, event: "", title: "Расход", body: "", object_kind: "expenses", object_id: null });
   await expect.poll(shown).toHaveLength(1);

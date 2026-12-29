@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, confirmPin, fits, login, person, readSeed, register, reload, watch } from "./helpers";
+import { bottom, confirmPin, fits, login, person, readSeed, register, watch } from "./helpers";
 
 // Ключи телефона не действуют на адресах из цифр: страница открывается по имени.
 const HOME = (process.env.PHONE_URL ?? "http://127.0.0.1:8080/phone").replace("127.0.0.1", "localhost");
@@ -37,12 +37,12 @@ test("вход: у цифр одна кнопка — бейдж, а когда 
   await expect(sheet).toBeHidden();
 
   // Закрыли программу и открыли снова — вход без единого нажатия.
-  await reload(page);
+  await page.reload();
   await expect(menu).toBeVisible();
 
   // Телефон не узнал человека: сам — молча, по нажатию — объясняет; остаётся PIN-код, а под ошибкой — вход по бейджу.
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
-  await reload(page);
+  await page.reload();
   await expect(face).toBeVisible();
   await expect(badge).toHaveCount(0);
   await fits(page, "вход, Face ID включён");
@@ -70,7 +70,7 @@ test("вход: у цифр одна кнопка — бейдж, а когда 
   await line.click();
   await expect(line).not.toBeChecked();
   // Выключили — на экране входа снова бейдж, включить второй раз программа сама не предлагает.
-  await reload(page);
+  await page.reload();
   await expect(badge).toBeVisible();
   await expect(face).toHaveCount(0);
   await login(page);
@@ -171,7 +171,7 @@ test("«Устройства»: телефон делают общим и сно
   await profile(page);
   await expect(page.getByText(/^Включается только на личном телефоне/)).toBeVisible();
   await fits(page, "«Мой профиль», общий");
-  await reload(page);
+  await page.reload();
   await expect(person(page)).toBeVisible();
   expect(errors).toEqual([]);
 });
