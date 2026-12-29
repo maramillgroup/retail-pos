@@ -16,6 +16,7 @@ import {
   PosError,
   PosDateField,
   PosField,
+  PosFold,
   PosFoot,
   PosFill,
   PosItem,
@@ -27,7 +28,6 @@ import {
   PosModal,
   PosNote,
   PosPad,
-  PosSteps,
   Checkbox,
   PosNotice,
   PosPay,
@@ -68,6 +68,7 @@ import {
   dateError,
   todayIso,
   PHONE_PLACEHOLDER,
+  numberField,
   numberText,
   plural,
   useNumbers,
@@ -78,6 +79,7 @@ import {
   type PosLine,
   usePinFree,
 } from "@retail/ui-kit";
+import { showNotice } from "../../app/notice";
 import { noHas, noText, typedNo } from "../../app/docNumber";
 import { confirmation, errText, type PosEnv } from "./env";
 import { TillAlert, TillBell } from "../notify/till";
@@ -1646,9 +1648,11 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           }}
         />
       )}
-      {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => {
+      {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={(r) => {
             // Закрывший остаётся в программе и попадает на «Главную» (ADR-0113); замок — по настройке магазина.
             if (env.me.security.lock_after_shift) return env.onLock(tr("pos.locked_after_shift"));
+            setModal(null);
+            showNotice(tr("pos.shift_closed_no", { shift: noText(r.shift.number) }));
             const next = defaultSection(env.me.menu.map((m) => m.section));
             if (next && next !== "pos") window.location.hash = `#/${next}`;
             else void refresh();
@@ -2705,9 +2709,8 @@ function diffText(v: number | null, plus: string, minus: string): string {
 }
 
 /**
- * Закрытие смены (макет RMK, окно 560 px): продажи по способам, должно быть в кассе, посчитано — расхождение сразу
- * (считает сервер), причина с «Другое», размен на завтра, Z-отчёт внешней кассы; сначала поля, потом вопросы —
- * «Z-отчёт не введён» (ADR-0040 п. 1) и отложенные чеки (замечания 270–272); «Закрыть смену» 56 px.
+ * Закрытие смены одним экраном (ADR-0126): посчитано в кассе — расхождение сразу (считает сервер), причина — когда не
+ * сошлось; «Оставить на завтра» заполнено суммой прошлой смены; Z-отчёт внешней кассы раскрывает «Добавить».
  */
 function CloseDialog({
   env,
@@ -2722,37 +2725,22 @@ function CloseDialog({
   reasons: ReasonView[];
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
-  onClosed: () => void;
+  onClosed: (r: ShiftReport) => void;
 }) {
-  // «Финансы › Касса» продавцу не видна: Z-отчёт допишет тот, у кого она есть (замечание 635).
-  const seesTill = env.me.permissions.includes("money.cash.view");
   const [rep, setRep] = useState<ShiftReport | null>(null);
   const [counted, setCounted] = useState("");
-  const [next, setNext] = useState("");
+  // Не меняли — сумма прошлой смены, но не больше посчитанного.
+  const [typedNext, setTypedNext] = useState<string | null>(null);
+  const [withZ, setWithZ] = useState(false);
   const [zSum, setZSum] = useState("");
   const [zNo, setZNo] = useState("");
   const [reason, setReason] = useState("");
   const [reasonText, setReasonText] = useState("");
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const [step, setStep] = useState(0);
   const [drop, setDrop] = useState(false);
-  // Двойное нажатие на «Далее» не проскакивает следующий шаг и не попадает в «Закрыть смену» (замечания 500, 520).
-  const [armed, setArmed] = useState(false);
-  const stepBox = useRef<HTMLDivElement>(null);
-  const goStep = (n: number) => {
-    // Сразу, а не после отрисовки: второе нажатие двойного щелчка приходит раньше.
-    if (n !== step) setArmed(false);
-    setStep(n);
-  };
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      setArmed(true);
-      // Второе нажатие двойного щелчка снимает курсор с поля — вернуть (замечание 532).
-      if (document.activeElement === document.body) stepBox.current?.querySelector<HTMLElement>("input[inputmode]")?.focus();
-    }, 500);
-    return () => window.clearTimeout(t);
-  }, [step]);
-  const [done, setDone] = useState<ShiftReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [want, setWant] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   // Вместе со сменой удаляются отложенные чеки — подтверждение то же, что у удаления товара (замечание 618).
   const pinShift = useNeedsPin("shift");
   const pinHeld = useNeedsPin("remove_line") && drop;
@@ -2777,8 +2765,12 @@ function CloseDialog({
   const diffReasons = reasons.filter((r) => r.operation === "cash_diff");
   const other = diffReasons.find((r) => r.id === reason)?.name === REASON_OTHER;
   const diff = countedT !== null ? (rep?.cash_diff ?? null) : null;
-  // Размен больше посчитанного — ошибка у поля сразу, а не после вопросов (замечание 426).
-  const nextT = next.trim() ? parseMoneyField(next, rules) : null;
+  // С прошлой смены ничего не осталось — в кассе остаётся всё посчитанное (замечание 354).
+  const start = rep?.shift.cash_start || null;
+  const nextAuto = start !== null && countedT !== null ? Math.min(start, countedT) : (start ?? countedT);
+  const next = typedNext ?? (nextAuto === null ? "" : numberField(nextAuto / 100));
+  const nextT = next.trim() ? parseMoneyField(next, rules) : countedT;
+  // Оставляют больше посчитанного — ошибка у поля сразу (замечание 426).
   const nextOver = nextT !== null && countedT !== null && nextT > countedT ? tr("pos.float_over", { counted: formatMoney(countedT) }) : null;
   const field = (k: string, set: (x: string) => void) => (x: string) => {
     set(x);
@@ -2789,42 +2781,62 @@ function CloseDialog({
     if (countedT === null) e.counted = tr("pos.count_till");
     if (next.trim() && nextT === null) e.next = tr("pos.float_number");
     if (nextOver) e.next = nextOver;
-    if (zSum.trim() && zT === null) e.z = tr("pos.z_sum_number");
+    if (zSum.trim() && zT === null) {
+      e.z = tr("pos.z_sum_number");
+      setWithZ(true);
+    }
     if (diff !== null && diff !== 0 && !reason) e.reason = tr("pos.difference_choose_reason");
     if (diff !== 0 && other && !reasonText.trim()) e.reasonText = tr("common.write_reason");
+    // Сначала поля, потом вопрос об отложенных чеках (замечание 270).
+    if (Object.keys(e).length === 0 && rep && rep.held > 0 && !drop) e.form = tr("pos.held_left");
     setErrs(e);
     return Object.keys(e).length === 0;
   };
-  const send = async (by: Confirmation | null) =>
-    setDone(
+  const send = async (by: Confirmation | null) => {
+    const off = diff !== null && diff !== 0;
+    onClosed(
       await api.closeShift(env.session, {
         cash_counted: countedT ?? 0,
-        // Размен на завтра не ввели — в кассе остаётся всё посчитанное, оно и размен новой смены (замечание 354).
-        cash_next: nextT ?? countedT ?? 0,
-        diff_reason_id: reason || null,
-        diff_comment: other ? reasonText.trim() : null,
+        cash_next: nextT ?? 0,
+        diff_reason_id: off ? reason || null : null,
+        diff_comment: off && other ? reasonText.trim() : null,
         z_sum: zT,
         z_number: zNo.trim() || null,
         drop_held: drop,
         confirmation: by,
       }),
     );
+  };
+  // Расхождение ещё считает сервер — смена закроется, когда оно известно: причину спросят до закрытия.
+  const settled = countedT === null || rep?.cash_counted === countedT;
   const close = async () => {
+    if (busy) return;
+    if (!settled) return setWant(true);
+    if (!check()) return;
     if (pin) return setSign(true);
+    setBusy(true);
     try {
       await send(null);
     } catch (e) {
       setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
+      setBusy(false);
     }
   };
-  const next_ = () => {
-    if (!armed || !check()) return;
-    if (step < 3) return goStep(step + 1);
-    if (rep && rep.held > 0 && !drop) return setErrs({ form: tr("pos.held_left") });
+  useEffect(() => {
+    if (!want || !settled) return;
+    setWant(false);
     void close();
-  };
-  useEnter(() => (done ? onClosed() : next_()), !sign);
-  if (sign && !done)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, settled]);
+  // Enter ведёт в следующее поле и закрывает смену только в последнем (ADR-0075).
+  useEnter(() => {
+    const fields = [...(box.current?.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"])') ?? [])];
+    const at = fields.indexOf(document.activeElement as HTMLInputElement);
+    const to = at < 0 ? undefined : fields[at + 1];
+    if (to) to.focus();
+    else void close();
+  }, !sign);
+  if (sign)
     return (
       <PosConfirm
         right="pos.shift.open_close"
@@ -2833,21 +2845,8 @@ function CloseDialog({
         okLabel={tr("pos.close_shift")}
         tone="close"
         onConfirm={(by) => send(confirmation(by))}
-        onClose={() => {
-          setSign(false);
-        }}
+        onClose={() => setSign(false)}
       />
-    );
-  if (done)
-    return (
-      <PosModal view title={tr("pos.shift_closed_no", { shift: noText(done.shift.number) })} width={560} onClose={onClosed}>
-        <PosRow label={tr("pos.program_revenue")} value={formatMoney(done.revenue)} strong />
-        <PosRow label={tr("common.cash")} value={diffText(done.cash_diff, tr("pos.surplus"), tr("pos.shortage"))} />
-        {done.z_sum === null && <PosNote>{tr(seesTill ? "pos.z_missing_note" : "pos.z_missing_note_staff")}</PosNote>}
-        <PosButton kind="go" onClick={onClosed}>
-          {tr("common.done")}
-        </PosButton>
-      </PosModal>
     );
   return (
     <PosModal title={tr("pos.shift_closing")} width={640} onClose={onClose}>
@@ -2855,83 +2854,55 @@ function CloseDialog({
         errs.form ? <PosError>{errs.form}</PosError> : <Skeleton />
       ) : (
         <>
-          <PosSteps steps={[tr("common.cash"), tr("pos.step_float"), tr("pos.step_z"), tr("pos.step_check")]} at={step} onStep={goStep} />
-          <div ref={stepBox} className="uk-rmk__step" data-pad={step < 3 || undefined}>
-            <div className="uk-rmk__step-main">
-              {step === 0 && (
-                <>
-                  {last && <PosNote>{tr("pos.last_leaves", { name: last })}</PosNote>}
-                  <PosField label={tr("pos.count_till")} strong money autoFocus placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
-                  <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
-                  {rep.waiting && <PosNote>{rep.waiting.seen_at ? tr("pos.takes_wait", { name: rep.waiting.computer, time: hhmm(rep.waiting.seen_at) }) : tr("pos.takes_unknown", { name: rep.waiting.computer })}</PosNote>}
-                  <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
-                  <PosSlot show={diff !== null && diff !== 0}>
-                    <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
-                    <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
-                    {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
-                    <PosError>{errs.reason}</PosError>
-                  </PosSlot>
-                </>
-              )}
-              {step === 1 && (
-                <>
-                  <PosField label={tr("pos.leave_float")} strong money autoFocus placeholder={tr("pos.all_counted_sum", { countedT: formatMoney(countedT ?? 0) })} value={next} error={nextOver ?? errs.next} onChange={(e) => field("next", setNext)(e.target.value)} />
-                  {rep.cash_adjusted !== 0 && <PosRow label={tr("pos.cash_fixed_word")} value={diffText(rep.cash_adjusted, tr("pos.surplus"), tr("pos.shortage"))} />}
-                  <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
-                </>
-              )}
-              {step === 2 && (
-                <>
-                  <PosField label={tr("pos.ext_z_sum")} strong money autoFocus placeholder={tr("common.optional")} value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
-                  <PosField label={tr("pos.z_no")} strong size={48} maxLength={40} placeholder={tr("common.optional")} value={zNo} onChange={(e) => setZNo(e.target.value)} />
-                  <PosRow label={tr("pos.z_vs_program")} value={zT !== null && rep.z_diff !== null ? diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z")) : "—"} />
-                </>
-              )}
-              {step === 3 && (
-                <>
-                  <PosRow label={tr("common.sales")} value={`${rep.shift.sales_count} ${plural(rep.shift.sales_count, CHECK_FORMS)} · ${formatMoney(rep.shift.sales_total)}`} strong />
-                  <PosRow label={tr("pos.with_card")} value={formatMoney(rep.sales_card)} />
-                  <PosRow label={tr("pos.with_cash")} value={formatMoney(rep.sales_cash)} />
-                  <PosRow label={tr("pos.returns_word")} value={rep.shift.returns_total > 0 ? `−${formatMoney(rep.shift.returns_total)}` : formatMoney(0)} />
-                  {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label={tr("pos.in_out_word")} value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
-                  <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
-                  <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
-                  <PosRow label={tr("pos.step_float")} value={formatMoney(nextT ?? countedT ?? 0)} strong />
-                  <PosRow label={tr("pos.step_z")} value={zT === null ? tr("pos.z_not_entered") : formatMoney(zT)} strong />
-                  {zT === null && <PosNote>{tr(seesTill ? "pos.closing_without_z" : "pos.closing_without_z_staff")}</PosNote>}
-                  {rep.held > 0 && (
-                    <label className="uk-rmk__item-box">
-                      <span className="uk-rmk__item">
-                        <b>{tr("pos.held_delete")}</b>
-                        <small>{tr("pos.held_will_delete", { held: rep.held })}</small>
-                      </span>
-                      <Checkbox
-                        label={tr("pos.held_delete")}
-                        checked={drop}
-                        onChange={() => {
-                          setDrop(!drop);
-                          setErrs({});
-                        }}
-                      />
-                    </label>
-                  )}
-                </>
-              )}
-              <PosError>{errs.form}</PosError>
+          {last && <PosNote>{tr("pos.last_leaves", { name: last })}</PosNote>}
+          <div ref={box} className="uk-rmk__close-shift">
+            <div className="uk-rmk__close-part">
+              <PosField label={tr("pos.counted_in_till")} strong money autoFocus value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
+              <PosRow label={tr("pos.expected")} value={formatMoney(rep.cash_expected)} strong />
+              {rep.waiting && <PosNote>{rep.waiting.seen_at ? tr("pos.takes_wait", { name: rep.waiting.computer, time: hhmm(rep.waiting.seen_at) }) : tr("pos.takes_unknown", { name: rep.waiting.computer })}</PosNote>}
+              <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
+              <PosSlot show={diff !== null && diff !== 0}>
+                <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
+                <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
+                {other && diff !== 0 && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
+                <PosError>{errs.reason}</PosError>
+              </PosSlot>
             </div>
-            {step < 3 && (
-              <PosPad
-                value={step === 0 ? counted : step === 1 ? next : zSum}
-                onChange={step === 0 ? field("counted", setCounted) : step === 1 ? field("next", setNext) : field("z", setZSum)}
-              />
-            )}
+            <div className="uk-rmk__close-part">
+              <PosField label={tr("pos.leave_tomorrow")} strong money value={next} error={nextOver ?? errs.next} onFocus={(e) => e.target.select()} onChange={(e) => field("next", setTypedNext)(e.target.value)} />
+              <PosRow label={tr("pos.take_out_of_till")} value={countedT === null || nextT === null || nextOver ? "—" : formatMoney(countedT - nextT)} strong />
+            </div>
+            <div className="uk-rmk__close-part uk-rmk__close-z">
+              <PosFold label={tr("pos.ext_z")} value={zT === null ? tr("kit.add_parts") : formatMoney(zT)} open={withZ} onToggle={() => setWithZ(!withZ)} />
+              {withZ && (
+                <div className="uk-rmk__close-two">
+                  <PosField label={tr("kit.sum")} money autoFocus size={48} value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
+                  <PosField label={tr("pos.z_number")} size={48} maxLength={40} value={zNo} onChange={(e) => setZNo(e.target.value)} />
+                </div>
+              )}
+              {zT !== null && rep.z_diff !== null && rep.z_diff !== 0 && <PosRow label={tr("pos.z_vs_program")} value={diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z"))} />}
+            </div>
           </div>
+          {rep.held > 0 && (
+            <label className="uk-rmk__item-box">
+              <span className="uk-rmk__item">
+                <b>{tr("pos.held_delete")}</b>
+                <small>{tr("pos.held_will_delete", { held: rep.held })}</small>
+              </span>
+              <Checkbox
+                label={tr("pos.held_delete")}
+                checked={drop}
+                onChange={() => {
+                  setDrop(!drop);
+                  setErrs({});
+                }}
+              />
+            </label>
+          )}
+          <PosError>{errs.form}</PosError>
           <div className="uk-rmk__actions">
-            <PosButton kind="plain" onClick={() => (step ? goStep(step - 1) : onClose())}>
-              {step ? tr("kit.back") : tr("kit.cancel")}
-            </PosButton>
-            <PosButton kind="go" disabled={!armed} onClick={next_}>
-              {step < 3 ? tr("pos.step_next") : tr("pos.close_shift")}
+            <PosButton kind="go" disabled={busy} onClick={() => void close()}>
+              {tr("pos.close_shift")}
             </PosButton>
           </div>
         </>

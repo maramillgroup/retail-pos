@@ -597,19 +597,21 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
   await win("Состав смены").getByRole("button", { name: "Окончание работы" }).click();
   const w = win("Закрытие смены");
-  await see.look("Закрытие смены: шаг 1");
-  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
-  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
-  await see.look("Закрытие смены: шаг 1", true);
-  for (let i = 2; i < 5; i++) {
-    await page.waitForTimeout(600);
-    await w.getByRole("button", { name: "Далее" }).click();
-    await page.waitForTimeout(200);
-    await see.look(`Закрытие смены: шаг ${i}`);
-  }
-  await page.waitForTimeout(500);
+  await see.look("Закрытие смены");
+  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
+  await w.getByLabel("Посчитано в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await see.look("Закрытие смены: посчитано", true);
+  const sum = await w.getByLabel("Посчитано в кассе").inputValue();
+  await w.getByLabel("Посчитано в кассе").fill("1");
+  await expect(w.getByText("Причина расхождения", { exact: true })).toBeVisible();
+  await see.look("Закрытие смены: не сошлось");
+  await w.getByLabel("Посчитано в кассе").fill(sum);
+  await expect(w.getByText("сходится", { exact: true })).toBeVisible();
+  await w.getByRole("button", { name: /^Z-отчёт внешней кассы/ }).click();
+  await see.look("Закрытие смены: Z-отчёт");
   await w.getByRole("button", { name: "Закрыть смену" }).click();
-  await expect(win(/^Смена № .+ закрыта$/)).toBeVisible();
+  // Плашки при съёмке невидимы — ищем саму плашку.
+  await expect(page.locator(".m-toast").filter({ hasText: /^Смена № .+ закрыта$/ })).toBeAttached();
   await see.look("Смена закрыта");
 });
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, closeStep, confirmWith, finishShift, leaveShift, menuCloseShift, openTill, pick, scanCode, typePin } from "./helpers";
+import { closeShift, confirmWith, finishShift, leaveShift, menuCloseShift, openTill, pick, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -502,15 +502,13 @@ test("425, 426, 427: скидку можно изменить и убрать; �
 
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await close.getByLabel("Посчитайте наличные в кассе").fill("5000");
+  await close.getByLabel("Посчитано в кассе").fill("5000");
   await pick(close, "Причина расхождения", "Ошибка сдачи");
-  await closeStep(close, "Размен на завтра");
-  await close.getByLabel("Оставить на размен на завтра").fill("6000");
-  await expect(close.getByLabel("Оставить на размен на завтра")).toHaveAttribute("aria-invalid", "true");
-  await close.getByLabel("Оставить на размен на завтра").fill("2000");
-  await expect(close.getByLabel("Оставить на размен на завтра")).not.toHaveAttribute("aria-invalid", "true");
-  const done = await finishShift(page);
-  const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
+  await close.getByLabel("Оставить на завтра").fill("6000");
+  await expect(close.getByLabel("Оставить на завтра")).toHaveAttribute("aria-invalid", "true");
+  await close.getByLabel("Оставить на завтра").fill("2000");
+  await expect(close.getByLabel("Оставить на завтра")).not.toHaveAttribute("aria-invalid", "true");
+  const no = await finishShift(page);
   await leaveShift(page);
   await go(page, "#/money");
   await page.getByRole("table", { name: "Смены" }).getByRole("button", { name: `Смена № ${no}`, exact: true }).click();
@@ -571,13 +569,13 @@ test("406: «Сдача» и ошибки не сдвигают кнопки о�
   // Закрытие смены: расхождение и причина.
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeVisible();
-  const y3 = await top("Закрытие смены", "Далее");
-  await close.getByLabel("Посчитайте наличные в кассе").fill("100");
+  await expect(close.getByLabel("Посчитано в кассе")).toBeVisible();
+  const y3 = await top("Закрытие смены", "Закрыть смену");
+  await close.getByLabel("Посчитано в кассе").fill("100");
   await expect(close.getByText(/излишек/)).toBeVisible();
-  await close.getByRole("button", { name: "Далее" }).click();
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
   await expect(close.getByRole("alert")).toContainText("выберите причину");
-  expect(await top("Закрытие смены", "Далее")).toBe(y3);
+  expect(await top("Закрытие смены", "Закрыть смену")).toBe(y3);
   await page.keyboard.press("Escape");
   await closeShift(page);
 });

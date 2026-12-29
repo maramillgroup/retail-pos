@@ -148,15 +148,14 @@ test("635, 620: продавцу о Z-отчёте — без «Финансы �
   await openShift(page);
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await close.getByLabel("Посчитайте наличные в кассе").fill("0");
-  for (let i = 0; i < 5 && !(await close.getByText("Z-отчёт внешней кассы не введён").isVisible()); i++) {
-    await close.getByRole("button", { name: "Далее" }).click();
-    await page.waitForTimeout(500);
-  }
-  await expect(close.getByText("Z-отчёт внешней кассы не введён. Его допишет сотрудник с правом на кассовые смены и Z-отчёты")).toBeVisible();
+  await close.getByLabel("Посчитано в кассе").fill("0");
+  // 635: продавцу не предлагают раздел, которого он не видит; Z-отчёт раскрывает «Добавить».
   await expect(close.getByText(/Финансы › Касса/)).toHaveCount(0);
+  await expect(close.getByLabel("Номер")).toHaveCount(0);
+  await close.getByRole("button", { name: /^Z-отчёт внешней кассы/ }).click();
+  await expect(close.getByLabel("Номер")).toBeVisible();
   await close.getByRole("button", { name: "Закрыть смену" }).click();
-  await expect(page.getByText("Z-отчёт не введён. Его допишет сотрудник с правом на кассовые смены и Z-отчёты")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^Смена № \d+ закрыта$/ })).toBeVisible();
 });
 
 test("638, 639: в узком окне подписи часов не сливаются; табель открыт на сегодня, «К выплате» видно без прокрутки", async ({ page }) => {

@@ -2628,13 +2628,6 @@ body label:has(> input[type="checkbox"]:disabled) {
   min-height: 44px;
   white-space: nowrap;
 }
-.uk-rmk__steps button,
-.uk-rmk__steps [aria-current] {
-  padding: 4px;
-}
-.uk-rmk__steps button[aria-current] {
-  padding: 4px 18px 4px 4px;
-}
 /* Переключатель, который не помещается, — в две строки, слова не вылезают за край (замечание 877) */
 :is(.m-app, .m-veil, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg) .uk-seg2 {
   flex-wrap: wrap;
@@ -3029,20 +3022,7 @@ button.uk-pin-input__field {
     position: sticky;
   }
 }
-.uk-rmk__steps {
-  gap: 2px;
-}
 @media (max-width: 400px) {
-  .uk-rmk__steps i {
-    width: 28px;
-    height: 28px;
-  }
-  .uk-rmk__steps button {
-    min-height: 40px;
-  }
-  .uk-rmk__steps button[aria-current] {
-    padding-right: 13px;
-  }
   .uk-szt tr {
     grid-template-columns: calc(14px + 3.6 * var(--text-13)) minmax(0, 1fr) auto;
   }
