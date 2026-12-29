@@ -15,6 +15,7 @@ import {
   outputSheet,
   plural,
   usePhone,
+  printNoFile,
   printPage,
   sheetOrientation,
   sheetPaper,
@@ -408,7 +409,7 @@ export function PrintExport({
         const tape = prefs.receiptTape();
         const p = isTape(f) ? { widthMm: tape, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] } : isPoster(f) ? sheetPaper(f.size, "portrait", "normal") : sheetPaper("A4", look(f, job).orientation, look(f, job).margins);
         if (isTape(f) && job.output === "print") {
-          printPage(undefined, p, prefs.receiptPrinter())
+          printPage(undefined, p, prefs.receiptPrinter(), safeFileName(f.fileName))
             .then((r) => {
               if (r === "cancelled") return;
               sayPrinted(prefs.receiptPrinter());
@@ -421,13 +422,14 @@ export function PrintExport({
       }
       const p = sheet ? labelPaper(210, 297) : labelPaper(size.w, size.h);
       const src = cb.current.labels;
+      const fileName = safeFileName(tr(src?.kind === "places" ? "print.place_labels_file" : "print.labels_file", { today }));
       if (job.output !== "print") {
-        outputSheet({ ...job, fileName: safeFileName(tr(src?.kind === "places" ? "print.place_labels_file" : "print.labels_file", { today })) }, p, close, fail);
+        outputSheet({ ...job, fileName }, p, close, fail);
         return;
       }
       void (async () => {
         try {
-          if ((await printPage(undefined, p, printer)) === "printed") {
+          if ((await (badges ? printNoFile(p, printer) : printPage(undefined, p, printer, fileName))) === "printed") {
             sayPrinted(printer);
             if (src?.kind === "places") {
               await api.placeLabelsPrinted(session, src.places.map((x) => x.id));

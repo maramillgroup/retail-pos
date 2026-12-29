@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actions, add, bottom, docStep, fits, login, opener, register, swipe, watch } from "./helpers";
+import { actions, add, bottom, catchShare, docStep, fits, login, opener, register, sharedFile, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -121,6 +121,32 @@ test("сдвиг вправо — «Поделиться»: окно с видо
     await expect(page.locator(".m-act"), list).toHaveCount(0);
     await expect(row, list).toBeVisible();
   }
+});
+
+test("1418: документ, этикетки и Excel уходят файлом в меню телефона", async () => {
+  const share = async (list: string, form: RegExp | null, excel = false) => {
+    await catchShare(page);
+    await open(`#/${list}`);
+    const rows = page.locator(".m-rows .m-row");
+    await swipe(page, (list === "stock/products" ? rows : rows.filter({ hasText: "Проведён" })).first(), 90);
+    await side("left").getByRole("button", { name: "Поделиться" }).click();
+    if (form) await preview().getByRole("radio", { name: form }).check();
+    if (excel) await preview().getByRole("radio", { name: "Excel" }).click();
+    await preview().getByRole("button", { name: "Продолжить" }).click();
+    const file = await sharedFile(page);
+    await expect(preview()).toHaveCount(0);
+    return file;
+  };
+  const doc = await share("stock/receipts", null);
+  expect(doc).toMatchObject({ head: "%PDF" });
+  expect(Math.round(Math.min(...doc.size))).toBe(595);
+  expect(doc.ink).toBeGreaterThan(0.003);
+  const labels = await share("stock/products", /^Этикетки/);
+  expect(labels).toMatchObject({ head: "%PDF" });
+  expect(labels.ink).toBeGreaterThan(0.01);
+  const book = await share("stock/receipts", null, true);
+  expect(book.name).toMatch(/\.xlsx$/);
+  expect(book.head.slice(0, 2)).toBe("PK");
 });
 
 test("люди: вправо — «Позвонить», влево — WhatsApp", async () => {

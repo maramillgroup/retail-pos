@@ -330,3 +330,67 @@ export async function closeShift(page: Page, look?: () => Promise<void>) {
   // Закрывший остаётся в программе, на «Главной» (замечание 1145).
   await expect(page.locator(".m-head").getByText("Главная", { exact: true })).toBeVisible();
 }
+
+/** Меню «Поделиться» телефона: запоминает файлы вместо показа. `deny` — первый раз отказывает: нажатие уже не действует. */
+export async function catchShare(page: Page, deny = false) {
+  await page.evaluate((refuse) => {
+    const w = window as unknown as { sentFiles: File[]; refuse: boolean };
+    w.sentFiles = [];
+    w.refuse = refuse;
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    Object.defineProperty(navigator, "userActivation", { value: { isActive: false }, configurable: true });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: (d: { files: File[] }) => {
+        if (w.refuse) {
+          w.refuse = false;
+          return Promise.reject(new DOMException("нажатие не действует", "NotAllowedError"));
+        }
+        w.sentFiles.push(...d.files);
+        return Promise.resolve();
+      },
+    });
+  }, deny);
+}
+
+/** Отправленный файл (приёмка из проверки загрузки — 442 товара, 31 страница: на машине CI это секунды): имя, первые знаки, страницы и доля чёрного на первой странице; `like` — снимок, с которым она сверяется. */
+export async function sharedFile(page: Page, like?: Buffer, edge = 0) {
+  await expect.poll(() => page.evaluate(() => (window as unknown as { sentFiles: File[] }).sentFiles.length), { timeout: 30_000 }).toBe(1);
+  return page.evaluate(
+    async ([shot, cut]) => {
+      const file = (window as unknown as { sentFiles: File[] }).sentFiles[0];
+      if (!file) throw new Error("файла нет");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const raw = new TextDecoder("latin1").decode(bytes);
+      const out = { name: file.name, head: raw.slice(0, 4), pages: raw.split("/Type /Page ").length - 1, size: /MediaBox \[0 0 (\S+) (\S+)\]/.exec(raw)?.slice(1).map(Number) ?? [], ink: 0, differs: 0 };
+      const image = /\/DCTDecode \/Length (\d+) >>\nstream\n/.exec(raw);
+      if (!image) return out;
+      // Темнота по клеткам: 17 на 25.
+      const cells = async (from: BlobPart, side: number) => {
+        const m = await createImageBitmap(new Blob([from]));
+        const c = document.createElement("canvas");
+        c.width = 340;
+        c.height = 500;
+        const g = c.getContext("2d");
+        g?.drawImage(m, m.width * side, 0, m.width * (1 - 2 * side), m.height, 0, 0, 340, 500);
+        const d = g?.getImageData(0, 0, 340, 500).data ?? [];
+        const sum = new Array<number>(425).fill(0);
+        for (let i = 0; i < 170000; i++) {
+          const at = Math.floor(i / 340 / 20) * 17 + Math.floor((i % 340) / 20);
+          sum[at] = (sum[at] ?? 0) + (255 - (d[i * 4 + 1] ?? 255)) / 255 / 400;
+        }
+        return sum;
+      };
+      const total = (x: number[]) => x.reduce((a, b) => a + b, 0);
+      const at = image.index + image[0].length;
+      const drawn = await cells(bytes.slice(at, at + Number(image[1])), cut);
+      out.ink = total(drawn) / 425;
+      if (shot) {
+        const seen = await cells(Uint8Array.from(atob(shot), (c) => c.charCodeAt(0)), 0);
+        out.differs = total(drawn.map((v, i) => Math.abs(v - (seen[i] ?? 0)))) / total(seen);
+      }
+      return out;
+    },
+    [like?.toString("base64") ?? "", edge] as const,
+  );
+}
