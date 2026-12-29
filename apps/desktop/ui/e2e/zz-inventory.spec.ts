@@ -242,7 +242,7 @@ test("смена сотрудника: место освобождают, сле
   await tile.click();
   await pinOk(page, `Освободить место ${g.place.code}?`, "Освободить место");
   await expect(tile).toContainText("не начато");
-  const mark = page.getByRole("region", { name: "Смена сотрудника" });
+  const mark = page.getByRole("region", { name: "Передача места" });
   await expect(mark.getByRole("listitem")).toHaveCount(2);
   await expect(mark).toContainText(/Татьяна.*: с \d\d\.\d\d\.\d{4}, \d\d:\d\d по \d\d:\d\d · посчитано 1 пара · не вошло в итог, место освобождено: Дарья/);
   await expect(mark).toContainText("место ждёт другого сотрудника");

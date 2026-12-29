@@ -153,10 +153,10 @@ test("635, 620: продавцу о Z-отчёте — без «Финансы �
     await close.getByRole("button", { name: "Далее" }).click();
     await page.waitForTimeout(500);
   }
-  await expect(close.getByText("Z-отчёт внешней кассы не введён. Его допишет владелец или управляющий")).toBeVisible();
+  await expect(close.getByText("Z-отчёт внешней кассы не введён. Его допишет сотрудник с правом на кассовые смены и Z-отчёты")).toBeVisible();
   await expect(close.getByText(/Финансы › Касса/)).toHaveCount(0);
   await close.getByRole("button", { name: "Закрыть смену" }).click();
-  await expect(page.getByText("Z-отчёт не введён. Его допишет владелец или управляющий")).toBeVisible();
+  await expect(page.getByText("Z-отчёт не введён. Его допишет сотрудник с правом на кассовые смены и Z-отчёты")).toBeVisible();
 });
 
 test("638, 639: в узком окне подписи часов не сливаются; табель открыт на сегодня, «К выплате» видно без прокрутки", async ({ page }) => {

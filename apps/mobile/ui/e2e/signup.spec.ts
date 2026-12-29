@@ -64,7 +64,7 @@ test("ещё один магазин с телефона: владелец вы�
   await page.getByRole("button", { name: /Обувь у дома/ }).click();
   await expect(page.getByRole("heading", { name: "Чей это телефон?" })).toBeVisible();
   await expect(page.getByText("Обувь у дома")).toBeVisible();
-  await page.getByRole("button", { name: /^Владелец телефона/ }).click();
+  await page.getByRole("button", { name: /^Чей это телефон/ }).click();
   await page.getByRole("radio", { name: /^Дана/ }).click();
   await page.getByRole("button", { name: "Подключить телефон" }).click();
   await expect(page.getByRole("heading", { name: "Обувь у дома" })).toBeVisible();
