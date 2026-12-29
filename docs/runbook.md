@@ -46,6 +46,7 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
 
 1. Сервер учёта обновить раньше компьютеров (выше).
 2. Метка `desktop-v…` собирает установщики, файлы обновления с подписями и `desktop-update.json` в релизе.
+   До шага 3 «Обновление программы» (Actions › Run workflow) должно пройти на Windows и Mac: программа обновляется и со значком магазина. Машину `macos-latest` не дают — выбрать другую на Apple Silicon, например `macos-26`.
 3. На сервере: `infra/deploy/publish-desktop.sh desktop-v0.1.0-b1.22`. Программы покажут значок загрузки, магазины получат уведомление.
 4. Что предлагается сейчас: `retail-server desktop-release show`. Больше не предлагать: `infra/deploy/publish-desktop.sh off`; уже установленное это не меняет.
 5. Ключ подписи: секреты Actions `TAURI_SIGNING_PRIVATE_KEY` и `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, переменная `UPDATE_PUBKEY`. Не менять и хранить вторую копию отдельно: программы с прежним открытым ключом обновления с новым не примут.

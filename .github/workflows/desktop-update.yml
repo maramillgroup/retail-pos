@@ -6,6 +6,10 @@ name: Обновление программы
 
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Машина Mac на Apple Silicon; macos-latest бывает занята часами
+        default: macos-latest
   pull_request:
     branches: [main]
     paths:
@@ -30,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, "${{ inputs.mac || 'macos-latest' }}"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
