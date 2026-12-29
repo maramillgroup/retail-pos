@@ -106,7 +106,8 @@ pub async fn save(db: &Db, ctx: &Ctx, p: &SaveSecuritySettings) -> AppResult<Sec
             entity_id: ctx.device()?.store_id,
             action: module_core::audit::Action::Update,
             confirmed_by: module_core::audit::Confirmed::None,
-            diff: Some(serde_json::json!({ "security": { "from": was, "to": s } })),
+            diff: Some(serde_json::json!({ "security": { "from": was, "to": s },
+                "changes": module_core::audit::changes(&was, &s)? })),
             comment: Some(i18n::tr("security-title")),
         },
     )

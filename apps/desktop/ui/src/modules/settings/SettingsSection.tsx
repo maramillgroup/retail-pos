@@ -9,7 +9,9 @@ import { PrintPage } from "./PrintPage";
 import { RolesPage } from "./Roles";
 import { SecurityPage } from "./SecurityPage";
 import { SyncPage } from "./SyncPage";
-import { SettingsAccess, settingsTabs } from "./tabs";
+import { SettingsAccess, SettingsTabs, settingsTabs } from "./tabs";
+import { History } from "../history/History";
+import { tr } from "../../i18n";
 
 /** «Настройки»: вкладка — по адресу, без адреса или без права — первая доступная сотруднику. */
 export function SettingsSection({
@@ -69,6 +71,11 @@ export function SettingsSection({
       <CompanyPage session={session} canRoles={roles} onStore={onStore} />
     ) : open.key === "general" ? (
       <GeneralPage session={session} roles={roles} onNumbers={onNumbers} />
+    ) : open.key === "history" ? (
+      <section className="uk-scr-page">
+        <SettingsTabs current="history" company={company} roles={roles} />
+        <History session={session} part="settings" title={tr("settings.settings")} storeName={storeName} onLock={onLock} />
+      </section>
     ) : null;
   return <SettingsAccess.Provider value={permissions}>{page}</SettingsAccess.Provider>;
 }

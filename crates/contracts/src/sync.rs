@@ -109,6 +109,9 @@ pub struct PullQuery {
 #[ts(export)]
 pub struct TakeInput {
     pub document_id: Uuid,
+    /// Кто забрал — для журнала действий (ADR-0135); прежние версии не называют.
+    #[serde(default)]
+    pub user_id: Option<Uuid>,
 }
 
 /// Компьютер просит у сервера учёта смену, открытую на другом (ADR-0082). Подтверждение уже проверено на нём.

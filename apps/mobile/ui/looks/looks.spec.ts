@@ -97,7 +97,9 @@ async function filterPages({ page, see }: { page: Page; see: Looker }) {
     await fields.nth(i).click();
     if (!seenFields.has(field)) await see.look(`Фильтры › ${field}`);
     seenFields.add(field);
-    await page.getByRole("dialog").last().getByRole("button", { name: "Назад" }).click();
+    // Список под полем закрывает само поле, страницу — «Назад».
+    if (await fields.nth(i).getAttribute("aria-expanded")) await fields.nth(i).click();
+    else await page.getByRole("dialog").last().getByRole("button", { name: "Назад" }).click();
   }
 }
 const seenFields = new Set<string>();
@@ -348,6 +350,9 @@ group("entry", "подключение, вход, меню, главная, по
 
 group("stock-a", "Склад: товары, приёмки, списания", (at) => section(at, "Склад", "stock", ["products", "receipts", "writeoffs"]));
 group("stock-b", "Склад: переоценки, инвентаризация, места, поставщики", (at) => section(at, "Склад", "stock", ["revaluations", "inventory", "places", "suppliers"]));
+group("history", "«История» пяти разделов", async (at) => {
+  for (const [name, hash] of [["Склад", "stock"], ["Продажи", "sales"], ["Финансы", "money"], ["Персонал", "staff"], ["Настройки", "settings"]]) await section(at, name, hash, ["history"]);
+});
 group("sales", "Продажи", (at) => section(at, "Продажи", "sales", ["checks", "promos", "customers", "orders"]));
 group("money", "Финансы, аналитика", async (at) => {
   await section(at, "Финансы", "money", ["cash", "expenses", "profit"]);
@@ -658,7 +663,8 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
     await open(`#/stock/${hash}`);
     await page.locator(".m-row", { hasText: /Проведен[ао]/ }).last().click();
     await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
-    await page.waitForTimeout(300);
+    // Окно открывается, когда загрузится документ: до этого осматривать нечего.
+    await expect(dialogs(page).last()).toBeVisible();
     await see.look(`${name}: отмена проведения`);
     const why = page.getByRole("dialog").last().getByLabel(/^Причина/);
     if (await why.count()) {

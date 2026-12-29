@@ -1,6 +1,8 @@
 import { EmptyState, SectionTabs, type SectionTab } from "@retail/ui-kit";
 import type { Me } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
+import { History } from "../history/History";
+import { historyTab } from "../history/model";
 import { EmployeeScreen } from "./EmployeeScreen";
 import { Employees } from "./Employees";
 import { TimesheetScreen } from "./TimesheetScreen";
@@ -17,6 +19,7 @@ export function StaffSection({ session, me, hash, onLock }: { session: string; m
     ...(can("staff.view") ? [{ key: "employees", label: tr("settings.employees"), href: "#/staff" }] : []),
     ...(can("staff.timesheet.view") ? [{ key: "timesheet", label: tr("settings.timesheet_and_pay"), href: "#/staff/timesheet" }] : []),
   ];
+  if (tabs.length) tabs.push(historyTab("staff"));
   const asked = hash.split("?")[0]?.split("/")[2] ?? "";
   const tab = tabs.find((t) => t.key === asked) ?? tabs[0];
   useCrumbs([{ label: tr("kit.staff") }, { label: tab?.label ?? "" }], !id);
@@ -25,7 +28,13 @@ export function StaffSection({ session, me, hash, onLock }: { session: string; m
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("staff.sections")} tabs={tabs} current={tab.key} />
-      {tab.key === "timesheet" ? <TimesheetScreen session={session} me={me} onLock={onLock} /> : <Employees session={session} me={me} onLock={onLock} />}
+      {tab.key === "history" ? (
+        <History session={session} part="staff" title={tr("kit.staff")} storeName={me.store_name} onLock={onLock} />
+      ) : tab.key === "timesheet" ? (
+        <TimesheetScreen session={session} me={me} onLock={onLock} />
+      ) : (
+        <Employees session={session} me={me} onLock={onLock} />
+      )}
     </section>
   );
 }

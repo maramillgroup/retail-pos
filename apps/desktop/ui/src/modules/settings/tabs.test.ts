@@ -16,9 +16,9 @@ describe("вкладки «Настроек» по правам (ADR-0081)", () 
     expect(securityParts(["settings.devices"]).map((p) => p.key)).toEqual(["devices"]);
     expect(securityParts(["settings.security", "settings.devices"]).map((p) => p.key)).toEqual(["overview", "login", "devices"]);
     // Порядок — ADR-0112; «Безопасность» по праву «Компания» — ради «Этого компьютера», на телефоне её нет.
-    expect(keys(["settings.company"])).toEqual(["company", "general", "customers", "security", "notify", "print", "sync", "look"]);
+    expect(keys(["settings.company"])).toEqual(["company", "general", "customers", "security", "notify", "print", "sync", "look", "history"]);
     expect(securityParts(["settings.company"]).map((p) => p.key)).toEqual(["devices"]);
-    expect(settingsTabs(["settings.company"], true).map((t) => t.key)).toEqual(["company", "general", "customers", "notify", "print", "sync", "look"]);
+    expect(settingsTabs(["settings.company"], true).map((t) => t.key)).toEqual(["company", "general", "customers", "notify", "print", "sync", "look", "history"]);
     expect(["settings.devices", "settings.notify", "settings.assistant"].every((p) => opensSettings([p]))).toBe(true);
   });
 });

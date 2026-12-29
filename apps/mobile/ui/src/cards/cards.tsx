@@ -24,6 +24,7 @@ import { removeExpense, removePlace, removeSupplier, writeTo } from "../lists/ac
 import { PrintRows } from "../lists/PrintRows";
 import { Block, Facts, Failed, Header, Line, Loading, Photo, Tag } from "../ui/parts";
 import { Rows, cap, dots, facts, named, pairs } from "./rows";
+import { Operation } from "../history/history";
 import { Payroll } from "../staff/payroll";
 import { CheckPrint } from "./CheckPrint";
 import { card, type CardProps, type CardSection } from "./CardScreen";
@@ -593,6 +594,11 @@ const Expense = card<ExpenseView>(
 );
 
 export const CARDS: Record<string, ComponentType<CardProps> | undefined> = {
+  "sales/history": Operation,
+  "stock/history": Operation,
+  "money/history": Operation,
+  "staff/history": Operation,
+  "settings/history": Operation,
   "stock/products": Product,
   "stock/receipts": Doc,
   "stock/writeoffs": Doc,

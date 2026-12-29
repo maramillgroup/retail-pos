@@ -133,6 +133,12 @@ import type { PushShown } from "./generated/PushShown";
 import type { TelegramCode } from "./generated/TelegramCode";
 import type { ReceiptList } from "./generated/ReceiptList";
 import type { ReceiptRow } from "./generated/ReceiptRow";
+import type { HistoryCard } from "./generated/HistoryCard";
+import type { HistoryList } from "./generated/HistoryList";
+import type { HistoryLink } from "./generated/HistoryLink";
+import type { HistoryOptions } from "./generated/HistoryOptions";
+import type { HistoryQuery } from "./generated/HistoryQuery";
+import type { HistoryRow } from "./generated/HistoryRow";
 import type { ShiftList } from "./generated/ShiftList";
 import type { ShiftRowView } from "./generated/ShiftRowView";
 import type { ShiftDetail } from "./generated/ShiftDetail";
@@ -436,6 +442,12 @@ export type {
   TelegramCode,
   ReceiptList,
   ReceiptRow,
+  HistoryCard,
+  HistoryLink,
+  HistoryList,
+  HistoryOptions,
+  HistoryQuery,
+  HistoryRow,
   ShiftList,
   ShiftRowView,
   ShiftDetail,
@@ -818,6 +830,16 @@ export const api = {
     const qs = p.toString();
     return request<ReceiptList>("GET", `/pos/receipts${qs ? `?${qs}` : ""}`, { session });
   },
+  /** «История» раздела (ADR-0135): `part` — `sales`, `stock`, `money`, `staff`, `settings`. */
+  operations: (session: string, part: string, q: Partial<HistoryQuery> = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v));
+    const qs = p.toString();
+    return request<HistoryList>("GET", `/history/${part}${qs ? `?${qs}` : ""}`, { session });
+  },
+  operation: (session: string, part: string, id: string) => request<HistoryCard>("GET", `/history/${part}/${id}`, { session }),
+  /** «Заблокировать» и «Сменить сотрудника» — в историю; не записалось (нет связи с сервером) — выходу не мешает. */
+  left: (session: string, kind: "lock" | "switch") => void request<undefined>("POST", `/auth/logout/${kind}`, { session }).catch(() => undefined),
   /** Общий поиск верхней полосы (ТЗ §9.10): группы — по правам роли. */
   search: (session: string, q: string) => request<SearchResult>("GET", `/search?q=${encodeURIComponent(q)}`, { session }),
   receipt: (session: string, id: string) => request<CheckView>("GET", `/pos/receipts/${id}`, { session }),

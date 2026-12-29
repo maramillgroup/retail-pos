@@ -1,6 +1,8 @@
 import { EmptyState, SectionTabs, type SectionTab } from "@retail/ui-kit";
 import type { Me } from "../../api/client";
 import { useCrumbs } from "../../app/crumbs";
+import { History } from "../history/History";
+import { historyTab } from "../history/model";
 import { CustomerScreen } from "./CustomerScreen";
 import { Customers } from "./Customers";
 import { ReceiptScreen } from "./ReceiptScreen";
@@ -19,7 +21,7 @@ import { tr } from "../../i18n";
  */
 export function SalesSection({ session, me, hash, onLock }: { session: string; me: Me; hash: string; onLock: (reason: string | null) => void }) {
   const can = (code: string) => me.permissions.includes(code);
-  const [, asked, id = null] = /^#\/sales\/(checks|promos|customers|orders)(?:\/([0-9a-f-]{36}))?/.exec(hash) ?? [];
+  const [, asked, id = null] = /^#\/sales\/(checks|promos|customers|orders|history)(?:\/([0-9a-f-]{36}))?/.exec(hash) ?? [];
   const customers = can("sales.customers.view");
   const open: SectionTab[] = [
     ...(can("sales.receipts.view") ? [{ key: "checks", label: tr("sales.checks"), href: "#/sales" }] : []),
@@ -27,6 +29,7 @@ export function SalesSection({ session, me, hash, onLock }: { session: string; m
     ...(customers ? [{ key: "customers", label: tr("common.customers"), href: "#/sales/customers" }] : []),
     ...(can("sales.orders.manage") ? [{ key: "orders", label: tr("sales.online_orders"), href: "#/sales/orders" }] : []),
   ];
+  if (open.length) open.push(historyTab("sales"));
   const tab = open.find((t) => t.key === asked) ?? open[0];
   // Карточка — только своей вкладки: чужой адрес без права открывает доступный список.
   const card = tab?.key === asked ? id : null;
@@ -37,12 +40,14 @@ export function SalesSection({ session, me, hash, onLock }: { session: string; m
   if (card && tab.key === "promos") return <PromoScreen key={card} env={env} id={card} />;
   if (card && tab.key === "customers") return <CustomerScreen key={card} session={session} storeName={storeName} id={card} permissions={me.permissions} onLock={onLock} />;
   if (card && tab.key === "orders") return <OrderScreen key={card} session={session} storeName={storeName} id={card} permissions={me.permissions} onLock={onLock} />;
-  if (card) return <ReceiptScreen key={card} session={session} storeName={storeName} id={card} permissions={me.permissions} onLock={onLock} />;
-  const tabs: SectionTab[] = [...open, { key: "channels", label: tr("sales.channels") }];
+  if (card && tab.key === "checks") return <ReceiptScreen key={card} session={session} storeName={storeName} id={card} permissions={me.permissions} onLock={onLock} />;
+  const tabs: SectionTab[] = [...open.slice(0, -1), { key: "channels", label: tr("sales.channels") }, ...open.slice(-1)];
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("sales.sales_sections")} tabs={tabs} current={tab.key} />
-      {tab.key === "promos" ? (
+      {tab.key === "history" ? (
+        <History session={session} part="sales" title={tr("common.sales")} storeName={storeName} onLock={onLock} />
+      ) : tab.key === "promos" ? (
         <Promos env={env} />
       ) : tab.key === "customers" ? (
         <Customers session={session} storeName={storeName} canSettings={can("settings.company")} onLock={onLock} />

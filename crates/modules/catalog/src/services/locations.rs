@@ -193,7 +193,7 @@ pub async fn create_rack(db: &Db, ctx: &Ctx, n: &NewRack) -> AppResult<Vec<Locat
         "location_zones",
         zone.id,
         Action::Update,
-        serde_json::json!({ "rack": n.rack, "locations": created.iter().map(|l| l.code.clone()).collect::<Vec<_>>() }),
+        serde_json::json!({ "letter": zone.letter, "rack": n.rack, "locations": created.iter().map(|l| l.code.clone()).collect::<Vec<_>>() }),
     )
     .await?;
     tx.commit().await?;
@@ -305,6 +305,7 @@ pub async fn update_location(db: &Db, ctx: &Ctx, id: Uuid, p: &LocationInput) ->
     }
     let zone = r::zone(&mut tx, store, p.zone_id).await?.ok_or(AppError::NotFound)?;
     let code = location_code(&zone.letter, p.rack, p.shelf);
+    let was = place_state(&mut tx, id).await?;
     let updated = r::update_location(&mut tx, id, zone.id, p.rack, p.shelf, &code, description.as_deref(), by)
         .await
         .map_err(|e| match repo::unique_violation(&e) {
@@ -314,17 +315,23 @@ pub async fn update_location(db: &Db, ctx: &Ctx, id: Uuid, p: &LocationInput) ->
     if !updated {
         return Err(AppError::Validation(i18n::tr("location-unused-edit").into()));
     }
-    record(
-        &mut tx,
-        ctx,
-        "locations",
-        id,
-        Action::Update,
-        serde_json::json!({ "code": code, "description": description }),
-    )
-    .await?;
+    let changes = audit::changes(&was, &serde_json::json!({ "code": code, "description": description }))?;
+    if !changes.is_empty() {
+        let diff = serde_json::json!({ "code": code, "description": description, "changes": changes });
+        record(&mut tx, ctx, "locations", id, Action::Update, diff).await?;
+    }
     tx.commit().await?;
     Ok(())
+}
+
+/// Код и описание места — для журнала действий.
+async fn place_state(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<serde_json::Value> {
+    Ok(sqlx::query_scalar(
+        "SELECT jsonb_build_object('code', code, 'description', description) FROM locations WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// Метки мест напечатаны — для выбора «Только новые, без меток».
@@ -332,6 +339,17 @@ pub async fn labels_printed(db: &Db, ctx: &Ctx, p: &PlaceLabelsPrinted) -> AppRe
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     r::mark_labels_printed(&mut tx, store, &p.ids).await?;
+    let codes: Vec<String> =
+        sqlx::query_scalar("SELECT code FROM locations WHERE id = ANY($1) AND store_id = $2 ORDER BY code")
+            .bind(&p.ids)
+            .bind(store)
+            .fetch_all(&mut *tx)
+            .await?;
+    if !codes.is_empty() {
+        // Печатают сразу много мест: запись — о магазине, перечень мест — в ней.
+        let diff = serde_json::json!({ "labels": codes.len(), "places": codes });
+        record(&mut tx, ctx, "locations", store, Action::Print, diff).await?;
+    }
     tx.commit().await?;
     Ok(())
 }
@@ -350,15 +368,9 @@ pub async fn disable(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
     if !r::disable(&mut tx, id, by).await? {
         return Err(AppError::Validation(i18n::tr("location-already-unused").into()));
     }
-    record(
-        &mut tx,
-        ctx,
-        "locations",
-        id,
-        Action::Update,
-        serde_json::json!({ "disabled": true }),
-    )
-    .await?;
+    let code = place_state(&mut tx, id).await?["code"].take();
+    let diff = serde_json::json!({ "code": code, "disabled": true });
+    record(&mut tx, ctx, "locations", id, Action::Update, diff).await?;
     tx.commit().await?;
     Ok(())
 }

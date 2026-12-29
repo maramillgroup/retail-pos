@@ -121,8 +121,26 @@ async fn save_company(
     Ok(Json(crate::company::save(&s.db, &ctx, &input).await?))
 }
 
-async fn unlink_device(State(s): State<AppState>, ctx: Ctx) -> AppResult<StatusCode> {
-    crate::devices::unlink(&s.db, ctx.device()?).await?;
+/// Компьютер отвязывает себя сам: сотрудника он проверил у себя и называет его.
+async fn unlink_device(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    body: Option<Json<contracts::api::UnlinkedBy>>,
+) -> AppResult<StatusCode> {
+    let device = ctx.device()?;
+    let by = match body.and_then(|Json(b)| b.user_id.map(|u| (u, b.confirmed_by))) {
+        Some((user, how)) => {
+            let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+            let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM users WHERE id = $1)")
+                .bind(user)
+                .fetch_one(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            known.then(|| (user, Confirmed::from_code(how.as_deref())))
+        }
+        None => None,
+    };
+    crate::devices::unlink(&s.db, device, by).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -140,9 +158,11 @@ async fn save_numbers(
 ) -> AppResult<Json<NumberSettings>> {
     let by = ctx.user()?;
     let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let was = settings::numbers(&mut tx).await?;
     settings::save_numbers(&mut tx, ctx.tenant_id, &n, by).await?;
     // Как записано: «без тиынов» — 0 знаков (ADR-0044 п. 2).
     let saved = settings::numbers(&mut tx).await?;
+    audit::setting(&mut tx, &ctx, "numbers", audit::changes(&was, &saved)?).await?;
     tx.commit().await?;
     Ok(Json(saved))
 }
@@ -244,8 +264,10 @@ async fn save_print(
     let by = ctx.user()?;
     let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
     settings::lock(&mut tx, ctx.tenant_id, "print").await?;
-    let p = settings::patched(&settings::print(&mut tx).await?, change)?;
+    let was = settings::print(&mut tx).await?;
+    let p = settings::patched(&was, change)?;
     settings::save_print(&mut tx, ctx.tenant_id, &p, by).await?;
+    audit::setting(&mut tx, &ctx, "print", audit::changes(&was, &p)?).await?;
     tx.commit().await?;
     Ok(Json(p))
 }
@@ -258,6 +280,7 @@ async fn output(State(s): State<AppState>, ctx: Ctx, Json(p): Json<OutputInput>)
         _ => return Err(AppError::Validation(i18n::tr("output-unknown").into())),
     };
     let cut = |v: &str, n: usize| v.trim().chars().take(n).collect::<String>();
+    let section = p.section.as_deref().map(|s| cut(s, 20));
     let user = ctx.user()?;
     let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
     audit::record(
@@ -271,7 +294,8 @@ async fn output(State(s): State<AppState>, ctx: Ctx, Json(p): Json<OutputInput>)
             action,
             confirmed_by: Confirmed::None,
             diff: Some(serde_json::json!({
-                "output": p.output, "file": p.file, "form": cut(&p.form, 40), "title": cut(&p.title, 200)
+                "output": p.output, "file": p.file, "form": cut(&p.form, 40), "title": cut(&p.title, 200),
+                "section": section, "object_id": p.object_id
             })),
             comment: None,
         },
@@ -315,13 +339,20 @@ async fn save_sales(
             entity_id: ctx.device()?.store_id,
             action: Action::Update,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "sales": { "from": was, "to": b } })),
+            diff: Some(serde_json::json!({ "event": "sales", "changes": audit::changes(&was, &b)? })),
             comment: Some(i18n::tr("shared-sales-title")),
         },
     )
     .await?;
     tx.commit().await?;
     Ok(Json(b))
+}
+
+/// Настройки чека для журнала: вместо файла логотипа — есть он или нет.
+fn receipt_shown(r: &ReceiptSettings) -> serde_json::Value {
+    let mut v = serde_json::json!(r);
+    v["logo_file_id"] = r.logo_file_id.is_some().into();
+    v
 }
 
 /// Присылается только изменённое, остальное — как на сервере (замечание 563).
@@ -333,8 +364,11 @@ async fn save_receipt(
     let by = ctx.user()?;
     let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
     settings::lock(&mut tx, ctx.tenant_id, "receipt").await?;
-    let r = settings::patched(&settings::receipt(&mut tx).await?, change)?;
+    let was = settings::receipt(&mut tx).await?;
+    let r = settings::patched(&was, change)?;
     let saved = settings::save_receipt(&mut tx, ctx.tenant_id, &r, by).await?;
+    let changes = audit::changes(&receipt_shown(&was), &receipt_shown(&saved))?;
+    audit::setting(&mut tx, &ctx, "receipt", changes).await?;
     tx.commit().await?;
     Ok(Json(saved))
 }

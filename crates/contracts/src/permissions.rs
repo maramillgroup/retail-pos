@@ -164,6 +164,8 @@ permissions! {
     StaffPersonalView = "staff.personal.view", Allow, Deny, Deny;
     StaffTimesheetView = "staff.timesheet.view", Allow, Allow, Own;
     StaffPayrollPay = "staff.payroll.pay", AllowPin, Deny, Deny;
+    // «История» разделов (ADR-0135): без права — только свои действия.
+    StaffHistoryAll = "staff.history.all", Allow, Allow, Deny;
     AiChat = "ai.chat", Allow, Allow, Allow;
     AiDialogsAll = "ai.dialogs.all", Allow, Deny, Deny;
     AiKbEdit = "ai.kb.edit", Allow, Allow, Deny;
@@ -284,8 +286,9 @@ mod tests {
     fn matrix_matches_tz_5_2_size_and_codes_are_unique() {
         // 54 права ТЗ §5.2, «Продажа без остатка» (ADR-0038 п. 8), «Настройки уведомлений» (ADR-0046 п. 9),
         // «Личные данные сотрудников» (ADR-0050), «Изменить покупателя» (ADR-0066), «Снять со смены другого сотрудника»
-        // (ADR-0098), «Устройства» (ADR-0107), «Изъятие наличных» и «Удаление товара из чека» (ADR-0119).
-        assert_eq!(MATRIX.len(), 62);
+        // (ADR-0098), «Устройства» (ADR-0107), «Изъятие наличных» и «Удаление товара из чека» (ADR-0119),
+        // «История действий всех сотрудников» (ADR-0135).
+        assert_eq!(MATRIX.len(), 63);
         let codes: HashSet<_> = MATRIX.iter().map(|d| d.permission.code()).collect();
         assert_eq!(codes.len(), MATRIX.len());
     }

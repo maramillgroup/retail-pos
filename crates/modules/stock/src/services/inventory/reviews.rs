@@ -1,6 +1,7 @@
 //! «На проверке» (ТЗ §7.1; ADR-0052): расхождения частичных инвентаризаций ждут решения руководителя. Программа
 //! сама ничего не списывает.
 
+use module_core::audit;
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::Utc;
@@ -117,6 +118,21 @@ async fn chosen(conn: &mut PgConnection, store: Uuid, ids: &[Uuid]) -> AppResult
     Ok(groups)
 }
 
+/// Какие товары подтвердили или отклонили: числилось и посчитано.
+async fn review_items(conn: &mut PgConnection, event: &str, found: &[Review]) -> AppResult<serde_json::Value> {
+    let skus: Vec<Uuid> = found.iter().map(|x| x.sku_id).collect();
+    let infos = module_catalog::sku_infos(conn, &skus).await?;
+    let changes: Vec<audit::Change> = found
+        .iter()
+        .filter_map(|x| {
+            let i = infos.iter().find(|i| i.sku_id == x.sku_id)?;
+            let c = audit::Change::new("counted", Some(x.qty_book.to_string()), Some(x.qty_fact.to_string()))?;
+            Some(c.of(&crate::services::goods_name(&i.name, i.size_label.as_deref())))
+        })
+        .collect();
+    Ok(serde_json::json!({ "event": event, "changes": changes }))
+}
+
 /// «Отклонить» (замечание 542, ADR-0085): расхождение снято, остаток прежний, кто отклонил — в истории инвентаризации.
 /// Остаток не меняется, поэтому идущий счёт не мешает.
 pub async fn reject(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppResult<InventoryReviewList> {
@@ -130,7 +146,8 @@ pub async fn reject(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppRe
         let ids: Vec<Uuid> = found.iter().map(|x| x.id).collect();
         r::close_reviews(&mut tx, &ids, "rejected", user, at, None).await?;
         let text = i18n::t!("inventory-audit-reviews-rejected", n = found.len());
-        note(&mut tx, ctx, doc, by, &text).await?;
+        let detail = review_items(&mut tx, "review_reject", &found).await?;
+        note(&mut tx, ctx, doc, by, &text, detail).await?;
     }
     let v = list_in(&mut tx, ctx, store).await?;
     tx.commit().await?;
@@ -211,7 +228,8 @@ pub async fn confirm(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppR
         r::close_reviews(&mut tx, &by_doc, "confirmed", user, at, Some(d.id)).await?;
         r::close_reviews(&mut tx, &empty, "confirmed", user, at, None).await?;
         let text = i18n::t!("inventory-audit-reviews", n = found.len());
-        note(&mut tx, ctx, d.id, by, &text).await?;
+        let detail = review_items(&mut tx, "review_confirm", &found).await?;
+        note(&mut tx, ctx, d.id, by, &text, detail).await?;
     }
     let v = list_in(&mut tx, ctx, store).await?;
     tx.commit().await?;

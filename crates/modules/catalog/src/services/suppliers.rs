@@ -95,8 +95,8 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &SupplierInput) -> AppResult<Supp
         )));
     }
     r::insert(&mut tx, id, ctx.tenant_id, &s, by).await?;
-    write_audit(&mut tx, ctx, id, Action::Create, &s).await?;
     let v = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    write_audit(&mut tx, ctx, id, Action::Create, &v, Vec::new()).await?;
     tx.commit().await?;
     Ok(v)
 }
@@ -105,11 +105,15 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, input: &SupplierInput) -> AppR
     let s = normalize(input)?;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let was = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
     if !r::update(&mut tx, id, &s, by).await? {
         return Err(AppError::NotFound);
     }
-    write_audit(&mut tx, ctx, id, Action::Update, &s).await?;
     let v = r::get(&mut tx, id).await?.ok_or(AppError::NotFound)?;
+    let changes = audit::changes(&was, &v)?;
+    if !changes.is_empty() {
+        write_audit(&mut tx, ctx, id, Action::Update, &v, changes).await?;
+    }
     tx.commit().await?;
     Ok(v)
 }
@@ -128,19 +132,7 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
         }
         Err(e) => return Err(e.into()),
     }
-    let input = SupplierInput {
-        name: s.name,
-        tax_id: s.tax_id,
-        contact_name: None,
-        phone: None,
-        whatsapp: None,
-        city: None,
-        address: None,
-        payment_delay_days: None,
-        delivery_terms: None,
-        confirm_similar: None,
-    };
-    write_audit(&mut tx, ctx, id, Action::Delete, &input).await?;
+    write_audit(&mut tx, ctx, id, Action::Delete, &s, Vec::new()).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -150,7 +142,8 @@ async fn write_audit(
     ctx: &Ctx,
     id: Uuid,
     action: Action,
-    s: &SupplierInput,
+    s: &SupplierView,
+    changes: Vec<audit::Change>,
 ) -> AppResult<()> {
     audit::record(
         conn,
@@ -162,7 +155,7 @@ async fn write_audit(
             entity_id: id,
             action,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "name": s.name, "tax_id": s.tax_id, "phone": s.phone })),
+            diff: Some(serde_json::json!({ "name": s.name, "tax_id": s.tax_id, "phone": s.phone, "changes": changes })),
             comment: None,
         },
     )

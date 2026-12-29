@@ -645,11 +645,16 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
   // На Windows и в браузере «Справки» нет — эти два пункта остаются здесь до «Помощника».
   const noHelpMenu = detectPlatform(navigator.userAgent) !== "macos";
   // «Мой профиль» — у всех: свой PIN-код и внешний вид (замечание 139 к b1.6).
+  // Вышел сам — в историю; автоблокировка туда не пишется (ADR-0135).
+  const leave = (kind: "lock" | "switch") => {
+    api.left(session, kind);
+    onLock(null, kind === "lock" ? "locked" : "switch");
+  };
   const menu: StoreMenuItem[] = [
     // На личном компьютере менять некого (ADR-0107, ADR-0118).
-    ...(me.own_device ? [] : [{ label: tr("app.change_user"), icon: "user" as const, main: true, onClick: () => onLock(null, "switch") }]),
+    ...(me.own_device ? [] : [{ label: tr("app.change_user"), icon: "user" as const, main: true, onClick: () => leave("switch") }]),
     { label: tr("app.my_profile"), icon: "key", onClick: () => setProfile(true) },
-    { label: tr("app.lock"), icon: "lock", onClick: () => onLock(null, "locked") },
+    { label: tr("app.lock"), icon: "lock", onClick: () => leave("lock") },
     ...(noHelpMenu
       ? [
           { label: tr("app.send_journal"), icon: "file" as const, onClick: () => setAskJournal(true) },
@@ -832,7 +837,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
               session={session}
               me={me}
               onLock={onLock}
-              onSwitch={() => onLock(null, "switch")}
+              onSwitch={() => leave("switch")}
               notes={{ unread: tillUnread, next: tillNews[0] ?? null, onClose: (id) => setTillNews((q) => q.filter((n) => n.id !== id)), onChanged: refreshNotify }}
             />
           ) : section === "home" ? (

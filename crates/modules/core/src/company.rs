@@ -81,6 +81,18 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
         timezone: input.timezone.clone(),
         new_product_gender: input.new_product_gender.clone(),
     };
+    let was = CompanyInput {
+        name: stored.name,
+        tax_id: stored.tax_id,
+        address: stored.address,
+        timezone: stored.timezone,
+        new_product_gender: stored.new_product_gender,
+    };
+    let changes = audit::changes(&was, &clean)?;
+    if changes.is_empty() {
+        tx.commit().await?;
+        return get(db, ctx).await;
+    }
     repo::save_company(&mut tx, ctx.tenant_id, store, &clean, by).await?;
     audit::record(
         &mut tx,
@@ -92,7 +104,7 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyInput) -> AppResult<Company
             entity_id: store,
             action: Action::Update,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "name": clean.name, "tax_id": clean.tax_id, "timezone": clean.timezone, "new_product_gender": clean.new_product_gender })),
+            diff: Some(serde_json::json!({ "event": "store", "changes": changes })),
             comment: Some(i18n::tr("settings-store-region")),
         },
     )

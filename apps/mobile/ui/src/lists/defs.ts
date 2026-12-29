@@ -35,6 +35,7 @@ import { type Env } from "../app/env";
 import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
 import type { ActionItem, Tone } from "../ui/parts";
+import { history } from "../history/history";
 import { payroll } from "../staff/payroll";
 import type { SwipeAction } from "../ui/Row";
 import { callAction, removeExpense, removePlace, say, shareCheck, writeTo } from "./actions";
@@ -607,4 +608,9 @@ export const LISTS: Record<string, ListDef<any, any, any> | undefined> = {
   "money/expenses": expenses,
   "staff/employees": employees,
   "staff/timesheet": payroll,
+  "sales/history": history("sales"),
+  "stock/history": history("stock"),
+  "money/history": history("money"),
+  "staff/history": history("staff"),
+  "settings/history": history("settings"),
 };

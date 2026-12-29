@@ -38,6 +38,35 @@ test("карточки: первая строка каждого списка о
   }
 });
 
+test("«История» раздела: строка открывает карточку, операции в фильтре — группами", async () => {
+  for (const part of ["sales", "stock", "money", "staff", "settings"]) {
+    await open(`#/${part}/history`);
+    await expect(page.locator(".m-loading"), part).toHaveCount(0);
+    await expect.soft(page.locator(".m-failed"), part).toHaveCount(0);
+    await fits(page, `${part}: история`);
+  }
+  await open("#/stock/history");
+  await page.locator(".m-rows .m-row").first().click();
+  await expect(page.locator(".uk-page, .m-facts").first()).toBeVisible();
+  await expect(page.getByText("Кто выполнил")).toBeVisible();
+  await fits(page, "карточка операции");
+  await page.getByRole("button", { name: "Назад" }).first().click();
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  const w = page.getByRole("dialog", { name: "Фильтры" });
+  await w.locator(".m-select", { hasText: "Тип операции" }).click();
+  const group = w.getByRole("checkbox", { name: /^Проведение/ }).first();
+  await group.click();
+  await expect(group).toHaveAttribute("aria-checked", "true");
+  await fits(page, "фильтр операций");
+  await w.locator(".m-select", { hasText: "Тип операции" }).click();
+  await w.getByRole("button", { name: /^Показать/ }).last().click();
+  await expect(page.locator(".m-rows .m-row").first()).toContainText(/Провед/);
+  // Выбор хранится за сотрудником: следующему телефону — чистый список.
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  await w.getByRole("button", { name: "Сбросить" }).click();
+  await w.getByRole("button", { name: /^Показать/ }).last().click();
+});
+
 test("«+»: форма новой записи открывается и закрывается", async () => {
   for (const [at, title] of [
     ["stock/suppliers?new=1", "Новый поставщик"],
@@ -103,7 +132,7 @@ test("1418: документ, этикетки и Excel уходят файло�
     await catchShare(page);
     await open(`#/${list}`);
     const rows = page.locator(".m-rows .m-row");
-    await swipe(page, (list === "stock/products" ? rows : rows.filter({ hasText: "Проведён" })).first(), 90);
+    await swipe(page, (list === "stock/products" ? rows : rows.filter({ hasText: /Проведен[ао]/ })).first(), 90);
     await side("left").getByRole("button", { name: "Поделиться" }).click();
     if (form) await preview().getByRole("radio", { name: form }).check();
     if (excel) await preview().getByRole("radio", { name: "Excel" }).click();
@@ -268,7 +297,7 @@ test("фильтры: период готовым сроком и своими �
   await expect(w.getByRole("button", { name: "Сбросить" })).toBeDisabled();
   const all = await foundOf(w);
   await w.getByRole("button", { name: /^Период/ }).click();
-  await page.getByRole("dialog", { name: "Период" }).getByRole("radio", { name: "30 дней" }).click();
+  await w.getByRole("radiogroup", { name: "Период" }).getByRole("radio", { name: "30 дней" }).click();
   await expect(w.getByRole("button", { name: /^Период/ })).toContainText("30 дней");
   await w.getByRole("button", { name: /даты/i }).click();
   const days = page.getByRole("dialog", { name: "Период" });
@@ -297,16 +326,25 @@ test("фильтры: несколько значений, «Назад» нич
   const category = w.getByRole("button", { name: /^Категория/ });
   const pick = async (n: number) => {
     await category.click();
-    const list = page.getByRole("dialog", { name: "Категория" });
+    const list = w.getByRole("group", { name: "Категория" });
     await list.getByRole("checkbox").nth(n).click();
     await expect(list.getByRole("checkbox").nth(n)).toHaveAttribute("aria-checked", "true");
-    await list.getByRole("button", { name: "Готово" }).click();
+    await category.click();
+    await expect(list).toHaveCount(0);
   };
   await pick(3);
   await expect.poll(() => foundOf(w)).toBeLessThan(all);
   const one = await foundOf(w);
   await pick(9);
   await expect.poll(() => foundOf(w)).toBeGreaterThan(one);
+  // Раскрыт один список: другое поле закрывает прежний. В длинном — поиск.
+  await category.click();
+  await w.getByRole("searchbox", { name: "Категория: поиск" }).fill("такой нет");
+  await expect(w.getByText("Ничего не найдено")).toBeVisible();
+  await w.getByRole("button", { name: /^Поставщик/ }).click();
+  await expect(w.getByRole("group", { name: "Категория" })).toHaveCount(0);
+  await expect(w.getByRole("group", { name: "Поставщик" })).toBeVisible();
+  await fits(page, "список под полем");
   await w.getByRole("button", { name: "Назад" }).click();
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   await expect(category).toContainText("Все");
@@ -536,4 +574,30 @@ test("окна отсчитываются от экрана и в прежних
   await open("#/stock/suppliers?new=1");
   const kinds = await page.evaluate(() => [".m-desk", "#root", ".m-app"].map((s) => getComputedStyle(document.querySelector(s) ?? document.body).containerType));
   expect(kinds).toEqual(["normal", "normal", "inline-size"]);
+});
+
+test("«Переоценить»: ушли, пока черновик создавался, — программа не уводит с открытого экрана, черновика нет", async () => {
+  let made = "";
+  let go = () => {};
+  const wait = new Promise<void>((done) => (go = done));
+  const late = "**/api/v1/stock/revaluations";
+  await page.route(late, async (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    await wait;
+    const res = await r.fetch();
+    made = (await res.json()).id;
+    await r.fulfill({ response: res });
+  });
+  await open("#/stock/products");
+  await page.locator(".m-rows .m-row").first().click();
+  await expect(page).toHaveURL(/#\/stock\/products\/.+/);
+  const asked = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/stock/revaluations"));
+  await actions(page).getByRole("button", { name: "Переоценить", exact: true }).click();
+  await asked;
+  await open("#/home");
+  const dropped = page.waitForResponse((r) => made !== "" && r.url().endsWith(`/${made}/delete`));
+  go();
+  expect((await dropped).ok()).toBe(true);
+  await expect(page).toHaveURL(/#\/home$/);
+  await page.unroute(late);
 });

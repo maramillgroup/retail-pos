@@ -658,7 +658,12 @@ pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> Ap
         .await?
         .filter(|c| Some(c.store_id) == ctx.store_id && c.status != "held")
         .ok_or(AppError::NotFound)?;
+    let was: Option<String> = sqlx::query_scalar("SELECT fiscal_number FROM pos_checks WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
     r::set_fiscal(&mut tx, id, fiscal).await?;
+    let change = audit::Change::new("fiscal_number", was, fiscal.map(str::to_owned));
     record(
         &mut tx,
         ctx,
@@ -666,7 +671,7 @@ pub async fn set_fiscal(db: &Db, ctx: &Ctx, id: Uuid, input: &FiscalInput) -> Ap
         id,
         Action::Update,
         Confirmed::None,
-        serde_json::json!({ "number": c.number, "fiscal_number": fiscal }),
+        serde_json::json!({ "number": c.number, "fiscal_number": fiscal, "changes": change.as_slice() }),
     )
     .await?;
     tx.commit().await?;
@@ -679,10 +684,31 @@ pub async fn remove_line(db: &Db, ctx: &Ctx, input: &RemoveLineInput) -> AppResu
     let who = module_auth::confirm_or_asked(db, ctx, Permission::PosLineRemove, given, Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     module_auth::spend_ask(&mut tx, given, None).await?;
-    let diff = serde_json::json!({ "removed_sku": input.sku_id, "qty": input.qty, "approved_by": who.user_id });
+    let items = logged_items(&mut tx, &[(input.sku_id, input.qty, None)]).await?;
+    let diff = serde_json::json!({ "removed_sku": input.sku_id, "qty": input.qty, "approved_by": who.user_id, "items": items });
     record(&mut tx, ctx, "pos_checks", input.check_id, Action::Delete, who.by, diff).await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Товары для «Истории» (ADR-0135): чека с ними может и не быть — отложенный продолжат или удалят.
+async fn logged_items(
+    conn: &mut PgConnection,
+    lines: &[(Uuid, i32, Option<i64>)],
+) -> AppResult<Vec<serde_json::Value>> {
+    let skus: Vec<Uuid> = lines.iter().map(|(s, ..)| *s).collect();
+    let infos = module_catalog::sku_infos(conn, &skus).await?;
+    Ok(lines
+        .iter()
+        .filter_map(|(sku, qty, sum)| {
+            let i = infos.iter().find(|i| i.sku_id == *sku)?;
+            let name = match &i.size_label {
+                Some(size) => format!("{} · {size}", i.name),
+                None => i.name.clone(),
+            };
+            Some(serde_json::json!({ "name": name, "qty": qty, "unit": i.unit_code, "sum": sum }))
+        })
+        .collect())
 }
 
 async fn confirm_opt(
@@ -1117,7 +1143,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
         )));
     }
     // Продолженный отложенный чек: прежняя запись заменяется в той же транзакции — при ошибке он остаётся отложенным.
-    r::delete_held(&mut tx, input.id).await?;
+    let continued = r::delete_held(&mut tx, input.id).await? > 0;
     r::insert_check(
         &mut tx,
         &r::NewCheck {
@@ -1188,6 +1214,21 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
             allow_negative: no_stock && approved.is_some(),
         });
     }
+    if input.hold {
+        let lines: Vec<_> = q.lines.iter().map(|l| (l.sku_id, l.qty, Some(l.amount))).collect();
+        let items = logged_items(&mut tx, &lines).await?;
+        let diff = serde_json::json!({ "event": "hold", "total": q.total, "items": items });
+        record(
+            &mut tx,
+            ctx,
+            "pos_checks",
+            input.id,
+            Action::Update,
+            Confirmed::None,
+            diff,
+        )
+        .await?;
+    }
     if let Some(s) = settled {
         if s.cash.amount() > 0 {
             let given = input
@@ -1223,7 +1264,7 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
             serde_json::json!({
                 "number": number, "total": q.total, "discount_total": q.discount_total,
                 "discount_by": discounted_by.as_ref().map(|c| c.user_id),
-                "no_stock": short, "no_stock_approved_by": approved.as_ref().map(|a| a.user_id),
+                "no_stock": short, "no_stock_approved_by": approved.as_ref().map(|a| a.user_id), "was_held": continued,
             }),
         )
         .await?;
@@ -1267,6 +1308,12 @@ pub async fn delete_held(db: &Db, ctx: &Ctx, id: Uuid, input: &DeleteHeldInput) 
         .filter(|c| c.status == "held" && Some(c.store_id) == ctx.store_id)
         .ok_or(AppError::NotFound)?;
     let emptied = r::held_emptied(&mut tx, id).await?;
+    let lines: Vec<_> = r::lines(&mut tx, id)
+        .await?
+        .iter()
+        .map(|l| (l.sku_id, l.qty, Some(l.amount)))
+        .collect();
+    let items = logged_items(&mut tx, &lines).await?;
     tx.commit().await?;
     let who = removal_confirmed(db, ctx, input.confirmation.as_ref(), emptied).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -1274,7 +1321,7 @@ pub async fn delete_held(db: &Db, ctx: &Ctx, id: Uuid, input: &DeleteHeldInput) 
         return Err(AppError::NotFound);
     }
     let by = who.as_ref().map_or(Confirmed::None, |w| w.by);
-    let diff = serde_json::json!({ "held_deleted": held.total, "approved_by": who.as_ref().map(|w| w.user_id) });
+    let diff = serde_json::json!({ "held_deleted": held.total, "approved_by": who.as_ref().map(|w| w.user_id), "items": items });
     record(&mut tx, ctx, "pos_checks", id, Action::Delete, by, diff).await?;
     tx.commit().await?;
     Ok(())
@@ -1777,7 +1824,8 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
             input.id,
             Action::Create,
             who.by,
-            serde_json::json!({ "kind": kind, "amount": input.amount, "shift": shift.number }),
+            serde_json::json!({ "kind": kind, "amount": input.amount, "shift": shift.number, "reason": reason, "note": comment,
+                "approved_by": who.user_id }),
         )
         .await?;
         let about = serde_json::json!({ "op_id": input.id });
@@ -1849,7 +1897,8 @@ pub async fn cash_fix(db: &Db, ctx: &Ctx, input: &CashFixInput) -> AppResult<Pos
         input.id,
         Action::Create,
         who.by,
-        serde_json::json!({ "adjustment": true, "expected": expected, "counted": input.counted, "diff": diff, "shift": shift.number }),
+        serde_json::json!({ "adjustment": true, "expected": expected, "counted": input.counted, "diff": diff, "shift": shift.number,
+            "reason": reason, "note": comment, "approved_by": who.user_id }),
     )
     .await?;
     let about = serde_json::json!({ "op_id": input.id });
@@ -1982,7 +2031,7 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
         Action::Update,
         confirmed.by,
         serde_json::json!({ "closed": true, "number": shift.number, "expected": expected, "counted": input.cash_counted,
-            "diff": diff, "z_sum": input.z_sum }),
+            "diff": diff, "z_sum": input.z_sum, "cash_next": input.cash_next, "approved_by": confirmed.user_id }),
     )
     .await?;
     module_core::outbox::publish(
@@ -2067,6 +2116,23 @@ pub async fn set_z(db: &Db, ctx: &Ctx, shift_id: Uuid, input: &ZInput) -> AppRes
         return Err(AppError::Validation(i18n::tr("z-sum-negative").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let was: Option<(Option<i64>, Option<String>, i32)> =
+        sqlx::query_as("SELECT z_sum, z_number, number FROM shifts WHERE id = $1")
+            .bind(shift_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (was_sum, was_number, number) = was.ok_or(AppError::NotFound)?;
+    let changes: Vec<audit::Change> = [
+        audit::Change::new(
+            "z_sum",
+            was_sum.map(|v| v.to_string()),
+            input.z_sum.map(|v| v.to_string()),
+        ),
+        audit::Change::new("z_number", was_number, z_number.map(str::to_owned)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     if r::set_z(&mut tx, shift_id, input.z_sum, z_number).await? == 0 {
         return Err(AppError::Validation(i18n::tr("z-closed-shift-only").into()));
     }
@@ -2077,7 +2143,7 @@ pub async fn set_z(db: &Db, ctx: &Ctx, shift_id: Uuid, input: &ZInput) -> AppRes
         shift_id,
         Action::Update,
         Confirmed::None,
-        serde_json::json!({ "z_sum": input.z_sum, "z_number": z_number }),
+        serde_json::json!({ "number": number, "z_sum": input.z_sum, "z_number": z_number, "changes": changes }),
     )
     .await?;
     let shift = r::shift(&mut tx, shift_id).await?.ok_or(AppError::NotFound)?;

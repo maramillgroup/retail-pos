@@ -129,6 +129,52 @@ pub(crate) fn check_price(value: i64, what: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Строка товара для журнала: «Ботильоны замша · 38».
+pub(crate) fn goods_name(name: &str, size: Option<&str>) -> String {
+    match size {
+        Some(s) => format!("{name} · {s}"),
+        None => name.to_owned(),
+    }
+}
+
+/// Сколько строк товаров хранит запись журнала; остальное число — в `items_more`.
+const LOGGED_ITEMS: usize = 300;
+
+/// Товары документа для «Истории» (ADR-0135): название с размером, количество, сумма продажи. Записываются при
+/// проведении и удалении — потом их состав не восстановить.
+pub(crate) async fn logged_items(
+    conn: &mut sqlx::PgConnection,
+    lines: &[crate::repo::documents::LineRow],
+) -> AppResult<serde_json::Value> {
+    let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+    let infos: std::collections::HashMap<Uuid, module_catalog::SkuInfo> = module_catalog::sku_infos(conn, &skus)
+        .await?
+        .into_iter()
+        .map(|i| (i.sku_id, i))
+        .collect();
+    let items: Vec<serde_json::Value> = lines
+        .iter()
+        .take(LOGGED_ITEMS)
+        .filter_map(|l| {
+            let i = infos.get(&l.sku_id)?;
+            let price = l.new_price.unwrap_or(l.sale_price);
+            Some(serde_json::json!({
+                "name": goods_name(&i.name, i.size_label.as_deref()), "qty": l.qty, "unit": i.unit_code,
+                "sum": price.saturating_mul(i64::from(l.qty)),
+            }))
+        })
+        .collect();
+    Ok(serde_json::json!({ "items": items, "items_more": lines.len().saturating_sub(LOGGED_ITEMS) }))
+}
+
+/// Поля второго объекта дописываются в первый.
+pub(crate) fn joined(mut a: serde_json::Value, b: serde_json::Value) -> serde_json::Value {
+    if let (Some(to), serde_json::Value::Object(from)) = (a.as_object_mut(), b) {
+        to.extend(from);
+    }
+    a
+}
+
 pub(crate) async fn record(
     conn: &mut sqlx::PgConnection,
     ctx: &Ctx,

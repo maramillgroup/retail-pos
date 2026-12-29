@@ -492,7 +492,7 @@ pub async fn create(db: &Db, ctx: &Ctx, i: &ExpenseInput) -> AppResult<ExpenseVi
         i.id,
         Action::Create,
         who.map_or(Confirmed::None, |w| w.by),
-        json!({ "changes": changes(None, Some(&now)) }),
+        json!({ "changes": changes(None, Some(&now)), "approved_by": who.map(|w| w.user_id) }),
         None,
     )
     .await?;
@@ -588,7 +588,7 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseInput) -> AppResult
         id,
         Action::Update,
         who.map_or(Confirmed::None, |w| w.by),
-        json!({ "changes": changes(Some(&before), Some(&now)), "after_shift": after.is_some() }),
+        json!({ "changes": changes(Some(&before), Some(&now)), "after_shift": after.is_some(), "approved_by": who.map(|w| w.user_id) }),
         None,
     )
     .await?;
@@ -638,12 +638,22 @@ pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid, i: &ExpenseDelete) -> AppResul
         id,
         Action::Delete,
         who.map_or(Confirmed::None, |w| w.by),
-        json!({ "changes": changes(Some(&before), None), "after_shift": after.is_some() }),
+        json!({ "changes": changes(Some(&before), None), "after_shift": after.is_some(), "approved_by": who.map(|w| w.user_id) }),
         None,
     )
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Статья повторяющегося расхода — чтобы запись журнала называла его.
+async fn plan_name(conn: &mut PgConnection, plan: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT c.name FROM expense_plans p JOIN expense_categories c ON c.id = p.category_id WHERE p.id = $1",
+    )
+    .bind(plan)
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub async fn skip(db: &Db, ctx: &Ctx, p: &PlanMonth) -> AppResult<()> {
@@ -652,7 +662,7 @@ pub async fn skip(db: &Db, ctx: &Ctx, p: &PlanMonth) -> AppResult<()> {
     if !r::answer_plan(&mut tx, ctx.tenant_id, p.plan_id, month, None).await? {
         return invalid(i18n::tr("expense-plan-answered"));
     }
-    let diff = json!({ "month": p.month });
+    let diff = json!({ "month": p.month, "name": plan_name(&mut tx, p.plan_id).await? });
     record(
         &mut tx,
         ctx,
@@ -679,6 +689,7 @@ pub async fn stop(db: &Db, ctx: &Ctx, plan: Uuid) -> AppResult<()> {
     if n == 0 {
         return Err(AppError::NotFound);
     }
+    let diff = json!({ "name": plan_name(&mut tx, plan).await? });
     record(
         &mut tx,
         ctx,
@@ -686,7 +697,7 @@ pub async fn stop(db: &Db, ctx: &Ctx, plan: Uuid) -> AppResult<()> {
         plan,
         Action::Delete,
         Confirmed::None,
-        json!({}),
+        diff,
         None,
     )
     .await?;
@@ -717,7 +728,11 @@ pub async fn add_category(db: &Db, ctx: &Ctx, name: &str) -> AppResult<Vec<Expen
 pub async fn hide_category(db: &Db, ctx: &Ctx, id: Uuid, hidden: bool) -> AppResult<Vec<ExpenseCategory>> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     module_catalog::hide_expense_category(&mut tx, ctx, id, hidden).await?;
-    let diff = json!({ "hidden": hidden });
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM expense_categories WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let diff = json!({ "hidden": hidden, "name": name });
     record(
         &mut tx,
         ctx,

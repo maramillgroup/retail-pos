@@ -1,5 +1,6 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import type { IconName } from "./icons";
+import type { OptionGroup } from "./grouppick";
 import type { MoreItem } from "./list";
 
 /**
@@ -13,8 +14,10 @@ export interface PhoneKit {
   Sheet: ComponentType<{ title: string; onClose: () => void; children: ReactNode }>;
   /** Страница «Фильтры» с закреплённой шапкой; `onReset` нет — сбрасывать нечего (ADR-0102). */
   Filters: ComponentType<{ found?: string | null; onReset?: () => void; onShow: () => void; invalid: boolean; showLabel: string; onClose: () => void; children: ReactNode }>;
-  /** Поле фильтра: мало вариантов — плитками, много — страницей выбора; несколько значений — через «;». */
+  /** Поле фильтра: список раскрывается под полем (ADR-0136); несколько значений — через «;». */
   Choice: ComponentType<{ label: string; value: string; options: readonly (readonly [string, string, string?])[]; many?: boolean; empty?: string; onChange: (v: string) => void }>;
+  /** Поле «Тип операции»: варианты группами, список раскрывается под полем. */
+  Groups: ComponentType<{ label: string; groups: readonly OptionGroup[]; value: string; onChange: (v: string) => void }>;
   Period: ComponentType<{ label: string; value: string; today: string; future?: boolean; terms?: [string, string][]; onChange: (v: string) => void }>;
   Menu: ComponentType<{ title: string; items: MoreItem[]; onClose: () => void }>;
   /** Действия документа и карточки: внизу экрана, все сразу, красное последним (ADR-0127). */

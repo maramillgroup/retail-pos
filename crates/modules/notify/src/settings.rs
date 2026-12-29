@@ -305,7 +305,23 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
             "roles": [was.roles, now.roles], "users": [was.users, now.users] }),
         );
     }
+    let mut own = Vec::new();
     if let Some(d) = &req.digest {
+        let was: Option<(i32, i32)> =
+            sqlx::query_as("SELECT minute::int, weekday::int FROM notify_digest WHERE tenant_id = app_tenant()")
+                .fetch_optional(&mut *tx)
+                .await?;
+        let clock = |m: i32| format!("{:02}:{:02}", m / 60, m % 60);
+        own.extend(audit::Change::new(
+            "digest_time",
+            was.map(|(m, _)| clock(m)),
+            Some(clock(d.minute)),
+        ));
+        own.extend(audit::Change::new(
+            "digest_weekday",
+            was.map(|(_, w)| w.to_string()),
+            Some(d.weekday.to_string()),
+        ));
         sqlx::query(
             "INSERT INTO notify_digest (tenant_id, minute, weekday) VALUES ($1, $2, $3)
              ON CONFLICT (tenant_id) DO UPDATE SET minute = EXCLUDED.minute, weekday = EXCLUDED.weekday",
@@ -318,7 +334,18 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
         digest::reschedule(&mut tx).await?;
     }
     if let Some(m) = &req.mine {
+        let was = devices::load(&mut tx, user, ctx.device_id).await?;
         devices::save(&mut tx, ctx.tenant_id, user, ctx.device_id, m).await?;
+        let now = devices::load(&mut tx, user, ctx.device_id).await?;
+        let shown = |m: &devices::Mine| {
+            serde_json::json!({
+                "own_levels": m.device.levels, "own_sound": m.device.sound, "own_differ": m.differ,
+                "own_quiet": format!("{:02}:{:02}–{:02}:{:02}", m.device.quiet_from / 60, m.device.quiet_from % 60,
+                    m.device.quiet_to / 60, m.device.quiet_to % 60),
+                "own_telegram": m.telegram_levels,
+            })
+        };
+        own.extend(audit::changes(&shown(&was), &shown(&now))?);
     }
     audit::record(
         &mut tx,
@@ -330,7 +357,9 @@ pub async fn save(db: &Db, ctx: &Ctx, req: &SaveNotifySettings) -> AppResult<Not
             entity_id: user,
             action: Action::Update,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "events": changes, "digest": req.digest, "mine": req.mine })),
+            diff: Some(
+                serde_json::json!({ "events": changes, "digest": req.digest, "mine": req.mine, "changes": own }),
+            ),
             comment: None,
         },
     )

@@ -114,7 +114,7 @@ export function Shell({ me, session, onLock, onChange, onUnlink, onMe, children 
   useEffect(() => {
     setWindow(null);
   }, [hash]);
-  const env = useMemo<Env>(() => ({ session, me, onLock, onSwitch: () => confirmLeave(onChange), toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, onChange, say, units]);
+  const env = useMemo<Env>(() => ({ session, me, onLock, onSwitch: () => confirmLeave(() => (api.left(session, "switch"), onChange())), toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, onChange, say, units]);
 
   // Уведомления: число непрочитанных раз в 20 с и строка нового поверх экрана.
   const [unread, setUnread] = useState(0);

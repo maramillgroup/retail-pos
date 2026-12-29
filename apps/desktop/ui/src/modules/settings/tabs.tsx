@@ -1,12 +1,13 @@
 import { createContext, useContext } from "react";
 import { SectionTabs, SettingsPages, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
+import { historyTab } from "../history/model";
 import { tr } from "../../i18n";
 
 /** Права сотрудника для вкладок «Настроек»: вкладка без права не показывается (замечания 138, 303, 304). */
 export const SettingsAccess = createContext<string[]>([]);
 
-export type SettingsTab = "company" | "general" | "roles" | "security" | "notify" | "sync" | "print" | "customers" | "look" | "assist";
+export type SettingsTab = "company" | "general" | "roles" | "security" | "notify" | "sync" | "print" | "customers" | "look" | "assist" | "history";
 
 /**
  * Вкладки «Настроек» (макет Roles; порядок — ADR-0112). Вкладка без права не показывается вовсе (замечание 138 к b1.6).
@@ -31,6 +32,7 @@ export function settingsTabs(can: string[], phone = false): SectionTab[] {
     ...(can.includes("settings.assistant") ? [{ key: "assist", label: tr("settings.assistant"), href: "#/settings/assist" }] : []),
     // Внешний вид — у каждого (право «Внешний вид» есть у всех ролей; ТЗ 1.11, замечание 349).
     { key: "look", label: tr("common.appearance"), href: "#/settings/look" },
+    ...(opensSettings(can) ? [historyTab("settings")] : []),
   ];
 }
 

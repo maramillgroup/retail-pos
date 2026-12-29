@@ -143,7 +143,9 @@ test("10, 11, 30: товары — таблетки размеров целик�
   await expect(table.locator(".uk-szp__p").first()).toBeVisible();
   for (const chip of await table.locator(".uk-szp__p").all()) expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Размеры" }).getByRole("button", { name: /^37[,.]5$/ })).toBeVisible();
+  await page.locator("#filters").getByRole("button", { name: "Размер", exact: true }).click();
+  await expect(page.getByRole("option", { name: /^37[,.]5$/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 640, height: 800 });
   await expect(table.getByRole("columnheader", { name: "Цена" })).toHaveCount(1);

@@ -115,9 +115,9 @@ impl Upstream for TestUpstream {
             Ok(serde_json::from_value(self.send("GET", &path, None).await?).unwrap())
         })
     }
-    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>> {
+    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>> {
         Box::pin(async move {
-            let body = json!({ "document_id": document });
+            let body = json!({ "document_id": document, "user_id": user });
             self.send("POST", "/api/v1/sync/take", Some(body)).await.map(|_| ())
         })
     }
@@ -2215,6 +2215,70 @@ async fn the_last_change_of_each_field_wins() {
     b.db.drop().await;
 }
 
+/// Действие без связи помнит, когда попало на сервер учёта (ADR-0135); отметку видят оба компьютера, а повторно присланная
+/// запись её не меняет. Действие при связи отметки не имеет. «Продолжить здесь» — в истории документа.
+#[tokio::test]
+async fn actions_made_offline_remember_when_they_came() {
+    let (central, a, b, _) = two_linked().await;
+    let draft = || json!({ "doc_date": DATE, "lines": [] });
+    let old = id(&post(&a.app, &a.auth, "/api/v1/stock/receipts", draft()).await.body["id"]);
+    let doc = id(&post(&a.app, &a.auth, "/api/v1/stock/receipts", draft()).await.body["id"]);
+    // Черновик завели час назад, связь появилась только сейчас: так лежит в очереди на отправку.
+    sqlx::query(
+        "UPDATE sync_log SET row = jsonb_set(row, '{at}', to_jsonb(now() - interval '1 hour'))
+         WHERE tbl = 'audit_log' AND row->>'entity_id' = $1",
+    )
+    .bind(old.to_string())
+    .execute(&a.db.owner)
+    .await
+    .unwrap();
+    let marks = async |db: &sqlx::PgPool| -> Vec<(Uuid, Option<String>)> {
+        sqlx::query_as(
+            "SELECT entity_id, diff->>'received_at' FROM audit_log WHERE entity_id = ANY($1) ORDER BY entity_id",
+        )
+        .bind([old, doc])
+        .fetch_all(db)
+        .await
+        .unwrap()
+    };
+    a.meet().await;
+    a.meet().await;
+    b.meet().await;
+    let seen = marks(&central.owner).await;
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(seen[0].1.is_some() && seen[1].1.is_none(), "{seen:?}");
+    assert_eq!(marks(&a.db.owner).await, seen);
+    assert_eq!(marks(&b.db.owner).await, seen);
+
+    // Та же запись ещё раз, теперь без отметки: первая остаётся.
+    sqlx::query("UPDATE audit_log SET diff = diff - 'received_at', at = at - interval '1 hour' WHERE entity_id = $1")
+        .bind(old)
+        .execute(&a.db.owner)
+        .await
+        .unwrap();
+    a.meet().await;
+    a.meet().await;
+    assert_eq!(marks(&central.owner).await, seen);
+
+    let me: Uuid = sqlx::query_scalar("SELECT user_id FROM audit_log WHERE entity_id = $1")
+        .bind(doc)
+        .fetch_one(&b.db.owner)
+        .await
+        .unwrap();
+    local::take(&b.db.owner, &b.up, doc, Some(me)).await.unwrap();
+    b.meet().await;
+    let taken: Uuid =
+        sqlx::query_scalar("SELECT user_id FROM audit_log WHERE entity_id = $1 AND diff->>'event' = 'taken'")
+            .bind(doc)
+            .fetch_one(&b.db.owner)
+            .await
+            .unwrap();
+    assert_eq!(taken, me);
+    for t in [central, a.db, b.db] {
+        t.drop().await;
+    }
+}
+
 /// Вопрос 129: чужой черновик виден, но меняют его там, где он начат; «Продолжить здесь» забирает его, когда прежний
 /// компьютер на связи и всё передал.
 #[tokio::test]
@@ -2251,12 +2315,12 @@ async fn a_document_is_changed_only_where_it_belongs() {
 
     // Прежний компьютер молчит — забрать нельзя; связи нет самому — тоже.
     wait_silent(&central.owner, 600.0).await;
-    assert!(local::take(&b.db.owner, &b.up, doc).await.is_err());
+    assert!(local::take(&b.db.owner, &b.up, doc, None).await.is_err());
     a.meet().await;
     b.up.online.store(false, Ordering::SeqCst);
-    assert!(local::take(&b.db.owner, &b.up, doc).await.is_err());
+    assert!(local::take(&b.db.owner, &b.up, doc, None).await.is_err());
     b.up.online.store(true, Ordering::SeqCst);
-    local::take(&b.db.owner, &b.up, doc).await.unwrap();
+    local::take(&b.db.owner, &b.up, doc, None).await.unwrap();
     let r = save(&b).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     b.meet().await;
@@ -3194,8 +3258,8 @@ impl Upstream for OldServer {
     fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>> {
         self.0.pull(after, epoch)
     }
-    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>> {
-        self.0.take(document)
+    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>> {
+        self.0.take(document, user)
     }
     fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>> {
         self.0.take_shift(input)
@@ -3752,7 +3816,7 @@ async fn a_phone_is_a_register_of_its_own() {
     );
     assert_eq!(read(&a, &path).await["elsewhere"], "Телефон");
     wait_silent(&central.owner, 600.0).await;
-    local::take(&a.db.owner, &a.up, doc).await.unwrap();
+    local::take(&a.db.owner, &a.up, doc, None).await.unwrap();
     assert_eq!(read(&a, &path).await["elsewhere"], Value::Null);
     assert!(get(&path).await["elsewhere"].is_string());
 

@@ -80,6 +80,9 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   plus?: (env: Env) => ActionItem[];
   /** Свои значки шапки: у уведомлений — «Прочитать все» и «Настройки». */
   tools?: (env: Env, reload: () => void) => ActionItem[];
+  /** Сервер отдаёт список порциями: сколько всего строк и следующая порция — вместе с уже загруженными. */
+  total?: (data: D) => number;
+  more?: (env: Env, f: F, q: string, data: D) => Promise<D>;
   /** Событие окна, по которому список загружается заново сразу. */
   reloadOn?: string;
   /** Над строками: сообщение с действием («Ноябрь закончился»). */
@@ -180,7 +183,9 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     setFilters({ ...none, [SORT]: state.sort });
   };
   const server = def.match ? "" : asked;
-  const { data, error, reload, stale } = useLoad(`${def.key} ${def.keep ? "" : JSON.stringify(state.f)} ${server}`, () => def.load(env, state.f, server));
+  const { data: first, error, reload, stale } = useLoad(`${def.key} ${def.keep ? "" : JSON.stringify(state.f)} ${server}`, () => def.load(env, state.f, server));
+  const [added, setAdded] = useState<{ to: D; data: D } | null>(null);
+  const data = added && added.to === first ? added.data : first;
   useEffect(() => {
     let t: number | undefined;
     const on = () => {
@@ -229,13 +234,32 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     LEFT.delete(def.key);
     if (back && box.current) box.current.scrollTop = back.top;
   }, [ready, back, def]);
-  const rest = rows.length > shown;
+  const total = data === null ? 0 : (def.total?.(data) ?? rows.length);
+  const rest = rows.length > shown || (def.more !== undefined && total > rows.length);
   useEffect(() => {
     if (!rest || !tail.current) return;
-    const seen = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setShown((n) => n + PORTION), { root: box.current, rootMargin: "1500px 0px" });
+    let live = true;
+    const next = () => {
+      if (rows.length > shown) return setShown((n) => n + PORTION);
+      if (first === null || data === null) return;
+      seen.disconnect();
+      def.more?.(env, state.f, server, data).then(
+        (d) => live && setAdded({ to: first, data: d }),
+        (e: unknown) => {
+          const text = live && failText(env, e, tr("m.load_failed"));
+          if (text) env.toast(text);
+        },
+      );
+    };
+    const seen = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && next(), { root: box.current, rootMargin: "1500px 0px" });
     seen.observe(tail.current);
-    return () => seen.disconnect();
-  }, [rest, shown]);
+    return () => {
+      live = false;
+      seen.disconnect();
+    };
+    // Следующая порция — от показанных строк; остальное меняется вместе с ними.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rest, shown, data]);
 
   const sorts = def.sorts ?? [];
   const current = useMemo(() => ({ ...state.f, [SORT]: state.sort }), [state]);
@@ -248,7 +272,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     },
     none: useMemo(() => ({ ...none, [SORT]: "" }), [none]),
     forms: def.filter?.forms ?? ["", "", ""],
-    count: data && rows.length,
+    count: data && (def.total ? total : rows.length),
     countOf: async (draft) => {
       const f = Object.fromEntries(Object.entries(draft).filter(([k]) => k !== SORT));
       if (def.keep && data) return found(data, f).length;

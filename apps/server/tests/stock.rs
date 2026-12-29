@@ -5650,7 +5650,7 @@ async fn every_output_is_audited() {
             &app,
             &seller,
             url,
-            json!({ "output": output, "file": file, "form": "table", "title": "Приёмки" }),
+            json!({ "output": output, "file": file, "form": "table", "title": "Приёмки", "section": "receipts" }),
         )
         .await;
         assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
@@ -5674,7 +5674,8 @@ async fn every_output_is_audited() {
     assert_eq!(actions, ["print", "export", "export"]);
     assert_eq!(
         rows[1].1,
-        json!({ "output": "save", "file": "xlsx", "form": "table", "title": "Приёмки" })
+        json!({ "output": "save", "file": "xlsx", "form": "table", "title": "Приёмки", "section": "receipts",
+            "object_id": null, "role": "Продавец" })
     );
     t.drop().await;
 }

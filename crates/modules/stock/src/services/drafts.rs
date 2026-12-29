@@ -13,7 +13,7 @@ use contracts::stock::{
 use domain::pricing;
 use domain::{Currency, Money};
 use module_catalog::{NewProduct, NewSku, SkuInfo};
-use module_core::audit::{Action, Confirmed};
+use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -72,6 +72,7 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
     .await?;
     write_draft(&mut tx, ctx, t, id, h.store_id, input).await?;
     let changes = line_changes(&mut tx, &before, input).await?;
+    let after = r::lines(&mut tx, id).await?;
     let head_after: HeadRow = sqlx::query_as(
         "SELECT doc_date, supplier_id, supplier_doc_no, supplier_doc_date, comment FROM documents WHERE id = $1",
     )
@@ -79,6 +80,9 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
     .fetch_one(&mut *tx)
     .await?;
     let header = head_before.changed(&head_after);
+    let mut detail = audit::changes(&head_before.shown(&mut tx).await?, &head_after.shown(&mut tx).await?)?;
+    let (lines, fields) = line_details(&mut tx, &before, &after).await?;
+    detail.extend(lines);
     if t == DocType::Receipt {
         // Товар, заведённый в этом черновике и убранный «×», удаляется вместе со своей последней строкой.
         let skus: Vec<Uuid> = input.lines.iter().map(|l| l.sku_id).collect();
@@ -106,14 +110,19 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
         }
     }
     // Сохранение без изменений в историю не пишется; изменённая шапка — какими полями (замечание 295).
-    if !(changes.added.is_empty() && changes.removed.is_empty() && changes.qty.is_empty() && header.is_empty()) {
+    if !(changes.added.is_empty()
+        && changes.removed.is_empty()
+        && changes.qty.is_empty()
+        && header.is_empty()
+        && fields.is_empty())
+    {
         record(
             &mut tx,
             ctx,
             id,
             Action::Update,
             Confirmed::None,
-            serde_json::json!({ "lines": input.lines.len(), "added": changes.added, "removed": changes.removed, "qty": changes.qty, "header": header }),
+            serde_json::json!({ "lines": input.lines.len(), "added": changes.added, "removed": changes.removed, "qty": changes.qty, "header": header, "fields": fields, "changes": detail }),
             None,
         )
         .await?;
@@ -127,7 +136,11 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
 pub async fn lines_checked(db: &Db, ctx: &Ctx, id: Uuid, skus: &[Uuid]) -> AppResult<DocumentView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     lock_draft(&mut tx, ctx, DocType::Receipt, id, None).await?;
-    crate::repo::import::drop_doubts(&mut tx, id, skus).await?;
+    let checked = crate::repo::import::drop_doubts(&mut tx, id, skus).await?;
+    if checked > 0 {
+        let diff = serde_json::json!({ "event": "checked", "lines": checked });
+        record(&mut tx, ctx, id, Action::Update, Confirmed::None, diff, None).await?;
+    }
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -144,6 +157,18 @@ struct HeadRow {
 }
 
 impl HeadRow {
+    /// Поля шапки значениями — «было» и «стало» в «Истории» (ADR-0135).
+    async fn shown(&self, conn: &mut PgConnection) -> AppResult<serde_json::Value> {
+        let supplier: Option<String> = sqlx::query_scalar("SELECT name FROM suppliers WHERE id = $1")
+            .bind(self.supplier_id)
+            .fetch_optional(conn)
+            .await?;
+        Ok(serde_json::json!({
+            "doc_date": self.doc_date, "supplier": supplier, "supplier_doc_no": self.supplier_doc_no,
+            "supplier_doc_date": self.supplier_doc_date, "comment": self.comment,
+        }))
+    }
+
     /// Изменённые поля шапки — словами: «дата документа», «поставщик», «№ накладной», «дата накладной», «комментарий».
     fn changed(&self, after: &HeadRow) -> Vec<&'static str> {
         let mut out = Vec::new();
@@ -164,6 +189,70 @@ impl HeadRow {
         }
         out
     }
+}
+
+/// Больше стольких изменений строк в одну запись журнала не пишется: в накладной бывает и тысяча строк.
+const LOGGED_CHANGES: usize = 300;
+
+/// Строки черновика «было — стало»: количество, цены, причина, примечание, фото. Второе — какие поля, кроме количества,
+/// менялись, словами: для «Истории» самого документа.
+async fn line_details(
+    conn: &mut PgConnection,
+    before: &[r::LineRow],
+    after: &[r::LineRow],
+) -> AppResult<(Vec<audit::Change>, Vec<&'static str>)> {
+    let state = |l: &r::LineRow, reasons: &[(Uuid, String)]| {
+        let reason = reasons.iter().find(|(id, _)| Some(*id) == l.reason_id).map(|(_, n)| n);
+        serde_json::json!({
+            "qty": l.qty, "unit_cost": l.unit_cost, "sale_price": l.sale_price, "new_price": l.new_price,
+            "reason": l.reason_text.as_ref().or(reason), "line_comment": l.comment, "photos": l.photo_file_ids.len(),
+        })
+    };
+    let skus: Vec<Uuid> = before.iter().chain(after).map(|l| l.sku_id).collect();
+    let infos = module_catalog::sku_infos(&mut *conn, &skus).await?;
+    let ids: Vec<Uuid> = before.iter().chain(after).filter_map(|l| l.reason_id).collect();
+    let reasons: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, name FROM reasons WHERE id = ANY($1)")
+        .bind(&ids)
+        .fetch_all(conn)
+        .await?;
+    let name = |sku: Uuid| {
+        infos
+            .iter()
+            .find(|i| i.sku_id == sku)
+            .map(|i| super::goods_name(&i.name, i.size_label.as_deref()))
+            .unwrap_or_default()
+    };
+    // Один размер бывает в нескольких строках (списание по разным причинам): сравниваются по порядку.
+    let mut left: Vec<&r::LineRow> = before.iter().collect();
+    let mut out = Vec::new();
+    for l in after {
+        let at = left.iter().position(|b| b.sku_id == l.sku_id);
+        let Some(b) = at.map(|i| left.remove(i)) else {
+            out.extend(audit::Change::new("added", None, Some(l.qty.to_string())).map(|c| c.of(&name(l.sku_id))));
+            continue;
+        };
+        for c in audit::changes(&state(b, &reasons), &state(l, &reasons))? {
+            out.push(c.of(&name(l.sku_id)));
+        }
+    }
+    for b in left {
+        out.extend(audit::Change::new("removed", Some(b.qty.to_string()), None).map(|c| c.of(&name(b.sku_id))));
+    }
+    let known = [
+        ("unit_cost", "audit-line-unit-cost"),
+        ("sale_price", "audit-line-sale-price"),
+        ("new_price", "audit-line-new-price"),
+        ("reason", "audit-line-reason"),
+        ("line_comment", "audit-line-comment"),
+        ("photos", "audit-line-photos"),
+    ];
+    let fields = known
+        .iter()
+        .filter(|(f, _)| out.iter().any(|c| c.field == *f))
+        .map(|(_, key)| i18n::tr(key))
+        .collect();
+    out.truncate(LOGGED_CHANGES);
+    Ok((out, fields))
 }
 
 /// Что изменилось в строках черновика — для истории документа (замечание 237): добавленные и убранные товары,
@@ -286,11 +375,30 @@ pub async fn replace_new_product(
     }
     let p = &p;
     check_similar(&mut tx, h.store_id, id, p, Some(product_id)).await?;
+    let state =
+        "SELECT jsonb_build_object('product_name', p.name, 'article', p.article, 'factory_article', p.factory_article,
+            'color', p.color, 'material', p.material, 'brand', p.brand, 'gender', p.gender, 'season', p.season,
+            'sale_price', p.sale_price, 'type', t.name,
+            'sizes', (SELECT jsonb_agg(v.label ORDER BY v.sort_order) FROM skus s
+                      JOIN size_values v ON v.id = s.size_value_id WHERE s.product_id = p.id))
+         FROM products p LEFT JOIN product_types t ON t.id = p.type_id WHERE p.id = $1";
+    let was: Option<serde_json::Value> = sqlx::query_scalar(state)
+        .bind(product_id)
+        .fetch_optional(&mut *tx)
+        .await?;
     r::delete_product_lines(&mut tx, id, product_id).await?;
     if !module_catalog::delete_draft_product(&mut tx, ctx, id, product_id).await? {
         return Err(AppError::Validation(i18n::tr("receipt-catalog-product-locked").into()));
     }
     let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
+    let now: serde_json::Value = sqlx::query_scalar(state)
+        .bind(created.product_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let changes: Vec<audit::Change> = audit::changes(&was, &now)?
+        .into_iter()
+        .map(|c| c.of(p.name.trim()))
+        .collect();
     r::recalc_totals(&mut tx, id).await?;
     r::touch(&mut tx, id, by).await?;
     record(
@@ -299,7 +407,8 @@ pub async fn replace_new_product(
         id,
         Action::Update,
         Confirmed::None,
-        serde_json::json!({ "replaced_product": product_id, "new_product": created.product_id, "sizes": created.skus.len() }),
+        serde_json::json!({ "replaced_product": product_id, "new_product": created.product_id, "sizes": created.skus.len(),
+            "changes": changes }),
         None,
     )
     .await?;
@@ -456,6 +565,9 @@ pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
     // После отмены проведения документ — обычный черновик: удаляется, как любой (ADR-0036 п. 6). Движения и сторно
     // отменённого проведения в учёте остаются; удаление — в журнале действий с отметкой, что документ проводился.
     let was_posted = r::posted_at(&mut tx, id).await?.is_some();
+    // Что было в документе — в записи об удалении: самого документа больше нет (ADR-0135).
+    let lines = r::lines(&mut tx, id).await?;
+    let items = super::logged_items(&mut tx, &lines).await?;
     r::delete(&mut tx, id).await?;
     let removed = module_catalog::delete_draft_products(&mut tx, ctx, id).await?;
     // Размеры, которые черновик добавил к товарам из базы, уходят вместе с ним, если их не взял другой документ
@@ -463,15 +575,17 @@ pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
     let draft_skus = module_catalog::draft_sku_ids(&mut tx, id).await?;
     let keep = r::skus_in_other_docs(&mut tx, &draft_skus, id).await?;
     let sizes_removed = module_catalog::settle_draft_skus(&mut tx, ctx, id, &keep).await?;
-    // Роль — для выгрузки «Отправить журнал»: там нет имён, только роль и код сотрудника (ADR-0037 п. 2).
-    let role = module_auth::role_name(&mut tx, ctx.user()?).await?;
     record(
         &mut tx,
         ctx,
         id,
         Action::Delete,
         Confirmed::None,
-        serde_json::json!({ "doc_type": t.code(), "number": h.number, "draft_products_removed": removed, "draft_sizes_removed": sizes_removed, "was_posted": was_posted, "role": role }),
+        super::joined(
+            serde_json::json!({ "doc_type": t.code(), "number": h.number, "draft_products_removed": removed,
+                "draft_sizes_removed": sizes_removed, "was_posted": was_posted }),
+            items,
+        ),
         None,
     )
     .await?;

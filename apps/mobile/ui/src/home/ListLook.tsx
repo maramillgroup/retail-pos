@@ -17,7 +17,7 @@ export function ListLook({ onClose }: { onClose: () => void }) {
   const env = useEnv();
   const [open, setOpen] = useState<string | null>(null);
   const [, redraw] = useState(0);
-  const lists = SECTIONS.filter((s) => env.me.menu.some((m) => m.section === s)).flatMap((s) => tabsOf(env.me, s).flatMap((t) => (LISTS[`${s}/${t.key}`]?.fields ? [{ id: `${s}/${t.key}`, label: t.label }] : [])));
+  const lists = SECTIONS.filter((s) => env.me.menu.some((m) => m.section === s)).flatMap((s) => tabsOf(env.me, s).flatMap((t) => (LISTS[`${s}/${t.key}`]?.fields ? [{ id: `${s}/${t.key}`, label: t.key === "history" ? tr("history.title", { part: env.me.menu.find((m) => m.section === s)?.title ?? "" }) : t.label }] : [])));
   const list = lists.find((l) => l.id === open);
   const def = list && LISTS[list.id];
   const change = (run: () => void) => {

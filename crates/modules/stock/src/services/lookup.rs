@@ -111,7 +111,7 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
             .unwrap_or_default()
     };
     // Строки — от новых к старым; серия собирается в первую (самую новую) запись.
-    let mut out: Vec<(docs::HistoryRow, Option<[Vec<String>; 4]>)> = Vec::new();
+    let mut out: Vec<(docs::HistoryRow, Option<[Vec<String>; 5]>)> = Vec::new();
     for h in rows {
         let auto = h.action == "update" && h.comment.is_none();
         if !auto {
@@ -123,6 +123,7 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
             list(&h.changes, "removed"),
             list(&h.changes, "qty"),
             list(&h.changes, "header"),
+            list(&h.changes, "fields"),
         ];
         if let Some((last, Some(acc))) = out.last_mut()
             && last.user_id == h.user_id
@@ -142,7 +143,7 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
     }
     out.into_iter()
         .map(|(mut h, acc)| {
-            if let Some([added, removed, qty, header]) = acc {
+            if let Some([added, removed, qty, header, fields]) = acc {
                 let mut text: Vec<String> = Vec::new();
                 if !header.is_empty() {
                     text.push(i18n::t!("audit-header", list = header.join(", ")));
@@ -155,6 +156,9 @@ fn collapse_edits(rows: Vec<docs::HistoryRow>) -> Vec<docs::HistoryRow> {
                 }
                 if !qty.is_empty() {
                     text.push(i18n::t!("audit-qty", list = qty.join(", ")));
+                }
+                if !fields.is_empty() {
+                    text.push(i18n::t!("audit-line-fields", list = fields.join(", ")));
                 }
                 // Старые записи без подробностей — «изменён черновик», а не «позиций: 0» (замечание 295).
                 h.comment = Some(if text.is_empty() {
@@ -357,6 +361,17 @@ pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult
         .map(|x| (*x).to_owned())
         .collect();
     fields.dedup();
+    let was = all
+        .iter()
+        .find(|x| x.kind == f.kind)
+        .map(|x| x.fields.clone())
+        .unwrap_or_default();
+    let shown = |l: &[String]| (!l.is_empty()).then(|| l.join(", "));
+    let changes: Vec<module_core::audit::Change> =
+        module_core::audit::Change::new("label_fields", shown(&was), shown(&fields))
+            .map(|c| c.of(&f.kind))
+            .into_iter()
+            .collect();
     match all.iter_mut().find(|x| x.kind == f.kind) {
         Some(x) => x.fields = fields,
         None => all.push(LabelFields {
@@ -366,6 +381,7 @@ pub async fn save_label_fields(db: &Db, ctx: &Ctx, f: &LabelFields) -> AppResult
     }
     let value = serde_json::to_value(&all).map_err(|e| AppError::Internal(e.to_string()))?;
     module_core::settings::put(&mut tx, ctx.tenant_id, &settings_key(store), &value, by).await?;
+    module_core::audit::setting(&mut tx, ctx, "labels", changes).await?;
     tx.commit().await?;
     Ok(all)
 }

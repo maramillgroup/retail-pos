@@ -571,7 +571,7 @@ test("208: ошибка цены «от больше до» не раздвиг�
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   const panel = page.locator("#filters");
   // Замер — когда панель дозагрузилась (размеры приходят с сервера) и перестала меняться.
-  await expect(panel.getByRole("group", { name: "Размеры" }).getByRole("button").first()).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Размер", exact: true })).toBeVisible();
   let before = 0;
   await expect
     .poll(async () => {

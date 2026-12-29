@@ -184,6 +184,24 @@ pub async fn save(db: &Db, ctx: &Ctx, change: serde_json::Value) -> AppResult<Cu
         if !new_rules && let Some(o) = diff.as_object_mut() {
             o.remove("rules_text");
         }
+        // Поля анкеты — «было» и «стало»; тексты правил и приглашения длинные, о них — только что они изменены.
+        let plain = |s: &CustomerSettings| -> AppResult<serde_json::Value> {
+            let mut v = serde_json::to_value(s).map_err(|e| AppError::Internal(e.to_string()))?;
+            if let Some(o) = v.as_object_mut() {
+                o.retain(|k, _| !["rules_text", "signup_message", "sizes"].contains(&k.as_str()));
+            }
+            Ok(v)
+        };
+        let mut changes = audit::changes(&plain(&old)?, &plain(&new)?)?;
+        let edited = [
+            ("rules_text", old.rules_text != new.rules_text),
+            ("signup_message", old.signup_message != new.signup_message),
+            ("signup_sizes", old.sizes != new.sizes),
+        ];
+        for (field, _) in edited.iter().filter(|(_, changed)| *changed) {
+            changes.extend(audit::Change::new(field, None, Some("edited".into())));
+        }
+        diff["changes"] = serde_json::json!(changes);
         audit::record(
             &mut tx,
             audit::Entry {

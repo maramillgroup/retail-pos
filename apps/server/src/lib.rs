@@ -56,6 +56,7 @@ pub fn manifests() -> Vec<Manifest> {
         module_money::MANIFEST,
         module_analytics::MANIFEST,
         module_staff::MANIFEST,
+        module_history::MANIFEST,
         module_assistant::MANIFEST,
         module_search::MANIFEST,
         module_nkt::MANIFEST,
@@ -262,6 +263,7 @@ fn modules(assistant: Assistant) -> Router<AppState> {
     router = module_staff::routes().nest_into(router, "staff");
     router = module_assistant::routes().nest_into(router, "assistant");
     router = module_money::routes().nest_into(router, "money");
+    router = module_history::routes().nest_into(router, "history");
     router = module_analytics::home_routes().nest_into(router, "home");
     router = module_analytics::routes().nest_into(router, "analytics");
     module_search::routes()
