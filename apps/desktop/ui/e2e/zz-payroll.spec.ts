@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closeShift, confirmWith, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** «Табель и зарплата» (ADR-0070): схема, исправление дня, премия, выплата и отмена, аванс из кассы. Действия, без снимков. */
@@ -25,8 +25,7 @@ const go = (page: Page, hash: string) =>
 /** Подтвердить окно PIN-кодом владельца. */
 async function confirm(page: Page, name: string | RegExp, ok: string) {
   const ask = page.getByRole("dialog", { name });
-  await ask.getByLabel("PIN-код").fill("4821");
-  await ask.getByRole("button", { name: ok, exact: true }).click();
+  await confirmWith(ask, "4821", ok);
   await expect(ask).toHaveCount(0);
 }
 

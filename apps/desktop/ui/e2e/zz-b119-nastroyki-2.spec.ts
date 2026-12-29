@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, menuCloseShift, pick, receiveShoe, rolePin, typePin, openTill } from "./helpers";
+import { apiAs, closeShift, confirmWith, menuCloseShift, openTill, pick, receiveShoe, rolePin, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 616–637 к настройкам, ролям и кассе: то, что видно только в работе экранов. Остальное — тесты сервера. */
@@ -108,8 +108,7 @@ test("618, 633: код «Удаление товара из чека» — и н
     await table.getByRole("button", { name: /^Меньше: / }).click();
     const less = page.getByRole("dialog", { name: "Уменьшить количество на 1?" });
     await expect(total).toHaveAttribute("aria-label", /40\s000\s₸/);
-    await less.getByLabel("PIN-код").fill("4821");
-    await less.getByRole("button", { name: "Уменьшить", exact: true }).click();
+    await confirmWith(less, "4821", "Уменьшить");
     await expect(less).toHaveCount(0);
     await expect(total).toHaveAttribute("aria-label", /20\s000\s₸/);
 
@@ -122,11 +121,9 @@ test("618, 633: код «Удаление товара из чека» — и н
     await heldKey.click();
     await held.getByRole("button", { name: "Удалить", exact: true }).click();
     const drop = page.getByRole("dialog", { name: /^Удалить отложенный чек на / });
-    await drop.getByLabel("PIN-код").fill("0000");
-    await drop.getByRole("button", { name: "Удалить", exact: true }).click();
+    await confirmWith(drop, "0000", "Удалить");
     await expect(drop.getByRole("alert")).toContainText("Неверный PIN-код");
-    await drop.getByLabel("PIN-код").fill("4821");
-    await drop.getByRole("button", { name: "Удалить", exact: true }).click();
+    await confirmWith(drop, "4821", "Удалить");
     await expect(page.getByText("Отложенный чек удалён")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(held).toHaveCount(0);

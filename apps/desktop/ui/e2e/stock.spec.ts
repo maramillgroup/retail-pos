@@ -4,7 +4,7 @@ import { importXlsx } from "./demo-import";
 import { addDemoProducts } from "./demo-products";
 import { addDemoRevaluations } from "./demo-revaluations";
 import { PNG, addDemoWriteoffs, addDraftStates } from "./demo-writeoffs";
-import { clickPost, closePanel, docMenu, editPage, openLabels, openMore, openSetting, pair, pick, printHtml, printShot, saving, scanCode, shots, skipLabels, typePin } from "./helpers";
+import { clickPost, closePanel, confirmWith, docMenu, editPage, openLabels, openMore, openSetting, pair, pick, printHtml, printShot, saving, scanCode, shots, skipLabels, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -457,8 +457,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await page.getByRole("button", { name: "Провести" }).click();
     const dialog = page.getByRole("dialog", { name: "Провести списание" });
     await pair(page, "WriteoffDoc", "06-confirm-post");
-    await dialog.getByLabel("PIN-код").fill("4821");
-    await dialog.getByRole("button", { name: "Подтвердить" }).click();
+    await confirmWith(dialog, "4821", "Подтвердить");
     // Проведённое списание по макету WriteoffDone (ADR-0020, ADR-0067): со ссылкой на «Финансы › Расходы».
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
     await expect(page.getByRole("status").filter({ hasText: "Остатки уменьшены" })).toHaveText(/^Проведён \d\d\.\d\d\.\d{4} в \d\d:\d\d\. Остатки уменьшены, сумма записана в Финансы › Расходы\.$/);
@@ -711,8 +710,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await docMenu(page, "Отменить проведение");
     const wo = page.getByRole("dialog", { name: "Отменить проведение списания?" });
     await pick(wo, /^Причина отмены/, "Ошибка в количестве");
-    await wo.getByLabel("PIN-код").fill("4821");
-    await wo.getByRole("button", { name: "Отменить проведение" }).click();
+    await confirmWith(wo, "4821", "Отменить проведение");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // Черновик с жёлтой плашкой и строкой истории (ADR-0020 п. 2).
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
@@ -728,15 +726,13 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // Ни причины, ни PIN — одна подсказка про оба (замечание 58 к b1.2).
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(cancel.getByRole("alert")).toHaveText("Выберите причину и введите PIN-код из 4 цифр или отсканируйте бейдж");
-    await cancel.getByLabel("PIN-код").fill("4821");
-    await cancel.getByRole("button", { name: "Отменить проведение" }).click();
+    await confirmWith(cancel, "4821", "Отменить проведение");
     await expect(cancel.getByRole("alert")).toHaveText("Выберите причину");
     await pick(cancel, /^Причина отмены/, "Другое");
     await cancel.getByRole("button", { name: "Отменить проведение" }).click();
     await expect(cancel.getByRole("alert")).toHaveText("Напишите причину");
     await pick(cancel, /^Причина отмены/, "Ошибка в цене");
-    await cancel.getByLabel("PIN-код").fill("4821");
-    await cancel.getByRole("button", { name: "Отменить проведение" }).click();
+    await confirmWith(cancel, "4821", "Отменить проведение");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // Черновик с жёлтой плашкой и строкой истории «Отмена проведения · ошибка в цене».
@@ -992,8 +988,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     const confirm = page.getByRole("dialog", { name: "Провести переоценку" });
     await expect(confirm.getByLabel("PIN-код")).toBeVisible();
     await pair(page, "RevalueDoc", "06-confirm-post");
-    await confirm.getByLabel("PIN-код").fill("4821");
-    await confirm.getByRole("button", { name: "Подтвердить" }).click();
+    await confirmWith(confirm, "4821", "Подтвердить");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // Проведённая — экран RevalueDone: количество зафиксировано при проведении.
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
@@ -1104,8 +1099,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await docMenu(page, "Отменить проведение");
     const undo = page.getByRole("dialog", { name: "Отменить проведение переоценки?" });
     await pick(undo, /^Причина отмены/, "Ошибка в цене");
-    await undo.getByLabel("PIN-код").fill("4821");
-    await undo.getByRole("button", { name: "Отменить проведение" }).click();
+    await confirmWith(undo, "4821", "Отменить проведение");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
     await expect(page.getByRole("status").filter({ hasText: "Проведение отменено" })).toHaveText(/^Проведение отменено \d\d\.\d\d\.\d{4} в \d\d:\d\d: ошибка в цене$/);

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConfirmDialog, ConfirmPeopleContext } from "./confirm";
 import { setPinFree } from "./pin";
 import { PickList } from "./picklist";
@@ -214,13 +214,23 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
   it("без 4 цифр PIN не отправляет; с PIN — отправляет", async () => {
     const ok = vi.fn().mockResolvedValue(undefined);
     render(<ConfirmDialog variant="pin" title="Провести списание" okLabel="Подтвердить" danger={false} onConfirm={ok} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
+    // Кнопки действия нет: подтверждает четвёртая цифра (ADR-0118). Enter раньше неё называет ошибку.
+    expect(screen.queryByRole("button", { name: "Подтвердить" })).toBeNull();
+    fireEvent.submit(screen.getByRole("dialog"));
     expect(ok).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("PIN");
     fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "12a34" } });
-    fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
-    await Promise.resolve();
-    expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, "");
+    await waitFor(() => expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: null }, ""));
+  });
+
+  it("Enter сразу после четвёртой цифры не подтверждает второй раз", async () => {
+    const ok = vi.fn(() => new Promise<void>(() => {}));
+    render(<ConfirmDialog title="Внесение" okLabel="Провести" onConfirm={ok} onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
+    fireEvent.submit(screen.getByRole("dialog"));
+    fireEvent.submit(screen.getByRole("dialog"));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(ok).toHaveBeenCalledTimes(1);
   });
 
   it("«Проверка без PIN-кодов»: окно то же, поля PIN-кода нет, причина по-прежнему обязательна (ADR-0079)", async () => {
@@ -305,9 +315,7 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     expect(screen.queryByRole("option", { name: /Татьяна/ })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /Марина/ }));
     fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
-    fireEvent.click(screen.getByRole("button", { name: "Провести" }));
-    await Promise.resolve();
-    expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: "u2" }, "");
+    await waitFor(() => expect(ok).toHaveBeenCalledWith({ by: "pin", pin: "1234", user_id: "u2" }, ""));
   });
 
   it("снять со смены: подтверждает сам сотрудник, он выбран сразу, или тот, у кого есть право (замечание 900)", () => {
@@ -339,7 +347,6 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     const fail = vi.fn().mockRejectedValue(new Error("Неверный PIN-код"));
     render(<ConfirmDialog title="Отменить проведение приёмки?" okLabel="Отменить проведение" onConfirm={fail} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText("PIN-код"), { target: { value: "1234" } });
-    fireEvent.click(screen.getByRole("button", { name: "Отменить проведение" }));
     expect(await screen.findByText("Неверный PIN-код")).toBeTruthy();
   });
 

@@ -3,6 +3,7 @@ import { useBackdropClose } from "./backdrop";
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { useScanner } from "./scanner";
+import { usePinDone } from "./pin-done";
 import { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, pinRound, usePinFree } from "./pin";
 import { tr } from "./i18n";
 import { NoBreak } from "./nobreak";
@@ -254,7 +255,8 @@ export function ConfirmDialog({
   });
 
   const submit = (code: string) => {
-    if (blocked) return;
+    // Привычный Enter сразу после четвёртой цифры не отправляет код второй раз.
+    if (blocked || busy) return;
     if (!pin) {
       void run({ by: "pin", pin: "", user_id: null });
       return;
@@ -282,7 +284,9 @@ export function ConfirmDialog({
     if (pinRound() && v.length === PIN_LENGTH && !busy) submit(v);
   };
   // Кнопка действия нужна, где кроме PIN-кода есть причина: код могут набрать раньше неё.
-  const byDigit = pinRound() && pin && !free && !reasonLabel && !reasons;
+  const byDigit = pin && !free && !reasonLabel && !reasons;
+  // На компьютере — так же, но бейдж, отсканированный в поле, за PIN-код не принимается (ADR-0118).
+  usePinDone(code, () => submit(code), byDigit && !blocked && !busy && !pinRound());
   const pinInput = (
     <PinEntry place="dialog" inputRef={pinRef} value={code} invalid={error !== null} onChange={typed} onReject={() => setError(tr("kit.pin_digits_only"))} corner={<PinCorner who={confirms} disabled={busy} onAsk={(ask) => void run(ask)} />} />
   );

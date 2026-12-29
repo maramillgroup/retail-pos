@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closePanel, openMore, pick, resetViews, typePin } from "./helpers";
+import { closePanel, confirmWith, openMore, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Сотрудники и бейджи (ADR-0050; задача 3 пакета b1.14). Созданному сотруднику в конце закрывается доступ. */
@@ -42,10 +42,10 @@ async function printBadge(page: Page) {
   expect(await name.evaluate((el) => el.scrollHeight > el.clientHeight * 1.4), "имя на бейдже обрезано").toBe(false);
   await page.getByRole("dialog").getByRole("button", { name: "Печать", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "Выпустить новые бейджи?" });
-  await ask.getByLabel("PIN-код").fill("4821");
+  await expect(ask).toBeVisible();
   expect(issued).toBe(0);
   const answer = page.waitForResponse((r) => r.url().endsWith("/staff/badges"));
-  await ask.getByRole("button", { name: "Печатать", exact: true }).click();
+  await confirmWith(ask, "4821", "Печатать");
   const [badge] = (await (await answer).json()) as { code: string }[];
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: string }).__printed)).not.toBe("");
@@ -114,12 +114,10 @@ test("новый сотрудник: временный PIN один раз, б�
   await page.locator(".uk-dh").getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("menuitem", { name: "Закрыть доступ" }).click();
   const close = page.getByRole("dialog", { name: /^Закрыть доступ/ });
-  await close.getByLabel("PIN-код").fill("4821");
-  await close.getByRole("button", { name: "Закрыть доступ" }).click();
+  await confirmWith(close, "4821", "Закрыть доступ");
   await expect(close.getByRole("alert")).toBeVisible();
   await pick(close, "Причина", "Увольнение");
-  await close.getByLabel("PIN-код").fill("4821");
-  await close.getByRole("button", { name: "Закрыть доступ" }).click();
+  await confirmWith(close, "4821", "Закрыть доступ");
   await expect(page.locator(".uk-dh")).toContainText("Доступ закрыт");
   await expect(page.getByRole("table", { name: "История" })).toContainText("Увольнение");
   await expect(page.getByRole("button", { name: "Сбросить PIN-код" })).toHaveCount(0);
@@ -232,8 +230,7 @@ test("личный телефон: QR-код и 6 цифр в карточке, 
   await openStaff(page);
   await page.getByRole("table", { name: "Сотрудники" }).getByText("Татьяна").first().click();
   await page.getByRole("button", { name: "Подключить телефон" }).click();
-  await page.getByRole("dialog").getByLabel("PIN-код").fill("4821");
-  await page.getByRole("button", { name: "Показать код" }).click();
+  await confirmWith(page.getByRole("dialog"), "4821", "Показать код");
   const shown = page.getByRole("dialog", { name: "Личный телефон: Татьяна" });
   await expect(shown.getByRole("img")).toBeVisible();
   const code = ((await shown.getByLabel("Код подключения").textContent()) ?? "").replace(/\s/g, "");

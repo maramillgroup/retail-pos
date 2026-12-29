@@ -64,6 +64,19 @@ export async function typePin(page: Page, pin: string) {
 }
 
 /**
+ * Окно подтверждения: четвёртая цифра PIN-кода подтверждает сама (ADR-0118). Есть причина — остаётся и кнопка `ok`.
+ */
+export async function confirmWith(dialog: Locator, pin: string, ok: string | RegExp) {
+  const field = dialog.getByLabel("PIN-код");
+  await expect(field).toBeVisible();
+  const button = dialog.getByRole("button", { name: ok, exact: true });
+  const reason = (await dialog.locator(".uk-cf__reason").count()) > 0;
+  if (!reason) await expect(button).toHaveCount(0);
+  await field.fill(pin);
+  if (reason) await button.click();
+}
+
+/**
  * Пара «макет | программа» (ТЗ 12.7, шаг 6): экран снимается в размере артборда холста и кладётся рядом
  * со снимком макета `docs/mockups/<Экран>/<состояние>.png`. Результат — e2e/screenshots/pairs/<Экран>/.
  */

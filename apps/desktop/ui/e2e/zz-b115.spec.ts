@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, docMenu, newcomer, openSetting, pick, resetViews, typePin } from "./helpers";
+import { apiAs, closeShift, confirmWith, docMenu, newcomer, openSetting, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -161,24 +161,20 @@ test("466, 467, 468, 470: считает другой по своему PIN-ко
   await page.getByRole("button", { name: "Сменить ответственного" }).click();
   const ask = page.getByRole("dialog", { name: "Ответственный за подсчёт" });
   await pick(ask, "Сотрудник", `${who.name} — Продавец`);
-  await ask.getByLabel("PIN-код").fill(who.pin);
-  await ask.getByRole("button", { name: "Подтвердить" }).click();
+  await confirmWith(ask, who.pin, "Подтвердить");
   await expect(ask.getByRole("alert")).toContainText("PIN-код временный. Войдите под своим именем и задайте новый");
   // 470: вошла Дарья, считает Татьяна — по своему PIN-коду (задан в login.spec.ts); чужие цифры не подходят.
   await pick(ask, "Сотрудник", "Татьяна — Продавец");
-  await ask.getByLabel("PIN-код").fill("4821");
-  await ask.getByRole("button", { name: "Подтвердить" }).click();
+  await confirmWith(ask, "4821", "Подтвердить");
   await expect(ask.getByRole("alert")).toContainText("Неверный PIN-код");
-  await ask.getByLabel("PIN-код").fill("5937");
-  await ask.getByRole("button", { name: "Подтвердить" }).click();
+  await confirmWith(ask, "5937", "Подтвердить");
   await expect(ask).toHaveCount(0);
   await expect(page.getByText(/^Ответственный: Татьяна/)).toBeVisible();
   // Обратно — Дарья: сразу выбран тот, кто считает сейчас.
   await page.getByRole("button", { name: "Сменить ответственного" }).click();
   await expect(ask.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Татьяна");
   await pick(ask, "Сотрудник", "Дарья С. — Владелец");
-  await ask.getByLabel("PIN-код").fill("4821");
-  await ask.getByRole("button", { name: "Подтвердить" }).click();
+  await confirmWith(ask, "4821", "Подтвердить");
   await expect(ask).toHaveCount(0);
   await expect(page.getByText(/^Ответственный: Дарья/)).toBeVisible();
   // 471: вошла Татьяна — считающего спрашивают снова, Дарья молча не остаётся; вернулась Дарья — считает дальше.
@@ -211,8 +207,7 @@ test("466, 467, 468, 470: считает другой по своему PIN-ко
 
   await docMenu(page, "Отменить счёт");
   const cancel = page.getByRole("dialog", { name: "Отменить счёт?" });
-  await cancel.getByLabel("PIN-код").fill("4821");
-  await cancel.getByRole("button", { name: "Отменить счёт" }).click();
+  await confirmWith(cancel, "4821", "Отменить счёт");
   await expect(page.getByText("Черновик", { exact: true })).toBeVisible();
   await call("POST", `/stock/inventories/${doc.id}/delete`, {});
   await who.close();
@@ -238,8 +233,7 @@ test("470: у продавца в кассе продажу без остатк�
   const ask = page.getByRole("dialog", { name: "Нет на складе" });
   // У продавца права нет — выбран тот, у кого оно есть (замечание 617).
   await expect(ask.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Дарья С. — Владелец");
-  await ask.getByLabel("PIN-код").fill("4821");
-  await ask.getByRole("button", { name: "Продать" }).click();
+  await confirmWith(ask, "4821", "Продать");
   const pay = page.getByRole("dialog", { name: /^Оплата / });
   await expect(pay).toBeVisible();
   await page.keyboard.press("Escape");
