@@ -17,7 +17,7 @@ import { monthTitle } from "./months";
 const LIST = "money.expenses";
 
 const EXPENSES: [string, string, string] = trForms("money.expense_forms");
-const SOURCES: Record<string, string> = {
+export const SOURCES: Record<string, string> = {
   manual: tr("money.source_manual"),
   payroll: tr("money.source_payroll"),
   cash_out: tr("money.source_cash_out"),
@@ -28,12 +28,12 @@ const SOURCES: Record<string, string> = {
 const spent = (n: number) => formatMoney(-n);
 const own = (r: ExpenseRow) => r.source === "manual" || r.source === "payroll";
 
-function sourceHref(r: ExpenseRow): string {
+export function sourceHref(r: ExpenseRow): string {
   if (r.source === "cash_out") return `#/money/shifts/${r.source_id ?? ""}`;
   return stockHref(r.source === "inventory" ? "inventory" : "writeoffs", r.source_id ?? undefined);
 }
 
-function documentText(r: ExpenseRow): string {
+export function documentText(r: ExpenseRow): string {
   if (r.receipt) return tr("money.receipt_no", { number: noText(r.receipt.number) });
   if (r.source_number === null) return "—";
   if (r.source === "cash_out") return tr("common.shift_no", { shift: noText(r.source_number) });

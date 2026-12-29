@@ -72,7 +72,29 @@ export async function login(page: Page) {
   await expect(person(page).or(page.locator(".m-entry__own"))).toBeVisible();
   if (await person(page).count()) await pickPerson(page, /Дарья/);
   await typePin(page, readSeed().pin);
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+  await expect(bottom(page)).toBeVisible();
+}
+
+/** Меню внизу: пять постоянных кнопок (ADR-0127). */
+export const bottom = (page: Page) => page.getByRole("navigation", { name: "Меню" });
+/** Действия документа, карточки и выбранных строк — на месте меню. */
+export const actions = (page: Page) => page.getByRole("group", { name: "Действия" });
+
+/** «+» списка: один способ — сразу форма, несколько — лист с выбором. */
+export async function add(page: Page, name: string) {
+  const one = page.locator(".m-head").getByRole("button", { name, exact: true });
+  const many = page.locator(".m-head").getByRole("button", { name: "Добавить", exact: true });
+  await expect(one.or(many)).toBeVisible();
+  if (await one.count()) return one.click();
+  await many.click();
+  await page.getByRole("dialog", { name: "Добавить" }).getByRole("button", { name, exact: true }).click();
+}
+/** Шаг документа: «Шаг 2 Товары». */
+export const docStep = (page: Page, name: string) => page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name: new RegExp(`${name}$`) });
+/** Раздел — плиткой на «Главной». */
+export async function tile(page: Page, name: string) {
+  await page.evaluate(() => (window.location.hash = "#/home"));
+  await page.getByRole("navigation", { name: "Разделы" }).getByRole("button", { name, exact: true }).click();
 }
 
 /** Сдвиг строки пальцем: `by` — на сколько точек, вправо больше нуля. */

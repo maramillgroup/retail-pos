@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Icon, PhoneContext, filtersDiffer, fold, otherLayout, type IconName } from "@retail/ui-kit";
+import { ConfirmDialog, Icon, PhoneContext, filtersDiffer, fold, otherLayout, plural, type IconName } from "@retail/ui-kit";
 import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { useFilters, type FilterDef } from "@desktop/app/filters";
-import { useEnv, useLoad, type Env } from "../app/env";
+import { act, type ActScreen } from "../app/Act";
+import { failText, useEnv, useLoad, type Env } from "../app/env";
 import { phoneKit } from "../app/kit";
 import { go } from "../app/nav";
 import { PhotosShown, usePhotos, type PhotoList } from "../app/photos";
-import { phonePrefs, shareText } from "../app/phone";
-import { tr } from "../i18n";
-import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, PickSheet, type ActionItem } from "../ui/parts";
+import { phonePrefs } from "../app/phone";
+import { tr, trForms } from "../i18n";
+import { Bar } from "../ui/Bar";
+import { FilterChoice } from "../ui/Filters";
+import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, type ActionItem } from "../ui/parts";
 import { RowBody, Swipe, type RowView, type SwipeAction } from "../ui/Row";
+import { rowOf, tableOf, type FieldDef } from "./fields";
 import { PrintRows, type PrintJob } from "./PrintRows";
 
 /** Значения фильтров; пусто — фильтра нет, несколько — через «;» (ADR-0102). */
@@ -56,21 +60,33 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   match?: (r: R, q: string) => boolean;
   /** Фильтры на телефоне: сервер отдаёт этот список целиком. */
   keep?: (r: R, f: F) => boolean;
-  /** Строку можно печатать: у черновика печатать нечего. */
-  printable?: (r: R) => boolean;
+  /** Подпись первого столбца в таблице для печати: «Товар», «№». */
+  name?: string;
+  /** Сведения в строке — столбцы компьютера; какие показывать, выбирают в «Виде списков». */
+  fields?: FieldDef<R>[];
+  /** Экран, чьё окно «Поделиться» открывается сдвигом вправо; `null` — черновик, делиться нечем. */
+  act?: (r: R) => ActScreen | null;
+  /** «Поделиться» своим окном. */
+  share?: (r: R, env: Env) => void;
+  /** Человек: сдвиг вправо — «Позвонить», влево — WhatsApp. */
+  person?: (r: R, env: Env) => { right: SwipeAction[]; left: SwipeAction[] };
+  /** Сдвиг влево: отменить, вернуть, убрать. */
   left?: (r: R, env: Env, reload: () => void) => SwipeAction[];
-  actions?: (r: R, env: Env, reload: () => void) => ActionItem[];
+  /** Черновик, который сотрудник может удалить: сдвигом или несколько сразу. */
+  draft?: (r: R, env: Env) => boolean;
+  drop?: (r: R, env: Env) => Promise<unknown>;
   /** Печать строк: этикетки или таблица списка. */
   print?: (rows: R[], env: Env) => PrintJob | null;
   plus?: (env: Env) => ActionItem[];
-  menu?: (env: Env, reload: () => void, data: D | null) => ActionItem[];
+  /** Свои значки шапки: у уведомлений — «Прочитать все» и «Настройки». */
+  tools?: (env: Env, reload: () => void) => ActionItem[];
   /** Событие окна, по которому список загружается заново сразу. */
   reloadOn?: string;
   /** Над строками: сообщение с действием («Ноябрь закончился»). */
   top?: (data: D, env: Env, reload: () => void) => ReactNode;
   empty?: string;
   icon?: IconName;
-  /** В строках есть фото товара — его можно убрать в «⋯». */
+  /** В строках есть фото товара — его можно убрать в «Виде списков». */
   photos?: PhotoList;
 }
 
@@ -82,6 +98,9 @@ interface Saved {
 }
 
 const NONE: Filters = {};
+/** Порядок строк — последним полем «Фильтров»: своей кнопки у него нет. */
+const SORT = "~sort";
+const DRAFTS = trForms("m.draft_forms");
 const KIT = phoneKit(null);
 
 /** Строк за раз; следующие — когда до конца остаётся полтора экрана. */
@@ -96,7 +115,6 @@ interface ScreenProps<D, R> {
   def: ListDef<D, R, any>;
   title: string;
   chips?: ReactNode;
-  onMenu?: () => void;
   onBack?: () => void;
   q0?: string;
   /** Отбор по ссылке — временный: сохранённые фильтры списка он не меняет. */
@@ -109,7 +127,7 @@ export const ListScreen = <D, R>(p: ScreenProps<D, R>) => (
   </PhoneContext.Provider>
 );
 
-function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: ScreenProps<D, R>) {
+function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<D, R>) {
   const env = useEnv();
   const none: Filters = def.filter?.none ?? NONE;
   const start = useMemo<Saved>(() => {
@@ -123,12 +141,13 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
   const [q, setQ] = useState(back?.q ?? q0);
   const [asked, setAsked] = useState(q.trim());
   const [search, setSearch] = useState(q !== "");
-  const [panel, setPanel] = useState<"sort" | "menu" | "plus" | "picked" | null>(null);
-  const [row, setRow] = useState<R | null>(null);
+  const [panel, setPanel] = useState<"plus" | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  /** Черновики, об удалении которых спрашивает окно. */
+  const [dropping, setDropping] = useState<R[] | null>(null);
   const [job, setJob] = useState<PrintJob | null>(null);
   const look = phonePrefs().look;
-  const [photos, photoItem] = usePhotos(def.photos);
+  const [photos] = usePhotos(def.photos);
 
   useEffect(() => {
     const t = window.setTimeout(() => setAsked(q.trim()), 250);
@@ -141,17 +160,24 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
   };
   // Отбор ссылки ещё стоит — вид временный, не сохраняется; сняли его и ничего не выбрали — снова сохранённые фильтры (замечание 8 к b1.5).
   const link = useRef(preset ?? null);
-  const setFilters = (f: Filters) => {
+  const cleared = useRef(false);
+  const setFilters = ({ [SORT]: sort = "", ...f }: Filters) => {
     const of = link.current;
-    if (of && Object.keys(of).every((k) => f[k] === of[k])) return setState({ ...state, f });
+    if (of && Object.keys(of).every((k) => f[k] === of[k])) {
+      setState({ ...state, f, sort });
+      if (sort !== state.sort) keep({ v: 2, f: saved(), sort });
+      return;
+    }
     link.current = null;
-    const next = { ...state, f: of && f !== none && !filtersDiffer(f, none) ? saved() : f };
+    const next: Saved = { v: 2, sort, f: of && !cleared.current && !filtersDiffer(f, none) ? saved() : f };
+    cleared.current = false;
     setState(next);
     keep(next);
   };
-  const setSort = (sort: string) => {
-    setState({ ...state, sort });
-    keep({ v: 2, f: saved(), sort });
+  /** «Сбросить»: и запомненный отбор тоже. Порядок строк при сбросе — прежний, у снятия одной таблетки — тоже. */
+  const clear = () => {
+    cleared.current = true;
+    setFilters({ ...none, [SORT]: state.sort });
   };
   const server = def.match ? "" : asked;
   const { data, error, reload, stale } = useLoad(`${def.key} ${def.keep ? "" : JSON.stringify(state.f)} ${server}`, () => def.load(env, state.f, server));
@@ -211,58 +237,92 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
     return () => seen.disconnect();
   }, [rest, shown]);
 
+  const sorts = def.sorts ?? [];
+  const current = useMemo(() => ({ ...state.f, [SORT]: state.sort }), [state]);
   const bar = useFilters<Filters>({
-    filters: state.f,
+    filters: current,
     setFilters,
-    clear: () => setFilters(none),
-    none,
+    clear: () => {
+      cleared.current = true;
+      setFilters({ ...none, [SORT]: "" });
+    },
+    none: useMemo(() => ({ ...none, [SORT]: "" }), [none]),
     forms: def.filter?.forms ?? ["", "", ""],
     count: data && rows.length,
-    countOf: async (f) => {
+    countOf: async (draft) => {
+      const f = Object.fromEntries(Object.entries(draft).filter(([k]) => k !== SORT));
       if (def.keep && data) return found(data, f).length;
       return def.filter?.count ? def.filter.count(env, f, server) : found(await def.load(env, f, server), f).length;
     },
     valid: def.filter?.valid,
-    defs: def.filter?.fields(data, env) ?? [],
+    defs: [
+      ...((def.filter?.fields(data, env) as FilterDef<Filters>[] | undefined) ?? []),
+      ...(sorts.length > 1
+        ? [
+            {
+              key: SORT,
+              label: tr("m.sort"),
+              at: "money" as const,
+              type: "own" as const,
+              none: {},
+              text: () => "",
+              render: (f: Filters, change: (part: Filters) => void) => <FilterChoice label={tr("m.sort")} value={f[SORT] ?? ""} empty={sorts[0]?.label} options={sorts.slice(1).map((s) => [s.key, s.label] as const)} onChange={(v) => change({ [SORT]: v })} />,
+            },
+          ]
+        : []),
+    ],
   });
 
   const chosen = picked ? rows.filter((r) => picked.has(def.id(r))) : [];
-  const share = (list: R[]) =>
-    void shareText([title, ...list.map((r) => rowText(def.view(r, env)))].join("\n")).then(
-      (how) => how === "copied" && env.toast(tr("m.copied")),
-      () => env.toast(tr("kit.share_failed")),
-    );
-  const print = (list: R[]) => setJob(def.print?.(list, env) ?? { title, rows: list.map((r) => def.view(r, env)) });
+  const isDraft = (r: R) => def.draft?.(r, env) ?? false;
+  /** Несколько строк — таблицей списка: столбцы те же, что в «Виде списков»; у товаров и мест — ещё этикетки. */
+  const shareRows = (list: R[]) => {
+    const own = def.print?.(list, env);
+    setJob({ title, rows: [], table: own?.forms ? undefined : tableOf(def, list, env, def.name ?? tr("common.name")), ...own });
+  };
+  const right = (r: R): SwipeAction[] => {
+    if (def.person) return def.person(r, env).right;
+    if (isDraft(r)) return [];
+    const screen = def.act?.(r);
+    if (def.act && !screen) return [];
+    return [{ key: "share", label: tr("kit.share"), icon: "share", tone: "main", run: () => (def.share ? def.share(r, env) : screen ? act(env, screen, def.id(r), "share") : shareRows([r])) }];
+  };
+  const left = (r: R): SwipeAction[] => {
+    if (def.person) return def.person(r, env).left;
+    if (isDraft(r)) return [{ key: "drop", label: tr("common.delete"), icon: "trash", tone: "bad", run: () => setDropping([r]) }];
+    return def.left?.(r, env, reload) ?? [];
+  };
+  const drop = async (list: R[]) => {
+    try {
+      for (const r of list) await def.drop?.(r, env);
+      env.toast(tr("m.deleted"));
+    } catch (e) {
+      const text = failText(env, e, tr("m.delete_failed"));
+      if (text) env.toast(text);
+    }
+    setDropping(null);
+    setPicked(null);
+    reload();
+  };
   const open = (r: R) => {
     if (def.onTap?.(r, env, reload)) return;
     const href = def.href?.(r);
-    if (!href) return setRow(r);
+    if (!href) return;
     LEFT.set(def.key, { top: box.current?.scrollTop ?? 0, shown, q });
     go(href);
   };
   const plus = def.plus?.(env) ?? [];
-  const menu: ActionItem[] = [
-    ...(def.sorts && def.sorts.length > 1 ? [{ key: "sort", label: tr("m.sort"), icon: "readAll" as const, run: () => setPanel("sort") }] : []),
-    ...(rows.length ? [{ key: "select", label: tr("m.select"), icon: "checkCircle" as const, run: () => setPicked(new Set()) }] : []),
-    ...(rows.length ? [{ key: "print", label: tr("kit.print"), icon: "print" as const, run: () => print(rows) }] : []),
-    ...(rows.length ? [{ key: "share", label: tr("kit.share"), icon: "share" as const, run: () => share(rows) }] : []),
-    ...(look === "rows" ? photoItem : []),
-    ...(def.menu?.(env, reload, data) ?? []),
-  ];
-  const rowActions = (r: R): ActionItem[] => {
-    const href = def.href?.(r);
-    return [...(href ? [{ key: "open", label: tr("kit.open"), icon: "forward" as const, run: () => go(href) }] : []), ...(def.actions?.(r, env, reload) ?? []), { key: "select", label: tr("m.select"), icon: "checkCircle", run: () => setPicked(new Set([def.id(r)])) }];
-  };
   let group = "";
 
   return (
     <>
       {picked ? (
-        <Header title={tr("m.selected", { n: chosen.length })} onBack={() => setPicked(null)}>
-          <IconBtn icon="print" label={tr("kit.print")} disabled={!chosen.length} onClick={() => print(chosen)} />
-          <IconBtn icon="share" label={tr("kit.share")} disabled={!chosen.length} onClick={() => share(chosen)} />
-          <IconBtn icon="more" label={tr("m.actions")} onClick={() => setPanel("picked")} />
-        </Header>
+        <header className="m-head">
+          <IconBtn icon="close" label={tr("common.clear_selection")} onClick={() => setPicked(null)} />
+          <h1>
+            <span>{tr("m.selected", { n: chosen.length })}</span>
+          </h1>
+        </header>
       ) : search ? (
         <header className="m-head">
           <label className="m-search">
@@ -280,12 +340,11 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
           />
         </header>
       ) : (
-        <Header title={title} onMenu={onMenu} onBack={onBack}>
+        <Header title={title} onBack={onBack}>
           <IconBtn icon="search" label={tr("kit.search")} onClick={() => setSearch(true)} />
-          <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => go("#/scan")} />
           {def.filter && <IconBtn icon="filter" label={tr("kit.filters")} badge={bar.chips.length} onClick={bar.toolbar.onToggleFilters} />}
-          <IconBtn icon="more" label={tr("kit.actions")} disabled={!menu.length} onClick={() => setPanel("menu")} />
-          {plus.length > 0 && <IconBtn icon="plusBold" label={plus[0].label} accent onClick={() => (plus.length === 1 ? plus[0].run() : setPanel("plus"))} />}
+          {def.tools?.(env, reload).map((t) => <IconBtn key={t.key} icon={t.icon} label={t.label} onClick={t.run} />)}
+          {plus.length > 0 && <IconBtn icon="plusBold" label={plus.length > 1 ? tr("m.add") : plus[0].label} accent onClick={() => (plus.length === 1 ? plus[0].run() : setPanel("plus"))} />}
         </Header>
       )}
       {!picked && chips}
@@ -309,7 +368,7 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
                 onClick={() => {
                   setQ("");
                   setAsked("");
-                  setFilters(none);
+                  clear();
                 }}
               >
                 {tr("kit.reset_filters")}
@@ -322,7 +381,7 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
           <div className="m-rows">
             {rows.slice(0, shown).map((r) => {
               const id = def.id(r);
-              const v = def.view(r, env);
+              const v = rowOf(def, r, env);
               const g = def.group?.(r) ?? "";
               const head = g !== group ? g : "";
               group = g;
@@ -339,15 +398,8 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
                   <Swipe
                     label={rowText(v)}
                     selected={selected}
-                    left={picked ? [] : (def.left?.(r, env, reload) ?? (def.printable?.(r) === false ? [] : [{ key: "print", label: tr("kit.print"), icon: "print", tone: "main", run: () => print([r]) }]))}
-                    right={
-                      picked
-                        ? []
-                        : [
-                            { key: "share", label: tr("kit.share"), icon: "share", run: () => share([r]) },
-                            { key: "more", label: tr("m.actions"), icon: "more", run: () => setRow(r) },
-                          ]
-                    }
+                    left={picked ? [] : right(r)}
+                    right={picked ? [] : left(r)}
                     onTap={() => (picked ? toggle() : open(r))}
                     onHold={picked ? undefined : () => setPicked(new Set([id]))}
                   >
@@ -362,31 +414,26 @@ function Rows<D, R>({ def, title, chips, onMenu, onBack, q0 = "", preset }: Scre
       </div>
 
       {bar.panel}
-      {panel === "sort" && (
-        <PickSheet
-          title={tr("m.sort")}
-          options={(def.sorts ?? []).map((s) => ({ key: s.key, label: s.label }))}
-          value={state.sort}
-          onPick={(sort) => {
-            setSort(sort);
-            setPanel(null);
-          }}
-          onClose={() => setPanel(null)}
-        />
-      )}
-      {panel === "menu" && <ActionSheet title={title} actions={menu} onClose={() => setPanel((p) => (p === "menu" ? null : p))} />}
-      {panel === "plus" && <ActionSheet title={title} actions={plus} onClose={() => setPanel(null)} />}
-      {panel === "picked" && (
-        <ActionSheet
-          title={tr("m.selected", { n: chosen.length })}
-          actions={[
-            { key: "all", label: tr("kit.select_page"), icon: "readAll", run: () => setPicked(new Set(rows.map(def.id))) },
-            { key: "none", label: tr("common.clear_selection"), icon: "close", run: () => setPicked(null) },
+      {panel === "plus" && <ActionSheet title={tr("m.add")} actions={plus} onClose={() => setPanel((p) => (p === "plus" ? null : p))} />}
+      {picked && (
+        <Bar
+          items={[
+            { icon: "share", label: tr("kit.share"), disabled: !chosen.length || chosen.every(isDraft), title: tr(chosen.length ? "m.draft_no_share" : "m.pick_rows"), onClick: () => shareRows(chosen) },
+            { icon: "readAll", label: tr("m.select_all"), onClick: () => setPicked(new Set(rows.map(def.id))) },
+            ...(def.drop ? [{ icon: "trash" as const, label: tr("common.delete"), danger: true, disabled: !chosen.length || !chosen.every(isDraft), title: tr(chosen.length ? "m.only_drafts" : "m.pick_rows"), onClick: () => setDropping(chosen) }] : []),
           ]}
-          onClose={() => setPanel(null)}
         />
       )}
-      {row && <ActionSheet title={def.view(row, env).title} sub={def.view(row, env).sub} actions={rowActions(row)} onClose={() => setRow(null)} />}
+      {dropping && (
+        <ConfirmDialog
+          title={dropping.length === 1 ? tr("m.delete_draft_q") : tr("m.delete_drafts_q", { n: `${dropping.length} ${plural(dropping.length, DRAFTS)}` })}
+          text={dropping.length === 1 && dropping[0] ? rowText(rowOf(def, dropping[0], env)) : undefined}
+          okLabel={tr("common.delete")}
+          pin={false}
+          onConfirm={() => drop(dropping)}
+          onClose={() => setDropping(null)}
+        />
+      )}
       {job && <PrintRows job={job} onClose={() => setJob(null)} />}
     </>
   );

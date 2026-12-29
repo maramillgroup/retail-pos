@@ -228,7 +228,6 @@ test("«На смене»: у круглых цифр значок бейджа,
 test("возврат из карточки чека", async () => {
   await open("#/sales/checks");
   await page.locator(".m-rows .m-row").first().click();
-  await page.getByRole("button", { name: "Действия" }).click();
   await page.getByRole("button", { name: "Оформить возврат" }).click();
   const w = win(/^Возврат по чеку/);
   await expect(w).toBeVisible();

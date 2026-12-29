@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, confirmPin, login, opener, pickPerson, readSeed, register, watch } from "./helpers";
+import { actions, closeShift, confirmPin, docStep, login, opener, pickPerson, readSeed, register, tile, watch } from "./helpers";
 
 // Замечания проверки b1.21 на телефонах (1102–1136).
 test.describe.configure({ mode: "serial" });
@@ -47,8 +47,8 @@ test("1102, 1106: «Добавить товар» — количество и н
   ] as const) {
     await open(`#/stock/${list}`);
     await page.getByRole("button", { name, exact: true }).click();
-    await page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name: "Товары", exact: true }).click();
-    await page.getByRole("button", { name: "Добавить товар" }).click();
+    await docStep(page, "Товары").click();
+    await actions(page).getByRole("button", { name: "Добавить товар" }).click();
     await page.getByRole("combobox").first().fill("туфли");
     await page.getByRole("option").first().click();
     await expect(page.locator(box)).toBeVisible();
@@ -78,12 +78,7 @@ test("1105, 1125: сообщение называет то, что добави�
 test("1107: неверный PIN-код — цифры набираются снова без касания", async () => {
   await open("#/stock/writeoffs");
   await page.locator(".m-row", { hasText: "Проведён" }).last().click();
-  await page.getByRole("button", { name: "Действия" }).first().click();
-  await page.getByRole("button", { name: "Все действия" }).click();
-  await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
-  // Заголовок листа — «Действия», а не «Ещё» (1126).
-  await expect(last().getByRole("heading", { name: "Действия" })).toBeVisible();
-  await last().getByRole("button", { name: /Отменить проведение/ }).click();
+  await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
   const why = last().getByLabel(/^Причина/);
   await why.first().click();
   await page.getByRole("listbox").last().getByRole("option").nth(1).click();
@@ -146,7 +141,7 @@ test("1104, 1109: отложенный чек и история смены — �
   await closeShift(page);
 });
 
-test("1110: у роли без «Настроек» в меню есть «Этот телефон»", async () => {
+test("1110: у роли без «Настроек» «Этот телефон» есть в «Моём профиле»", async () => {
   await page.route("**/api/v1/auth/me", async (route) => {
     const me = (await (await route.fetch()).json()) as { menu: { section: string }[] };
     await route.fulfill({ json: { ...me, menu: me.menu.filter((m) => m.section !== "settings") } });
@@ -154,7 +149,8 @@ test("1110: у роли без «Настроек» в меню есть «Эт�
   await open("#/home");
   await page.reload();
   await login(page);
-  await page.getByRole("button", { name: "Меню" }).click();
+  await tile(page, "Персонал");
+  await page.getByRole("navigation", { name: "Персонал" }).getByRole("button", { name: "Мой профиль" }).click();
   await page.getByRole("button", { name: "Этот телефон" }).click();
   await expect(page.getByText("Версия")).toBeVisible();
   await page.unroute("**/api/v1/auth/me");
@@ -191,8 +187,7 @@ test("1119: «Новая инвентаризация» — лист снизу,
 test("1139: связь прервалась и вернулась — документ остаётся на своём шаге", async () => {
   await open("#/stock/writeoffs");
   await page.getByRole("button", { name: "Новое списание" }).click();
-  const steps = page.getByRole("navigation", { name: "Шаги документа" });
-  await steps.getByRole("button", { name: "Проверка", exact: true }).click();
+  await docStep(page, "Товары").click();
   await page.evaluate(() => {
     const w = window as unknown as { back: number };
     w.back = 0;
@@ -207,7 +202,7 @@ test("1139: связь прервалась и вернулась — докум
   await ask();
   await expect.poll(() => page.evaluate(() => (window as unknown as { back: number }).back)).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
-  await expect(steps.getByRole("button", { name: "Проверка", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(docStep(page, "Товары")).toHaveAttribute("aria-current", "step");
   // Пустой черновик удаляется, когда с него уходят: иначе «+» на другом телефоне открыл бы его только для просмотра.
   const dropped = page.waitForResponse((r) => r.url().endsWith("/delete"));
   await open("#/stock/writeoffs");
@@ -232,7 +227,7 @@ test("1140: набирали в поле и сразу нажали кнопку
   await expect(toast).toHaveText(title);
   await expect(toast).toBeHidden();
   // Кнопка — там, где уведомление появилось бы без поиска места: 136 px от низа экрана.
-  const next = page.getByRole("button", { name: "Далее: Товары" });
+  const next = docStep(page, "Товары");
   const size = page.viewportSize();
   const at = await next.boundingBox();
   if (!size || !at) throw new Error("кнопки нет на экране");
@@ -249,10 +244,7 @@ test("1140: набирали в поле и сразу нажали кнопку
 test("1150: причина своими словами, потом круглые цифры — клавиатура телефона закрывается", async () => {
   await open("#/stock/writeoffs");
   await page.locator(".m-row", { hasText: "Проведён" }).last().click();
-  await page.getByRole("button", { name: "Действия" }).first().click();
-  await page.getByRole("button", { name: "Все действия" }).click();
-  await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
-  await last().getByRole("button", { name: /Отменить проведение/ }).click();
+  await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
   await last().getByLabel(/^Причина/).first().click();
   await page.getByRole("option", { name: "Другое" }).click();
   const own = last().getByRole("textbox");

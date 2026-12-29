@@ -1,46 +1,77 @@
 import { useCallback, useEffect, useMemo, type ComponentType } from "react";
-import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, openWhatsApp, todayIso } from "@retail/ui-kit";
+import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, type MoreItem } from "@retail/ui-kit";
 import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
 import { mayStart } from "@desktop/app/security";
 import { noText } from "@desktop/app/docNumber";
 import { monthTitle } from "@desktop/modules/money/months";
 import { methodText } from "@desktop/modules/money/methods";
-import { CheckTape, promoText } from "@desktop/modules/pos/CheckTape";
-import { useReceiptLook } from "@desktop/modules/pos/receiptLook";
+import { promoText } from "@desktop/modules/pos/CheckTape";
 import { hhmm } from "@desktop/modules/pos/time";
-import { PrintExport } from "@desktop/modules/print/PrintExport";
-import { labelsOfDocs, labelsOfSkus } from "@desktop/modules/print/model";
 import { customerEvent, customerName, sizesText } from "@desktop/modules/sales/customerModel";
 import { receiptNo } from "@desktop/modules/sales/Receipts";
 import { orderNo } from "@desktop/modules/sales/orders/model";
+import { ProductCorrect } from "@desktop/modules/stock/products/ProductEdit";
 import { DocStepsView } from "@desktop/modules/stock/docSteps";
 import { GENDERS, KINDS, KIND_BY_TYPE, SEASONS, freeOf, qtyText, unitsText } from "@desktop/modules/stock/kinds";
 import { DocStepsScreen } from "../docs/DocStepsScreen";
 import { historyRow } from "../docs/history";
 import { ACTION_TEXT } from "@desktop/modules/stock/receipt/ReceiptDoc";
+import { act } from "../app/Act";
 import { useEnv, useLoad, type Env } from "../app/env";
 import { go, goBack } from "../app/nav";
 import { tr } from "../i18n";
+import { removeExpense, removePlace, removeSupplier, writeTo } from "../lists/actions";
 import { PrintRows } from "../lists/PrintRows";
-import { Block, Facts, Failed, Header, Line, Loading, Photo, Tag, type ActionItem } from "../ui/parts";
+import { Block, Facts, Failed, Header, Line, Loading, Photo, Tag } from "../ui/parts";
 import { Rows, cap, dots, facts, named, pairs } from "./rows";
 import { Payroll } from "../staff/payroll";
+import { CheckPrint } from "./CheckPrint";
 import { card, type CardProps, type CardSection } from "./CardScreen";
 
-const call = (phone: string): ActionItem => ({ key: "call", label: tr("m.call"), icon: "call", run: () => window.open(`tel:${phone}`) });
-const write = (phone: string, env: Env): ActionItem => ({ key: "whatsapp", label: "WhatsApp", icon: "whatsapp", run: () => void openWhatsApp(phone.replace(/\D/g, ""), "").catch(() => env.toast(tr("m.no_app"))) });
+const call = (phone: string): MoreItem => ({ icon: "call", label: tr("m.call"), href: `tel:${phone}` });
+const write = (phone: string, env: Env): MoreItem => ({ icon: "whatsapp", label: "WhatsApp", onClick: () => writeTo(phone, env) });
 
-/* Товар. Правят его только в приёмке, здесь — просмотр. */
+/** «Изменить» у товара, открытого из приёмки: та же форма, что в приёмке на компьютере (ADR-0093). */
+function Correct({ id, onSaved, onClose }: { id: string; onSaved: () => void; onClose: () => void }) {
+  const env = useEnv();
+  const { data: refs, error } = useLoad("refs", () => api.references(env.session));
+  useEffect(() => {
+    if (error) {
+      env.toast(error);
+      onClose();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
+  if (!refs) return null;
+  return (
+    <ProductCorrect
+      env={env}
+      refs={refs}
+      id={id}
+      onSaved={(_, wrong) => {
+        env.toast(wrong ?? tr("products.saved_history"));
+        onSaved();
+        onClose();
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+/* Товар: из списка — просмотр, из строки приёмки — ещё и «Изменить». */
 const Product = card<ProductScreen>(
   (env, id) => api.productScreen(env.session, id),
-  (d, env) => {
+  (d, env, reload, query) => {
     const c = d.card;
     const cost = env.can("stock.products.view_cost");
-    const skus = d.sizes.filter((s) => s.qty > 0).map((s) => s.sku_id);
     return {
       kind: tr("kit.product"),
       title: c.name,
-      share: dots([c.name, c.article, formatMoney(c.sale_price), d.sizes_text]),
+      share: "stock/products",
+      actions: [
+        ...(env.can("stock.revalue.draft") ? [{ icon: "percent" as const, label: tr("products.revalue"), disabled: !d.in_stock, title: d.in_stock ? undefined : tr("products.nothing_to_revalue"), onClick: () => act(env, "stock/products", c.id, "percent") }] : []),
+        ...(query.has("receipt") && env.can("stock.products.edit") ? [{ icon: "pencil" as const, label: tr("kit.edit"), onClick: () => env.show((close) => <Correct id={c.id} onSaved={reload} onClose={close} />) }] : []),
+      ],
       top: (
         <>
           <Photo id={c.photo_ids[0] ?? null} size="large" icon="stock" />
@@ -120,7 +151,6 @@ const Product = card<ProductScreen>(
           ),
         },
       ],
-      print: (close) => <PrintRows job={{ title: c.name, sub: c.article, rows: d.sizes.map((s) => ({ title: s.label ?? c.name, sub: s.barcode ?? "", value: String(s.qty) })), labels: skus.length ? { kind: "goods", byDoc: false, load: () => labelsOfSkus(env.session, skus) } : undefined }} onClose={close} />,
     };
   },
 );
@@ -138,7 +168,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
     const [d, history] = await Promise.all([api.document(env.session, id), api.history(env.session, id)]);
     return { d, history };
   },
-  ({ d, history }, env) => {
+  ({ d, history }, env, reload) => {
     const kind = KIND_BY_TYPE[d.doc_type] ?? "receipts";
     const info = KINDS[kind];
     // Строка — товар: размеры одного товара собраны вместе, как в списке.
@@ -159,12 +189,14 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
             tag: { text: qtyText(env.units, qty, l.unit_code), tone: "mute" as const },
             photo: l.product_photo_id,
           },
-          href: `#/stock/products/${l.product_id}`,
+          href: env.can("stock.products.view") ? `#/stock/products/${l.product_id}${kind === "receipts" ? "?receipt=1" : ""}` : undefined,
         },
       ];
     });
     return {
       kind: info.title,
+      share: `stock/${kind}`,
+      actions: env.can("stock.unpost") ? [{ icon: "xCircle", label: tr("common.unpost"), danger: true, onClick: () => act(env, `stock/${kind}`, d.id, "xCircle", reload) }] : [],
       photos: kind,
       title: `№ ${noText(d.number)}`,
       top: (
@@ -203,12 +235,6 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
           body: <Rows empty={tr("m.empty_list")} rows={history.map((h, i) => ({ key: `${h.at}${i}`, row: historyRow(h) }))} />,
         },
       ],
-      print: (close) => (
-        <PrintRows
-          job={{ title: `${info.title} № ${noText(d.number)}`, sub: dots([dmy(d.doc_date), d.supplier_name]), rows: rows.map((r) => r.row), labels: kind === "writeoffs" ? undefined : { kind: "goods", byDoc: true, load: () => labelsOfDocs(env.session, [d.id]) } }}
-          onClose={close}
-        />
-      ),
     };
   },
 );
@@ -237,30 +263,6 @@ function Doc(p: CardProps) {
 /* Чек */
 const PAY: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card") };
 const CHECK_EVENTS: Record<string, string> = { sale: tr("common.sale"), return: tr("common.return"), copy: tr("pos.print_copy"), fiscal: tr("sales.fiscal_check") };
-
-/** Печать чека и его копии на чековом принтере, в файл или через «Поделиться». */
-export function CheckPrint({ check, onClose, onPrinted }: { check: CheckView; onClose: () => void; onPrinted: () => void }) {
-  const env = useEnv();
-  const [look] = useReceiptLook(env.session);
-  const title = `${check.kind === "return" ? tr("common.return") : tr("kit.check")} ${receiptNo(check.kind, check.number)}`;
-  const file = `${title} ${dmy(todayIso())}`;
-  const tape = (copy: boolean) => <CheckTape check={check} store={env.me.store_name} look={look} copy={copy} fiscal={check.fiscal_number ?? ""} />;
-  return (
-    <PrintExport
-      session={env.session}
-      storeName={env.me.store_name}
-      title={title}
-      subtitle={formatDateTime(check.at)}
-      forms={[
-        { key: "check", title: tr("kit.check"), desc: tr("print.check_desc"), fileName: file, tape: tape(false) },
-        { key: "copy", title: tr("print.check_copy"), desc: tr("print.check_copy_desc"), fileName: `${file} ${tr("print.copy_word")}`, tape: tape(true) },
-      ]}
-      onError={env.toast}
-      onPrinted={onPrinted}
-      onClose={onClose}
-    />
-  );
-}
 
 const Check = card<CheckView>(
   (env, id) => api.receipt(env.session, id),
@@ -314,8 +316,6 @@ const Check = card<CheckView>(
       kind: ret ? tr("common.return") : tr("kit.check"),
       title: receiptNo(c.kind, c.number),
       photos: "check",
-      full: false,
-      share: dots([`${ret ? tr("common.return") : tr("kit.check")} ${receiptNo(c.kind, c.number)}`, formatDateTime(c.at), c.lines.map((l) => dots([l.name, l.size_label])).join("; "), money(c.total)]),
       top: (
         <div className="m-price">
           <b>{money(c.total)}</b>
@@ -323,8 +323,8 @@ const Check = card<CheckView>(
         </div>
       ),
       sections,
-      actions: returnable ? [{ key: "return", label: tr("pos.make_return"), icon: "undo", run: () => go(`#/pos/return/${c.id}`) }] : [],
-      print: (close) => <CheckPrint check={c} onClose={close} onPrinted={() => void api.receiptPrinted(env.session, c.id).then(reload, () => undefined)} />,
+      actions: returnable ? [{ icon: "undo", label: tr("pos.make_return"), short: tr("m.bar_return"), danger: true, href: `#/pos/return/${c.id}` }] : [],
+      share: (close) => <CheckPrint check={c} onClose={close} onPrinted={() => void api.receiptPrinted(env.session, c.id).then(reload, () => undefined)} />,
     };
   },
 );
@@ -332,13 +332,15 @@ const Check = card<CheckView>(
 /* Смена */
 const Shift = card<ShiftDetail>(
   (env, id) => api.shiftDetail(env.session, id),
-  (d, env) => {
+  (d, env, reload) => {
     const r = d.report;
     const s = r.shift;
     const closed = s.status === "closed";
     const diff = r.cash_diff;
     return {
       kind: tr("common.shift"),
+      share: "money/cash",
+      actions: closed && r.z_sum === null ? [{ icon: "file", label: tr("money.add_z_report"), short: tr("money.z_report"), onClick: () => act(env, "money/cash", s.id, "file", reload) }] : [],
       title: `№ ${noText(s.number)}`,
       top: (
         <div className="m-price">
@@ -400,7 +402,7 @@ const Shift = card<ShiftDetail>(
 /* Покупатель */
 const Customer = card<CustomerView>(
   (env, id) => api.customer(env.session, id),
-  (d, env) => {
+  (d, env, _, __, gone) => {
     const c = d.customer;
     return {
       kind: tr("sales.customer"),
@@ -454,7 +456,12 @@ const Customer = card<CustomerView>(
           ),
         },
       ],
-      actions: [call(c.phone), write(c.phone, env)],
+      share: "sales/customers",
+      edit: env.can("sales.customers.edit"),
+      actions: [
+        ...(c.phone ? [call(c.phone), write(c.phone, env)] : []),
+        ...(env.can("sales.customers.delete") ? [{ icon: "trash" as const, label: tr("customers.erase"), danger: true, onClick: () => act(env, "sales/customers", c.id, "trash", gone) }] : []),
+      ],
     };
   },
 );
@@ -466,10 +473,12 @@ const Supplier = card<SupplierRow>(
     if (!row) throw new RequestError(404, "not_found", tr("kit.nothing_found"));
     return row;
   },
-  (r, env) => {
+  (r, env, _, __, gone) => {
     const s = r.supplier;
+    const manage = env.can("stock.suppliers.manage");
     return {
       kind: tr("common.supplier"),
+      edit: manage,
       title: s.name,
       sections: [
         {
@@ -502,7 +511,9 @@ const Supplier = card<SupplierRow>(
           ),
         },
       ],
-      actions: [...(s.phone ? [call(s.phone)] : []), ...(s.whatsapp || s.phone ? [write(s.whatsapp ?? s.phone ?? "", env)] : [])],
+      actions: [...(s.phone ? [call(s.phone)] : []), ...(s.whatsapp || s.phone ? [write(s.whatsapp ?? s.phone ?? "", env)] : []),
+        ...(manage ? [{ icon: "trash" as const, label: tr("suppliers.delete"), danger: true, disabled: r.receipts > 0, title: r.receipts > 0 ? tr("suppliers.cannot_delete_text", { receipts: r.receipts }) : undefined, onClick: () => removeSupplier(env, r, gone) }] : []),
+      ],
     };
   },
 );
@@ -515,8 +526,11 @@ const Place = card<{ row: PlaceRow; goods: PlaceGoods[] }>(
     if (!row) throw new RequestError(404, "not_found", tr("kit.nothing_found"));
     return { row, goods };
   },
-  ({ row, goods }) => ({
+  ({ row, goods }, env, _, __, gone) => ({
     kind: row.zone_name,
+    share: (close) => <PrintRows job={{ title: tr("places.place_code", { code: row.place.code }), sub: row.zone_name, rows: goods.map((g) => ({ title: g.name, sub: dots([g.article, g.sizes.join(", ")]), value: pairs(g.qty) })), labels: { kind: "places", places: [row.place] } }} onClose={close} />,
+    edit: env.can("stock.places.manage"),
+    actions: env.can("stock.places.manage") && !row.place.disabled ? [{ icon: "trash", label: tr("places.remove_place"), short: tr("m.remove"), danger: true, disabled: row.qty > 0, title: row.qty > 0 ? tr("places.move_goods_first") : undefined, onClick: () => removePlace(env, row, gone) }] : [],
     photos: "place",
     title: row.place.code,
     sections: [
@@ -543,10 +557,11 @@ const Place = card<{ row: PlaceRow; goods: PlaceGoods[] }>(
 /* Расход */
 const Expense = card<ExpenseView>(
   (env, id) => api.expense(env.session, id),
-  ({ row: e, locked, history }) => ({
+  ({ row: e, locked, history }, env, _, __, gone) => ({
     kind: tr("m.expense"),
     // Списание и изъятие правят там, где они созданы.
-    full: e.source === "manual" || e.source === "payroll",
+    edit: (e.source === "manual" || e.source === "payroll") && (locked ?? true),
+    actions: e.source === "manual" || e.source === "payroll" ? [{ icon: "trash", label: tr("common.delete"), danger: true, disabled: Boolean(locked), title: locked ?? undefined, onClick: () => void removeExpense(env, e.id, gone) }] : [],
     title: e.category,
     top: (
       <div className="m-price">

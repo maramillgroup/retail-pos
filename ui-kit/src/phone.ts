@@ -9,7 +9,7 @@ import type { MoreItem } from "./list";
 export interface PhoneKit {
   /** Место для значков в шапке; `null` — шапка ещё не нарисована. */
   slot: HTMLElement | null;
-  Tool: ComponentType<{ icon: IconName; label: string; badge?: number; onClick: () => void }>;
+  Tool: ComponentType<{ icon: IconName; label: string; badge?: number; ok?: boolean; onClick: () => void }>;
   Sheet: ComponentType<{ title: string; onClose: () => void; children: ReactNode }>;
   /** Страница «Фильтры» с закреплённой шапкой; `onReset` нет — сбрасывать нечего (ADR-0102). */
   Filters: ComponentType<{ found?: string | null; onReset?: () => void; onShow: () => void; invalid: boolean; showLabel: string; onClose: () => void; children: ReactNode }>;
@@ -17,6 +17,14 @@ export interface PhoneKit {
   Choice: ComponentType<{ label: string; value: string; options: readonly (readonly [string, string, string?])[]; many?: boolean; empty?: string; onChange: (v: string) => void }>;
   Period: ComponentType<{ label: string; value: string; today: string; future?: boolean; onChange: (v: string) => void }>;
   Menu: ComponentType<{ title: string; items: MoreItem[]; onClose: () => void }>;
+  /** Действия документа и карточки: внизу экрана, все сразу, красное последним (ADR-0127). */
+  Bar: ComponentType<{ items: MoreItem[] }>;
+  /** Экран открыт ради одного действия: сам он не показан, показано только окно или форма действия. `started` — уже открыто. */
+  act?: { icon: IconName; started: boolean;
+    /** Поля уже открывали: следующий просмотр — возврат к карточке. */
+    opened?: boolean;
+    /** Документ забрали на этот телефон: начать то же действие заново. */
+    restart?: () => void; onStart?: () => void; onMissing: (why?: string) => void };
 }
 
 export const PhoneContext = createContext<PhoneKit | null>(null);

@@ -8,17 +8,17 @@ import { tabsOf } from "../app/sections";
 import { tr } from "../i18n";
 import { PinSheet } from "../ui/Pin";
 import { IconSheet } from "./IconSheet";
-import { ProfilePage } from "./Profile";
+import { ListLook } from "./ListLook";
 import { Block, Chips, Header, IconBtn, Line, PickSheet, Seg, Switch } from "../ui/parts";
 
 /** «server-v0.1.0-b1.21-phone.1» → «b1.21-phone.1»: сборка — как у программы на компьютере (замечание 1116). */
 export const buildName = (v: string) => /b\d+\.\d+.*$/.exec(v)?.[0] ?? v;
 
 /** «Настройки › Этот телефон»: действует только на этом телефоне. */
-export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?: () => void }) {
+export function PhonePage({ onUnlink, full }: { onUnlink: () => void; /** У роли есть «Настройки»: видны и остальные вкладки. */ full: boolean }) {
   const env = useEnv();
   const [p, setP] = useState(phonePrefs);
-  const [open, setOpen] = useState<"start" | "unlink" | "profile" | "icon" | null>(null);
+  const [open, setOpen] = useState<"start" | "unlink" | "lists" | "icon" | null>(null);
   const save = (x: Partial<typeof p>) => setP(savePhonePrefs(x));
   const tabs = tabsOf(env.me, "settings");
   const starts = env.me.menu.map((m) => ({ key: m.section as string, label: m.title }));
@@ -26,20 +26,21 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
   const chips: ReactNode = <Chips label={tr("settings.settings")} items={tabs} current="phone" onPick={(k) => goRoot(tabs.find((t) => t.key === k)?.href ?? "#/")} />;
   return (
     <>
-      <Header title={tr(onMenu ? "settings.settings" : "m.phone_page")} onMenu={onMenu} onBack={onMenu ? undefined : () => goBack("#/")}>
+      <Header title={tr(full ? "settings.settings" : "m.phone_page")} onBack={() => goBack("#/home")}>
         <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
       </Header>
-      {onMenu && chips}
+      {full && chips}
       <div className="m-scroll">
         <Block label={tr("m.phone_page")}>
           <Line title={tr("m.start_screen")} value={start} onClick={() => setOpen("start")} />
           <span className="m-label m-gap">{tr("m.list_look")}</span>
           <Seg label={tr("m.list_look")} value={p.look} options={[["rows", tr("m.look_rows")], ["compact", tr("m.look_compact")]] as const} onChange={(look) => save({ look })} />
+          <Line title={tr("m.list_fields")} sub={tr("m.list_fields_sub")} onClick={() => setOpen("lists")} />
           <Switch label={tr("m.scan_sound")} on={p.vibrate} onChange={(vibrate) => save({ vibrate })} />
           {!inApp() && <Line title={tr("m.icon_title")} onClick={() => setOpen("icon")} />}
         </Block>
         <Block label={env.me.display_name}>
-          <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => setOpen("profile")} />
+          <Line title={tr("app.my_profile")} sub={`${env.me.display_name} · ${env.me.role_name}`} onClick={() => go("#/staff/me")} />
           <Line title={tr("m.device_type")} value={tr(env.me.own_device ? "m.device_personal" : "m.device_shared")} onClick={env.me.permissions.includes("settings.devices") ? () => go(`#/settings/security?card=${encodeURIComponent(tr("settings.devices_of_store"))}`) : undefined} />
           <Line title={tr("common.appearance")} onClick={() => go("#/settings/look")} />
         </Block>
@@ -74,7 +75,7 @@ export function PhonePage({ onUnlink, onMenu }: { onUnlink: () => void; onMenu?:
         />
       )}
       {open === "icon" && <IconSheet onClose={() => setOpen(null)} />}
-      {open === "profile" && <ProfilePage onClose={() => setOpen(null)} />}
+      {open === "lists" && <ListLook onClose={() => setOpen(null)} />}
     </>
   );
 }

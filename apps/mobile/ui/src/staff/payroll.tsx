@@ -15,7 +15,7 @@ import { card } from "../cards/CardScreen";
 import { Rows, cap, dots, facts } from "../cards/rows";
 import type { ListDef } from "../lists/ListScreen";
 import { PrintRows } from "../lists/PrintRows";
-import { Block, Btn, Facts, Tag, type ActionItem } from "../ui/parts";
+import { Block, Btn, Facts, Tag } from "../ui/parts";
 
 const SHIFTS = trForms("pay.shift_forms");
 const canPay = (env: Env) => env.can("staff.payroll.pay");
@@ -76,6 +76,17 @@ export const payroll: ListDef<Timesheet, PayRow> = {
   id: ({ r }) => r.user_id,
   match: ({ r }, q) => r.name.toLowerCase().includes(q),
   view: ({ r }) => view(r),
+  name: tr("common.employee"),
+  fields: [
+    { key: "role", label: tr("common.role"), off: true, text: ({ r }) => r.role_name },
+    { key: "shifts", label: tr("m.shifts_hours"), text: ({ r }) => shiftsText(r) },
+    { key: "scheme", label: tr("pay.scheme_col"), off: true, named: true, text: ({ r }) => schemeText(r.scheme) },
+    { key: "carry", label: tr("pay.carry"), off: true, text: ({ r }) => r.carry !== 0 && `${tr("pay.carry")} ${formatMoney(r.carry)}`, long: ({ r }) => formatMoney(r.carry) },
+    { key: "accrued", label: tr("pay.accrued"), text: ({ r }) => `${tr("pay.accrued")} ${formatMoney(r.accrued)}`, long: ({ r }) => formatMoney(r.accrued) },
+    { key: "paid", label: tr("pay.paid"), text: ({ r }) => r.paid !== 0 && `${tr("pay.paid")} ${formatMoney(r.paid)}`, long: ({ r }) => formatMoney(r.paid) },
+    { key: "due", label: tr("pay.due"), at: "value" },
+    { key: "state", label: tr("kit.status"), at: "tag" },
+  ],
   href: ({ r, sheet }) => `#/staff/timesheet/${r.user_id}?month=${sheet.month}`,
   filter: {
     none: { month: "" },
@@ -93,7 +104,6 @@ export const payroll: ListDef<Timesheet, PayRow> = {
     const list = rows.map((x) => x.r);
     return { title: tr("settings.timesheet_and_pay"), sub: monthTitle(sheet.month), rows: list.map(view), forms: forms(sheet, list) };
   },
-  menu: (env, reload, sheet) => (sheet && canPay(env) ? monthActions(env, sheet, reload) : []),
   top: (sheet, env, reload) => {
     const check = checkText(sheet.rows);
     const pay = canPay(env);
@@ -107,6 +117,11 @@ export const payroll: ListDef<Timesheet, PayRow> = {
           </Block>
         )}
         {sheet.closed_at && <p className="m-group">{tr("pay.is_closed", { month: monthTitle(sheet.month) })}</p>}
+        {pay && sheet.can_reopen && (
+          <Block>
+            <Btn onClick={() => askMonth(env, sheet, "reopen", reload)}>{`${tr("money.reopen_month")}: ${monthTitle(sheet.can_reopen)}`}</Btn>
+          </Block>
+        )}
       </>
     );
   },
@@ -116,11 +131,6 @@ const thisMonth = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
-
-const monthActions = (env: Env, sheet: Timesheet, reload: () => void): ActionItem[] => [
-  ...(sheet.can_close ? [{ key: "close", label: `${tr("money.close_month")}: ${monthTitle(sheet.can_close)}`, icon: "lock" as const, run: () => askMonth(env, sheet, "close", reload) }] : []),
-  ...(sheet.can_reopen ? [{ key: "reopen", label: `${tr("money.reopen_month")}: ${monthTitle(sheet.can_reopen)}`, icon: "undo" as const, run: () => askMonth(env, sheet, "reopen", reload) }] : []),
-];
 
 const WEEKDAYS = [tr("kit.sun"), tr("kit.mon"), tr("kit.tue"), tr("kit.wed"), tr("kit.thu"), tr("kit.fri"), tr("kit.sat")];
 const weekday = (day: string) => (WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? "").toLowerCase();
@@ -168,8 +178,6 @@ export const Payroll = card<{ sheet: Timesheet; r: TimesheetRow }>(
     return {
       kind: monthTitle(sheet.month),
       title: r.name,
-      full: false,
-      share: dots([r.name, monthTitle(sheet.month), shiftsText(r), `${tr("pay.accrued")} ${formatMoney(r.accrued)}`, `${tr("pay.paid")} ${formatMoney(r.paid)}`, `${tr("pay.due")} ${formatMoney(r.due)}`]),
       top: (
         <div className="m-price">
           <b>{formatMoney(r.due)}</b>
@@ -185,13 +193,6 @@ export const Payroll = card<{ sheet: Timesheet; r: TimesheetRow }>(
             <>
               <Block label={tr("m.totals")}>
                 <Facts items={facts([[tr("pay.accrued"), formatMoney(r.accrued)], [tr("pay.paid"), formatMoney(r.paid)], [tr("pay.due"), formatMoney(r.due)], [tr("pay.shifts_col"), String(r.shifts)], [tr("staff.hours"), hoursText(r.minutes)], [tr("pay.scheme"), schemeText(r.scheme)]])} />
-                {pay && (
-                  <div className="m-block__act">
-                    <Btn kind="main" onClick={payOut}>
-                      {tr("pay.pay")}
-                    </Btn>
-                  </div>
-                )}
               </Block>
               <h2 className="m-group">{tr("m.pay_made_of")}</h2>
               <Rows rows={lines} empty={tr("pay.slip_empty")} />
@@ -240,8 +241,8 @@ export const Payroll = card<{ sheet: Timesheet; r: TimesheetRow }>(
           ),
         },
       ],
-      actions: [...(pay ? [{ key: "pay", label: tr("pay.pay"), icon: "money" as const, run: payOut }, ...monthActions(env, sheet, reload)] : [])],
-      print: (close) => <PrintRows job={{ title: r.name, sub: monthTitle(sheet.month), rows: [...lines.map((l) => l.row), { title: tr("pay.due"), value: formatMoney(r.due) }], forms: forms(sheet, [r]) }} onClose={close} />,
+      actions: pay ? [{ icon: "money", label: tr("pay.pay"), short: tr("pay.pay"), onClick: payOut }] : [],
+      share: (close) => <PrintRows job={{ title: r.name, sub: monthTitle(sheet.month), rows: [...lines.map((l) => l.row), { title: tr("pay.due"), value: formatMoney(r.due) }], forms: forms(sheet, [r]) }} onClose={close} />,
     };
   },
 );

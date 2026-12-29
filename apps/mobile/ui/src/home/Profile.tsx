@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { confirmLeave } from "@retail/ui-kit";
 import { api, type FaceStatus } from "@desktop/api/client";
 import { ChangePinForm } from "@desktop/app/ChangePin";
 import { failText, useEnv } from "../app/env";
+import { go } from "../app/nav";
 import { faceChanged, faceText, useFaceAvailable } from "../app/face";
 import { tr } from "../i18n";
 import { FaceSheet } from "../ui/FaceSheet";
-import { Block, Btn, Line, Page, Sheet, Switch, initial } from "../ui/parts";
+import { Block, Btn, Header, IconBtn, Line, Page, Sheet, Switch, initial } from "../ui/parts";
 
 /** Кто вошёл: первая буква, имя и роль. */
 function Who() {
@@ -23,10 +24,10 @@ function Who() {
 }
 
 /**
- * «Мой профиль» (макет «Вход, выход и подтверждения», страница 3): Face ID — одна настройка на вход и на подтверждения,
+ * «Персонал › Мой профиль» (макет «Вход, выход и подтверждения», страница 3): Face ID — одна настройка на вход и на подтверждения,
  * только на личном телефоне, — и смена своего PIN-кода.
  */
-export function ProfilePage({ onClose }: { onClose: () => void }) {
+export function ProfilePage({ chips, onBack }: { chips?: ReactNode; onBack: () => void }) {
   const env = useEnv();
   const { session, me, toast } = env;
   const can = useFaceAvailable();
@@ -46,7 +47,12 @@ export function ProfilePage({ onClose }: { onClose: () => void }) {
     }
   };
   return (
-    <Page title={tr("app.my_profile")} onBack={onClose}>
+    <>
+      <Header title={tr(chips ? "kit.staff" : "app.my_profile")} onBack={onBack}>
+        <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
+      </Header>
+      {chips}
+      <div className="m-scroll">
       <Block>
         <Who />
       </Block>
@@ -63,7 +69,11 @@ export function ProfilePage({ onClose }: { onClose: () => void }) {
       )}
       <Block>
         <Line title={tr("app.change_pin")} onClick={() => setOpen("pin")} />
+        {/* Раздела «Настройки» у роли нет, а тема, размер текста и вид списков — у каждого (замечание 1110). */}
+        {!me.menu.some((m) => m.section === "settings") && <Line title={tr("m.phone_page")} onClick={() => go("#/settings/phone")} />}
+        <Line title={tr("m.lock")} onClick={() => confirmLeave(() => env.onLock(null, true))} />
       </Block>
+      </div>
       {open === "face" && (
         <FaceSheet
           known={null}
@@ -90,15 +100,12 @@ export function ProfilePage({ onClose }: { onClose: () => void }) {
           </div>
         </Page>
       )}
-    </Page>
+    </>
   );
 }
 
-/**
- * Меню сотрудника: касание своего значка на «Главной» и своего имени в меню (макет, страница 5). На общем телефоне —
- * «Сменить сотрудника», на личном менять некого.
- */
-export function PersonSheet({ onProfile, onClose }: { onProfile: () => void; onClose: () => void }) {
+/** Меню сотрудника на общем телефоне: касание кружка с первой буквой на «Главной». */
+export function PersonSheet({ onClose }: { onClose: () => void }) {
   const { me, onLock, onSwitch } = useEnv();
   const then = (run: () => void) => () => {
     onClose();
@@ -106,9 +113,11 @@ export function PersonSheet({ onProfile, onClose }: { onProfile: () => void; onC
   };
   return (
     <Sheet title={me.display_name} sub={me.role_name} onClose={onClose}>
-      {!me.own_device && <Btn kind="main" icon="user" onClick={then(onSwitch)}>{tr("m.exit")}</Btn>}
+      <Btn kind="main" icon="user" onClick={then(onSwitch)}>
+        {tr("m.exit")}
+      </Btn>
       <div className="m-sheet__list">
-        <Line icon="user" title={tr("app.my_profile")} onClick={then(onProfile)} />
+        <Line icon="user" title={tr("app.my_profile")} onClick={then(() => go("#/staff/me"))} />
         <Line icon="lock" title={tr("m.lock")} onClick={then(() => confirmLeave(() => onLock(null, true)))} />
       </div>
     </Sheet>

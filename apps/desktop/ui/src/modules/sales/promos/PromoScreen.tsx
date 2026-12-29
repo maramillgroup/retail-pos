@@ -149,7 +149,7 @@ export function PromoScreen({ env, id }: { env: StockEnv; id: string }) {
               primary={live && <ToolButton icon="pencil" label={tr("common.edit")} text={tr("common.edit")} popup="dialog" onClick={() => setOpen("edit")} />}
               items={[
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") },
-                ...(live ? [{ icon: "undo" as const, label: tr("promos.finish"), text: tr("promos.finish"), popup: "dialog" as const, onClick: () => setOpen("finish") }] : []),
+                ...(live ? [{ icon: "undo" as const, label: tr("promos.finish"), text: tr("promos.finish"), short: tr("promos.finish_short"), popup: "dialog" as const, onClick: () => setOpen("finish") }] : []),
               ]}
             />
           }

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_NUMBERS, Icon, LeaveGuardHost, NumbersContext, confirmLeave, hasUnsaved, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type IconName, type NumberSettings } from "@retail/ui-kit";
+import { DEFAULT_NUMBERS, LeaveGuardHost, NumbersContext, PhoneContext, confirmLeave, hasUnsaved, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type NumberSettings } from "@retail/ui-kit";
 import { CHANGED_EVENT, api, type Me, type NotificationView } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { useReconnect } from "@desktop/api/link";
@@ -8,26 +8,28 @@ import { NOTICE_EVENT } from "@desktop/app/notice";
 import { applyLook, prefs } from "@desktop/app/prefs";
 import { ActorContext } from "@desktop/app/security";
 import { scanOpensCard } from "@desktop/app/scan";
-import { defaultSection } from "@desktop/app/sections";
 import { chime } from "@desktop/app/chime";
 import { NEWS_EVENT, NEWS_LIMIT, newNews, osNotifier } from "@desktop/modules/notify/notify";
 import { pushAllowed, renewPush } from "@desktop/modules/notify/push";
 import { SaveNoteHost } from "@desktop/modules/settings/saveNote";
 import { useUnits } from "@desktop/modules/stock/inventory/text";
 import { tr } from "../i18n";
-import { Loading, Sheet } from "../ui/parts";
-import { Logo } from "./Entry";
+import { BarButton, FootSlot } from "../ui/Bar";
+import { Loading } from "../ui/parts";
 import { EnvContext, type Env } from "./env";
+import { phoneKit } from "./kit";
 import { go, goRoot, parseRoute, replaceRoot, useHash } from "./nav";
 import { ASK_SECTION, OPEN_SECTION, noteHref, onPushTap, pushTarget } from "./push";
 import { Screen } from "./Screen";
 import { placeToasts } from "./toasts";
 import { AnswerSheet } from "../home/AnswerSheet";
 
+/** Окна поверх экрана — в телефонном виде, откуда бы их ни открыли. */
+const KIT = phoneKit(null);
+
 export interface ShellProps {
   me: Me;
   session: string;
-  logo: string | null;
   onLock: (reason: string | null, locked?: boolean) => void;
   /** «Сменить сотрудника»: с возвратом, если передумали. */
   onChange: () => void;
@@ -37,14 +39,14 @@ export interface ShellProps {
   children?: ReactNode;
 }
 
-/** Каркас: меню слева с разделами по правам, экран по адресу, уведомления и сообщения. */
-export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, children }: ShellProps) {
+/** Каркас: экран по адресу, внизу — меню из пяти кнопок или действия экрана (ADR-0127), уведомления и сообщения. */
+export function Shell({ me, session, onLock, onChange, onUnlink, onMe, children }: ShellProps) {
   // До первого списка: фильтры и порядок строк — этого сотрудника.
   prefs.setUser(me.user_id, session);
   const [ready, setReady] = useState(false);
   const [numbers, setNumbers] = useState<NumberSettings>(DEFAULT_NUMBERS);
   const [toast, setToast] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   const [epoch, setEpoch] = useState(0);
   const units = useUnits(session);
   const hash = useHash();
@@ -111,7 +113,6 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   // Ушли на другой экран — окно прежнего экрана не остаётся поверх.
   useEffect(() => {
     setWindow(null);
-    setMenu(false);
   }, [hash]);
   const env = useMemo<Env>(() => ({ session, me, onLock, onSwitch: () => confirmLeave(onChange), toast: say, can: (p) => me.permissions.includes(p), show: (w) => setWindow(() => w), units }), [session, me, onLock, onChange, say, units]);
 
@@ -211,22 +212,35 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
     (code) => scanOpensCard(window.location.hash, code) && !document.querySelector('[aria-modal="true"]'),
   );
 
-  const section = allowed.includes(route.section as Section) ? (route.section as Section) : null;
-  const toMenu = (href: string) => {
-    setMenu(false);
-    confirmLeave(() => goRoot(href));
-  };
+  // «Главная» и «Мой профиль» — у каждого, остальные разделы — по правам.
+  const asked = (route.section || "home") as Section;
+  const section = allowed.includes(asked) || asked === "home" || asked === "staff" ? asked : null;
+  const to = (href: string) => () => confirmLeave(() => goRoot(href));
+  // В кассе внизу её собственные кнопки, камера — на весь экран.
+  const nav = !["pos", "scan"].includes(route.section);
   return (
     <NumbersContext.Provider value={numbers}>
       <ActorContext.Provider value={me}>
         <EnvContext.Provider value={env}>
           <div className="m-app">
             {ready ? (
-              <Fragment key={epoch}>
-                <Screen route={route} hash={hash} section={section ?? (route.section === "" ? defaultSection(allowed) : null)} unread={unread} onMenu={() => setMenu(true)} onRead={refreshNews} onNumbers={setNumbers} onMe={onMe} onUnlink={onUnlink} />
-              </Fragment>
+              <FootSlot.Provider value={foot}>
+                <Fragment key={epoch}>
+                  <Screen route={route} hash={hash} section={section} onRead={refreshNews} onNumbers={setNumbers} onMe={onMe} onUnlink={onUnlink} />
+                </Fragment>
+              </FootSlot.Provider>
             ) : (
               <Loading />
+            )}
+            <div ref={setFoot} className="m-foot" />
+            {nav && (
+              <nav className="m-bar" data-nav aria-label={tr("m.menu")}>
+                <BarButton icon="home" name={tr("m.home")} current={asked === "home"} onClick={to("#/home")} />
+                <BarButton icon="barcode" name={tr("m.scanner")} onClick={() => go("#/scan")} />
+                {allowed.includes("pos") && <BarButton icon="pos" name={tr("kit.till")} till onClick={to("#/pos")} />}
+                {allowed.includes("assistant") && <BarButton icon="assistant" name={tr("settings.assistant")} current={asked === "assistant"} onClick={to("#/assistant")} />}
+                <BarButton icon="bell" name={tr("kit.notifications")} badge={unread} current={route.section === "notifications"} onClick={to("#/notifications")} />
+              </nav>
             )}
             {!toast && fresh && (
               <button
@@ -243,56 +257,12 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
               </button>
             )}
           </div>
-          {menu && (
-            <Sheet side onClose={() => setMenu(false)}>
-              <div className="m-brand">
-                <Logo name={me.store_name} logo={logo} />
-                <span>
-                  <b>{me.store_name}</b>
-                  <small>
-                    {me.display_name} · {me.role_name}
-                  </small>
-                </span>
-              </div>
-              {allowed.includes("pos") && (
-                <button type="button" className="m-nav m-nav__till" onClick={() => toMenu("#/pos")}>
-                  <Icon name="pos" size={24} />
-                  {tr("m.till_go")}
-                </button>
-              )}
-              {me.menu
-                .filter((m) => m.section !== "pos")
-                .map((m) => (
-                  <button key={m.section} type="button" className="m-nav" aria-current={m.section === section ? "page" : undefined} onClick={() => toMenu(`#/${m.section}`)}>
-                    <Icon name={m.section as IconName} size={24} />
-                    {m.title}
-                  </button>
-                ))}
-              <div className="m-nav__foot">
-                {/* Раздела «Настройки» у роли нет, а тема, размер текста и Face ID — у каждого (замечание 1110). */}
-                {!allowed.includes("settings") && (
-                  <button type="button" className="m-nav" onClick={() => toMenu("#/settings/phone")}>
-                    <Icon name="settings" size={24} />
-                    {tr("m.phone_page")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="m-nav"
-                  onClick={() => {
-                    setMenu(false);
-                    // Личный телефон менять не на кого — его только блокируют (ADR-0113).
-                    confirmLeave(me.own_device ? () => onLock(null, true) : onChange);
-                  }}
-                >
-                  <Icon name="lock" size={24} />
-                  {tr(me.own_device ? "m.lock" : "m.exit")}
-                </button>
-              </div>
-            </Sheet>
-          )}
           {ask && <AnswerSheet key={ask} id={ask} onClose={() => setAsk(null)} />}
-          {win && <div className="m-window">{win(() => setWindow(null))}</div>}
+          {win && (
+            <div className="m-window">
+              <PhoneContext.Provider value={KIT}>{win(() => setWindow(null))}</PhoneContext.Provider>
+            </div>
+          )}
           <LeaveGuardHost />
           <SaveNoteHost />
           {children}
