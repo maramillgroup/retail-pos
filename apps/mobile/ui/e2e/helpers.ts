@@ -77,8 +77,16 @@ export async function login(page: Page) {
 
 /** Сдвиг строки пальцем: `by` — на сколько точек, вправо больше нуля. */
 export async function swipe(page: Page, row: ReturnType<Page["locator"]>, by: number) {
-  const box = await row.boundingBox();
-  if (!box) throw new Error("строки нет на экране");
+  // Список после открытия читается заново: строку могли заменить между поиском и замером.
+  const boxOf = async () => {
+    const found = await row.boundingBox();
+    if (!found) throw new Error("строки нет на экране");
+    return found;
+  };
+  let box = { x: 0, y: 0, width: 0, height: 0 };
+  await expect(async () => {
+    box = await boxOf();
+  }).toPass({ timeout: 5000 });
   const x = box.x + (by > 0 ? 40 : box.width - 40);
   const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
