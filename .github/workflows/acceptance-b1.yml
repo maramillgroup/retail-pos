@@ -34,6 +34,8 @@ jobs:
       RETAIL_BIND: 127.0.0.1:8080
       RETAIL_CORS_ORIGINS: http://127.0.0.1:4173,http://tauri.localhost
       RETAIL_DEV_SERVER: "1"
+      RETAIL_STORE_SIGNUP: "1"
+      RETAIL_STORES_PER_HOUR: "50"
       VITE_API_BASE: http://127.0.0.1:8080
       E2E_WIDTHS: all
     steps:
