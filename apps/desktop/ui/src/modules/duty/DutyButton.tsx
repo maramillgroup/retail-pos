@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ConfirmDialog, ConfirmPeopleContext, DutyList, Popover, formatDateTime, useScanner } from "@retail/ui-kit";
+import { ConfirmDialog, ConfirmPeopleContext, DutyList, Popover, useScanner } from "@retail/ui-kit";
 import { api, RequestError, type Confirmation, type DutyPerson, type DutyState } from "../../api/client";
 import { useReconnect } from "../../api/link";
 import { tr } from "../../i18n";
@@ -40,7 +40,7 @@ export function DutyButton({
   /** Окном управляет экран (касса): её клавиши и сканер на это время заняты. */
   open?: boolean;
   onOpen?: (open: boolean) => void;
-  /** «Закончить» у последнего в кассе — закрытие смены; `name` — кто уходит. */
+  /** «Закончить» у последнего в кассе или «Закрыть смену» — закрытие; `name` — кто уходит. */
   onCloseTill: (name: string) => void;
   onChanged?: () => void;
 }) {
@@ -77,7 +77,7 @@ export function DutyButton({
   }, [shown, load]);
 
   const people = duty?.people ?? [];
-  const here = people.filter((p) => !p.stale).map((p) => p.user_id);
+  const here = people.map((p) => p.user_id);
   const done = (s: DutyState) => {
     setDuty(s);
     setStep({ kind: "list" });
@@ -124,12 +124,15 @@ export function DutyButton({
   const free = mine ? !here.includes(env.me.user_id) : !staff || staff.loading || staff.people.some((p) => !here.includes(p.id));
   const onAdd = !free ? undefined : mine ? () => void run(() => add(null)) : () => setStep({ kind: "add" });
 
+  /** Уходит из кассы, а в ней остаются другие: видно, кто, и закрыть её можно сразу (ADR-0129). */
+  const stay = step.kind === "end" && step.who.in_till ? people.filter((p) => p.in_till && p.user_id !== step.who.user_id) : [];
+
   const list = (title?: string) => (
     <DutyList
       title={title}
       busy={busy}
       error={error}
-      people={people.map((p) => ({ id: p.user_id, name: p.name, note: p.stale ? tr("pos.stale_since", { at: formatDateTime(p.started_at) }) : tr("common.since", { startedAt: hhmm(p.started_at) }) }))}
+      people={people.map((p) => ({ id: p.user_id, name: p.name, note: tr("common.since", { startedAt: hhmm(p.started_at) }) }))}
       onEnd={onEnd}
       onAdd={onAdd}
     />
@@ -160,7 +163,18 @@ export function DutyButton({
               right="pos.shift.staff_end"
               self={step.who.user_id}
               title={tr("pos.duty_end")}
-              text={tr("pos.duty_since", { name: step.who.name, time: hhmm(step.who.started_at) })}
+              text={[tr("pos.duty_since", { name: step.who.name, time: hhmm(step.who.started_at) }), stay.length > 0 && tr("pos.duty_left", { names: stay.map((p) => p.name).join(", ") })].filter(Boolean).join(". ")}
+              other={
+                stay.length > 0 && env.me.permissions.includes("pos.shift.open_close")
+                  ? {
+                      label: tr("pos.close_shift"),
+                      onClick: () => {
+                        setShown(false);
+                        onCloseTill(step.who.name);
+                      },
+                    }
+                  : undefined
+              }
               okLabel={tr("kit.duty_end")}
               onConfirm={(by) => end(step.who.user_id, confirmation(by))}
               onClose={() => setStep({ kind: "list" })}
