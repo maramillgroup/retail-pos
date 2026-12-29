@@ -370,7 +370,7 @@ function Parts() {
         <Banner kind="info">Есть несохранённый черновик приёмки № 15</Banner>
         <Banner kind="warn">Нет связи с сервером — данные на 10:16</Banner>
         <Banner kind="error">Документ изменён на другом компьютере</Banner>
-        <DoneBanner strong="Проведён">18.12.2026 в 10:42, Дарья С.</DoneBanner>
+        <DoneBanner strong="Проведена">18.12.2026 в 10:42, Дарья С.</DoneBanner>
         <ErrorBanner message="Не удалось загрузить список" onRetry={() => undefined} />
         <EmptyState text="Приёмок пока нет" />
         <Skeleton />
@@ -544,7 +544,7 @@ function DocDemo() {
         onChange={setState}
         options={[
           ["draft", "Черновик"],
-          ["posted", "Проведён"],
+          ["posted", "Проведена"],
           ["conflict", "Конфликт версий"],
           ["loading", "Загрузка"],
         ] as const}
@@ -581,7 +581,7 @@ function DocDemo() {
             }
             banners={
               state === "posted" ? (
-                <DoneBanner strong="Проведён">18.12.2026 в 10:42, Дарья С. Остатки увеличены</DoneBanner>
+                <DoneBanner strong="Проведена">18.12.2026 в 10:42, Дарья С. Остатки увеличены</DoneBanner>
               ) : state === "conflict" ? (
                 <Banner kind="error" action={<Button variant="secondary">Загрузить заново</Button>}>
                   Приёмка изменена на другом компьютере — загрузите её заново, ваши изменения не сохранены

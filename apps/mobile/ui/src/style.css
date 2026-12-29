@@ -1748,10 +1748,12 @@ ol.m-steps li {
   left: 14px;
   right: 14px;
   padding: 14px 18px;
-  border: 0;
+  border: 1px solid var(--accent);
   border-radius: 22px;
-  background: var(--tooltip-bg);
-  color: var(--tooltip-ink);
+  /* Светлая, в цвет темы — как на компьютере (замечание 1357). */
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+  box-shadow: var(--shadow-menu);
   font: 600 15px/1.3 Inter, system-ui, sans-serif;
   text-align: center;
   animation: m-down 0.2s ease-out;
@@ -3140,13 +3142,9 @@ button.uk-pin-input__field {
   max-width: none;
   transform: none;
   padding: 14px 18px;
-  border: 0;
   border-radius: 22px;
-  background: var(--tooltip-bg);
-  color: var(--tooltip-ink);
   font: 600 15px/1.3 Inter, system-ui, sans-serif;
   text-align: center;
-  box-shadow: none;
 }
 .uk-undo {
   justify-content: center;

@@ -737,7 +737,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
           />
         </Dialog>
       )}
-      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
+      {toast && <Toast top message={toast} onDone={() => setToast(null)} />}
     </SettingsScreen>
   );
 }

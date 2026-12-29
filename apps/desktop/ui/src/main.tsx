@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { initPinPad, localApi } from "@retail/ui-kit";
+import { initPinPad, keepFullScreen, localApi } from "@retail/ui-kit";
 
 import { connectLocalServer } from "./api/client";
 import { markLocalFailed } from "./api/link";
@@ -10,6 +10,7 @@ import { prefs } from "./app/prefs";
 
 // Журнал ошибок на компьютере — с первой секунды (замечание 74 к b1.2).
 installJournal(__APP_VERSION__);
+keepFullScreen();
 initPinPad(prefs.pinPad(), prefs.savePinPad);
 
 // Без автозамены и проверки правописания macOS в полях (артикулы, штрихкоды, поиск — «крот ×», «неттакого»;

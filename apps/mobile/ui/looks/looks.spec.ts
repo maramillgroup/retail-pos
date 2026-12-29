@@ -656,7 +656,7 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
     ["Переоценка", "revaluations"],
   ] as const) {
     await open(`#/stock/${hash}`);
-    await page.locator(".m-row", { hasText: "Проведён" }).last().click();
+    await page.locator(".m-row", { hasText: /Проведен[ао]/ }).last().click();
     await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
     await page.waitForTimeout(300);
     await see.look(`${name}: отмена проведения`);

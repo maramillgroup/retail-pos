@@ -353,7 +353,7 @@ test("607: итоги табеля видны без прокрутки при �
   const grid = page.getByRole("table", { name: "Табель", exact: true });
   await expect(grid).toBeVisible();
   const wrap = await box(grid.locator("xpath=.."));
-  for (const title of ["Смен", "Часов"]) {
+  for (const title of ["Дней", "Часов"]) {
     const h = await box(grid.getByRole("columnheader", { name: title }));
     expect(h.x + h.width, title).toBeLessThanOrEqual(wrap.x + wrap.width + 1);
   }

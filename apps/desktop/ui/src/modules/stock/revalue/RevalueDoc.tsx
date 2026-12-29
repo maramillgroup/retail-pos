@@ -483,7 +483,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   if (!doc) return <ScreenLoading label={tr("revalue.loading")} />;
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
-  const savedText = saveState === "saved" && lines.length > 0 ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
+  const savedText = saveState === "saved" && (lines.length > 0 || doc.version > 1) ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
   const noLines = lines.length === 0;
   const postBlocked = noLines ? tr("common.add_one_product") : lines.some((l) => !l.reason_id) ? tr("revalue.reason_each") : null;
 
@@ -527,7 +527,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           )}
 {/* После печати этикеток — когда напечатаны; ссылка остаётся, чтобы допечатать (ADR-0023 п. 4). */}
       {!draft && doc.posted_at && (
-        <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
+        <DoneBanner strong={tr("common.posted_at", { posted: INFO.posted, replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
           {tr("revalue.posted_note")}{" "}
           {doc.labels_printed_at && doc.labels_printed_count < doc.total_qty ? tr("revalue.labels_part", { printed: doc.labels_printed_count, total: doc.total_qty }) : doc.labels_printed_at ? tr("revalue.labels_printed", { replace: shortDateTime(doc.labels_printed_at).replace(",", tr("common.at_time")) }) : tr("revalue.labels_reminder")}
           {can(env, "stock.labels.print") ? <Button variant="text" onClick={() => setShare("labels")}>{tr("common.print_labels")}</Button> : tr("common.print_labels")}
@@ -668,8 +668,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : (
 <DocHeader
         title={title}
-        status={<DocStatus status={draft ? "draft" : "posted"} />}
+        status={<DocStatus status={draft ? "draft" : "posted"} posted={INFO.posted} />}
         meta={metaText}
+        comment={doc.comment}
         saved={editable ? savedText : undefined}
         actions={
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).

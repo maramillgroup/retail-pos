@@ -43,16 +43,14 @@ test("18: строка убрана крестиком — «Удалено · �
   await expect(rows).toHaveCount(1);
 });
 
-test("16: приёмка без поставщика — «Приёмка без поставщика» и «Провести всё равно»", async ({ page }) => {
+test("16, 1304: приёмка без поставщика — предупреждение в том же окне «Провести приёмку»", async ({ page }) => {
   await enter(page);
   await receiptWithA124(page);
   await page.getByRole("button", { name: "Провести" }).click();
-  const warn = page.getByRole("dialog", { name: "Приёмка без поставщика" });
-  await expect(warn).toBeVisible();
-  await warn.getByRole("button", { name: "Провести всё равно" }).click();
   const post = page.getByRole("dialog", { name: "Провести приёмку" });
+  await expect(post).toContainText("Поставщик не указан");
   await post.getByRole("button", { name: "Подтвердить" }).click();
-  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
+  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведена");
 });
 
 test("19: «до» начинается с выбранного «от»", async ({ page }) => {

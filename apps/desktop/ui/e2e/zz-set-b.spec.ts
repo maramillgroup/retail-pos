@@ -36,7 +36,7 @@ test("10, 55, 264: убрали последнюю таблетку фильтр
   await expect(table).toBeVisible();
   await page.getByRole("button", { name: "Фильтры", exact: true }).click();
   await pick(page, "Период", "Этот месяц");
-  await pick(page, "Статус", "Проведён");
+  await pick(page, "Статус", "Проведена");
   await page.getByRole("button", { name: /^Показать/ }).click();
   const chips = page.getByRole("button", { name: /^Убрать фильтр/ });
   await expect(chips.first()).toBeVisible();

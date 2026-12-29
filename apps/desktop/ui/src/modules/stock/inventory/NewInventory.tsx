@@ -1,40 +1,46 @@
 import { useState } from "react";
 import { Banner, Button, ChoiceTile, Dialog } from "@retail/ui-kit";
-import { api } from "../../../api/client";
+import { api, type Confirmation } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { stockHref } from "../kinds";
-import type { StockEnv } from "../env";
+import { errorText, type StockEnv } from "../env";
 import { NoPlaces, useNoPlaces } from "./NoPlaces";
 import { OpenRunning, useStartBlock } from "./StartBlocked";
-import { StartConfirm } from "./StartConfirm";
+import { ForceStart, registersOffline } from "./StartConfirm";
 
-/** «Новая инвентаризация» (макет Inventory): вид и «Начать счёт» — с бейджем или PIN-кодом. */
+/** «Новая инвентаризация» (макет Inventory): вид и «Начать счёт» — сразу, без второго окна (замечание 1352). */
 export function NewInventory({ env, onClose }: { env: StockEnv; onClose: () => void }) {
   const { session } = env;
   const noPlaces = useNoPlaces(session);
   const [kind, setKind] = useState<"partial" | "full">("partial");
-  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState<string | null>(null);
   const block = useStartBlock(session, kind);
   if (noPlaces) return <NoPlaces env={env} onClose={onClose} />;
-  if (confirm)
-    return (
-      <StartConfirm
-        full={kind === "full"}
-        owner={env.me.is_owner}
-        start={async (force, by) => {
-          const d = await api.startInventory(session, { kind, force, confirmation: by });
-          window.location.hash = stockHref("inventory", d.id);
-        }}
-        onClose={() => setConfirm(false)}
-      />
-    );
+  const start = async (force: boolean, confirmation: Confirmation | null) => {
+    const d = await api.startInventory(session, { kind, force, confirmation });
+    window.location.hash = stockHref("inventory", d.id);
+  };
+  if (offline) return <ForceStart message={offline} start={(by) => start(true, by)} onClose={() => setOffline(null)} />;
+  const begin = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await start(false, null);
+    } catch (e) {
+      if (registersOffline(e, env.me.is_owner)) setOffline(e.message);
+      else setError(errorText(env, e, tr("inventory.start_blocked")));
+    }
+    setBusy(false);
+  };
   return (
     <Dialog title={tr("inventory.new")} onClose={onClose}>
       <div className="uk-inv-kinds" role="radiogroup" aria-label={tr("inventory.kind")}>
         <ChoiceTile title={tr("inventory.partial")} desc={tr("inventory.partial_hint")} selected={kind === "partial"} onClick={() => setKind("partial")} />
         <ChoiceTile title={tr("inventory.full")} desc={tr("inventory.full_hint")} selected={kind === "full"} onClick={() => setKind("full")} />
       </div>
-      {block && <Banner kind="error">{block.message}</Banner>}
+      {(block || error) && <Banner kind="error">{block?.message ?? error}</Banner>}
       {kind === "full" && !block && (
         <Banner kind="warn">
           <strong>{tr("inventory.sales_stop_strong")}</strong> {tr("inventory.sales_stop_note")}
@@ -47,7 +53,7 @@ export function NewInventory({ env, onClose }: { env: StockEnv; onClose: () => v
         {block ? (
           <OpenRunning block={block} />
         ) : (
-          <Button variant="primary" onClick={() => setConfirm(true)}>
+          <Button variant="primary" disabled={busy} onClick={() => void begin()}>
             {tr("inventory.start")}
           </Button>
         )}

@@ -194,7 +194,7 @@ test("638, 639: в узком окне подписи часов не слива
   const seen = async () => {
     const today = await box(grid.getByRole("columnheader", { name: day, exact: true }));
     const name = await box(grid.getByRole("columnheader", { name: "Сотрудник" }));
-    const sums = await box(grid.getByRole("columnheader", { name: "Смен", exact: true }));
+    const sums = await box(grid.getByRole("columnheader", { name: "Дней", exact: true }));
     return today.x >= name.x + name.width - 1 && today.x + today.width <= sums.x + 1;
   };
   await expect.poll(seen).toBe(true);

@@ -141,7 +141,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
       emptyText={tr("orders.none_yet")}
       emptyAction={
         <Button variant="primary" onClick={() => setAdding(true)}>
-          {tr("orders.new")}
+          + {tr("orders.new")}
         </Button>
       }
       onClear={() => {

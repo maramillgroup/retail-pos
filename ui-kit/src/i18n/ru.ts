@@ -70,6 +70,7 @@ export const ru = {
   "kit.soon": "скоро",
   "kit.draft": "Черновик",
   "kit.posted": "Проведён",
+  "kit.doc_comment": "Комментарий: {text}",
   "kit.print_failed": "Печать не удалась — попробуйте ещё раз",
   "kit.barcode": "Штрихкод",
   "kit.article_abbr": "арт.",

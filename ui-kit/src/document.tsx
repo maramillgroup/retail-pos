@@ -15,6 +15,7 @@ export function DocHeader({
   status,
   meta,
   metaAction,
+  comment,
   saved,
   actions,
 }: {
@@ -24,19 +25,24 @@ export function DocHeader({
   meta: ReactNode;
   /** Рядом со строкой — «✎ Изменить шапку» (только приход). */
   metaAction?: ReactNode;
+  /** Комментарий документа целиком — под строкой, во всех состояниях документа (замечание 1356). */
+  comment?: string | null;
   saved?: string;
   actions: ReactNode;
 }) {
+  const text = comment?.trim();
+  const note = text && <p className="uk-dh__note">{tr("kit.doc_comment", { text })}</p>;
   // На телефоне название — в его шапке, значки — там же: в строке остаётся то, чего в шапке нет.
   if (usePhone())
     return (
-      <header className="uk-dh" data-empty={!(status || meta || metaAction || saved) || undefined}>
+      <header className="uk-dh" data-empty={!(status || meta || metaAction || note || saved) || undefined}>
         <h1 className="uk-visually-hidden">{title}</h1>
         <span className="uk-dh__meta">
           {status}
           <span>{meta}</span>
           {metaAction}
         </span>
+        {note}
         {saved && <span className="uk-dh__saved">{saved}</span>}
         <div className="uk-dh__actions">{actions}</div>
       </header>
@@ -52,6 +58,7 @@ export function DocHeader({
           {meta}
           {metaAction}
         </span>
+        {note}
       </div>
       <div className="uk-dh__actions">
         {saved && (

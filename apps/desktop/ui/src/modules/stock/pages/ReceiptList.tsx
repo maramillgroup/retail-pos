@@ -5,7 +5,6 @@ import {
   Button,
   DataTable,
   dmy,
-  DOC_STATUS,
   DocStatus,
   formatMoney,
   formatPercentBp,
@@ -166,7 +165,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "status", title: tr("kit.status"), text: (d) => DOC_STATUS[d.status === "posted" ? "posted" : "draft"], render: (d) => <DocStatus status={d.status} /> },
+      { key: "status", title: tr("kit.status"), text: (d) => (d.status === "posted" ? INFO.posted : tr("kit.draft")), render: (d) => <DocStatus status={d.status} posted={INFO.posted} /> },
       { key: "invoice", off: true, title: tr("receipt.invoice_no"), sortValue: (d) => d.supplier_doc_no ?? "", text: (d) => d.supplier_doc_no || "—" },
       { key: "price", off: true, title: tr("common.in_sale_prices"), sortValue: (d) => d.total_sale, text: (d) => formatMoney(d.total_sale) },
       ...(seeCost
@@ -174,7 +173,7 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         : []),
       { key: "labels", off: true, title: tr("common.labels"), text: (d) => (d.status !== "posted" ? "—" : d.labels_printed ? tr("pages.printed") : tr("pages.not_printed")) },
       { key: "author", off: true, title: tr("pages.author"), sortValue: (d) => d.author, text: (d) => d.author },
-      { key: "posted", off: true, title: tr("kit.posted"), sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
+      { key: "posted", off: true, title: INFO.posted, sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
       { key: "comment", off: true, title: tr("common.comment"), wrap: true, minWidth: 160, text: (d) => d.comment || "—" },
     ],
     [units, seeCost],

@@ -69,6 +69,7 @@ export const kk: Record<KitKey, string> = {
   "kit.soon": "жақында",
   "kit.draft": "Нобай",
   "kit.posted": "Өткізілді",
+  "kit.doc_comment": "Пікір: {text}",
   "kit.print_failed": "Басып шығару мүмкін болмады — қайталап көріңіз",
   "kit.barcode": "Штрихкод",
   "kit.article_abbr": "арт.",
