@@ -6,7 +6,6 @@ import {
   ProfileHead,
   unpackCrop,
   type LogoCrop,
-  currencySign,
   ErrorBanner,
   formatPhone,
   numberField,
@@ -14,10 +13,8 @@ import {
   PHONE_PLACEHOLDER,
   phoneError,
   phoneText,
-  priceDecimals,
   SettingChips,
   SettingField,
-  SettingLine,
   SettingPick,
   SettingRange,
   SettingsColumns,
@@ -29,14 +26,12 @@ import {
   taxIdError,
   taxIdForm,
   type NumberRules,
-  type NumberSettings,
   type SettingOption,
 } from "@retail/ui-kit";
 import { api, type CompanyDetails, type CompanyLogo, type CompanyView, type Me } from "../../api/client";
 import { tr } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
 import { DAYS } from "./days";
-import { SalesCard } from "./SalesCard";
 import { SettingsTabs } from "./tabs";
 import { useSetting } from "./useSetting";
 
@@ -44,11 +39,6 @@ const FORMS: SettingOption[] = [
   ["kz_ip", tr("settings.form_ip")],
   ["kz_too", tr("settings.form_too")],
 ];
-/** Шаг округления в тиынах — подписью в валюте магазина. */
-const STEPS = (): SettingOption[] => ["100", "1000", "10000"].map((v): SettingOption => [v, tr("settings.round_to", { step: `${Number(v) / 100} ${currencySign()}` })]);
-/** Знаки после запятой, 0–2, — сразу примером числа (замечание 310, ADR-0086 п. 8). */
-const PRICES = (): SettingOption[] => ["12 500", "12 500,5", "12 500,50"].map((v, i): SettingOption => [String(i), `${v} ${currencySign()}`]);
-const PERCENTS: SettingOption[] = ["12", "12,5", "12,55"].map((v, i): SettingOption => [String(i), `${v} %`]);
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
 const hoursError = (from: string, to: string) => (TIME.test(from) && TIME.test(to) && from !== to ? null : tr("settings.hours_error"));
@@ -59,10 +49,10 @@ const required = (text: string) => (v: string) => (v.trim() ? null : text);
 const taxCheck = (v: string) => (v.trim() ? taxIdError(v) : tr("settings.enter_bin"));
 
 /**
- * «Настройки › Профиль компании» (ТЗ 9.9; ADR-0033, 0068, 0080, 0086, 0089): логотип, магазин, организация, контакты,
- * числа и регион. Общие для магазина; номера, IBAN и реквизиты проверяет сервер по правилам страны.
+ * «Настройки › Профиль компании» (ТЗ 9.9; ADR-0068, 0086, 0089, 0112): логотип, магазин, организация и контакты.
+ * Общие для магазина; номера, IBAN и реквизиты проверяет сервер по правилам страны.
  */
-export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session: string; canRoles: boolean; onNumbers: (n: NumberSettings) => void; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo">>) => void }) {
+export function CompanyPage({ session, canRoles, onStore }: { session: string; canRoles: boolean; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo">>) => void }) {
   const loadCompany = useCallback(() => api.company(session), [session]);
   const saveCompany = useCallback(
     async (c: CompanyView) => {
@@ -83,21 +73,10 @@ export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session
   );
   const loadDetails = useCallback(() => api.companyDetails(session), [session]);
   const saveDetails = useCallback((d: CompanyDetails) => api.saveCompanyDetails(session, d), [session]);
-  const loadNumbers = useCallback(() => api.numbers(session), [session]);
-  const saveNumbers = useCallback(
-    async (n: NumberSettings) => {
-      const x = await api.saveNumbers(session, n);
-      onNumbers(x);
-      return x;
-    },
-    [session, onNumbers],
-  );
   const company = useSetting(loadCompany, saveCompany);
   const details = useSetting(loadDetails, saveDetails);
-  const numbers = useSetting(loadNumbers, saveNumbers);
   const c = company.value;
   const d = details.value;
-  const n = numbers.value;
   const logo = useSetting(loadLogo, saveLogo);
   const l = logo.value;
   const [logoUrl, sourceUrl] = usePhotos(session, [l?.logo_file_id ?? null, l?.source_file_id ?? null]);
@@ -125,7 +104,7 @@ export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session
     if (failure === null) closeEditor();
     else setLogoError(failure);
   };
-  const failed = [company, details, numbers, logo].filter((x) => x.error);
+  const failed = [company, details, logo].filter((x) => x.error);
   const hours = d?.work_hours ?? null;
   const setHours = (p: Partial<NonNullable<typeof hours>>) => (hours ? details.put({ work_hours: { ...hours, ...p } }) : Promise.resolve(null));
   const daysOff = DAYS.filter(([k]) => hours?.days_off.includes(k)).map(([, t]) => t.toLowerCase());
@@ -242,45 +221,6 @@ export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session
       )}
     </SettingsGroup>
   );
-  const rounding = (
-    <SettingsGroup title={tr("settings.numbers_rounding")} hint={tr("settings.for_all_computers")}>
-      {!n ? (
-        <Skeleton />
-      ) : (
-        <>
-          <SettingPick
-            name={tr("settings.price_decimals")}
-            value={String(priceDecimals(n))}
-            options={PRICES()}
-            hint={tr("settings.price_decimals_hint")}
-            onSave={(v) => numbers.put({ tiyn: v !== "0", price_decimals: Number(v) })}
-          />
-          <SettingPick
-            name={tr("settings.percent_decimals")}
-            value={String(n.percent_decimals)}
-            options={PERCENTS}
-            hint={tr("settings.percent_decimals_hint")}
-            onSave={(v) => numbers.put({ percent_decimals: Number(v) })}
-          />
-          <SettingPick name={tr("settings.price_rounding")} value={String(n.revalue_step)} options={STEPS()} hint={tr("settings.price_rounding_hint")} onSave={(v) => numbers.put({ revalue_step: Number(v) })} />
-        </>
-      )}
-    </SettingsGroup>
-  );
-  const region = (
-    <SettingsGroup title={tr("settings.region")} hint={tr("settings.region_text")}>
-      {!c ? (
-        <Skeleton />
-      ) : (
-        <>
-          <SettingLine name={tr("common.country")} summary={c.region.country} />
-          <SettingLine name={tr("settings.currency")} summary={`${c.region.currency_name} (${c.region.currency_code})`} />
-          <SettingLine name={tr("settings.time_zone")} summary={tr("settings.one_time_zone")} />
-          <SettingLine name={tr("settings.app_language")} summary={tr("settings.lang_ru")} />
-        </>
-      )}
-    </SettingsGroup>
-  );
   return (
     <SettingsScreen tabs={<SettingsTabs current="company" company roles={canRoles} />}>
       {failed.map((x) => (
@@ -307,14 +247,7 @@ export function CompanyPage({ session, canRoles, onNumbers, onStore }: { session
             {bank}
           </>
         }
-        right={
-          <>
-            <SalesCard session={session} />
-            {contacts}
-            {rounding}
-            {region}
-          </>
-        }
+        right={contacts}
       />
     </SettingsScreen>
   );

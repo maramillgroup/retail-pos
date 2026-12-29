@@ -94,7 +94,8 @@ test("81: цена «от» больше «до» — красные поля, �
 test("103, 104: окно PIN — одного вида, буквы дают подсказку, место под ошибку есть заранее", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Связь и копии" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Конфиденциальность и безопасность" }).click();
+  await page.getByRole("navigation", { name: "Части раздела «Конфиденциальность и безопасность»" }).getByRole("link", { name: "Устройства" }).click();
   await openSetting(page, "Отключение компьютера");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });

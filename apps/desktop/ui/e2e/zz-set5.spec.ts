@@ -18,7 +18,7 @@ async function enter(page: Page) {
 test("310: «Числа» — выбор 0 / 1 / 2, пример в строке", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
-    window.location.hash = "#/settings/company";
+    window.location.hash = "#/settings/general";
   });
   const prices = await openSetting(page, "Цены");
   await expect(prices.getByRole("radio")).toHaveText(["12 500 ₸", "12 500,5 ₸", "12 500,50 ₸"]);

@@ -1,12 +1,14 @@
 import { useCallback, useContext, useEffect } from "react";
 import { ErrorBanner, SettingHint, SettingLine, SettingPick, SectionTabs, SettingsColumns, SettingsGroup, SettingsPages, SettingsScreen, SettingSwitch, Skeleton, type SettingOption } from "@retail/ui-kit";
-import { api, type SecuritySettings } from "../../api/client";
+import { api, isLocalServer, type SecuritySettings } from "../../api/client";
 import { replaceHash } from "../../app/nav";
 import { DevicesPart } from "./DevicesPart";
 import { NotifyLink } from "./NotifyLink";
 import { OwnerPassword } from "./OwnerPassword";
 import { SecurityOverviewPart } from "./SecurityOverview";
 import { securityParts, SettingsAccess, SettingsTabs, type SecurityPart } from "./tabs";
+import { PinFreeCard } from "./TestTools";
+import { ThisComputer } from "./ThisComputer";
 import { changed, useSetting } from "./useSetting";
 import { tr } from "../../i18n";
 
@@ -25,13 +27,13 @@ const PAUSES: SettingOption[] = [
 
 /**
  * «Настройки › Конфиденциальность и безопасность» (ADR-0109): «Обзор», «Вход» — по праву
- * `settings.security`, «Устройства» — по `settings.devices`. На телефоне части не разделены: его список карточек уже
+ * `settings.security`, «Устройства» — по `settings.devices`, отвязка этого компьютера там — и по «Компании» (ADR-0112). На телефоне части не разделены: его список карточек уже
  * открывает каждую своей страницей.
  */
-export function SecurityPage({ session, company, roles, own, hash, onSecurity }: { session: string; company: boolean; roles: boolean; /** Вошёл владелец. */ own: boolean; hash: string; onSecurity: (s: SecuritySettings) => void }) {
+export function SecurityPage({ session, company, roles, own, hash, onSecurity, storeName, onUnlink }: { session: string; company: boolean; roles: boolean; /** Вошёл владелец. */ own: boolean; hash: string; onSecurity: (s: SecuritySettings) => void; storeName: string; onUnlink: () => void }) {
   const can = useContext(SettingsAccess);
   const phone = useContext(SettingsPages) !== null;
-  const parts = securityParts(can);
+  const parts = securityParts(can, phone);
   const old = hash.startsWith("#/settings/devices");
   const asked = parts.find((p) => (p.key === "devices" && old) || (p.key !== "overview" && hash.startsWith(p.href)));
   const part = (asked ?? parts[0])?.key;
@@ -49,7 +51,12 @@ export function SecurityPage({ session, company, roles, own, hash, onSecurity }:
       }
     >
       {can.includes("settings.security") && <Protection session={session} own={own} can={can} open={open} onSecurity={onSecurity} />}
-      {open("devices") && <DevicesPart session={session} />}
+      {open("devices") && (
+        <>
+          {can.includes("settings.devices") && <DevicesPart session={session} />}
+          {!phone && <ThisComputer session={session} storeName={storeName} onUnlink={onUnlink} />}
+        </>
+      )}
     </SettingsScreen>
   );
 }
@@ -111,6 +118,7 @@ function Protection({ session, own, can, open, onSecurity }: { session: string; 
               )}
               <NotifyLink name={tr("settings.wrong_pin_notice")} event="staff.wrong_pin" />
             </SettingsGroup>
+            {own && isLocalServer() && <PinFreeCard session={session} />}
           </>
         }
       />

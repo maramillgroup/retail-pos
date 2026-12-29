@@ -42,16 +42,22 @@ test("подключённый телефон ставит на экран «Д�
 
 test("вкладка — список страниц, внутри только выбранная, «Назад» возвращает к списку", async () => {
   await open("#/settings/company");
-  await expect(entries()).toHaveText(["Магазин", "Организация", "Банковские реквизиты", "Продажи сотрудников", "Контакты для покупателей", "Числа и округление", "Регион и язык"]);
+  await expect(entries()).toHaveText(["Магазин", "Организация", "Банковские реквизиты", "Контакты для покупателей"]);
   await fits(page, "Профиль компании");
-  for (const name of ["Магазин", "Числа и округление"]) {
+  for (const name of ["Магазин", "Организация"]) {
     await enter(name);
     await title(name);
     await expect(page.locator(".uk-set-group")).toHaveCount(1);
     await expect(entries()).toHaveCount(0);
     await back();
-    await expect(entries()).toHaveCount(7);
+    await expect(entries()).toHaveCount(4);
   }
+  // «Общие» — числа и регион; «Продажи сотрудников» — с покупателями (ADR-0112).
+  await open("#/settings/general");
+  await expect(entries()).toHaveText(["Числа и округление", "Регион и язык"]);
+  await open("#/settings/customers");
+  await expect(entries().first()).toHaveText("Продажи сотрудников");
+  await open("#/settings/company");
 });
 
 test("правка сохраняется и видна после возврата", async () => {
@@ -131,14 +137,14 @@ test("уведомления: разделы, «Кому», сводки, «Мо
 });
 
 test("«Внешний вид» и «Связь»: слова про телефон, а не про компьютер", async () => {
-  for (const tab of ["company", "security", "print", "customers", "assist", "sync", "look"]) {
+  for (const tab of ["company", "general", "security", "print", "customers", "assist", "sync", "look"]) {
     await open(`#/settings/${tab}`);
     await expect(entries().first()).toBeVisible();
     const names = await entries().allInnerTexts();
     for (const name of names) {
       await enter(name);
       await title(name);
-      if (["sync", "look", "company"].includes(tab)) await expect(page.locator(".m-desk")).not.toContainText(/компьютер/i);
+      if (["sync", "look", "company", "general"].includes(tab)) await expect(page.locator(".m-desk")).not.toContainText(/компьютер/i);
       await fits(page, `${tab} › ${name}`);
       await back();
       await expect(entries().first()).toBeVisible();

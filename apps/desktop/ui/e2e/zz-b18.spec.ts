@@ -794,10 +794,10 @@ test("166: между «Всего / Найдено» и таблицей нет
   }
 });
 
-test("159, 160: цифры в окне PIN-кода открывает «Показать цифры», компьютер помнит (447); «Компания» — язык с «скоро»", async ({ page }) => {
+test("159, 160: цифры в окне PIN-кода открывает «Показать цифры», компьютер помнит (447); «Общие» — язык с «скоро»", async ({ page }) => {
   await enter(page);
   await page.evaluate(() => {
-    window.location.hash = "#/settings/sync";
+    window.location.hash = "#/settings/security/devices";
   });
   // 447: цифры открывает надпись под кружками, выбор помнит компьютер; галочки в настройках больше нет.
   await expect(page.getByRole("checkbox", { name: "Показывать цифры в окне PIN-кода" })).toHaveCount(0);
@@ -818,7 +818,7 @@ test("159, 160: цифры в окне PIN-кода открывает «Пок�
   await typePin(page, "4821");
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   await page.evaluate(() => {
-    window.location.hash = "#/settings/sync";
+    window.location.hash = "#/settings/security/devices";
   });
   await open();
   await expect(five).toBeVisible();
@@ -826,7 +826,7 @@ test("159, 160: цифры в окне PIN-кода открывает «Пок�
   await expect(five).toHaveCount(0);
   await ask.getByRole("button", { name: "Отмена" }).click();
   await page.evaluate(() => {
-    window.location.hash = "#/settings/company";
+    window.location.hash = "#/settings/general";
   });
   const list = await openSetting(page, "Язык программы и чека");
   // Пока язык один, выбора нет (замечание 594).
