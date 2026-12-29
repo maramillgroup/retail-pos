@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, openSetting, pick, pickSetting, saving, typePin, typeSetting } from "./helpers";
+import { closeShift, confirmWith, openSetting, pick, pickSetting, saving, typePin, typeSetting } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания владельца к набору 1 на b1.12 (360–376, ADR-0047): касса. Проверки действиями, без снимков (ADR-0030). */
@@ -47,8 +47,7 @@ async function payCash(page: Page) {
   const pay = page.getByRole("dialog", { name: /^Оплата наличными · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   return pay;
 }

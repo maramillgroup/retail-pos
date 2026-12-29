@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pick, typePin } from "./helpers";
+import { confirmWith, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -33,8 +33,7 @@ async function setLabelsRight(page: Page, on: boolean) {
   else await box.uncheck();
   await page.getByRole("button", { name: "Сохранить роль" }).click();
   const dialog = page.getByRole("dialog", { name: /^Сохранить роль/ });
-  await dialog.getByLabel("PIN-код").fill("4821");
-  await dialog.getByRole("button", { name: "Сохранить роль" }).click();
+  await confirmWith(dialog, "4821", "Сохранить роль");
   await expect(page.getByRole("status").filter({ hasText: "Роль «Продавец» сохранена" })).toBeVisible();
 }
 

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, closeStep, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin } from "./helpers";
+import { apiAs, closeShift, closeStep, confirmWith, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -20,8 +20,7 @@ async function enter(page: Page) {
 
 async function confirmPin(page: Page, title: string | RegExp, ok: string) {
   const d = page.getByRole("dialog", { name: title });
-  await d.getByLabel("PIN-код").fill("4821");
-  await d.getByRole("button", { name: ok, exact: true }).click();
+  await confirmWith(d, "4821", ok);
 }
 
 test("Касса: смена → продажа → чек → возврат → внесение → закрытие смены", async ({ page }) => {

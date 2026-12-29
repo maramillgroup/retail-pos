@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { openSetting, pick, typePin } from "./helpers";
+import { confirmWith, openSetting, pick, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -96,8 +96,7 @@ async function sellAndReturn(page: Page) {
   const pay = page.getByRole("dialog", { name: /^Оплата картой · / });
   await expect(noStock.or(pay)).toBeVisible();
   if (await noStock.isVisible()) {
-    await noStock.getByLabel("PIN-код").fill("4821");
-    await noStock.getByRole("button", { name: "Продать", exact: true }).click();
+    await confirmWith(noStock, "4821", "Продать");
   }
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   const done = page.getByRole("dialog", { name: /^Чек № \d+‑\d+ проведён$/ });
@@ -115,8 +114,7 @@ async function sellAndReturn(page: Page) {
   await pick(ret, "Причина возврата", "Не подошёл размер");
   await ret.getByRole("button", { name: /^Вернуть / }).click();
   const confirm = page.getByRole("dialog", { name: /^Вернуть / });
-  await confirm.getByLabel("PIN-код").fill("4821");
-  await confirm.getByRole("button", { name: "Вернуть", exact: true }).click();
+  await confirmWith(confirm, "4821", "Вернуть");
   await expect(page.getByRole("dialog", { name: /^Возврат № \d+‑\d+‑В проведён$/ })).toBeVisible();
   await page.getByRole("button", { name: "Готово" }).click();
   return Number(node) * 1_000_000 + Number(count);
@@ -222,12 +220,10 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   // Замечание 837: владелец уже вошёл, но включение подтверждает его PIN-код.
   await free.click();
   const turnOn = page.getByRole("dialog", { name: /^Включить проверку без PIN-кодов/ });
-  await turnOn.getByLabel("PIN-код").fill("0000");
-  await turnOn.getByRole("button", { name: "Включить", exact: true }).click();
+  await confirmWith(turnOn, "0000", "Включить");
   await expect(turnOn.getByText(/Неверный PIN/)).toBeVisible();
   await expect(free).not.toBeChecked();
-  await turnOn.getByLabel("PIN-код").fill("4821");
-  await turnOn.getByRole("button", { name: "Включить", exact: true }).click();
+  await confirmWith(turnOn, "4821", "Включить");
   await expect(turnOn).toHaveCount(0);
   await expect(free).toBeChecked();
 
@@ -317,8 +313,7 @@ test("ADR-0082: смена сломанного компьютера продо�
   await pick(cash, "Причина", "Размен");
   await cash.getByRole("button", { name: "Провести" }).click();
   const sure = broken.page.getByRole("dialog", { name: /^Внесение / });
-  await sure.getByLabel("PIN-код").fill("4821");
-  await sure.getByRole("button", { name: "Провести" }).click();
+  await confirmWith(sure, "4821", "Провести");
   await expect(broken.page.getByText(/^Внесено 12\s345\s₸$/)).toBeVisible();
   await expect
     .poll(async () => ((await (await broken.page.request.get(`${broken.pc}/api/v1/sync/local/status`)).json()) as { pending: number }).pending, { timeout: 30_000 })
@@ -337,8 +332,7 @@ test("ADR-0082: смена сломанного компьютера продо�
   const sale = page.getByRole("heading", { name: "Касса", exact: true });
   await expect(pin.or(sale).first()).toBeVisible({ timeout: 20_000 });
   if (!(await sale.isVisible())) {
-    await pin.fill("4821");
-    await ask.getByRole("button", { name: "Продолжить смену" }).click();
+    await confirmWith(ask, "4821", "Продолжить смену");
   }
   await expect(sale).toBeVisible({ timeout: 20_000 });
 

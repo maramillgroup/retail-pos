@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickPost, openLabels, pick, printHtml, resetViews, scanCode, shots, skipLabels, typePin, docMenu } from "./helpers";
+import { clickPost, confirmWith, docMenu, openLabels, pick, printHtml, resetViews, scanCode, shots, skipLabels, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 const seed = readSeed();
@@ -47,8 +47,8 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await clickPost(page);
     const dialog = page.getByRole("dialog", { name: title });
     // Приёмка проводится без PIN-кода (ADR-0119).
-    if (title !== "Провести приёмку") await dialog.getByLabel("PIN-код").fill(pin);
-    await dialog.getByRole("button", { name: "Подтвердить" }).click();
+    if (title === "Провести приёмку") await dialog.getByRole("button", { name: "Подтвердить" }).click();
+    else await confirmWith(dialog, pin, "Подтвердить");
     // После приёмки окно печати открывается само на этикетках (ADR-0049).
     if (title === "Провести приёмку") await skipLabels(page);
     else await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -247,8 +247,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await docMenu(page, "Отменить проведение");
     const cancel = page.getByRole("dialog", { name: "Отменить проведение приёмки?" });
     await pick(cancel, /^Причина отмены/, "Ошибка в количестве");
-    await cancel.getByLabel("PIN-код").fill("4821");
-    await cancel.getByRole("button", { name: "Отменить проведение" }).click();
+    await confirmWith(cancel, "4821", "Отменить проведение");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Черновик");
 
