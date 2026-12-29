@@ -646,7 +646,7 @@ export function PosModal({
           {aside}
           {onClose && !aside && (
             <button type="button" className="uk-rmk__close" aria-label={tr("kit.close")} onClick={onClose}>
-              ×
+              <Icon name="close" size={20} strokeWidth={2} />
             </button>
           )}
         </div>

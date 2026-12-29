@@ -246,8 +246,8 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
   }, [crew]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
-  if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
-  if (pos.shift.overdue) return <OverdueShift env={env} pos={pos} reasons={reasons} onClosed={() => void load()} />;
+  if (!pos.shift) return <OpenShift env={env} pos={pos} phone={View !== Sale} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
+  if (pos.shift.overdue) return <OverdueShift env={env} pos={pos} phone={View !== Sale} reasons={reasons} onClosed={() => void load()} />;
   return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
 }
 
@@ -255,7 +255,7 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
  * Вчерашнюю смену не закрыли (ADR-0129): до закрытия с пересчётом наличных касса не продаёт. Кому нельзя закрывать смену —
  * видит, кто может, и меняет сотрудника.
  */
-function OverdueShift({ env, pos, reasons, onClosed }: { env: PosEnv; pos: PosState; reasons: ReasonView[]; onClosed: () => void }) {
+function OverdueShift({ env, pos, phone, reasons, onClosed }: { env: PosEnv; pos: PosState; phone: boolean; reasons: ReasonView[]; onClosed: () => void }) {
   const rules = moneyRules(useNumbers());
   const shift = pos.shift;
   const home = () => (window.location.hash = "#/home");
@@ -284,10 +284,13 @@ function OverdueShift({ env, pos, reasons, onClosed }: { env: PosEnv; pos: PosSt
         <PosModal
           title={tr("pos.shift_closing")}
           center
+          onClose={phone ? home : undefined}
           aside={
-            <PosButton kind="link" onClick={home}>
-              {tr("pos.back_home")}
-            </PosButton>
+            !phone && (
+              <PosButton kind="link" onClick={home}>
+                {tr("pos.back_home")}
+              </PosButton>
+            )
           }
         >
           <PosNotice kind="warn">{text}</PosNotice>
@@ -307,7 +310,7 @@ function OverdueShift({ env, pos, reasons, onClosed }: { env: PosEnv; pos: PosSt
  * Открытие смены (ADR-0113): кто открывает, остаток наличных с прошлой смены этой кассы и одна кнопка. Сумму не вводят;
  * не сошлась — исправляют после открытия. Других сотрудников отмечают в «Составе смены».
  */
-function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpened: (p: PosState) => void }) {
+function OpenShift({ env, pos, phone, onOpened }: { env: PosEnv; pos: PosState; phone: boolean; onOpened: (p: PosState) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -316,6 +319,7 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
   const [taking, setTaking] = useState(false);
   // Без связи прежняя отметка не мешает: сервер запишет вошедшего и сюда (ADR-0082).
   const mine = pos.offline ? undefined : pos.elsewhere.find((s) => s.staff_ids.includes(env.me.user_id));
+  const home = () => (window.location.hash = "#/home");
   const today = cap(new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
   const cash = formatMoney(pos.cash_suggested ?? 0);
   const open = async () => {
@@ -347,10 +351,14 @@ function OpenShift({ env, pos, onOpened }: { env: PosEnv; pos: PosState; onOpene
       <PosModal
         title={tr("pos.shift_opening")}
         center
+        // Телефон: крестик, как у остальных окон (замечание 1409).
+        onClose={phone ? home : undefined}
         aside={
-          <PosButton kind="link" onClick={() => (window.location.hash = "#/home")}>
-            {tr("pos.back_home")}
-          </PosButton>
+          !phone && (
+            <PosButton kind="link" onClick={home}>
+              {tr("pos.back_home")}
+            </PosButton>
+          )
         }
       >
         <PosNote>{today}</PosNote>
@@ -2231,7 +2239,7 @@ function CheckDialog({
         </span>
       ),
     },
-    { key: "qty", title: tr("kit.qty"), align: "right", render: (l) => String(l.qty) },
+    { key: "qty", title: tr("kit.quantity"), align: "right", render: (l) => String(l.qty) },
     { key: "price", title: tr("kit.price"), align: "right", render: (l) => formatMoney(l.price) },
     { key: "sum", title: tr("kit.sum"), align: "right", render: (l) => <b>{formatMoney(l.amount)}</b> },
   ];

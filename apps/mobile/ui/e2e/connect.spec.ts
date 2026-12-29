@@ -49,6 +49,14 @@ test("новый сотрудник: код в карточке, телефон 
   await enter(phone, code);
   await expect(phone.getByRole("heading", { name: first })).toBeVisible();
   await fits(phone, "свой PIN-код");
+  // Цифры и кнопка — на экране любой высоты (замечание 1402).
+  const was = phone.viewportSize();
+  for (const [width, height] of [[320, 568], [375, 667], [360, 780]] as const) {
+    await phone.setViewportSize({ width, height });
+    await expect(phone.locator(".uk-pin-form .uk-btn").last(), `${width}×${height}`).toBeInViewport({ ratio: 1 });
+    await expect(phone.locator(".m-entry h1")).toBeInViewport({ ratio: 1 });
+  }
+  if (was) await phone.setViewportSize(was);
   await newPin(phone, "5937");
   await phone.getByRole("button", { name: "Далее" }).click();
   await expect(bottom(phone)).toBeVisible({ timeout: 15_000 });

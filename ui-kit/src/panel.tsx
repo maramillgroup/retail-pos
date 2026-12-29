@@ -182,7 +182,7 @@ export function SidePanel({
             actions
           ) : (
             <button type="button" className="uk-sp__close" aria-label={tr("kit.close")} onClick={tryClose}>
-              ×
+              <Icon name="close" size={20} strokeWidth={2} />
             </button>
           )}
           {flat && message}

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { PeriodPick, periodDates, periodOf, periodText } from "./period-pick";
+import { PeriodPick, monthOf, periodDates, periodOf, periodText } from "./period-pick";
 import { PickList } from "./picklist";
 
 const TODAY = "2026-12-27";
@@ -13,6 +13,8 @@ describe("период фильтра (ADR-0102)", () => {
     expect(periodDates("30", TODAY)).toEqual({ from: "2026-11-28", to: TODAY });
     expect(periodDates("month", TODAY)).toEqual({ from: "2026-12-01", to: TODAY });
     expect(periodDates("month", "2027-01-05")).toEqual({ from: "2027-01-01", to: "2027-01-05" });
+    expect(periodDates("2026-02", TODAY)).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect([monthOf("2026-02-01..2026-02-28"), monthOf("2026-02-01..2026-02-27"), monthOf("quarter"), monthOf("")]).toEqual(["2026-02", "2026-02-01..2026-02-27", "quarter", ""]);
     expect(periodDates("last_month", "2026-03-31")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
   });
 

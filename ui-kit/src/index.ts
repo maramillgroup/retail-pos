@@ -22,7 +22,7 @@ export { latinText, otherLayout } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
 export { TopBarSearch, type SearchRow, type SearchSection } from "./topsearch";
-export { PeriodPick, RangeCalendar, periodDates, periodOf, periodTerms, periodText, type PeriodValue } from "./period-pick";
+export { PeriodPick, RangeCalendar, monthOf, periodDates, periodOf, periodTerms, periodText, type PeriodValue } from "./period-pick";
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { keepFullScreen } from "./escape";
 export { PhoneContext, usePhone, type PhoneKit } from "./phone";

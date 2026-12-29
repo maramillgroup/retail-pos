@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProfitMonth } from "../../api/client";
 import { monthChoices, monthTitle, shiftMonth } from "./months";
-import { profitLines } from "./profitModel";
+import { profitLines, profitPeriod, profitTerms } from "./profitModel";
 
 const month = (m: string, over: Partial<ProfitMonth> = {}): ProfitMonth => ({
   month: m,
@@ -42,6 +42,19 @@ describe("«Прибыль и убытки»", () => {
   it("товар без закупочной цены — своей строкой и только когда он продан", () => {
     const lines = profitLines([month("2026-12", { without_cost: 500_000 })], "2026-12");
     expect(plain(lines.find((l) => l.key === "without_cost")?.texts[0] ?? "")).toBe("−5 000 ₸");
+  });
+
+  it("свои даты (1419): без чистой прибыли, целый месяц календарём — как месяц из списка", () => {
+    const keys = profitLines([month("", { net: 0, net_margin_bp: null })], null, "—", true).map((l) => l.key);
+    expect(keys).toEqual(["sales", "returns", "revenue", "cogs", "gross", "margin", "writeoffs", "checks", "avg_check", "discounts"]);
+    const at = (v: string) => profitPeriod(v, "2026-12-29");
+    expect(at("")).toEqual({ ask: "", month: "2026-12", text: "Декабрь 2026" });
+    expect(at("7")).toEqual({ ask: "2026-12-23..2026-12-29", month: null, text: "7 дней" });
+    expect(at("2026-12-05..2026-12-20")).toEqual({ ask: "2026-12-05..2026-12-20", month: null, text: "05.12 – 20.12.2026" });
+    expect(at("2026-11-01..2026-11-30")).toEqual({ ask: "2026-11", month: "2026-11", text: "Ноябрь 2026" });
+    expect(at("2023-01").text).toBe("Январь 2023");
+    expect(at("quarter").text).toBe("Этот квартал");
+    expect(profitTerms("2026-12").slice(0, 2)).toEqual([["", "Декабрь 2026"], ["today", "Сегодня"]]);
   });
 
   it("месяцы через границу года", () => {
