@@ -248,7 +248,7 @@ group("entry", "подключение, вход, меню, главная, по
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(page.getByRole("heading", { name: "Чей это телефон?" })).toBeVisible();
   await see.look("Чей это телефон");
-  await page.getByRole("button", { name: /^Владелец телефона/ }).click();
+  await page.getByRole("button", { name: /^Чей это телефон/ }).click();
   await see.look("Чей это телефон: сотрудник");
   // Телефон с Face ID или отпечатком: у цифр одна кнопка — бейдж, а когда Face ID включён, его значок (замечание 1142).
   await page.addInitScript(() => void Object.assign(window, { PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(true) } }));
@@ -295,9 +295,9 @@ group("entry", "подключение, вход, меню, главная, по
   await open("#/home");
   await page.locator(".m-me").click();
   await page.getByRole("button", { name: "Сменить сотрудника" }).click();
-  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Передача места" })).toBeVisible();
   await expect(page.locator(".m-entry__who")).toContainText("Выберите");
-  await see.look("Смена сотрудника");
+  await see.look("Передача места");
   await page.getByRole("button", { name: "Назад" }).click();
   await page.locator(".m-me").click();
   await page.getByRole("button", { name: "Заблокировать" }).click();

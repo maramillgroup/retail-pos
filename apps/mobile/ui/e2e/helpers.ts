@@ -26,9 +26,9 @@ export async function register(page: Page, name = "Телефон продавц
   const connect = page.getByRole("button", { name: "Подключить телефон" });
   if (owner) {
     // Владелец магазина выбран сразу (ADR-0113).
-    await expect(page.getByRole("button", { name: /^Владелец телефона.*Дарья/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Чей это телефон.*Дарья/ })).toBeVisible();
     await expect(connect).toBeEnabled();
-    await page.getByRole("button", { name: /^Владелец телефона/ }).click();
+    await page.getByRole("button", { name: /^Чей это телефон/ }).click();
     await page.getByRole("dialog").getByRole("radio", { name: new RegExp(owner) }).click();
   } else await page.getByRole("radio", { name: "Общий" }).click();
   await connect.click();

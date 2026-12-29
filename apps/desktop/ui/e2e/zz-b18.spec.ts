@@ -201,12 +201,12 @@ test("192–195: без связи — последние данные спис�
   await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("img", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
 });
 
-test("186: «Смена сотрудника» — не выбран никто, входят PIN-кодом из списка (ADR-0118)", async ({ page }) => {
+test("186: «Передача места» — не выбран никто, входят PIN-кодом из списка (ADR-0118)", async ({ page }) => {
   await enter(page);
   await page.locator(".uk-store__btn").first().click();
   await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Передача места" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toHaveText("Выберите сотрудника");
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "0000");
