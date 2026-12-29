@@ -39,7 +39,7 @@ test("меню сотрудника: «Заблокировать» возвра
 
   await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
-  await expect(page.getByRole("heading", { name: "Передача места" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
   await page.getByRole("button", { name: "Назад" }).click();
   await expect(menu(page)).toBeVisible();
 

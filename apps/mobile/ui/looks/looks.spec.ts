@@ -295,9 +295,9 @@ group("entry", "подключение, вход, меню, главная, по
   await open("#/home");
   await page.locator(".m-me").click();
   await page.getByRole("button", { name: "Сменить сотрудника" }).click();
-  await expect(page.getByRole("heading", { name: "Передача места" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
   await expect(page.locator(".m-entry__who")).toContainText("Выберите");
-  await see.look("Передача места");
+  await see.look("Смена сотрудника");
   await page.getByRole("button", { name: "Назад" }).click();
   await page.locator(".m-me").click();
   await page.getByRole("button", { name: "Заблокировать" }).click();

@@ -89,7 +89,7 @@ test("«Сменить сотрудника»: передумали — «Наз
   const mine = page.getByRole("dialog", { name: /^Дарья/ });
   await fits(page, "меню сотрудника");
   await mine.getByRole("button", { name: "Сменить сотрудника" }).click();
-  await expect(page.getByRole("heading", { name: "Передача места" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
   await expect(person(page)).toHaveAccessibleName("Сотрудник: Выберите сотрудника");
   await back.click();
   await page.locator(".m-me").click();
