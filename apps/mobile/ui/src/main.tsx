@@ -8,6 +8,7 @@ import { App } from "./app/App";
 import { installNav } from "./app/nav";
 import { followKeyboard, followTheme, keepPageInPlace, quietFields, quietFocus } from "./app/phone";
 import { listenPushTaps } from "./app/push";
+import { ShareReady } from "./ui/ShareReady";
 import "./style.css";
 
 installJournal(__APP_VERSION__);
@@ -38,6 +39,7 @@ if (root)
     createRoot(root).render(
       <StrictMode>
         <App />
+        <ShareReady />
       </StrictMode>,
     ),
   );

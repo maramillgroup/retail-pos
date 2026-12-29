@@ -1,4 +1,5 @@
 import { tr } from "./i18n";
+import { areaPdf } from "./pdf";
 
 /**
  * Печать и сохранение файлов: в окне программы (Tauri) — средствами системы, в браузере — как раньше.
@@ -69,9 +70,16 @@ export function onPrintFailure(cb: ((printer: string | null, message: string) =>
   printFailed = cb;
 }
 
-export async function printPage(done?: () => void, paper?: PrintPaper, printer?: string | null): Promise<PrintResult> {
+export async function printPage(done?: () => void, paper?: PrintPaper, printer?: string | null, name?: string): Promise<PrintResult> {
   const t = app();
   if (!t) {
+    if (askShare && paper) {
+      try {
+        return (await shareArea(name, paper)) ? "printed" : "cancelled";
+      } finally {
+        done?.();
+      }
+    }
     window.print();
     done?.();
     return "printed";
@@ -87,6 +95,30 @@ export async function printPage(done?: () => void, paper?: PrintPaper, printer?:
   }
 }
 
+/** Сколько ждать, что телефон открыл печать: не открыл — он об этом не сообщает. */
+const PRINT_OPENS_MS = 1500;
+
+/**
+ * Печать того, что нельзя сохранить файлом, — бейджей (ADR-0050): на телефоне только окно печати, без «Поделиться».
+ * Программа со значка iPhone на прежних iOS его не открывает и молчит — тогда ошибка, а не «напечатано».
+ */
+export async function printNoFile(paper: PrintPaper, printer?: string | null): Promise<PrintResult> {
+  if (app() || !askShare) return printPage(undefined, paper, printer);
+  let opened = false;
+  const before = () => (opened = true);
+  window.addEventListener("beforeprint", before, { once: true });
+  try {
+    const closed = new Promise((ok) => window.addEventListener("afterprint", ok, { once: true }));
+    window.print();
+    if (!opened) await new Promise((ok) => window.setTimeout(ok, PRINT_OPENS_MS));
+    if (!opened) throw new Error(tr("kit.print_not_opened"));
+    await closed;
+    return "printed";
+  } finally {
+    window.removeEventListener("beforeprint", before);
+  }
+}
+
 /**
  * «Сохранить PDF» (ADR-0031 п. 2): в программе — окно «Сохранить как» и PDF-файл с листом печати; `false` —
  * сохранение отменили. В браузере — окно печати (в нём «Сохранить как PDF»).
@@ -94,6 +126,7 @@ export async function printPage(done?: () => void, paper?: PrintPaper, printer?:
 export async function savePdf(name: string, paper?: PrintPaper): Promise<boolean> {
   const t = app();
   if (!t) {
+    if (askShare && paper) return shareArea(name, paper);
     window.print();
     return true;
   }
@@ -118,6 +151,7 @@ export function rememberShareAnchor(el: Element | null) {
 export async function sharePdf(name: string, paper?: PrintPaper): Promise<boolean> {
   const t = app();
   if (!t) {
+    if (askShare && paper) return shareArea(name, paper);
     window.print();
     return true;
   }
@@ -128,22 +162,62 @@ export async function sharePdf(name: string, paper?: PrintPaper): Promise<boolea
   }
 }
 
-/** «Поделиться» готовым файлом (Excel): системное меню; в браузере — загрузка. */
+/** Меню телефона ещё раз — из нажатия на кнопку: `true` — отправили, `false` — закрыли. */
+export type AskShare = (name: string, open: () => Promise<boolean>) => Promise<boolean>;
+let askShare: AskShare | null = null;
+let sharing: ((busy: boolean) => void) | null = null;
+/**
+ * Программа телефона (ADR-0134): печатные формы уходят PDF-файлом в меню «Поделиться» самого телефона — там печать,
+ * сохранение и отправка. `ask` — окно «Файл готов»: телефон открывает меню только сразу после нажатия, и если файл
+ * готовился дольше, нужно нажать ещё раз. `busy` — файл готовится: у документа на десятки страниц это секунды.
+ */
+export function shareOnPhone(ask: AskShare | null, busy?: (busy: boolean) => void): void {
+  askShare = ask;
+  sharing = busy ?? null;
+}
+
+/** Блок печати, который сейчас на странице, — PDF-файлом в меню телефона. Имя не дали — по заголовку чека. */
+async function shareArea(name: string | undefined, paper: PrintPaper): Promise<boolean> {
+  const area = [...document.querySelectorAll("body > .uk-print-area")].pop();
+  if (!area) throw new Error(tr("kit.share_failed"));
+  const file = (name ?? area.querySelector(".uk-rcpt__title")?.textContent ?? tr("kit.check")).replace(/[\\/:*?"<>|]/g, "").replace(/\.pdf$/i, "");
+  let bytes: Uint8Array;
+  sharing?.(true);
+  try {
+    bytes = await areaPdf(area, paper);
+  } catch {
+    throw new Error(tr("kit.share_failed"));
+  } finally {
+    sharing?.(false);
+  }
+  return shareBytes(`${file}.pdf`, bytes, "application/pdf");
+}
+
+/** «Поделиться» готовым файлом: системное меню; в браузере — меню телефона, а где его нет — загрузка. */
 export async function shareBytes(name: string, bytes: Uint8Array, mime: string): Promise<boolean> {
   const t = app();
   if (!t) {
     // Телефон открывает своё меню «Поделиться»; не умеет или отказал — файл загружается.
     const file = new File([bytes as BlobPart], name, { type: mime });
-    if (navigator.canShare?.({ files: [file] })) {
+    const load = () => {
+      browserDownload(name, bytes, mime);
+      return true;
+    };
+    if (!navigator.canShare?.({ files: [file] })) return load();
+    const open = async (again: boolean): Promise<boolean> => {
+      // Нажатие ещё действует, а меню не открылось — телефон не принимает такой файл, второе нажатие не поможет.
+      const live = navigator.userActivation?.isActive === true;
       try {
         await navigator.share({ files: [file] });
         return true;
       } catch (e) {
-        if (e instanceof DOMException && e.name === "AbortError") return false;
+        const why = e instanceof DOMException ? e.name : "";
+        if (why === "AbortError") return false;
+        if (why === "NotAllowedError" && again && !live && askShare) return askShare(name, () => open(false));
+        return load();
       }
-    }
-    browserDownload(name, bytes, mime);
-    return true;
+    };
+    return open(true);
   }
   try {
     return (await t.invoke("share_file", { name, data: Array.from(bytes), at: shareAnchor })) as boolean;
