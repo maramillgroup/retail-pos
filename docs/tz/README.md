@@ -1,6 +1,6 @@
 # ТЗ по разделам и модулям
 
-**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 283, выгружено 23.12.2026. Остальные файлы папки собраны из него дословно
+**Эталон — [`TZ_etap1.md`](TZ_etap1.md)** — Версия: документ Claude Docs https://claude.ai/artifact/NhQLwxfiUmEDuBRe7utS2A, ревизия 896, выгружено 29.12.2026. Остальные файлы папки собраны из него дословно
 (целые разделы, таблицы и строки таблиц) и нужны для работы над одним модулем без чтения всего документа.
 
 Правила:
@@ -46,7 +46,7 @@
 | [mailing.md](mailing.md) | Модуль `mailing` — рассылки WhatsApp |
 | [billing.md](billing.md) | Модуль `billing` — тарифы, подписка, лимиты |
 | [fx.md](fx.md) | Модуль `fx` — валюты и курсы |
-| [mobile.md](mobile.md) | Мобильное приложение `apps/mobile` |
+| [mobile.md](mobile.md) | Программа для телефона `apps/mobile` |
 | [99-contradictions.md](99-contradictions.md) | Противоречия и неясности, найденные при разборе (ждут решения заказчика) |
 
 ## Где какой раздел
@@ -87,7 +87,7 @@
 | 6.4. Складские документы | [stock.md](stock.md) |
 | 6.5. Регистры (движения, партии, себестоимость) | [pos.md](pos.md), [stock.md](stock.md) |
 | 6.6. Продажи: смены, чеки, акции, покупатели, заказы | [fiscal.md](fiscal.md), [pos.md](pos.md), [sales.md](sales.md) |
-| 6.7. Деньги | [money.md](money.md) |
+| 6.7. Финансы | [money.md](money.md) |
 | 6.8. Персонал | [staff.md](staff.md) |
 | 6.9. Помощник | [assistant.md](assistant.md) |
 | 6.10. Печать | [print.md](print.md) |
@@ -113,18 +113,19 @@
 | 9.2. Главная (модуль `analytics`) | [analytics.md](analytics.md), [notify.md](notify.md) |
 | 9.3. Продажи (модуль `sales`, чеки — `pos`) | [pos.md](pos.md), [sales.md](sales.md) |
 | 9.4. Склад (модули `catalog`, `stock`) | [catalog.md](catalog.md), [print.md](print.md), [stock.md](stock.md) |
-| 9.5. Деньги (модуль `money`) | [money.md](money.md) |
+| 9.5. Финансы (модуль `money`) | [money.md](money.md) |
 | 9.6. Аналитика (модуль `analytics`) | [analytics.md](analytics.md) |
 | 9.7. Персонал (модули `staff`, `auth`) | [auth.md](auth.md), [staff.md](staff.md) |
 | 9.8. Помощник (модуль `assistant`) | [assistant.md](assistant.md) |
 | 9.9. Настройки (модуль `core` + модули-владельцы ключей) | [assistant.md](assistant.md), [auth.md](auth.md), [backup.md](backup.md), [core.md](core.md), [fiscal.md](fiscal.md), [print.md](print.md), [sales.md](sales.md) |
 | 9.10. Общий поиск (модуль `search`) | [search.md](search.md) |
+| 9.11. Программа для телефона (`apps/mobile`) | [mobile.md](mobile.md) |
 | 10.1. «Поделиться» | [print.md](print.md) |
 | 10.2. Печатные формы | [country-kz.md](country-kz.md), [pos.md](pos.md), [print.md](print.md), [sales.md](sales.md), [staff.md](staff.md) |
 | 10.3. Принтеры и чек | [fiscal.md](fiscal.md), [print.md](print.md) |
 | 10.4. Этикетки, бейджи, метки | [print.md](print.md) |
 | 10.5. Excel | [backup.md](backup.md), [print.md](print.md) |
-| 11.1. Мобильное приложение (`apps/mobile`) | [08-stage2.md](08-stage2.md), [mobile.md](mobile.md), [notify.md](notify.md) |
+| 11.1. Мобильное приложение (`apps/mobile`) | [08-stage2.md](08-stage2.md) |
 | 11.2. Изменение пачкой | [08-stage2.md](08-stage2.md) |
 | 11.3. Национальный каталог товаров (`nkt`) | [08-stage2.md](08-stage2.md), [nkt.md](nkt.md) |
 | 11.4. Маркировка (`marking`) | [08-stage2.md](08-stage2.md), [marking.md](marking.md) |
@@ -137,7 +138,7 @@
 | 12.4. Эталонный набор данных для приёмки | [07-process.md](07-process.md) |
 | 12.5. Критерии готовности задачи (Definition of Done) | [07-process.md](07-process.md) |
 | 12.6. Проверка перед сдачей | [07-process.md](07-process.md) |
-| 12.7. Порядок разработки экрана |  |
+| 12.7. Порядок разработки экрана | [07-process.md](07-process.md) |
 | 13.1. Открытые вопросы | [00-common.md](00-common.md), [analytics.md](analytics.md), [assistant.md](assistant.md), [core.md](core.md), [country-kz.md](country-kz.md), [fiscal.md](fiscal.md), [print.md](print.md), [sales.md](sales.md), [staff.md](staff.md), [sync.md](sync.md) |
 | 13.2. Риски | [00-common.md](00-common.md), [assistant.md](assistant.md), [country-kz.md](country-kz.md), [fiscal.md](fiscal.md), [marking.md](marking.md), [nkt.md](nkt.md), [pos.md](pos.md), [print.md](print.md), [sync.md](sync.md) |
 | 14.1. Макеты экранов | [00-common.md](00-common.md), [analytics.md](analytics.md), [assistant.md](assistant.md), [auth.md](auth.md), [catalog.md](catalog.md), [core.md](core.md), [money.md](money.md), [pos.md](pos.md), [print.md](print.md), [sales.md](sales.md), [staff.md](staff.md), [stock.md](stock.md) |
