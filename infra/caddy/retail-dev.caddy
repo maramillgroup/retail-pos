@@ -17,6 +17,13 @@
 	handle /phone* {
 		reverse_proxy 172.18.0.1:8080
 	}
+	# Свой ИИ владельца: подключение и вход (ADR-0130).
+	handle /mcp* {
+		reverse_proxy 172.18.0.1:8080
+	}
+	handle /.well-known/oauth-* {
+		reverse_proxy 172.18.0.1:8080
+	}
 	handle {
 		respond "Not found" 404
 	}

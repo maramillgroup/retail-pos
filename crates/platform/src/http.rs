@@ -3,12 +3,14 @@
 //! поэтому маршрут без права не собирается. Проверка выполняется на сервере для каждого запроса.
 
 use std::future::Future;
+use std::net::{IpAddr, Ipv4Addr};
 use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Request, State};
 use axum::handler::Handler;
+use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -79,6 +81,10 @@ impl Ctx {
     /// Сотрудник, вошедший в сессию; для маршрутов `Session` и `Permission` он есть всегда.
     pub fn user(&self) -> Result<Uuid, AppError> {
         self.user_id.ok_or(AppError::Unauthorized)
+    }
+    /// Магазин запроса. Устройства может и не быть: ИИ владельца обращается без него (ADR-0130).
+    pub fn store(&self) -> Result<Uuid, AppError> {
+        self.store_id.ok_or(AppError::DeviceUnknown)
     }
     pub fn device(&self) -> Result<DeviceCtx, AppError> {
         match (self.device_id, self.store_id) {
@@ -283,4 +289,13 @@ fn header<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
 pub async fn inject_state(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     req.extensions_mut().insert(state);
     next.run(req).await
+}
+
+/// Адрес посетителя ставит Caddy: он последний в `X-Forwarded-For`, всё левее мог прислать сам посетитель.
+pub fn client_ip(h: &HeaderMap) -> IpAddr {
+    h.get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
 }

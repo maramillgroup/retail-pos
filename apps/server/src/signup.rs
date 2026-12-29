@@ -1,7 +1,7 @@
 //! Магазин создаёт сам владелец на первом экране программы, забытый пароль он восстанавливает кодом из письма
 //! (ADR-0110). Только на сервере учёта: у сервера ПК этих маршрутов нет.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -14,6 +14,7 @@ use contracts::api::{
 use module_auth::services::owner::Claim;
 use module_auth::services::{login, owner};
 use module_core::tenants;
+use platform::http::client_ip as ip;
 use platform::{Access, AppError, AppResult, AppState, Db, Routes};
 use uuid::Uuid;
 
@@ -66,15 +67,6 @@ pub(crate) fn routes() -> Routes {
         .post("/signup", Access::Public, create)
         .post("/code", Access::Public, send_code)
         .post("/password", Access::Public, reset_password)
-}
-
-/// Адрес посетителя ставит Caddy: он последний в `X-Forwarded-For`, всё левее мог прислать сам посетитель.
-pub(crate) fn ip(h: &HeaderMap) -> IpAddr {
-    h.get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.rsplit(',').next())
-        .and_then(|v| v.trim().parse().ok())
-        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
 }
 
 fn refuse<T>(text: &str) -> AppResult<T> {

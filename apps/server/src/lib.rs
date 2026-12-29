@@ -218,7 +218,9 @@ fn central_modules(assistant: Assistant, signup: signup::Signup) -> Router<AppSt
     signup::routes()
         .nest_into(router, "owner")
         .layer(Extension(signup))
+        .layer(Extension(module_assistant::links::Here))
         .route("/reg/{code}", get(signup_page))
+        .merge(module_assistant::links::router())
 }
 
 /// Страница одна для всех магазинов: анкету и правила она запрашивает сама.

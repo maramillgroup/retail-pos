@@ -524,7 +524,7 @@ async fn answer_to(
         let mut results = Vec::new();
         for p in &reply.parts {
             if let Part::Call { id, name, input } = p {
-                let done = tools::run(&s.db, ctx, set, dialog, (name, input), &mut found).await;
+                let done = tools::run(&s.db, ctx, set, tools::By::Dialog(dialog), (name, input), &mut found).await;
                 let (output, error) = match done {
                     Ok(o) => (o, false),
                     Err(e) => (e, true),
@@ -559,7 +559,7 @@ fn unfinished(found: &Found, otherwise: &'static str) -> &'static str {
 }
 
 /// Что ИИ нужно знать о магазине и сотруднике. Имён и названия магазина среди сведений нет.
-async fn facts(db: &Db, ctx: &Ctx, set: &AssistantSettings) -> AppResult<Vec<String>> {
+pub(crate) async fn facts(db: &Db, ctx: &Ctx, set: &AssistantSettings) -> AppResult<Vec<String>> {
     let user = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let offset = module_core::settings::tenant_offset(&mut tx).await?;
