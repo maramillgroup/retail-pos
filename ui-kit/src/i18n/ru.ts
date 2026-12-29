@@ -215,6 +215,7 @@ export const ru = {
   "kit.show": "Показать",
   "kit.hide": "Скрыть",
   "kit.share_count": "Поделиться · {shareCount}",
+  "kit.continue": "Продолжить",
   "kit.share": "Поделиться",
   "kit.more_menu": "Ещё",
   "kit.actions": "Действия",

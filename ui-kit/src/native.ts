@@ -132,6 +132,16 @@ export async function sharePdf(name: string, paper?: PrintPaper): Promise<boolea
 export async function shareBytes(name: string, bytes: Uint8Array, mime: string): Promise<boolean> {
   const t = app();
   if (!t) {
+    // Телефон открывает своё меню «Поделиться»; не умеет или отказал — файл загружается.
+    const file = new File([bytes as BlobPart], name, { type: mime });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return true;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "AbortError") return false;
+      }
+    }
     browserDownload(name, bytes, mime);
     return true;
   }

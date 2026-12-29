@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, confirmPin, fits, login, opener, pickPerson, readSeed, register, typePin, watch } from "./helpers";
+import { bottom, closeShift, confirmPin, fits, login, opener, pickPerson, readSeed, register, typePin, watch } from "./helpers";
 
 // Запрос разрешения на телефон (ADR-0121): касса продавца и личный телефон владельца.
 const PIN = "5937";
@@ -36,7 +36,7 @@ test.beforeAll(async ({ browser }) => {
   await ownPin(till);
   await pickPerson(till, /Татьяна/);
   await typePin(till, PIN);
-  await expect(till.getByRole("button", { name: "Меню" })).toBeVisible();
+  await expect(bottom(till)).toBeVisible();
   await opener(till)("#/pos");
   await win(till, "Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
   await expect(till.getByText(/^Смена № .+ · на связи$/)).toBeVisible();

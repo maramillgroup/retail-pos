@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 import { useLeaveGuard } from "./leave";
 import { openPageForm, pageHost } from "./page-form";
+import { usePhone } from "./phone";
 import { tr } from "./i18n";
 
 /** «Отмена» и × панели — с вопросом о несохранённом (замечание 9 к b1.3). */
@@ -429,6 +430,20 @@ export function FormPanel({
   onEdit?: () => void;
 }) {
   const flat = rest.place === "page" || rest.place === "inline";
+  // «Изменить» в карточке телефона: поля открываются сразу, а «Отмена» и «Сохранить» возвращают к карточке (ADR-0126).
+  const act = usePhone()?.act;
+  const direct = act?.icon === "pencil";
+  useEffect(() => {
+    if (!act || !direct) return;
+    if (!readOnly) {
+      act.opened = act.started;
+      return;
+    }
+    if (act.opened) return rest.onClose();
+    if (!onEdit || act.started) return;
+    act.started = true;
+    onEdit();
+  });
   const btn = (a: PanelAction, kind: "primary" | "secondary" | "danger") => {
     const b = (
       <Button variant={kind} size="lg" disabled={a.disabled} aria-label={a.ariaLabel} data-checks-all={a.checksAll || undefined} onClick={a.onClick}>
@@ -441,6 +456,7 @@ export function FormPanel({
   return (
     <SidePanel
       {...rest}
+      onCancel={direct ? undefined : rest.onCancel}
       cancel={!readOnly}
       footerStart={
         remove ? (

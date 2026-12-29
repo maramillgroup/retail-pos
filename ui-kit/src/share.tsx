@@ -3,6 +3,7 @@ import { rememberShareAnchor } from "./native";
 import { useBackdropClose } from "./backdrop";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { usePhone } from "./phone";
 import { formatDateTime } from "./format";
 import { alignOfTitle } from "./table";
 import { cellText, columnLetters, isNumberCell, type XlsxSheet } from "./xlsx";
@@ -80,6 +81,7 @@ const OUTPUTS: { value: ShareOutput; label: string }[] = [
  * Окно «Печать и экспорт» — одно для списков, документов и карточек (макет «Печать и экспорт», ADR-0049): слева
  * «Вывод», «Печатная форма», «Добавить» или «Части», «Формат»; справа предпросмотр и одна главная кнопка, которая
  * называется как выбранный вывод. Крестика нет: закрывают «Отмена», Esc и нажатие мимо окна.
+ * На телефоне «Вывода» нет: здесь задают только вид, а печать, сохранение и отправка — в меню самого телефона (ADR-0126).
  */
 export function PrintExportDialog({
   title,
@@ -128,7 +130,8 @@ export function PrintExportDialog({
   const form = forms.find((f) => f.key === c.form) ?? usable.find((f) => f.key === initialForm) ?? usable[0] ?? forms[0];
   const sheet = form?.kind === "sheet";
   // Печать — всегда лист; Excel — только файлом и только у таблиц.
-  const output = form?.printOnly ? "print" : c.output;
+  const phone = usePhone() !== null;
+  const output = form?.printOnly || (phone && !sheet) ? "print" : phone ? "share" : c.output;
   const choice: PrintChoice = { ...c, output, form: form?.key ?? "", file: sheet && output !== "print" ? c.file : "pdf" };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -183,7 +186,7 @@ export function PrintExportDialog({
             </span>
           </header>
           <div className="uk-sh__body">
-            <Seg label={tr("kit.output")} value={output} onChange={(v) => set({ output: v })} options={form?.printOnly ? OUTPUTS.slice(0, 1) : OUTPUTS} />
+            {!phone && <Seg label={tr("kit.output")} value={output} onChange={(v) => set({ output: v })} options={form?.printOnly ? OUTPUTS.slice(0, 1) : OUTPUTS} />}
             <div className="uk-sh__field" role="radiogroup" aria-label={tr("kit.print_form")}>
               <span className="uk-sh__lbl">{tr("kit.print_form")}</span>
               {forms.map((f) => (
@@ -255,7 +258,7 @@ export function PrintExportDialog({
                 onDone(choice);
               }}
             >
-              {OUTPUTS.find((o) => o.value === output)?.label}
+              {phone ? tr("kit.continue") : OUTPUTS.find((o) => o.value === output)?.label}
             </Button>
           </footer>
         </div>

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardTabsView, PhoneContext, SettingsPages, setPageHost, usePageForm, type CardTabsBar, type Crumb, type NumberSettings, type SettingsPager } from "@retail/ui-kit";
 import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
@@ -29,27 +29,53 @@ export const HeadSlot = createContext<HTMLElement | null>(null);
  * Экран программы для компьютера внутри телефона — для того, чего у телефона своего ещё нет (настройки, правка
  * документов, графики). Шапка и подразделы — телефона; свои вкладки и панель экрана скрыты в `style.css`.
  */
-export function DesktopScreen({ hash, section, title, chips, onMenu, onBack, onSearch, onNumbers, onMe, onUnlink }: { hash: string; section: Section; title: string; chips: ReactNode; onMenu?: () => void; onBack?: () => void; onSearch: () => void; onNumbers: (n: NumberSettings) => void; onMe: (p: Partial<Me>) => void; onUnlink: () => void }) {
+export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, onNumbers, onMe, onUnlink, edit, inside }: { hash: string; edit?: boolean; inside: boolean; section: Section; title: string; chips: ReactNode; onBack?: () => void; onSearch: () => void; onNumbers: (n: NumberSettings) => void; onMe: (p: Partial<Me>) => void; onUnlink: () => void }) {
   const { session, me, onLock } = useEnv();
   const [crumbs, setCrumbs] = useState<Crumb[] | null>(null);
   const set = useCallback((c: Crumb[] | null) => setCrumbs(c), []);
   // Документ или форма открыты страницей поверх списка — «Назад» возвращает к списку.
   const page = usePageForm();
-  const name = page?.title ?? (onBack ? crumbs?.at(-1)?.label : undefined) ?? title;
+  const name = page?.title ?? (inside ? crumbs?.at(-1)?.label : undefined) ?? title;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const scan = useScanTool(name);
   const [item, setItem] = useState<string | null>(null);
   const pager = useSettingsPager(hash, section, setItem);
-  const kit = useMemo(() => phoneKit(slot), [slot]);
+  const env = useEnv();
+  const { toast } = env;
+  const leave = useRef(onBack);
+  leave.current = onBack;
+  // «Изменить» в карточке: сразу поля, закрыли их — снова карточка (ADR-0126).
+  const kit = useMemo(
+    () =>
+      phoneKit(
+        slot,
+        edit
+          ? {
+              icon: "pencil",
+              started: false,
+              onMissing: (why) => {
+                toast(why ?? tr("kit.no_rights"));
+                leave.current?.();
+              },
+            }
+          : undefined,
+      ),
+    [slot, edit, toast],
+  );
+  const was = useRef(false);
+  useEffect(() => {
+    if (edit && was.current && !page) leave.current?.();
+    was.current = page !== null;
+  }, [edit, page]);
   return (
     <>
-      <Header title={pager?.open ?? (pager?.item ? item : null) ?? name} onMenu={page ? undefined : onMenu} onBack={page ? page.exit : onBack}>
+      <Header title={pager?.open ?? (pager?.item ? item : null) ?? name} onBack={page ? page.exit : onBack}>
         <div ref={setSlot} className="m-head__slot" hidden={page !== null} />
         {scan.button}
         <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
       </Header>
       {!page && chips}
-      <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined} data-tabs={chips || pager ? "own" : undefined} data-page={pager?.open ? "" : undefined}>
+      <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page || edit ? "" : undefined} data-tabs={chips || pager ? "own" : undefined} data-page={pager?.open ? "" : undefined}>
         <CrumbsProvider set={set}>
           <SettingsAccess.Provider value={me.permissions}>
             <SettingsPages.Provider value={pager}>

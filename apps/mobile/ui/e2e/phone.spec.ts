@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fits, login, person, pickPerson, readSeed, register, typePin, watch } from "./helpers";
+import { bottom, fits, login, person, pickPerson, readSeed, register, tile, typePin, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -20,17 +20,19 @@ test("подключение и вход: неверный PIN-код не пу�
   await login(page);
 });
 
-test("меню: у владельца все разделы, каждый подраздел открывается без ошибок", async () => {
+test("меню внизу и плитки: у владельца все разделы, каждый подраздел открывается без ошибок", async () => {
   test.setTimeout(180_000);
-  await page.getByRole("button", { name: "Меню" }).click();
-  const menu = page.getByRole("dialog");
-  await expect(menu.getByRole("button")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки", "Сменить сотрудника"]);
+  await expect(bottom(page).getByRole("button")).toHaveText([/Главная$/, /Сканер$/, /Касса$/, /Помощник$/, /Уведомления$/]);
+  // Кнопки меню — одной ширины, касса посередине экрана.
+  const boxes = await bottom(page).getByRole("button").evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.left + r.width / 2]));
+  expect(Math.max(...boxes.map((b) => b[0] ?? 0)) - Math.min(...boxes.map((b) => b[0] ?? 0))).toBeLessThan(1);
+  expect(Math.abs((boxes[2]?.[1] ?? 0) - (page.viewportSize()?.width ?? 0) / 2)).toBeLessThan(1);
+  await expect(page.getByRole("navigation", { name: "Разделы" }).getByRole("button")).toHaveText(["Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Настройки"]);
   await fits(page, "меню");
-  await page.goBack();
-  await expect(menu).toBeHidden();
   for (const section of ["Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки"]) {
-    await page.getByRole("button", { name: "Меню" }).click();
-    await menu.getByRole("button", { name: section, exact: true }).click();
+    if (section === "Помощник") await bottom(page).getByRole("button", { name: section }).click();
+    else await tile(page, section);
+    await expect(bottom(page), section).toBeVisible();
     const chips = page.getByRole("navigation", { name: section, exact: true });
     await expect(chips).toBeVisible();
     const names = await chips.getByRole("button").allInnerTexts();
@@ -44,12 +46,14 @@ test("меню: у владельца все разделы, каждый под
       await fits(page, `${section} › ${name}`);
       expect.soft(errors.splice(0), `${section} › ${name}`).toEqual([]);
     }
+    // Стрелка из раздела ведёт на «Главную»: там остальные разделы.
+    await page.getByRole("button", { name: "Назад" }).click();
+    await expect(page.getByRole("navigation", { name: "Разделы" }), section).toBeVisible();
   }
 });
 
 test("967: повернули телефон и вернули — страница на месте, меню и «Настройки» нажимаются", async () => {
   const size = page.viewportSize() ?? { width: 393, height: 659 };
-  const menu = page.getByRole("dialog");
   // Как iPhone после поворота: страница осталась сдвинутой на высоту полосы с часами.
   await page.addStyleTag({ content: "html { height: calc(100% + 59px) !important; }" }).then((s) => s.evaluate((e) => ((e as HTMLElement).id = "shift")));
   for (const turned of [{ width: size.height, height: size.width }, size]) {
@@ -61,8 +65,8 @@ test("967: повернули телефон и вернули — страни�
     expect(moved).toBeGreaterThan(0);
     await page.setViewportSize(turned);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-    await page.getByRole("button", { name: "Меню" }).click();
-    await menu.getByRole("button", { name: "Настройки", exact: true }).click();
+    await bottom(page).getByRole("button", { name: "Главная" }).click();
+    await page.getByRole("navigation", { name: "Разделы" }).getByRole("button", { name: "Настройки" }).click();
     await expect(page.getByRole("navigation", { name: "Настройки", exact: true })).toBeVisible();
   }
   await page.evaluate(() => document.getElementById("shift")?.remove());
@@ -71,17 +75,16 @@ test("967: повернули телефон и вернули — страни�
 test("«Сменить сотрудника»: передумали — «Назад» возвращает на тот же экран без PIN-кода", async () => {
   const back = page.getByRole("button", { name: "Назад" });
   for (const how of ["стрелка", "телефон"]) {
-    await page.evaluate(() => (window.location.hash = "#/stock/suppliers"));
-    await expect(page.locator(".m-rows .m-row").first()).toBeVisible();
-    await page.getByRole("button", { name: "Меню" }).click();
+    await page.evaluate(() => (window.location.hash = "#/home"));
+    await page.locator(".m-me").click();
     await page.getByRole("button", { name: "Сменить сотрудника" }).click();
     await expect(person(page)).toBeVisible();
     await expect(back).toBeVisible();
     await fits(page, "смена сотрудника");
     if (how === "стрелка") await back.click();
     else await page.goBack();
-    await expect(page.locator(".m-rows .m-row").first(), how).toBeVisible();
-    expect(page.url(), how).toContain("#/stock/suppliers");
+    await expect(page.getByRole("navigation", { name: "Разделы" }), how).toBeVisible();
+    expect(page.url(), how).toContain("#/home");
   }
   // Свой значок на «Главной»: меню сотрудника (макет, страница 5).
   await page.evaluate(() => (window.location.hash = "#/home"));

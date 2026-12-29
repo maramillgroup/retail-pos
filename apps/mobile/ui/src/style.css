@@ -64,6 +64,204 @@ body {
   cursor: default;
 }
 
+/* Внизу — меню программы или действия экрана (ADR-0126). `--sab` — отступ от нижнего края телефона: у меню он свой. */
+:root {
+  --sab: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
+}
+.m-app:has(.m-bar) {
+  --sab: 0px;
+}
+.m-app:has(.m-desk[data-covered]) {
+  --sab: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
+}
+.m-bar {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  padding: 0 3px env(safe-area-inset-bottom);
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.m-foot {
+  display: contents;
+}
+/* У экрана свои действия, на нём страница с полями или открыта клавиатура — меню программы не показано. */
+.m-foot:not(:empty) ~ .m-bar,
+.m-app:has(.m-desk[data-covered]) .m-bar,
+:root[data-osk] .m-app .m-bar {
+  display: none;
+}
+.m-app .m-bar button {
+  /* Ширина у всех одна, какой бы длинной ни была подпись. */
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  min-height: 58px;
+  margin: 0;
+  padding: 8px 0 6px;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.m-app .m-bar button:focus-visible {
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+.m-app .m-bar i {
+  position: relative;
+  width: 52px;
+  height: 32px;
+  margin-top: -3px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  font-style: normal;
+}
+.m-app .m-bar .m-badge {
+  top: -4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  font-size: 11px;
+  line-height: 1;
+}
+.m-app .m-bar [aria-current] {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.m-app .m-bar [data-till] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.m-app .m-bar [data-till] i {
+  background: var(--rmk);
+  color: var(--on-rmk);
+}
+.m-app .m-bar [data-bad] {
+  color: var(--danger-strong);
+}
+.m-app .m-bar [aria-disabled] {
+  opacity: 0.45;
+}
+/* Разделы плитками на «Главной» */
+.m-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 0;
+  padding: 8px 6px;
+  background: var(--surface);
+}
+.m-app .m-tiles button {
+  min-height: 82px;
+  margin: 0;
+  padding: 10px 2px 8px;
+  border: 0;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+.m-tiles svg {
+  color: var(--accent-ink);
+}
+.m-app .m-tiles button:active {
+  background: var(--key);
+}
+@media (max-width: 350px) {
+  .m-app .m-bar button {
+    font-size: 10px;
+    letter-spacing: -0.03em;
+  }
+  .m-app .m-tiles button {
+    font-size: 12.5px;
+  }
+}
+/* Шаги черновика */
+.m-stepper {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 4px 12px 12px;
+  background: var(--ground);
+}
+.m-app .m-stepper button {
+  min-height: 56px;
+  margin: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.m-stepper small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.m-stepper small svg {
+  color: var(--ok);
+}
+.m-app .m-stepper [aria-current] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.m-stepper [aria-current] :is(small, small svg) {
+  color: inherit;
+}
+.m-app .m-ib[data-ok] {
+  width: 46px;
+  height: 46px;
+  margin-left: 4px;
+  background: var(--ok);
+  color: var(--surface);
+}
+.m-empty[data-bad],
+.m-empty[data-bad] p {
+  color: var(--danger-strong);
+}
+/* Экран открыт ради одного действия: видно только окно самого действия. */
+.m-act {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  visibility: hidden;
+  pointer-events: none;
+}
+.m-act :is(.uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim) {
+  visibility: visible;
+  pointer-events: auto;
+}
+
 /* Шапка и лента */
 .m-head {
   flex: none;
@@ -204,7 +402,7 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding-bottom: calc(env(safe-area-inset-bottom) + 24px);
+  padding-bottom: calc(var(--sab) + 24px);
 }
 .m-scroll[data-stale] .m-rows {
   opacity: 0.6;
@@ -583,6 +781,9 @@ body {
   color: var(--muted);
   font-size: 14px;
 }
+.m-note[data-bad] {
+  color: var(--danger-strong);
+}
 .m-ask {
   display: grid;
   margin: 0;
@@ -851,23 +1052,6 @@ body {
   height: 44px;
   background: var(--key);
 }
-.m-veil[data-side] {
-  align-items: stretch;
-}
-.m-veil[data-side] .m-sheet {
-  width: min(78%, 320px);
-  max-height: none;
-  padding: calc(env(safe-area-inset-top) + 18px) 14px calc(env(safe-area-inset-bottom) + 14px);
-  gap: 4px;
-  border-radius: 0 30px 30px 0;
-  animation-name: m-side;
-}
-@keyframes m-side {
-  from {
-    transform: translateX(-60px);
-    opacity: 0.4;
-  }
-}
 /* Страница поверх экрана: шапка стоит, двигается содержимое (ADR-0102) */
 .m-veil[data-page] {
   align-items: stretch;
@@ -956,20 +1140,6 @@ body {
 .m-cal .uk-cal__month {
   min-height: 50px;
 }
-.m-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 4px 14px;
-}
-.m-brand b {
-  display: block;
-  font-size: 16px;
-}
-.m-brand small {
-  color: var(--muted);
-  font-size: 13px;
-}
 .m-logo {
   flex: none;
   width: 48px;
@@ -988,33 +1158,6 @@ body {
   height: 100%;
   object-fit: cover;
 }
-:is(.m-app, .m-veil) .m-nav {
-  width: 100%;
-  min-height: 50px;
-  padding: 0 16px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  border-radius: 999px;
-  background: none;
-  font-size: 16px;
-  font-weight: 600;
-}
-.m-nav[aria-current] {
-  background: var(--accent-soft) !important;
-  color: var(--accent-soft-ink);
-}
-.m-nav__till {
-  margin-bottom: 8px !important;
-  min-height: 56px !important;
-  background: var(--rmk) !important;
-  color: var(--on-rmk);
-}
-.m-nav__foot {
-  margin-top: auto;
-  padding-top: 12px;
-}
-
 /* Вход */
 .m-entry {
   min-height: 100%;
@@ -1080,14 +1223,14 @@ body {
   opacity: 0;
   font-size: 24px;
 }
-.m-steps {
+ol.m-steps {
   margin: 0;
   padding: 6px 18px 6px 38px;
   border-radius: 22px;
   background: var(--surface);
   font-size: 17px;
 }
-.m-steps li {
+ol.m-steps li {
   padding: 12px 0;
 }
 .m-entry__own {
@@ -1594,7 +1737,7 @@ body {
   position: fixed;
   z-index: 90;
   /* Над кнопкой оплаты и под инструментами: ни те, ни другие строка не закрывает. */
-  bottom: calc(env(safe-area-inset-bottom) + 136px);
+  bottom: calc(env(safe-area-inset-bottom) + 78px);
   left: 14px;
   right: 14px;
   padding: 14px 18px;
@@ -1635,7 +1778,7 @@ body {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
-  padding: 0 0 calc(env(safe-area-inset-bottom) + 24px);
+  padding: 0 0 calc(var(--sab) + 24px);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -1797,12 +1940,6 @@ body {
 .m-desk:has(> .m-steps),
 .m-desk:has(.m-steps) {
   padding-inline: 0;
-}
-.m-steps > .m-chips {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: var(--ground);
 }
 .m-steps__msg:not(:empty) {
   padding: 4px 14px;
@@ -2231,11 +2368,8 @@ body {
   padding: 14px;
   border-radius: 0;
 }
-.m-steps__next {
-  padding: 14px;
-}
 /* В документе по шагам сканер — свой, и только на шаге «Товары» */
-.m-app:has(.m-steps) .m-head__slot ~ .m-ib {
+.m-app:has(.m-steps) .m-head__slot ~ .m-ib:not(:last-child) {
   display: none;
 }
 .uk-prow:has(> .uk-prow__act) {
@@ -2696,7 +2830,7 @@ button.uk-pin-input__field {
   max-height: calc(100% - env(safe-area-inset-top) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-padding-bottom: calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 84px);
+  scroll-padding-bottom: calc(var(--sab) + 84px);
   padding: 22px 16px 0;
   border-radius: 30px 30px 0 0;
   animation: m-up 0.2s ease-out;
@@ -2726,7 +2860,7 @@ button.uk-pin-input__field {
   position: sticky;
   bottom: 0;
   z-index: 1;
-  padding: 8px 0 calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 18px);
+  padding: 8px 0 calc(var(--sab) + 18px);
   background: var(--surface);
 }
 /* «Роль изменена»: текст строкой над кнопками, кнопки — поровну (замечание 966). */

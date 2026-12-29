@@ -8,6 +8,7 @@ import { LISTS } from "../lists/defs";
 import { ListScreen } from "../lists/ListScreen";
 import { CARDS } from "../cards/cards";
 import { Home } from "../home/Home";
+import { ProfilePage } from "../home/Profile";
 import { SearchPage } from "../home/SearchPage";
 import { Notifications } from "../home/Notifications";
 import { PhonePage } from "../home/PhonePage";
@@ -24,8 +25,6 @@ export interface ScreenProps {
   route: Route;
   hash: string;
   section: Section | null;
-  unread: number;
-  onMenu: () => void;
   onRead: () => void;
   onNumbers: (n: NumberSettings) => void;
   onMe: (p: Partial<Me>) => void;
@@ -45,28 +44,29 @@ export function Screen(p: ScreenProps): ReactNode {
       return <CodeScanner title={tr("m.scan_title")} onClose={() => goBack("#/")} onCode={(code) => openCode(env, code)} />;
   }
   // Личное: уведомления и внешний вид открываются и без раздела «Настройки».
-  if (route.section === "settings" && route.tab === "phone") return <PhonePage onUnlink={p.onUnlink} onMenu={section ? p.onMenu : undefined} />;
+  if (route.section === "settings" && route.tab === "phone") return <PhonePage onUnlink={p.onUnlink} full={env.me.menu.some((m) => m.section === "settings")} />;
   if (route.section === "settings" && ["notify", "look"].includes(route.tab)) return <Embedded {...p} section="settings" />;
   if (section === null)
     return (
       <>
-        <Header title={env.me.store_name} onMenu={p.onMenu} />
+        <Header title={env.me.store_name} onBack={home} />
         <Empty title={tr("kit.no_rights")} />
       </>
     );
   if (section === "pos") return <Till />;
-  if (section === "home") return <Home unread={p.unread} onMenu={p.onMenu} />;
+  if (section === "home") return <Home />;
 
   const tabs = tabsOf(env.me, section);
   const tab = tabs.find((t) => t.key === (route.section === section ? route.tab : "")) ?? tabs[0];
   if (!tab)
     return (
       <>
-        <Header title={titleOf(env.me, section)} onMenu={p.onMenu} />
+        <Header title={titleOf(env.me, section)} onBack={home} />
         <Empty title={tr("kit.no_rights")} />
       </>
     );
   // Смена открывается своим адресом `#/money/shifts/<id>`.
+  if (section === "staff" && tab.key === "me") return <ProfilePage chips={tabs.length > 1 && <Chips label={titleOf(env.me, section)} items={tabs} current="me" onPick={(k) => goRoot(tabs.find((t) => t.key === k)?.href ?? "#/")} />} onBack={home} />;
   const key = section === "money" && route.tab === "shifts" ? "cash" : tab.key;
   const own = `${section}/${key}`;
   const Card = CARDS[own];
@@ -87,7 +87,7 @@ export function Screen(p: ScreenProps): ReactNode {
         title={titleOf(env.me, section)}
         q0={route.query.get("q") ?? ""}
         preset={Object.keys(preset).length ? preset : undefined}
-        onMenu={p.onMenu}
+        onBack={home}
         chips={<Chips label={titleOf(env.me, section)} items={tabs} current={tab.key} onPick={(k) => goRoot(tabs.find((t) => t.key === k)?.href ?? "#/")} />}
       />
     );
@@ -95,20 +95,28 @@ export function Screen(p: ScreenProps): ReactNode {
   return <Embedded {...p} section={section} />;
 }
 
-const titleOf = (me: Me, section: Section) => me.menu.find((m) => m.section === section)?.title ?? tr("settings.settings");
+/** Из раздела стрелка ведёт на «Главную»: там плитки остальных разделов. */
+const home = () => goBack("#/home");
+const titleOf = (me: Me, section: Section) => me.menu.find((m) => m.section === section)?.title ?? tr(section === "staff" ? "kit.staff" : "settings.settings");
 
 function Embedded(p: ScreenProps & { section: Section }) {
   const env = useEnv();
   const tabs = tabsOf(env.me, p.section);
   const tab = tabs.find((t) => t.key === p.route.tab) ?? tabs[0];
+  // «Изменить» из карточки: закрыли поля — снова карточка, без списка между ними.
+  const edit = p.route.query.has("edit");
+  const card = () => {
+    const query = new URLSearchParams([...p.route.query].filter(([k]) => k !== "full" && k !== "edit")).toString();
+    goBack(p.hash.split("?")[0] + (query && `?${query}`));
+  };
   const inside = p.route.id !== null || ["full", "item", "card", "event"].some((k) => p.route.query.has(k));
-  const canMenu = env.me.menu.some((m) => m.section === p.section);
   return (
     <DesktopScreen
       {...p}
+      edit={edit}
+      inside={inside}
       title={titleOf(env.me, p.section)}
-      onBack={inside ? () => goBack(p.route.query.has("card") && p.route.query.has("item") ? `${tab?.href}?item=${p.route.query.get("item")}` : (tab?.href ?? "#/")) : canMenu ? undefined : () => goBack("#/")}
-      onMenu={inside || !canMenu ? undefined : p.onMenu}
+      onBack={edit ? card : inside ? () => goBack(p.route.query.has("card") && p.route.query.has("item") ? `${tab?.href}?item=${p.route.query.get("item")}` : (tab?.href ?? "#/")) : home}
       chips={!inside && tabs.length > 1 ? <Chips label={titleOf(env.me, p.section)} items={tabs} current={tab?.key ?? ""} onPick={(k) => goRoot(tabs.find((t) => t.key === k)?.href ?? "#/")} /> : null}
       onSearch={() => go("#/search")}
     />

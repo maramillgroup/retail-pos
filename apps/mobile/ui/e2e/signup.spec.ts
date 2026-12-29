@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fits, newPin, typePin, watch } from "./helpers";
+import { bottom, fits, newPin, typePin, watch } from "./helpers";
 
 // Магазин создают с телефона (ADR-0110): телефон становится личным телефоном владельца.
 test("новый магазин с телефона: владелец сразу в нём, потом входит без выбора имени", async ({ page }) => {
@@ -18,20 +18,20 @@ test("новый магазин с телефона: владелец сразу
   await newPin(page, "4821");
   await fits(page, "свой PIN-код");
   await page.getByRole("button", { name: "Создать магазин" }).click();
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
+  await expect(bottom(page)).toBeVisible({ timeout: 15_000 });
 
   await page.reload();
   await expect(page.locator(".m-entry__own")).toContainText("Дана");
   await expect(page.getByRole("heading", { name: "Обувь у дома" })).toBeVisible();
   await typePin(page, "4821");
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
+  await expect(bottom(page)).toBeVisible({ timeout: 15_000 });
   expect(errors).toEqual([]);
 });
 
 test("ещё один магазин с телефона: владелец выбирает, какой подключить", async ({ page }) => {
   const errors = watch(page);
   const email = `several-${test.info().project.name}-${Date.now()}@e2e.test`;
-  const menu = page.getByRole("button", { name: "Меню" });
+  const menu = bottom(page);
   // Сервер проверки собран без оптимизации и пароли сверяет долго — отсюда ожидание до 15 секунд.
   const ownPin = async (pin: string) => {
     await newPin(page, pin);

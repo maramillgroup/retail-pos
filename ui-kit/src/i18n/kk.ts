@@ -214,6 +214,7 @@ export const kk: Record<KitKey, string> = {
   "kit.show": "Көрсету",
   "kit.hide": "Жасыру",
   "kit.share_count": "Бөлісу · {shareCount}",
+  "kit.continue": "Жалғастыру",
   "kit.share": "Бөлісу",
   "kit.more_menu": "Тағы",
   "kit.actions": "Әрекеттер",

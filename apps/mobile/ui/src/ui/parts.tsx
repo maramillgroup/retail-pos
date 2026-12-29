@@ -8,17 +8,17 @@ import { tr } from "../i18n";
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "mute";
 
-export function IconBtn({ icon, label, onClick, accent, badge, disabled }: { icon: IconName; label: string; onClick: () => void; accent?: boolean; badge?: number; disabled?: boolean }) {
+export function IconBtn({ icon, label, onClick, accent, ok, badge, disabled }: { icon: IconName; label: string; onClick: () => void; accent?: boolean; /** Завершает работу с экраном: «Провести», «Выдать» — зелёная. */ ok?: boolean; badge?: number; disabled?: boolean }) {
   return (
-    <button type="button" className="m-ib" data-accent={accent || undefined} aria-label={label} disabled={disabled} onClick={onClick}>
+    <button type="button" className="m-ib" data-accent={accent || undefined} data-ok={ok || undefined} aria-label={label} disabled={disabled} onClick={onClick}>
       <Icon name={icon} size={24} />
       {badge ? <span className="m-badge">{badge > 99 ? "99+" : badge}</span> : null}
     </button>
   );
 }
 
-/** Шапка экрана: меню или «Назад», название, значки действий. */
-export function Header({ title, sub, onMenu, onBack, children }: { title: string; sub?: string; onMenu?: () => void; onBack?: () => void; children?: ReactNode }) {
+/** Шапка экрана: «Назад», название, значки действий. */
+export function Header({ title, sub, onBack, children }: { title: string; sub?: string; onBack?: () => void; children?: ReactNode }) {
   // Самое длинное слово помещается целиком: сколько бы значков ни стояло справа и какой бы крупный шрифт ни был в телефоне.
   const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -50,7 +50,7 @@ export function Header({ title, sub, onMenu, onBack, children }: { title: string
   }, [title]);
   return (
     <header className="m-head">
-      {onBack ? <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} /> : onMenu ? <IconBtn icon="burger" label={tr("m.menu")} onClick={onMenu} /> : null}
+      {onBack ? <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} /> : null}
       <h1 data-long={title.length > 18 || undefined}>
         <span ref={text}>{title}</span>
         {sub && <small>{sub}</small>}
@@ -209,9 +209,9 @@ export function Switch({ label, sub, on, onChange }: { label: string; sub?: stri
   );
 }
 
-export function Empty({ icon = "file", title, text, children }: { icon?: IconName; title: string; text?: string; children?: ReactNode }) {
+export function Empty({ icon = "file", title, text, bad, children }: { icon?: IconName; title: string; text?: string; /** Без этого дальше не пустит. */ bad?: boolean; children?: ReactNode }) {
   return (
-    <div className="m-empty">
+    <div className="m-empty" data-bad={bad || undefined} role={bad ? "alert" : undefined}>
       <Icon name={icon} size={34} />
       <b>{title}</b>
       {text && <p>{text}</p>}
@@ -245,21 +245,19 @@ export function Loading() {
 }
 
 /** Лист снизу; закрывается крестиком, нажатием мимо и «Назад» телефона. `hold` — нажатием мимо не закрывается (ввод). */
-export function Sheet({ title, sub, onClose, hold, side, children }: { title?: string; sub?: string; onClose: () => void; hold?: boolean; side?: boolean; children: ReactNode }) {
+export function Sheet({ title, sub, onClose, hold, children }: { title: string; sub?: string; onClose: () => void; hold?: boolean; children: ReactNode }) {
   useBackLayer(onClose);
   const id = useId();
   return createPortal(
-    <div className="m-veil" data-side={side || undefined} onClick={(e) => e.target === e.currentTarget && !hold && onClose()}>
-      <div className="m-sheet" role="dialog" aria-modal="true" aria-labelledby={title ? id : undefined} aria-label={title ? undefined : tr("m.menu")}>
-        {title && (
-          <div className="m-sheet__h">
-            <h2 id={id}>
-              {title}
-              {sub && <small>{sub}</small>}
-            </h2>
-            <IconBtn icon="close" label={tr("kit.close")} onClick={onClose} />
-          </div>
-        )}
+    <div className="m-veil" onClick={(e) => e.target === e.currentTarget && !hold && onClose()}>
+      <div className="m-sheet" role="dialog" aria-modal="true" aria-labelledby={id}>
+        <div className="m-sheet__h">
+          <h2 id={id}>
+            {title}
+            {sub && <small>{sub}</small>}
+          </h2>
+          <IconBtn icon="close" label={tr("kit.close")} onClick={onClose} />
+        </div>
         {children}
       </div>
     </div>,

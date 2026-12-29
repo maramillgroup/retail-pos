@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { buildXlsxBook } from "../../../../ui-kit/src/xlsx";
-import { fits, login, opener, register, watch } from "./helpers";
+import { actions, add, docStep, fits, login, opener, register, watch } from "./helpers";
 
 // 1149: приёмка из Excel с телефона — весь путь от пустой приёмки до проведения, файл на 442 строки (данные вымышленные).
 const ROWS = 442;
@@ -29,8 +29,7 @@ async function drop() {
     await page.getByRole("dialog").getByRole("button", { name: "Продолжить здесь" }).click();
     await expect(take).toHaveCount(0);
   }
-  await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /Удалить/ }).click();
+  await actions(page).getByRole("button", { name: /Удалить/ }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: /Удалить/ }).click();
   await expect(page.locator(".m-steps")).toHaveCount(0);
 }
@@ -42,20 +41,21 @@ test.beforeAll(async ({ browser }) => {
   await register(page, "Телефон для Excel");
   await login(page);
   await open("#/stock/receipts");
-  await page.getByRole("button", { name: "Новая приёмка" }).click();
+  await add(page, "Новая приёмка");
   // Новая пустая открывается на «Накладной», начатая — на «Товарах».
-  const step = page.locator('.m-steps [aria-current="page"]');
+  const step = page.locator('.m-steps [aria-current="step"]');
   await expect(step).toHaveText(/Накладная|Товары/);
-  if ((await step.innerText()) === "Товары") await drop();
+  if ((await step.innerText()).includes("Товары")) await drop();
 });
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 
-/** Пустая приёмка → «⋯» → «Загрузить из Excel». */
+/** Пустая приёмка → «Добавить» → «Загрузить из Excel». */
 async function toExcel() {
   await open("#/stock/receipts");
-  await page.getByRole("button", { name: "Новая приёмка" }).click();
+  await add(page, "Новая приёмка");
   await expect(page.locator(".m-steps")).toBeVisible();
-  await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
+  await docStep(page, "Товары").click();
+  await actions(page).getByRole("button", { name: "Добавить" }).click();
   await page.getByRole("dialog").getByText("Загрузить из Excel").click();
   await expect(page.getByText("Скачайте шаблон")).toBeVisible();
 }
@@ -65,11 +65,11 @@ async function choose(tag: string) {
   const map = page.getByRole("dialog");
   await expect(map).toContainText("Группа товара");
   await map.getByRole("button", { name: "Проверить строки" }).click();
-  await expect(add()).toBeEnabled({ timeout: 30_000 });
+  await expect(addRows()).toBeEnabled({ timeout: 30_000 });
 }
-const add = () => page.getByRole("button", { name: new RegExp(`^Добавить ${ROWS} `) });
+const addRows = () => page.getByRole("button", { name: new RegExp(`^Добавить ${ROWS} `) });
 
-const goods = () => page.locator(".m-steps").getByRole("button", { name: "Товары", exact: true });
+const goods = () => docStep(page, "Товары");
 /** Приёмка открыта, в ней все строки файла по одному разу. */
 async function loaded(tag: string) {
   await expect(goods()).toBeVisible({ timeout: 60_000 });
@@ -89,7 +89,7 @@ test("пустая приёмка → «Загрузить из Excel» → 442 
     await new Promise((r) => setTimeout(r, 1500));
     await route.continue();
   });
-  await add().dblclick();
+  await addRows().dblclick();
   await expect(page.getByRole("button", { name: "Идёт загрузка. Подождите" })).toBeDisabled();
   await expect(page.getByRole("status").filter({ hasText: `Добавляем ${ROWS} ` })).toBeInViewport();
   await fits(page, "идёт загрузка");
@@ -97,7 +97,7 @@ test("пустая приёмка → «Загрузить из Excel» → 442 
   expect(sent).toBe(1);
   await page.unroute("**/import");
 
-  await page.locator(".m-steps").getByRole("button", { name: "Проверка", exact: true }).click();
+  await docStep(page, "Проверка").click();
   await page.getByRole("button", { name: "Провести", exact: true }).click();
   const anyway = page.getByRole("button", { name: "Провести всё равно" });
   if (await anyway.count()) await anyway.click();
@@ -110,18 +110,18 @@ test("строки не добавились — ошибка рядом с кн
   await choose("XR");
   // Запрос не дошёл до сервера.
   await page.route("**/import", (route) => route.abort());
-  await add().click();
+  await addRows().click();
   const error = page.getByRole("alert").filter({ hasText: "ничего не добавлено" });
   await expect(error).toBeInViewport();
-  await expect(add()).toBeInViewport();
-  await expect(add()).toBeEnabled();
+  await expect(addRows()).toBeInViewport();
+  await expect(addRows()).toBeEnabled();
   await page.unroute("**/import");
   // Сервер добавил, а ответ до телефона не дошёл.
   await page.route("**/import", async (route) => {
     await route.fetch();
     await route.abort();
   });
-  await add().click();
+  await addRows().click();
   await loaded("XR");
   await page.unroute("**/import");
   await drop();
@@ -131,10 +131,10 @@ test("связь пропала и вернулась — выбранный ф�
   await toExcel();
   await choose("XC");
   await page.route("**/api/v1/**", (route) => route.abort());
-  await add().click();
+  await addRows().click();
   await expect(page.getByRole("alert").filter({ hasText: "Когда связь вернётся" })).toBeInViewport();
   await page.unroute("**/api/v1/**");
-  await add().click();
+  await addRows().click();
   await loaded("XC");
   await drop();
 });

@@ -223,6 +223,7 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
           actions={
             <DocActions
               items={[
+                ...(onPhone && e.phone ? [{ icon: "call" as const, label: tr("staff.call"), href: `tel:${e.phone}` }] : []),
                 ...(canEdit(me, e) ? [{ icon: "pencil" as const, label: tr("common.edit"), text: tr("common.edit"), popup: "dialog" as const, onClick: () => void edit() }] : []),
                 ...(canIssue(me, e) ? [{ icon: "key" as const, label: tr("staff.reset_pin"), text: tr("staff.reset_pin"), popup: "dialog" as const, onClick: () => setAsk("pin") }] : []),
                 { icon: "share" as const, label: tr("kit.share_all"), popup: "dialog" as const, onClick: () => setShare(true) },
