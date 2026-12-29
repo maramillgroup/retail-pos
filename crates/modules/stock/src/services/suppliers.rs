@@ -10,7 +10,7 @@ use platform::{AppResult, Ctx, Db};
 use crate::repo::documents as r;
 
 pub async fn list(db: &Db, ctx: &Ctx, f: &SupplierFilter) -> AppResult<SupplierList> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let suppliers = module_catalog::suppliers_list(&mut tx).await?;

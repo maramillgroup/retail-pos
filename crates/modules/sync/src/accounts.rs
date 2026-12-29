@@ -39,6 +39,7 @@ pub fn is_account_change(path: &str) -> bool {
             | ["auth", "roles", _]
             | ["auth", "roles", _, "name" | "delete"]
             | ["staff", "employees" | "badges"]
+            | ["assistant", "links", _, "revoke"]
             | ["staff", "employees", _]
             | ["staff", "employees", _, "pin" | "close" | "open" | "rights"]
     )
@@ -200,11 +201,11 @@ impl Accounts {
     }
 }
 
-/// Список устройств: когда каждое было на связи, знает только сервер учёта. `None` — ответит сам компьютер.
-async fn devices(st: &Accounts, token: Option<&str>) -> Option<Response> {
+/// Что знает только сервер учёта: когда устройства были на связи, какой ИИ подключён. `None` — ответит сам компьютер.
+async fn from_server(st: &Accounts, path: &str, token: Option<&str>) -> Option<Response> {
     let up = st.upstream().await.ok()?;
     let session = st.session(token?).await?;
-    let r = up.exchange(up.get("auth/devices").bearer_auth(session)).await.ok()?;
+    let r = up.exchange(up.get(path).bearer_auth(session)).await.ok()?;
     if !r.status().is_success() {
         return None;
     }
@@ -246,8 +247,8 @@ async fn read(body: Body) -> AppResult<Bytes> {
 /// Слой над маршрутами сервера ПК.
 pub(crate) async fn layer(State(st): State<Arc<Accounts>>, req: Request, next: Next) -> Response {
     let path = req.uri().path().strip_prefix("/api/v1/").unwrap_or_default().to_owned();
-    if req.method() == Method::GET && path == "auth/devices" {
-        return match devices(&st, session_of(req.headers())).await {
+    if req.method() == Method::GET && matches!(path.as_str(), "auth/devices" | "assistant/links") {
+        return match from_server(&st, &path, session_of(req.headers())).await {
             Some(r) => r,
             None => next.run(req).await,
         };
