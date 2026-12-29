@@ -80,7 +80,7 @@ export const payroll: ListDef<Timesheet, PayRow> = {
   fields: [
     { key: "role", label: tr("common.role"), off: true, text: ({ r }) => r.role_name },
     { key: "shifts", label: tr("m.shifts_hours"), text: ({ r }) => shiftsText(r) },
-    { key: "scheme", label: tr("pay.scheme_col"), off: true, text: ({ r }) => schemeText(r.scheme) },
+    { key: "scheme", label: tr("pay.scheme_col"), off: true, named: true, text: ({ r }) => schemeText(r.scheme) },
     { key: "carry", label: tr("pay.carry"), off: true, text: ({ r }) => r.carry !== 0 && `${tr("pay.carry")} ${formatMoney(r.carry)}`, long: ({ r }) => formatMoney(r.carry) },
     { key: "accrued", label: tr("pay.accrued"), text: ({ r }) => `${tr("pay.accrued")} ${formatMoney(r.accrued)}`, long: ({ r }) => formatMoney(r.accrued) },
     { key: "paid", label: tr("pay.paid"), text: ({ r }) => r.paid !== 0 && `${tr("pay.paid")} ${formatMoney(r.paid)}`, long: ({ r }) => formatMoney(r.paid) },

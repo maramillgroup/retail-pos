@@ -15,6 +15,8 @@ export interface FieldDef<R> {
   /** В таблице для печати — полностью: «29.12.2026» вместо «29.12». */
   long?: (r: R, env: Env) => string;
   off?: boolean;
+  /** В строке — с названием: «Наценка: 100 %». Само по себе значение непонятно. */
+  named?: boolean;
   /** Без права поля нет и в выборе. */
   right?: string;
 }
@@ -34,6 +36,8 @@ export const setField = (list: string, key: string, on: boolean) => prefs.saveLi
 export const resetFields = (list: string) => prefs.saveListState(KEY, { ...saved(), [list]: {} });
 
 const empty = (t: string | null | undefined | false) => !t || t === "—";
+/** Номер телефона и «№ 5‑1» не переносятся посередине. */
+const whole = (t: string) => t.replace(/\+\d[\d ]+\d/g, (n) => n.replace(/ /g, "\u00a0")).replace(/№ /g, "№\u00a0");
 const allowed = <R>(def: Fielded<R>, env: Env) => (def.fields ?? []).filter((f) => !f.right || env.can(f.right));
 
 /** Строка списка: только то, что сотрудник оставил в «Виде списков». */
@@ -45,8 +49,11 @@ export function rowOf<R>(def: Fielded<R>, r: R, env: Env): RowView {
   return {
     ...v,
     sub: on
-      .map((f) => !f.at && f.text?.(r, env))
-      .filter((t) => !empty(t))
+      .map((f) => {
+        const t = !f.at && f.text?.(r, env);
+        return empty(t) ? "" : whole(f.named ? `${f.label}: ${t}` : String(t));
+      })
+      .filter(Boolean)
       .join("\u00a0· "),
     value: at("value") ? v.value : undefined,
     tag: at("tag") ? v.tag : undefined,
