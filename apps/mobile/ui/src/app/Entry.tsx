@@ -3,6 +3,7 @@ import { Icon, PIN_FREE, PIN_LENGTH, usePinFree, useScanner } from "@retail/ui-k
 import { api, RequestError, type LockScreenUser, type LoginResponse } from "@desktop/api/client";
 import type { OwnerStore } from "@desktop/api/generated/OwnerStore";
 import { useSignupInfo, type OnConnected } from "@desktop/app/ownerEntry";
+import { clock, usePause } from "@desktop/app/pause";
 import { tr } from "../i18n";
 import { CodeScanner } from "../scan/CodeScanner";
 import { PinDots, PinPad } from "../ui/Pin";
@@ -215,6 +216,9 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
   const [error, setError] = useState<string | null>(null);
   const [scan, setScan] = useState(false);
   const busy = useRef(false);
+  // Пауза после неверных PIN-кодов — только у этого сотрудника; бейдж, Face ID и другие сотрудники работают (ADR-0118).
+  const pause = usePause(who);
+  const paused = pause.left > 0;
   const free = usePinFree();
   const own = users?.find((u) => u.own_device) ?? null;
   const can = useFaceAvailable();
@@ -259,6 +263,7 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
     } catch (e) {
       setPin("");
       if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
+      else if (typed !== null && e instanceof RequestError && e.retryAfter) pause.start(e.retryAfter);
       else if (typed === null && e instanceof RequestError && e.status === 401 && e.code === "unauthorized") setError(tr("app.badge_invalid"));
       else setError(e instanceof RequestError ? (e.offline ? tr("m.no_link") : e.message) : tr("app.login_failed"));
     } finally {
@@ -367,6 +372,11 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
               <p className="m-entry__cap" data-bad role="alert">
                 {error}
               </p>
+            ) : paused ? (
+              // Время меняется каждую секунду: программа чтения с экрана его не повторяет.
+              <p className="m-entry__cap" data-bad role="timer">
+                {tr("app.retry_in", { time: clock(pause.left) })}
+              </p>
             ) : (
               (note !== null || !free) && (
                 <p className="m-entry__cap" role={note === null ? undefined : "status"}>
@@ -375,7 +385,7 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
               )
             )}
             <PinDots value={pin} bad={error !== null && !pin} />
-            {missed && <Btn onClick={() => setScan(true)}>{tr("m.badge_enter")}</Btn>}
+            {(missed || (paused && face)) && <Btn onClick={() => setScan(true)}>{tr("m.badge_enter")}</Btn>}
           </div>
           {free ? (
             <Btn kind="main" disabled={!who} onClick={() => who && void enter(() => api.loginPin(device, who, PIN_FREE), null)}>
@@ -385,6 +395,7 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
             <PinPad
               value={pin}
               onChange={type}
+              disabled={paused}
               corner={
                 face ? (
                   <button type="button" data-plain aria-label={faceText.enter()} onClick={() => void byFace()}>
