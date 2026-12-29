@@ -88,9 +88,10 @@ await page.getByLabel("Название телефона").fill("Эмулято�
 await page.getByRole("button", { name: "Далее" }).click();
 await page.getByRole("radio", { name: "Общий" }).click();
 await page.getByRole("button", { name: "Подключить телефон" }).click();
-await page.getByRole("button", { name: /Дарья/ }).click();
+await page.getByRole("button", { name: /^Сотрудник: ./ }).click();
+await page.getByRole("dialog", { name: "Сотрудник" }).getByRole("radio", { name: /Дарья/ }).click();
 for (const d of pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
-await page.getByRole("button", { name: "Меню" }).waitFor();
+await page.getByRole("navigation", { name: "Меню" }).waitFor();
 console.log(await run("return navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight + ' ' + devicePixelRatio"), "клавиатура:", sh("settings get secure default_input_method").trim(), "низ страницы:", (low = await edge()));
 const found = await keyboardWalk(phone);
 writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 1));

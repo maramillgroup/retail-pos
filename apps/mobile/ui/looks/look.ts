@@ -213,7 +213,9 @@ export async function watchFocus(page: Page) {
 /** Вырез и нижняя полоса: браузер без экрана их не знает, поэтому `env(…)` в стилях заменяется значением проверки. */
 export async function fakeSafeArea(page: Page) {
   await page.route(/\.css(\?|$)/, async (route) => {
-    const res = await route.fetch();
+    // Без вопроса «не изменилось ли»: ответ 304 — без тела, старые браузеры таким не ответят.
+    const headers = Object.fromEntries(Object.entries(route.request().headers()).filter(([k]) => !/^if-(none-match|modified-since)$/i.test(k)));
+    const res = await route.fetch({ headers });
     const body = (await res.text()).replace(/env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^)]*)?\)/g, "var(--test-safe-$1,0px)");
     // Строка нового события поверх экрана появляется когда угодно — осматривается отдельно.
     await route.fulfill({ response: res, body: `${body}.m-toast:not([data-look]){visibility:hidden}` });
