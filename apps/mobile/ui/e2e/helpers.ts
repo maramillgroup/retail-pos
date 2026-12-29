@@ -75,7 +75,7 @@ export async function login(page: Page) {
   await expect(bottom(page)).toBeVisible();
 }
 
-/** Меню внизу: пять постоянных кнопок (ADR-0126). */
+/** Меню внизу: пять постоянных кнопок (ADR-0127). */
 export const bottom = (page: Page) => page.getByRole("navigation", { name: "Меню" });
 /** Действия документа, карточки и выбранных строк — на месте меню. */
 export const actions = (page: Page) => page.getByRole("group", { name: "Действия" });

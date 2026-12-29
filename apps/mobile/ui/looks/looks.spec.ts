@@ -165,7 +165,7 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
     }
     if (n) await chips.first().click();
     await tools(at, `${name} › ${p}: карточка`);
-    // Действия внизу: каждое открывает окно, форму или другой экран (ADR-0126).
+    // Действия внизу: каждое открывает окно, форму или другой экран (ADR-0127).
     const card = page.url();
     const names = await page.locator(".m-foot button:not([aria-disabled])").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") ?? ""));
     for (const act of names) {

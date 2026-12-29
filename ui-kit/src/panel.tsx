@@ -430,7 +430,7 @@ export function FormPanel({
   onEdit?: () => void;
 }) {
   const flat = rest.place === "page" || rest.place === "inline";
-  // «Изменить» в карточке телефона: поля открываются сразу, а «Отмена» и «Сохранить» возвращают к карточке (ADR-0126).
+  // «Изменить» в карточке телефона: поля открываются сразу, а «Отмена» и «Сохранить» возвращают к карточке (ADR-0127).
   const act = usePhone()?.act;
   const direct = act?.icon === "pencil";
   useEffect(() => {

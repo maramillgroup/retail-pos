@@ -17,7 +17,7 @@ export interface PhoneKit {
   Choice: ComponentType<{ label: string; value: string; options: readonly (readonly [string, string, string?])[]; many?: boolean; empty?: string; onChange: (v: string) => void }>;
   Period: ComponentType<{ label: string; value: string; today: string; future?: boolean; onChange: (v: string) => void }>;
   Menu: ComponentType<{ title: string; items: MoreItem[]; onClose: () => void }>;
-  /** Действия документа и карточки: внизу экрана, все сразу, красное последним (ADR-0126). */
+  /** Действия документа и карточки: внизу экрана, все сразу, красное последним (ADR-0127). */
   Bar: ComponentType<{ items: MoreItem[] }>;
   /** Экран открыт ради одного действия: сам он не показан, показано только окно или форма действия. `started` — уже открыто. */
   act?: { icon: IconName; started: boolean;

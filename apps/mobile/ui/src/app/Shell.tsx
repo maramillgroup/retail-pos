@@ -39,7 +39,7 @@ export interface ShellProps {
   children?: ReactNode;
 }
 
-/** Каркас: экран по адресу, внизу — меню из пяти кнопок или действия экрана (ADR-0126), уведомления и сообщения. */
+/** Каркас: экран по адресу, внизу — меню из пяти кнопок или действия экрана (ADR-0127), уведомления и сообщения. */
 export function Shell({ me, session, onLock, onChange, onUnlink, onMe, children }: ShellProps) {
   // До первого списка: фильтры и порядок строк — этого сотрудника.
   prefs.setUser(me.user_id, session);

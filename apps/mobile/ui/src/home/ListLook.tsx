@@ -12,7 +12,7 @@ const SECTIONS: Section[] = ["stock", "sales", "money", "staff"];
 /** «Фото товара» внутри документа, места и чека: у этих списков в строках фото нет, а у их товаров — есть. */
 const INSIDE: Record<string, PhotoList> = { "stock/products": "products", "stock/receipts": "receipts", "stock/writeoffs": "writeoffs", "stock/revaluations": "revaluations", "stock/places": "place", "sales/checks": "check" };
 
-/** «Вид списков»: какие сведения стоят в строке каждого списка — те же, что столбцы таблиц на компьютере (ADR-0126). */
+/** «Вид списков»: какие сведения стоят в строке каждого списка — те же, что столбцы таблиц на компьютере (ADR-0127). */
 export function ListLook({ onClose }: { onClose: () => void }) {
   const env = useEnv();
   const [open, setOpen] = useState<string | null>(null);

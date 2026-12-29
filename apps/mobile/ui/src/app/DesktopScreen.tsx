@@ -44,7 +44,7 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   const { toast } = env;
   const leave = useRef(onBack);
   leave.current = onBack;
-  // «Изменить» в карточке: сразу поля, закрыли их — снова карточка (ADR-0126).
+  // «Изменить» в карточке: сразу поля, закрыли их — снова карточка (ADR-0127).
   const kit = useMemo(
     () =>
       phoneKit(

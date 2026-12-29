@@ -18,7 +18,7 @@ const ORDER: Step[] = ["head", "goods", "check"];
 
 /**
  * Черновик приёмки, списания и переоценки: три шага, инструменты внизу, на третьем шаге — зелёная галочка в шапке
- * (ADR-0126). Правила и расчёты — экрана компьютера (`DocSteps`).
+ * (ADR-0127). Правила и расчёты — экрана компьютера (`DocSteps`).
  */
 export function DocStepsScreen(d: DocSteps) {
   const slot = useContext(HeadSlot);
