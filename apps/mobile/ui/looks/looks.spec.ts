@@ -278,6 +278,13 @@ group("entry", "подключение, вход, меню, главная, по
   await typePin(page, readSeed().pin === "0000" ? "1111" : "0000");
   await expect(page.getByRole("alert")).toBeVisible();
   await see.look("Вход: неверный PIN-код");
+  const pins = "**/api/v1/auth/login/pin";
+  await page.route(pins, (r) => r.fulfill({ status: 423, json: { code: "locked", message: "Слишком много попыток", retry_after: 272 } }));
+  await typePin(page, "0002");
+  await expect(page.getByRole("timer")).toBeVisible();
+  await see.look("Вход: пауза после неверных PIN-кодов");
+  await page.unroute(pins);
+  await page.reload();
   await login(page);
   await page.waitForTimeout(400);
   if (await dialogs(page).count()) await see.look("Предложение Face ID");
