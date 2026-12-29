@@ -15,6 +15,8 @@ use crate::values::quantity;
 use crate::words::{self, Names, Said};
 
 const PAGE: i64 = 100;
+/// Больше — только для «Поделиться»: лист печати и Excel.
+const MAX_PAGE: i64 = 1_000;
 /// Поиск идёт по словам на экране, поэтому записи сначала складываются словами: больше за раз не читаем.
 const SEARCH: i64 = 5_000;
 const RELATED: i64 = 20;
@@ -73,6 +75,7 @@ fn row(r: &Rec, said: &Said, names: &Names) -> HistoryRow {
         note: said.note.clone(),
         amount: said.amount,
         section: section_name(&r.section).to_owned(),
+        section_code: r.section.clone(),
         user: r
             .user_id
             .and_then(|u| names.objects.get(&u))
@@ -158,6 +161,7 @@ pub async fn list(db: &Db, ctx: &Ctx, part: &str, q: &HistoryQuery) -> AppResult
     let wanted: Vec<&str> = sections.iter().copied().filter(|s| q.section.allows_code(s)).collect();
     let words = search_words(q.q.as_deref().unwrap_or_default());
     let offset = i64::from(q.offset.unwrap_or(0).max(0));
+    let page = q.limit.map_or(PAGE, i64::from).clamp(1, MAX_PAGE);
     let filter = Filter {
         from: day(q.from.as_deref())?,
         to: day(q.to.as_deref())?,
@@ -169,7 +173,7 @@ pub async fn list(db: &Db, ctx: &Ctx, part: &str, q: &HistoryQuery) -> AppResult
         confirm: q.confirm.as_slice().to_vec(),
         devices: q.device.as_slice().to_vec(),
         important: q.important.unwrap_or(false),
-        limit: if words.is_empty() { PAGE } else { SEARCH },
+        limit: if words.is_empty() { page } else { SEARCH },
         offset: if words.is_empty() { offset } else { 0 },
         ..Filter::default()
     };
@@ -192,7 +196,7 @@ pub async fn list(db: &Db, ctx: &Ctx, part: &str, q: &HistoryQuery) -> AppResult
         total = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let from = usize::try_from(offset).unwrap_or(usize::MAX).min(rows.len());
         rows = rows.split_off(from);
-        rows.truncate(PAGE as usize);
+        rows.truncate(usize::try_from(page).unwrap_or(usize::MAX));
     }
     Ok(HistoryList {
         rows,

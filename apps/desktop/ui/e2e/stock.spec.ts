@@ -32,7 +32,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
   test("приёмка: новый товар из формы, размеры диапазоном, итоги от сервера", async () => {
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    await expect(tabs.getByRole("link")).toHaveText(["Товары", "Приёмка", "Списание", "Инвентаризация", "Места хранения", "Переоценка", "Поставщики"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Товары", "Приёмка", "Списание", "Инвентаризация", "Места хранения", "Переоценка", "Поставщики", "История"]);
     // «Склад» открывается на «Товарах» (ADR-0026); товаров ещё нет — «Товаров пока нет», без «+» (товар создаётся в приёмке).
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Товары");
     await expect(page.getByText("Товаров пока нет — они появятся после первой приёмки")).toBeVisible();

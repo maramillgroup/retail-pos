@@ -3174,3 +3174,25 @@ button.uk-pin-input__field {
   width: 100%;
   margin-top: 16px;
 }
+
+/* Список под полем фильтра (ADR-0135). */
+.m-drop {
+  display: grid;
+  gap: 6px;
+}
+.m-drop__l {
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface);
+  scroll-margin: 12px;
+}
+.m-drop__l .uk-groups {
+  max-height: 336px;
+}
+.m-drop__l .uk-groups button {
+  min-height: 48px;
+  font-size: 16px;
+}
+.m-select[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}

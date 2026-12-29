@@ -31,6 +31,8 @@ pub struct HistoryQuery {
     pub q: Option<String>,
     /// Сколько строк уже показано.
     pub offset: Option<i32>,
+    /// Строк за раз: по умолчанию 100, не больше 1000.
+    pub limit: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -48,6 +50,8 @@ pub struct HistoryRow {
     pub amount: Option<i64>,
     /// Подраздел: «Приёмка».
     pub section: String,
+    /// Он же кодом: `receipts`.
+    pub section_code: String,
     /// Пусто — программа сама.
     pub user: Option<String>,
     /// `pin`, `badge`, `face`, `none`.

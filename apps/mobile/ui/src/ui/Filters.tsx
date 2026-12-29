@@ -1,5 +1,5 @@
-import { Fragment, useState } from "react";
-import { FilterField, Icon, Pill, RangeCalendar, periodDates, periodTerms, periodText, type PhoneKit } from "@retail/ui-kit";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { FilterField, GroupList, Icon, groupsText, Pill, RangeCalendar, periodDates, periodTerms, periodText, type PhoneKit } from "@retail/ui-kit";
 import { tr } from "../i18n";
 import { IconBtn, Page } from "./parts";
 
@@ -25,9 +25,9 @@ export const FiltersPage: PhoneKit["Filters"] = ({ found, onReset, onShow, inval
   </Page>
 );
 
-function Row({ label, value, on, onClick }: { label: string; value: string; on: boolean; onClick: () => void }) {
+function Row({ label, value, on, open, onClick }: { label: string; value: string; on: boolean; open?: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="m-select" data-on={on || undefined} onClick={onClick}>
+    <button type="button" className="m-select" data-on={on || undefined} aria-expanded={open} onClick={onClick}>
       <small>{label}</small>
       <b>{value}</b>
       <Icon name="chevronDown" size={20} />
@@ -125,6 +125,25 @@ function ChoicePage({ label, empty, value, options, many, onDone, onClose }: { l
     </Page>
   );
 }
+
+/** Варианты группами: список раскрывается под полем и прокручивается сам. */
+export const FilterGroups: PhoneKit["Groups"] = ({ label, groups, value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) list.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+  return (
+    <div className="m-drop">
+      <Row label={label} value={groupsText(groups, value) || tr("kit.all")} on={value !== ""} open={open} onClick={() => setOpen(!open)} />
+      {open && (
+        <div ref={list} className="m-drop__l">
+          <GroupList label={label} groups={groups} value={value} onChange={onChange} onAll={() => setOpen(false)} />
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const FilterPeriod: PhoneKit["Period"] = ({ label, value, today, future, onChange }) => {
   const [open, setOpen] = useState<"terms" | "days" | null>(null);

@@ -18,6 +18,10 @@ note: string | null, amount: number | null,
  */
 section: string, 
 /**
+ * Он же кодом: `receipts`.
+ */
+section_code: string, 
+/**
  * Пусто — программа сама.
  */
 user: string | null, 

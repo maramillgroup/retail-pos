@@ -19,4 +19,8 @@ confirm: string | null, device: string | null, important: boolean | null, q: str
 /**
  * Сколько строк уже показано.
  */
-offset: number | null, };
+offset: number | null, 
+/**
+ * Строк за раз: по умолчанию 100, не больше 1000.
+ */
+limit: number | null, };

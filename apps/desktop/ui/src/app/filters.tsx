@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { FilterField, FilterPanel, PeriodPick, PickList, Pill, filtersDiffer, periodText, plural, todayIso, usePhone } from "@retail/ui-kit";
+import { FilterField, FilterPanel, GroupPick, groupsText, type OptionGroup, PeriodPick, PickList, Pill, filtersDiffer, periodText, plural, todayIso, usePhone } from "@retail/ui-kit";
 import { tr } from "../i18n";
 
 /**
@@ -34,6 +34,11 @@ interface ListDef<F> extends Common<F> {
   /** Подпись «ничего не выбрано» вместо «Все»: у табеля — текущий месяц. */
   empty?: string;
 }
+/** Варианты группами: «Тип операции» в «Истории». */
+interface GroupsDef<F> extends Common<F> {
+  type: "groups";
+  groups: OptionGroup[];
+}
 interface OwnDef<F> extends Common<F> {
   /** Своё поле: цена «от — до»; без `render` — фильтр из ссылки, который виден только таблеткой. */
   type: "own";
@@ -43,7 +48,7 @@ interface OwnDef<F> extends Common<F> {
   /** Что занимает поле, когда фильтра нет. */
   none: Partial<F>;
 }
-export type FilterDef<F> = PeriodDef<F> | ListDef<F> | OwnDef<F>;
+export type FilterDef<F> = PeriodDef<F> | ListDef<F> | GroupsDef<F> | OwnDef<F>;
 
 export const valuesOf = (v: string): string[] => v.split(";").filter(Boolean);
 
@@ -65,6 +70,7 @@ export function filterTexts<F extends Texts<F>>(defs: FilterDef<F>[], f: F): { k
     }
     if (!f[d.key]) return [];
     if (d.type === "period") return [{ key: d.key, label: (d.chip ?? String)(periodText(f[d.key])), none: empty }];
+    if (d.type === "groups") return [{ key: d.key, label: groupsText(d.groups, f[d.key]) || d.label, none: empty }];
     const text = chosenText(d, f[d.key]);
     return [{ key: d.key, label: d.chip && valuesOf(f[d.key]).length <= 2 ? d.chip(text) : text, none: empty }];
   });
@@ -162,6 +168,12 @@ export function useFilters<F extends Texts<F>>({
         </FilterField>
       );
     }
+    if (d.type === "groups")
+      return phone ? (
+        <phone.Groups label={d.label} groups={d.groups} value={draft[d.key]} onChange={(v) => set(d.key, v)} />
+      ) : (
+        <FilterField label={d.label}>{(id) => <GroupPick id={id} label={d.label} groups={d.groups} value={draft[d.key]} onChange={(v) => set(d.key, v)} />}</FilterField>
+      );
     if (phone)
       return d.type === "period" ? (
         <phone.Period label={d.label} value={draft[d.key]} today={todayIso()} future={d.future} onChange={(v) => set(d.key, v)} />

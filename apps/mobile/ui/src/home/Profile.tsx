@@ -76,7 +76,7 @@ export function ProfilePage({ chips, onBack }: { chips?: ReactNode; onBack: () =
             <Line title={tr("m.phone_page")} onClick={() => go("#/settings/phone")} />
           </>
         )}
-        <Line title={tr("m.lock")} onClick={() => confirmLeave(() => env.onLock(null, true))} />
+        <Line title={tr("m.lock")} onClick={() => confirmLeave(() => (api.left(env.session, "lock"), env.onLock(null, true)))} />
       </Block>
       </div>
       {open === "face" && (
@@ -111,7 +111,7 @@ export function ProfilePage({ chips, onBack }: { chips?: ReactNode; onBack: () =
 
 /** Меню сотрудника на общем телефоне: касание кружка с первой буквой на «Главной». */
 export function PersonSheet({ onClose }: { onClose: () => void }) {
-  const { me, onLock, onSwitch } = useEnv();
+  const { me, session, onLock, onSwitch } = useEnv();
   const then = (run: () => void) => () => {
     onClose();
     run();
@@ -123,7 +123,7 @@ export function PersonSheet({ onClose }: { onClose: () => void }) {
       </Btn>
       <div className="m-sheet__list">
         <Line icon="user" title={tr("app.my_profile")} onClick={then(() => go("#/staff/me"))} />
-        <Line icon="lock" title={tr("m.lock")} onClick={then(() => confirmLeave(() => onLock(null, true)))} />
+        <Line icon="lock" title={tr("m.lock")} onClick={then(() => confirmLeave(() => (api.left(session, "lock"), onLock(null, true))))} />
       </div>
     </Sheet>
   );

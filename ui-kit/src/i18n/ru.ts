@@ -416,6 +416,13 @@ export const ru = {
   "kit.digests": "Сводки",
   "kit.nothing_to_pick": "Выбирать нечего",
   "kit.event": "Событие",
+  // «История» разделов (ADR-0135)
+  "kit.chosen_of": "Выбрано: {n} из {all}",
+  "kit.show_group": "{group}: показать операции",
+  "kit.show_all_count": "Показать все: {count}",
+  "kit.change_what": "Что",
+  "kit.change_was": "Было",
+  "kit.change_now": "Стало",
 } as const;
 
 export type KitKey = keyof typeof ru;

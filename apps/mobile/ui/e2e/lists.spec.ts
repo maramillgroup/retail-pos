@@ -38,6 +38,31 @@ test("карточки: первая строка каждого списка о
   }
 });
 
+test("«История» раздела: строка открывает карточку, операции в фильтре — группами", async () => {
+  for (const part of ["sales", "stock", "money", "staff", "settings"]) {
+    await open(`#/${part}/history`);
+    await expect(page.locator(".m-loading"), part).toHaveCount(0);
+    await expect.soft(page.locator(".m-failed"), part).toHaveCount(0);
+    await fits(page, `${part}: история`);
+  }
+  await open("#/stock/history");
+  await page.locator(".m-rows .m-row").first().click();
+  await expect(page.locator(".uk-page, .m-facts").first()).toBeVisible();
+  await expect(page.getByText("Кто выполнил")).toBeVisible();
+  await fits(page, "карточка операции");
+  await page.getByRole("button", { name: "Назад" }).first().click();
+  await page.getByRole("button", { name: "Фильтры", exact: true }).click();
+  const w = page.getByRole("dialog", { name: "Фильтры" });
+  await w.locator(".m-select", { hasText: "Тип операции" }).click();
+  const group = w.getByRole("checkbox", { name: /^Проведение/ }).first();
+  await group.click();
+  await expect(group).toHaveAttribute("aria-checked", "true");
+  await fits(page, "фильтр операций");
+  await w.locator(".m-select", { hasText: "Тип операции" }).click();
+  await w.getByRole("button", { name: /^Показать/ }).last().click();
+  await expect(page.locator(".m-rows .m-row").first()).toContainText(/Провед/);
+});
+
 test("«+»: форма новой записи открывается и закрывается", async () => {
   for (const [at, title] of [
     ["stock/suppliers?new=1", "Новый поставщик"],
