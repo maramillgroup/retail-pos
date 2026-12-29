@@ -2126,8 +2126,8 @@ body {
   font-size: 15px;
 }
 .m-desk .uk-stabs[data-sub] button.uk-stabs__tab[aria-current="page"] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
 }
 /* Строки сами держат отступ: сверху и снизу блок его не добавляет */
 .m-block:has(> .m-line:first-child) {
