@@ -88,7 +88,7 @@ test("уведомление «Смена закрыта с расхождени
     window.location.hash = "#/home";
   });
   // Задача 2: строка нового уведомления под верхней полосой; при наведении не гаснет; × закрывает.
-  const banner = page.getByRole("status").filter({ hasText: new RegExp(`Смена № ${no} закрыта с излишком`) });
+  const banner = page.getByRole("status").filter({ hasText: new RegExp(`Излишек .*, смена № ${no}`) });
   await expect(banner).toBeVisible({ timeout: 30_000 });
   await banner.hover();
   await page.waitForTimeout(8000);
@@ -109,7 +109,7 @@ test("уведомление «Смена закрыта с расхождени
   await page.keyboard.press("Escape");
   await expect(center).toHaveCount(0);
   await counter.click();
-  const row = center.getByRole("button", { name: new RegExp(`Смена № ${no} закрыта с излишком 1\\s₸`) });
+  const row = center.getByRole("button", { name: new RegExp(`Излишек 1\\s₸, смена № ${no}`) });
   await expect(row).toBeVisible();
   await expect(row).toContainText("Ошибка");
   await expect(row).toContainText("›");
@@ -126,13 +126,13 @@ test("уведомление «Смена закрыта с расхождени
   await page.getByRole("dialog", { name: "Центр уведомлений" }).getByRole("link", { name: "Все уведомления ›" }).click();
   await expect(page).toHaveURL(/#\/notifications$/);
   const table = page.getByRole("table", { name: "Все уведомления" });
-  await expect(table.getByRole("row", { name: new RegExp(`Смена № ${no} закрыта с излишком`) })).toBeVisible();
+  await expect(table.getByRole("row", { name: new RegExp(`Излишек .*, смена № ${no}`) })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Убрать фильтр/ })).toHaveCount(0);
   await page.getByPlaceholder("Поиск по тексту уведомления").fill("нет такого уведомления");
   await expect(page.getByText("Ничего не найдено. Измените поиск или фильтры")).toBeVisible();
   await page.getByPlaceholder("Поиск по тексту уведомления").fill(`Смена № ${no}`);
   // Вечером о той же смене есть и «не закрыта к 21:30».
-  const closed = table.getByRole("row", { name: new RegExp(`Смена № ${no} закрыта с излишком`) });
+  const closed = table.getByRole("row", { name: new RegExp(`Излишек .*, смена № ${no}`) });
   await expect(closed).toBeVisible();
   await closed.click();
   await expect(page).toHaveURL(/#\/money\/shifts\/[0-9a-f-]{36}$/);

@@ -482,9 +482,9 @@ journal-too-big = Журнал больше 512 КБ
 
 ## notify/services.rs
 
-shift-shortage = недостачей
-shift-surplus = излишком
-notify-shift-diff = Смена № { $number } закрыта с { $kind } { $sum }
+shift-shortage = Недостача
+shift-surplus = Излишек
+notify-shift-diff = { $kind } { $sum }, смена № { $number }
 notify-closed-by = Закрыта: { $n }
 notify-reason = причина: «{ $w }»
 date-iso-format = { $what }: дата ГГГГ-ММ-ДД
@@ -508,10 +508,10 @@ notify-login-paused = Вход по PIN-коду приостановлен
 notify-not-from-pc = Это событие программа на компьютере не передаёт
 notify-empty = Пустое уведомление
 notify-shift-opened = открыта { $time }
-notify-offline-hours = Нет связи с сервером дольше { $hours } ч
-notify-offline-minutes = Нет связи с сервером дольше { $minutes } мин
+notify-offline-hours = Нет связи дольше { $hours } ч
+notify-offline-minutes = Нет связи дольше { $minutes } мин
 notify-offline-text = Продажи сохраняются на компьютере и уйдут на сервер, когда связь вернётся
-notify-backup-failed = Резервная копия базы на компьютере не создана
+notify-backup-failed = Не создана резервная копия базы на компьютере
 notify-backup-text = Проверьте свободное место на диске компьютера
 notify-update = Вышла новая версия программы: { $version }
 notify-update-text = Нажмите значок загрузки в верхней строке программы на компьютере
@@ -533,6 +533,9 @@ telegram-linked = Готово: уведомления магазина буду
 telegram-code-invalid = Код не найден или устарел. Получите новый в программе: Настройки › Уведомления › Telegram › Подключить
 telegram-send-code = Пришлите код привязки из программы: Настройки › Уведомления › Telegram › Подключить
 telegram-digest = Уведомлений: { $count }
+push-digests = Сводка событий
+push-several = Новые уведомления
+push-more = и ещё { $count }
 
 ## pos/lists.rs
 
@@ -641,7 +644,7 @@ take-owner-silent = Компьютер «{ $name }» без связи, его �
 return-other-register = Чек пробит на другом устройстве. Без связи возврат можно сделать только по чекам этого устройства
 notify-shift-moved = Смену № { $number } продолжили на устройстве «{ $name }»
 notify-shift-moved-text = Была на «{ $from }», наличные при пересчёте: { $diff } · продолжает { $who }
-notify-shift-late = Смена № { $number }: чеки пришли после закрытия
+notify-shift-late = Чеки после закрытия, смена № { $number }
 notify-shift-late-text = Наличные при закрытии: { $old }, с этими чеками: { $new }
 notify-return-twice = Товар вернули дважды: { $name }
 notify-return-twice-text = Чек № { $no }: продано { $sold }, возвращено { $back }
@@ -994,7 +997,7 @@ support-more = Обращение № { $number }, продолжение: { $su
 support-files = Вложений: { $count } — они пока остаются на компьютере магазина
 support-linked = Чат поддержки привязан. Обращения магазинов придут сюда. Чтобы ответить сотруднику, ответьте на сообщение с обращением
 support-reply-sent = Ответ на обращение № { $number } отправлен сотруднику
-notify-ai-month-over = Месячный предел расхода на Помощника исчерпан
+notify-ai-month-over = Исчерпан месячный предел расхода на Помощника
 notify-ai-month-over-text = До начала следующего месяца Помощник не отвечает; база знаний и обращения работают
 notify-ai-budget = Помощник израсходовал { $percent } % месячного предела
 notify-ai-budget-text = Расход — в «Настройки › Помощник»
@@ -1072,7 +1075,7 @@ notify-promo-new = Новая акция: { $name }
 notify-promo-discount = Скидка { $size }
 notify-promo-price = Цена по акции { $size }
 notify-promo-by = создал сотрудник: { $n }
-notify-order-short = Не хватает товара для заказа № { $no }
+notify-order-short = Заказ № { $no }, не хватает товара
 notify-order-short-text = Товар продали или списали. Проверьте остаток и предупредите покупателя
 notify-order-waiting = Заказ № { $no } ожидает выдачи { $days } { $days ->
         [one] день
@@ -1196,7 +1199,7 @@ timesheet-reason = Укажите причину исправления, до 30
 timesheet-kind = Выберите: работал, больничный или отгул
 
 # Резервные копии (ADR-0068)
-notify-backup-server-failed = Резервная копия данных магазина не создана
+notify-backup-server-failed = Не создана резервная копия данных магазина
 notify-backup-server-text = Сервер попробует ещё раз через час. Повторится завтра — напишите в поддержку
 backup-unknown-file = Это не резервная копия программы или файл повреждён
 backup-foreign = Эта копия другого магазина
@@ -1463,7 +1466,7 @@ notify-shift-total = Смена № { $number } закрыта
 notify-shift-total-text = Выручка { $sum }, продаж: { $checks }
 notify-cash-in = Внесение наличных: { $sum }
 notify-cash-out = Изъятие наличных: { $sum }
-notify-cash-fix = Смена № { $number }, остаток в кассе исправлен: { $kind } { $sum }
+notify-cash-fix = Остаток в кассе исправлен: { $kind } { $sum }, смена № { $number }
 cash-surplus = излишек
 cash-shortage = недостача
 notify-cash-both = внесено { $put }, изъято { $taken }
@@ -1511,7 +1514,7 @@ notify-birthday-today = Сегодня
 notify-birthday-soon = Через 3 дня, { $day }
 notify-expense-due = Срок ежемесячного расхода: { $name }
 notify-expense-due-text = { $sum }, до { $day }. Запишите или пропустите расход в разделе «Финансы»
-notify-restored-unsent = Магазин восстановлен из копии, изменений не вошло: { $rows }
+notify-restored-unsent = Магазин восстановлен из копии: не вошло изменений { $rows }
 notify-restored-unsent-text = Компьютер «{ $name }» не успел их отправить. Они сохранены файлом на этом компьютере: { $file }. Проверьте последние чеки и документы, нужна помощь — напишите в поддержку
 device-unlink-shift = На этом компьютере открыта смена. Закройте её, потом отвязывайте компьютер
 device-unlink-offline = Компьютер отвязывается только при связи с сервером: сначала он передаст свои последние данные

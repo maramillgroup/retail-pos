@@ -645,7 +645,7 @@ async fn shortage_goes_to_the_later_order() {
     assert_eq!(
         got,
         [
-            ("orders.short", "Не хватает товара для заказа № 2"),
+            ("orders.short", "Заказ № 2, не хватает товара"),
             ("orders.waiting", "Заказ № 1 ожидает выдачи 4 дня"),
             ("orders.waiting", "Заказ № 2 ожидает выдачи 4 дня"),
         ]

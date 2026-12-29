@@ -333,7 +333,7 @@ struct ClosedShift {
     first_name: Option<String>,
 }
 
-/// «Смена № 4 закрыта с недостачей 12 000 ₸» — «Закрыта: Айгерим С. · причина: «…»».
+/// «Недостача 12 000 ₸, смена № 4» — «Закрыта: Айгерим С. · причина: «…»».
 async fn shift_closed(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let Some(def) = reg::event("pos.shift_diff") else {
         return Ok(());

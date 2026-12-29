@@ -7,7 +7,7 @@ const base = {
   event: "pos.shift_diff",
   section: "pos",
   level: "error",
-  title: "Смена № 4 закрыта с недостачей 12 000 ₸",
+  title: "Недостача 12 000 ₸, смена № 4",
   sub: "",
   read: false,
   object_kind: "shift",
