@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { PhoneContext, type IconName } from "@retail/ui-kit";
+import { PhoneContext, type IconName, type PhoneKit } from "@retail/ui-kit";
 import { CrumbsProvider } from "@desktop/app/crumbs";
 import { ShiftScreen } from "@desktop/modules/money/ShiftScreen";
 import { CustomerScreen } from "@desktop/modules/sales/CustomerScreen";
@@ -44,37 +44,39 @@ function Act({ screen, id, icon, onDone }: { screen: ActScreen; id: string; icon
   const done = useRef(onDone);
   done.current = onDone;
   const { toast } = env;
-  const act = useMemo(
-    () => ({
+  /** Окно действия уже показывали и с какого времени его ждём. */
+  const wait = useRef({ seen: false, from: Date.now() });
+  const act = useMemo(() => {
+    const act: NonNullable<PhoneKit["act"]> = {
       icon,
       started: false,
+      // Окно «Продолжить здесь» закрылось, окно самого действия ещё не открыто: экран ждёт его, а не закрывается.
+      restart: () => {
+        act.started = false;
+        wait.current = { seen: false, from: Date.now() };
+      },
       onMissing: (why?: string) => {
         // Документ с другого устройства: сначала окно «Продолжить здесь» (`Elsewhere`).
         if (document.querySelector("[data-elsewhere]")) return;
         toast(why ?? tr("m.act_missing"));
         done.current();
       },
-    }),
-    [icon, toast],
-  );
+    };
+    return act;
+  }, [icon, toast]);
   const kit = useMemo(() => phoneKit(null, act), [act]);
   useEffect(() => {
-    let from = Date.now();
-    let seen = false;
+    wait.current = { seen: false, from: Date.now() };
     const shown = () => {
       if (!act.started || !document.querySelector(WINDOW)) return false;
-      return (seen = true);
+      return (wait.current.seen = true);
     };
     // Окно могли закрыть сразу, между двумя опросами.
     const watch = new MutationObserver(shown);
     watch.observe(document.body, { childList: true, subtree: true });
     const t = window.setInterval(() => {
       if (shown()) return;
-      // «Продолжить здесь»: документ забран, начатое действие открывается заново.
-      if (seen && !act.started) {
-        seen = false;
-        from = Date.now();
-      }
+      const { seen, from } = wait.current;
       const wrong = box.current?.querySelector('[role="alert"]')?.textContent;
       if (!seen && !wrong && Date.now() - from < WAIT_MS) return;
       window.clearInterval(t);

@@ -22,7 +22,9 @@ export interface PhoneKit {
   /** Экран открыт ради одного действия: сам он не показан, показано только окно или форма действия. `started` — уже открыто. */
   act?: { icon: IconName; started: boolean;
     /** Поля уже открывали: следующий просмотр — возврат к карточке. */
-    opened?: boolean; onStart?: () => void; onMissing: (why?: string) => void };
+    opened?: boolean;
+    /** Документ забрали на этот телефон: начать то же действие заново. */
+    restart?: () => void; onStart?: () => void; onMissing: (why?: string) => void };
 }
 
 export const PhoneContext = createContext<PhoneKit | null>(null);
