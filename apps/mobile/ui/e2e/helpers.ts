@@ -230,9 +230,10 @@ export function watch(page: Page): string[] {
   return errors;
 }
 
-/** Открыть программу заново, когда ответы сервера дошли: прерванный запрос Safari пишет в журнал как ошибку. */
+/** Ответы сервера дошли — страницу можно открывать заново: прерванный запрос Safari пишет в журнал как ошибку. */
+export const settled = (page: Page) => expect.poll(() => pending.get(page)?.size ?? 0, "ответы сервера дошли").toBe(0);
 export async function reload(page: Page) {
-  await expect.poll(() => pending.get(page)?.size ?? 0, "ответы сервера дошли").toBe(0);
+  await settled(page);
   await page.reload();
 }
 

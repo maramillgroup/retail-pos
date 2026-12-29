@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bottom, fits, newPin, reload, typePin, watch } from "./helpers";
+import { bottom, fits, newPin, reload, settled, typePin, watch } from "./helpers";
 
 // Магазин создают с телефона (ADR-0110): телефон становится личным телефоном владельца.
 test("новый магазин с телефона: владелец сразу в нём, потом входит без выбора имени", async ({ page }) => {
@@ -47,6 +47,7 @@ test("ещё один магазин с телефона: владелец вы�
   await ownPin("4821");
   await expect(menu).toBeVisible({ timeout: 15_000 });
 
+  await settled(page);
   await page.evaluate(() => localStorage.clear());
   await about("Обувь на рынке");
   await ownPin("7359");
@@ -55,6 +56,7 @@ test("ещё один магазин с телефона: владелец вы�
   await page.getByRole("button", { name: "Создать «Обувь на рынке»" }).click();
   await expect(menu).toBeVisible({ timeout: 15_000 });
 
+  await settled(page);
   await page.evaluate(() => localStorage.clear());
   await page.goto("./");
   await page.getByRole("button", { name: "Войти как владелец" }).click();
