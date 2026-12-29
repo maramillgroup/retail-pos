@@ -95,6 +95,25 @@ test("«Устройства» внутри раздела: чужое отвя�
   await expect(password).toContainText("Старый пароль неверен");
 });
 
+test("второй ряд вкладок: в «Безопасности» выделен так же спокойно, как в «Уведомлениях», и мельче главного", async ({ page }) => {
+  await enter(page);
+  const look = async (nav: string) => {
+    const tab = page.getByRole("navigation", { name: nav, exact: true }).locator('[aria-current="page"]');
+    await expect(tab).toBeVisible();
+    return tab.evaluate((el) => {
+      const { backgroundColor, color, fontSize, minHeight, padding } = getComputedStyle(el);
+      return { backgroundColor, color, fontSize, minHeight, padding };
+    });
+  };
+  await go(page, "#/settings/security");
+  const main = await look("Разделы настроек");
+  const security = await look("Части раздела «Конфиденциальность и безопасность»");
+  await go(page, "#/settings/notify");
+  const label = (await page.locator(".uk-stabs[data-sub]").getAttribute("aria-label")) ?? "";
+  expect(security).toEqual(await look(label));
+  expect(security.backgroundColor).not.toBe(main.backgroundColor);
+});
+
 test("«Компания»: контакты, часы работы, НДС и счёт сохраняются сразу; ошибка счёта — у поля", async ({ page }) => {
   await enter(page);
   await go(page, "#/settings/company");
