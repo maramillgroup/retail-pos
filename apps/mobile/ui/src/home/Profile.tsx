@@ -69,8 +69,13 @@ export function ProfilePage({ chips, onBack }: { chips?: ReactNode; onBack: () =
       )}
       <Block>
         <Line title={tr("app.change_pin")} onClick={() => setOpen("pin")} />
-        {/* Раздела «Настройки» у роли нет, а тема, размер текста и вид списков — у каждого (замечание 1110). */}
-        {!me.menu.some((m) => m.section === "settings") && <Line title={tr("m.phone_page")} onClick={() => go("#/settings/phone")} />}
+        {/* Раздела «Настройки» у роли нет, а тема, размер текста, вид списков (замечание 1110) и свои уведомления (1421) — у каждого. */}
+        {!me.menu.some((m) => m.section === "settings") && (
+          <>
+            <Line title={tr("kit.notifications")} onClick={() => go("#/settings/notify")} />
+            <Line title={tr("m.phone_page")} onClick={() => go("#/settings/phone")} />
+          </>
+        )}
         <Line title={tr("m.lock")} onClick={() => confirmLeave(() => env.onLock(null, true))} />
       </Block>
       </div>

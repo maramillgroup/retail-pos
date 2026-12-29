@@ -251,7 +251,6 @@ export const ru = {
   "m.no_news": "Новых уведомлений нет",
   "m.no_supplier": "Без поставщика",
   "m.none": "Нет",
-  "m.notify_settings": "Настройки уведомлений",
   "m.now": "Сейчас",
   "m.old_first": "Сначала старые",
   "m.payment_delay": "Отсрочка платежа",

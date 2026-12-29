@@ -141,7 +141,7 @@ test("1104, 1109: отложенный чек и история смены — �
   await closeShift(page);
 });
 
-test("1110: у роли без «Настроек» «Этот телефон» есть в «Моём профиле»", async () => {
+test("1110, 1421: у роли без «Настроек» «Уведомления» и «Этот телефон» есть в «Моём профиле»", async () => {
   await page.route("**/api/v1/auth/me", async (route) => {
     const me = (await (await route.fetch()).json()) as { menu: { section: string }[] };
     await route.fulfill({ json: { ...me, menu: me.menu.filter((m) => m.section !== "settings") } });
@@ -151,7 +151,12 @@ test("1110: у роли без «Настроек» «Этот телефон» 
   await login(page);
   await tile(page, "Персонал");
   await page.getByRole("navigation", { name: "Персонал" }).getByRole("button", { name: "Мой профиль" }).click();
-  await page.getByRole("button", { name: "Этот телефон" }).click();
+  const scroll = page.locator(".m-scroll");
+  await scroll.getByRole("button", { name: "Уведомления", exact: true }).click();
+  await expect(page).toHaveURL(/#\/settings\/notify$/);
+  await expect(page.getByText("Мои устройства", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Назад" }).first().click();
+  await scroll.getByRole("button", { name: "Этот телефон" }).click();
   await expect(page.getByText("Версия")).toBeVisible();
   await page.unroute("**/api/v1/auth/me");
 });
