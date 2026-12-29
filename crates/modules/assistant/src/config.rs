@@ -20,7 +20,9 @@ pub const RECEIPT: &str = "receipt";
 pub const SPEECH: &str = "speech";
 /// Пределы расхода.
 pub const LIMITS: &str = "limits";
-pub const KEYS: [&str; 4] = [CHAT, RECEIPT, SPEECH, LIMITS];
+/// Свой ИИ магазина (ADR-0130): каким службам можно подключаться.
+pub const LINKS: &str = "links";
+pub const KEYS: [&str; 5] = [CHAT, RECEIPT, SPEECH, LIMITS, LINKS];
 
 /// Цена модели в миллиардных долях доллара за токен (4 $ за миллион — 4000).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +118,16 @@ impl Limits {
     }
 }
 
+/// Кому владелец может открыть свой магазин.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Links {
+    pub enabled: bool,
+    /// Адрес, на который служба ждёт ответ после входа, и её название. Других адресов вход не принимает: иначе доступ к
+    /// магазину можно было бы выманить ссылкой на наш же экран входа.
+    pub services: BTreeMap<String, String>,
+}
+
 /// Цены — platform.claude.com, 24.12.2026. Речь выключена, пока нет своего сервера Whisper (решение 183): микрофона в
 /// программе не видно; включается адресом.
 fn default(key: &str) -> Option<Value> {
@@ -144,6 +156,10 @@ fn default(key: &str) -> Option<Value> {
             "timeout_secs": 60
         })),
         LIMITS => Some(json!({ "month_cents": 2000 })),
+        LINKS => Some(json!({
+            "enabled": true,
+            "services": { "claude.ai": "Claude", "claude.com": "Claude", "chatgpt.com": "ChatGPT" }
+        })),
         _ => None,
     }
 }
@@ -179,6 +195,11 @@ pub async fn limits(conn: &mut PgConnection) -> AppResult<Limits> {
     parse(LIMITS, v)
 }
 
+pub async fn links(conn: &mut PgConnection) -> AppResult<Links> {
+    let v = merged(conn, LINKS).await?;
+    parse(LINKS, v)
+}
+
 /// Команда сервера `ai-config`: действующие настройки. Ключей служб в них нет.
 pub async fn show(conn: &mut PgConnection) -> AppResult<Value> {
     let mut out = serde_json::Map::new();
@@ -197,6 +218,8 @@ pub async fn set(conn: &mut PgConnection, key: &str, value: &Value) -> AppResult
     overlay(&mut v, Some(value.clone()));
     if key == LIMITS {
         parse::<Limits>(key, v)?;
+    } else if key == LINKS {
+        parse::<Links>(key, v)?;
     } else {
         let t: TaskConfig = parse(key, v)?;
         if t.enabled && t.provider == "whisper" && t.base_url.is_none() {
@@ -230,6 +253,7 @@ mod tests {
         assert!(!task(SPEECH).enabled);
         let l: Limits = parse(LIMITS, default(LIMITS).unwrap()).unwrap();
         assert_eq!(l.of(Uuid::nil()), 2000);
+        assert!(parse::<Links>(LINKS, default(LINKS).unwrap()).unwrap().enabled);
     }
 
     /// 1 млн токенов на входе Opus 5.6 — 4 $, на выходе — 20 $ (прайс Anthropic).

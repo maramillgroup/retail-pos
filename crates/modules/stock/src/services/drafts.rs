@@ -24,7 +24,7 @@ use crate::repo::{documents as r, ledger};
 const MAX_LINES: usize = 2000;
 
 pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> AppResult<DocumentView> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let by = ctx.user()?;
     let id = Uuid::now_v7();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -488,7 +488,7 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<DocumentView> {
 
 /// Список документов вида по фильтрам «воронки» с итогами по всему найденному (ТЗ 9.4).
 pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResult<DocumentList> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let date = |v: &Option<String>, what: &str| -> AppResult<Option<chrono::NaiveDate>> {
         match opt(v.as_deref()) {
@@ -603,7 +603,7 @@ pub async fn selection_totals(db: &Db, ctx: &Ctx, t: DocType, input: &SelectionI
     if input.ids.len() > 1000 {
         return Err(AppError::Validation(i18n::tr("documents-max").into()));
     }
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let totals = r::selection_totals(&mut tx, store, t.code(), &input.ids).await?;
@@ -643,7 +643,7 @@ pub fn markup(input: &MarkupInput) -> MarkupView {
 
 /// Диапазон размеров нового товара по умолчанию — из прошлого прихода этого типа, иначе пусто (ТЗ 9.4).
 pub async fn size_range(db: &Db, ctx: &Ctx, category_id: Uuid, type_name: &str) -> AppResult<Option<SizeRange>> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let name = type_name.trim();
     if name.is_empty() {
         return Ok(None);
@@ -678,7 +678,7 @@ pub(crate) async fn lock_draft(
 }
 
 pub(crate) async fn lock_doc(conn: &mut PgConnection, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<r::Header> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     match r::lock(conn, id).await? {
         Some(h) if h.store_id == store && h.doc_type == t.code() => {
             here(conn, id).await?;
@@ -1078,7 +1078,7 @@ pub(crate) fn author(first: Option<String>, last: Option<String>) -> String {
 }
 
 pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<DocumentView> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     // Черновик переоценки — по текущему остатку; для других документов ничего не меняет (ADR-0022 п. 2).
     r::revalue_sync(conn, store, Some(id)).await?;
     let d = r::view(conn, id)

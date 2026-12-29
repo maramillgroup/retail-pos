@@ -339,6 +339,27 @@ pub struct AssistantSettingsView {
     pub requests: i32,
 }
 
+/// Свой ИИ владельца (ADR-0130): адрес для подключения и что уже подключено.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AiLinks {
+    /// Ответил сервер учёта; нет — связи с ним нет, и список пуст.
+    pub online: bool,
+    /// Адрес, который вставляют в свой ИИ; пусто — подключения на сервере выключены.
+    pub url: Option<String>,
+    pub links: Vec<AiLink>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AiLink {
+    pub id: Uuid,
+    /// «Claude», «ChatGPT».
+    pub service: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+}
+
 /// Расход магазина на Помощника за месяц — ведёт сервер учёта.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
