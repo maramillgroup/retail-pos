@@ -4,7 +4,8 @@ use axum::Json;
 use axum::extract::{Query, State};
 use contracts::Permission;
 use contracts::analytics::{
-    AnalyticsQuery, GoodsReport, HomeQuery, HomeView, OverviewReport, SellersReport, SizesReport, StockReport,
+    AnalyticsQuery, GoodsReport, HomeBlock, HomeQuery, HomeView, OverviewReport, SellersReport, SizesReport,
+    StockReport,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -13,7 +14,10 @@ use crate::services::{home, reports as r};
 const VIEW: Access = Access::Permission(Permission::AnalyticsView);
 
 pub fn home_routes() -> Routes {
-    Routes::new().get("/", Access::Permission(Permission::HomeView), home_view)
+    const HOME: Access = Access::Permission(Permission::HomeView);
+    Routes::new()
+        .get("/", HOME, home_view)
+        .get("/blocks", HOME, home_blocks)
 }
 
 pub fn routes() -> Routes {
@@ -27,6 +31,10 @@ pub fn routes() -> Routes {
 
 async fn home_view(State(st): State<AppState>, ctx: Ctx, Query(q): Query<HomeQuery>) -> AppResult<Json<HomeView>> {
     Ok(Json(home::view(&st.db, &ctx, &q).await?))
+}
+
+async fn home_blocks(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<Vec<HomeBlock>>> {
+    Ok(Json(home::blocks(&st.db, &ctx).await?))
 }
 
 async fn overview(

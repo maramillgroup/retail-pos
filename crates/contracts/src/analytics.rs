@@ -167,11 +167,23 @@ pub struct HomeEvent {
     pub note: Option<String>,
 }
 
+/// Блок «Главной» во «Внешнем виде» (ТЗ 2.13, ADR-0132): только доступные сотруднику, в его порядке.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HomeBlock {
+    /// Код блока: `store_kpi`, `profit`, `my_sales`, `revenue_chart`, `now_in_store`, `attention`, `top_products`,
+    /// `recent_events`.
+    pub code: String,
+    pub on: bool,
+}
+
 /// Блоки — по роли (ТЗ §5.3) и правам; блока нет — пусто.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct HomeView {
     pub span: Span,
+    /// Коды показанных блоков в порядке сотрудника.
+    pub blocks: Vec<String>,
     /// Блок «Уведомления» (модуль notify).
     pub notifications: bool,
     pub kpi: Option<SalesKpi>,

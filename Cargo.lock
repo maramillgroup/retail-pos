@@ -1770,6 +1770,7 @@ dependencies = [
  "module-pos",
  "module-stock",
  "platform",
+ "serde_json",
  "sqlx",
  "uuid",
 ]

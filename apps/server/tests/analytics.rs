@@ -459,6 +459,83 @@ async fn blocks_and_sums_follow_the_role() {
     x.t.drop().await;
 }
 
+/// ТЗ 2.13, ADR-0132: блоки «Главной» каждый выбирает себе — состав и порядок, не шире роли и прав.
+#[tokio::test]
+async fn everyone_arranges_own_home() {
+    let x = Shop::new().await;
+    let choose = async |auth: &str, value: Value| {
+        let body = json!({ "key": "home.blocks", "value": value });
+        let r = call(
+            &x.app,
+            "POST",
+            "/api/v1/core/prefs",
+            &[("authorization", auth)],
+            Some(body),
+        )
+        .await;
+        assert!(r.status.is_success(), "{:?}", r.body);
+    };
+    let codes = |v: &Value| -> Vec<String> {
+        let of = |b: &Value| b["code"].as_str().unwrap_or_default().to_owned();
+        v.as_array().unwrap().iter().map(of).collect()
+    };
+    let all = [
+        "store_kpi",
+        "profit",
+        "revenue_chart",
+        "now_in_store",
+        "attention",
+        "top_products",
+        "recent_events",
+    ];
+    assert_eq!(codes(&x.get("/api/v1/home/blocks").await), all);
+    assert_eq!(x.get("/api/v1/home").await["blocks"], json!(all));
+
+    let order = json!({ "order": ["recent_events", "revenue_chart"], "hidden": ["store_kpi", "profit"] });
+    choose(&x.owner, order).await;
+    let h = x.get("/api/v1/home").await;
+    assert_eq!(
+        h["blocks"],
+        json!([
+            "recent_events",
+            "revenue_chart",
+            "now_in_store",
+            "attention",
+            "top_products"
+        ])
+    );
+    assert_eq!((&h["kpi"], &h["profit"]), (&Value::Null, &Value::Null));
+    let list = x.get("/api/v1/home/blocks").await;
+    assert_eq!(
+        codes(&list).len(),
+        all.len(),
+        "скрытые остаются в списке — их можно вернуть"
+    );
+    assert_eq!(find(&list, "code", "profit")["on"], json!(false));
+
+    // Продавец назвал чужие блоки — получил только свои; выбор владельца его не касается.
+    let seller = login(&x.app, &x.s, RoleCode::Seller, "6048").await;
+    choose(
+        &seller,
+        json!({ "order": ["attention", "store_kpi", "profit"], "hidden": [] }),
+    )
+    .await;
+    let h = get(&x.app, &seller, "/api/v1/home").await.body;
+    assert_eq!(h["blocks"], json!(["attention", "my_sales", "now_in_store"]));
+    assert_eq!((&h["kpi"], &h["profit"]), (&Value::Null, &Value::Null));
+
+    // «Как было»; снятое в роли владельца его не ограничивает.
+    sqlx::query("UPDATE roles SET home_blocks = '{attention}'")
+        .execute(&x.t.owner)
+        .await
+        .unwrap();
+    choose(&x.owner, Value::Null).await;
+    assert_eq!(x.get("/api/v1/home").await["blocks"], json!(all));
+    let h = get(&x.app, &seller, "/api/v1/home").await.body;
+    assert_eq!(h["blocks"], json!(["attention"]));
+    x.t.drop().await;
+}
+
 /// 1006: товар продан без остатка — «Аналитика › Склад» вычитает минус, как «Склад › Товары».
 #[tokio::test]
 async fn stock_report_counts_goods_sold_without_stock() {

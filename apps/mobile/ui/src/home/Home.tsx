@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Icon, formatMoney, formatPercentBp, plural, type IconName } from "@retail/ui-kit";
 import { api, type HomeView } from "@desktop/api/client";
-import { bars, change, eventRow, grossText, homeEmpty, salesCards, type HomePeriod } from "@desktop/modules/analytics/text";
+import { bars, change, chartTitle, eventRow, grossText, homeEmptyText, homeParts, salesCards, type HomePeriod } from "@desktop/modules/analytics/text";
+import { prefs } from "@desktop/app/prefs";
 import { hhmm } from "@desktop/modules/pos/time";
 import { qtyText, stockHref } from "@desktop/modules/stock/kinds";
 import { useEnv, useLoad } from "../app/env";
@@ -15,6 +16,8 @@ import { PersonSheet } from "./Profile";
 
 const REFRESH_MS = 60_000;
 const LOW = 2;
+/** Цифры, стоящие подряд, — одной плашкой: выручка с графиком, под ней остальные показатели. */
+const FIGURES = ["store_kpi", "profit", "my_sales", "revenue_chart"];
 
 /** «Главная»: разделы плитками — у каждого по его правам; ниже — те же блоки и цифры, что на компьютере. */
 export function Home() {
@@ -65,7 +68,7 @@ function Tiles() {
 function Figures() {
   const env = useEnv();
   const [period, setPeriod] = useState<HomePeriod>("day");
-  const { data: h, error, reload, stale } = useLoad(`home ${period}`, () => api.home(env.session, period));
+  const { data: h, error, reload, stale } = useLoad(`home ${period}`, () => prefs.saved().then(() => api.home(env.session, period)));
   useEffect(() => {
     const t = window.setInterval(reload, REFRESH_MS);
     return () => window.clearInterval(t);
@@ -92,27 +95,71 @@ function Figures() {
   );
 }
 
+/** Блоки по роли и личному выбору, в порядке сотрудника (ADR-0132). Уведомления — внизу экрана, а не здесь. */
 function Blocks({ h, period }: { h: HomeView; period: HomePeriod }) {
   const { units, can } = useEnv();
-  const main = h.kpi ?? h.mine;
-  const cards = main ? salesCards(main, units, tr(h.kpi ? "common.revenue" : "home.my_revenue")) : [];
+  const parts = homeParts(h, FIGURES, ["attention"]);
+  const block = (code: string): ReactNode => {
+    if (code === "now_in_store") return h.now && <Now now={h.now} cash={can("money.cash.view")} />;
+    if (code === "top_products")
+      return (
+        h.top && (
+          <Block title={tr(period === "day" ? "home.top_day" : period === "week" ? "home.top_week" : "home.top_month")}>
+            {h.top.length === 0 && <p className="m-note">{tr("home.top_none")}</p>}
+            <div className="m-bleed">
+              {h.top.map((p) => (
+                <Row
+                  key={p.product_id}
+                  row={{ title: p.name, sub: qtyText(units, p.sold, p.unit_code), value: formatMoney(p.revenue), photo: null, tag: { text: tr("m.left_n", { n: qtyText(units, p.left, p.unit_code) }), tone: p.left <= LOW ? "warn" : "mute" } }}
+                  onOpen={can("stock.products.view") ? () => go(stockHref("products", p.product_id)) : undefined}
+                />
+              ))}
+            </div>
+          </Block>
+        )
+      );
+    return (
+      h.events && (
+        <Block title={tr("home.events")}>
+          {h.events.length === 0 && <p className="m-note">{tr("home.events_none")}</p>}
+          <div className="m-bleed">
+            {h.events.map((e) => {
+              const r = eventRow(e);
+              return <Row key={`${e.kind}${e.id}`} row={{ title: r.title, sub: [hhmm(e.at), r.sub].filter(Boolean).join(" · "), value: r.value && r.negative && !r.value.startsWith("−") ? `−${r.value}` : r.value, icon: e.kind === "return" ? "undo" : e.kind === "sale" ? "sales" : e.kind.startsWith("shift") ? "pos" : "stock" }} onOpen={() => go(r.href)} />;
+            })}
+          </div>
+        </Block>
+      )
+    );
+  };
+  if (parts.length === 0) return <Empty icon="home" title={homeEmptyText()} />;
+  return parts.map((p, i) => (p.figures ? <Numbers key={p.codes[0]} h={h} codes={p.codes} below={i > 0} /> : p.codes.map((code) => <Fragment key={code}>{block(code)}</Fragment>)));
+}
+
+function Numbers({ h, codes, below }: { h: HomeView; codes: string[]; below: boolean }) {
+  const { units } = useEnv();
+  const [kpi, own, profit, chart] = [codes.includes("store_kpi") && h.kpi, codes.includes("my_sales") && h.mine, codes.includes("profit") && h.profit, codes.includes("revenue_chart") && h.chart];
+  const main = kpi || own;
+  const cards = main ? salesCards(main, units, tr(kpi ? "common.revenue" : "home.my_revenue")) : [];
   const [revenue, ...rest] = cards;
-  if (h.profit) {
-    const { gross, margin } = h.profit;
-    rest.push({ label: tr("money.gross"), value: grossText(h.profit), sub: margin ? tr("analytics.margin_is", { percent: formatPercentBp(margin.value) }) : undefined, change: margin ? change(margin, "points") : change(gross, "money") });
+  if (profit) {
+    const { gross, margin } = profit;
+    rest.push({ label: tr("money.gross"), value: grossText(profit), sub: margin ? tr("analytics.margin_is", { percent: formatPercentBp(margin.value) }) : undefined, change: margin ? change(margin, "points") : change(gross, "money") });
   }
-  const columns = h.chart ? bars(h.chart.step, h.chart.points, true) : [];
+  const columns = chart ? bars(chart.step, chart.points, true) : [];
   const top = Math.max(1, ...columns.map((c) => c.value));
-  // У роли, которой видны и продажи магазина, и свои, — свои отдельной строкой.
-  const mine = h.kpi && h.mine ? salesCards(h.mine, units, tr("home.my_revenue"))[0] : undefined;
+  // Видны и продажи магазина, и свои — свои отдельной строкой.
+  const mine = kpi && own ? salesCards(own, units, tr("home.my_revenue"))[0] : undefined;
+  const title = revenue?.label ?? (chart ? chartTitle(chart.step) : "");
   return (
     <>
+      {below && <div className="m-gap" />}
       <div className="m-pad16">
-        {revenue && (
-          <section className="m-hero" aria-label={revenue.label}>
-            <p>{revenue.label}</p>
-            <b>{revenue.value}</b>
-            {revenue.change && <p>{revenue.change.text}</p>}
+        {(revenue || columns.length > 0) && (
+          <section className="m-hero" aria-label={title}>
+            <p>{title}</p>
+            {revenue && <b>{revenue.value}</b>}
+            {revenue?.change && <p>{revenue.change.text}</p>}
             {columns.length > 0 && (
               <div className="m-bars" role="img" aria-label={columns.map((c) => c.text).join("; ")}>
                 {/* Много часов и крупный шрифт — подпись через одну: соседние накладываются. */}
@@ -143,33 +190,6 @@ function Blocks({ h, period }: { h: HomeView; period: HomePeriod }) {
           <Line title={mine.label} value={mine.value} />
         </Block>
       )}
-      {h.now && <Now now={h.now} cash={can("money.cash.view")} />}
-      {h.top && (
-        <Block title={tr(period === "day" ? "home.top_day" : period === "week" ? "home.top_week" : "home.top_month")}>
-          {h.top.length === 0 && <p className="m-note">{tr("home.top_none")}</p>}
-          <div className="m-bleed">
-            {h.top.map((p) => (
-              <Row
-                key={p.product_id}
-                row={{ title: p.name, sub: qtyText(units, p.sold, p.unit_code), value: formatMoney(p.revenue), photo: null, tag: { text: tr("m.left_n", { n: qtyText(units, p.left, p.unit_code) }), tone: p.left <= LOW ? "warn" : "mute" } }}
-                onOpen={can("stock.products.view") ? () => go(stockHref("products", p.product_id)) : undefined}
-              />
-            ))}
-          </div>
-        </Block>
-      )}
-      {h.events && (
-        <Block title={tr("home.events")}>
-          {h.events.length === 0 && <p className="m-note">{tr("home.events_none")}</p>}
-          <div className="m-bleed">
-            {h.events.map((e) => {
-              const r = eventRow(e);
-              return <Row key={`${e.kind}${e.id}`} row={{ title: r.title, sub: [hhmm(e.at), r.sub].filter(Boolean).join(" · "), value: r.value && r.negative && !r.value.startsWith("−") ? `−${r.value}` : r.value, icon: e.kind === "return" ? "undo" : e.kind === "sale" ? "sales" : e.kind.startsWith("shift") ? "pos" : "stock" }} onOpen={() => go(r.href)} />;
-            })}
-          </div>
-        </Block>
-      )}
-      {homeEmpty(h) && <Empty icon="home" title={tr("home.empty")} />}
     </>
   );
 }

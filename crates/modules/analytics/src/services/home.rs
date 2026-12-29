@@ -1,8 +1,8 @@
-//! «Главная» (ТЗ §5.3, §9.2): блоки по роли, внутри блоков — по правам сотрудника.
+//! «Главная» (ТЗ §5.3, §9.2): блоки по роли и личному выбору (ТЗ 2.13), внутри блоков — по правам сотрудника.
 
 use chrono::SecondsFormat;
 use contracts::Permission;
-use contracts::analytics::{HomeEvent, HomeQuery, HomeView, NowInStore, NowShift, NowStaff, TopProduct};
+use contracts::analytics::{HomeBlock, HomeEvent, HomeQuery, HomeView, NowInStore, NowShift, NowStaff, TopProduct};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 
@@ -12,6 +12,54 @@ use crate::repo::{self as r, Scope};
 
 fn iso(t: chrono::DateTime<chrono::Utc>) -> String {
     t.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+/// Личный выбор сотрудника в `user_prefs`: порядок и скрытые блоки, `{"order": […], "hidden": […]}`.
+const PREF: &str = "home.blocks";
+
+/// Доступные блоки в порядке сотрудника. Которых в его порядке нет (роль дополнили) — в конце, видны.
+fn arrange(allowed: &[&str], own: Option<&serde_json::Value>) -> Vec<HomeBlock> {
+    let list = |key: &str| -> Vec<&str> {
+        own.and_then(|v| v.get(key)?.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+            .unwrap_or_default()
+    };
+    let (order, hidden) = (list("order"), list("hidden"));
+    let mut codes = allowed.to_vec();
+    codes.sort_by_key(|c| order.iter().position(|x| x == c).unwrap_or(usize::MAX));
+    codes
+        .into_iter()
+        .map(|c| HomeBlock {
+            code: c.to_owned(),
+            on: !hidden.contains(&c),
+        })
+        .collect()
+}
+
+async fn mine(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<Vec<HomeBlock>> {
+    let me = ctx.user()?;
+    let role = module_auth::home_blocks(&mut *conn, me).await?;
+    let allowed: Vec<&str> = module_auth::HOME_BLOCKS
+        .iter()
+        .copied()
+        .filter(|b| role.iter().any(|x| x == b))
+        .filter(|b| match *b {
+            "profit" => ctx.granted.has(Permission::HomeProfit),
+            // Не продаёт — «Моя выручка» всегда была бы нулём (замечание 713).
+            "my_sales" => ctx.granted.has(Permission::PosSell),
+            _ => true,
+        })
+        .collect();
+    let own = module_core::prefs::value(conn, me, PREF).await?;
+    Ok(arrange(&allowed, own.as_ref()))
+}
+
+/// Блоки для «Внешнего вида»: что можно показать, что показано и в каком порядке.
+pub async fn blocks(db: &Db, ctx: &Ctx) -> AppResult<Vec<HomeBlock>> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let list = mine(&mut tx, ctx).await?;
+    tx.commit().await?;
+    Ok(list)
 }
 
 pub async fn view(db: &Db, ctx: &Ctx, q: &HomeQuery) -> AppResult<HomeView> {
@@ -28,8 +76,13 @@ pub async fn view(db: &Db, ctx: &Ctx, q: &HomeQuery) -> AppResult<HomeView> {
     let me = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let w = resolve(Some(period), None, None, None, r::now(&mut tx).await?)?;
-    let blocks = module_auth::home_blocks(&mut tx, me).await?;
-    let on = |b: &str| blocks.iter().any(|x| x == b);
+    let shown: Vec<String> = mine(&mut tx, ctx)
+        .await?
+        .into_iter()
+        .filter(|b| b.on)
+        .map(|b| b.code)
+        .collect();
+    let on = |b: &str| shown.iter().any(|x| x == b);
     let v = HomeView {
         span: span(&w),
         notifications: on("attention"),
@@ -38,13 +91,12 @@ pub async fn view(db: &Db, ctx: &Ctx, q: &HomeQuery) -> AppResult<HomeView> {
         } else {
             None
         },
-        profit: if on("profit") && ctx.granted.has(Permission::HomeProfit) {
+        profit: if on("profit") {
             Some(profit(&mut tx, x, &w).await?)
         } else {
             None
         },
-        // Не продаёт — «Моя выручка» всегда была бы нулём (замечание 713).
-        mine: if on("my_sales") && ctx.granted.has(Permission::PosSell) {
+        mine: if on("my_sales") {
             Some(sales(&mut tx, x, &w, Some(me)).await?.kpi)
         } else {
             None
@@ -84,6 +136,7 @@ pub async fn view(db: &Db, ctx: &Ctx, q: &HomeQuery) -> AppResult<HomeView> {
         } else {
             None
         },
+        blocks: shown,
     };
     tx.commit().await?;
     Ok(v)
@@ -171,4 +224,33 @@ async fn events(conn: &mut PgConnection, ctx: &Ctx, x: Scope<'_>) -> AppResult<V
             note: e.note,
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arrange;
+    use serde_json::json;
+
+    fn shown(own: Option<serde_json::Value>) -> Vec<(String, bool)> {
+        arrange(&["store_kpi", "revenue_chart", "recent_events"], own.as_ref())
+            .into_iter()
+            .map(|b| (b.code, b.on))
+            .collect()
+    }
+
+    #[test]
+    fn own_order_first_new_blocks_last_and_garbage_ignored() {
+        let list = |x: &[(&str, bool)]| x.iter().map(|(c, on)| ((*c).to_owned(), *on)).collect::<Vec<_>>();
+        let default = list(&[("store_kpi", true), ("revenue_chart", true), ("recent_events", true)]);
+        assert_eq!(shown(None), default);
+        assert_eq!(shown(Some(json!("нет"))), default);
+        assert_eq!(shown(Some(json!({ "order": [1, null], "hidden": {} }))), default);
+        // «Прибыль» роли недоступна — выбор её не добавляет; график в порядке не назван — в конце.
+        assert_eq!(
+            shown(Some(
+                json!({ "order": ["recent_events", "profit", "store_kpi"], "hidden": ["store_kpi"] })
+            )),
+            list(&[("recent_events", true), ("store_kpi", false), ("revenue_chart", true)])
+        );
+    }
 }

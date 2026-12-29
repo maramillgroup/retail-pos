@@ -209,6 +209,8 @@ export const ru = {
   "kit.always_shown": "всегда показан",
   "kit.rows_per_page": "Строк на странице",
   "kit.reset_view": "Вернуть исходный вид",
+  "kit.move_up": "Выше: {name}",
+  "kit.move_down": "Ниже: {name}",
   "kit.search": "Поиск",
   "kit.more_hint": "Ещё: фильтры, столбцы, поделиться",
   "kit.filters_count": "Фильтры · {filterCount}",

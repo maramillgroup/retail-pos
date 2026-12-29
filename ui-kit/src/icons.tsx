@@ -31,6 +31,7 @@ const PATHS = {
   back: "M15 18l-6-6 6-6",
   forward: "M9 18l6-6-6-6",
   chevronDown: "M6 9l6 6 6-6",
+  chevronUp: "M6 15l6-6 6 6",
   // Цифры PIN-кода на экране (замечание 449).
   backspace: "M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7 6-7ZM12 9.5l5 5M17 9.5l-5 5",
   lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
