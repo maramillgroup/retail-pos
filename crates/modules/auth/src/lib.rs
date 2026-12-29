@@ -12,8 +12,11 @@ use platform::migrate::ModuleMigrations;
 
 pub use module::MANIFEST;
 pub use repo::{discount_max_bp, return_max};
+pub use services::asks::spend as spend_ask;
 pub use services::authz::{granted, home_blocks, is_owner, needs_pin, role_name};
-pub use services::confirm::{Confirmer, confirm, confirm_by_any, confirm_by_owner, confirm_by_self_or};
+pub use services::confirm::{
+    Confirmer, confirm, confirm_by_any, confirm_by_owner, confirm_by_self_or, confirm_or_asked,
+};
 pub use services::rights::{of_employee as employee_rights, set_for_employee as set_employee_right};
 pub use services::roles::{create_builtin_roles, within_own};
 pub use services::staff::{

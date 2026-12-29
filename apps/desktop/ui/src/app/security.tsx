@@ -1,6 +1,7 @@
-import { createContext, useContext, useMemo, type ComponentProps } from "react";
+import { createContext, useContext, useMemo, useState, type ComponentProps } from "react";
 import { ConfirmDialog, PosConfirm } from "@retail/ui-kit";
-import type { Me } from "../api/client";
+import type { AskInput, AskView, Me } from "../api/client";
+import { AskSend, AskWait } from "./AskPhone";
 
 /** Право, которое проверяет сервер у того, кто подтверждает. Спрашивать ли бейдж или PIN-код, решает роль (ADR-0119). */
 export const RIGHT = {
@@ -62,8 +63,19 @@ export function ActionConfirm({ group, ...rest }: { group: ConfirmGroup } & Omit
   return <ConfirmDialog {...rest} pin={useNeedsPin(group)} />;
 }
 
-/** То же в кассе: подтвердить может другой сотрудник, у которого есть право. `over` — больше своего предела: нужен PIN-код. */
-export function PosActionConfirm({ group, over = false, ...rest }: { group: ConfirmGroup; over?: boolean } & Omit<ComponentProps<typeof PosConfirm>, "pin" | "right">) {
+/** Что просят разрешить с телефона: сумма, строки для того, кто отвечает, и чем закончить без разрешения. */
+export type AskAbout = Pick<AskInput, "lines" | "amount" | "percent_bp"> & { session: string; title: string; without?: string };
+
+/**
+ * То же в кассе: подтвердить может другой сотрудник, у которого есть право. `over` — больше своего предела: нужен PIN-код.
+ * `ask` — разрешить можно и с телефона (ADR-0121): кнопка есть, когда самому сотруднику действие не разрешено.
+ */
+export function PosActionConfirm({ group, over = false, ask, ...rest }: { group: ConfirmGroup; over?: boolean; ask?: AskAbout } & Omit<ComponentProps<typeof PosConfirm>, "pin" | "right" | "below">) {
+  const actor = useContext(ActorContext);
   const pin = useNeedsPin(group);
-  return <PosConfirm {...rest} right={RIGHT[group]} pin={pin || over} />;
+  const [sent, setSent] = useState<AskView | null>(null);
+  const right = RIGHT[group];
+  if (ask && sent) return <AskWait about={ask} first={sent} onAgain={setSent} onAllowed={(id) => rest.onConfirm({ by: "asked", ask: id })} onClose={rest.onClose} />;
+  const foreign = over || !actor?.permissions.includes(right);
+  return <PosConfirm {...rest} right={right} pin={pin || over} below={ask && foreign && <AskSend about={ask} right={right} onSent={setSent} />} />;
 }

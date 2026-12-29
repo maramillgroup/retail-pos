@@ -591,6 +591,43 @@ pub(crate) async fn rights(conn: &mut PgConnection, payload: &Value) -> AppResul
     tell(conn, at, "staff.rights", &key, (&title, &sub), ("role", id), None).await
 }
 
+/// Просят разрешение (ADR-0121): тем, кого назвал запрос, — у каждого свой предел, и роль о нём не говорит.
+pub(crate) async fn asked(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    let Some(id) = uuid_of(payload, "ask_id") else {
+        return Ok(());
+    };
+    let found: Option<(Uuid, Uuid, String, Option<i64>, String, String)> = sqlx::query_as(
+        "SELECT a.tenant_id, d.store_id, a.title, a.amount, d.name,
+                u.first_name || COALESCE(' ' || left(nullif(u.last_name, ''), 1) || '.', '')
+         FROM permission_asks a JOIN devices d ON d.id = a.device_id JOIN users u ON u.id = a.asked_by
+         WHERE a.id = $1 AND a.status = 'waiting'",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((tenant, store, what, amount, device, who)) = found else {
+        return Ok(());
+    };
+    // Сумма видна сразу, до ответа.
+    let what = amount.map_or(what.clone(), |v| format!("{what}, {}", money_text(v)));
+    let title = i18n::t!("notify-ask", who = who, what = what);
+    let sub = i18n::t!("notify-ask-text", device = device, minutes = 5);
+    let to = payload.get("to").and_then(Value::as_array).cloned().unwrap_or_default();
+    for user in to
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|t| Uuid::parse_str(t).ok())
+    {
+        let at = Place {
+            tenant,
+            store: Some(store),
+            by: Some(user),
+        };
+        tell(conn, at, "auth.ask", &id.to_string(), (&title, &sub), ("ask", id), None).await?;
+    }
+    Ok(())
+}
+
 pub(crate) async fn device(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let Some(id) = uuid_of(payload, "device_id") else {
         return Ok(());

@@ -10,7 +10,7 @@ import { ActorContext } from "@desktop/app/security";
 import { scanOpensCard } from "@desktop/app/scan";
 import { defaultSection } from "@desktop/app/sections";
 import { chime } from "@desktop/app/chime";
-import { NEWS_EVENT, NEWS_LIMIT, newNews, objectHref, osNotifier } from "@desktop/modules/notify/notify";
+import { NEWS_EVENT, NEWS_LIMIT, newNews, osNotifier } from "@desktop/modules/notify/notify";
 import { pushAllowed, renewPush } from "@desktop/modules/notify/push";
 import { SaveNoteHost } from "@desktop/modules/settings/saveNote";
 import { useUnits } from "@desktop/modules/stock/inventory/text";
@@ -19,9 +19,10 @@ import { Loading, Sheet } from "../ui/parts";
 import { Logo } from "./Entry";
 import { EnvContext, type Env } from "./env";
 import { go, goRoot, parseRoute, replaceRoot, useHash } from "./nav";
-import { OPEN_SECTION, onPushTap, pushTarget } from "./push";
+import { ASK_SECTION, OPEN_SECTION, noteHref, onPushTap, pushTarget } from "./push";
 import { Screen } from "./Screen";
 import { placeToasts } from "./toasts";
+import { AnswerSheet } from "../home/AnswerSheet";
 
 export interface ShellProps {
   me: Me;
@@ -190,6 +191,13 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
   useEffect(() => {
     if (route.section === OPEN_SECTION) replaceRoot(tapped(hash));
   }, [route.section, hash, tapped]);
+  // Просят разрешение (ADR-0121): лист поверх экрана, на котором сотрудник был.
+  const [ask, setAsk] = useState<string | null>(null);
+  useEffect(() => {
+    if (route.section !== ASK_SECTION) return;
+    setAsk(route.tab || null);
+    replaceRoot("#/");
+  }, [route.section, route.tab]);
   useEffect(() => onPushTap((hash) => confirmLeave(() => goRoot(tapped(hash)))), [tapped]);
   useEffect(() => void renewPush(session, me.user_id).catch(() => undefined), [session, me.user_id]);
 
@@ -228,7 +236,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
                 onClick={() => {
                   void api.readNotification(session, fresh.id).finally(refreshNews);
                   setFresh(null);
-                  go(objectHref(fresh, me) ?? "#/notifications");
+                  go(noteHref(fresh, me) ?? "#/notifications");
                 }}
               >
                 {fresh.title}
@@ -283,6 +291,7 @@ export function Shell({ me, session, logo, onLock, onChange, onUnlink, onMe, chi
               </div>
             </Sheet>
           )}
+          {ask && <AnswerSheet key={ask} id={ask} onClose={() => setAsk(null)} />}
           {win && <div className="m-window">{win(() => setWindow(null))}</div>}
           <LeaveGuardHost />
           <SaveNoteHost />

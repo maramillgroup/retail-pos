@@ -1,3 +1,4 @@
+pub mod asks;
 pub mod authz;
 pub mod confirm;
 pub mod devices;

@@ -4,4 +4,4 @@
  * Подтверждение важного действия (ТЗ 4.3, 8.6): PIN или бейдж. `user_id` у PIN — кто подтверждает,
  * если не сотрудник сессии (касса: продажа при нулевом остатке — PIN управляющего); пусто — сам сотрудник.
  */
-export type Confirmation = { "by": "pin", pin: string, user_id: string | null, } | { "by": "badge", code: string, } | { "by": "face", code: string, };
+export type Confirmation = { "by": "pin", pin: string, user_id: string | null, } | { "by": "badge", code: string, } | { "by": "face", code: string, } | { "by": "asked", ask: string, };

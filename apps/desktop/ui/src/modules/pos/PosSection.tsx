@@ -1466,6 +1466,13 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           title={tr("pos.not_in_stock")}
           text={tr("pos.sell_anyway", { s: quote.shortages.map((s) => tr("pos.stock_vs_check", { s: lineTitle(s), have: Math.max(s.have, 0), need: s.need }) + (s.reserved > 0 ? ` (${tr("orders.reserved_hint", { count: s.reserved }).toLowerCase()})` : "")).join("; ") })}
           okLabel={tr("pos.sell")}
+          ask={{
+            session: env.session,
+            title: tr("staff.right_no_stock"),
+            lines: quote.shortages.map((s) => ({ label: lineTitle(s), value: tr("ask.stock", { have: Math.max(s.have, 0), need: s.need }) })),
+            amount: null,
+            percent_bp: null,
+          }}
           onConfirm={async (by) => {
             await api.approve(env.session, {
               check_id: checkId,
@@ -1500,6 +1507,7 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           text={((v) => (v ? lineTitle(v) : ""))(view(modal.sku))}
           okLabel={tr(modal.one ? "pos.less_line_ok" : "kit.remove")}
           tone="close"
+          ask={{ session: env.session, title: tr("ask.remove_line"), lines: ((v) => (v ? [{ label: lineTitle(v), value: formatMoney(v.amount) }] : []))(view(modal.sku)), amount: null, percent_bp: null }}
           onConfirm={async (by) => {
             const all = lines.find((x) => x.sku_id === modal.sku)?.qty ?? 0;
             await api.removeLine(env.session, { check_id: checkId, sku_id: modal.sku, qty: modal.one ? 1 : all, confirmation: confirmation(by) });
@@ -1964,6 +1972,8 @@ function DiscountDialog({
   const [how, setHow] = useState<"sum" | "pct">("sum");
   const [value, setValue] = useState(applied > 0 ? numberText(String(applied / 100).replace(".", ",")) : "");
   const [err, setErr] = useState<string | null>(null);
+  /** Цена строки без скидки — для запроса разрешения. */
+  const [full, setFull] = useState(0);
   const [amount, setAmount] = useState<number | null>(null);
   const [ask, setAsk] = useState(false);
   // «Дальше» нажали раньше, чем сервер посчитал скидку: окно PIN-кода откроется с ответом (замечание 445).
@@ -2006,6 +2016,7 @@ function DiscountDialog({
             return setErr(tr("pos.promo_larger", { name: line.promo_name, sum: formatMoney(line.discount) }));
           }
           setAmount(line?.manual ?? null);
+          setFull(line ? line.price * line.qty : 0);
           setErr(null);
         })
         .catch((e: unknown) => {
@@ -2050,6 +2061,18 @@ function DiscountDialog({
         title={tr("pos.manual_discount")}
         text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
         okLabel={tr("pos.apply")}
+        ask={{
+          session: env.session,
+          title: tr("ask.discount"),
+          lines: [
+            { label: name, value: formatMoney(full) },
+            { label: tr("ask.with_discount"), value: formatMoney(full - amount) },
+          ],
+          amount,
+          // Доля, а не расчёт скидки: кому из сотрудников её предел позволяет такую разрешить, решает сервер.
+          percent_bp: Math.floor((amount * 10_000) / Math.max(full, 1)),
+          without: tr("ask.no_discount"),
+        }}
         onConfirm={(by) => onApply(amount, by)}
         onClose={onClose}
       />
@@ -2419,6 +2442,13 @@ function ReturnDialog({
         text={[tr("pos.return_confirm", { check: noText(check.number) }), splitText].filter(Boolean).join(" ")}
         okLabel={tr("pos.do_return")}
         tone="return"
+        ask={{
+          session: env.session,
+          title: tr("ask.return"),
+          lines: [{ label: tr("ask.check"), value: noText(check.number) }, ...open.filter((l) => (qty[l.id] ?? 0) > 0).map((l) => ({ label: l.name, value: `${qty[l.id] ?? 0} × ${formatMoney(l.price)}` }))],
+          amount: sum,
+          percent_bp: null,
+        }}
         onConfirm={async (by) => {
           const c = await api.returnCheck(env.session, {
             id,
@@ -2570,6 +2600,7 @@ function CashDialog({
         group={kind === "out" ? "cash_out" : "cash"}
         title={diff !== null ? diffText(diff, tr("pos.surplus"), tr("pos.shortage")) : kind === "in" ? tr("pos.cash_in_sum", { v: formatMoney(v) }) : tr("pos.cash_out_sum", { v: formatMoney(v) })}
         okLabel={tr("common.post")}
+        ask={kind === "fix" ? undefined : { session: env.session, title: tr(kind === "in" ? "pos.cash_in" : "pos.cash_out"), lines: [{ label: tr("kit.reason"), value: comment.trim() || (reasons.find((r) => r.id === reason)?.name ?? "") }], amount: v, percent_bp: null }}
         onConfirm={async (by) => {
           if (kind === "fix")
             return onDone(await api.cashFix(env.session, { id, counted: v, expected: drawer, reason_id: reason, comment: comment.trim() || null, confirmation: confirmation(by) }), tr("pos.cash_fix_done", { v: formatMoney(v) }));

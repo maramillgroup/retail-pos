@@ -74,6 +74,26 @@ pub(super) async fn own_pin(db: &Db, ctx: &Ctx, pin: &str, now: DateTime<Utc>) -
     who.map(|_| ())
 }
 
+/// Вошедший подтверждает сам, всегда — кодом, бейджем или Face ID: он отвечает за другого (ADR-0121).
+pub(super) async fn own(
+    db: &Db,
+    ctx: &Ctx,
+    confirmation: Option<&Confirmation>,
+    now: DateTime<Utc>,
+) -> AppResult<Confirmer> {
+    let user_id = ctx.user()?;
+    let c = given(confirmation).ok_or(AppError::ConfirmRequired)?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let who = check(&mut tx, ctx, c, user_id, now).await;
+    tx.commit().await?;
+    let who = who?;
+    if who.user_id == user_id {
+        Ok(who)
+    } else {
+        Err(AppError::Validation(i18n::tr("confirm-own-pin").into()))
+    }
+}
+
 /// Права действий, которые за вошедшего подтверждает другой сотрудник.
 const BY_ANY: [Permission; 12] = [
     Permission::PosSell,
@@ -155,6 +175,24 @@ pub async fn confirm_by_any(
     if has.is_none() {
         return Err(AppError::Validation(i18n::tr("confirm-no-right").into()));
     }
+    Ok(who)
+}
+
+/// Как [`confirm_by_any`], но разрешить могли и с телефона (ADR-0121). Действие обязано вызвать `spend_ask` в своей
+/// транзакции: иначе одним ответом воспользуются дважды.
+pub async fn confirm_or_asked(
+    db: &Db,
+    ctx: &Ctx,
+    permission: Permission,
+    confirmation: Option<&Confirmation>,
+    now: DateTime<Utc>,
+) -> AppResult<Confirmer> {
+    let Some(Confirmation::Asked { ask }) = confirmation else {
+        return confirm_by_any(db, ctx, permission, confirmation, now).await;
+    };
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let who = super::asks::allowed(&mut tx, ctx, *ask, permission, now).await?;
+    tx.commit().await?;
     Ok(who)
 }
 
@@ -246,6 +284,8 @@ async fn check(
                 user_id: id,
             })
         }
+        // Ответ с телефона действует только там, где его ждут (`confirm_or_asked`).
+        Confirmation::Asked { .. } => Err(AppError::ConfirmRequired),
         Confirmation::Face { code } => {
             let id = super::face::confirmed(conn, ctx, code, session_user, now)
                 .await?
