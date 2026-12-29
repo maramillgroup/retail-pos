@@ -165,13 +165,15 @@ export async function sharePdf(name: string, paper?: PrintPaper): Promise<boolea
 /** Меню телефона ещё раз — из нажатия на кнопку: `true` — отправили, `false` — закрыли. */
 export type AskShare = (name: string, open: () => Promise<boolean>) => Promise<boolean>;
 let askShare: AskShare | null = null;
+let sharing: ((busy: boolean) => void) | null = null;
 /**
- * Программа телефона (ADR-0131): печатные формы уходят PDF-файлом в меню «Поделиться» самого телефона — там печать,
+ * Программа телефона (ADR-0134): печатные формы уходят PDF-файлом в меню «Поделиться» самого телефона — там печать,
  * сохранение и отправка. `ask` — окно «Файл готов»: телефон открывает меню только сразу после нажатия, и если файл
- * готовился дольше, нужно нажать ещё раз.
+ * готовился дольше, нужно нажать ещё раз. `busy` — файл готовится: у документа на десятки страниц это секунды.
  */
-export function shareOnPhone(ask: AskShare | null): void {
+export function shareOnPhone(ask: AskShare | null, busy?: (busy: boolean) => void): void {
   askShare = ask;
+  sharing = busy ?? null;
 }
 
 /** Блок печати, который сейчас на странице, — PDF-файлом в меню телефона. Имя не дали — по заголовку чека. */
@@ -180,10 +182,13 @@ async function shareArea(name: string | undefined, paper: PrintPaper): Promise<b
   if (!area) throw new Error(tr("kit.share_failed"));
   const file = (name ?? area.querySelector(".uk-rcpt__title")?.textContent ?? tr("kit.check")).replace(/[\\/:*?"<>|]/g, "").replace(/\.pdf$/i, "");
   let bytes: Uint8Array;
+  sharing?.(true);
   try {
     bytes = await areaPdf(area, paper);
   } catch {
     throw new Error(tr("kit.share_failed"));
+  } finally {
+    sharing?.(false);
   }
   return shareBytes(`${file}.pdf`, bytes, "application/pdf");
 }

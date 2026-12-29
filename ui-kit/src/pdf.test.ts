@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pageCuts, pdfFile } from "./pdf";
 
-describe("страницы PDF на телефоне (ADR-0131)", () => {
+describe("страницы PDF на телефоне (ADR-0134)", () => {
   const rows = (n: number, h: number) => Array.from({ length: n }, (_, i) => ({ top: i * h, bottom: (i + 1) * h }));
   it("помещается целиком — одна страница", () => {
     expect(pageCuts(80, 100, rows(8, 10))).toEqual([80]);

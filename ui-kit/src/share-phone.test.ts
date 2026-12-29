@@ -7,7 +7,7 @@ vi.mock("./pdf", () => ({ areaPdf }));
 const paper = { widthMm: 80, heightMm: 200, marginsMm: [0, 0, 0, 0] as [number, number, number, number] };
 const denied = () => Promise.reject(new DOMException("нет нажатия", "NotAllowedError"));
 
-describe("«Поделиться» на телефоне — файлом в меню телефона (ADR-0131, замечание 1418)", () => {
+describe("«Поделиться» на телефоне — файлом в меню телефона (ADR-0134, замечание 1418)", () => {
   const share = vi.fn<(d: ShareData) => Promise<void>>();
   const ask = vi.fn((_name: string, open: () => Promise<boolean>) => open());
   const print = vi.fn();
@@ -44,6 +44,15 @@ describe("«Поделиться» на телефоне — файлом в м�
   it("имени нет — по заголовку чека, без знаков, которых в имени файла не бывает", async () => {
     await printPage(undefined, paper);
     expect(sent()?.name).toBe("Возврат № 1-1-В.pdf");
+  });
+
+  it("пока файл готовится, программа об этом знает — и когда не получилось, тоже", async () => {
+    const busy = vi.fn();
+    shareOnPhone(ask, busy);
+    await printPage(undefined, paper);
+    areaPdf.mockRejectedValueOnce(new Error("canvas"));
+    await expect(printPage(undefined, paper)).rejects.toThrow();
+    expect(busy.mock.calls.flat()).toEqual([true, false, true, false]);
   });
 
   it("меню закрыли — «отменено», файл не загружается", async () => {

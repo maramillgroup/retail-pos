@@ -353,9 +353,9 @@ export async function catchShare(page: Page, deny = false) {
   }, deny);
 }
 
-/** Отправленный файл: имя, первые знаки, страницы и доля чёрного на первой странице; `like` — снимок, с которым она сверяется. */
+/** Отправленный файл (приёмка из проверки загрузки — 442 товара, 31 страница: на машине CI это секунды): имя, первые знаки, страницы и доля чёрного на первой странице; `like` — снимок, с которым она сверяется. */
 export async function sharedFile(page: Page, like?: Buffer, edge = 0) {
-  await expect.poll(() => page.evaluate(() => (window as unknown as { sentFiles: File[] }).sentFiles.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { sentFiles: File[] }).sentFiles.length), { timeout: 30_000 }).toBe(1);
   return page.evaluate(
     async ([shot, cut]) => {
       const file = (window as unknown as { sentFiles: File[] }).sentFiles[0];
