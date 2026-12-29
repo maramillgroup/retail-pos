@@ -71,6 +71,7 @@ export const ru = {
   "kit.draft": "Черновик",
   "kit.posted": "Проведён",
   "kit.print_failed": "Печать не удалась — попробуйте ещё раз",
+  "kit.print_not_opened": "Телефон не открыл окно печати. Напечатайте на компьютере: прежние бейджи уже не действуют.",
   "kit.barcode": "Штрихкод",
   "kit.article_abbr": "арт.",
   "kit.fields": "Поля",

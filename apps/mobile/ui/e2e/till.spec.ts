@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { closeShift, confirmPin, fakeCamera, fits, login, opener, register, swipe, watch, readable } from "./helpers";
+import { catchShare, closeShift, confirmPin, fakeCamera, fits, login, opener, register, swipe, watch, readable, sharedFile } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -236,6 +236,44 @@ test("возврат из карточки чека", async () => {
   await w.getByRole("button", { name: /^Вернуть/ }).click();
   await sign();
   await win(/^Возврат № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
+});
+
+test("1418: чек возврата из списка — «Поделиться» отдаёт телефону PDF, такой же, как в просмотре", async () => {
+  const shareFirst = async () => {
+    await open("#/sales/checks");
+    await swipe(page, page.locator(".m-rows .m-row").first(), 90);
+    await page.locator(".m-swipe__side[data-at=left]:not([hidden])").getByRole("button", { name: "Поделиться" }).click();
+    const w = win(/^Возврат № /);
+    await w.getByRole("radio", { name: "Копия чека" }).check();
+    return w;
+  };
+  await catchShare(page);
+  let w = await shareFirst();
+  const tape = w.locator(".uk-rcpt");
+  await expect(tape).toContainText("копия");
+  await tape.scrollIntoViewIfNeeded();
+  const seen = await tape.screenshot();
+  await w.getByRole("button", { name: "Продолжить" }).click();
+  // Лента 80 мм, чек на ней — 72 мм: по 4 мм с краёв.
+  const file = await sharedFile(page, seen, 0.05);
+  expect(file).toMatchObject({ head: "%PDF", pages: 1 });
+  expect(file.name).toMatch(/^Возврат_.*копия\.pdf$/);
+  expect(file.size[0]).toBeCloseTo(226.77, 1);
+  expect(file.ink).toBeGreaterThan(0.01);
+  expect(file.differs).toBeLessThan(0.35);
+  await expect(w).toHaveCount(0);
+
+  // Телефон не открыл меню: нажатие уже не действует — «Файл готов» и второе нажатие.
+  await catchShare(page, true);
+  w = await shareFirst();
+  await w.getByRole("button", { name: "Продолжить" }).click();
+  const ready = win(/^Файл готов/);
+  await expect(ready).toBeVisible();
+  await fits(page, "файл готов");
+  await ready.getByRole("button", { name: "Поделиться" }).click();
+  expect((await sharedFile(page)).head).toBe("%PDF");
+  await expect(ready).toHaveCount(0);
+  await open("#/pos");
 });
 
 test("возврат: чек находится по мере набора номера, без набора — последние чеки", async () => {

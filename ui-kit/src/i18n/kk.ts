@@ -70,6 +70,7 @@ export const kk: Record<KitKey, string> = {
   "kit.draft": "Нобай",
   "kit.posted": "Өткізілді",
   "kit.print_failed": "Басып шығару мүмкін болмады — қайталап көріңіз",
+  "kit.print_not_opened": "Телефон басып шығару терезесін ашпады. Компьютерден басып шығарыңыз: бұрынғы бейдждер енді жарамсыз.",
   "kit.barcode": "Штрихкод",
   "kit.article_abbr": "арт.",
   "kit.fields": "Өрістер",
