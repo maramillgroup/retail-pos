@@ -294,16 +294,20 @@ export async function leaveShift(page: Page) {
   await expect(page.getByRole("button", { name: "Открыть смену" })).toBeVisible();
 }
 
-/** Открыть смену в окне «Открытие смены» (ADR-0113); `badges` — кого ещё отметить: бейджем в «Составе смены». */
+/** «На смене» (ADR-0128): значок с числом в верхней полосе или в кассе и окно со списком. */
+export const dutyIcon = (page: Page) => page.getByRole("button", { name: /^На смене: \d+$/ });
+export const dutyList = (page: Page) => page.getByRole("dialog", { name: "На смене", exact: true });
+
+/** Открыть смену в окне «Открытие смены» (ADR-0113); `badges` — кого ещё отметить: бейджем в окне «На смене». */
 export async function openTill(page: Page, ...badges: string[]) {
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   await dlg.getByRole("button", { name: "Открыть смену" }).click();
   await expect(dlg).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   if (badges.length > 0) {
-    await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
-    const crew = page.getByRole("dialog", { name: "Состав смены" });
-    const staff = crew.locator(".uk-rmk__staff");
+    await dutyIcon(page).click();
+    const crew = dutyList(page);
+    const staff = crew.locator("li");
     await expect(staff).toHaveCount(1);
     for (const [i, code] of badges.entries()) {
       await scanCode(page, code);

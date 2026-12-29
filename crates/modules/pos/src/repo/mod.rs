@@ -182,15 +182,148 @@ pub async fn on_shift(conn: &mut PgConnection, shift_id: Uuid, user_id: Uuid) ->
     .await?)
 }
 
-/// Сотрудник отмечен на открытой смене другого компьютера.
-pub async fn busy_elsewhere(conn: &mut PgConnection, user_id: Uuid, device_id: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM shift_staff st JOIN shifts s ON s.id = st.shift_id
-                        WHERE st.user_id = $1 AND st.ended_at IS NULL AND s.status = 'open' AND s.device_id <> $2)",
+/// Открытая касса, в которой числится сотрудник.
+#[derive(sqlx::FromRow)]
+pub struct Till {
+    pub shift_id: Uuid,
+    pub device_id: Uuid,
+    pub device: String,
+}
+
+pub async fn till_of(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Till>> {
+    Ok(sqlx::query_as(
+        "SELECT s.id AS shift_id, s.device_id, d.name AS device
+         FROM shift_staff st JOIN shifts s ON s.id = st.shift_id JOIN devices d ON d.id = s.device_id
+         WHERE st.user_id = $1 AND st.ended_at IS NULL AND s.status = 'open' ORDER BY st.started_at DESC LIMIT 1",
     )
     .bind(user_id)
-    .bind(device_id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Касса, в которую попадает отметившийся с другого устройства: последняя открытая на общем устройстве магазина.
+pub async fn shared_till(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT s.id FROM shifts s JOIN devices d ON d.id = s.device_id
+         WHERE s.store_id = $1 AND s.status = 'open' AND d.owner_user_id IS NULL
+         ORDER BY s.opened_at DESC LIMIT 1",
+    )
+    .bind(store)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Отметки одного сотрудника меняет один запрос за раз.
+pub async fn lock_person(conn: &mut PgConnection, user_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('duty:' || $1::text, 0))")
+        .bind(user_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn sells(conn: &mut PgConnection, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM users u JOIN role_permissions p ON p.role_id = u.role_id
+                        WHERE u.id = $1 AND p.permission = 'pos.sell')",
+    )
+    .bind(user_id)
     .fetch_one(conn)
+    .await?)
+}
+
+/// Сотрудник на смене, но ни в какой кассе не числится (ADR-0128).
+pub async fn has_duty(conn: &mut PgConnection, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM work_marks WHERE user_id = $1 AND shift_id IS NULL AND ended_at IS NULL)",
+    )
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+pub async fn start_duty(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+    at: DateTime<Utc>,
+    by: &str,
+) -> AppResult<()> {
+    end_duty(conn, user_id, at).await?;
+    sqlx::query(
+        "INSERT INTO duty_marks (id, tenant_id, user_id, started_at, confirmed_by) VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(tenant_id)
+    .bind(user_id)
+    .bind(at)
+    .bind(by)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Закончить отметку вне кассы; забытую с прошлого дня — полуночью того дня. Ответ — сколько сегодняшних закончено.
+pub async fn end_duty(conn: &mut PgConnection, user_id: Uuid, at: DateTime<Utc>) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(
+        "WITH e AS (
+             UPDATE duty_marks d SET ended_at = least(greatest($2, d.started_at), x.midnight)
+             FROM (SELECT m.id, ((m.started_at AT TIME ZONE t.timezone)::date + 1)::timestamp AT TIME ZONE t.timezone AS midnight
+                   FROM duty_marks m JOIN tenants t ON t.id = m.tenant_id
+                   WHERE m.user_id = $1 AND m.ended_at IS NULL) x
+             WHERE d.id = x.id RETURNING x.midnight > $2 AS today)
+         SELECT count(*) FILTER (WHERE today) FROM e",
+    )
+    .bind(user_id)
+    .bind(at)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Кто на смене и вправе продавать, но ещё не в кассе. На личном устройстве — только его владелец.
+pub async fn waiting_sellers(conn: &mut PgConnection, device: Uuid) -> AppResult<Vec<(Uuid, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT DISTINCT ON (m.user_id) m.user_id, m.confirmed_by
+         FROM duty_marks m JOIN users u ON u.id = m.user_id JOIN tenants t ON t.id = m.tenant_id
+              JOIN devices d ON d.id = $1
+         WHERE m.ended_at IS NULL AND u.access_closed_at IS NULL
+           AND (m.started_at AT TIME ZONE t.timezone)::date = (now() AT TIME ZONE t.timezone)::date
+           AND (d.owner_user_id IS NULL OR d.owner_user_id = m.user_id)
+           AND EXISTS (SELECT FROM role_permissions p WHERE p.role_id = u.role_id AND p.permission = 'pos.sell')
+         ORDER BY m.user_id, m.started_at",
+    )
+    .bind(device)
+    .fetch_all(conn)
+    .await?)
+}
+
+#[derive(sqlx::FromRow)]
+pub struct DutyRow {
+    pub user_id: Uuid,
+    pub first_name: String,
+    pub last_name: Option<String>,
+    pub role_name: String,
+    pub started_at: DateTime<Utc>,
+    pub last_here: bool,
+}
+
+/// Все, кто сейчас на смене; `last_here` — последний в кассе этого устройства: он уходит с её закрытием.
+pub async fn on_duty(conn: &mut PgConnection, device: Uuid) -> AppResult<Vec<DutyRow>> {
+    Ok(sqlx::query_as(
+        "WITH w AS (
+             SELECT m.user_id, m.started_at, m.shift_id, s.device_id,
+                    EXISTS (SELECT FROM role_permissions p WHERE p.role_id = u.role_id AND p.permission = 'pos.sell') AS sells
+             FROM work_marks m JOIN users u ON u.id = m.user_id LEFT JOIN shifts s ON s.id = m.shift_id
+             WHERE m.ended_at IS NULL AND u.access_closed_at IS NULL AND (m.shift_id IS NULL OR s.status = 'open')
+         ), on_now AS (SELECT * FROM w WHERE shift_id IS NULL OR sells)
+         SELECT o.user_id, u.first_name, u.last_name, r.name AS role_name, min(o.started_at) AS started_at,
+                coalesce(bool_or(o.device_id = $1 AND NOT EXISTS (
+                    SELECT FROM on_now x WHERE x.shift_id = o.shift_id AND x.user_id <> o.user_id)), false) AS last_here
+         FROM on_now o JOIN users u ON u.id = o.user_id JOIN roles r ON r.id = u.role_id
+         GROUP BY o.user_id, u.first_name, u.last_name, r.name ORDER BY min(o.started_at), o.user_id",
+    )
+    .bind(device)
+    .fetch_all(conn)
     .await?)
 }
 
@@ -204,7 +337,7 @@ pub async fn start_staff(
     at: DateTime<Utc>,
     by: &str,
 ) -> AppResult<()> {
-    sqlx::query(
+    let marked = sqlx::query(
         "INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, confirmed_by)
          SELECT $1, $2, $3, u.id, $5, $6 FROM users u
          WHERE u.id = $4 AND EXISTS (SELECT FROM role_permissions p
@@ -216,8 +349,12 @@ pub async fn start_staff(
     .bind(user_id)
     .bind(at)
     .bind(by)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    // Был на смене вне кассы — отметка продолжается в кассе той же минутой.
+    if marked.rows_affected() > 0 {
+        end_duty(conn, user_id, at).await?;
+    }
     Ok(())
 }
 

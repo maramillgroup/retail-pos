@@ -433,7 +433,13 @@ pub async fn on_shift(conn: &mut PgConnection, store: Uuid) -> AppResult<Vec<OnS
                          WHERE o.store_id = $1 AND o.status = 'open' AND k.status <> 'held') c
                      ON c.user_id = u.id AND (c.share_by IS NOT NULL OR c.shift_id = h.id)
          WHERE h.store_id = $1 AND h.status = 'open' AND w.ended_at IS NULL
-         GROUP BY u.id, w.id ORDER BY w.started_at, u.id",
+         GROUP BY u.id, w.id
+         UNION ALL
+         -- На смене, но не в кассе: склад и те, кто пришёл до её открытия (ADR-0128).
+         SELECT u.id, concat_ws(' ', u.first_name, nullif(u.last_name, '')), w.started_at, 0, 0
+         FROM work_marks w JOIN users u ON u.id = w.user_id
+         WHERE w.shift_id IS NULL AND w.ended_at IS NULL AND u.access_closed_at IS NULL
+         ORDER BY started_at, user_id",
     )
     .bind(store)
     .fetch_all(conn)

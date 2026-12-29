@@ -16,6 +16,7 @@ import {
   type NotifySection,
   Toast,
   TopBar,
+  DutyIcon,
   hasUnsaved,
   isValidGtin,
   openSupportChat,
@@ -30,6 +31,7 @@ import {
   type StoreMenuItem,
   KitShowcase,
 } from "@retail/ui-kit";
+import { DutyButton, closeTillHref } from "../modules/duty/DutyButton";
 import { CHANGED_EVENT, RequestError, api, type Me, type NotificationList, type NotificationView } from "../api/client";
 import { useLink, useReconnect } from "../api/link";
 import { SettingsSection } from "../modules/settings/SettingsSection";
@@ -682,6 +684,12 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
             // Новая версия (ADR-0105) — тем, кто настраивает компанию и видит смену; в кассе — нет.
             update={
               section !== "pos" && ["settings.company", "pos.sell"].every((p) => me.permissions.includes(p)) ? <ProgramUpdate session={session} offline={link.offline} /> : undefined
+            }
+            // «На смене» (ADR-0128); в кассе значок — в её полосе.
+            duty={
+              section === "pos" ? undefined : (
+                <DutyButton env={{ session, me, onLock }} icon={(p) => <DutyIcon {...p} />} onCloseTill={(name) => (window.location.hash = closeTillHref(name))} />
+              )
             }
             // В кассе — свой колокольчик в её полосе (ADR-0084).
             bell={

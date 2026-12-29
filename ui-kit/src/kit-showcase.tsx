@@ -942,7 +942,7 @@ function PosDemo() {
     ["held", "Отложенные"],
     ["history", "История смены"],
     ["check", "Чек"],
-    ["crew", "Состав смены"],
+    ["crew", "На смене"],
     ["cash", "Внесение / изъятие"],
     ["close", "Закрытие смены"],
     ["pay", "Оплата наличными"],
@@ -1087,7 +1087,7 @@ function PosDemo() {
       {win === "open" && (
         <PosModal title="Открытие смены" center aside={<PosButton kind="link" onClick={close}>‹ На главную</PosButton>}>
           <PosNote>Понедельник, 21 декабря</PosNote>
-          <PosLabel>Состав смены</PosLabel>
+          <PosLabel>На смене</PosLabel>
           <PosNote>Каждый сотрудник регистрирует начало работы: сканирует бейдж или вводит PIN-код. Первый открывает смену. Табель заполняется автоматически.</PosNote>
           <PinBoxDemo />
           <PosStaff name="Айгерим С." note="откроет смену" />
@@ -1170,9 +1170,9 @@ function PosDemo() {
         </PosModal>
       )}
       {win === "crew" && (
-        <PosModal title="Состав смены" width={520} onClose={close}>
-          <PosStaff name="Айгерим С." note="с 10:00" action={<PosButton kind="plain" small onClick={() => undefined}>Окончание работы</PosButton>} />
-          <PosStaff name="Дана К." note="с 11:30" action={<PosButton kind="plain" small onClick={() => undefined}>Окончание работы</PosButton>} />
+        <PosModal title="На смене" width={520} onClose={close}>
+          <PosStaff name="Айгерим С." note="с 10:00" action={<PosButton kind="plain" small onClick={() => undefined}>Закончить</PosButton>} />
+          <PosStaff name="Дана К." note="с 11:30" action={<PosButton kind="plain" small onClick={() => undefined}>Закончить</PosButton>} />
           <PosAsk text="Дана К. заканчивает работу?" onYes={close} onNo={close} />
           <PosNote>Для регистрации начала работы сотрудник сканирует свой бейдж или вводит PIN-код</PosNote>
           <PinBoxDemo />

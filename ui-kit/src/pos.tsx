@@ -126,7 +126,7 @@ export function PosLink({ online, onlineOnly = false }: { online: boolean; onlin
   );
 }
 
-/** Значок полосы кассы с подсказкой при наведении: «Состав смены», «Отчёт о смене», «Заблокировать кассу», «Закрыть смену». */
+/** Значок полосы кассы с подсказкой при наведении: «Отчёт о смене», «Заблокировать кассу», «Закрыть смену». */
 export function PosBarIcon({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
     <button type="button" className="uk-rmk__icon" aria-label={label} data-tip={label} onClick={onClick}>
@@ -797,7 +797,7 @@ export function PosButton({
   kind: "go" | "soft" | "plain" | "return" | "close" | "open" | "link";
   children: ReactNode;
   disabled?: boolean;
-  /** 40 px — «Окончание работы», «‹ История». */
+  /** 40 px — «‹ История». */
   small?: boolean;
   onClick: () => void;
 }) {
@@ -911,7 +911,7 @@ export function PosBills({ options, onPick }: { options: readonly (readonly [str
 const DANGER_PAUSE_MS = 700;
 
 /**
- * Вопрос внутри окна (макет RMK, «Окончание работы»): рамка 2 px, текст 17 px, «Нет» / действие 48 px. `danger` —
+ * Вопрос внутри окна (макет RMK): рамка 2 px, текст 17 px, «Нет» / действие 48 px. `danger` —
  * действие удаляет данные (замечание 500): кнопка красная, сразу после появления не нажимается, Enter — «Нет».
  */
 export function PosAsk({

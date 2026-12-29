@@ -206,17 +206,23 @@ test("сканер: камера браузера читает штрихкод,
   }
 });
 
-test("состав смены: у круглых цифр значок бейджа, лишней просьбы нет (замечания 963, 1150)", async () => {
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
-  await expect(win("Состав смены").getByRole("button", { name: "Окончание работы" })).toBeVisible();
-  await win("Состав смены").getByRole("button", { name: "Отметить сотрудника" }).click();
-  const w = win("Отметить сотрудника");
+test("«На смене»: у круглых цифр значок бейджа, лишней просьбы нет (замечания 963, 1150)", async () => {
+  await page.getByRole("button", { name: "На смене: 1" }).click();
+  await expect(win("На смене").getByRole("button", { name: /^Закончить: / })).toBeVisible();
+  await win("На смене").getByRole("button", { name: "Добавить" }).click();
+  const w = win("Добавить на смену");
   await expect(w.locator(".uk-pinpad").getByRole("button", { name: "Сканировать бейдж" })).toBeVisible();
   expect(await w.innerText()).not.toMatch(/бейдж|PIN/);
-  await w.getByRole("button", { name: "Закрыть" }).click();
-  await win("Состав смены").getByRole("button", { name: "Закрыть" }).click();
-  await expect(win("Состав смены")).toHaveCount(0);
+  await w.getByRole("button", { name: "Отмена" }).click();
+  await win("На смене").getByRole("button", { name: "Закрыть" }).click();
+  await expect(win("На смене")).toHaveCount(0);
+  // Тот же значок — на «Главной»; последний в кассе «Закончить» попадает на её закрытие (ADR-0128).
+  await open("#/home");
+  await page.getByRole("button", { name: "На смене: 1" }).click();
+  await win("На смене").getByRole("button", { name: /^Закончить: / }).click();
+  await expect(win("Закрытие смены")).toContainText("последний сотрудник в кассе");
+  await win("Закрытие смены").getByRole("button", { name: "Закрыть", exact: true }).click();
+  await expect(win("Закрытие смены")).toHaveCount(0);
 });
 
 test("возврат из карточки чека", async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, confirmWith, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin } from "./helpers";
+import { apiAs, closeShift, confirmWith, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin, dutyIcon, dutyList } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -164,7 +164,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(bar.getByRole("button", { name: "На главную" })).toHaveText("");
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await expect(bar.getByRole("img", { name: "На связи" })).toBeVisible();
-  for (const name of ["Состав смены", "Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]) {
+  for (const name of ["Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]) {
     await expect(bar.getByRole("button", { name })).toHaveAttribute("data-tip", name);
   }
   await expect(bar.getByRole("button", { name: /^Уведомления: непрочитанных/ })).toBeVisible();
@@ -175,16 +175,17 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(report.getByRole("button", { name: "Печать" })).toBeVisible();
   await expect(report).toContainText("не фискальный X-отчёт");
   await report.getByRole("button", { name: "Закрыть" }).first().click();
-  // «Состав смены» — окно с началом и окончанием работы.
-  await bar.getByRole("button", { name: "Состав смены" }).click();
-  await expect(page.getByRole("dialog", { name: "Состав смены" })).toBeVisible();
+  // «На смене» — значок с числом виден и на узком окне (ADR-0128).
+  await dutyIcon(page).click();
+  await expect(dutyList(page).locator("li")).toHaveCount(1);
   await page.keyboard.press("Escape");
   // Узкое окно: точка связи и ☰ с теми же пунктами, «Закрыть смену» — последним.
   await page.setViewportSize({ width: 700, height: 900 });
   await expect(bar.getByRole("button", { name: "Отчёт о смене" })).toBeHidden();
+  await expect(dutyIcon(page)).toBeVisible();
   await bar.getByRole("button", { name: "Меню кассы" }).click();
   const menu = page.getByRole("menu", { name: "Меню кассы" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Состав смены", "Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]);
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
   // Один на смене — он и продавец (ADR-0041); подпись «Продавец» (283).

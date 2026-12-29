@@ -215,8 +215,25 @@ pub async fn confirm_by_owner(
     }
 }
 
+/// Кто это — по бейджу или PIN-коду любого действующего сотрудника: право не нужно (отметка на смене, ADR-0128). Без
+/// подтверждения — вошедший.
+pub async fn confirm_anyone(db: &Db, ctx: &Ctx, confirmation: Option<&Confirmation>) -> AppResult<Confirmer> {
+    let session_user = ctx.user()?;
+    let Some(c) = given(confirmation) else {
+        return Ok(Confirmer {
+            by: Confirmed::None,
+            user_id: session_user,
+        });
+    };
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let who = check(&mut tx, ctx, c, session_user, Utc::now()).await;
+    tx.commit().await?;
+    who
+}
+
 /// Действие над сотрудником `subject`: подтверждает он сам либо сотрудник с правом `permission` — своим PIN-кодом или
-/// бейджем, кто бы ни вошёл (ADR-0098). Без подтверждения нельзя никогда; подтвердил кто-то третий — отказ `refusal`.
+/// бейджем, кто бы ни вошёл (ADR-0098). Без подтверждения — только о себе на своём личном устройстве (ADR-0119);
+/// подтвердил кто-то третий — отказ `refusal`.
 pub async fn confirm_by_self_or(
     db: &Db,
     ctx: &Ctx,
@@ -226,8 +243,20 @@ pub async fn confirm_by_self_or(
     refusal: &str,
 ) -> AppResult<Confirmer> {
     let session_user = ctx.user()?;
-    let c = given(confirmation).ok_or(AppError::ConfirmRequired)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let Some(c) = given(confirmation) else {
+        // На своём личном устройстве о себе подтверждают, только если это включено у роли (ADR-0119).
+        let free = subject == session_user && repo::free_device(&mut tx, session_user, ctx.device()?.device_id).await?;
+        tx.commit().await?;
+        return if free {
+            Ok(Confirmer {
+                by: Confirmed::None,
+                user_id: session_user,
+            })
+        } else {
+            Err(AppError::ConfirmRequired)
+        };
+    };
     let who = check(&mut tx, ctx, c, session_user, Utc::now()).await;
     tx.commit().await?;
     let who = who?;

@@ -144,6 +144,7 @@ export function ConfirmDialog({
   anyone = false,
   right,
   self,
+  skip,
   person,
   below,
   onConfirm,
@@ -175,6 +176,8 @@ export function ConfirmDialog({
   right?: string;
   /** Кого касается действие: он подтверждает и без права `right` — и выбран сразу (замечание 900). */
   self?: string;
+  /** Кого в списке нет: кто уже на смене, того не добавляют (ADR-0128). */
+  skip?: string[];
   person?: string;
   /** Под полем PIN-кода: другой способ — «Отправить запрос на телефон» (ADR-0121). */
   below?: ReactNode;
@@ -193,7 +196,7 @@ export function ConfirmDialog({
   const form = useRef<HTMLFormElement>(null);
   const staff = useContext(ConfirmPeopleContext);
   const face = useContext(FaceConfirmContext);
-  const people = anyone ? (staff?.people ?? []).filter((p) => !right || p.id === self || !p.rights || p.rights.includes(right)) : [];
+  const people = anyone ? (staff?.people ?? []).filter((p) => !skip?.includes(p.id)).filter((p) => !right || p.id === self || !p.rights || p.rights.includes(right)) : [];
   const [picked, setWho] = useState<string | null>(null);
   const first = person ?? self ?? staff?.me ?? "";
   // Вошедшему подтвердить нельзя — сразу выбран тот, кому можно: владелец Face ID этого телефона, иначе первый в списке.
@@ -397,7 +400,7 @@ export function ConfirmDialog({
         )}
         {pin && !blocked && (
           <PinBox>
-            {(people.length > 1 || (people.length > 0 && (staff?.loading || people[0].id !== staff?.me))) && (
+            {(people.length > (skip ? 0 : 1) || (people.length > 0 && (staff?.loading || people[0].id !== staff?.me))) && (
               <SelectBox
                 aria-label={tr("kit.employee")}
                 value={who}

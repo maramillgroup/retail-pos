@@ -1381,6 +1381,11 @@ body {
   height: 44px;
   background: var(--on-rmk-soft);
 }
+/* Полоса кассы — цвета темы: число на ней — светлым кружком. */
+.m-till .m-badge {
+  background: var(--surface);
+  color: var(--ink);
+}
 .m-till + .m-chips {
   padding-top: 10px;
 }
@@ -2662,19 +2667,6 @@ button.uk-pin-input__field {
 .m-app .uk-rmk__close {
   font-size: 30px;
   line-height: 1;
-}
-/* Состав смены: имя и время — в две строки, надпись кнопки — в одну. */
-.m-app .uk-rmk__staff {
-  padding: 6px 6px 6px 18px;
-}
-.m-app .uk-rmk__staff small {
-  display: block;
-}
-.m-app .uk-rmk__staff > .uk-rmk__btn {
-  flex: none;
-  padding-inline: 14px;
-  font-size: 13px;
-  white-space: nowrap;
 }
 /* Окно подтверждения — лист снизу, как остальные окна: поля прокручиваются, кнопки закреплены над клавиатурой и у
    iPhone, и у Android (замечание 965). */

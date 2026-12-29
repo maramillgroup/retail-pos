@@ -408,7 +408,7 @@ const BOOKS: &[Book] = &[
                   SELECT s.user_id, (s.started_at AT TIME ZONE $1)::date AS day, min(s.started_at) AS started,
                          max(coalesce(s.ended_at, now())) AS ended, bool_or(s.ended_at IS NULL) AS open,
                          range_agg(tstzrange(s.started_at, greatest(coalesce(s.ended_at, now()), s.started_at))) AS spans
-                  FROM shift_staff s GROUP BY 1, 2
+                  FROM work_marks s GROUP BY 1, 2
               ), days AS (
                   SELECT m.user_id, m.day, 'work' AS kind, to_char(m.started AT TIME ZONE $1, 'HH24:MI') AS a,
                          CASE WHEN NOT m.open THEN to_char(m.ended AT TIME ZONE $1, 'HH24:MI') END AS b,
