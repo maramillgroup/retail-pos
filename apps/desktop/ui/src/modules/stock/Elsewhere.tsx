@@ -20,7 +20,7 @@ export function Elsewhere({ env, id, name, mayTake, onTaken }: { env: StockEnv; 
     setFail(null);
     try {
       await api.takeDocument(env.session, id);
-      if (act) act.started = false;
+      act?.restart?.();
       await onTaken();
     } catch (e) {
       setFail(errorText(env, e, tr("elsewhere.failed")));

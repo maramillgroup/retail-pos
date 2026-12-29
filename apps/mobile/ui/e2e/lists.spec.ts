@@ -21,7 +21,8 @@ test("карточки: первая строка каждого списка о
     const row = page.locator(".m-rows .m-row").first();
     await expect(row, list).toBeVisible();
     await row.click();
-    await expect(page.getByRole("button", { name: "Назад" }), list).toBeVisible();
+    // «Назад» и лента есть и у самого списка: ждём, пока карточка его сменит.
+    await expect(page.locator(".m-rows:not([data-wrap])"), list).toHaveCount(0);
     await expect(page.locator(".m-loading"), list).toHaveCount(0);
     await expect.soft(page.locator(".m-failed"), list).toHaveCount(0);
     const chips = page.locator(".m-app > .m-chips");
@@ -131,6 +132,11 @@ test("«Отменить» у документа с другого устрой�
   await page.route(/\/sync\/phone\/take$/, async (route) => {
     away = false;
     await route.fulfill({ status: 204 });
+  });
+  // Медленная связь: пока причина и PIN-код ещё не открылись, действие не считается закрытым.
+  await page.route(/\/unpost/, async (route) => {
+    await new Promise((r) => setTimeout(r, 700));
+    await route.continue();
   });
   const cancel = async () => {
     await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).first(), -90);
