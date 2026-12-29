@@ -163,8 +163,7 @@ function borders(s: CSSStyleDeclaration, r: DOMRect, radius: number): ((c: Ctx) 
 }
 
 /** Слова текста на своих местах. Буквы по одной — где холст ставит их иначе: цифры одной ширины, разрядка, перенос внутри слова. */
-function words(node: Text, s: CSSStyleDeclaration, place: (r: DOMRect) => DOMRect, add: (box: DOMRect, draw: (c: Ctx) => void) => void) {
-  const range = document.createRange();
+function words(range: Range, node: Text, s: CSSStyleDeclaration, place: (r: DOMRect) => DOMRect, add: (box: DOMRect, draw: (c: Ctx) => void) => void) {
   const font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
   const upper = s.textTransform === "uppercase";
   const spaced = px(s.letterSpacing) !== 0;
@@ -253,6 +252,8 @@ function read(root: HTMLElement): { ops: Op[]; solid: Box[]; bottom: number } {
   const origin = root.getBoundingClientRect();
   const ops: Op[] = [];
   const solid: Box[] = [];
+  // Один на весь лист: каждый живой `Range` Safari пересчитывает при любом изменении страницы — от тысяч программа замирала.
+  const range = document.createRange();
   let bottom = 0;
   const from = (r: DOMRect) => new DOMRect(r.left - origin.left, r.top - origin.top, r.width, r.height);
   const visit = (el: Element, clip: DOMRect | null) => {
@@ -278,7 +279,7 @@ function read(root: HTMLElement): { ops: Op[]; solid: Box[]; bottom: number } {
     for (const n of el.childNodes) {
       if (n instanceof Element) visit(n, inner);
       else if (n instanceof Text && n.data.trim()) {
-        words(n, s, from, (box, draw) => {
+        words(range, n, s, from, (box, draw) => {
           ops.push({ top: box.top, bottom: box.bottom, clip: inner, draw });
           solid.push({ top: box.top, bottom: box.bottom });
         });
