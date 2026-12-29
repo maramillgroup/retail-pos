@@ -61,7 +61,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
   const today = todayIso();
   const current = today.slice(0, 7);
   const { month: one, text: period } = profitPeriod(filters.period, today);
-  // Свои даты: до валовой прибыли, без расходов (ADR-0132).
+  // Свои даты: до валовой прибыли, без расходов (ADR-0133).
   const partial = report?.partial ?? false;
   const months = report?.months ?? [];
   // Телефон прячет прочерки, поэтому нулевая сумма — «0 ₸», а не пустое место (замечание 1411).

@@ -32,7 +32,7 @@ export function profitPeriod(value: string, today = todayIso()): { ask: string; 
   return { ask: `${from}..${to}`, month: null, text };
 }
 
-/** `partial` — свои даты: расходов и чистой прибыли в отчёте нет (ADR-0132). `one` — выбранный месяц, если показан один: расходы открываются за него. `zero` — как показать нулевую сумму. */
+/** `partial` — свои даты: расходов и чистой прибыли в отчёте нет (ADR-0133). `one` — выбранный месяц, если показан один: расходы открываются за него. `zero` — как показать нулевую сумму. */
 export function profitLines(months: ProfitMonth[], one: string | null, zero = "—", partial = false): ProfitLine[] {
   const money = (key: string, title: string, of: (m: ProfitMonth) => number, href: string | null = null, strong = false): ProfitLine => {
     const amounts = months.map(of);

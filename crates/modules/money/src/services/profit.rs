@@ -89,7 +89,7 @@ pub(crate) async fn month(conn: &mut PgConnection, store: Uuid, m: NaiveDate) ->
     with_checks(build(month_text(m), parts)?, n, discounts)
 }
 
-/// Любые дни (ADR-0132): выручка, себестоимость, валовая прибыль и списания. Расходы относятся к месяцу целиком, поэтому
+/// Любые дни (ADR-0133): выручка, себестоимость, валовая прибыль и списания. Расходы относятся к месяцу целиком, поэтому
 /// расходов и чистой прибыли здесь нет — они остаются нулём. `to` не входит.
 async fn days(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<ProfitMonth> {
     let range = r::Range {
