@@ -2,6 +2,6 @@
 import type { Confirmation } from "./Confirmation";
 
 /**
- * Код для личного телефона сотрудника (ADR-0115).
+ * Код для личного телефона сотрудника (ADR-0117).
  */
 export type PhoneCodeRequest = { user_id: string, confirmation: Confirmation | null, };

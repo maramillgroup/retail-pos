@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges, face_confirms, email_codes, owner_requests, phone_codes (миграции `11xxxx`) |
+| Таблицы | roles, role_permissions, users (учётные поля), badges, face_keys, face_challenges, face_confirms, email_codes, owner_requests, phone_codes, permission_asks (миграции `11xxxx`) |
 | Права | объявляет `settings.roles`, `settings.security`, `settings.devices`, `self.pin.change`, `self.look` |
 | Публичный интерфейс | `granted` (права сотрудника для проверки доступа), `confirm` (подтверждение важного действия PIN или бейджем), `create_builtin_roles`, `create_user`, `issue_badge`, `services::owner` (коды из писем, новый пароль и пределы обращений до входа, ADR-0110) |
 
@@ -29,6 +29,7 @@
 | `POST /face/off` | Session | выключить свой Face ID |
 | `GET /me` | Session | сотрудник, роль, права, меню по правам |
 | `GET /confirmers` | Session | кто может подтвердить действие за другого: сотрудники и их права из `BY_ANY` |
+| `POST /asks`, `GET /asks/{id}`, `POST /asks/{id}/cancel`, `POST /asks/{id}/answer` | Session | запрос разрешения на телефон (ADR-0121): кто спросил — ждёт ответа и отменяет, кому разрешено — отвечает |
 | `POST /pin/change` | Session | смена своего PIN; временный PIN обязательно меняется при первом входе |
 | `POST /password/change` | Session, только владелец | смена пароля владельца, прежний обязателен (ADR-0109) |
 | `GET /security/overview` | `settings.security` | для «Обзора»: временные PIN-коды, число устройств |

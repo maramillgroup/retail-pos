@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import type { IconName } from "@retail/ui-kit";
 import { api, type NotificationList, type NotificationView } from "@desktop/api/client";
 import { NO_LOG_FILTERS, logFilters, logQuery, type LogFilters } from "@desktop/modules/notify/logFilters";
-import { NEWS_EVENT, objectHref, toItem } from "@desktop/modules/notify/notify";
+import { NEWS_EVENT, toItem } from "@desktop/modules/notify/notify";
 import { go, goBack } from "../app/nav";
+import { noteHref } from "../app/push";
 import { ListScreen, type ListDef } from "../lists/ListScreen";
 import { tr, trForms } from "../i18n";
 import type { Tone } from "../ui/parts";
@@ -41,7 +42,7 @@ export function Notifications({ onRead }: { onRead: () => void }) {
         },
       ],
       onTap: (n, env, reload) => {
-        const href = objectHref(n, env.me);
+        const href = noteHref(n, env.me);
         if (!n.read)
           void api.readNotification(env.session, n.id).finally(() => {
             if (!href) reload();

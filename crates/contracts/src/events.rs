@@ -18,5 +18,9 @@ pub const EXPENSE_CREATED: &str = "money.expense.created";
 pub const SALARY_PAID: &str = "staff.salary.paid";
 /// Изменены права роли (`{ role_id, user_id }`) или роль сотрудника (`{ employee_id, user_id }`).
 pub const RIGHTS_CHANGED: &str = "auth.rights.changed";
+/// Сотрудник просит разрешение: `{ ask_id, to: [user_id] }` — `to` те, кому это разрешено.
+pub const PERMISSION_ASKED: &str = "auth.permission.asked";
+/// На запрос разрешения ответили или его отменили: `{ ask_id }`.
+pub const PERMISSION_ANSWERED: &str = "auth.permission.answered";
 /// Компьютер зарегистрирован в магазине: `{ device_id }`.
 pub const DEVICE_REGISTERED: &str = "core.device.registered";

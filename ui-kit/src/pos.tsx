@@ -987,6 +987,7 @@ export function PosConfirm({
   pin,
   right,
   self,
+  below,
   onConfirm,
   onClose,
 }: {
@@ -1000,11 +1001,13 @@ export function PosConfirm({
   self?: string;
   /** Магазин выключил подтверждение этого действия — вопрос без PIN-кода. */
   pin?: boolean;
+  /** Под полем PIN-кода — запрос разрешения на телефон (ADR-0121). */
+  below?: ReactNode;
   onConfirm: (by: ConfirmBy) => Promise<void>;
   onClose: () => void;
 }) {
   // PIN-код — одно окно ui-kit везде: касса, документы, цена, настройки (ADR-0036 п. 2, замечание 352).
-  return <ConfirmDialog anyone right={right} self={self} variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
+  return <ConfirmDialog anyone right={right} self={self} variant="pin" title={title} text={text} okLabel={okLabel} danger={tone !== "go"} pin={pin} below={below} onConfirm={(by) => onConfirm(by)} onClose={onClose} />;
 }
 
 /** Уведомление кассы внизу по центру — над плитками, не перекрывает их (замечание 291); само исчезает. */

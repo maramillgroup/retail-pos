@@ -11,7 +11,7 @@ use axum::extract::{Request, State};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use contracts::api::{BadgeLoginRequest, Confirmation, LoginResponse, PinLoginRequest};
+use contracts::api::{AskView, BadgeLoginRequest, Confirmation, LoginResponse, PinLoginRequest};
 use platform::{AppError, AppResult};
 use sqlx::PgPool;
 use tokio::sync::{Mutex, OnceCell};
@@ -160,6 +160,46 @@ fn offline() -> AppError {
     AppError::Validation(i18n::tr("accounts-offline").into())
 }
 
+/// Запрос разрешения (ADR-0121): спрашивает и отвечает сервер учёта, под входом сотрудника.
+fn is_ask(path: &str) -> bool {
+    path == "auth/asks" || path.starts_with("auth/asks/")
+}
+
+impl Accounts {
+    async fn ask(&self, req: Request, path: &str, next: Next) -> AppResult<Response> {
+        let offline = || AppError::Validation(i18n::tr("ask-offline").into());
+        let up = self.upstream().await.map_err(|_| offline())?;
+        let token = session_of(req.headers()).ok_or(AppError::Unauthorized)?.to_owned();
+        let session = self.session(&token).await.ok_or_else(offline)?;
+        let (mut head, body) = req.into_parts();
+        let get = head.method == Method::GET;
+        let sent = if get {
+            up.get(path)
+        } else {
+            up.post(path)
+                .header("content-type", "application/json")
+                .body(read(body).await?)
+        };
+        let r = up.exchange(sent.bearer_auth(session)).await.map_err(|_| offline())?;
+        let status = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+        if (502..=504).contains(&status.as_u16()) {
+            return Err(offline());
+        }
+        let answer = r.bytes().await.map_err(|_| offline())?;
+        if get && status.is_success() {
+            let v: AskView = serde_json::from_slice(&answer).map_err(|e| AppError::Internal(e.to_string()))?;
+            // Действие проводит этот компьютер: ответ сохраняет маршрут — под входом сотрудника.
+            head.extensions.insert(v);
+            return Ok(next.run(Request::from_parts(head, Body::empty())).await);
+        }
+        Response::builder()
+            .status(status)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(answer))
+            .map_err(|e| AppError::Internal(e.to_string()))
+    }
+}
+
 /// Список устройств: когда каждое было на связи, знает только сервер учёта. `None` — ответит сам компьютер.
 async fn devices(st: &Accounts, token: Option<&str>) -> Option<Response> {
     let up = st.upstream().await.ok()?;
@@ -212,6 +252,12 @@ pub(crate) async fn layer(State(st): State<Arc<Accounts>>, req: Request, next: N
             None => next.run(req).await,
         };
     }
+    if is_ask(&path) {
+        return st
+            .ask(req, &path, next)
+            .await
+            .unwrap_or_else(IntoResponse::into_response);
+    }
     let login = matches!(path.as_str(), "auth/login/pin" | "auth/login/badge");
     if req.method() != Method::POST || !(login || is_account_change(&path)) {
         return next.run(req).await;
@@ -248,8 +294,9 @@ mod tests {
     /// Новый маршрут, который что-то меняет у сотрудников или ролей, должен попасть в один из списков.
     #[test]
     fn every_account_route_is_listed() {
-        // Меняют не учётные записи: регистрация и вход, Face ID (только на сервере учёта), подтверждения.
-        const OTHER: [&str; 14] = [
+        // Меняют не учётные записи: регистрация и вход, Face ID (только на сервере учёта), подтверждения. Запросы
+        // разрешения уходят на сервер учёта своим путём (`is_ask`).
+        const OTHER: [&str; 17] = [
             "/devices/register",
             "/devices/register/stores",
             "/devices/register/people",
@@ -264,6 +311,9 @@ mod tests {
             "/face/off",
             "/confirm/face/start",
             "/confirm/face",
+            "/asks",
+            "/asks/{id}/cancel",
+            "/asks/{id}/answer",
         ];
         let routes = module_auth::routes();
         for r in routes.specs().iter().filter(|r| r.method == "POST") {
