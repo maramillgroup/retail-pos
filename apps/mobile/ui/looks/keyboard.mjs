@@ -8,8 +8,8 @@ const PLACES = [
   ["home"],
   ["stock/products", "Поиск"],
   ["stock/products", "Фильтры"],
-  ["stock/receipts", "Новая приёмка"],
-  ["stock/receipts", "Новая приёмка", "Товары", "Добавить товар"],
+  ["stock/receipts", "Добавить", "Новая приёмка"],
+  ["stock/receipts", "Добавить", "Новая приёмка", "Товары", "Добавить товар"],
   ["stock/writeoffs", "Новое списание", "Товары", "Добавить товар"],
   ["stock/suppliers?new=1"],
   ["stock/places?new=place"],
@@ -33,7 +33,7 @@ const FIELDS = `
   });`;
 const BUTTON = `
   const all = [...document.querySelectorAll("button")].filter((b) => b.getClientRects().length && !b.disabled);
-  const b = all.findLast((b) => b.getAttribute("aria-label") === arguments[0] || b.innerText.trim() === arguments[0]);
+  const b = all.findLast((b) => b.getAttribute("aria-label") === arguments[0] || b.innerText.trim().split("\\n").at(-1) === arguments[0]);
   document.querySelectorAll("[data-kbtn]").forEach((e) => e.removeAttribute("data-kbtn"));
   if (b) b.dataset.kbtn = "";
   return Boolean(b);`;

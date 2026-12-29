@@ -39,7 +39,7 @@ const shot = (name) => execFileSync("xcrun", ["simctl", "io", udid, "screenshot"
 const element = (css) => call("POST", `/session/${id}/element`, { using: "css selector", value: css }).then((e) => Object.values(e)[0]);
 /** Вписать как программа: набор через драйвер зависит от раскладки и подсказок клавиатуры телефона. */
 const type = (css, text) => run("const f = document.querySelector(arguments[0]); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, arguments[1]); f.dispatchEvent(new Event('input', { bubbles: true }))", css, text);
-const click = (text) => run("const b=[...document.querySelectorAll('button')].find(b=>(b.innerText||b.ariaLabel||'').trim().includes(arguments[0])||b.getAttribute('aria-label')===arguments[0]); if(!b) return false; b.click(); return true;", text);
+const click = (text) => run("const b=[...document.querySelectorAll('button,[role=radio]')].find(b=>(b.innerText||b.ariaLabel||'').trim().includes(arguments[0])||b.getAttribute('aria-label')===arguments[0]); if(!b) return false; b.click(); return true;", text);
 
 const SCREENS = ["home", "stock/products", "stock/receipts", "stock/writeoffs", "stock/inventory", "stock/places", "stock/revaluations", "stock/suppliers", "sales/checks", "sales/customers", "sales/promos", "sales/orders", "money/cash", "money/expenses", "analytics/overview", "staff/employees", "staff/timesheet", "assistant/kb", "settings", "notifications", "settings/look", "sales/promos?new=1", "stock/receipts?new=1", "pos"];
 const found = [];
@@ -58,6 +58,8 @@ try {
   await wait(1000);
   shot("00-podklyuchenie");
   const agent = await run("return navigator.userAgent");
+  await click("Войти как владелец");
+  await until("вход владельца", "return !!document.querySelector('input[type=email]')");
   await run("[...document.querySelectorAll('input')].forEach((e,i)=>e.id='t'+i)");
   await type("#t0", email);
   await type("#t1", password);
@@ -67,15 +69,18 @@ try {
   shot("01-chej-telefon");
   await click("Общий");
   await click("Подключить телефон");
-  await until("сотрудники", "return [...document.querySelectorAll('button')].some(b=>b.innerText.includes('Дарья'))");
+  await until("сотрудники", "return [...document.querySelectorAll('button')].some(b=>/^Сотрудник: ./.test(b.ariaLabel||''))");
   await wait(800);
   shot("02-vhod");
+  if (!(await run("const b=[...document.querySelectorAll('button')].find(b=>/^Сотрудник: ./.test(b.ariaLabel||'')); b.click(); return true"))) throw new Error("нет выбора сотрудника");
+  await until("список сотрудников", "return [...document.querySelectorAll('[role=dialog] [role=radio]')].some(b=>b.innerText.includes('Дарья'))");
   await click("Дарья");
+  await wait(500);
   for (const d of pin) {
     await wait(150);
     await click(`Цифра ${d}`);
   }
-  await until("главная", "return [...document.querySelectorAll('button')].some(b=>b.getAttribute('aria-label')==='Меню')");
+  await until("главная", "return !!document.querySelector('nav[aria-label=\"Меню\"]')");
   let n = 3;
   for (const screen of SCREENS) {
     await run("location.hash='#/'+arguments[0]", screen);
