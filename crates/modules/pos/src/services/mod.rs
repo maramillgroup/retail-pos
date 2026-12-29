@@ -118,6 +118,7 @@ async fn shift_view(conn: &mut PgConnection, s: r::ShiftRow) -> AppResult<ShiftV
     let sums = r::shift_sums(conn, s.id).await?;
     let cash_now = s.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out;
     Ok(ShiftView {
+        overdue: r::overdue(conn, s.id).await?.is_some(),
         id: s.id,
         number: s.number,
         opened_at: s.opened_at.to_rfc3339(),
@@ -172,6 +173,19 @@ async fn need_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow
     }))
 }
 
+/// Смена для продаж и возвратов: вчерашнюю сначала закрывают с пересчётом наличных (ADR-0129).
+async fn need_today_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow> {
+    let shift = need_shift(conn, ctx).await?;
+    match r::overdue(conn, shift.id).await? {
+        Some(day) => Err(AppError::Validation(i18n::t!(
+            "shift-overdue",
+            number = contracts::numbering::text(shift.number),
+            day = day
+        ))),
+        None => Ok(shift),
+    }
+}
+
 /// Касса сейчас (ТЗ §9.1): смена, кто на смене, отложенные чеки, размен прошлой смены.
 pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<PosState> {
     let device = ctx.device()?.device_id;
@@ -187,14 +201,6 @@ fn share_rule(share_by: Option<&str>) -> Option<&'static str> {
     match share_by? {
         "month" => Some("month_sellers"),
         _ => Some("day_sellers"),
-    }
-}
-
-/// Отмеченные с прошлого дня — только при общих продажах за день (замечание 601).
-async fn stale_staff(conn: &mut PgConnection, share_by: Option<&str>, shift: Uuid) -> AppResult<Vec<Uuid>> {
-    match share_by {
-        Some("day") => r::stale_staff(conn, shift).await,
-        _ => Ok(Vec::new()),
     }
 }
 
@@ -216,12 +222,10 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
         });
     };
     let id = s.id;
-    let stale = stale_staff(conn, share_by.as_deref(), id).await?;
     let staff = r::staff(conn, id)
         .await?
         .into_iter()
         .map(|st| StaffOnShift {
-            stale: stale.contains(&st.user_id),
             user_id: st.user_id,
             name: name(Some(st.first_name), st.last_name),
             role_name: st.role_name,
@@ -350,7 +354,7 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
         },
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let shift = need_shift(&mut tx, ctx).await?;
+    let shift = need_today_shift(&mut tx, ctx).await?;
     r::lock_person(&mut tx, who.user_id).await?;
     mark(&mut tx, ctx, shift.id, &who, now).await?;
     let s = state_in(&mut tx, ctx.device()?.device_id, ctx.device()?.store_id).await?;
@@ -367,14 +371,7 @@ async fn mark(
     now: chrono::DateTime<Utc>,
 ) -> AppResult<()> {
     if r::on_shift(conn, shift, who.user_id).await? {
-        let share_by = module_core::settings::sales(conn).await?.share_by;
-        if !stale_staff(conn, share_by.as_deref(), shift)
-            .await?
-            .contains(&who.user_id)
-        {
-            return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
-        }
-        leave_shift(conn, ctx, shift, who.user_id, now, who).await?;
+        return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
     }
     if !duty::come_here(conn, ctx, who, now).await? {
         return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
@@ -925,7 +922,11 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     if !input.hold {
         not_counting(&mut tx, d.store_id).await?;
     }
-    let shift = need_shift(&mut tx, ctx).await?;
+    // Отложить набранное можно и на вчерашней смене: её закрытие спросит об отложенных чеках.
+    let shift = match input.hold {
+        true => need_shift(&mut tx, ctx).await?,
+        false => need_today_shift(&mut tx, ctx).await?,
+    };
     // Кто не отмечен на смене, не продаёт (замечание 429); отложить набранное можно и после «Окончания работы».
     if !input.hold && !r::on_shift(&mut tx, shift.id, cashier).await? {
         return Err(AppError::Validation(i18n::tr("cashier-not-on-shift").into()));
@@ -1553,7 +1554,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     let given = input.confirmation.as_ref();
     let who = module_auth::confirm_or_asked(db, ctx, Permission::PosReturn, given, now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let shift = need_shift(&mut tx, ctx).await?;
+    let shift = need_today_shift(&mut tx, ctx).await?;
     not_counting(&mut tx, d.store_id).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
     let sale = sale_of(&mut tx, d.store_id, input.original_check_id).await?;

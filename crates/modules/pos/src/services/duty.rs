@@ -23,13 +23,6 @@ pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<DutyState> {
 
 async fn state_in(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<DutyState> {
     let device = ctx.device()?.device_id;
-    let stale = match r::open_shift(conn, device).await? {
-        Some(shift) => {
-            let share_by = module_core::settings::sales(conn).await?.share_by;
-            super::stale_staff(conn, share_by.as_deref(), shift.id).await?
-        }
-        None => Vec::new(),
-    };
     let people = r::on_duty(conn, device)
         .await?
         .into_iter()
@@ -38,7 +31,7 @@ async fn state_in(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<DutyState> {
             name: name(Some(p.first_name), p.last_name),
             role_name: p.role_name,
             started_at: p.started_at.to_rfc3339(),
-            stale: stale.contains(&p.user_id),
+            in_till: p.here,
             closes_till: p.last_here,
         })
         .collect();
@@ -53,9 +46,12 @@ pub async fn add(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<DutyState>
     // Два устройства отмечают одного сотрудника разом — второе узнаёт, что он уже на смене.
     r::lock_person(&mut tx, who.user_id).await?;
     let d = ctx.device()?;
-    let own = r::open_shift(&mut tx, d.device_id).await?.map(|s| s.id);
+    // Во вчерашнюю кассу не добавляют: сотрудник просто на смене и попадёт в сегодняшнюю, когда её откроют (ADR-0129).
+    let own = match r::open_shift(&mut tx, d.device_id).await? {
+        Some(s) if r::overdue(&mut tx, s.id).await?.is_none() => Some(s.id),
+        _ => None,
+    };
     let sells = r::sells(&mut tx, who.user_id).await?;
-    // Отметка в кассе с прошлого дня заменяется новой там же, где и раньше, — в самой кассе (замечание 601).
     if let Some(shift) = own.filter(|_| sells) {
         super::mark(&mut tx, ctx, shift, &who, now).await?;
     } else {
@@ -66,6 +62,10 @@ pub async fn add(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<DutyState>
         let till = match sells {
             true => r::shared_till(&mut tx, d.store_id).await?,
             false => None,
+        };
+        let till = match till {
+            Some(shift) if r::overdue(&mut tx, shift).await?.is_some() => None,
+            till => till,
         };
         match till {
             Some(shift) => {

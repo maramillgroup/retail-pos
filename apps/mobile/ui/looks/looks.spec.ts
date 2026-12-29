@@ -591,6 +591,20 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await page.waitForTimeout(400);
   await see.look("Касса: история чеков смены");
   await closeAll(page);
+  // Вчерашняя смена не закрыта: касса сразу просит её закрыть (ADR-0129).
+  await page.route("**/pos/state", async (r) => {
+    const res = await r.fetch();
+    const b = (await res.json()) as { shift: object | null };
+    await r.fulfill({ response: res, json: { ...b, shift: b.shift && { ...b.shift, overdue: true } } });
+  });
+  await open("#/home");
+  await open("#/pos");
+  await expect(win("Закрытие смены")).toContainText("не закрыта");
+  await see.look("Касса: вчерашняя смена не закрыта");
+  await page.unroute("**/pos/state");
+  await open("#/home");
+  await open("#/pos");
+  await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
   // Последний в кассе: «Закончить» ведёт к закрытию смены (замечание 903).
   await page.getByRole("button", { name: /^На смене: / }).click();
   await see.look("На смене");
