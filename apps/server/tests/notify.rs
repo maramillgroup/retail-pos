@@ -1443,7 +1443,10 @@ async fn telegram_binding_and_delivery() {
     assert_eq!(module_notify::telegram::deliver_once(&t.db, &tg).await.unwrap(), 1);
     let sent = fake.sent();
     assert!(
-        sent[0].1["text"].as_str().unwrap().starts_with("Не создана резервная копия"),
+        sent[0].1["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Не создана резервная копия"),
         "{sent:?}"
     );
     // Тихие часы кончились — отложенное уходит; телефона в тексте нет.
