@@ -84,6 +84,8 @@ import type { ProductScreen } from "./generated/ProductScreen";
 import type { ProductSizeView } from "./generated/ProductSizeView";
 import type { ProductList } from "./generated/ProductList";
 import type { OtherShift } from "./generated/OtherShift";
+import type { DutyPerson } from "./generated/DutyPerson";
+import type { DutyState } from "./generated/DutyState";
 import type { PosState } from "./generated/PosState";
 import type { TakeShiftInput } from "./generated/TakeShiftInput";
 import type { ShiftView } from "./generated/ShiftView";
@@ -397,6 +399,8 @@ export type {
   ProductFilter,
   ProductList,
   OtherShift,
+  DutyPerson,
+  DutyState,
   PosState,
   ShiftView,
   StaffOnShift,
@@ -948,7 +952,10 @@ export const api = {
   closeShift: (session: string, body: CloseShiftInput) => request<ShiftReport>("POST", "/pos/shifts/current/close", { session }, body),
   /** Без подтверждения — отметить вошедшего (ADR-0113). */
   addStaff: (session: string, confirmation: Confirmation | null) => request<PosState>("POST", "/pos/staff", { session }, { confirmation }),
-  endStaff: (session: string, userId: string, confirmation: Confirmation) => request<PosState>("POST", `/pos/staff/${userId}/end`, { session }, { confirmation }),
+  /** «На смене» — все сотрудники магазина (ADR-0128); без подтверждения — о себе. */
+  duty: (session: string) => request<DutyState>("GET", "/pos/duty", { session, fresh: true }),
+  addDuty: (session: string, confirmation: Confirmation | null) => request<DutyState>("POST", "/pos/duty", { session }, { confirmation }),
+  endDuty: (session: string, userId: string, confirmation: Confirmation | null) => request<DutyState>("POST", `/pos/duty/${userId}/end`, { session }, { confirmation }),
   quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean; order_id?: string | null } = {}) =>
     request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false, order_id: pay.order_id ?? null }),
   /** Акции (ТЗ §9.3; ADR-0065); продажи по акциям — касса. */

@@ -3,6 +3,7 @@ import {
   Banner,
   CheckReceipt,
   DataTable,
+  DutyIcon,
   PickList,
   PosAsk,
   PosBack,
@@ -16,6 +17,7 @@ import {
   PosError,
   PosDateField,
   PosField,
+  PosFold,
   PosFoot,
   PosFill,
   PosItem,
@@ -27,7 +29,6 @@ import {
   PosModal,
   PosNote,
   PosPad,
-  PosSteps,
   Checkbox,
   PosNotice,
   PosPay,
@@ -50,12 +51,6 @@ import {
   PosStat,
   PosToast,
   PosTotal,
-  PIN_FREE,
-  PIN_LENGTH,
-  PinBox,
-  PinCorner,
-  PinEntry,
-  SelectBox,
   Skeleton,
   StatusPill,
   formatDateTime,
@@ -68,16 +63,16 @@ import {
   dateError,
   todayIso,
   PHONE_PLACEHOLDER,
+  numberField,
   numberText,
   plural,
   useNumbers,
   useScanner,
-  FaceButton,
   type ConfirmBy,
   type Column,
   type PosLine,
-  usePinFree,
 } from "@retail/ui-kit";
+import { showNotice } from "../../app/notice";
 import { noHas, noText, typedNo } from "../../app/docNumber";
 import { confirmation, errText, type PosEnv } from "./env";
 import { TillAlert, TillBell } from "../notify/till";
@@ -100,7 +95,6 @@ import {
   type CheckView,
   type Confirmation,
   type CustomerFound,
-  type LockScreenUser,
   type PosState,
   type CashPayees,
   type QuoteView,
@@ -112,6 +106,7 @@ import {
 import { defaultSection } from "../../app/sections";
 import { isPlaceLabel, isPlaceQuery, noBarcodeText } from "../../app/scan";
 import { useLink, useReconnect } from "../../api/link";
+import { DutyButton, dutyChanged } from "../duty/DutyButton";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
 import { setHashQuietly } from "../../app/nav";
@@ -241,106 +236,15 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
     }, 5_000);
     return () => window.clearInterval(t);
   }, [waiting, env.session, load]);
+  // Кассу открыли, закрыли, кто-то отметился — число у значка «На смене» обновляется сразу (ADR-0128).
+  const crew = pos && `${pos.shift?.id ?? ""} ${pos.staff.map((s) => s.user_id).join(" ")}`;
+  useEffect(() => {
+    if (crew !== null) dutyChanged();
+  }, [crew]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
   if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
   return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
-}
-
-/**
- * Бейдж или PIN-код сотрудника в окнах смены — тот же блок с кружками, что в окнах подтверждения (замечание 447): скан
- * бейджа — сразу; PIN — сначала сотрудник из списка, как на экране входа. `skip` — уже на смене, в списке их нет.
- */
-function BadgeField({ onBy, skip, okLabel }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; okLabel: string }) {
-  const free = usePinFree();
-  const [typed, setPin] = useState("");
-  const pin = free ? PIN_FREE : typed;
-  const [users, setUsers] = useState<LockScreenUser[]>([]);
-  const [who, setWho] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const pinRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    let live = true;
-    api
-      .lockScreenUsers(prefs.deviceToken() ?? "")
-      .then((r) => live && setUsers(r))
-      .catch(() => live && setErr(tr("pos.staff_load_failed_scan")));
-    return () => {
-      live = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (who) pinRef.current?.focus();
-  }, [who]);
-  const run = async (by: Confirmation | (() => Promise<Confirmation>)) => {
-    if (busy) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      await onBy(typeof by === "function" ? await by() : by);
-      setWho("");
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : tr("pos.failed"));
-    } finally {
-      setPin("");
-      setBusy(false);
-    }
-  };
-  useScanner((code) => {
-    const badge = code.toUpperCase();
-    setPin("");
-    if (BADGE.test(badge)) void run({ by: "badge", code: badge });
-    else setErr(tr("kit.pin_or_badge"));
-  });
-  const submit = () => {
-    if (!who) return setErr(tr("pos.pick_employee"));
-    if (pin.length !== PIN_LENGTH) return setErr(tr("kit.pin_or_badge"));
-    void run({ by: "pin", pin, user_id: who });
-  };
-  const rest = users.filter((u) => !skip.includes(u.user_id));
-  return (
-    <>
-      <PinBox>
-        <SelectBox
-          aria-label={tr("common.employee")}
-          value={who}
-          onChange={(e) => {
-            setWho(e.target.value);
-            setPin("");
-            setErr(null);
-          }}
-        >
-          <option value="" disabled>{users.length > 0 && rest.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
-          {rest.map((u) => (
-            <option key={u.user_id} value={u.user_id}>
-              {u.display_name} — {u.role_name}
-            </option>
-          ))}
-        </SelectBox>
-        {!free && (
-          <PinEntry
-            place="dialog"
-            inputRef={pinRef}
-            value={pin}
-            invalid={err !== null}
-            onChange={(v) => {
-              setPin(v);
-              setErr(null);
-            }}
-            onSubmit={submit}
-            onReject={() => setErr(tr("kit.pin_digits_only"))}
-            corner={<PinCorner who={who} disabled={busy} onAsk={(ask) => void run(ask)} />}
-          />
-        )}
-        <FaceButton who={who} disabled={busy} onAsk={(ask) => void run(ask)} />
-        <PosError>{err}</PosError>
-      </PinBox>
-      <PosButton kind="go" disabled={busy} onClick={submit}>
-        {okLabel}
-      </PosButton>
-    </>
-  );
 }
 
 /**
@@ -548,6 +452,14 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, tr("pos.order_failed")) ?? "" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // «Закончить» у последнего в кассе нажали на другом экране — сразу закрытие смены (ADR-0128).
+  useEffect(() => {
+    const name = hashParam(window.location.hash, "close");
+    if (!name) return;
+    setHashQuietly("#/pos");
+    void closeShift(name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Не отмечен на смене — продавать нельзя (замечание 429). Кто вошёл, программа знает: отмечает его сама с первой
   // оплатой или продолженным чеком, без окна и PIN-кода (ADR-0113).
   const join = async (): Promise<PosState | null> => {
@@ -562,7 +474,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       return null;
     }
   };
-  /** «Отметиться заново»: себя — сразу, остальных — в «Составе смены». */
+  /** «Отметиться заново»: себя — сразу, остальных — в окне «На смене». */
   const markAgain = () => (pos.staff.some((s) => s.stale && s.user_id === env.me.user_id) ? void join() : setModal({ kind: "crew" }));
   /** Нажали «Оплатить» — вошедший отмечен, и оплата продолжается, когда касса узнала об этом. */
   const [payAfterJoin, setPayAfterJoin] = useState(false);
@@ -975,6 +887,13 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   const closeShift = async (last?: string) => {
     if (await hold()) setModal({ kind: "close", last });
   };
+  /** «На смене»: пока окно открыто, клавиши и сканер кассы заняты им. */
+  const duty = {
+    open: modal?.kind === "crew",
+    onOpen: (v: boolean) => setModal(v ? { kind: "crew" } : null),
+    onCloseTill: (name: string) => void closeShift(name),
+    onChanged: () => void refresh().catch(() => undefined),
+  };
   // Покупатель отложенного чека; без права искать покупателей — только имя, чтобы чек его не потерял.
   const heldCustomer = async (c: CheckView): Promise<CustomerFound | null> => {
     if (!c.customer || c.customer.name === null) return null;
@@ -1138,6 +1057,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     payNow,
     hold,
     closeShift,
+    duty,
     resume,
     onScanKey,
     view,
@@ -1208,10 +1128,10 @@ function Sale(props: SaleProps) {
     <>
       <PosScreen
         mode="sale"
-        covered={modal !== null}
+        covered={modal !== null && modal.kind !== "crew"}
         bar={
           <>
-            {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи и четыре значка с
+            {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи, «На смене» (ADR-0128) и три значка с
                 подсказками; на узком окне — точка и ☰ с теми же пунктами. Между «Касса» и точкой связи — новое уведомление, колокольчик —
                 первым из значков (ADR-0084). */}
             <PosBack label={tr("pos.to_home")} onClick={() => (window.location.hash = "#/home")} />
@@ -1219,15 +1139,14 @@ function Sale(props: SaleProps) {
             <PosFill>{env.notes && <TillAlert session={env.session} notes={env.notes} hold={modal !== null} />}</PosFill>
             <PosLink online={!link.offline} onlineOnly={link.localFailed} />
             {env.notes && <TillBell session={env.session} notes={env.notes} />}
+            <DutyButton env={env} icon={(p) => <DutyIcon till {...p} />} {...sale.duty} />
             <span className="uk-rmk__icons uk-rmk__wide-only">
-              <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
               <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />
               <PosBarIcon icon="lock" label={tr("pos.lock_till")} onClick={() => env.onLock(tr("pos.till_locked"))} />
               {can("pos.shift.open_close") && <PosBarIcon icon="exit" label={tr("pos.close_shift")} onClick={() => void closeShift()} />}
             </span>
             <PosMenu
               items={[
-                { text: tr("pos.shift_crew"), onClick: () => setModal({ kind: "crew" }) },
                 { text: tr("pos.shift_report"), onClick: () => setModal({ kind: "report" }) },
                 { text: tr("pos.lock_till"), onClick: () => env.onLock(tr("pos.till_locked")) },
                 ...(can("pos.shift.open_close") ? [{ text: tr("pos.close_shift"), danger: true, separated: true, onClick: () => void closeShift() }] : []),
@@ -1435,7 +1354,6 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
     less,
     drop,
     hold,
-    closeShift,
     resume,
     view,
     total,
@@ -1646,15 +1564,16 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           }}
         />
       )}
-      {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={() => {
+      {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={(r) => {
             // Закрывший остаётся в программе и попадает на «Главную» (ADR-0113); замок — по настройке магазина.
             if (env.me.security.lock_after_shift) return env.onLock(tr("pos.locked_after_shift"));
+            setModal(null);
+            showNotice(tr("pos.shift_closed_no", { shift: noText(r.shift.number) }));
             const next = defaultSection(env.me.menu.map((m) => m.section));
             if (next && next !== "pos") window.location.hash = `#/${next}`;
             else void refresh();
           }}
         />}
-      {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onCloseShift={(last) => void closeShift(last)} onClose={() => setModal(null)} />}
       {modal?.kind === "report" && <ReportDialog env={env} onClose={() => setModal(null)} />}
       {toast && <PosToast message={toast} onDone={() => setToast(null)} />}
     </>
@@ -2705,9 +2624,8 @@ function diffText(v: number | null, plus: string, minus: string): string {
 }
 
 /**
- * Закрытие смены (макет RMK, окно 560 px): продажи по способам, должно быть в кассе, посчитано — расхождение сразу
- * (считает сервер), причина с «Другое», размен на завтра, Z-отчёт внешней кассы; сначала поля, потом вопросы —
- * «Z-отчёт не введён» (ADR-0040 п. 1) и отложенные чеки (замечания 270–272); «Закрыть смену» 56 px.
+ * Закрытие смены одним экраном (ADR-0126): посчитано в кассе — расхождение сразу (считает сервер), причина — когда не
+ * сошлось; «Оставить на завтра» заполнено суммой прошлой смены; Z-отчёт внешней кассы раскрывает «Добавить».
  */
 function CloseDialog({
   env,
@@ -2722,37 +2640,22 @@ function CloseDialog({
   reasons: ReasonView[];
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
-  onClosed: () => void;
+  onClosed: (r: ShiftReport) => void;
 }) {
-  // «Финансы › Касса» продавцу не видна: Z-отчёт допишет тот, у кого она есть (замечание 635).
-  const seesTill = env.me.permissions.includes("money.cash.view");
   const [rep, setRep] = useState<ShiftReport | null>(null);
   const [counted, setCounted] = useState("");
-  const [next, setNext] = useState("");
+  // Не меняли — сумма прошлой смены, но не больше посчитанного.
+  const [typedNext, setTypedNext] = useState<string | null>(null);
+  const [withZ, setWithZ] = useState(false);
   const [zSum, setZSum] = useState("");
   const [zNo, setZNo] = useState("");
   const [reason, setReason] = useState("");
   const [reasonText, setReasonText] = useState("");
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const [step, setStep] = useState(0);
   const [drop, setDrop] = useState(false);
-  // Двойное нажатие на «Далее» не проскакивает следующий шаг и не попадает в «Закрыть смену» (замечания 500, 520).
-  const [armed, setArmed] = useState(false);
-  const stepBox = useRef<HTMLDivElement>(null);
-  const goStep = (n: number) => {
-    // Сразу, а не после отрисовки: второе нажатие двойного щелчка приходит раньше.
-    if (n !== step) setArmed(false);
-    setStep(n);
-  };
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      setArmed(true);
-      // Второе нажатие двойного щелчка снимает курсор с поля — вернуть (замечание 532).
-      if (document.activeElement === document.body) stepBox.current?.querySelector<HTMLElement>("input[inputmode]")?.focus();
-    }, 500);
-    return () => window.clearTimeout(t);
-  }, [step]);
-  const [done, setDone] = useState<ShiftReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [want, setWant] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   // Вместе со сменой удаляются отложенные чеки — подтверждение то же, что у удаления товара (замечание 618).
   const pinShift = useNeedsPin("shift");
   const pinHeld = useNeedsPin("remove_line") && drop;
@@ -2777,8 +2680,12 @@ function CloseDialog({
   const diffReasons = reasons.filter((r) => r.operation === "cash_diff");
   const other = diffReasons.find((r) => r.id === reason)?.name === REASON_OTHER;
   const diff = countedT !== null ? (rep?.cash_diff ?? null) : null;
-  // Размен больше посчитанного — ошибка у поля сразу, а не после вопросов (замечание 426).
-  const nextT = next.trim() ? parseMoneyField(next, rules) : null;
+  // С прошлой смены ничего не осталось — в кассе остаётся всё посчитанное (замечание 354).
+  const start = rep?.shift.cash_start || null;
+  const nextAuto = start !== null && countedT !== null ? Math.min(start, countedT) : (start ?? countedT);
+  const next = typedNext ?? (nextAuto === null ? "" : numberField(nextAuto / 100));
+  const nextT = next.trim() ? parseMoneyField(next, rules) : countedT;
+  // Оставляют больше посчитанного — ошибка у поля сразу (замечание 426).
   const nextOver = nextT !== null && countedT !== null && nextT > countedT ? tr("pos.float_over", { counted: formatMoney(countedT) }) : null;
   const field = (k: string, set: (x: string) => void) => (x: string) => {
     set(x);
@@ -2789,42 +2696,62 @@ function CloseDialog({
     if (countedT === null) e.counted = tr("pos.count_till");
     if (next.trim() && nextT === null) e.next = tr("pos.float_number");
     if (nextOver) e.next = nextOver;
-    if (zSum.trim() && zT === null) e.z = tr("pos.z_sum_number");
+    if (zSum.trim() && zT === null) {
+      e.z = tr("pos.z_sum_number");
+      setWithZ(true);
+    }
     if (diff !== null && diff !== 0 && !reason) e.reason = tr("pos.difference_choose_reason");
     if (diff !== 0 && other && !reasonText.trim()) e.reasonText = tr("common.write_reason");
+    // Сначала поля, потом вопрос об отложенных чеках (замечание 270).
+    if (Object.keys(e).length === 0 && rep && rep.held > 0 && !drop) e.form = tr("pos.held_left");
     setErrs(e);
     return Object.keys(e).length === 0;
   };
-  const send = async (by: Confirmation | null) =>
-    setDone(
+  const send = async (by: Confirmation | null) => {
+    const off = diff !== null && diff !== 0;
+    onClosed(
       await api.closeShift(env.session, {
         cash_counted: countedT ?? 0,
-        // Размен на завтра не ввели — в кассе остаётся всё посчитанное, оно и размен новой смены (замечание 354).
-        cash_next: nextT ?? countedT ?? 0,
-        diff_reason_id: reason || null,
-        diff_comment: other ? reasonText.trim() : null,
+        cash_next: nextT ?? 0,
+        diff_reason_id: off ? reason || null : null,
+        diff_comment: off && other ? reasonText.trim() : null,
         z_sum: zT,
         z_number: zNo.trim() || null,
         drop_held: drop,
         confirmation: by,
       }),
     );
+  };
+  // Расхождение ещё считает сервер — смена закроется, когда оно известно: причину спросят до закрытия.
+  const settled = countedT === null || rep?.cash_counted === countedT;
   const close = async () => {
+    if (busy) return;
+    if (!settled) return setWant(true);
+    if (!check()) return;
     if (pin) return setSign(true);
+    setBusy(true);
     try {
       await send(null);
     } catch (e) {
       setErrs({ form: errText(env, e, tr("pos.shift_close_failed")) ?? "" });
+      setBusy(false);
     }
   };
-  const next_ = () => {
-    if (!armed || !check()) return;
-    if (step < 3) return goStep(step + 1);
-    if (rep && rep.held > 0 && !drop) return setErrs({ form: tr("pos.held_left") });
+  useEffect(() => {
+    if (!want || !settled) return;
+    setWant(false);
     void close();
-  };
-  useEnter(() => (done ? onClosed() : next_()), !sign);
-  if (sign && !done)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, settled]);
+  // Enter ведёт в следующее поле и закрывает смену только в последнем (ADR-0075).
+  useEnter(() => {
+    const fields = [...(box.current?.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"])') ?? [])];
+    const at = fields.indexOf(document.activeElement as HTMLInputElement);
+    const to = at < 0 ? undefined : fields[at + 1];
+    if (to) to.focus();
+    else void close();
+  }, !sign);
+  if (sign)
     return (
       <PosConfirm
         right="pos.shift.open_close"
@@ -2833,21 +2760,8 @@ function CloseDialog({
         okLabel={tr("pos.close_shift")}
         tone="close"
         onConfirm={(by) => send(confirmation(by))}
-        onClose={() => {
-          setSign(false);
-        }}
+        onClose={() => setSign(false)}
       />
-    );
-  if (done)
-    return (
-      <PosModal view title={tr("pos.shift_closed_no", { shift: noText(done.shift.number) })} width={560} onClose={onClosed}>
-        <PosRow label={tr("pos.program_revenue")} value={formatMoney(done.revenue)} strong />
-        <PosRow label={tr("common.cash")} value={diffText(done.cash_diff, tr("pos.surplus"), tr("pos.shortage"))} />
-        {done.z_sum === null && <PosNote>{tr(seesTill ? "pos.z_missing_note" : "pos.z_missing_note_staff")}</PosNote>}
-        <PosButton kind="go" onClick={onClosed}>
-          {tr("common.done")}
-        </PosButton>
-      </PosModal>
     );
   return (
     <PosModal title={tr("pos.shift_closing")} width={640} onClose={onClose}>
@@ -2855,83 +2769,55 @@ function CloseDialog({
         errs.form ? <PosError>{errs.form}</PosError> : <Skeleton />
       ) : (
         <>
-          <PosSteps steps={[tr("common.cash"), tr("pos.step_float"), tr("pos.step_z"), tr("pos.step_check")]} at={step} onStep={goStep} />
-          <div ref={stepBox} className="uk-rmk__step" data-pad={step < 3 || undefined}>
-            <div className="uk-rmk__step-main">
-              {step === 0 && (
-                <>
-                  {last && <PosNote>{tr("pos.last_leaves", { name: last })}</PosNote>}
-                  <PosField label={tr("pos.count_till")} strong money autoFocus placeholder={tr("pos.actual_amount")} value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
-                  <PosRow label={tr("pos.expected_in_till")} value={formatMoney(rep.cash_expected)} strong />
-                  {rep.waiting && <PosNote>{rep.waiting.seen_at ? tr("pos.takes_wait", { name: rep.waiting.computer, time: hhmm(rep.waiting.seen_at) }) : tr("pos.takes_unknown", { name: rep.waiting.computer })}</PosNote>}
-                  <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
-                  <PosSlot show={diff !== null && diff !== 0}>
-                    <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
-                    <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
-                    {other && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
-                    <PosError>{errs.reason}</PosError>
-                  </PosSlot>
-                </>
-              )}
-              {step === 1 && (
-                <>
-                  <PosField label={tr("pos.leave_float")} strong money autoFocus placeholder={tr("pos.all_counted_sum", { countedT: formatMoney(countedT ?? 0) })} value={next} error={nextOver ?? errs.next} onChange={(e) => field("next", setNext)(e.target.value)} />
-                  {rep.cash_adjusted !== 0 && <PosRow label={tr("pos.cash_fixed_word")} value={diffText(rep.cash_adjusted, tr("pos.surplus"), tr("pos.shortage"))} />}
-                  <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
-                </>
-              )}
-              {step === 2 && (
-                <>
-                  <PosField label={tr("pos.ext_z_sum")} strong money autoFocus placeholder={tr("common.optional")} value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
-                  <PosField label={tr("pos.z_no")} strong size={48} maxLength={40} placeholder={tr("common.optional")} value={zNo} onChange={(e) => setZNo(e.target.value)} />
-                  <PosRow label={tr("pos.z_vs_program")} value={zT !== null && rep.z_diff !== null ? diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z")) : "—"} />
-                </>
-              )}
-              {step === 3 && (
-                <>
-                  <PosRow label={tr("common.sales")} value={`${rep.shift.sales_count} ${plural(rep.shift.sales_count, CHECK_FORMS)} · ${formatMoney(rep.shift.sales_total)}`} strong />
-                  <PosRow label={tr("pos.with_card")} value={formatMoney(rep.sales_card)} />
-                  <PosRow label={tr("pos.with_cash")} value={formatMoney(rep.sales_cash)} />
-                  <PosRow label={tr("pos.returns_word")} value={rep.shift.returns_total > 0 ? `−${formatMoney(rep.shift.returns_total)}` : formatMoney(0)} />
-                  {(rep.cash_in > 0 || rep.cash_out > 0) && <PosRow label={tr("pos.in_out_word")} value={`${formatMoney(rep.cash_in)} / ${formatMoney(rep.cash_out)}`} />}
-                  <PosRow label={tr("pos.counted_short")} value={formatMoney(countedT ?? 0)} strong />
-                  <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
-                  <PosRow label={tr("pos.step_float")} value={formatMoney(nextT ?? countedT ?? 0)} strong />
-                  <PosRow label={tr("pos.step_z")} value={zT === null ? tr("pos.z_not_entered") : formatMoney(zT)} strong />
-                  {zT === null && <PosNote>{tr(seesTill ? "pos.closing_without_z" : "pos.closing_without_z_staff")}</PosNote>}
-                  {rep.held > 0 && (
-                    <label className="uk-rmk__item-box">
-                      <span className="uk-rmk__item">
-                        <b>{tr("pos.held_delete")}</b>
-                        <small>{tr("pos.held_will_delete", { held: rep.held })}</small>
-                      </span>
-                      <Checkbox
-                        label={tr("pos.held_delete")}
-                        checked={drop}
-                        onChange={() => {
-                          setDrop(!drop);
-                          setErrs({});
-                        }}
-                      />
-                    </label>
-                  )}
-                </>
-              )}
-              <PosError>{errs.form}</PosError>
+          {last && <PosNote>{tr("pos.last_leaves", { name: last })}</PosNote>}
+          <div ref={box} className="uk-rmk__close-shift">
+            <div className="uk-rmk__close-part">
+              <PosField label={tr("pos.counted_in_till")} strong money autoFocus value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />
+              <PosRow label={tr("pos.expected")} value={formatMoney(rep.cash_expected)} strong />
+              {rep.waiting && <PosNote>{rep.waiting.seen_at ? tr("pos.takes_wait", { name: rep.waiting.computer, time: hhmm(rep.waiting.seen_at) }) : tr("pos.takes_unknown", { name: rep.waiting.computer })}</PosNote>}
+              <PosRow label={tr("common.difference")} value={diff === null ? "—" : diffText(diff, tr("pos.surplus"), tr("pos.shortage"))} strong />
+              <PosSlot show={diff !== null && diff !== 0}>
+                <PosLabel htmlFor="pos-diff-reason">{tr("common.difference_reason")}</PosLabel>
+                <PickList id="pos-diff-reason" label={tr("common.difference_reason")} value={reason} placeholder={tr("kit.choose_reason")} options={reasonOptions(diffReasons)} invalid={Boolean(errs.reason)} onChange={field("reason", setReason)} />
+                {other && diff !== 0 && <PosField label={tr("kit.own_words_reason")} size={44} maxLength={300} value={reasonText} error={errs.reasonText} onChange={(e) => field("reasonText", setReasonText)(e.target.value)} />}
+                <PosError>{errs.reason}</PosError>
+              </PosSlot>
             </div>
-            {step < 3 && (
-              <PosPad
-                value={step === 0 ? counted : step === 1 ? next : zSum}
-                onChange={step === 0 ? field("counted", setCounted) : step === 1 ? field("next", setNext) : field("z", setZSum)}
-              />
-            )}
+            <div className="uk-rmk__close-part">
+              <PosField label={tr("pos.leave_tomorrow")} strong money value={next} error={nextOver ?? errs.next} onFocus={(e) => e.target.select()} onChange={(e) => field("next", setTypedNext)(e.target.value)} />
+              <PosRow label={tr("pos.take_out_of_till")} value={countedT === null || nextT === null || nextOver ? "—" : formatMoney(countedT - nextT)} strong />
+            </div>
+            <div className="uk-rmk__close-part uk-rmk__close-z">
+              <PosFold label={tr("pos.ext_z")} value={zT === null ? tr("kit.add_parts") : formatMoney(zT)} open={withZ} onToggle={() => setWithZ(!withZ)} />
+              {withZ && (
+                <div className="uk-rmk__close-two">
+                  <PosField label={tr("kit.sum")} money autoFocus size={48} value={zSum} error={errs.z} onChange={(e) => field("z", setZSum)(e.target.value)} />
+                  <PosField label={tr("pos.z_number")} size={48} maxLength={40} value={zNo} onChange={(e) => setZNo(e.target.value)} />
+                </div>
+              )}
+              {zT !== null && rep.z_diff !== null && rep.z_diff !== 0 && <PosRow label={tr("pos.z_vs_program")} value={diffText(rep.z_diff, tr("pos.more_in_z"), tr("pos.less_in_z"))} />}
+            </div>
           </div>
+          {rep.held > 0 && (
+            <label className="uk-rmk__item-box">
+              <span className="uk-rmk__item">
+                <b>{tr("pos.held_delete")}</b>
+                <small>{tr("pos.held_will_delete", { held: rep.held })}</small>
+              </span>
+              <Checkbox
+                label={tr("pos.held_delete")}
+                checked={drop}
+                onChange={() => {
+                  setDrop(!drop);
+                  setErrs({});
+                }}
+              />
+            </label>
+          )}
+          <PosError>{errs.form}</PosError>
           <div className="uk-rmk__actions">
-            <PosButton kind="plain" onClick={() => (step ? goStep(step - 1) : onClose())}>
-              {step ? tr("kit.back") : tr("kit.cancel")}
-            </PosButton>
-            <PosButton kind="go" disabled={!armed} onClick={next_}>
-              {step < 3 ? tr("pos.step_next") : tr("pos.close_shift")}
+            <PosButton kind="go" disabled={busy} onClick={() => void close()}>
+              {tr("pos.close_shift")}
             </PosButton>
           </div>
         </>
@@ -2999,90 +2885,6 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
         <PrintArea className="uk-print-area--receipt">
           <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={env.me.store_name} title={tr("pos.shift_report_no", { s: noText(s.number) })} meta={[formatDateTime(new Date().toISOString()), tr("pos.not_fiscal")]} lines={[]} totals={rows.slice(1)} />
         </PrintArea>
-      )}
-    </PosModal>
-  );
-}
-
-/**
- * Состав смены (макет RMK, окно 520 px): строки с «Окончание работы» — с PIN-кодом или бейджем (ADR-0098), бейдж или
- * PIN — начало работы. Последний уходит только с закрытием смены (замечание 903); доступ закрыли единственному на
- * смене — окно говорит, что она открыта, и предлагает закрыть.
- */
-function CrewDialog({ env, pos, setPos, onCloseShift, onClose }: { env: PosEnv; pos: PosState; setPos: (p: PosState) => void; onCloseShift: (last?: string) => void; onClose: () => void }) {
-  const canClose = env.me.permissions.includes("pos.shift.open_close");
-  const [err, setErr] = useState<string | null>(null);
-  const [leave, setLeave] = useState<{ id: string; name: string } | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [users, setUsers] = useState<LockScreenUser[] | null>(null);
-  useEffect(() => {
-    void api.lockScreenUsers(prefs.deviceToken() ?? "").then(setUsers, () => undefined);
-  }, []);
-  const here = pos.staff.filter((s) => !s.stale).map((s) => s.user_id);
-  // Бейдж отмечает сразу, без кнопки «Отметить сотрудника»; на личном устройстве отмечать некого.
-  useScanner((code) => {
-    const badge = code.toUpperCase();
-    if (!BADGE.test(badge)) return;
-    setErr(null);
-    void api.addStaff(env.session, { by: "badge", code: badge }).then(setPos, (e: unknown) => setErr(errText(env, e, tr("pos.failed"))));
-  }, !adding && !leave && !env.me.own_device);
-  if (adding)
-    return (
-      <PosModal title={tr("pos.add_staff")} width={520} onClose={() => setAdding(false)}>
-        <BadgeField
-          okLabel={tr("pos.add_staff_ok")}
-          skip={here}
-          onBy={async (by) => {
-            setPos(await api.addStaff(env.session, by));
-            setAdding(false);
-          }}
-        />
-      </PosModal>
-    );
-  if (leave)
-    return (
-      <PosConfirm
-        right="pos.shift.staff_end"
-        self={leave.id}
-        title={tr("pos.end_work_question", { leave: leave.name })}
-        text={tr("pos.end_work_hint")}
-        okLabel={tr("pos.end_work_ok")}
-        onConfirm={async (by) => {
-          setPos(await api.endStaff(env.session, leave.id, confirmation(by)));
-          setLeave(null);
-        }}
-        onClose={() => setLeave(null)}
-      />
-    );
-  return (
-    <PosModal title={tr("pos.shift_crew")} width={520} noScan={false} onClose={onClose}>
-      {pos.shift && pos.staff.length === 0 && (
-        <>
-          <PosNote>{tr("pos.crew_empty", { shift: noText(pos.shift.number) })}</PosNote>
-          {canClose && (
-            <PosButton kind="go" onClick={() => onCloseShift()}>
-              {tr("pos.close_shift")}
-            </PosButton>
-          )}
-        </>
-      )}
-      {pos.staff.map((s) => (
-        <PosStaff
-          key={s.user_id}
-          name={s.name}
-          note={s.stale ? tr("pos.stale_since", { at: formatDateTime(s.started_at) }) : tr("common.since", { startedAt: hhmm(s.started_at) })}
-          action={
-            <PosButton kind="plain" small onClick={() => (pos.staff.length > 1 ? setLeave({ id: s.user_id, name: s.name }) : canClose ? onCloseShift(s.name) : setErr(tr("pos.last_needs_right")))}>
-              {tr("pos.end_work")}
-            </PosButton>
-          }
-        />
-      ))}
-      {err && <PosError>{err}</PosError>}
-      {!env.me.own_device && (users === null || users.some((u) => !here.includes(u.user_id))) && (
-        <PosButton kind="plain" onClick={() => setAdding(true)}>
-          {tr("pos.add_staff")}
-        </PosButton>
       )}
     </PosModal>
   );

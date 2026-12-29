@@ -1381,6 +1381,11 @@ body {
   height: 44px;
   background: var(--on-rmk-soft);
 }
+/* Полоса кассы — цвета темы: число на ней — светлым кружком. */
+.m-till .m-badge {
+  background: var(--surface);
+  color: var(--ink);
+}
 .m-till + .m-chips {
   padding-top: 10px;
 }
@@ -2473,13 +2478,6 @@ body {
   min-height: 44px;
   white-space: nowrap;
 }
-.uk-rmk__steps button,
-.uk-rmk__steps [aria-current] {
-  padding: 4px;
-}
-.uk-rmk__steps button[aria-current] {
-  padding: 4px 18px 4px 4px;
-}
 /* Переключатель, который не помещается, — в две строки, слова не вылезают за край (замечание 877) */
 :is(.m-app, .m-veil, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg) .uk-seg2 {
   flex-wrap: wrap;
@@ -2669,19 +2667,6 @@ button.uk-pin-input__field {
 .m-app .uk-rmk__close {
   font-size: 30px;
   line-height: 1;
-}
-/* Состав смены: имя и время — в две строки, надпись кнопки — в одну. */
-.m-app .uk-rmk__staff {
-  padding: 6px 6px 6px 18px;
-}
-.m-app .uk-rmk__staff small {
-  display: block;
-}
-.m-app .uk-rmk__staff > .uk-rmk__btn {
-  flex: none;
-  padding-inline: 14px;
-  font-size: 13px;
-  white-space: nowrap;
 }
 /* Окно подтверждения — лист снизу, как остальные окна: поля прокручиваются, кнопки закреплены над клавиатурой и у
    iPhone, и у Android (замечание 965). */
@@ -2873,20 +2858,7 @@ button.uk-pin-input__field {
     position: sticky;
   }
 }
-.uk-rmk__steps {
-  gap: 2px;
-}
 @media (max-width: 400px) {
-  .uk-rmk__steps i {
-    width: 28px;
-    height: 28px;
-  }
-  .uk-rmk__steps button {
-    min-height: 40px;
-  }
-  .uk-rmk__steps button[aria-current] {
-    padding-right: 13px;
-  }
   .uk-szt tr {
     grid-template-columns: calc(14px + 3.6 * var(--text-13)) minmax(0, 1fr) auto;
   }

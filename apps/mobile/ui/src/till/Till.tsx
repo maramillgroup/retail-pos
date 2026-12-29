@@ -18,6 +18,8 @@ import { phoneKit } from "../app/kit";
 import { CodeScanner } from "../scan/CodeScanner";
 import { ActionSheet, Btn, IconBtn, Line, PickSheet, Seg, Sheet } from "../ui/parts";
 import { Swipe } from "../ui/Row";
+import { DutyButton } from "@desktop/modules/duty/DutyButton";
+import { dutyIcon, dutySheet } from "../ui/duty";
 
 const TILL_KIT = phoneKit(null);
 
@@ -83,6 +85,7 @@ function PhoneSale(p: SaleProps) {
           <h1>{tr("pos.title.sale")}</h1>
           <small>{tr(s.link.offline ? "m.shift_offline" : "m.shift_online", { no: noText(pos.shift?.number ?? null) })}</small>
         </div>
+        <DutyButton env={env} icon={dutyIcon} frame={dutySheet} {...s.duty} />
         <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => setOpen("scan")} />
         <IconBtn icon="more" label={tr("m.till_actions")} onClick={() => setOpen("shift")} />
       </header>
@@ -266,7 +269,6 @@ function PhoneSale(p: SaleProps) {
         <ActionSheet
           title={tr("m.shift_sheet", { no: noText(pos.shift?.number ?? null) })}
           actions={[
-            { key: "crew", label: tr("pos.shift_crew"), icon: "staff", run: () => setModal({ kind: "crew" }) },
             { key: "report", label: tr("pos.shift_report"), icon: "file", run: () => setModal({ kind: "report" }) },
             ...(cart.length > 0 ? photoItem : []),
             ...(env.me.own_device ? [] : [{ key: "switch", label: tr("m.exit"), icon: "user" as const, run: env.onSwitch }]),
@@ -293,7 +295,7 @@ function PhoneSale(p: SaleProps) {
           onClose={() => setOpen(null)}
         />
       )}
-      {modal && <BackClosesWindow />}
+      {modal && modal.kind !== "crew" && <BackClosesWindow />}
       {/* Таблицы окон — строками, как на всех экранах телефона (замечание 1109). */}
       <PhoneContext.Provider value={TILL_KIT}>
         <SaleModals

@@ -1848,3 +1848,142 @@ async fn everyone_leaves_the_shift_with_own_code() {
     assert_eq!(on, 0);
     t.drop().await;
 }
+
+/// ADR-0128: «На смене» — одна отметка для всех. Есть право продавать — сотрудник сразу и в открытой кассе; нет — просто на
+/// смене. Последний в кассе закрывает её, кладовщик остаётся.
+#[tokio::test]
+async fn one_mark_for_everyone_and_the_till_only_for_sellers() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let (o, m, sel) = (
+        user(&s, RoleCode::Owner),
+        user(&s, RoleCode::Manager),
+        user(&s, RoleCode::Seller),
+    );
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    sign_in(&app, EMAIL, PASSWORD, sel.user_id, &sel.temporary_pin, SELLER_PIN).await;
+    // Марина — кладовщик: продавать нельзя.
+    sqlx::query("DELETE FROM role_permissions p USING users u WHERE p.role_id = u.role_id AND u.id = $1 AND p.permission = 'pos.sell'")
+        .bind(m.user_id)
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let by = |user: Uuid, code: &str| json!({ "confirmation": { "by": "pin", "user_id": user, "pin": code } });
+    let badge = |code: &str| json!({ "confirmation": { "by": "badge", "code": code } });
+    let add = async |body: Value| post(&app, &owner, "/api/v1/pos/duty", body).await;
+    let end = async |who: Uuid, body: Value| post(&app, &owner, &format!("/api/v1/pos/duty/{who}/end"), body).await;
+    let names = |r: &common::Resp| -> Vec<Uuid> {
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        r.body["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| id(&p["user_id"]))
+            .collect()
+    };
+    let till = async || -> Vec<Uuid> {
+        sqlx::query_scalar("SELECT user_id FROM shift_staff WHERE ended_at IS NULL ORDER BY started_at")
+            .fetch_all(&t.owner)
+            .await
+            .unwrap()
+    };
+
+    // Касса закрыта: на смене могут быть и продавец, и кладовщик; второй раз — отказ.
+    assert_eq!(names(&add(badge(&sel.badge)).await), [sel.user_id]);
+    assert_eq!(names(&add(badge(&m.badge)).await), [sel.user_id, m.user_id]);
+    let twice = add(by(sel.user_id, SELLER_PIN)).await;
+    assert_eq!(twice.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", twice.body);
+    assert!(till().await.is_empty());
+    let came: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT started_at FROM duty_marks WHERE user_id = $1")
+            .bind(sel.user_id)
+            .fetch_one(&t.owner)
+            .await
+            .unwrap();
+
+    // Кассу открыли: продавец в ней сам, кладовщик — нет; время продавца — с прихода, одной отметкой.
+    let open = post(&app, &owner, "/api/v1/pos/shifts/open", json!({})).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let mut on = till().await;
+    on.sort();
+    let mut want = [o.user_id, sel.user_id];
+    want.sort();
+    assert_eq!(on, want);
+    let st = get(&app, &owner, "/api/v1/pos/duty").await;
+    assert_eq!(names(&st), [sel.user_id, m.user_id, o.user_id]);
+    let marks: Vec<(chrono::DateTime<chrono::Utc>, bool)> =
+        sqlx::query_as("SELECT started_at, ended_at IS NULL FROM work_marks WHERE user_id = $1")
+            .bind(sel.user_id)
+            .fetch_all(&t.owner)
+            .await
+            .unwrap();
+    assert_eq!(marks, [(came, true)]);
+
+    // Закончил — отметка закрыта; пришёл снова при открытой кассе — сразу в кассе.
+    assert_eq!(
+        end(sel.user_id, json!({})).await.status,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    assert_eq!(
+        names(&end(sel.user_id, by(sel.user_id, SELLER_PIN)).await),
+        [m.user_id, o.user_id]
+    );
+    add(badge(&sel.badge)).await;
+    assert_eq!(till().await.len(), 2);
+    end(sel.user_id, badge(&sel.badge)).await;
+
+    // Последний в кассе — только с её закрытием, хотя на смене ещё кладовщик.
+    let st = get(&app, &owner, "/api/v1/pos/duty").await;
+    let last = |r: &common::Resp, who: Uuid| {
+        r.body["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| id(&p["user_id"]) == who)
+            .unwrap()["closes_till"]
+            .clone()
+    };
+    assert_eq!(last(&st, o.user_id), json!(true));
+    assert_eq!(last(&st, m.user_id), json!(false));
+    let r = end(o.user_id, by(o.user_id, PIN)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    let body = json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null,
+        "z_number": null, "drop_held": false, "confirmation": pin(PIN) });
+    let closed = post(&app, &owner, "/api/v1/pos/shifts/current/close", body).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    let st = get(&app, &owner, "/api/v1/pos/duty").await;
+    assert_eq!(names(&st), [m.user_id]);
+
+    // «Сотрудники» и «Главная» видят кладовщика на смене; чужую отметку снимает только сотрудник с правом.
+    let home = get(&app, &owner, "/api/v1/home").await;
+    assert_eq!(home.status, StatusCode::OK, "{:?}", home.body);
+    assert!(
+        home.body.to_string().contains(&m.user_id.to_string()),
+        "{:?}",
+        home.body
+    );
+    let r = end(m.user_id, by(sel.user_id, SELLER_PIN)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    assert!(names(&end(m.user_id, by(o.user_id, PIN)).await).is_empty());
+
+    // Забыли закончить: вне кассы отметка заканчивается в полночь, назавтра отмечаются заново.
+    add(badge(&m.badge)).await;
+    sqlx::raw_sql(
+        "DELETE FROM duty_marks WHERE ended_at IS NOT NULL; UPDATE duty_marks SET started_at = now() - interval '1 day'",
+    )
+    .execute(&t.owner)
+    .await
+    .unwrap();
+    assert!(names(&get(&app, &owner, "/api/v1/pos/duty").await).is_empty());
+    assert_eq!(names(&add(badge(&m.badge)).await), [m.user_id]);
+    let midnight: bool = sqlx::query_scalar(
+        "SELECT (d.ended_at AT TIME ZONE t.timezone)::time = '00:00' FROM duty_marks d JOIN tenants t ON t.id = d.tenant_id
+         WHERE d.ended_at IS NOT NULL",
+    )
+    .fetch_one(&t.owner)
+    .await
+    .unwrap();
+    assert!(midnight);
+    t.drop().await;
+}

@@ -6,9 +6,9 @@ use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::pos::{
     ApproveInput, CashFixInput, CashOpInput, CashPayees, CheckInput, CheckSearch, CheckSummary, CheckView,
-    CloseShiftInput, DeleteHeldInput, FiscalInput, OpenShiftInput, PosState, QuoteInput, QuoteView, ReceiptList,
-    ReceiptQuery, RemoveLineInput, ReturnInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftList, ShiftQuery,
-    ShiftReport, StaffInput, StaffPerson, ZInput,
+    CloseShiftInput, DeleteHeldInput, DutyState, FiscalInput, OpenShiftInput, PosState, QuoteInput, QuoteView,
+    ReceiptList, ReceiptQuery, RemoveLineInput, ReturnInput, ReturnQuote, ReturnQuoteInput, ShiftDetail, ShiftList,
+    ShiftQuery, ShiftReport, StaffInput, StaffPerson, ZInput,
 };
 use contracts::promos::{PromoSales, PromoSalesView};
 use platform::{Access, AppResult, AppState, Ctx, Routes};
@@ -23,6 +23,10 @@ const SHIFT: Access = Access::Permission(Permission::PosShiftOpenClose);
 pub fn routes() -> Routes {
     Routes::new()
         .get("/state", SELL, state)
+        // «На смене» видят и отмечаются все, право кассы не нужно (ADR-0128).
+        .get("/duty", Access::Session, duty)
+        .post("/duty", Access::Session, add_duty)
+        .post("/duty/{user_id}/end", Access::Session, end_duty)
         .post("/shifts/open", SHIFT, open_shift)
         .get("/shifts/current/report", SHIFT, report)
         .post("/shifts/current/close", SHIFT, close_shift)
@@ -101,6 +105,23 @@ async fn close_shift(
 
 async fn add_staff(State(st): State<AppState>, ctx: Ctx, Json(b): Json<StaffInput>) -> AppResult<Json<PosState>> {
     Ok(Json(s::add_staff(&st.db, &ctx, &b).await?))
+}
+
+async fn duty(State(st): State<AppState>, ctx: Ctx) -> AppResult<Json<DutyState>> {
+    Ok(Json(s::duty::state(&st.db, &ctx).await?))
+}
+
+async fn add_duty(State(st): State<AppState>, ctx: Ctx, Json(b): Json<StaffInput>) -> AppResult<Json<DutyState>> {
+    Ok(Json(s::duty::add(&st.db, &ctx, &b).await?))
+}
+
+async fn end_duty(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(user): Path<Uuid>,
+    Json(b): Json<StaffInput>,
+) -> AppResult<Json<DutyState>> {
+    Ok(Json(s::duty::end(&st.db, &ctx, user, &b).await?))
 }
 
 async fn identify(State(st): State<AppState>, ctx: Ctx, Json(b): Json<StaffInput>) -> AppResult<Json<StaffPerson>> {

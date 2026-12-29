@@ -505,7 +505,6 @@ group("till", "касса: смена, чек, оплата, возврат, з�
     await closeAll(page);
   }
   for (const [item, name] of [
-    ["Состав смены", "Состав смены"],
     ["Отчёт о смене", "Отчёт о смене"],
   ] as const) {
     await page.getByRole("button", { name: "Действия со сменой" }).click();
@@ -539,24 +538,26 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await page.waitForTimeout(400);
   await see.look("Касса: история чеков смены");
   await closeAll(page);
-  // Последний на смене: «Окончание работы» ведёт к закрытию смены (замечание 903).
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
-  await win("Состав смены").getByRole("button", { name: "Окончание работы" }).click();
+  // Последний в кассе: «Закончить» ведёт к закрытию смены (замечание 903).
+  await page.getByRole("button", { name: /^На смене: / }).click();
+  await see.look("На смене");
+  await win("На смене").getByRole("button", { name: /^Закончить: / }).first().click();
   const w = win("Закрытие смены");
-  await see.look("Закрытие смены: шаг 1");
-  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
-  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
-  await see.look("Закрытие смены: шаг 1", true);
-  for (let i = 2; i < 5; i++) {
-    await page.waitForTimeout(600);
-    await w.getByRole("button", { name: "Далее" }).click();
-    await page.waitForTimeout(200);
-    await see.look(`Закрытие смены: шаг ${i}`);
-  }
-  await page.waitForTimeout(500);
+  await see.look("Закрытие смены");
+  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
+  await w.getByLabel("Посчитано в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await see.look("Закрытие смены: посчитано", true);
+  const sum = await w.getByLabel("Посчитано в кассе").inputValue();
+  await w.getByLabel("Посчитано в кассе").fill("1");
+  await expect(w.getByText("Причина расхождения", { exact: true })).toBeVisible();
+  await see.look("Закрытие смены: не сошлось");
+  await w.getByLabel("Посчитано в кассе").fill(sum);
+  await expect(w.getByText("сходится", { exact: true })).toBeVisible();
+  await w.getByRole("button", { name: /^Z-отчёт внешней кассы/ }).click();
+  await see.look("Закрытие смены: Z-отчёт");
   await w.getByRole("button", { name: "Закрыть смену" }).click();
-  await expect(win(/^Смена № .+ закрыта$/)).toBeVisible();
+  // Плашки при съёмке невидимы — ищем саму плашку.
+  await expect(page.locator(".m-toast").filter({ hasText: /^Смена № .+ закрыта$/ })).toBeAttached();
   await see.look("Смена закрыта");
 });
 
@@ -613,21 +614,20 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   await expect(face).toBeVisible();
   await see.look("Отключение телефона");
   await closeAll(page);
-  // «Отметить сотрудника»: список, PIN-код и кнопка вместе.
+  // «Добавить на смену»: список, PIN-код и кнопка вместе.
   await open("#/pos");
   const start = page.getByRole("button", { name: "Открыть смену" });
   const shift = page.getByText(/^Смена № .+ · на связи$/);
   await expect(start.or(shift)).toBeVisible();
   if (await start.count()) await start.click();
   await expect(shift).toBeVisible();
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
-  await page.getByRole("button", { name: "Отметить сотрудника" }).click();
-  const crew = page.getByRole("dialog", { name: "Отметить сотрудника" });
-  await see.look("Отметить сотрудника");
+  await page.getByRole("button", { name: /^На смене: / }).click();
+  await page.getByRole("dialog", { name: "На смене" }).getByRole("button", { name: "Добавить" }).click();
+  const crew = page.getByRole("dialog", { name: "Добавить на смену" });
+  await see.look("Добавить на смену");
   await crew.getByLabel("Сотрудник").first().click();
   await page.getByRole("option", { name: /Татьяна/ }).click();
-  await see.look("Отметить сотрудника: выбран", true);
+  await see.look("Добавить на смену: выбран", true);
 }, false);
 
 // Вход по временному PIN-коду: «Задайте свой PIN-код» (замечание 1103).

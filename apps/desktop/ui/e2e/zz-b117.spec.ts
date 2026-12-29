@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, closeStep, menuCloseShift, openSetting, pick, pickSetting, resetViews, typePin, openTill } from "./helpers";
+import { apiAs, closeShift, menuCloseShift, openSetting, pick, pickSetting, resetViews, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.16: 485, 486, 488, 490, 492, 493, 496–500, 504 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
@@ -116,7 +116,7 @@ test("486, 488, 500: отложенное для заказов видно в к
   await expect(seller).toHaveAttribute("aria-invalid", "true");
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Убрать/ }).click();
 
-  // 500: двойное нажатие «Далее» не закрывает смену и не удаляет отложенные чеки.
+  // 500: двойное нажатие «Закрыть смену» не удаляет отложенные чеки без отметки.
   await add();
   await pick(page, "Продавец", /^Татьяна/);
   await page.getByRole("button", { name: /^Отложенные · \d+ F4$/ }).click();
@@ -125,21 +125,16 @@ test("486, 488, 500: отложенное для заказов видно в к
   await expect(seller).toContainText("не выбран");
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await close.getByLabel("Посчитайте наличные в кассе").fill("0");
+  await close.getByLabel("Посчитано в кассе").fill("0");
   await expect(close).toContainText("сходится");
-  await closeStep(close, "Размен на завтра");
-  await closeStep(close, "Z-отчёт");
-  await close.getByRole("button", { name: "Далее" }).dblclick();
   const drop = close.getByRole("checkbox", { name: "Удалить отложенные чеки" });
   await expect(close).toContainText("Отложенных чеков: 1");
   await expect(drop).not.toBeChecked();
-  await close.getByRole("button", { name: "Закрыть смену" }).click();
+  await close.getByRole("button", { name: "Закрыть смену" }).dblclick();
   await expect(close.getByRole("alert")).toContainText("Подтвердите удаление отложенных чеков");
-  await expect(page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ })).toHaveCount(0);
-  // «Назад» возвращает к шагам, введённое остаётся.
-  for (let i = 0; i < 3; i++) await close.getByRole("button", { name: "Назад" }).click();
-  await expect(close.getByLabel("Посчитайте наличные в кассе")).toHaveValue("0");
-  await close.getByRole("button", { name: "Отмена" }).click();
+  // Введённое остаётся.
+  await expect(close.getByLabel("Посчитано в кассе")).toHaveValue("0");
+  await close.getByRole("button", { name: "Закрыть", exact: true }).click();
   await closeShift(page);
 
   const refs = await call<Refs>("GET", "/catalog/references");

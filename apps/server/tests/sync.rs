@@ -2790,6 +2790,64 @@ async fn payroll_of_two_computers_agrees() {
     b.db.drop().await;
 }
 
+/// «На смене» (ADR-0128): отметка с одного компьютера видна на другом и переходит в кассу, открытую там; порознь отметили
+/// одного — после связи он на смене один раз, и «Закончить» заканчивает обе отметки.
+#[tokio::test]
+async fn duty_marks_of_two_computers_agree() {
+    let (central, a, b, tenant) = two_linked().await;
+    let me: Uuid =
+        sqlx::query_scalar("SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'owner'")
+            .fetch_one(&central.owner)
+            .await
+            .unwrap();
+    let ok = async |pc: &Pc, path: &str| {
+        let r = post(&pc.app, &pc.auth, path, confirm()).await;
+        assert!(r.status.is_success(), "{path}: {:?}", r.body);
+    };
+    let on = async |pc: &Pc| -> Vec<(Value, Value)> {
+        let r = read(pc, "/api/v1/pos/duty").await;
+        let people = r["people"].as_array().unwrap();
+        people
+            .iter()
+            .map(|p| (p["user_id"].clone(), p["closes_till"].clone()))
+            .collect()
+    };
+    let everyone = async || {
+        for pc in [&a, &b, &a, &b] {
+            pc.meet().await;
+        }
+        assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    };
+    everyone().await;
+
+    // Пришёл и отметился на первом, кассу открыл на втором: там он и в кассе, начало — время прихода.
+    ok(&a, "/api/v1/pos/duty").await;
+    everyone().await;
+    assert_eq!(on(&b).await, [(json!(me), json!(false))]);
+    let r = open_shift(&b, 0).await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    assert_eq!(on(&b).await, [(json!(me), json!(true))]);
+    everyone().await;
+    assert_eq!(on(&a).await, [(json!(me), json!(false))]);
+    let r = close_shift(&b, 0).await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    everyone().await;
+    assert!(on(&a).await.is_empty() && on(&b).await.is_empty());
+
+    // Без связи отметился на обоих.
+    ok(&a, "/api/v1/pos/duty").await;
+    ok(&b, "/api/v1/pos/duty").await;
+    everyone().await;
+    assert_eq!(on(&a).await.len(), 1);
+    assert_eq!(on(&b).await.len(), 1);
+    ok(&a, &format!("/api/v1/pos/duty/{me}/end")).await;
+    everyone().await;
+    assert!(on(&a).await.is_empty() && on(&b).await.is_empty());
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
 /// Покупатели (ADR-0066): зарегистрированный на сервере виден на каждом компьютере; правки соединяются; удаление по просьбе
 /// действует, даже если на другом компьютере карточку без связи правили позже.
 #[tokio::test]

@@ -42,6 +42,7 @@ export function TopBar({
   menu,
   link,
   update,
+  duty,
   bell,
 }: {
   crumbs: Crumb[];
@@ -64,6 +65,8 @@ export function TopBar({
   link?: ReactNode;
   /** Новая версия программы (`UpdateButton`) — перед меню магазина. */
   update?: ReactNode;
+  /** «На смене»: значок с числом и окно (ADR-0128) — перед именем вошедшего. */
+  duty?: ReactNode;
   /** Колокольчик уведомлений и центр уведомлений — крайний справа (ADR-0046; макет TopBar). */
   bell?: ReactNode;
 }) {
@@ -138,6 +141,7 @@ export function TopBar({
       <div className="uk-topbar__right">
         {link}
         {update}
+        {duty}
         <div className="uk-store" ref={box}>
           <button type="button" className="uk-store__btn" aria-label={userName} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
             {/* Название магазина — в строке заголовка окна, здесь — кто вошёл (ADR-0089). Буква — по имени вошедшего сотрудника (замечание 29 к b1.2). */}

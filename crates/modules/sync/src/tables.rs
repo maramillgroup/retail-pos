@@ -46,6 +46,7 @@ pub const PUSHED: &[&str] = &[
     "import_doubts",
     "shifts",
     "shift_staff",
+    "duty_marks",
     "shift_moves",
     "pos_checks",
     "pos_check_lines",

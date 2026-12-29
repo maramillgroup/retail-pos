@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, pick, receiveShoe, resetViews, scale, scanCode, typePin, wholly } from "./helpers";
+import { apiAs, closeShift, pick, receiveShoe, resetViews, scale, scanCode, typePin, wholly, dutyIcon, dutyList } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.18 (проверка на Windows 26.12.2026): 801–812. Проверки действиями (ADR-0030); товар — свой. */
@@ -191,12 +191,12 @@ test("802, 806, 807: продавец в маленьком окне, ошибк
     await page.getByRole("listbox", { name: "Найденные товары" }).getByRole("button", { name: new RegExp(`^${NAME}`) }).first().click();
     await expect(page.locator(".uk-rmk__pay")).toBeEnabled();
   };
-  const crew = page.getByRole("dialog", { name: "Состав смены" });
+  const crew = dutyList(page);
   const joins = async (who: string) => {
-    await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
+    await dutyIcon(page).click();
     await expect(crew).toBeVisible();
     await scanCode(page, seed.users[who].badge);
-    await expect(crew.locator(".uk-rmk__staff", { hasText: who })).toBeVisible();
+    await expect(crew.locator("li", { hasText: who })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(crew).toHaveCount(0);
   };

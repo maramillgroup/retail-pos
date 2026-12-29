@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, closeStep, confirmWith, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin } from "./helpers";
+import { apiAs, closeShift, confirmWith, finishShift, leaveShift, menuCloseShift, openSetting, pick, typePin, dutyIcon, dutyList } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -103,14 +103,13 @@ test("Касса: смена → продажа → чек → возврат �
   // Закрытие смены: посчитано = должно быть, расхождения нет.
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
   const sum = (await expected.innerText()).replace(/[^\d,]/g, "");
   expect(Number(sum)).toBe(was + 200);
-  await close.getByLabel("Посчитайте наличные в кассе").fill(sum);
-  await closeStep(close, "Размен на завтра");
-  await close.getByLabel("Оставить на размен на завтра").fill("5000");
-  // Z-отчёт не введён — об этом сказано на последнем шаге (ADR-0040 п. 1, ADR-0078).
+  await close.getByLabel("Посчитано в кассе").fill(sum);
+  await close.getByLabel("Оставить на завтра").fill("5000");
+  await expect(close.locator(".uk-rmk__row", { hasText: "Изъять из кассы" })).toContainText((was + 200 - 5000).toLocaleString("ru-RU"));
   await finishShift(page);
   await leaveShift(page);
   // Остаток прошлой смены — на начало следующей.
@@ -165,7 +164,7 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(bar.getByRole("button", { name: "На главную" })).toHaveText("");
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   await expect(bar.getByRole("img", { name: "На связи" })).toBeVisible();
-  for (const name of ["Состав смены", "Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]) {
+  for (const name of ["Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]) {
     await expect(bar.getByRole("button", { name })).toHaveAttribute("data-tip", name);
   }
   await expect(bar.getByRole("button", { name: /^Уведомления: непрочитанных/ })).toBeVisible();
@@ -176,16 +175,17 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(report.getByRole("button", { name: "Печать" })).toBeVisible();
   await expect(report).toContainText("не фискальный X-отчёт");
   await report.getByRole("button", { name: "Закрыть" }).first().click();
-  // «Состав смены» — окно с началом и окончанием работы.
-  await bar.getByRole("button", { name: "Состав смены" }).click();
-  await expect(page.getByRole("dialog", { name: "Состав смены" })).toBeVisible();
+  // «На смене» — значок с числом виден и на узком окне (ADR-0128).
+  await dutyIcon(page).click();
+  await expect(dutyList(page).locator("li")).toHaveCount(1);
   await page.keyboard.press("Escape");
   // Узкое окно: точка связи и ☰ с теми же пунктами, «Закрыть смену» — последним.
   await page.setViewportSize({ width: 700, height: 900 });
   await expect(bar.getByRole("button", { name: "Отчёт о смене" })).toBeHidden();
+  await expect(dutyIcon(page)).toBeVisible();
   await bar.getByRole("button", { name: "Меню кассы" }).click();
   const menu = page.getByRole("menu", { name: "Меню кассы" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Состав смены", "Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Отчёт о смене", "Заблокировать кассу", "Закрыть смену"]);
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
   // Один на смене — он и продавец (ADR-0041); подпись «Продавец» (283).
@@ -460,11 +460,11 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   await page.getByRole("button", { name: /^Отложить текущий чек/ }).click();
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await close.getByLabel("Посчитайте наличные в кассе").fill("1");
+  await close.getByLabel("Посчитано в кассе").fill("1");
   await expect(close.getByText(/излишек|недостача/)).toBeVisible();
-  await close.getByRole("button", { name: "Далее" }).click();
+  await close.getByRole("button", { name: "Закрыть смену" }).click();
   await expect(close.getByRole("alert")).toContainText("выберите причину");
-  await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeVisible();
+  await expect(close.getByLabel("Посчитано в кассе")).toBeVisible();
   await page.keyboard.press("Escape");
   await closeShift(page);
 });
