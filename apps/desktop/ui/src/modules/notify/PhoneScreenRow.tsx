@@ -28,8 +28,8 @@ export function PhoneScreenRow({ session, mine, onChanged }: { session: string; 
   const save = async (on: boolean) => {
     setWarning(null);
     try {
-      if (on) await enablePush(session, key, prefs.lastUser() ?? "");
-      else await disablePush(session);
+      if (on) await enablePush(session, key);
+      else await disablePush(session, prefs.lastUser() ?? "");
     } catch (e) {
       if (e instanceof PushDenied) setWarning(tr("notify.push_denied"));
       else return e instanceof RequestError ? e.message : tr("notify.push_failed");

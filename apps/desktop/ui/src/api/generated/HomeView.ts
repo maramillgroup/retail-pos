@@ -12,6 +12,10 @@ import type { TopProduct } from "./TopProduct";
  */
 export type HomeView = { span: Span, 
 /**
+ * Коды показанных блоков в порядке сотрудника.
+ */
+blocks: Array<string>, 
+/**
  * Блок «Уведомления» (модуль notify).
  */
 notifications: boolean, kpi: SalesKpi | null, profit: ProfitKpi | null, 

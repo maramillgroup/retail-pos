@@ -1,5 +1,6 @@
 import { Children, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Checkbox, Pill } from "./buttons";
+import { Icon } from "./icons";
 import { useLeaveGuard } from "./leave";
 import { PickList } from "./picklist";
 import { tr } from "./i18n";
@@ -517,4 +518,32 @@ export function SettingRange({
 /** Пояснение в раскрытой строке. */
 export function SettingHint({ children }: { children: ReactNode }) {
   return <p className="uk-set-hint">{children}</p>;
+}
+
+/** Список, который собирают сами: переключатель показывает строку, стрелки меняют её место — мышью, пальцем и с клавиатуры. */
+export function SettingOrder({ items, onSwitch, onMove }: { items: readonly { key: string; title: string; on: boolean }[]; onSwitch: (key: string) => void; onMove: (key: string, by: -1 | 1) => void }) {
+  return (
+    <ul className="uk-set-order">
+      {items.map((x, i) => (
+        <li key={x.key} className="uk-nset-ev" data-off={x.on ? undefined : "true"}>
+          <div className="uk-nset-ev__line">
+            <div className="uk-nset-ev__name">
+              <b>
+                <NoBreak text={x.title} />
+              </b>
+            </div>
+            <span className="uk-set-order__move">
+              <button type="button" className="uk-icon-btn" data-no-dirty aria-label={tr("kit.move_up", { name: x.title })} disabled={i === 0} onClick={() => onMove(x.key, -1)}>
+                <Icon name="chevronUp" />
+              </button>
+              <button type="button" className="uk-icon-btn" data-no-dirty aria-label={tr("kit.move_down", { name: x.title })} disabled={i === items.length - 1} onClick={() => onMove(x.key, 1)}>
+                <Icon name="chevronDown" />
+              </button>
+            </span>
+            <Checkbox label={x.title} checked={x.on} onChange={() => onSwitch(x.key)} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }

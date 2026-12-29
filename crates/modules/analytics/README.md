@@ -6,9 +6,11 @@
 | Маршрут | Право | Что скрыто без права |
 | --- | --- | --- |
 | `GET /api/v1/home?period=day\|week\|month` | `home.view` | прибыль — `home.profit`; наличные — `money.cash.view`; чужие продажи и чеки — `sales.receipts.view` («свои») |
+| `GET /api/v1/home/blocks` | `home.view` | блоки, недоступные роли; прибыль — `home.profit`; свои продажи — `pos.sell` |
 | `GET /api/v1/analytics/overview`, `/goods`, `/stock`, `/sizes`, `/sellers` | `analytics.view` | прибыль, маржа, себестоимость — `analytics.view_cost` |
 
-- Блоки «Главной» — `roles.home_blocks` сотрудника (`module_auth::home_blocks`).
+- Блоки «Главной»: доступные — по роли (`module_auth::home_blocks`, у владельца все), состав и порядок — личная настройка
+  `home.blocks` (ADR-0132).
 - Прибыль — `module_money::services::gross` (та же формула и те же запросы, что в «Прибыли»), наличные —
   `module_pos::services::expenses::cash_now`, остаток и залежавшийся товар — `module_stock::services::products::list`.
 - Периоды и сравнение — `period.rs`; ABC, раскладка закупа, советы и часы пик — `domain::analytics`.

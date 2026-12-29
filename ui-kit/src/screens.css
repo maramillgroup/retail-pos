@@ -1323,6 +1323,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-ev button.uk-nset-ev__name[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
 .uk-nset-ev button.uk-nset-ev__name[aria-expanded="true"] b { color: var(--accent-ink); }
 .uk-nset-ev__name small { overflow-wrap: anywhere; }
+.uk-set-order { margin: 0; padding: 0; list-style: none; }
+.uk-set-order .uk-nset-ev__name { cursor: default; }
+.uk-set-order__move { flex: none; display: flex; }
 .uk-set-hint { margin: 0; font-size: var(--text-13); color: var(--muted); }
 .uk-set-err { margin: 0; padding: 4px 0 8px; font-size: var(--text-13); color: var(--danger); }
 .uk-set-warn { margin: 0; padding: 4px 0 8px; font-size: var(--text-13); color: var(--warn); }

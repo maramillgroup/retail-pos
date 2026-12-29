@@ -33,20 +33,9 @@ import { api, RequestError, type NotifyScope, type RoleDetail, type RoleSummary 
 import { useLink } from "../../api/link";
 import { ActionConfirm, useViewer } from "../../app/security";
 import { cleanRoleName, roleNameError } from "./roleName";
+import { HOME_BLOCKS } from "./HomeBlocks";
 import { SettingsTabs } from "./tabs";
 import { tr, trForms } from "../../i18n";
-
-/** Блоки Главной (ТЗ 5.3): код на сервере → подпись. */
-export const HOME_BLOCKS: [string, string][] = [
-  ["store_kpi", tr("settings.block_kpi")],
-  ["profit", tr("settings.block_profit")],
-  ["my_sales", tr("settings.block_my_sales")],
-  ["attention", tr("kit.notifications")],
-  ["revenue_chart", tr("settings.block_revenue")],
-  ["now_in_store", tr("settings.block_now")],
-  ["top_products", tr("settings.block_top")],
-  ["recent_events", tr("settings.block_events")],
-];
 
 /** Разделы прав в порядке меню (ТЗ 8.1). */
 const MENU: string[] = [
@@ -575,24 +564,21 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
         </SettingsGroup>,
       );
     }
-    if (tab === "system") {
+    // Владельцу доступны все блоки: он выбирает их только во «Внешнем виде» (ADR-0132).
+    if (tab === "system" && !ownerRole) {
       place(
         HOME_BLOCKS.length,
-        <SettingsGroup key="blocks" title={tr("settings.home_blocks")}>
-          {HOME_BLOCKS.map(([k, t]) =>
-            ownerRole && k === "my_sales" ? (
-              <SettingLine key={k} name={t} summary={tr("settings.seller_block")} />
-            ) : (
-              <SettingLine
-                key={k}
-                name={t}
-                summary={k === "profit" && !on.has("home.profit") ? tr("settings.block_needs_right") : blocks.has(k) ? tr("settings.block_on") : tr("settings.block_off")}
-                on={blocks.has(k)}
-                disabled={k === "profit" && !on.has("home.profit")}
-                onSwitch={() => toggleBlock(k)}
-              />
-            ),
-          )}
+        <SettingsGroup key="blocks" title={tr("settings.home_blocks")} hint={tr("settings.home_blocks_role")}>
+          {HOME_BLOCKS.map(([k, t]) => (
+            <SettingLine
+              key={k}
+              name={t}
+              summary={k === "profit" && !on.has("home.profit") ? tr("settings.block_needs_right") : blocks.has(k) ? tr("settings.block_on") : tr("settings.block_off")}
+              on={blocks.has(k)}
+              disabled={k === "profit" && !on.has("home.profit")}
+              onSwitch={() => toggleBlock(k)}
+            />
+          ))}
         </SettingsGroup>,
       );
     }

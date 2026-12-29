@@ -1312,7 +1312,7 @@ function PosDemo() {
 }
 
 const DEMO_NOTES: Omit<NotifyItem, "opens">[] = [
-  { id: "1", section: "pos", level: "error", title: "Смена № 4 закрыта с недостачей 12 000 ₸", sub: "Закрыла Айгерим · причина: «пересчитаю завтра»", time: "18:42", group: "Сегодня", unread: true },
+  { id: "1", section: "pos", level: "error", title: "Недостача 12 000 ₸, смена № 4", sub: "Закрыла Айгерим · причина: «пересчитаю завтра»", time: "18:42", group: "Сегодня", unread: true },
   { id: "2", section: "stock", level: "warning", title: "Остаток в минусе: Ботильоны замша, чёрные, 38", sub: "−1 пара после обмена данными двух компьютеров", time: "15:10", group: "Сегодня", unread: true },
   { id: "3", section: "system", level: "error", title: "Нет связи с сервером 1 ч 20 мин", sub: "Компьютер «Касса 1» · операции сохраняются на компьютере", time: "12:05", group: "Сегодня", unread: true },
   { id: "4", section: "stock", level: "info", title: "Заканчиваются размеры: 6 товаров", sub: "Туфли лодочки, бежевые — остался 36", time: "19.12, 19:30", group: "Вчера", unread: false },

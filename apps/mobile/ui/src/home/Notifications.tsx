@@ -62,7 +62,6 @@ export function Notifications({ onRead }: { onRead: () => void }) {
               onRead();
             }),
         },
-        { key: "settings", label: tr("m.notify_settings"), icon: "settings", run: () => go("#/settings/notify") },
       ],
       act: () => null,
       empty: tr("m.no_news"),

@@ -22,6 +22,21 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<UserPref>> {
     Ok(rows)
 }
 
+/// Одна настройка сотрудника — для модуля, который по ней собирает свой ответ.
+pub async fn value(
+    conn: &mut sqlx::PgConnection,
+    user_id: uuid::Uuid,
+    key: &str,
+) -> AppResult<Option<serde_json::Value>> {
+    Ok(
+        sqlx::query_scalar::<_, serde_json::Value>("SELECT value FROM user_prefs WHERE user_id = $1 AND key = $2")
+            .bind(user_id)
+            .bind(key)
+            .fetch_optional(conn)
+            .await?,
+    )
+}
+
 /// Записать (`value` есть) или удалить (`value` пусто) настройку вошедшего сотрудника.
 pub async fn save(db: &Db, ctx: &Ctx, input: &UserPrefInput) -> AppResult<()> {
     let user = ctx.user()?;

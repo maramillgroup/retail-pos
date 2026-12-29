@@ -389,6 +389,9 @@ test("поиск, уведомления и «Этот телефон»", async 
   await expect(page.locator(".m-row").first()).toBeVisible();
   await open("#/notifications");
   await expect(page.getByRole("heading", { name: "Уведомления" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Отметить все прочитанными" })).toBeVisible();
+  // Замечание 1421: настройки уведомлений — в «Настройках», а не в списке.
+  await expect(page.getByRole("button", { name: "Настройки уведомлений" })).toHaveCount(0);
   await open("#/settings/phone");
   await page.getByRole("radio", { name: "Плотные строки" }).click();
   await open("#/stock/products");

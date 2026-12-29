@@ -18,7 +18,7 @@ const row = () => page.getByRole("checkbox", { name: /На заблокиров�
 test.beforeAll(async () => {
   const { launchOptions, contextOptions, ...use } = test.info().project.use;
   full = await chromium.launch(launchOptions?.executablePath ? launchOptions : { channel: "chromium" });
-  context = await full.newContext({ ...contextOptions, ...use, permissions: ["notifications"] });
+  context = await full.newContext({ ...contextOptions, ...use });
   await context.addInitScript(() => {
     if (!("PushManager" in window)) return;
     let now: PushSubscription | null = null;
@@ -84,6 +84,8 @@ test("включается в «Моих устройствах» и остаё�
   await fits(page, "«На заблокированном экране»");
   const saved = page.waitForResponse((r) => r.url().endsWith("/notify/push"));
   const sw = context.waitForEvent("serviceworker");
+  // «Разрешить» в вопросе телефона: до этого уведомления сами не включаются.
+  await context.grantPermissions(["notifications"]);
   await row().click();
   expect((await saved).status()).toBe(204);
   worker = await sw;
@@ -183,4 +185,33 @@ test("выключается", async () => {
   await row().click();
   expect((await off).status()).toBe(204);
   await expect(row()).not.toBeChecked();
+});
+
+/** Вход после повторного запуска. `calls` — подписывался ли телефон. */
+async function again(): Promise<string[]> {
+  const calls: string[] = [];
+  const note = (r: { url: () => string }) => void (/\/notify\/(push|settings)$/.test(r.url()) && calls.push(r.url().replace(/.*\/notify\//, "")));
+  await open("#/home");
+  page.on("requestfinished", note);
+  await page.reload();
+  await typePin(page, readSeed().pin);
+  await expect.poll(() => calls).toContain("settings");
+  await page.waitForTimeout(500);
+  page.off("requestfinished", note);
+  return calls;
+}
+
+test("выключил сам — при входе не включается; телефон подключили заново — включается само", async () => {
+  await page.reload();
+  await typePin(page, readSeed().pin);
+  await open("#/settings/notify");
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await expect(row()).not.toBeChecked();
+
+  // Отвязали и подключили снова: программа о прежнем выборе не помнит, а разрешение телефона осталось.
+  await page.evaluate(() => window.localStorage.removeItem("retail.push"));
+  expect(await again()).toContain("push");
+  await open("#/settings/notify");
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await expect(row()).toBeChecked();
 });

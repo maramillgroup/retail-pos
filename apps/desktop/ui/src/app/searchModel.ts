@@ -186,7 +186,7 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.export_data")],
     [tr("settings.test_tools"), tr("settings.offline_test")],
   ],
-  look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.my_tables")], [tr("settings.menu_left")], [tr("settings.start"), tr("settings.start_animation"), tr("settings.name_font")]],
+  look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.home_blocks")], [tr("settings.my_tables")], [tr("settings.menu_left")], [tr("settings.start"), tr("settings.start_animation"), tr("settings.name_font")]],
 };
 
 /** Карточки «Конфиденциальности и безопасности» — каждая в своей части (ADR-0109). */

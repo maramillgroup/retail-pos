@@ -252,7 +252,6 @@ export const kk: Record<MobileKey, string> = {
   "m.no_news": "Жаңа хабарландыру жоқ",
   "m.no_supplier": "Жеткізушісіз",
   "m.none": "Жоқ",
-  "m.notify_settings": "Хабарландыру баптаулары",
   "m.now": "Қазір",
   "m.old_first": "Алдымен ескілері",
   "m.payment_delay": "Төлемді кейінге қалдыру",

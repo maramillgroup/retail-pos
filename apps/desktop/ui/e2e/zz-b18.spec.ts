@@ -394,7 +394,13 @@ test("179: у владельца раздел «Главная» полный �
   await pick(page, "Роль", /^Владелец/);
   await page.getByRole("navigation", { name: "Разделы программы" }).getByRole("button", { name: "Система" }).click();
   await expect(await openSetting(page, "Все права")).toContainText(/Разрешено (\d+) из \1$/);
-  const blocks = page.getByRole("region", { name: "Блоки на Главной" }).getByRole("checkbox");
+  // Блоки владелец выбирает во «Внешнем виде»; у остальных ролей здесь — что им доступно (ADR-0132).
+  const card = page.getByRole("region", { name: "Блоки на Главной" });
+  await expect(card).toHaveCount(0);
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/look";
+  });
+  const blocks = card.getByRole("checkbox");
   await expect(blocks).toHaveCount(7);
   for (const b of await blocks.all()) await expect(b).toBeChecked();
 });

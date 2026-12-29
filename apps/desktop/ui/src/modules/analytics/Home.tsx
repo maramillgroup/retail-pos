@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { BarChart, CardLink, ChartCard, DataTable, EmptyState, ErrorBanner, FactRows, FeedList, KpiCards, ReportBar, Segmented, Skeleton, StatusPill, formatMoney, formatPercentBp, plural, type KpiItem } from "@retail/ui-kit";
 import { api, type HomeView } from "../../api/client";
+import { prefs } from "../../app/prefs";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { tr, trForms } from "../../i18n";
 import { HomeNotify } from "../notify/HomeNotify";
 import { hhmm } from "../pos/time";
 import { useUnits } from "../stock/inventory/text";
 import { qtyText, stockHref, type Units } from "../stock/kinds";
-import { bars, change, chartTitle, eventRow, grossText, homeEmpty, homeTitle, salesCards, type HomePeriod } from "./text";
+import { bars, change, chartTitle, eventRow, grossText, homeEmptyText, homeParts, homeTitle, salesCards, type HomePeriod } from "./text";
 import { useReport } from "./useReport";
 
 type Top = NonNullable<HomeView["top"]>[number];
@@ -17,19 +18,40 @@ type Now = NonNullable<HomeView["now"]>;
 const REFRESH_MS = 60_000;
 /** «Заканчивается» — 1–2 единицы, как в «Товарах» (ADR-0026 п. 4). */
 const LOW = 2;
+/** Показатели — строкой карточек во всю ширину. */
+const FIGURES = ["store_kpi", "profit", "my_sales"];
+/** Широкие блоки — в левой колонке, остальные — в правой. */
+const WIDE = ["revenue_chart", "top_products", "recent_events"];
 
-/** «Главная» (макет Main, ТЗ §5.3, §9.2; ADR-0071): состав блоков — по роли, цифры внутри — по правам. */
+/** «Главная» (макет Main, ТЗ §5.3, §9.2; ADR-0071, 0132): блоки — по роли и личному выбору, цифры внутри — по правам. */
 export function Home({ session, permissions, tick, unread, onLock, onChanged }: { session: string; permissions: string[]; tick: number; unread: number; onLock: (reason: string | null) => void; onChanged: () => void }) {
   const [period, setPeriod] = useState<HomePeriod>("day");
   const units = useUnits(session);
-  const { data: h, error, retry } = useReport(`${session} ${period}`, () => api.home(session, period), tr("home.load_failed"), onLock, REFRESH_MS);
+  const { data: h, error, retry } = useReport(`${session} ${period}`, () => prefs.saved().then(() => api.home(session, period)), tr("home.load_failed"), onLock, REFRESH_MS);
   const can = (p: string) => permissions.includes(p);
-  const cards: KpiItem[] = h?.kpi ? salesCards(h.kpi, units, tr("common.revenue")) : [];
-  if (h?.profit) {
-    const { gross, margin } = h.profit;
-    cards.push({ label: tr("money.gross"), value: grossText(h.profit), sub: margin ? tr("analytics.margin_is", { percent: formatPercentBp(margin.value) }) : undefined, change: margin ? change(margin, "points") : change(gross, "money") });
-  }
-  const main = Boolean(h?.chart || h?.top || h?.events);
+  const parts = h ? homeParts(h, FIGURES) : [];
+  const card = (h: HomeView, code: string): ReactNode => {
+    switch (code) {
+      case "revenue_chart":
+        return (
+          h.chart && (
+            <ChartCard title={chartTitle(h.chart.step)} aside={can("analytics.view") && <CardLink href="#/analytics">{tr("settings.analytics")}</CardLink>}>
+              <BarChart soft label={chartTitle(h.chart.step)} bars={bars(h.chart.step, h.chart.points, true)} />
+            </ChartCard>
+          )
+        );
+      case "top_products":
+        return h.top && <TopCard rows={h.top} units={units} period={period} />;
+      case "recent_events":
+        return h.events && <EventsCard events={h.events} />;
+      case "now_in_store":
+        return h.now && <NowCard now={h.now} cash={can("money.cash.view")} />;
+      case "attention":
+        return <HomeNotify session={session} tick={tick} unread={unread} onLock={onLock} onChanged={onChanged} />;
+      default:
+        return null;
+    }
+  };
   return (
     <section className="uk-scr-page">
       <ReportBar lead={h ? homeTitle(h.span, period) : ""}>
@@ -52,48 +74,54 @@ export function Home({ session, permissions, tick, unread, onLock, onChanged }: 
           <Skeleton />
         </div>
       )}
-      {cards.length > 0 && <KpiCards dense label={tr("home.indicators")} items={cards} />}
-      {h?.mine && <KpiCards dense label={tr("home.my_sales")} items={salesCards(h.mine, units, tr("home.my_revenue"))} />}
-      {h && !main && (
-        // По роли нет ни графика, ни списков — оставшиеся карточки рядом, без пустой половины (замечание 527).
-        <div className="uk-home2" data-even="">
-          {h.now && <NowCard now={h.now} cash={can("money.cash.view")} />}
-          {h.notifications && <HomeNotify session={session} tick={tick} unread={unread} onLock={onLock} onChanged={onChanged} />}
-        </div>
-      )}
-      {h && main && (
-        <div className="uk-home2">
-          <div className="uk-home2__col">
-            {h.chart && (
-              <ChartCard title={chartTitle(h.chart.step)} aside={can("analytics.view") && <CardLink href="#/analytics">{tr("settings.analytics")}</CardLink>}>
-                <BarChart soft label={chartTitle(h.chart.step)} bars={bars(h.chart.step, h.chart.points, true)} />
-              </ChartCard>
-            )}
-            {h.top && <TopCard rows={h.top} units={units} period={period} />}
-            {h.events && (
-              <ChartCard title={tr("home.events")}>
-                {h.events.length === 0 ? (
-                  <EmptyState text={tr("home.events_none")} />
-                ) : (
-                  <FeedList label={tr("home.events")} items={h.events.map((e) => ({ key: `${e.kind}${e.id}`, time: hhmm(e.at), ...eventRow(e) }))} />
-                )}
-              </ChartCard>
-            )}
-          </div>
-          {(h.now || h.notifications) && (
-            <div className="uk-home2__col">
-              {h.now && <NowCard now={h.now} cash={can("money.cash.view")} />}
-              {h.notifications && <HomeNotify session={session} tick={tick} unread={unread} onLock={onLock} onChanged={onChanged} />}
-            </div>
-          )}
-        </div>
-      )}
-      {h && homeEmpty(h) && (
+      {h && parts.map((p) => <Fragment key={p.codes[0]}>{p.figures ? <Figures h={h} codes={p.codes} units={units} /> : <Cards codes={p.codes} card={(code) => card(h, code)} />}</Fragment>)}
+      {h && parts.length === 0 && (
         <div className="uk-card">
-          <EmptyState text={tr("home.empty")} />
+          <EmptyState text={homeEmptyText()} />
         </div>
       )}
     </section>
+  );
+}
+
+/** Показатели магазина с прибылью — одной группой, свои продажи — другой; группы и карточки — в порядке сотрудника. */
+function Figures({ h, codes, units }: { h: HomeView; codes: string[]; units: Units }) {
+  const store: KpiItem[] = codes.flatMap((code) => {
+    if (code === "store_kpi" && h.kpi) return salesCards(h.kpi, units, tr("common.revenue"));
+    if (code !== "profit" || !h.profit) return [];
+    const { gross, margin } = h.profit;
+    return [{ label: tr("money.gross"), value: grossText(h.profit), sub: margin ? tr("analytics.margin_is", { percent: formatPercentBp(margin.value) }) : undefined, change: margin ? change(margin, "points") : change(gross, "money") }];
+  });
+  const shop = store.length > 0 && <KpiCards key="store" dense label={tr("home.indicators")} items={store} />;
+  const own = codes.includes("my_sales") && h.mine && <KpiCards key="mine" dense label={tr("home.my_sales")} items={salesCards(h.mine, units, tr("home.my_revenue"))} />;
+  return <>{codes[0] === "my_sales" ? [own, shop] : [shop, own]}</>;
+}
+
+/** Карточки: широкие слева, узкие справа; одни узкие — рядом, без пустой половины (замечание 527), одни широкие — во всю ширину. */
+function Cards({ codes, card }: { codes: string[]; card: (code: string) => ReactNode }) {
+  const put = (list: string[]) => list.map((code) => <Fragment key={code}>{card(code)}</Fragment>);
+  const wide = codes.filter((c) => WIDE.includes(c));
+  const narrow = codes.filter((c) => !WIDE.includes(c));
+  if (!narrow.length) return <div className="uk-home2__col">{put(wide)}</div>;
+  if (!wide.length)
+    return (
+      <div className="uk-home2" data-even="">
+        {put(narrow)}
+      </div>
+    );
+  return (
+    <div className="uk-home2">
+      <div className="uk-home2__col">{put(wide)}</div>
+      <div className="uk-home2__col">{put(narrow)}</div>
+    </div>
+  );
+}
+
+function EventsCard({ events }: { events: NonNullable<HomeView["events"]> }) {
+  return (
+    <ChartCard title={tr("home.events")}>
+      {events.length === 0 ? <EmptyState text={tr("home.events_none")} /> : <FeedList label={tr("home.events")} items={events.map((e) => ({ key: `${e.kind}${e.id}`, time: hhmm(e.at), ...eventRow(e) }))} />}
+    </ChartCard>
   );
 }
 
