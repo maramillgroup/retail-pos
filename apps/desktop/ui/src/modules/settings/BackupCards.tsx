@@ -10,7 +10,6 @@ import {
   saveFile,
   SettingHint,
   SettingLine,
-  SettingPick,
   SettingsGroup,
   SettingsNote,
   SettingsRow,
@@ -18,9 +17,8 @@ import {
   Skeleton,
   todayIso,
   type ConfirmBy,
-  type SettingOption,
 } from "@retail/ui-kit";
-import { api, isLocalServer, type BackupBlocker, type BackupList, type BackupView, type Confirmation, type LocalStatus, type NotifySettings } from "../../api/client";
+import { api, isLocalServer, type BackupBlocker, type BackupList, type BackupView, type Confirmation, type LocalStatus } from "../../api/client";
 import { ActionConfirm } from "../../app/security";
 import { useLink } from "../../api/link";
 import { NotifyLink } from "./NotifyLink";
@@ -38,7 +36,6 @@ const BLOCKS: Record<string, string> = {
   unsent: tr("settings.block_unsent"),
   silent: tr("settings.block_silent"),
 };
-const OFFLINE_AFTER = [30, 60, 180];
 
 const confirmation = (by: ConfirmBy): Confirmation => by;
 const message = (e: unknown) => (e instanceof Error ? e.message : tr("settings.copies_failed"));
@@ -50,11 +47,10 @@ function sizeText(bytes: number): string {
   return tr("settings.size_mb", { n: mb < 10 ? mb.toFixed(1).replace(".", ",") : Math.round(mb) });
 }
 
-/** «Состояние связи» (макет SetSync): сервер, что не отправлено, когда предупреждать о пропавшей связи. */
-export function LinkCards({ session }: { session: string }) {
+/** «Состояние связи» (макет SetSync): сервер, что не отправлено. Когда и кому сообщать о пропавшей связи — в «Уведомлениях» (ADR-0112). */
+export function LinkCards() {
   const link = useLink();
   const [st, setSt] = useState<LocalStatus | null>(null);
-  const [notify, setNotify] = useState<NotifySettings | null>(null);
   useEffect(() => {
     if (!isLocalServer()) return;
     let live = true;
@@ -66,29 +62,6 @@ export function LinkCards({ session }: { session: string }) {
       window.clearInterval(t);
     };
   }, []);
-  useEffect(() => {
-    api.notifySettings(session).then(setNotify, () => undefined);
-  }, [session]);
-  const event = notify?.events.find((e) => e.code === "system.offline");
-  const minutes = event?.threshold ?? 60;
-  const choose = async (v: string): Promise<string | null> => {
-    if (!notify || !event) return null;
-    const { code, freq, till, everyone, roles, users } = event;
-    try {
-      setNotify(
-        await api.saveNotifySettings(session, {
-          events: [{ code, freq, till, everyone, roles, users, threshold: Number(v) }],
-          digest: null,
-          mine: null,
-        }),
-      );
-      note(tr("settings.saved"));
-      return null;
-    } catch (e) {
-      return e instanceof Error ? e.message : tr("common.save_failed");
-    }
-  };
-  const period = (m: number) => (m % 60 === 0 ? tr("settings.longer_hours", { n: m / 60 }) : tr("settings.longer_minutes", { n: m }));
   const lastOk = st?.last_ok_at ?? link.lastOk?.toISOString() ?? null;
   return (
     <>
@@ -108,16 +81,6 @@ export function LinkCards({ session }: { session: string }) {
           <SettingHint>{tr("settings.offline_work_text")}</SettingHint>
           <SettingHint>{tr("settings.offline_not_available")}</SettingHint>
         </SettingLine>
-        {event && (
-          <SettingPick
-            name={tr("settings.warn_offline")}
-            value={String(minutes)}
-            disabled={!event.editable}
-            options={[...new Set([...OFFLINE_AFTER, minutes])].sort((a, b) => a - b).map((m): SettingOption => [String(m), period(m)])}
-            hint={tr("settings.warn_offline_hint")}
-            onSave={choose}
-          />
-        )}
         <NotifyLink name={tr("settings.warn_offline_who")} event="system.offline" />
       </SettingsGroup>
     </>

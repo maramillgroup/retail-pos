@@ -363,7 +363,7 @@ group("forms", "формы «+»", async (at) => {
 });
 
 for (const [id, tabs] of [
-  ["settings-a", ["company", "security", "roles", "phone"]],
+  ["settings-a", ["company", "general", "security", "roles", "phone"]],
   ["settings-b", ["print", "customers", "assist", "sync", "look", "notify"]],
 ] as const)
   group(id, `Настройки: ${tabs.join(", ")}`, async (at) => {

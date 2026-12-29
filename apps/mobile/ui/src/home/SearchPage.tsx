@@ -30,7 +30,7 @@ export function SearchPage({ q: q0 }: { q: string }) {
       window.clearTimeout(t);
     };
   }, [q, short, env]);
-  const pages = useMemo(() => pagesOf(env.me), [env.me]);
+  const pages = useMemo(() => pagesOf(env.me, true), [env.me]);
   const ready = !short && answer?.q === q;
   const sections = short ? [] : [...(ready && answer.result ? resultSections(answer.result) : []), ...findPages(pages, q)];
   const open = (href?: string) => {
