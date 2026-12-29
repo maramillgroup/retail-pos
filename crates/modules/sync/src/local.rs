@@ -43,7 +43,7 @@ pub trait Upstream: Send + Sync {
     /// Чужие изменения после места `after`; `epoch` — номер данных этого компьютера.
     fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>>;
     /// Забрать документ, начатый на другом компьютере.
-    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>>;
+    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>>;
     /// Продолжить здесь смену, открытую на другом компьютере.
     fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>>;
     /// У каких файлов на сервере нет содержимого.
@@ -196,9 +196,12 @@ impl Upstream for HttpUpstream {
             r.json().await.map_err(|e| AppError::Internal(e.to_string()))
         })
     }
-    fn take(&self, document: Uuid) -> BoxFuture<'_, AppResult<()>> {
+    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>> {
         Box::pin(async move {
-            let body = TakeInput { document_id: document };
+            let body = TakeInput {
+                document_id: document,
+                user_id: user,
+            };
             self.send(self.client.post(format!("{}/api/v1/sync/take", self.base)).json(&body))
                 .await?;
             Ok(())
@@ -979,7 +982,7 @@ async fn unlink_route(
     ctx: Ctx,
     Json(req): Json<contracts::api::DeleteRoleRequest>,
 ) -> AppResult<StatusCode> {
-    module_auth::services::devices::confirm_unlink(&s.db, &ctx, &req).await?;
+    let who = module_auth::services::devices::confirm_unlink(&s.db, &ctx, &req).await?;
     let offline = || AppError::Validation(i18n::tr("device-unlink-offline").into());
     if let Some(up) = upstream_of(&st.owner, &st.net).await? {
         if let Err(e) = exchange(&st.owner, &up).await {
@@ -993,7 +996,10 @@ async fn unlink_route(
             return Err(AppError::Validation(i18n::tr("device-unlink-unsent").into()));
         }
         let r = up
-            .exchange(up.post("core/devices/unlink").json(&serde_json::json!({})))
+            .exchange(up.post("core/devices/unlink").json(&contracts::api::UnlinkedBy {
+                user_id: Some(who.user_id),
+                confirmed_by: Some(who.by.code().to_owned()),
+            }))
             .await
             .map_err(|_| offline())?;
         // 401 — сервер уже отключил этот компьютер.
@@ -1001,20 +1007,24 @@ async fn unlink_route(
             return Err(offline());
         }
     }
-    module_core::devices::unlink(&s.db, ctx.device()?).await?;
+    module_core::devices::unlink(&s.db, ctx.device()?, Some((who.user_id, who.by))).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// «Продолжить здесь»: сервер передаёт документ, и он сразу приходит сюда.
-async fn take_route(Extension(st): Extension<Arc<LocalState>>, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
+async fn take_route(
+    Extension(st): Extension<Arc<LocalState>>,
+    ctx: Ctx,
+    Json(b): Json<TakeInput>,
+) -> AppResult<Json<()>> {
     let up = upstream_of(&st.owner, &st.net).await?.ok_or(AppError::NotFound)?;
-    take(&st.owner, &up, b.document_id).await?;
+    take(&st.owner, &up, b.document_id, ctx.user_id).await?;
     Ok(Json(()))
 }
 
 /// Забрать документ и получить его последние правки.
-pub async fn take(owner: &PgPool, up: &dyn Upstream, document: Uuid) -> AppResult<()> {
-    match up.take(document).await {
+pub async fn take(owner: &PgPool, up: &dyn Upstream, document: Uuid, user: Option<Uuid>) -> AppResult<()> {
+    match up.take(document, user).await {
         Err(AppError::Internal(e)) => {
             tracing::info!(error = %e, "sync: документ не забрать");
             return Err(AppError::Conflict(i18n::tr("take-offline").into()));

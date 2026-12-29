@@ -77,6 +77,7 @@ pub fn routes() -> Routes {
         .get("/asks/{id}", Access::Session, ask_view)
         .post("/asks/{id}/cancel", Access::Session, ask_cancel)
         .post("/asks/{id}/answer", Access::Session, ask_answer)
+        .post("/logout/{kind}", Access::Session, logout)
         // То же от компьютера магазина: сотрудника он проверил сам, сессии на сервере учёта у того может не быть.
         .post("/computer/{user}/asks", Access::Device, computer_ask)
         .get("/computer/{user}/asks/{id}", Access::Device, computer_ask_view)
@@ -113,6 +114,11 @@ pub fn routes() -> Routes {
         )
 }
 
+async fn logout(State(s): State<AppState>, ctx: Ctx, Path(kind): Path<String>) -> AppResult<StatusCode> {
+    login::logout(&s.db, &ctx, &kind).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn get_security(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<SecuritySettings>> {
     Ok(Json(crate::services::security::get(&s.db, &ctx).await?))
 }
@@ -131,8 +137,8 @@ async fn unlink_device(
     ctx: Ctx,
     Json(req): Json<DeleteRoleRequest>,
 ) -> AppResult<StatusCode> {
-    crate::services::devices::confirm_unlink(&s.db, &ctx, &req).await?;
-    module_core::devices::unlink(&s.db, ctx.device()?).await?;
+    let who = crate::services::devices::confirm_unlink(&s.db, &ctx, &req).await?;
+    module_core::devices::unlink(&s.db, ctx.device()?, Some((who.user_id, who.by))).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -224,6 +224,19 @@ pub async fn counter(conn: &mut PgConnection, doc: Uuid, device: Uuid, session: 
     .await?)
 }
 
+/// Кого последним назвали считающим на компьютере, кто бы ни вошёл, — для журнала действий.
+pub async fn last_counter(conn: &mut PgConnection, doc: Uuid, device: Uuid) -> AppResult<Option<Counter>> {
+    Ok(sqlx::query_as(
+        "SELECT c.user_id, c.confirmed_by, u.first_name, u.last_name
+         FROM inventory_counters c LEFT JOIN users u ON u.id = c.user_id
+         WHERE c.document_id = $1 AND c.device_id = $2",
+    )
+    .bind(doc)
+    .bind(device)
+    .fetch_optional(conn)
+    .await?)
+}
+
 /// Счёт места: незавершённый или действующий.
 #[derive(Clone, Debug, FromRow)]
 pub struct Count {

@@ -168,12 +168,26 @@ fn check_changed(old: &CompanyDetails, new: &CompanyDetails) -> AppResult<()> {
     Ok(())
 }
 
+/// Реквизиты для журнала действий. Счёт — последние цифры: журнал читают не только те, кому видны реквизиты.
+fn shown(d: &CompanyDetails) -> CompanyDetails {
+    let end = |v: &String| v.char_indices().rev().nth(3).map(|(i, _)| format!("…{}", &v[i..]));
+    CompanyDetails {
+        iban: d.iban.as_ref().and_then(end),
+        ..d.clone()
+    }
+}
+
 pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyDetails) -> AppResult<CompanyDetails> {
     let by = ctx.user()?;
     let store = ctx.device()?.store_id;
     let (c, hours) = clean(input)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    check_changed(&read(&mut tx, store).await?, &c)?;
+    let was = read(&mut tx, store).await?;
+    check_changed(&was, &c)?;
+    let changes = audit::changes(&shown(&was), &shown(&c))?;
+    if changes.is_empty() {
+        return Ok(c);
+    }
     sqlx::query(
         "UPDATE stores SET city = $2, phone = $3, whatsapp = $4, instagram = $5, work_hours = $6, updated_at = now(),
                 updated_by = $7, version = version + 1 WHERE id = $1",

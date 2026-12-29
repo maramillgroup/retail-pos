@@ -50,6 +50,7 @@ module-pos = { path = "crates/modules/pos" }
 module-sync = { path = "crates/modules/sync" }
 module-analytics = { path = "crates/modules/analytics" }
 module-money = { path = "crates/modules/money" }
+module-history = { path = "crates/modules/history" }
 module-staff = { path = "crates/modules/staff" }
 module-search = { path = "crates/modules/search" }
 module-backup = { path = "crates/modules/backup" }

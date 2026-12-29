@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod customers;
 pub mod discounts;
 pub mod events;
+pub mod history;
 pub mod inventory;
 mod many;
 pub mod menu;

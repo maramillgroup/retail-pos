@@ -1811,6 +1811,7 @@ export const ru = {
   "staff.phone_cancel_code": "Отменить код",
   "staff.phone_connected": "Телефон подключён",
   "staff.event_phone_code": "Выдан код для телефона",
+  "staff.event_phone_code_cancel": "Код для телефона отменён",
   "staff.temporary_pin": "Временный PIN-код",
   "staff.temporary_pin_text": "Сообщите его сотруднику. PIN-код показывается один раз. При первом входе сотрудник задаст свой.",
   "staff.birth_future": "Дата рождения не может быть в будущем",

@@ -72,13 +72,33 @@ pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -
     docs::set_posted(&mut tx, id, by, at).await?;
     docs::recalc_totals(&mut tx, id).await?;
     let v = view_in(&mut tx, ctx, id).await?;
+    let mut detail = super::logged_items(&mut tx, &lines).await?;
+    if t == DocType::Revalue {
+        // Цена каждого товара до и после: у товара размеров несколько, строка — одна.
+        let mut changes: Vec<module_core::audit::Change> = Vec::new();
+        let skus: Vec<Uuid> = lines.iter().map(|l| l.sku_id).collect();
+        for i in module_catalog::sku_infos(&mut tx, &skus).await? {
+            let Some(l) = lines.iter().find(|l| l.sku_id == i.sku_id) else {
+                continue;
+            };
+            if changes.iter().any(|c| c.item.as_deref() == Some(&i.name)) {
+                continue;
+            }
+            let (old, new) = (l.sale_price.to_string(), l.new_price.map(|p| p.to_string()));
+            changes.extend(module_core::audit::Change::new("sale_price", Some(old), new).map(|c| c.of(&i.name)));
+        }
+        detail["changes"] = serde_json::json!(changes);
+    }
     record(
         &mut tx,
         ctx,
         id,
         Action::Post,
         confirmed,
-        serde_json::json!({ "title": t.title(h.number), "total_qty": v.total_qty, "total_sale": v.total_sale }),
+        super::joined(
+            serde_json::json!({ "title": t.title(h.number), "total_qty": v.total_qty, "total_sale": v.total_sale }),
+            detail,
+        ),
         None,
     )
     .await?;

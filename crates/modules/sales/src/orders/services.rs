@@ -449,7 +449,54 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &OrderInput) -> AppResult<O
         }
     }
     repo::update(&mut tx, id, &fields, total, by).await?;
-    let diff = json!({ "event": "edit", "total": total, "goods": !same });
+    let mut changes = Vec::new();
+    if !same {
+        let after = repo::lines(&mut tx, id).await?;
+        let goods = |l: &repo::LineRow| match &l.size {
+            Some(s) => format!("{} · {s}", l.name),
+            None => l.name.clone(),
+        };
+        let qty = |list: &[repo::LineRow], sku: Uuid| list.iter().find(|l| l.sku_id == sku).map(|l| l.qty.to_string());
+        for l in before
+            .iter()
+            .chain(after.iter().filter(|a| !before.iter().any(|b| b.sku_id == a.sku_id)))
+        {
+            let change = audit::Change::new("qty", qty(&before, l.sku_id), qty(&after, l.sku_id));
+            changes.extend(change.map(|c| c.of(&goods(l))));
+        }
+    }
+    changes.extend(audit::Change::new(
+        "total",
+        Some(old.total.to_string()),
+        Some(total.to_string()),
+    ));
+    changes.extend(audit::Change::new(
+        "channel",
+        Some(old.channel.clone()),
+        Some(fields.channel.clone()),
+    ));
+    changes.extend(audit::Change::new(
+        "delivery_kind",
+        Some(old.delivery_kind.clone()),
+        Some(fields.delivery_kind.clone()),
+    ));
+    // Контакты и адрес — личные данные покупателя: только то, что они изменены.
+    let private = [
+        (
+            "contact_name",
+            old.contact_name.as_deref() != Some(fields.contact_name.as_str()),
+        ),
+        (
+            "contact_phone",
+            old.contact_phone.as_deref() != Some(fields.contact_phone.as_str()),
+        ),
+        ("delivery_address", old.delivery_address != fields.delivery_address),
+        ("order_comment", old.comment != fields.comment),
+    ];
+    for (field, _) in private.iter().filter(|(_, changed)| *changed) {
+        changes.extend(audit::Change::new(field, None, Some("edited".into())));
+    }
+    let diff = json!({ "event": "edit", "number": old.number, "total": total, "goods": !same, "changes": changes });
     log(&mut tx, ctx, id, Action::Update, diff).await?;
     if b.paid != old.paid_at.is_some() {
         pay(&mut tx, ctx, id, b.paid, by).await?;
@@ -573,7 +620,8 @@ pub async fn cancel(db: &Db, ctx: &Ctx, id: Uuid, b: &OrderCancelInput) -> AppRe
         (false, _) => info.name,
     };
     repo::cancel(&mut tx, id, &reason, by).await?;
-    let diff = json!({ "event": "cancel", "number": old.number, "paid": old.paid_at.is_some() });
+    let diff =
+        json!({ "event": "cancel", "number": old.number, "paid": old.paid_at.is_some(), "reason_id": b.reason_id });
     log(&mut tx, ctx, id, Action::Update, diff).await?;
     let about = json!({ "order_id": id, "user_id": by });
     outbox::publish(&mut tx, ctx.tenant_id, contracts::events::ORDER_CANCELLED, about).await?;

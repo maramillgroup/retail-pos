@@ -1810,6 +1810,7 @@ export const kk: Record<StringKey, string> = {
   "staff.phone_cancel_code": "Кодтан бас тарту",
   "staff.phone_connected": "Телефон қосылды",
   "staff.event_phone_code": "Телефонға код берілді",
+  "staff.event_phone_code_cancel": "Телефон коды тоқтатылды",
   "staff.temporary_pin": "Уақытша PIN-код",
   "staff.temporary_pin_text": "Оны қызметкерге айтыңыз. PIN-код бір рет қана көрсетіледі. Алғаш кіргенде қызметкер өз кодын қояды.",
   "staff.birth_future": "Туған күні болашақта болмауы керек",

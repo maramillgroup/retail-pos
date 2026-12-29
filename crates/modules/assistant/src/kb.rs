@@ -4,6 +4,7 @@
 use chrono::{DateTime, Utc};
 use contracts::Permission;
 use contracts::assistant::{KbArticle, KbArticleInput, KbList, KbRow, KbSection};
+use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
@@ -323,6 +324,10 @@ pub async fn save(db: &Db, ctx: &Ctx, key: Option<&str>, input: &KbArticleInput)
         Some(k) => (Some(Uuid::parse_str(k).map_err(|_| AppError::NotFound)?), None),
     };
     let new_id = id.unwrap_or_else(Uuid::now_v7);
+    let state =
+        "SELECT jsonb_build_object('title', title, 'section', section, 'video_url', video_url, 'body', md5(body_md))
+                 FROM kb_articles WHERE id = $1";
+    let was: Option<serde_json::Value> = sqlx::query_scalar(state).bind(new_id).fetch_optional(&mut *tx).await?;
     let sql = if id.is_some() {
         "UPDATE kb_articles SET section = $5, title = $6, body_md = $7, video_url = $8, updated_by = $9,
                 updated_at = now(), hidden_at = NULL
@@ -346,28 +351,71 @@ pub async fn save(db: &Db, ctx: &Ctx, key: Option<&str>, input: &KbArticleInput)
     if done.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
+    let now: serde_json::Value = sqlx::query_scalar(state).bind(new_id).fetch_one(&mut *tx).await?;
+    // Текст статьи длинный: в журнале — только то, что он изменён.
+    let mut changes = match &was {
+        Some(was) => audit::changes(was, &now)?,
+        None => Vec::new(),
+    };
+    for c in changes.iter_mut().filter(|c| c.field == "body") {
+        (c.old, c.new) = (None, Some("edited".into()));
+    }
+    let action = if was.is_none() && code.is_none() {
+        Action::Create
+    } else {
+        Action::Update
+    };
+    if was.is_none() || !changes.is_empty() {
+        log(&mut tx, ctx, new_id, action, &a.title, changes).await?;
+    }
     tx.commit().await?;
     Ok(code.map_or_else(|| new_id.to_string(), str::to_owned))
+}
+
+async fn log(
+    conn: &mut sqlx::PgConnection,
+    ctx: &Ctx,
+    id: Uuid,
+    action: Action,
+    title: &str,
+    changes: Vec<audit::Change>,
+) -> AppResult<()> {
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "kb_articles",
+            entity_id: id,
+            action,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "name": title, "changes": changes })),
+            comment: None,
+        },
+    )
+    .await
 }
 
 /// Удалить статью магазина или вернуть исходную статью программы.
 pub async fn remove(db: &Db, ctx: &Ctx, key: &str) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let done = if built_in(key).is_some() {
-        sqlx::query("DELETE FROM kb_articles WHERE code = $1 AND lang = $2")
+    let gone: Option<(Uuid, String)> = if built_in(key).is_some() {
+        sqlx::query_as("DELETE FROM kb_articles WHERE code = $1 AND lang = $2 RETURNING id, title")
             .bind(key)
             .bind(i18n::current().code())
-            .execute(&mut *tx)
+            .fetch_all(&mut *tx)
             .await?
+            .into_iter()
+            .next()
     } else {
-        sqlx::query("DELETE FROM kb_articles WHERE id = $1 AND code IS NULL")
+        sqlx::query_as("DELETE FROM kb_articles WHERE id = $1 AND code IS NULL RETURNING id, title")
             .bind(Uuid::parse_str(key).map_err(|_| AppError::NotFound)?)
-            .execute(&mut *tx)
+            .fetch_optional(&mut *tx)
             .await?
     };
-    if done.rows_affected() == 0 {
-        return Err(AppError::NotFound);
-    }
+    let (id, title) = gone.ok_or(AppError::NotFound)?;
+    log(&mut tx, ctx, id, Action::Delete, &title, Vec::new()).await?;
     tx.commit().await?;
     Ok(())
 }

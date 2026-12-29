@@ -74,7 +74,15 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
     if let Some(user) = req.owner_user_id {
         employee(&mut tx, user).await?;
     }
+    let was = devices::owner(&mut tx, device_id).await?;
     devices::set_owner(&mut tx, device_id, req.owner_user_id, who.user_id).await?;
+    let changes: Vec<audit::Change> = audit::Change::new(
+        "device_owner",
+        owner_name(&mut tx, was).await?,
+        owner_name(&mut tx, req.owner_user_id).await?,
+    )
+    .into_iter()
+    .collect();
     sqlx::query("DELETE FROM face_keys WHERE device_id = $1 AND user_id IS DISTINCT FROM $2")
         .bind(device_id)
         .bind(req.owner_user_id)
@@ -90,7 +98,7 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
             entity_id: device_id,
             action: audit::Action::Update,
             confirmed_by: who.by,
-            diff: Some(serde_json::json!({ "owner_user_id": req.owner_user_id })),
+            diff: Some(serde_json::json!({ "owner_user_id": req.owner_user_id, "changes": changes })),
             comment: Some(if req.owner_user_id.is_some() {
                 i18n::tr("device-made-personal")
             } else {
@@ -101,6 +109,13 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+async fn owner_name(conn: &mut PgConnection, user: Option<Uuid>) -> AppResult<Option<String>> {
+    let Some(user) = user else { return Ok(None) };
+    Ok(crate::repo::user_profile(conn, user)
+        .await?
+        .map(|u| super::display_name(&u.first_name, u.last_name.as_deref())))
 }
 
 /// Отвязать другое устройство магазина, в том числе потерянное (ADR-0109): войти с него больше нельзя. Открытая на нём
@@ -144,7 +159,7 @@ pub async fn revoke(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeleteRoleRequest
 
 /// PIN-код владельца (§8.3; замечание 5 к b1.5) и закрытая смена: открытую на отвязанном компьютере уже не закрыть, и
 /// она не даёт восстановить магазин из копии (замечание 624).
-pub async fn confirm_unlink(db: &Db, ctx: &Ctx, req: &DeleteRoleRequest) -> AppResult<()> {
+pub async fn confirm_unlink(db: &Db, ctx: &Ctx, req: &DeleteRoleRequest) -> AppResult<super::confirm::Confirmer> {
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let open = shift_open(&mut tx, device).await?;
@@ -152,6 +167,5 @@ pub async fn confirm_unlink(db: &Db, ctx: &Ctx, req: &DeleteRoleRequest) -> AppR
     if open {
         return Err(AppError::Validation(i18n::tr("device-unlink-shift").into()));
     }
-    super::confirm::confirm_by_owner(db, ctx, req.confirmation.as_ref(), i18n::tr("device-unlink-owner-only")).await?;
-    Ok(())
+    super::confirm::confirm_by_owner(db, ctx, req.confirmation.as_ref(), i18n::tr("device-unlink-owner-only")).await
 }

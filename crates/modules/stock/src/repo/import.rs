@@ -221,11 +221,13 @@ pub async fn doubts(conn: &mut PgConnection, doc: Uuid) -> AppResult<Vec<(Uuid, 
 }
 
 /// Сотрудник проверил строки — пометки снимаются.
-pub async fn drop_doubts(conn: &mut PgConnection, doc: Uuid, skus: &[Uuid]) -> AppResult<()> {
-    sqlx::query("DELETE FROM import_doubts WHERE document_id = $1 AND sku_id = ANY ($2)")
-        .bind(doc)
-        .bind(skus)
-        .execute(conn)
-        .await?;
-    Ok(())
+pub async fn drop_doubts(conn: &mut PgConnection, doc: Uuid, skus: &[Uuid]) -> AppResult<u64> {
+    Ok(
+        sqlx::query("DELETE FROM import_doubts WHERE document_id = $1 AND sku_id = ANY ($2)")
+            .bind(doc)
+            .bind(skus)
+            .execute(conn)
+            .await?
+            .rows_affected(),
+    )
 }

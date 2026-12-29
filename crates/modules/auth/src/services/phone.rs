@@ -66,10 +66,23 @@ pub async fn issue(db: &Db, ctx: &Ctx, req: &PhoneCodeRequest) -> AppResult<Phon
 /// Код отменили: телефон с ним уже не подключить.
 pub async fn cancel(db: &Db, ctx: &Ctx, user_id: Uuid) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    sqlx::query("UPDATE phone_codes SET expires_at = now() WHERE user_id = $1 AND expires_at > now()")
+    let done = sqlx::query("UPDATE phone_codes SET expires_at = now() WHERE user_id = $1 AND expires_at > now()")
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
+    if done.rows_affected() > 0 {
+        let by = ctx.user()?;
+        log(
+            &mut tx,
+            ctx.tenant_id,
+            ctx.device_id,
+            by,
+            user_id,
+            Confirmed::None,
+            "phone_code_cancel",
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(())
 }

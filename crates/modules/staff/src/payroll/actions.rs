@@ -208,6 +208,21 @@ fn checked(user: Uuid, b: &PayScheme) -> AppResult<SchemeRow> {
     })
 }
 
+/// Условия оплаты для «Истории» персонала (ADR-0135); нет схемы — пусто.
+async fn scheme_terms(conn: &mut PgConnection, s: Option<&r::SchemeRow>) -> AppResult<serde_json::Value> {
+    let Some(s) = s else { return Ok(serde_json::Value::Null) };
+    let goods: Vec<String> = sqlx::query_scalar("SELECT name FROM categories WHERE id = ANY($1) ORDER BY name")
+        .bind(&s.goods_categories)
+        .fetch_all(conn)
+        .await?;
+    Ok(json!({
+        "shift_rate": s.shift_rate, "hour_rate": s.hour_rate, "monthly_salary": s.monthly_salary,
+        "percent_bp": s.percent_bp, "percent_base": s.percent_bp.map(|_| &s.percent_base), "plan_amount": s.plan_amount,
+        "plan_bonus": s.plan_bonus, "plan_percent_bp": s.plan_percent_bp, "goods_percent_bp": s.goods_percent_bp,
+        "goods_categories": goods,
+    }))
+}
+
 /// Новая схема с даты начала (ТЗ §9.7); прежняя действует до неё. С той же датой — вместо прежней.
 pub async fn save_scheme(db: &Db, ctx: &Ctx, user: Uuid, b: &PayScheme) -> AppResult<()> {
     let by = ctx.user()?;
@@ -235,7 +250,12 @@ pub async fn save_scheme(db: &Db, ctx: &Ctx, user: Uuid, b: &PayScheme) -> AppRe
     }
     r::save_scheme(&mut tx, ctx.tenant_id, &s, by).await?;
     let changes = [change("valid_from", None, Some(s.valid_from.to_string()))];
-    let diff = json!({ "event": "scheme", "changes": changes });
+    let was = known
+        .iter()
+        .rfind(|x| x.user_id == user && x.valid_from <= s.valid_from);
+    let was = scheme_terms(&mut tx, was).await?;
+    let terms = module_core::audit::changes(&was, &scheme_terms(&mut tx, Some(&s)).await?)?;
+    let diff = json!({ "event": "scheme", "changes": changes, "terms": terms });
     log(&mut tx, ctx, user, Action::Update, Confirmed::None, diff).await?;
     tx.commit().await?;
     Ok(())
@@ -252,7 +272,8 @@ pub async fn delete_scheme(db: &Db, ctx: &Ctx, user: Uuid, id: Uuid) -> AppResul
     ensure_open(&mut tx, s.valid_from).await?;
     r::drop_scheme(&mut tx, id).await?;
     let changes = [change("valid_from", Some(s.valid_from.to_string()), None)];
-    let diff = json!({ "event": "scheme_delete", "changes": changes });
+    let terms = module_core::audit::changes(&scheme_terms(&mut tx, Some(s)).await?, &serde_json::Value::Null)?;
+    let diff = json!({ "event": "scheme_delete", "changes": changes, "terms": terms });
     log(&mut tx, ctx, user, Action::Update, Confirmed::None, diff).await?;
     tx.commit().await?;
     Ok(())
@@ -363,7 +384,7 @@ pub async fn pay(db: &Db, ctx: &Ctx, b: &PayInput) -> AppResult<()> {
     }
     r::insert_entry(&mut tx, &entry).await?;
     let changes = [change("amount", None, Some(entry.amount.to_string()))];
-    let diff = json!({ "event": kind, "changes": changes, "reason": comment });
+    let diff = json!({ "event": kind, "changes": changes, "reason": comment, "approved_by": who.user_id });
     log(&mut tx, ctx, b.user_id, Action::Create, who.by, diff).await?;
     if b.kind == "pay" {
         let about = json!({ "entry_id": b.id });

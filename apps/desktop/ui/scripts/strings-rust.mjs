@@ -42,7 +42,7 @@ const ALLOW = {
   "crates/platform/src/text.rs": [/^йцукенг/, /^асеоркмтхвн$/], // буквы клавиш раскладки и похожие на латинские, а не текст
 };
 /** Ключи, которые код собирает сам: раздел, право, событие; книги и столбцы выгрузки (их проверяет тест crate backup). */
-const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^export-/, /^ai-(source|card)-/, /^kb-section-/, /^ticket-(kind|status)-/, /^reg-/];
+const COMPUTED = [/^section-/, /^perm-/, /^event-.*-(name|label)$/, /^export-/, /^ai-(source|card)-/, /^kb-section-/, /^ticket-(kind|status)-/, /^reg-/, /^hist-/, /^audit-line-/];
 const LOG = /(tracing::\w+!|\b(e?println|debug|info|warn|error)!|AppError::(Internal|Config)\()[^;]*$/;
 
 /** Строковые литералы Rust и код, где комментарии заменены пробелами. */

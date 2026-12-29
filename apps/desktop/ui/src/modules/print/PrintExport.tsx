@@ -362,7 +362,7 @@ export function PrintExport({
 
   const photosPending = (c: PrintChoice) => partsOf(c).some((p) => p.photos?.some((x) => !urlOf(x.id)));
 
-  const record = (c: PrintChoice) => void api.output(session, { output: c.output, file: c.file, form: c.form, title: `${title}${subtitle ? ` · ${subtitle}` : ""}` }).catch(() => undefined);
+  const record = (c: PrintChoice) => void api.output(session, { output: c.output, file: c.file, form: c.form, title: `${title}${subtitle ? ` · ${subtitle}` : ""}`, section: null, object_id: null }).catch(() => undefined);
 
   const start = (c: PrintChoice) => {
     const f = formOf(c);

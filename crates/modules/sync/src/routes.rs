@@ -43,7 +43,7 @@ async fn push(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) ->
 
 async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
     central::only_computer(&st.db, &ctx).await?;
-    central::take(&st.db, &ctx, b.document_id).await?;
+    central::take(&st.db, &ctx, b.document_id, b.user_id).await?;
     Ok(Json(()))
 }
 
