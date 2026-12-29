@@ -254,17 +254,14 @@ body {
 .m-empty[data-bad] p {
   color: var(--danger);
 }
-/* Экран открыт ради одного действия: видно только окно самого действия. */
+/* Экран открыт ради одного действия: видно только окно самого действия. Своего слоя у него нет (ни `position`, ни
+   `z-index`): Safari 18 не отдавал нажатия видимому окну внутри скрытого слоя. */
 .m-act {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
+  height: 0;
   visibility: hidden;
-  pointer-events: none;
 }
 .m-act :is(.uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim) {
   visibility: visible;
-  pointer-events: auto;
 }
 
 /* Шапка и лента */
