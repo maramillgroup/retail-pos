@@ -315,7 +315,7 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
               onClose={() => setConnect(false)}
             />
           )}
-          {toast && !pin && <Toast message={toast} onDone={() => setToast(null)} />}
+          {toast && !pin && <Toast top message={toast} onDone={() => setToast(null)} />}
           {share && (
             <PrintExport
               session={session}
@@ -373,10 +373,12 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
       </DocSection>
       {d.rights.length > 0 && (
         <DocSection title={tr("staff.till_rights")} label={tr("staff.till_rights")}>
-          {d.rights.map((r) => {
-            const title = TILL_RIGHTS[r.code] ?? r.code;
-            return canRights && (e.role_code !== "owner" || limited(r.code)) ? <SettingsEntry key={r.code} title={title} hint={rightText(r)} onClick={() => setRight(r)} /> : <SettingLine key={r.code} name={title} summary={rightText(r)} />;
-          })}
+          <div className="uk-ds__rows">
+            {d.rights.map((r) => {
+              const title = TILL_RIGHTS[r.code] ?? r.code;
+              return canRights && (e.role_code !== "owner" || limited(r.code)) ? <SettingsEntry key={r.code} title={title} hint={rightText(r)} onClick={() => setRight(r)} /> : <SettingLine key={r.code} name={title} summary={rightText(r)} />;
+            })}
+          </div>
         </DocSection>
       )}
       {d.pay && (

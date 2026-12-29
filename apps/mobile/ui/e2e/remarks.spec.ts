@@ -77,7 +77,7 @@ test("1105, 1125: сообщение называет то, что добави�
 
 test("1107: неверный PIN-код — цифры набираются снова без касания", async () => {
   await open("#/stock/writeoffs");
-  await page.locator(".m-row", { hasText: "Проведён" }).last().click();
+  await page.locator(".m-row", { hasText: /Проведен[ао]/ }).last().click();
   await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
   const why = last().getByLabel(/^Причина/);
   await why.first().click();
@@ -243,7 +243,7 @@ test("1140: набирали в поле и сразу нажали кнопку
 
 test("1150: причина своими словами, потом круглые цифры — клавиатура телефона закрывается", async () => {
   await open("#/stock/writeoffs");
-  await page.locator(".m-row", { hasText: "Проведён" }).last().click();
+  await page.locator(".m-row", { hasText: /Проведен[ао]/ }).last().click();
   await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
   await last().getByLabel(/^Причина/).first().click();
   await page.getByRole("option", { name: "Другое" }).click();
@@ -266,4 +266,37 @@ test("1150: причина своими словами, потом круглы�
   await expect(own).not.toBeFocused();
   await expect(last().getByRole("button", { name: /^PIN.код$/ })).toHaveAttribute("data-entered", "1");
   await page.keyboard.press("Escape");
+});
+
+test("1357, 1401: сообщение светлое; открытое после него окно его убирает, фон страницы — в цвет темы", async () => {
+  await open("#/stock/receipts");
+  await page.evaluate(() => {
+    const line = document.createElement("div");
+    line.className = "m-toast";
+    line.setAttribute("role", "status");
+    line.textContent = "Смена № 4-1 закрыта";
+    document.querySelector(".m-app")?.after(line);
+  });
+  const line = page.locator(".m-toast", { hasText: "Смена № 4-1 закрыта" });
+  await expect(line).toBeVisible();
+  // Светлее кнопок, надпись читается; полоса с часами берёт цвет из фона страницы.
+  const colors = await line.evaluate((el) => {
+    const root = document.documentElement;
+    const of = (name: string) => {
+      const i = document.createElement("i");
+      i.style.color = `var(${name})`;
+      document.body.append(i);
+      const c = getComputedStyle(i).color;
+      i.remove();
+      return c;
+    };
+    return [getComputedStyle(el).backgroundColor === of("--accent-soft"), getComputedStyle(root).backgroundColor === of("--ground")];
+  });
+  expect(colors).toEqual([true, true]);
+  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Добавить" })).toBeVisible();
+  await expect(line).toBeHidden();
+  await page.getByRole("dialog", { name: "Добавить" }).getByRole("button", { name: "Закрыть" }).click();
+  await expect(line).toBeVisible();
+  await line.evaluate((el) => el.remove());
 });

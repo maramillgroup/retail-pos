@@ -17,6 +17,7 @@ use contracts::sync::{
 };
 use module_core::{audit, links};
 use platform::http::{BoxFuture, DEVICE_HEADER};
+use platform::session::SessionKeys;
 use platform::{Access, AppError, AppResult, AppState, Ctx, Db, Routes};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
@@ -949,11 +950,11 @@ pub fn routes() -> Routes {
 }
 
 /// Маршруты сервера ПК поверх маршрутов сервера учёта.
-pub fn nest_into(app: Router<AppState>, owner: PgPool, net: Net) -> Router<AppState> {
+pub fn nest_into(app: Router<AppState>, owner: PgPool, net: Net, keys: SessionKeys) -> Router<AppState> {
     routes()
         .nest_into(app, "sync/local")
         .layer(axum::middleware::from_fn_with_state(
-            accounts::Accounts::new(owner.clone(), net.clone()),
+            accounts::Accounts::new(owner.clone(), net.clone(), keys),
             accounts::layer,
         ))
         .layer(Extension(Arc::new(LocalState { owner, net })))

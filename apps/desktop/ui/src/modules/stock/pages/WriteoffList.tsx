@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { formatDate, Button, DataTable, DOC_STATUS, DocStatus, formatMoney, localDay, FoundLine, Pager, plural, PlusButton, todayIso, sortRows, ListScreen, dmy } from "@retail/ui-kit";
+import { formatDate, Button, DataTable, DocStatus, formatMoney, localDay, FoundLine, Pager, plural, PlusButton, todayIso, sortRows, ListScreen, dmy } from "@retail/ui-kit";
 import { useLink } from "../../../api/link";
 import { loadRest } from "../../../api/portions";
 import { api, type DocumentList, type DocumentSummary, type ReasonView, type SupplierView } from "../../../api/client";
@@ -160,13 +160,13 @@ export function WriteoffList({ env }: { env: StockEnv }) {
             },
           ]
         : []),
-      { key: "status", title: tr("kit.status"), text: (d) => DOC_STATUS[d.status === "posted" ? "posted" : "draft"], render: (d) => <DocStatus status={d.status} /> },
+      { key: "status", title: tr("kit.status"), text: (d) => (d.status === "posted" ? INFO.posted : tr("kit.draft")), render: (d) => <DocStatus status={d.status} posted={INFO.posted} /> },
       // Поставщик партий, несколько — «Разные» (ADR-0018, замечание 63 к b1.2).
       { key: "supplier", off: true, title: tr("common.supplier"), sortValue: (d) => d.supplier_name ?? "", text: (d) => d.supplier_name ?? "—" },
       { key: "price", off: true, title: tr("common.in_sale_prices"), sortValue: (d) => d.total_sale, text: (d) => formatMoney(d.total_sale) },
       { key: "photo", off: true, title: tr("common.photo"), sortValue: (d) => d.photo_count, text: (d) => (d.photo_count ? tr("common.photo_count", { photoCount: d.photo_count }) : "—") },
       { key: "author", off: true, title: tr("pages.author"), sortValue: (d) => d.author, text: (d) => d.author },
-      { key: "posted", off: true, title: tr("kit.posted"), sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
+      { key: "posted", off: true, title: INFO.posted, sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
       { key: "comment", off: true, title: tr("common.comment"), wrap: true, minWidth: 160, text: (d) => d.comment || "—" },
     ],
     [units, seeCost],

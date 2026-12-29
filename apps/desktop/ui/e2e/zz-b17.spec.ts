@@ -233,7 +233,7 @@ test("144: связь пропала на «Провести» с PIN — окн
   await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("img", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
   await dialog.getByRole("button", { name: "Подтвердить" }).click();
   await skipLabels(page);
-  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
+  await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведена");
   // Проведено один раз: в истории одна запись «Проведение», повторное проведение сервер не принимает.
   const history = (await call(page.request, "GET", `/stock/documents/${doc.id as string}/history`, { session })) as unknown as Json[];
   expect(history.filter((h) => h.action === "post")).toHaveLength(1);

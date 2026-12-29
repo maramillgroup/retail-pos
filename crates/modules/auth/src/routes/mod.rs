@@ -77,6 +77,10 @@ pub fn routes() -> Routes {
         .get("/asks/{id}", Access::Session, ask_view)
         .post("/asks/{id}/cancel", Access::Session, ask_cancel)
         .post("/asks/{id}/answer", Access::Session, ask_answer)
+        // То же от компьютера магазина: сотрудника он проверил сам, сессии на сервере учёта у того может не быть.
+        .post("/computer/{user}/asks", Access::Device, computer_ask)
+        .get("/computer/{user}/asks/{id}", Access::Device, computer_ask_view)
+        .post("/computer/{user}/asks/{id}/cancel", Access::Device, computer_ask_cancel)
         .get("/me", Access::Session, me)
         .post("/pin/change", Access::Session, change_pin)
         .get("/roles", Access::Permission(Permission::SettingsRoles), roles)
@@ -315,6 +319,35 @@ async fn ask_view(
 }
 
 async fn ask_cancel(State(s): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+    asks::cancel(&s.db, &ctx, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn computer_ask(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(user): Path<Uuid>,
+    Json(req): Json<AskInput>,
+) -> AppResult<Json<AskView>> {
+    let ctx = asks::on_computer(&s.db, ctx, user).await?;
+    Ok(Json(asks::ask(&s.db, &ctx, &req).await?))
+}
+
+async fn computer_ask_view(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path((user, id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<AskView>> {
+    let ctx = asks::on_computer(&s.db, ctx, user).await?;
+    Ok(Json(asks::get(&s.db, &ctx, id).await?))
+}
+
+async fn computer_ask_cancel(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path((user, id)): Path<(Uuid, Uuid)>,
+) -> AppResult<StatusCode> {
+    let ctx = asks::on_computer(&s.db, ctx, user).await?;
     asks::cancel(&s.db, &ctx, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

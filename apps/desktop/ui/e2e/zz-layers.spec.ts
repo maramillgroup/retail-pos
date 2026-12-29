@@ -75,7 +75,7 @@ test.describe.serial("слои и нажатия", () => {
     }
     // Документ: ⚙ раздела «Позиции» прямо над шапкой таблицы позиций.
     // Проведённая приёмка с позициями (черновик без позиций таблицы не имеет, у нового открыта панель шапки).
-    await page.getByRole("table", { name: "Приёмки" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
+    await page.getByRole("table", { name: "Приёмки" }).locator("tbody tr", { hasText: "Проведена" }).first().locator("a.uk-rowlink").click();
     await expect(crumbs()).toHaveText(/^Склад›Приёмка›Приёмка № \d+$/);
     await page.getByRole("region", { name: "Позиции" }).getByRole("button", { name: "Столбцы: показать, скрыть, порядок" }).click();
     expect(await topAt(page, '[role="dialog"][aria-label="Столбцы"] .uk-cols__row')).toEqual([]);
@@ -132,7 +132,7 @@ test.describe.serial("слои и нажатия", () => {
     await page.evaluate(() => {
       window.location.hash = "#/stock/receipts";
     });
-    const row = page.getByRole("table", { name: "Приёмки" }).locator("tbody tr.uk-row", { hasText: "Проведён" }).first();
+    const row = page.getByRole("table", { name: "Приёмки" }).locator("tbody tr.uk-row", { hasText: "Проведена" }).first();
     const cells = row.locator("td:not(.uk-table__sel):not(.uk-table__chev)");
     await cells.last().click();
     await expect(crumbs()).toHaveText(/^Склад›Приёмка›Приёмка № \d+$/);

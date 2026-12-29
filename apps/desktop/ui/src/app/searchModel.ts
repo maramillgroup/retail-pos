@@ -164,6 +164,7 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.protection"), tr("settings.check_pins"), tr("settings.check_money")],
     [tr("settings.devices_of_store"), tr("settings.device_unlink")],
     [tr("settings.this_computer"), tr("settings.unlink_line")],
+    [tr("settings.test_tools"), tr("settings.pin_free")],
   ],
   customers: [
     [tr("settings.sales_way"), tr("settings.sales_share")],
@@ -183,6 +184,7 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.link_state"), tr("settings.unsent"), tr("settings.program_server"), tr("settings.offline_work")],
     [tr("settings.backups"), tr("settings.new_copy"), tr("settings.restore_from_copy")],
     [tr("settings.export_data")],
+    [tr("settings.test_tools"), tr("settings.offline_test")],
   ],
   look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.my_tables")], [tr("settings.menu_left")], [tr("settings.start"), tr("settings.start_animation"), tr("settings.name_font")]],
 };
@@ -195,6 +197,7 @@ const SECURITY_AT: Record<string, SecurityPart> = {
   [tr("settings.protection")]: "overview",
   [tr("settings.devices_of_store")]: "devices",
   [tr("settings.this_computer")]: "devices",
+  [tr("settings.test_tools")]: "login",
 };
 
 /** Как ещё ищут вкладку: «роль», «права», «телеграм». */
@@ -222,7 +225,8 @@ const ANALYTICS: [string, string][] = [
 const SECTION_WORDS: Partial<Record<Me["menu"][number]["section"], string>> = { money: tr("search.words_money") };
 
 /** Разделы, вкладки и настройки, которые сотруднику доступны; вкладок «скоро» нет. */
-export function pagesOf(me: Pick<Me, "menu" | "permissions">, phone = false): Page[] {
+/** `tests` — на этом компьютере есть «Средства проверки» (замечание 1316). */
+export function pagesOf(me: Pick<Me, "menu" | "permissions">, phone = false, tests = false): Page[] {
   const can = (p: string) => me.permissions.includes(p);
   const name = (s: string) => me.menu.find((m) => m.section === s)?.title;
   const settings = tr("settings.settings");
@@ -251,6 +255,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">, phone = false): Pa
         // «Устройства» открыты и по праву «Компания» — ради этого компьютера; у телефона он в «Этом телефоне».
         if (title === tr("settings.devices_of_store") && !can("settings.devices")) return [];
         if (title === tr("settings.this_computer") && phone) return [];
+        if (title === tr("settings.test_tools") && !tests) return [];
         // Части нет — нет и права: в поиске карточки не показывать.
         const part = t.key === "security" ? parts.find((p) => p.key === SECURITY_AT[title]) : t;
         return part ? [{ title, rows, path: `${settings} › ${t.label}`, href: part.href ?? "", icon: "settings" }] : [];
