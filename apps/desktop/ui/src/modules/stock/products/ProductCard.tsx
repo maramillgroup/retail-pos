@@ -25,7 +25,7 @@ import { RequestError, api, type ProductEvent, type ProductScreen, type ProductS
 import { useCrumbs } from "../../../app/crumbs";
 import { noText } from "../../../app/docNumber";
 import { can, errorText, type StockEnv } from "../env";
-import { openDraftOf } from "../drafts";
+import { deleteDraft, openDraftOf } from "../drafts";
 import { GENDERS, KIND_BY_TYPE, SEASONS, hashParam, stockHref } from "../kinds";
 import { useStoredView } from "../receipt/ReceiptDoc";
 import { DIFF_TEXT, sizePair } from "../inventory/text";
@@ -181,10 +181,19 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
 
   // «Переоценить» — черновик переоценки сразу с панелью этого товара (товар целиком, ADR-0022, ADR-0027).
   // Открытый черновик переоценки этого сотрудника есть — товар добавляется в него (ADR-0031 п. 6).
+  // Пока черновик создавался, открыли другой экран — остаёмся на нём, лишний черновик удаляется.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const discount = async (d: ProductScreen) => {
     try {
       // Черновик, который сейчас удаляется, — не открытый: товар в него не добавить.
       const open = await openDraftOf(session, "revaluations", env.me.user_id);
+      if (!here.current) return;
       if (open) {
         window.location.hash = `${stockHref("revaluations", open)}?product=${d.card.id}`;
         return;
@@ -199,6 +208,10 @@ export function ProductCard({ env, id }: { env: StockEnv; id: string }) {
         comment: null,
         lines: [],
       });
+      if (!here.current) {
+        await deleteDraft(session, "revaluations", doc.id);
+        return;
+      }
       window.location.hash = `${stockHref("revaluations", doc.id)}?product=${d.card.id}&fresh=1`;
     } catch (e) {
       const t = errorText(env, e, tr("common.revalue_create_failed"));
