@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, closeShift, login, opener, readSeed, register, tile, watch } from "./helpers";
+import { bottom, closeShift, login, opener, readSeed, register, reload, tile, watch } from "./helpers";
 
 // 1146, ADR-0113: на личном телефоне программа нигде не спрашивает, кто работает.
 let page: Page;
@@ -59,7 +59,7 @@ test("код набирают раньше, чем загрузилось имя
     await new Promise((done) => setTimeout(done, 1500));
     await r.continue();
   });
-  await page.reload();
+  await reload(page);
   for (const d of readSeed().pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
   await expect(page.getByText("Выберите сотрудника")).toHaveCount(0);
   await expect(bottom(page)).toBeVisible();

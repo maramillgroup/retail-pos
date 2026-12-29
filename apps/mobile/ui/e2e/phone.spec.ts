@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, fits, login, person, pickPerson, readSeed, register, tile, typePin, watch } from "./helpers";
+import { bottom, fits, login, person, pickPerson, readSeed, register, reload, tile, typePin, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -108,7 +108,7 @@ test("«Сменить сотрудника»: передумали — «Наз
   await expect(back).toHaveCount(0);
   await login(page);
   // Программу открыли заново — возврата нет, только PIN-код.
-  await page.reload();
+  await reload(page);
   await expect(person(page)).toBeVisible();
   await expect(back).toHaveCount(0);
   await login(page);

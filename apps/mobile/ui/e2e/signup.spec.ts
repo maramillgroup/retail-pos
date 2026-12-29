@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bottom, fits, newPin, typePin, watch } from "./helpers";
+import { bottom, fits, newPin, reload, typePin, watch } from "./helpers";
 
 // Магазин создают с телефона (ADR-0110): телефон становится личным телефоном владельца.
 test("новый магазин с телефона: владелец сразу в нём, потом входит без выбора имени", async ({ page }) => {
@@ -20,7 +20,7 @@ test("новый магазин с телефона: владелец сразу
   await page.getByRole("button", { name: "Создать магазин" }).click();
   await expect(bottom(page)).toBeVisible({ timeout: 15_000 });
 
-  await page.reload();
+  await reload(page);
   await expect(page.locator(".m-entry__own")).toContainText("Дана");
   await expect(page.getByRole("heading", { name: "Обувь у дома" })).toBeVisible();
   await typePin(page, "4821");
