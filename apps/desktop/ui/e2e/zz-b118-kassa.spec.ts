@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin, openTill, dutyList } from "./helpers";
+import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.17: 519, 520, 521, 523–527, 529–533, 602, 605–607, 609–611, 614. Проверки действиями (ADR-0030). */
@@ -379,60 +379,37 @@ test("609, 614: CSV в Windows-1251 узнаётся, на 1366 × 768 видн�
   await expect(table.getByRole("columnheader", { name: "Цена продажи" })).toBeInViewport({ ratio: 1 });
 });
 
-test("601: общие продажи — отметка с прошлого дня: касса предупреждает, продаёт и предлагает отметиться заново", async ({ page }) => {
+test("ADR-0129: вчерашняя смена не закрыта — касса не продаёт, пока её не закроют с пересчётом наличных", async ({ page }) => {
   await enter(page);
   const call = await apiAs(page, seed.users["Дарья"].badge);
-  await receive(call, "Лоферы вчерашние", "ZK-601");
-  await call("POST", "/core/settings/sales", { share_by: "day" });
-  // Вчерашнюю отметку показывает сервер; здесь она подставлена, пока Татьяна не отметится. Новую отметку сервер
-  // проверяет в своём тесте (mark_of_yesterday_is_renewed).
-  let old = true;
-  let marked = "";
-  type State = { staff: { name: string; stale: boolean }[] };
-  const withOld = (b: State) => ({ ...b, staff: b.staff.map((s) => ({ ...s, stale: old && s.name.startsWith("Татьяна") })) });
-  try {
-    await go(page, "#/pos");
-    const dlg = page.getByRole("dialog", { name: "Открытие смены" });
-    await expect(dlg).toBeFocused();
-    await openTill(page, seed.users["Татьяна"].badge);
-    await expect(page.getByText("Общие продажи", { exact: true })).toBeVisible();
-    const warn = page.getByText(/^Отметка на смене с прошлого дня: Татьяна/);
-    await expect(warn).toHaveCount(0);
-
-    await page.route("**/pos/state", async (r) => {
-      const res = await r.fetch();
-      await r.fulfill({ response: res, json: withOld(await res.json()) });
-    });
-    await page.route("**/pos/duty", async (r) => {
-      if (r.request().method() === "POST") {
-        marked = r.request().postDataJSON().confirmation.by;
-        old = false;
-        return r.fulfill({ json: await call("GET", "/pos/duty") });
-      }
-      const b = (await call("GET", "/pos/duty")) as { people: { name: string; stale: boolean }[] };
-      await r.fulfill({ json: { ...b, people: b.people.map((x) => ({ ...x, stale: old && x.name.startsWith("Татьяна") })) } });
-    });
-    // Касса узнаёт сама, без перезахода.
-    await expect(warn).toBeVisible({ timeout: 20_000 });
-
-    await page.getByLabel("Сканер или поиск товара").fill("Лоферы вчерашние");
-    await page.getByRole("listbox", { name: "Найденные товары" }).getByRole("button", { name: /^Лоферы вчерашние/ }).click();
-    await page.getByRole("radiogroup", { name: "Способ оплаты" }).getByRole("radio", { name: "Карта" }).click();
-    await page.getByRole("button", { name: /^Оплатить / }).click();
-    await page.getByRole("dialog", { name: /^Оплата картой · / }).getByRole("button", { name: "Провести оплату" }).click();
-    await page.getByRole("button", { name: "Готово" }).click();
-
-    await page.getByRole("button", { name: "Отметиться заново" }).click();
-    const crew = dutyList(page);
-    await expect(crew.getByText(/^отметка с прошлого дня, /)).toBeVisible();
-    await scanCode(page, seed.users["Татьяна"].badge);
-    await expect(crew.getByText(/^отметка с прошлого дня, /)).toHaveCount(0);
-    expect(marked).toBe("badge");
-    await page.keyboard.press("Escape");
-    await expect(warn).toHaveCount(0);
-    await page.unrouteAll({ behavior: "wait" });
-    await closeShift(page);
-  } finally {
-    await call("POST", "/core/settings/sales", { share_by: null });
-  }
+  await go(page, "#/pos");
+  await expect(page.getByRole("dialog", { name: "Открытие смены" })).toBeFocused();
+  await openTill(page, seed.users["Татьяна"].badge);
+  // День открытия и признак подставлены; сам признак и отказ в продаже сервер проверяет в своём тесте
+  // (yesterdays_shift_is_closed_before_selling).
+  type State = { shift: { opened_at: string; overdue: boolean } | null };
+  await page.route("**/pos/state", async (r) => {
+    const res = await r.fetch();
+    const b = (await res.json()) as State;
+    await r.fulfill({ response: res, json: { ...b, shift: b.shift && { ...b.shift, opened_at: "2026-12-28T05:00:00Z", overdue: true } } });
+  });
+  // Программу не закрывали с вечера: касса узнаёт сама, без перезахода.
+  const close = page.getByRole("dialog", { name: "Закрытие смены" });
+  await expect(close).toContainText(/Смена № \S+ от 28\.12\.2026 не закрыта\./, { timeout: 20_000 });
+  await expect(close).toContainText(/Смена закончится у всех, кто в кассе: (Дарья.*Татьяна|Татьяна.*Дарья)/);
+  await expect(page.getByLabel("Сканер или поиск товара")).toHaveCount(0);
+  // Уйти можно, но касса снова встречает закрытием.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
+  await go(page, "#/pos");
+  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
+  await expect(expected).toBeVisible();
+  await close.getByLabel("Посчитано в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await finishShift(page);
+  // Закрыли — сразу открытие сегодняшней; забывшие «Закончить» больше не на смене.
+  await expect(page.getByRole("dialog", { name: "Открытие смены" })).toBeVisible();
+  expect((await call<{ people: unknown[] }>("GET", "/pos/duty")).people).toEqual([]);
+  await page.unrouteAll({ behavior: "wait" });
+  await openTill(page);
+  await closeShift(page);
 });

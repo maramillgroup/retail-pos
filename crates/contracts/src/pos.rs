@@ -42,8 +42,8 @@ pub struct DutyPerson {
     pub name: String,
     pub role_name: String,
     pub started_at: String,
-    /// Отметка с прошлого дня при общих продажах за день: сотрудника можно добавить заново (замечание 601).
-    pub stale: bool,
+    /// Числится в кассе этого устройства.
+    pub in_till: bool,
     /// Последний в кассе этого устройства: «Закончить» ведёт к её закрытию.
     pub closes_till: bool,
 }
@@ -92,6 +92,8 @@ pub struct ShiftView {
     pub opened_at: String,
     pub opened_by: String,
     pub status: String,
+    /// Вчерашняя и не закрыта: сначала её закрывают с пересчётом наличных (ADR-0129).
+    pub overdue: bool,
     #[ts(type = "number")]
     pub cash_start: i64,
     /// Наличные в кассе сейчас (расчёт сервера).
@@ -111,9 +113,6 @@ pub struct StaffOnShift {
     pub name: String,
     pub role_name: String,
     pub started_at: String,
-    /// Общие продажи за день, а отметка — с прошлого дня: сегодняшние продажи на сотрудника не делятся, пока он не
-    /// отметится заново (замечание 601).
-    pub stale: bool,
 }
 
 /// Открытие смены; вошедший — на смене сразу. Наличные на начало не вводят: это остаток, с которым закрыта прошлая смена
