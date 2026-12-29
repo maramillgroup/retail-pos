@@ -3174,3 +3174,8 @@ button.uk-pin-input__field {
 .uk-heat--wide .uk-heat__cell {
   min-width: 32px;
 }
+/* «Продолжить здесь» — кнопка во всю ширину листа. */
+[data-elsewhere] ~ .uk-btn {
+  width: 100%;
+  margin-top: 16px;
+}
