@@ -68,8 +68,8 @@ async fn row(conn: &mut PgConnection, id: Uuid, lock: bool) -> AppResult<Option<
     Ok(sqlx::query_as(&sql).bind(id).fetch_optional(conn).await?)
 }
 
-fn refuse(key: &str) -> AppError {
-    AppError::Validation(i18n::tr(key).into())
+fn refuse(text: impl Into<String>) -> AppError {
+    AppError::Validation(text.into())
 }
 
 async fn name(conn: &mut PgConnection, user_id: Uuid) -> AppResult<String> {
@@ -140,7 +140,7 @@ pub async fn ask(db: &Db, ctx: &Ctx, req: &AskInput) -> AppResult<AskView> {
     let user = ctx.user()?;
     let permission = Permission::from_code(&req.permission)
         .filter(|p| p.askable())
-        .ok_or_else(|| refuse("ask-kind"))?;
+        .ok_or_else(|| refuse(i18n::tr("ask-kind")))?;
     let long = |t: &str| t.chars().count() > MAX_TEXT;
     if req.title.trim().is_empty()
         || long(&req.title)
@@ -149,7 +149,7 @@ pub async fn ask(db: &Db, ctx: &Ctx, req: &AskInput) -> AppResult<AskView> {
         || req.amount.is_some_and(|a| a < 0)
         || req.percent_bp.is_some_and(|p| p < 0)
     {
-        return Err(refuse("ask-kind"));
+        return Err(refuse(i18n::tr("ask-kind")));
     }
     let now = Utc::now();
     let device = ctx.device()?.device_id;
@@ -159,11 +159,11 @@ pub async fn ask(db: &Db, ctx: &Ctx, req: &AskInput) -> AppResult<AskView> {
         .iter()
         .any(|c| c == permission.code())
     {
-        return Err(refuse("confirm-denied"));
+        return Err(refuse(i18n::tr("confirm-denied")));
     }
     let to = who_may(&mut tx, permission, user, req.amount, req.percent_bp).await?;
     if to.is_empty() {
-        return Err(refuse("ask-nobody"));
+        return Err(refuse(i18n::tr("ask-nobody")));
     }
     let added = sqlx::query(
         "INSERT INTO permission_asks (id, tenant_id, device_id, asked_by, permission, title, lines, amount, percent_bp, asked_at)
@@ -200,14 +200,16 @@ async fn own_row(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Row>
     row(conn, id, true)
         .await?
         .filter(|r| r.asked_by == user && r.device_id == device)
-        .ok_or_else(|| refuse("ask-not-found"))
+        .ok_or_else(|| refuse(i18n::tr("ask-not-found")))
 }
 
 /// Видят тот, кто спросил, и те, кому это разрешено.
 pub async fn get(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<AskView> {
     let user = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let r = row(&mut tx, id, false).await?.ok_or_else(|| refuse("ask-not-found"))?;
+    let r = row(&mut tx, id, false)
+        .await?
+        .ok_or_else(|| refuse(i18n::tr("ask-not-found")))?;
     let mine = r.asked_by == user
         || r.decided_by == Some(user)
         || who_may(&mut tx, r.permission()?, r.asked_by, r.amount, r.percent_bp)
@@ -215,7 +217,7 @@ pub async fn get(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<AskView> {
             .iter()
             .any(|(id, _)| *id == user);
     if !mine {
-        return Err(refuse("ask-no-right"));
+        return Err(refuse(i18n::tr("ask-no-right")));
     }
     let v = view_of(&mut tx, r, Utc::now()).await?;
     tx.commit().await?;
@@ -263,15 +265,17 @@ pub async fn answer(db: &Db, ctx: &Ctx, id: Uuid, req: &AskAnswer) -> AppResult<
         }
     };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let r = row(&mut tx, id, true).await?.ok_or_else(|| refuse("ask-not-found"))?;
+    let r = row(&mut tx, id, true)
+        .await?
+        .ok_or_else(|| refuse(i18n::tr("ask-not-found")))?;
     let may = who_may(&mut tx, r.permission()?, r.asked_by, r.amount, r.percent_bp).await?;
     if !may.iter().any(|(id, _)| *id == user) {
-        return Err(refuse("ask-no-right"));
+        return Err(refuse(i18n::tr("ask-no-right")));
     }
     match r.status(now) {
         WAITING => {}
-        CANCELLED => return Err(refuse("ask-cancelled")),
-        EXPIRED => return Err(refuse("ask-expired")),
+        CANCELLED => return Err(refuse(i18n::tr("ask-cancelled"))),
+        EXPIRED => return Err(refuse(i18n::tr("ask-expired"))),
         _ => {
             let first = match r.decided_by {
                 Some(id) => name(&mut tx, id).await?,
@@ -298,7 +302,9 @@ pub async fn answer(db: &Db, ctx: &Ctx, id: Uuid, req: &AskAnswer) -> AppResult<
         },
     )
     .await?;
-    let r = row(&mut tx, id, false).await?.ok_or_else(|| refuse("ask-not-found"))?;
+    let r = row(&mut tx, id, false)
+        .await?
+        .ok_or_else(|| refuse(i18n::tr("ask-not-found")))?;
     let v = view_of(&mut tx, r, now).await?;
     tx.commit().await?;
     Ok(v)
@@ -314,7 +320,7 @@ pub(super) async fn allowed(
 ) -> AppResult<Confirmer> {
     let r = own_row(conn, ctx, id).await?;
     match (r.status(now), r.decided_by, r.decided_at) {
-        _ if r.permission != permission.code() => Err(refuse("ask-not-found")),
+        _ if r.permission != permission.code() => Err(refuse(i18n::tr("ask-not-found"))),
         (ALLOWED, Some(user_id), Some(at)) if at + Duration::minutes(USE_MINUTES) > now => Ok(Confirmer {
             by: if r.decided_via.as_deref() == Some(Confirmed::Badge.as_str()) {
                 Confirmed::Badge
@@ -323,7 +329,7 @@ pub(super) async fn allowed(
             },
             user_id,
         }),
-        _ => Err(refuse("ask-expired")),
+        _ => Err(refuse(i18n::tr("ask-expired"))),
     }
 }
 
@@ -340,8 +346,8 @@ pub async fn spend(conn: &mut PgConnection, confirmation: Option<&Confirmation>,
     .fetch_optional(conn)
     .await?;
     match limit {
-        None => Err(refuse("ask-expired")),
-        Some(Some(max)) if amount.is_none_or(|a| a > max) => Err(refuse("ask-less")),
+        None => Err(refuse(i18n::tr("ask-expired"))),
+        Some(Some(max)) if amount.is_none_or(|a| a > max) => Err(refuse(i18n::tr("ask-less"))),
         Some(_) => Ok(()),
     }
 }
