@@ -148,22 +148,48 @@ test("1412: «Из Excel» — один заголовок", async () => {
 
 test("1411: «Прибыль» — нулевые суммы «0 ₸», «Поделиться» без «⋯», сумма вровень с названием", async () => {
   await open("#/money/profit");
-  const row = page.locator(".uk-prow", { hasText: "Возвраты" }).first();
-  await expect(row).toContainText("0 ₸");
-  const [name, value] = await row.evaluate((e) =>
-    [".uk-prow__name", ".uk-prow__value"].map((sel) => {
-      const r = document.createRange();
-      r.selectNodeContents(e.querySelector(sel)?.querySelector("a") ?? e.querySelector(sel) ?? e);
-      const box = r.getBoundingClientRect();
-      return box.top + box.height / 2;
-    }),
-  );
-  expect(Math.abs((name ?? 0) - (value ?? 99))).toBeLessThan(3);
+  await expect(page.locator(".uk-prow", { hasText: "Возвраты" }).first()).toContainText("0 ₸");
+  // Со ссылкой и без неё: сумма вровень с названием.
+  for (const text of ["Возвраты", "Себестоимость проданного"]) {
+    const [name, value] = await page
+      .locator(".uk-prow", { hasText: text })
+      .first()
+      .evaluate((e) =>
+        [".uk-prow__name", ".uk-prow__value"].map((sel) => {
+          const r = document.createRange();
+          r.selectNodeContents(e.querySelector(sel)?.querySelector("a") ?? e.querySelector(sel) ?? e);
+          const box = r.getBoundingClientRect();
+          return box.top + box.height / 2;
+        }),
+      );
+    expect(Math.abs((name ?? 0) - (value ?? 99)), text).toBeLessThan(3);
+  }
   const head = page.locator(".m-head");
   await expect(head.getByRole("button", { name: "Действия" })).toHaveCount(0);
   await head.getByRole("button", { name: "Поделиться" }).click();
   await expect(page.getByRole("dialog", { name: "Поделиться" })).toBeVisible();
   await page.getByRole("dialog", { name: "Поделиться" }).getByRole("button", { name: "Закрыть" }).click();
+});
+
+test("1419: «Прибыль» за любые даты — календарём, до валовой прибыли; за месяц — с расходами", async () => {
+  await open("#/money/profit");
+  await expect(page.getByText("Чистая прибыль", { exact: true }).first()).toBeVisible();
+  const filters = page.locator(".m-head").getByRole("button", { name: /^Фильтры/ });
+  await filters.click();
+  await page.getByRole("button", { name: "Выбрать даты" }).click();
+  await page.locator(".uk-cal__day[aria-current=date]").click();
+  await page.locator(".uk-cal__day[aria-current=date]").click();
+  await page.getByRole("button", { name: "Готово" }).click();
+  await page.getByRole("button", { name: "Показать" }).click();
+  await expect(page.getByText("Расходы и чистая прибыль считаются за целые месяцы.")).toBeVisible();
+  await expect(page.locator(".uk-prow", { hasText: "Валовая прибыль" }).first()).toBeVisible();
+  await expect(page.locator(".uk-prow", { hasText: "Чистая прибыль" })).toHaveCount(0);
+  await filters.click();
+  await page.getByRole("button", { name: "Выбрать даты" }).click();
+  await page.getByRole("button", { name: "Весь месяц" }).click();
+  await page.getByRole("button", { name: "Готово" }).click();
+  await page.getByRole("button", { name: "Показать" }).click();
+  await expect(page.locator(".uk-prow", { hasText: "Чистая прибыль" }).first()).toBeVisible();
 });
 
 test("1415: на странице настроек одна строка — раскрыта сразу", async () => {

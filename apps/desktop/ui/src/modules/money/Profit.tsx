@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, signedPercentBp, usePhone, type Column } from "@retail/ui-kit";
+import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PeriodPick, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, monthOf, signedPercentBp, todayIso, usePhone, type Column } from "@retail/ui-kit";
 import { api, RequestError, type ProfitReport } from "../../api/client";
 import { ActionConfirm } from "../../app/security";
 import { useLink } from "../../api/link";
 import { useListState } from "../../app/listState";
 import { PrintExport, listForm } from "../print/PrintExport";
 import { tr } from "../../i18n";
-import { monthChoices, monthTitle } from "./months";
-import { profitLines, type ProfitLine } from "./profitModel";
+import { monthTitle } from "./months";
+import { profitLines, profitPeriod, profitTerms, type ProfitLine } from "./profitModel";
 
 interface Filters {
-  /** Пусто — текущий месяц; `quarter`, `year` или «ГГГГ-ММ». */
+  /** Пусто — текущий месяц; `quarter`, `year`, «ГГГГ-ММ», срок («7») или свои даты «от..до» (замечание 1419). */
   period: string;
   compare: string;
 }
@@ -41,7 +41,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
   useEffect(() => {
     let live = true;
     api
-      .profit(session, filters.period, filters.compare)
+      .profit(session, profitPeriod(filters.period).ask, filters.compare)
       .then((r) => {
         if (!live) return;
         setReport(r);
@@ -58,27 +58,36 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, filters, tick]);
 
-  const now = new Date();
-  const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const wide = filters.period === "quarter" || filters.period === "year";
-  const one = wide ? null : filters.period || current;
-  const periods: [string, string][] = [["quarter", tr("money.quarter")], ["year", tr("money.year")], ...monthChoices(current, 23)];
-  const period = one ? monthTitle(one) : (periods.find(([k]) => k === filters.period)?.[1] ?? "");
+  const today = todayIso();
+  const current = today.slice(0, 7);
+  const { month: one, text: period } = profitPeriod(filters.period, today);
+  // Свои даты: до валовой прибыли, без расходов (ADR-0132).
+  const partial = report?.partial ?? false;
   const months = report?.months ?? [];
   // Телефон прячет прочерки, поэтому нулевая сумма — «0 ₸», а не пустое место (замечание 1411).
-  const phone = usePhone() !== null;
+  const phone = usePhone();
   const q = fold(search.trim());
-  const lines = profitLines(months, one, phone ? formatMoney(0) : undefined).filter((l) => !q || fold(l.title).includes(q));
+  const lines = profitLines(months, one, phone ? formatMoney(0) : undefined, partial).filter((l) => !q || fold(l.title).includes(q));
   const total = report?.total;
   const columns: Column<ProfitLine>[] = [
     { key: "title", title: tr("money.category"), render: (l) => (l.strong ? <b>{l.title}</b> : l.title) },
     ...months.map((m, i) => ({
       key: m.month,
-      title: m.closed_at ? tr("money.month_closed_col", { month: monthTitle(m.month) }) : monthTitle(m.month),
+      title: !m.month ? period : m.closed_at ? tr("money.month_closed_col", { month: monthTitle(m.month) }) : monthTitle(m.month),
       align: "right" as const,
       render: (l: ProfitLine) => (l.strong ? <b>{l.texts[i]}</b> : l.texts[i]),
     })),
   ];
+  const pick = {
+    label: tr("common.period"),
+    value: draft.period,
+    today,
+    terms: profitTerms(current),
+    onChange: (v: string) => {
+      const m = monthOf(v);
+      setDraft({ ...draft, period: m === current ? "" : m });
+    },
+  };
   const ofRevenue = (bp: number | null) => (bp === null ? undefined : tr("money.of_revenue", { percent: formatPercentBp(bp) }));
   const closing = ask === "close" ? report?.can_close : report?.can_reopen;
   const subtitle = tr("money.profit_found", { period });
@@ -98,10 +107,15 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
                   sub: report.revenue_change_bp === null ? undefined : tr("money.to_prev_month", { percent: signedPercentBp(report.revenue_change_bp) }),
                 },
                 { label: tr("money.gross"), value: formatMoney(total.gross), sub: ofRevenue(total.gross_margin_bp) },
-                { label: tr("money.expenses_and_writeoffs"), value: formatMoney(total.expenses_total + total.writeoffs) },
-                { label: tr("money.net"), value: formatMoney(total.net), sub: ofRevenue(total.net_margin_bp) },
+                ...(partial
+                  ? [{ label: tr("money.writeoffs"), value: formatMoney(total.writeoffs) }]
+                  : [
+                      { label: tr("money.expenses_and_writeoffs"), value: formatMoney(total.expenses_total + total.writeoffs) },
+                      { label: tr("money.net"), value: formatMoney(total.net), sub: ofRevenue(total.net_margin_bp) },
+                    ]),
               ]}
             />
+            {partial && <Banner kind="info">{tr("money.profit_partial")}</Banner>}
             {canClose && report.can_close && (
               <Banner
                 kind="info"
@@ -155,9 +169,11 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
             onClose={() => setOpen(false)}
             showLabel={tr("common.show")}
           >
-            <FilterField label={tr("common.period")}>
-              {(id) => <PickList id={id} label={tr("common.period")} value={draft.period || current} options={periods} onChange={(v) => setDraft({ ...draft, period: v === current ? "" : v })} />}
-            </FilterField>
+            {phone ? (
+              <phone.Period {...pick} />
+            ) : (
+              <FilterField label={pick.label}>{(id) => <PeriodPick id={id} {...pick} />}</FilterField>
+            )}
             <FilterField label={tr("money.compare_with")}>
               {(id) => (
                 <PickList
@@ -165,7 +181,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
                   label={tr("money.compare_with")}
                   value={draft.compare}
                   options={COMPARE}
-                  disabled={draft.period === "quarter" || draft.period === "year"}
+                  disabled={profitPeriod(draft.period, today).month === null}
                   onChange={(v) => setDraft({ ...draft, compare: v })}
                 />
               )}
@@ -173,7 +189,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
           </FilterPanel>
         )
       }
-      found={total && <FoundLine label={period} count={tr("money.net_is", { sum: formatMoney(total.net) })} rest={[ofRevenue(total.net_margin_bp) ?? ""].filter(Boolean)} />}
+      found={total && <FoundLine label={period} count={partial ? tr("money.gross_is", { sum: formatMoney(total.gross) }) : tr("money.net_is", { sum: formatMoney(total.net) })} rest={[ofRevenue(partial ? total.gross_margin_bp : total.net_margin_bp) ?? ""].filter(Boolean)} />}
       error={error}
       onRetry={() => setTick((x) => x + 1)}
       loading={report === null}

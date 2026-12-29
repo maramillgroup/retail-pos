@@ -8,7 +8,7 @@ mod common;
 
 use axum::Router;
 use axum::http::StatusCode;
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{Datelike, Days, Months, NaiveDate};
 use common::{Resp, TestDb, call, sign_in};
 use contracts::RoleCode;
 use retail_server::seed::{self, Seeded};
@@ -973,6 +973,67 @@ async fn month_is_closed_and_reopened() {
 
     let year = x.profit("year").await;
     assert_eq!(year["months"].as_array().map(Vec::len), Some(x.today.month() as usize));
+    x.t.drop().await;
+}
+
+/// ADR-0132, замечание 1419: свои даты — до валовой прибыли и списания, без расходов; целые месяцы — как обычно.
+#[tokio::test]
+async fn profit_for_any_dates() {
+    let x = Shop::new().await;
+    let first = x.today.with_day(1).unwrap();
+    let last = first + Months::new(1) - Days::new(1);
+    let yesterday = x.today - Days::new(1);
+    let (_, sku37, sku38) = x.receipt(first - Months::new(1)).await;
+    let rent = x.category("Аренда").await;
+    x.ok("/api/v1/money/expenses", x.expense(rent, 500_000, "bank")).await;
+    x.open_shift().await;
+    x.sell(sku37, 1, 0).await;
+    x.writeoff(yesterday, sku38).await;
+    x.writeoff(x.today, sku38).await;
+    let own = |a: NaiveDate, b: NaiveDate| format!("{a}..{b}");
+    let sums =
+        |r: &Value| ["revenue", "cogs", "gross", "writeoffs", "expenses_total", "net"].map(|f| sum(&r["total"], f));
+
+    let day = x.profit(&own(x.today, x.today)).await;
+    assert_eq!(sums(&day), [2_400_000, 1_200_000, 1_200_000, 1_200_000, 0, 0]);
+    assert_eq!(
+        (&day["partial"], &day["total"]["net_margin_bp"]),
+        (&json!(true), &Value::Null)
+    );
+    assert_eq!(
+        (sum(&day["total"], "checks"), day["months"].as_array().unwrap().len()),
+        (1, 1)
+    );
+    // Конец входит целиком, порядок дней не важен.
+    let two = x.profit(&own(x.today, yesterday)).await;
+    assert_eq!(sums(&two), [2_400_000, 1_200_000, 1_200_000, 2_400_000, 0, 0]);
+    let before = x.profit(&own(yesterday, yesterday)).await;
+    assert_eq!(sums(&before), [0, 0, 0, 1_200_000, 0, 0]);
+
+    // Месяц целиком — тот же отчёт, что и «этот месяц»: с расходами и чистой прибылью.
+    let whole = x.profit(&own(first, last)).await;
+    assert_eq!(whole, x.profit("").await);
+    assert_eq!(
+        (&whole["partial"], sum(&whole["total"], "expenses_total")),
+        (&json!(false), 500_000)
+    );
+    // Несколько целых месяцев — столбцами, начиная с первого месяца магазина.
+    let many = x.profit(&own(first - Months::new(14), last)).await;
+    assert_eq!(
+        (&many["partial"], many["months"].as_array().unwrap().len()),
+        (&json!(false), 2)
+    );
+    assert_eq!(sum(&many["total"], "expenses_total"), 500_000);
+
+    // Один целый месяц своими датами сравнивается так же, как выбранный из списка.
+    let compared = x
+        .get(&format!("/api/v1/money/profit?period={}", own(first, last)))
+        .await
+        .body;
+    assert_eq!(compared["months"].as_array().unwrap().len(), 3);
+
+    let bad = x.get("/api/v1/money/profit?period=2026-13-01..2026-12-01").await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
     x.t.drop().await;
 }
 

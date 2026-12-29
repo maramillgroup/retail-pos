@@ -2672,6 +2672,8 @@ export const ru = {
   "money.margin": "Маржа",
   "money.writeoffs": "Списания и недостачи",
   "money.net": "Чистая прибыль",
+  "money.gross_is": "валовая прибыль {sum}",
+  "money.profit_partial": "Расходы и чистая прибыль считаются за целые месяцы. Чтобы увидеть их, выберите месяц, квартал или год",
   "money.net_is": "чистая прибыль {sum}",
   "money.expenses_and_writeoffs": "Расходы и списания",
   "money.of_revenue": "{percent} от выручки",

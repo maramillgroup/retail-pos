@@ -353,15 +353,21 @@ pub async fn checks(conn: &mut PgConnection, r: Range<'_>) -> AppResult<Checks> 
     .await?)
 }
 
-/// Чеков продажи за месяц и скидки в них.
-pub async fn sale_checks(conn: &mut PgConnection, store: Uuid, month: NaiveDate) -> AppResult<(i64, i64)> {
+/// Чеков продажи за дни и скидки в них; `to` не входит.
+pub async fn sale_checks(
+    conn: &mut PgConnection,
+    store: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<(i64, i64)> {
     Ok(sqlx::query_as(
         "SELECT count(*), coalesce(sum(c.discount_total), 0)::bigint FROM pos_checks c JOIN tenants t ON t.id = c.tenant_id
          WHERE c.store_id = $1 AND c.kind = 'sale' AND c.status <> 'held' AND c.at >= $2::timestamp AT TIME ZONE t.timezone
-           AND c.at < ($2::date + interval '1 month') AT TIME ZONE t.timezone",
+           AND c.at < $3::timestamp AT TIME ZONE t.timezone",
     )
     .bind(store)
-    .bind(month)
+    .bind(from)
+    .bind(to)
     .fetch_one(conn)
     .await?)
 }

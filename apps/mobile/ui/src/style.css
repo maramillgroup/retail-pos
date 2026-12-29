@@ -1140,6 +1140,9 @@ body {
 .m-cal .uk-cal__day {
   height: 46px;
 }
+.m-cal .uk-cal__hint {
+  margin: 12px 0;
+}
 .m-cal .uk-cal__month {
   min-height: 50px;
 }
@@ -3177,6 +3180,11 @@ button.uk-pin-input__field {
 /* 1136: сумма — на строке названия */
 .uk-prow__value {
   align-self: start;
+}
+/* 1411: в строке только название и сумма — оба посередине, со ссылкой и без */
+.uk-prow:not(:has(> :is(.uk-prow__facts, .uk-prow__mark))) :is(.uk-rowlink, .uk-prow__value) {
+  align-items: center;
+  align-self: center;
 }
 /* 1114: сообщения одного вида; место для них ищет `app/toasts.ts`. Уведомление ждёт, пока открыто окно, набирают в поле
    или на экране другое сообщение. */
