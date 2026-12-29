@@ -239,6 +239,8 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
     await expect(page.getByText("Проверка без PIN-кодов: вводить код не нужно")).toBeVisible();
     await expect(page.getByLabel("PIN-код")).toHaveCount(0);
     await pick(page, "Сотрудник", who);
+    // Кода нет, четвёртой цифры не будет: входят кнопкой (ADR-0118).
+    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   };
   await enter("Марина — Управляющий");
