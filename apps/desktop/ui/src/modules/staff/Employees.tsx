@@ -139,7 +139,7 @@ export function Employees({ session, me, onLock }: { session: string; me: Me; on
       emptyAction={
         canAdd ? (
           <Button variant="primary" onClick={() => setAdding(true)}>
-            {add}
+            + {add}
           </Button>
         ) : undefined
       }

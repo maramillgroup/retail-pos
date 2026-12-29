@@ -178,7 +178,7 @@ test("витрина ui-kit у владельца: токены, детали, �
       await expect(page.getByRole("table", { name: "Позиции документа" })).toContainText("Ботильоны замшевые");
       await expect(page.getByRole("table", { name: "История документа" })).toBeVisible();
       await expect(doc.getByRole("radio", { name: "Отменён" })).toHaveCount(0);
-      await doc.getByRole("radio", { name: "Проведён" }).click();
+      await doc.getByRole("radio", { name: "Проведена" }).click();
       await expect(page.getByRole("button", { name: /Удалить/ })).toHaveCount(0);
       await doc.getByRole("radio", { name: "Конфликт версий" }).click();
       await expect(page.getByRole("button", { name: "Загрузить заново" })).toBeVisible();

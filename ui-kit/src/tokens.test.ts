@@ -113,6 +113,8 @@ const PAIRS: [string, string][] = [
   ["ink-2", "seg"],
   ["accent-soft-ink", "accent-soft"],
   ["tooltip-ink", "tooltip-bg"],
+  // Кнопка в сообщении под мышью (замечание 1357).
+  ["accent-soft-ink", "surface"],
   ["paper-ink", "paper"],
   ["paper-muted", "paper"],
   // Второстепенный текст на выделенной строке, смысловые цвета (ТЗ ревизии 247).

@@ -309,7 +309,7 @@ test("⚙: новые столбцы выключены, низ окна вид�
 test("378: позиции приёмки — «Товар» не уже 160 px на 640 px и крупном тексте, остальное прокручивается", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Приёмка");
-  await page.getByRole("table", { name: "Приёмки" }).locator("tbody tr", { hasText: "Проведён" }).first().locator("a.uk-rowlink").click();
+  await page.getByRole("table", { name: "Приёмки" }).locator("tbody tr", { hasText: "Проведена" }).first().locator("a.uk-rowlink").click();
   const lines = page.getByRole("table", { name: "Позиции документа" });
   await expect(lines.locator("tbody tr").first()).toBeVisible();
   for (const [width, scale] of [[640, "115"], [640, "100"], [760, "90"], [1280, "90"]] as [number, string][]) {

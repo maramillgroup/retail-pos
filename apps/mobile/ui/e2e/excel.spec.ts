@@ -99,10 +99,8 @@ test("пустая приёмка → «Загрузить из Excel» → 442 
 
   await docStep(page, "Проверка").click();
   await page.getByRole("button", { name: "Провести", exact: true }).click();
-  const anyway = page.getByRole("button", { name: "Провести всё равно" });
-  if (await anyway.count()) await anyway.click();
   await page.getByRole("dialog").last().getByRole("button", { name: "Подтвердить", exact: true }).click();
-  await expect(page.locator(".m-price")).toContainText("Проведён", { timeout: 60_000 });
+  await expect(page.locator(".m-price")).toContainText("Проведена", { timeout: 60_000 });
 });
 
 test("строки не добавились — ошибка рядом с кнопкой, ответ потерялся — второй раз те же строки не добавляются", async () => {

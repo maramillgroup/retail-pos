@@ -196,8 +196,9 @@ pub fn local_app(state: AppState, origins: &[String], owner: sqlx::PgPool, net: 
         net: net.clone(),
     };
     let router = module_backup::nest_into(modules(assistant), place);
+    let sessions = state.sessions.clone();
     with_cors(
-        finish(module_sync::local::nest_into(router, owner, net), state),
+        finish(module_sync::local::nest_into(router, owner, net, sessions), state),
         origins,
     )
 }

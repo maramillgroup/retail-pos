@@ -1,9 +1,9 @@
 /** Сообщения о результате и строка нового уведомления — свои и экранов компьютера. */
 const TOASTS = ".m-toast, .uk-toast, .uk-ds__toast, .uk-undo, .uk-rmk__toast";
 /** Окна: сообщение ищет место среди того, что видно в верхнем. */
-const WINDOWS = ".m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim";
-/** Что сообщение не закрывает. Строки списков не считаются: ими занят весь экран, и они прокручиваются. */
-const KEEP = "input, textarea, select, button, a[href], label, h1, h2, [role=alert], .uk-pin-input, .uk-cf__hint, .uk-cf__text, .m-dots";
+const WINDOWS = ".m-window > *, .m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim";
+/** Что сообщение не закрывает. Строки списков не считаются: ими занят весь экран, и они прокручиваются. В окне строки — его выбор. */
+const KEEP = "input, textarea, select, button, a[href], label, h1, h2, [role=alert], .uk-pin-input, .uk-cf__hint, .uk-cf__text, .m-dots, .m-pay";
 const ROWS = ".m-row, .m-line, .uk-prow *";
 const GAP = 8;
 /** Столько после ввода уведомление ещё не показывается: нажатие, которое убрало курсор из поля, должно дойти до кнопки. */
@@ -28,14 +28,27 @@ export function freeTop(height: number, area: Span, taken: Span[]): number {
   return area.top + GAP;
 }
 
+/** Поверх какого окна сообщение появилось: `null` — поверх экрана. Новый текст в той же строке — новое сообщение. */
+const born = new WeakMap<Element, { text: string; over: Element | null }>();
+
+/** Окно открыли уже после сообщения — оно о прежнем экране: в окне не мешает и из-за него не выглядывает (замечание 1401). */
+function outdated(toast: HTMLElement, top: Element | null): boolean {
+  const text = toast.textContent ?? "";
+  const was = born.get(toast);
+  if (!was || was.text !== text) born.set(toast, { text, over: top });
+  return top !== null && born.get(toast)?.over !== top && !top.contains(toast);
+}
+
 function place() {
-  const toasts = [...document.querySelectorAll<HTMLElement>(TOASTS)].filter((t) => t.getClientRects().length > 0);
+  const top = [...document.querySelectorAll<HTMLElement>(WINDOWS)].filter((w) => w.getClientRects().length > 0).at(-1) ?? null;
+  const all = [...document.querySelectorAll<HTMLElement>(TOASTS)];
+  for (const t of all) t.style.visibility = outdated(t, top) ? "hidden" : "";
+  const toasts = all.filter((t) => t.style.visibility === "" && t.getClientRects().length > 0);
   if (toasts.length === 0) return;
   const app = document.querySelector(".m-app")?.getBoundingClientRect();
   if (!app) return;
-  const top = [...document.querySelectorAll<HTMLElement>(WINDOWS)].filter((w) => w.getClientRects().length > 0).at(-1);
   const taken: Span[] = [...(top ?? document).querySelectorAll<HTMLElement>(KEEP)]
-    .filter((x) => !x.matches(ROWS) && !x.closest(TOASTS))
+    .filter((x) => (top !== null || !x.matches(ROWS)) && !x.closest(TOASTS))
     .map((x) => x.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0 && r.bottom > app.top && r.top < app.bottom);
   for (const t of toasts) {

@@ -78,7 +78,6 @@ async function start(page: Page, kind: "Частичная" | "Полная") {
   await d.getByRole("radio", { name: kind }).click();
   await expect(d.getByText("Продажи остановятся.")).toHaveCount(kind === "Полная" ? 1 : 0);
   await d.getByRole("button", { name: "Начать счёт" }).click();
-  await pinOk(page, kind === "Полная" ? "Начать полную инвентаризацию?" : "Начать частичную инвентаризацию?", "Начать счёт");
   await expect(page.getByRole("heading", { name: /^Инвентаризация № \d+$/ })).toBeVisible();
 }
 
@@ -305,7 +304,6 @@ test("касса без связи (ADR-0062): программа называе
   const d = page.getByRole("dialog", { name: "Новая инвентаризация" });
   await d.getByRole("radio", { name: "Полная" }).click();
   await d.getByRole("button", { name: "Начать счёт" }).click();
-  await pinOk(page, "Начать полную инвентаризацию?", "Начать счёт");
   const ask = page.getByRole("dialog", { name: "Касса без связи" });
   await expect(ask).toContainText("«Касса у входа»");
   await expect(ask).toContainText("остатки могут не сойтись");

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TopBarSearch, confirmLeave, todayIso, type SearchSection } from "@retail/ui-kit";
-import { RequestError, api, type Me, type SearchResult } from "../api/client";
+import { RequestError, api, isLocalServer, type Me, type SearchResult } from "../api/client";
 import { tr } from "../i18n";
 import { KINDS, stockHref } from "../modules/stock/kinds";
 import { showNotice } from "./notice";
@@ -85,7 +85,12 @@ export function GlobalSearch({ session, me, onOpen, onLock }: { session: string;
   );
 
   const ready = !short && answer?.q === q;
-  const pages = useMemo(() => pagesOf(me), [me]);
+  // «Проверка программы» есть у владельца и только с сервером разработки (замечание 1316).
+  const [tests, setTests] = useState(false);
+  useEffect(() => {
+    if (open && me.is_owner && isLocalServer()) api.offlineTest().then((t) => setTests(t.available), () => undefined);
+  }, [open, me.is_owner]);
+  const pages = useMemo(() => pagesOf(me, false, tests), [me, tests]);
   const sections = useMemo((): SearchSection[] => {
     if (!open) return [];
     if (!q) {

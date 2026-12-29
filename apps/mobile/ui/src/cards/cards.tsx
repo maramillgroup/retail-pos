@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, type ComponentType } from "react";
-import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, type MoreItem } from "@retail/ui-kit";
+import { dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, type MoreItem } from "@retail/ui-kit";
 import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
 import { mayStart } from "@desktop/app/security";
 import { noText } from "@desktop/app/docNumber";
@@ -203,7 +203,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
       top: (
         <div className="m-price">
           <b>{sum}</b>
-          <Tag tone="ok">{DOC_STATUS.posted}</Tag>
+          <Tag tone="ok">{info.posted}</Tag>
         </div>
       ),
       sections: [

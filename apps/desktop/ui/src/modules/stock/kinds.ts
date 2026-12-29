@@ -31,6 +31,8 @@ export interface KindInfo {
   lead: string;
   draft: string;
   post: string;
+  /** Статус в роде документа: «Проведена», «Проведено» (замечание 1302). */
+  posted: string;
   /** Склонение для «Найдено: 6 приходов». */
   forms: [string, string, string];
 }
@@ -45,6 +47,7 @@ export const KINDS: Record<DocKind, KindInfo> = {
     lead: tr("stock.receipt_lead"),
     draft: "stock.receipt.draft",
     post: "stock.receipt.post",
+    posted: tr("stock.posted_f"),
     forms: trForms("stock.receipt_forms"),
   },
   writeoffs: {
@@ -56,6 +59,7 @@ export const KINDS: Record<DocKind, KindInfo> = {
     lead: tr("stock.writeoff_lead"),
     draft: "stock.writeoff.draft",
     post: "stock.writeoff.post",
+    posted: tr("stock.posted_n"),
     forms: trForms("stock.writeoff_forms"),
   },
   revaluations: {
@@ -67,6 +71,7 @@ export const KINDS: Record<DocKind, KindInfo> = {
     lead: tr("stock.revalue_lead"),
     draft: "stock.revalue.draft",
     post: "stock.revalue.post",
+    posted: tr("stock.posted_f"),
     forms: trForms("stock.revalue_forms"),
   },
 };

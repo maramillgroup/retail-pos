@@ -138,7 +138,11 @@ export function followTheme() {
   const root = document.documentElement;
   const paint = () => {
     const ground = getComputedStyle(root).getPropertyValue("--ground").trim();
-    if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
+    if (!ground) return;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
+    // Новые iPhone берут цвет полосы не из `theme-color`, а из фона самой страницы.
+    root.style.background = ground;
+    document.body.style.background = ground;
   };
   paint();
   new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-theme"] });

@@ -135,6 +135,24 @@ async fn view_of(conn: &mut PgConnection, r: Row, now: DateTime<Utc>) -> AppResu
     })
 }
 
+/// Сотрудник, который работает на этом компьютере. Вошёл он там — PIN-кодом, бейджем, без связи или в «Проверке без
+/// PIN-кодов», — и сервер учёта об этом входе может не знать (замечание 1301). Так только спрашивают, смотрят и отменяют:
+/// отвечают под своим входом и со своим кодом.
+pub async fn on_computer(db: &Db, ctx: Ctx, user_id: Uuid) -> AppResult<Ctx> {
+    let device = ctx.device()?.device_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if module_core::devices::is_phone(&mut tx, device).await? {
+        return Err(AppError::NotFound);
+    }
+    super::devices::employee(&mut tx, user_id).await?;
+    super::devices::may_enter(&mut tx, device, user_id).await?;
+    tx.commit().await?;
+    Ok(Ctx {
+        user_id: Some(user_id),
+        ..ctx
+    })
+}
+
 /// Спросить всех, кому это разрешено.
 pub async fn ask(db: &Db, ctx: &Ctx, req: &AskInput) -> AppResult<AskView> {
     let user = ctx.user()?;

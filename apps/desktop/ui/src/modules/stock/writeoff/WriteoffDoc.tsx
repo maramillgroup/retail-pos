@@ -548,7 +548,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const totalQty = lines.reduce((a, l) => a + l.qty, 0);
   const totalCost = lines.reduce((a, l) => a + (l.amount ?? 0), 0);
   const metaText = `${dmy(doc.doc_date)} · ${totalQty} ${plural(totalQty, FORMS)}`;
-  const savedText = saveState === "saved" && lines.length > 0 ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
+  const savedText = saveState === "saved" && (lines.length > 0 || doc.version > 1) ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
   const noLines = lines.length === 0;
   const seeCost = doc.total_cost !== null;
   const postBlocked = noLines ? tr("common.add_one_product") : short.length ? tr("writeoff.fix_qty") : null;
@@ -589,7 +589,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
               {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
           )}
-      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
+      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { posted: INFO.posted, replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>
           {tr("writeoff.posted_note")} {can(env, "money.expenses.manage") ? <a href="#/money/expenses">{tr("money.expenses_path")}</a> : tr("money.expenses_path")}.
         </DoneBanner>}
       {draft && doc.unposted_at && (
@@ -708,8 +708,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : (
 <DocHeader
         title={title}
-        status={<DocStatus status={draft ? "draft" : "posted"} />}
+        status={<DocStatus status={draft ? "draft" : "posted"} posted={INFO.posted} />}
         meta={metaText}
+        comment={doc.comment}
         saved={editable ? savedText : undefined}
         actions={
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).

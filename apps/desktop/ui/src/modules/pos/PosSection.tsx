@@ -68,6 +68,7 @@ import {
   numberText,
   plural,
   useNumbers,
+  usePhone,
   useScanner,
   type ConfirmBy,
   type Column,
@@ -2520,6 +2521,9 @@ function CashDialog({
   const [comment, setComment] = useState("");
   const [ask, setAsk] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
+  // Сменили операцию — курсор снова в сумме: набранное не теряется (замечание 1354). На телефоне цифры — на экране.
+  const sum = useRef<HTMLInputElement>(null);
+  const phone = usePhone();
   // Аванс или зарплата — кому выдали: сумма вычтется из «К выплате» (ADR-0070).
   const [payees, setPayees] = useState<CashPayees | null>(null);
   const [payee, setPayee] = useState("");
@@ -2580,6 +2584,7 @@ function CashDialog({
           setKind(k);
           setReason("");
           setErrs({});
+          if (!phone) sum.current?.focus();
         }}
         options={kinds}
       />
@@ -2588,6 +2593,7 @@ function CashDialog({
       {kind === "fix" && <PosRow label={tr("pos.expected_in_till")} value={formatMoney(drawer)} strong />}
       <PosField
         label={kind === "fix" ? tr("pos.count_till") : tr("kit.sum")}
+        inputRef={sum}
         money
         value={amount}
         error={errs.amount}
@@ -3040,7 +3046,7 @@ function FindCheckDialog({ env, onOpen, onClose }: { env: PosEnv; onOpen: (c: Ch
         (list.length === 0 ? (
           <PosNote>{tr("pos.no_checks_found")}</PosNote>
         ) : (
-          <div role="listbox" aria-label={tr("pos.matching_checks")}>
+          <div className="uk-rmk__founds" role="listbox" aria-label={tr("pos.matching_checks")}>
             {list.slice(0, 20).map((c) => (
               <PosItem
                 key={c.id}

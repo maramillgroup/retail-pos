@@ -11,7 +11,9 @@ use axum::extract::{Request, State};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use chrono::Utc;
 use contracts::api::{AskView, BadgeLoginRequest, Confirmation, LoginResponse, PinLoginRequest};
+use platform::session::SessionKeys;
 use platform::{AppError, AppResult};
 use sqlx::PgPool;
 use tokio::sync::{Mutex, OnceCell};
@@ -51,15 +53,18 @@ type Session = Arc<OnceCell<Option<String>>>;
 pub(crate) struct Accounts {
     owner: PgPool,
     net: Net,
+    /// Ключ сессий этого компьютера: по нему видно, кто на нём работает.
+    keys: SessionKeys,
     /// Сессия на ПК → сессия на сервере учёта. Только в памяти: PIN-код не хранится нигде.
     sessions: Mutex<HashMap<String, (Instant, Session)>>,
 }
 
 impl Accounts {
-    pub(crate) fn new(owner: PgPool, net: Net) -> Arc<Accounts> {
+    pub(crate) fn new(owner: PgPool, net: Net, keys: SessionKeys) -> Arc<Accounts> {
         Arc::new(Accounts {
             owner,
             net,
+            keys,
             sessions: Mutex::default(),
         })
     }
@@ -161,7 +166,8 @@ fn offline() -> AppError {
     AppError::Validation(i18n::tr("accounts-offline").into())
 }
 
-/// Запрос разрешения (ADR-0121): спрашивает и отвечает сервер учёта, под входом сотрудника.
+/// Запрос разрешения (ADR-0121) идёт на сервер учёта. Спрашивает компьютер — за сотрудника, который на нём работает: вход
+/// мог быть без связи (замечание 1301). Отвечают только под входом самого сотрудника.
 fn is_ask(path: &str) -> bool {
     path == "auth/asks" || path.starts_with("auth/asks/")
 }
@@ -171,17 +177,28 @@ impl Accounts {
         let offline = || AppError::Validation(i18n::tr("ask-offline").into());
         let up = self.upstream().await.map_err(|_| offline())?;
         let token = session_of(req.headers()).ok_or(AppError::Unauthorized)?.to_owned();
-        let session = self.session(&token).await.ok_or_else(offline)?;
+        let user = self.keys.verify(&token, Utc::now())?.user_id;
         let (mut head, body) = req.into_parts();
         let get = head.method == Method::GET;
-        let sent = if get {
-            up.get(path)
+        let sent = if path.ends_with("/answer") {
+            if self.net.is_pin_free() {
+                return Err(AppError::Validation(i18n::tr("ask-pin-free").into()));
+            }
+            let Some(session) = self.session(&token).await else {
+                crate::local::Upstream::ping(&up).await.map_err(|_| offline())?;
+                return Err(AppError::Validation(i18n::tr("ask-sign-in-again").into()));
+            };
+            up.post(path).bearer_auth(session)
         } else {
-            up.post(path)
-                .header("content-type", "application/json")
-                .body(read(body).await?)
+            let own = path.replacen("auth/", &format!("auth/computer/{user}/"), 1);
+            if get { up.get(&own) } else { up.post(&own) }
         };
-        let r = up.exchange(sent.bearer_auth(session)).await.map_err(|_| offline())?;
+        let sent = if get {
+            sent
+        } else {
+            sent.header("content-type", "application/json").body(read(body).await?)
+        };
+        let r = up.exchange(sent).await.map_err(|_| offline())?;
         let status = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
         if (502..=504).contains(&status.as_u16()) {
             return Err(offline());
@@ -297,7 +314,7 @@ mod tests {
     fn every_account_route_is_listed() {
         // Меняют не учётные записи: регистрация и вход, Face ID (только на сервере учёта), подтверждения. Запросы
         // разрешения уходят на сервер учёта своим путём (`is_ask`).
-        const OTHER: [&str; 17] = [
+        const OTHER: [&str; 19] = [
             "/devices/register",
             "/devices/register/stores",
             "/devices/register/people",
@@ -315,6 +332,8 @@ mod tests {
             "/asks",
             "/asks/{id}/cancel",
             "/asks/{id}/answer",
+            "/computer/{user}/asks",
+            "/computer/{user}/asks/{id}/cancel",
         ];
         let routes = module_auth::routes();
         for r in routes.specs().iter().filter(|r| r.method == "POST") {

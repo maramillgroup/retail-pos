@@ -76,7 +76,7 @@ pub async fn orders(
                            WHERE x.check_id = c.id
                              AND x.sku_id IN (SELECT l.sku_id FROM order_lines l WHERE l.order_id = o.id)) END AS payment,
                 o.total, o.cancel_reason, o.version,
-                CASE WHEN u.id IS NOT NULL THEN concat_ws(' ', u.first_name, u.last_name) END AS author,
+                u.first_name || coalesce(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS author,
                 c.id AS check_id, c.number AS check_number, c.at AS check_at, c.total AS check_total,
                 EXISTS (SELECT 1 FROM order_shortages s WHERE s.order_id = o.id) AS short,
                 coalesce((SELECT jsonb_agg(jsonb_build_object('name', p.name, 'size', v.label, 'qty', l.qty) ORDER BY l.line_no)
@@ -344,7 +344,7 @@ pub struct EventRow {
 pub async fn events(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<EventRow>> {
     Ok(sqlx::query_as(
         "SELECT a.at, a.diff ->> 'event' AS event,
-                CASE WHEN u.id IS NOT NULL THEN concat_ws(' ', u.first_name, u.last_name) END AS author
+                u.first_name || coalesce(' ' || left(nullif(u.last_name, ''), 1) || '.', '') AS author
          FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
          WHERE a.entity = 'orders' AND a.entity_id = $1 AND jsonb_exists(a.diff, 'event')
          ORDER BY a.at DESC, a.id DESC LIMIT 1000",
