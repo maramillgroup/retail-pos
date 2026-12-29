@@ -75,6 +75,17 @@ test("«На смене»: добавляют и заканчивают с лю�
     await list.getByRole("button", { name: /^Закончить: Татьяна/ }).click();
     const end = page.getByRole("dialog", { name: "Закончить смену" });
     await expect(end).toContainText(/Татьяна.*, на смене с \d\d:\d\d/);
+    // Видно, кто остаётся в кассе, и её можно сразу закрыть (ADR-0129); кладовщика среди них нет.
+    await expect(end).toContainText(/В кассе остаются: Дарья/);
+    await expect(end).not.toContainText(/остаются:.*Марина/);
+    await end.getByRole("button", { name: "Закрыть смену" }).click();
+    const early = page.getByRole("dialog", { name: "Закрытие смены" });
+    await expect(early).toContainText(/Смена закончится у всех, кто в кассе: .*Татьяна/);
+    await page.keyboard.press("Escape");
+    await expect(early).toHaveCount(0);
+    await go(page, "#/home");
+    await dutyIcon(page).click();
+    await list.getByRole("button", { name: /^Закончить: Татьяна/ }).click();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(end).toHaveCount(0);
     await list.getByRole("button", { name: /^Закончить: Дарья/ }).click();

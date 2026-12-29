@@ -17,7 +17,7 @@ const state = (over: Partial<PosState> = {}): PosState => ({
   shared_sales: false,
   elsewhere: [
     {
-      shift: { id: "sh", number: 1_000_012, opened_at: "2026-12-25T04:00:00Z", opened_by: "Дарья С.", status: "open", cash_start: 0, cash_now: 4_500_000, sales_count: 1, sales_total: 0, returns_total: 0 },
+      shift: { id: "sh", number: 1_000_012, opened_at: "2026-12-25T04:00:00Z", opened_by: "Дарья С.", status: "open", overdue: false, cash_start: 0, cash_now: 4_500_000, sales_count: 1, sales_total: 0, returns_total: 0 },
       device_id: "dev-1",
       computer: "Касса 1",
       staff: ["Айгерим Н."],
