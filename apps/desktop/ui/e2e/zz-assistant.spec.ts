@@ -217,3 +217,10 @@ test("продавец: вкладки «Помощник» в настройк�
   await expect(page.getByText("Вопросов на сотрудника в день")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Помощник", exact: true })).toHaveCount(1);
 });
+
+test("«Свой ИИ»: владелец видит адрес для Claude и ChatGPT", async ({ page }) => {
+  await enter(page, badge("Дарья"));
+  await go(page, "#/settings/assist");
+  await openSetting(page, "Подключить");
+  await expect(page.getByRole("textbox", { name: "Адрес для подключения" })).toHaveValue(/\/mcp$/);
+});

@@ -18,7 +18,7 @@ use crate::repo::{ledger, products as r};
 const LAST_EVENTS: usize = 5;
 
 pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let card = module_catalog::product_card(db, ctx, id).await?;
     let see_cost = ctx.granted.has(Permission::StockProductsViewCost);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -99,7 +99,7 @@ pub async fn screen(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<ProductScreen> {
 
 /// Вся история товара — новые сверху.
 pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<ProductEvent>> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let sizes = r::sizes_of(&mut tx, store, id).await?;
     if sizes.is_empty() {
@@ -113,7 +113,7 @@ pub async fn history(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<ProductEvent
 /// Правка карточки (ADR-0027): цена продажи меняется с подтверждением PIN или бейджем, как проведение
 /// переоценки; размер убирается только без движений; единицу меняет только владелец.
 pub async fn edit(db: &Db, ctx: &Ctx, id: Uuid, input: &ProductEditInput) -> AppResult<ProductScreen> {
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let by = ctx.user()?;
     let now = Utc::now();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;

@@ -136,6 +136,9 @@ pub const NOT_COPIED: &[&str] = &[
     // Расход на ИИ и доставка обращений поддержке — только сервер учёта (ADR-0069).
     "ai_spend",
     "ticket_deliveries",
+    // Свой ИИ владельца (ADR-0130) подключается к серверу учёта.
+    "ai_links",
+    "ai_link_drafts",
     // Вход на телефоне по Face ID — только сервер учёта (ADR-0096).
     "face_keys",
     "face_challenges",

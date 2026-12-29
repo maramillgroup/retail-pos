@@ -10,6 +10,7 @@ mod claude;
 pub mod config;
 pub mod gate;
 mod kb;
+pub mod links;
 pub mod llm;
 mod mask;
 mod module;

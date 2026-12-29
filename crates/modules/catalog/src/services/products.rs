@@ -489,7 +489,7 @@ pub async fn set_size_location(
 ) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if let Some(loc) = location_id {
-        check_location(&mut tx, ctx.device()?.store_id, loc).await?;
+        check_location(&mut tx, ctx.store()?, loc).await?;
     }
     if !r::skus(&mut tx, product_id).await?.iter().any(|s| s.id == sku_id) {
         return Err(AppError::NotFound);
@@ -535,7 +535,7 @@ pub async fn set_products_location(
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     if let Some(loc) = location_id {
-        check_location(&mut tx, ctx.device()?.store_id, loc).await?;
+        check_location(&mut tx, ctx.store()?, loc).await?;
     }
     let by = ctx.user()?;
     for id in product_ids {

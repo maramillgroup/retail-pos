@@ -38,7 +38,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &ProductFilter) -> AppResult<ProductLis
         return Err(AppError::Validation(i18n::tr("price-from-above-to").into()));
     }
     let wanted: Vec<&str> = f.size.iter().map(String::as_str).collect();
-    let store = ctx.device()?.store_id;
+    let store = ctx.store()?;
     let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let mut found = r::list(&mut tx, store, q, q, q.and_then(platform::text::place_code).as_deref()).await?;

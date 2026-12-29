@@ -6,10 +6,9 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use contracts::api::{PhoneCodeCheck, PhoneCodeConnect, PhoneCodeFor, PhoneConnected};
 use module_auth::services::{owner, phone};
+use platform::http::client_ip as ip;
 use platform::{Access, AppError, AppResult, AppState, Routes};
 use uuid::Uuid;
-
-use crate::signup::ip;
 
 /// Обращений с одного адреса в интернете за час: у всех сотрудников магазина он бывает один. Второе — всего за сутки.
 const PER_HOUR: i64 = 60;

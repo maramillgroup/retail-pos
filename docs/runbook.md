@@ -84,12 +84,13 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
 ### Помощник: ключи, модели, поддержка (ADR-0069)
 
 1. Ключи — секреты Actions: `ANTHROPIC_API_KEY`; `YANDEX_SPEECH_API_KEY` — только если речь распознаёт Yandex. Запустить «AI keys» в Actions для нужного сервера, затем на сервере `GITHUB_TOKEN=… infra/deploy/install-ai-keys.sh dev`.
-2. Какой службе и модели отправлять каждую задачу: `retail-server ai-config show`. Изменить — `retail-server ai-config set <chat|receipt|speech|limits> '<json>'`; в JSON — только отличия от значений по умолчанию, действует со следующего вопроса, без новой сборки и без перезапуска. Примеры:
+2. Какой службе и модели отправлять каждую задачу: `retail-server ai-config show`. Изменить — `retail-server ai-config set <chat|receipt|speech|limits|links> '<json>'`; в JSON — только отличия от значений по умолчанию, действует со следующего вопроса, без новой сборки и без перезапуска. Примеры:
    - другая модель: `ai-config set chat '{"model":"…"}'` (если её цены нет в `prices`, расход считается по самой дорогой из указанных);
    - своя модель, которая понимает запросы Claude: `ai-config set chat '{"base_url":"http://…","model":"…","key_env":""}'`;
    - предел магазина в месяц, в центах: `ai-config set limits '{"month_cents":2000}'`;
    - голосовой ввод через свой сервер Whisper (пока он не задан, микрофона в программе нет): `ai-config set speech '{"enabled":true,"base_url":"http://…","model":"large-v3-turbo"}'`. Подойдёт любой сервер, который принимает запись на `/v1/audio/transcriptions`; имя переменной с ключом — `key_env`, один язык вместо автоматического — `"options":{"language":"ru"}`;
    - голосовой ввод через Yandex SpeechKit: `ai-config set speech '{"enabled":true,"provider":"yandex","model":"general","key_env":"YANDEX_SPEECH_API_KEY","second_nano":150000,"min_seconds":15}'` (цена секунды — с запасом к 0,0673 ₸);
+   - свой ИИ владельца (ADR-0130): выключить — `ai-config set links '{"enabled":false}'`; разрешить ещё одну службу — `ai-config set links '{"services":{"claude.ai":"Claude","claude.com":"Claude","chatgpt.com":"ChatGPT","<узел адреса возврата службы>":"<название>"}}'`. Нужны `handle /mcp*` и `handle /.well-known/oauth-*` в Caddy ([`infra/caddy/retail-dev.caddy`](../infra/caddy/retail-dev.caddy)). Проверка: `curl https://<адрес сервера>/.well-known/oauth-protected-resource/mcp` показывает этот же адрес;
    - включив голосовой ввод, вернуть о нём раздел «Голосом» в статью «Помощник» (ru и kk) и строку в «Что нового».
 3. Обращения: `retail-server support-code` печатает код; отправить его боту из чата, где будет отвечать поддержка. Нового кода достаточно, чтобы сменить чат.
 
@@ -142,7 +143,7 @@ sudo systemctl daemon-reload && sudo systemctl enable retail-pos
 1. **Сервер.** Арендовать у провайдера с ЦОД в РК (вопрос В3): Ubuntu Server 24.04 LTS x86_64, от 2 vCPU и 4 ГБ. Открыть наружу только 22 (по ключу), 80 и 443.
 2. **База.** Установить PostgreSQL 16, выполнить `infra/db/roles.sql` с новыми паролями, создать базу `retail`.
 3. **Служба.** Пользователь `retail`, каталоги, `retail.env` с новыми секретами (`openssl rand -hex 32` для `RETAIL_SESSION_SECRET`), установить `retail-pos.service`. Сервер слушает `127.0.0.1:8080`.
-4. **Веб-сервер.** Caddy с доменом магазина (`api.<домен>`), сертификат Let's Encrypt, наружу только `/api/*`, `/reg/*` (страница регистрации покупателя, ADR-0066) и `/phone*` (программа для телефона, ADR-0095).
+4. **Веб-сервер.** Caddy с доменом магазина (`api.<домен>`), сертификат Let's Encrypt, наружу только `/api/*`, `/reg/*` (страница регистрации покупателя, ADR-0066) `/phone*` (программа для телефона, ADR-0095), `/mcp*` и `/.well-known/oauth-*` (свой ИИ владельца, ADR-0130). Сменился адрес — владельцы подключают свой ИИ заново.
 5. **Релиз.** `install-release.sh` с той же меткой, что проверена на сервере разработки.
 6. **Резервные копии** (ТЗ 4.2): ночная копия и WAL-архивирование в отдельное хранилище в РК (копии магазинов делает сервер, ADR-0068; отдельное хранилище и WAL настраиваются при переносе). До их проверки реальные данные не заводятся.
 7. **Магазин.** Владелец заводится командой сервера, компьютеры регистрируются заново на новом адресе. Адрес сервера в приложении ПК меняется настройкой.
