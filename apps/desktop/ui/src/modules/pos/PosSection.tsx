@@ -2787,7 +2787,8 @@ function CloseDialog({
     }
     if (diff !== null && diff !== 0 && !reason) e.reason = tr("pos.difference_choose_reason");
     if (diff !== 0 && other && !reasonText.trim()) e.reasonText = tr("common.write_reason");
-    if (rep && rep.held > 0 && !drop) e.form = tr("pos.held_left");
+    // Сначала поля, потом вопрос об отложенных чеках (замечание 270).
+    if (Object.keys(e).length === 0 && rep && rep.held > 0 && !drop) e.form = tr("pos.held_left");
     setErrs(e);
     return Object.keys(e).length === 0;
   };
