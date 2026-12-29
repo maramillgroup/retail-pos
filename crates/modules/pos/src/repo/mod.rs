@@ -150,24 +150,18 @@ pub async fn staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<Sta
     .await?)
 }
 
-/// Кто отмечен на смене с прошлого дня и в продажах этого дня не участвует (замечание 601). День продажи — как в
-/// `pos_check_sellers` (ADR-0080): первые 16 часов смены — день её открытия. Владелец в делении не участвует никогда.
-pub async fn stale_staff(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Vec<Uuid>> {
+/// Вчерашняя смена, которую не закрыли (ADR-0129): открыта в прошлый день магазина, а сейчас уже 06:00 или позже — ночная
+/// торговля после полуночи идёт. Ответ — день открытия, «28.12».
+pub async fn overdue(conn: &mut PgConnection, shift_id: Uuid) -> AppResult<Option<String>> {
     Ok(sqlx::query_scalar(
-        "SELECT st.user_id
-         FROM shift_staff st JOIN shifts h ON h.id = st.shift_id JOIN tenants t ON t.id = h.tenant_id
-              JOIN users u ON u.id = st.user_id JOIN roles r ON r.id = u.role_id
-              CROSS JOIN LATERAL (
-                  SELECT (CASE WHEN now() < h.opened_at + interval '16 hours' THEN h.opened_at ELSE now() END
-                          AT TIME ZONE t.timezone)::date AS day) sold
-         WHERE st.shift_id = $1 AND st.ended_at IS NULL AND r.code <> 'owner'
-           AND (st.started_at AT TIME ZONE t.timezone)::date < sold.day
-           AND NOT EXISTS (SELECT FROM shift_staff m JOIN shifts mh ON mh.id = m.shift_id
-                           WHERE m.user_id = st.user_id AND mh.store_id = h.store_id
-                             AND (m.started_at AT TIME ZONE t.timezone)::date = sold.day)",
+        "SELECT to_char(s.opened_at AT TIME ZONE t.timezone, 'DD.MM')
+         FROM shifts s JOIN tenants t ON t.id = s.tenant_id
+         WHERE s.id = $1 AND s.status = 'open'
+           AND (s.opened_at AT TIME ZONE t.timezone)::date < (now() AT TIME ZONE t.timezone)::date
+           AND (now() AT TIME ZONE t.timezone)::time >= '06:00'",
     )
     .bind(shift_id)
-    .fetch_all(conn)
+    .fetch_optional(conn)
     .await?)
 }
 
@@ -304,10 +298,11 @@ pub struct DutyRow {
     pub last_name: Option<String>,
     pub role_name: String,
     pub started_at: DateTime<Utc>,
+    pub here: bool,
     pub last_here: bool,
 }
 
-/// Все, кто сейчас на смене; `last_here` — последний в кассе этого устройства: он уходит с её закрытием.
+/// Все, кто сейчас на смене; `here` — в кассе этого устройства, `last_here` — последний в ней: он уходит с её закрытием.
 pub async fn on_duty(conn: &mut PgConnection, device: Uuid) -> AppResult<Vec<DutyRow>> {
     Ok(sqlx::query_as(
         "WITH w AS (
@@ -317,6 +312,7 @@ pub async fn on_duty(conn: &mut PgConnection, device: Uuid) -> AppResult<Vec<Dut
              WHERE m.ended_at IS NULL AND u.access_closed_at IS NULL AND (m.shift_id IS NULL OR s.status = 'open')
          ), on_now AS (SELECT * FROM w WHERE shift_id IS NULL OR sells)
          SELECT o.user_id, u.first_name, u.last_name, r.name AS role_name, min(o.started_at) AS started_at,
+                coalesce(bool_or(o.device_id = $1), false) AS here,
                 coalesce(bool_or(o.device_id = $1 AND NOT EXISTS (
                     SELECT FROM on_now x WHERE x.shift_id = o.shift_id AND x.user_id <> o.user_id)), false) AS last_here
          FROM on_now o JOIN users u ON u.id = o.user_id JOIN roles r ON r.id = u.role_id

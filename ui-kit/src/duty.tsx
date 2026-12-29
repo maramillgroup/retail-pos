@@ -18,7 +18,7 @@ export function DutyIcon({ count, open, till, onClick }: { count: number; open: 
 export interface DutyRow {
   id: string;
   name: string;
-  /** «с 10:02» или предупреждение о вчерашней отметке. */
+  /** «с 10:02». */
   note: string;
 }
 

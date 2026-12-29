@@ -2,9 +2,9 @@
 
 export type DutyPerson = { user_id: string, name: string, role_name: string, started_at: string, 
 /**
- * Отметка с прошлого дня при общих продажах за день: сотрудника можно добавить заново (замечание 601).
+ * Числится в кассе этого устройства.
  */
-stale: boolean, 
+in_till: boolean, 
 /**
  * Последний в кассе этого устройства: «Закончить» ведёт к её закрытию.
  */
