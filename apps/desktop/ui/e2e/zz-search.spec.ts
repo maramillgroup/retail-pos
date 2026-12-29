@@ -176,7 +176,7 @@ test("423: штрихкод открывает карточку, сотрудн�
 
   await field(page).fill("числа и округление");
   await group(page, "Разделы и настройки").getByRole("option", { name: /Числа и округление/ }).click();
-  await expect(page).toHaveURL(/#\/settings\/company$/);
+  await expect(page).toHaveURL(/#\/settings\/general$/);
 
   await field(page).fill("ъъъ нет такого");
   await expect(page.getByRole("status").filter({ hasText: "По запросу «ъъъ нет такого» ничего не найдено" })).toBeVisible();

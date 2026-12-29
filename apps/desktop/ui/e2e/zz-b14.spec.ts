@@ -90,10 +90,10 @@ test("1–3, 9: цены в панели товара — ошибка у пол
   await expect(panel).toHaveCount(0);
 });
 
-test("шаг 2: «Настройки › Компания › Числа и округление» — без тиынов цена с копейками — ошибка у поля", async ({ page }) => {
+test("шаг 2: «Настройки › Общие › Числа и округление» — без тиынов цена с копейками — ошибка у поля", async ({ page }) => {
   await enter(page);
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Профиль компании" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Общие", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Числа и округление" })).toBeVisible();
   await pickSetting(page, "Цены", "12 500 ₸");
   await pickSetting(page, "Округление цены", "До 10 ₸");
@@ -109,7 +109,7 @@ test("шаг 2: «Настройки › Компания › Числа и ок
 
   // Вернуть как было: другие сценарии считают с тиынами.
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
-  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Профиль компании" }).click();
+  await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: "Общие", exact: true }).click();
   await pickSetting(page, "Цены", "12 500,50 ₸");
   await pickSetting(page, "Округление цены", "До 1 ₸");
 });
@@ -128,7 +128,7 @@ test("16: поставщик в шапке приёмки — список ui-ki
   await expect(head.getByRole("button", { name: "Поставщик", exact: true })).toHaveText("Сапоги Плюс");
 });
 
-test("38, 69: на экране входа «Подключить другой магазин» нет — только в «Настройки › Связь и копии» с PIN владельца", async ({ page }) => {
+test("38, 69: на экране входа «Подключить другой магазин» нет — только в «Настройки › Конфиденциальность и безопасность › Устройства» с PIN владельца", async ({ page }) => {
   await enter(page);
   await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();

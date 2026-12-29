@@ -17,7 +17,7 @@ const HINTS: Record<string, string> = {
   month: tr("settings.sales_month_hint"),
 };
 
-/** «Настройки › Компания › Продажи сотрудников»: личные или общие (ADR-0080). */
+/** «Настройки › Продажи и покупатели › Продажи сотрудников»: личные или общие (ADR-0080). */
 export function SalesCard({ session }: { session: string }) {
   const load = useCallback(() => api.salesSettings(session), [session]);
   const save = useCallback((s: SalesSettings) => api.saveSalesSettings(session, s), [session]);

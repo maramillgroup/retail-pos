@@ -53,7 +53,8 @@ test("5, 6: «Отвязать этот компьютер» — с PIN-кодо
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
     await page.getByRole("navigation", { name: "Разделы настроек" }).getByRole("link", { name: tab }).click();
   };
-  await settings("Связь и копии");
+  await settings("Конфиденциальность и безопасность");
+  await page.getByRole("navigation", { name: "Части раздела «Конфиденциальность и безопасность»" }).getByRole("link", { name: "Устройства" }).click();
   await openSetting(page, "Отключение компьютера");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: "Отвязать этот компьютер?" });
