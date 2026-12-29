@@ -111,7 +111,7 @@ export function PromoScreen({ env, id }: { env: StockEnv; id: string }) {
       ),
     },
     { key: "sizes", hideBelow: 760, title: tr("common.sizes_in_stock"), render: (g) => <SizePills sizes={g.sizes.filter((s) => s.qty > 0).map((s) => ({ label: s.label ?? "—" }))} /> },
-    { key: "qty", title: tr("kit.qty"), align: "right", render: (g) => String(g.qty) },
+    { key: "qty", title: tr("kit.quantity"), align: "right", render: (g) => String(g.qty) },
     { key: "price", title: tr("kit.price"), align: "right", render: (g) => formatMoney(g.price) },
     ...(unit ? [{ key: "promo", title: tr("promos.by_promo"), align: "right" as const, render: (g: PromoGoods) => <b>{formatMoney(g.promo_price ?? g.price)}</b> }] : []),
     { key: "sold", title: tr("promos.sold"), align: "right", render: (g) => String(sold.get(g.product_id) ?? 0) },

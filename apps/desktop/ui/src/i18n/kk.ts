@@ -2688,6 +2688,8 @@ export const kk: Record<StringKey, string> = {
   "money.margin": "Маржа",
   "money.writeoffs": "Есептен шығару және кемшілік",
   "money.net": "Таза пайда",
+  "money.gross_is": "жалпы пайда {sum}",
+  "money.profit_partial": "Шығыстар мен таза пайда толық ай бойынша есептеледі. Оларды көру үшін айды, тоқсанды немесе жылды таңдаңыз",
   "money.net_is": "таза пайда {sum}",
   "money.expenses_and_writeoffs": "Шығыстар және есептен шығару",
   "money.of_revenue": "түсімнің {percent}",

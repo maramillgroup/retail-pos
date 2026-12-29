@@ -102,7 +102,7 @@ export const kk: Record<MobileKey, string> = {
   "m.scan_not_check": "Бұл дүкеннің чегі емес",
   "m.in_check": "чекте",
   "m.not_on_phone_shift": "Бұл телефонда ауысым ашылмаған",
-  "m.shift_online": "№ {no} ауысым · байланыста",
+  "m.shift_online": "№ {no} ауысым",
   "m.shift_offline": "№ {no} ауысым · байланыс жоқ",
   "m.own_till": "Телефондағы өз кассаңыз",
   "m.own_till_text": "Бөлек ауысым және бөлек қолма-қол ақша. Компьютердегі касса жұмысын жалғастырады, қалдықтар ортақ.",

@@ -134,17 +134,18 @@ export const FilterGroups: PhoneKit["Groups"] = ({ label, groups, value, onChang
   );
 };
 
-export const FilterPeriod: PhoneKit["Period"] = ({ label, value, today, future, onChange }) => {
+export const FilterPeriod: PhoneKit["Period"] = ({ label, value, today, future, terms: ownTerms, onChange }) => {
   const [days, setDays] = useState(false);
   const { open: terms, setOpen: setTerms, box } = useDrop();
   const [draft, setDraft] = useState(value);
-  const [all, ...options] = periodTerms();
+  const [all, ...options] = ownTerms ?? periodTerms();
+  const text = (ownTerms ?? []).find(([v]) => v === value)?.[1] ?? periodText(value);
   const own = draft.includes("..");
   const { from, to } = periodDates(own ? draft : "", today);
   return (
     <div className="m-drop" ref={box}>
       <div className="m-period">
-        <Row label={label} value={periodText(value)} on={value !== ""} open={terms} onClick={() => setTerms(!terms)} />
+        <Row label={label} value={text} on={value !== ""} open={terms} onClick={() => setTerms(!terms)} />
         <IconBtn
           icon="calendar"
           label={tr("kit.pick_dates")}

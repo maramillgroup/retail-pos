@@ -856,8 +856,9 @@ body {
 }
 :is(.m-app, .m-veil) .m-btn[data-kind="till"] {
   min-height: 64px;
-  background: var(--rmk);
-  color: var(--on-rmk);
+  /* Как «Оплатить» на компьютере: --rmk в тёмных темах бледный, кнопка казалась выключенной (замечание 1403). */
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 19px;
 }
 .m-pad0 {
@@ -1132,6 +1133,9 @@ body {
 }
 .m-cal .uk-cal__day {
   height: 46px;
+}
+.m-cal .uk-cal__hint {
+  margin: 12px 0;
 }
 .m-cal .uk-cal__month {
   min-height: 50px;
@@ -2775,7 +2779,8 @@ button.uk-pin-input__field {
   white-space: normal;
 }
 .uk-prow__name .uk-rowlink {
-  display: block;
+  display: flex;
+  align-items: flex-start;
   width: 100%;
   min-height: 40px;
 }
@@ -2796,21 +2801,67 @@ button.uk-pin-input__field {
 }
 /* Окно печати: высота — по видимой части экрана, без полос телефона (замечание 958) */
 .uk-sh-bg {
-  padding: calc(env(safe-area-inset-top) + 12px) 12px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 12px);
+  align-items: flex-end;
+  padding: calc(env(safe-area-inset-top) + 12px) 0 0;
 }
 .uk-sh {
-  height: 100%;
+  height: auto;
+  max-height: 100%;
+  border-radius: 28px 28px 0 0;
+}
+.uk-sh__head,
+.uk-sh__foot {
+  border: 0;
+}
+.uk-sh__titles b {
+  font-size: 22px;
+}
+.uk-sh__foot {
+  padding-bottom: calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 14px);
+}
+/* Форма и части — строками, как в макете: выбранная форма с галочкой справа, часть — квадратной отметкой (замечание 1407). */
+.uk-sh__field:has(> .uk-sh__check) {
+  gap: 0;
+}
+.uk-sh__field > .uk-sh__check {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  font-size: 16px;
+  box-shadow: inset 0 -1px 0 var(--line-soft);
+}
+.uk-sh__field > .uk-sh__check:last-child {
+  box-shadow: none;
+}
+.uk-sh__field > .uk-sh__check small {
+  font-size: 13.5px;
+}
+.uk-sh__field > .uk-sh__check > input {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+}
+.uk-sh__check > input[type="checkbox"] {
+  border-radius: 8px;
+}
+.uk-sh__check > input[type="radio"] {
+  appearance: none;
+  border: 0;
+  background: none;
+}
+.uk-sh__check > input[type="radio"]:checked {
+  background: var(--accent-ink);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 24px 24px no-repeat;
 }
 /* Программа сама стоит над клавиатурой, и окна внутри неё второй раз от клавиатуры не отступают (замечания 960, 962). */
 .m-app :is(.m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim) {
   --sab: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
   top: 0;
   bottom: 0;
-}
-/* Крестик окна кассы — той же величины, что значки в шапке: на OPPO он терялся в круге. */
-.m-app .uk-rmk__close {
-  font-size: 30px;
-  line-height: 1;
 }
 /* Окно подтверждения — лист снизу, как остальные окна: поля прокручиваются, кнопки закреплены над клавиатурой и у
    iPhone, и у Android (замечание 965). */
@@ -3121,6 +3172,11 @@ button.uk-pin-input__field {
 .uk-prow__value {
   align-self: start;
 }
+/* 1411: в строке только название и сумма — оба посередине, со ссылкой и без */
+.uk-prow:not(:has(> :is(.uk-prow__facts, .uk-prow__mark))) :is(.uk-rowlink, .uk-prow__value) {
+  align-items: center;
+  align-self: center;
+}
 /* 1114: сообщения одного вида; место для них ищет `app/toasts.ts`. Уведомление ждёт, пока открыто окно, набирают в поле
    или на экране другое сообщение. */
 .m-app .uk-rmk__toast,
@@ -3203,4 +3259,82 @@ button.uk-pin-input__field {
 }
 .m-select[aria-expanded="true"] svg {
   transform: rotate(180deg);
+}
+/* 1409: «Открытие смены»: имя с пояснением во всю ширину, «Сменить сотрудника» — под ним. */
+.m-pos .uk-rmk__staff {
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 22px;
+}
+.m-pos .uk-rmk__staff small {
+  display: block;
+}
+.m-pos .uk-rmk__staff > .uk-rmk__btn {
+  flex: 1 1 100%;
+}
+/* 1403: «Открыть смену» — того же цвета, что «Оплатить». */
+.m-app .uk-rmk__btn--open {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* 1410: поле сотрудника — во всю ширину, одинаковое при любом имени. */
+.uk-cf__pinbox > .uk-pick,
+.uk-cf__pinbox > .uk-pick > .uk-pick__btn {
+  width: 100%;
+}
+/* 1413: место под кружки PIN-кода не меняет цвет, когда в нём курсор. */
+:is(.uk-cf, .m-sheet) .uk-pin-input:focus-within {
+  background: none;
+}
+/* 1402: свой PIN-код — три поля, цифры и кнопка на одном экране любой высоты: размеры растут вместе с ним от самой
+   тесной раскладки. `--fit` — от 0 (320 × 568) до 1 (от 800 px). */
+.m-own-pin,
+.m-entry:has(.uk-pin-form) {
+  --own-h: 100vh;
+  --own-room: clamp(0px, var(--own-h) - 548px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 240px);
+}
+@supports (height: 100dvh) {
+  .m-own-pin,
+  .m-entry:has(.uk-pin-form) {
+    --own-h: 100dvh;
+  }
+}
+:is(.m-own-pin, .m-entry) .uk-pin-form {
+  gap: calc(4px + var(--own-room) * 0.034);
+}
+:is(.m-own-pin, .m-entry) .uk-pin-form .uk-field {
+  gap: calc(2px + var(--own-room) * 0.017);
+}
+:is(.m-own-pin, .m-entry) .uk-pin-form .uk-field__hint:empty {
+  display: none;
+}
+:is(.m-own-pin, .m-entry) .uk-pin-form .uk-pin-input {
+  min-height: calc(36px + var(--own-room) * 0.084);
+}
+:root :is(.m-own-pin, .m-entry) .uk-pin-form .uk-pinpad[data-place="dialog"] {
+  --pin-key: calc(42px + var(--own-room) * 0.1);
+  gap: calc(4px + var(--own-room) * 0.017) 24px;
+}
+:is(.m-own-pin, .m-entry) .uk-pin-form .uk-btn {
+  min-height: 44px;
+}
+.m-own-pin.m-pad16 {
+  padding-block: 8px;
+}
+.m-entry:has(.uk-pin-form) {
+  gap: calc(6px + var(--own-room) * 0.034);
+  padding-top: calc(env(safe-area-inset-top) + 8px);
+}
+.m-entry:has(.uk-pin-form) .m-logo {
+  width: calc(var(--own-room) * 0.317);
+  height: calc(var(--own-room) * 0.317);
+  margin-bottom: calc(var(--own-room) * 0.05);
+  overflow: hidden;
+}
+.m-entry:has(.uk-pin-form) .uk-form-card {
+  padding-block: calc(8px + var(--own-room) * 0.05);
+}
+/* 1420: списки «Запуска программы» — тем же полем и той же ширины, что в «Фильтрах». */
+.m-desk .uk-nset-field > .uk-pick {
+  width: 100%;
 }

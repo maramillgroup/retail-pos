@@ -6,7 +6,7 @@ import { PickList } from "./picklist";
 
 /**
  * Период фильтра (ADR-0102) — одна строка: `""` — всё время, код готового срока («month») или свои даты
- * «гггг-мм-дд..гггг-мм-дд». Готовый срок хранится кодом: «Этот месяц» в январе — уже январь.
+ * «гггг-мм-дд..гггг-мм-дд», у отчётов по месяцам — ещё месяц «гггг-мм». Готовый срок хранится кодом: «Этот месяц» в январе — уже январь.
  */
 export type PeriodValue = string;
 
@@ -52,6 +52,7 @@ export function periodDates(value: PeriodValue, today: string): { from: string; 
     case "last_month":
       return { from: day(y, m - 2, 1), to: day(y, m - 1, 0) };
   }
+  if (/^\d{4}-\d{2}$/.test(value)) return { from: `${value}-01`, to: day(Number(value.slice(0, 4)), Number(value.slice(5)), 0) };
   const [from = "", to = ""] = value.split("..");
   return { from, to };
 }
@@ -70,7 +71,14 @@ export function periodText(value: PeriodValue): string {
   return `${from.slice(0, 4) === to.slice(0, 4) ? dmy(from).slice(0, 5) : dmy(from)} – ${dmy(to)}`;
 }
 
-/** Пункты списка сроков; `required` — отчёт, который без срока не считается: «Всё время» нет. */
+/** Свои даты, которые совпали с целым месяцем, — этим месяцем «гггг-мм»; остальное без изменений. */
+export function monthOf(value: PeriodValue): PeriodValue {
+  const month = value.slice(0, 7);
+  const { from, to } = periodDates(month, "");
+  return value === `${from}..${to}` ? month : value;
+}
+
+/** Пункты списка сроков; у отчёта, который без срока не считается, список свой. */
 export function periodTerms(): [string, string][] {
   return [["", tr("kit.all_time")], ...TERMS.map(([code, key]): [string, string] => [code, tr(key)])];
 }
@@ -83,6 +91,7 @@ export function PeriodPick({
   today,
   onChange,
   future = false,
+  terms = periodTerms(),
 }: {
   id?: string;
   label: string;
@@ -92,6 +101,8 @@ export function PeriodPick({
   onChange: (v: PeriodValue) => void;
   /** Можно выбрать будущие дни: сроки акций. */
   future?: boolean;
+  /** Свои сроки вместо общих: у «Прибыли» — месяцы. */
+  terms?: [string, string][];
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -114,7 +125,6 @@ export function PeriodPick({
       window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
-  const terms = periodTerms();
   const custom = value !== "" && !terms.some(([code]) => code === value);
   return (
     <div className="uk-ppick" ref={box}>

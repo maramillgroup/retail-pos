@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { NumberSettings } from "@retail/ui-kit";
+import { confirmLeave, type NumberSettings } from "@retail/ui-kit";
 import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { tr } from "../i18n";
@@ -110,13 +110,15 @@ function Embedded(p: ScreenProps & { section: Section }) {
     goBack(p.hash.split("?")[0] + (query && `?${query}`));
   };
   const inside = p.route.id !== null || ["full", "item", "card", "event"].some((k) => p.route.query.has(k));
+  const back = () => goBack(p.route.query.has("card") && p.route.query.has("item") ? `${tab?.href}?item=${p.route.query.get("item")}` : (tab?.href ?? "#/"));
+  // Загруженный из Excel файл не выбрасывается молча (замечание 1412).
   return (
     <DesktopScreen
       {...p}
       edit={edit}
       inside={inside}
       title={titleOf(env.me, p.section)}
-      onBack={edit ? card : inside ? () => goBack(p.route.query.has("card") && p.route.query.has("item") ? `${tab?.href}?item=${p.route.query.get("item")}` : (tab?.href ?? "#/")) : home}
+      onBack={edit ? card : inside ? (p.section === "stock" ? () => confirmLeave(back) : back) : home}
       chips={!inside && tabs.length > 1 ? <Chips label={titleOf(env.me, p.section)} items={tabs} current={tab?.key ?? ""} onPick={(k) => goRoot(tabs.find((t) => t.key === k)?.href ?? "#/")} /> : null}
       onSearch={() => go("#/search")}
     />

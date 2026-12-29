@@ -109,7 +109,7 @@ test("расход: месяц — словом", async () => {
 
 const side = (at: "left" | "right") => page.locator(`.m-swipe__side[data-at=${at}]:not([hidden])`);
 const preview = () => page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Продолжить" }) });
-const shut = () => preview().getByRole("button", { name: "Отмена" }).click();
+const shut = () => preview().getByRole("button", { name: "Закрыть" }).click();
 
 test("сдвиг вправо — «Поделиться»: окно с видом, список на месте", async () => {
   for (const [list, title] of [["stock/products", ""], ["stock/receipts", "Приёмка №"], ["stock/writeoffs", "Списание №"]] as const) {
@@ -566,7 +566,7 @@ test("«Поделиться»: кнопки на месте, даже когд�
   await expect(print).toBeInViewport({ ratio: 1 });
   await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
   await expect(print).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Отмена" }).last().click();
+  await page.locator(".uk-sh").getByRole("button", { name: "Закрыть" }).click();
   await page.setViewportSize(size);
 });
 

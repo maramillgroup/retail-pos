@@ -18,7 +18,7 @@ export interface PhoneKit {
   Choice: ComponentType<{ label: string; value: string; options: readonly (readonly [string, string, string?])[]; many?: boolean; empty?: string; onChange: (v: string) => void }>;
   /** Поле «Тип операции»: варианты группами, список раскрывается под полем. */
   Groups: ComponentType<{ label: string; groups: readonly OptionGroup[]; value: string; onChange: (v: string) => void }>;
-  Period: ComponentType<{ label: string; value: string; today: string; future?: boolean; onChange: (v: string) => void }>;
+  Period: ComponentType<{ label: string; value: string; today: string; future?: boolean; terms?: [string, string][]; onChange: (v: string) => void }>;
   Menu: ComponentType<{ title: string; items: MoreItem[]; onClose: () => void }>;
   /** Действия документа и карточки: внизу экрана, все сразу, красное последним (ADR-0127). */
   Bar: ComponentType<{ items: MoreItem[] }>;

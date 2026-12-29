@@ -49,7 +49,7 @@ export function ReceiptScreen({ session, storeName, id, permissions, onLock }: {
   const cols: Column<CheckLineView>[] = [
     { key: "name", title: tr("kit.product"), wrap: true, render: (l) => (l.promo_name ? <span className="uk-nt-cell"><span>{l.name}</span><small>{promoText(l)}</small></span> : l.name) },
     { key: "size", title: tr("kit.size"), render: (l) => <b>{l.size_label ?? "—"}</b> },
-    { key: "qty", title: tr("kit.qty"), align: "right", render: (l) => String(l.qty) },
+    { key: "qty", title: tr("kit.quantity"), align: "right", render: (l) => String(l.qty) },
     { key: "price", title: tr("kit.price"), align: "right", render: (l) => formatMoney(l.price) },
     { key: "disc", title: tr("kit.discount"), align: "right", render: (l) => (l.discount > 0 ? `−${formatMoney(l.discount)}` : "—") },
     { key: "sum", title: tr("kit.sum"), align: "right", render: (l) => <b>{formatMoney(l.amount)}</b> },

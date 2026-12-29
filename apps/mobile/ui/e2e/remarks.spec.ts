@@ -117,7 +117,7 @@ test("1104, 1109: отложенный чек и история смены — �
   if (await shift.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
     await shift.getByRole("button", { name: "Открыть смену" }).click();
   }
-  await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
+  await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   await page.getByRole("searchbox").fill("кож");
   await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first().click();
   await page.getByRole("button", { name: /^Отложенные/ }).click();

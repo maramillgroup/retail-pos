@@ -408,7 +408,6 @@ export function ListToolbar({
   );
   const phone = usePhone();
   const [asked, setAsked] = useState(false);
-  const [menu, setMenu] = useState(false);
   if (phone)
     return (
       <>
@@ -418,12 +417,11 @@ export function ListToolbar({
               <phone.Tool icon="search" label={tr("kit.search")} onClick={() => setAsked((a) => !a)} />
               {onToggleFilters && <phone.Tool icon="filter" label={tr("kit.filters")} badge={filterCount} onClick={onToggleFilters} />}
               {tools}
-              {onShare && <phone.Tool icon="more" label={tr("kit.actions")} onClick={() => setMenu(true)} />}
+              {onShare && <phone.Tool icon="share" label={tr("kit.share")} onClick={onShare} />}
               {plus}
             </>,
             phone.slot,
           )}
-        {menu && onShare && <phone.Menu title={tr("kit.actions")} items={[{ icon: "share", label: tr("kit.share_all"), onClick: onShare }]} onClose={() => setMenu(false)} />}
         {(asked || search) && <div className="uk-ltb">{searchBox}</div>}
       </>
     );

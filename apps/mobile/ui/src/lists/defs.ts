@@ -484,7 +484,7 @@ const orderList: ListDef<OrderRow[], OrderRow, OrderFilters> = {
     { key: "phone", label: tr("suppliers.phone"), off: true, text: orders.contactPhone },
     { key: "channel", label: tr("sales.channel"), off: true, text: (o) => orders.channelText(o.channel) },
     { key: "delivery", label: tr("orders.delivery"), off: true, text: (o) => orders.deliveryText(o.delivery) },
-    { key: "qty", label: tr("kit.qty"), off: true, text: (o) => pairs(o.qty), long: (o) => String(o.qty) },
+    { key: "qty", label: tr("kit.quantity"), off: true, text: (o) => pairs(o.qty), long: (o) => String(o.qty) },
     { key: "comment", label: tr("common.comment"), off: true, text: (o) => o.comment },
   ],
   act: () => "sales/orders",

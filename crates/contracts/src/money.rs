@@ -201,7 +201,7 @@ pub struct ExpenseCategoryHide {
     pub hidden: bool,
 }
 
-/// `period`: `ГГГГ-ММ`, `quarter`, `year`; `compare` (для одного месяца): `prev2`, `year_ago`, `none`.
+/// `period`: `ГГГГ-ММ`, `quarter`, `year` или свои даты `ГГГГ-ММ-ДД..ГГГГ-ММ-ДД`; `compare` (для одного месяца): `prev2`, `year_ago`, `none`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ProfitQuery {
@@ -273,6 +273,9 @@ pub struct ProfitReport {
     pub months: Vec<ProfitMonth>,
     /// Показатели выбранного периода (без месяцев сравнения).
     pub total: ProfitMonth,
+    /// Свои даты не из целых месяцев (ADR-0133): один столбец, расходы и чистая прибыль не считаются и равны нулю.
+    #[serde(default)]
+    pub partial: bool,
     /// Выручка к прошлому месяцу, сотые доли процента; пусто — сравнивать не с чем.
     #[ts(type = "number | null")]
     pub revenue_change_bp: Option<i64>,
