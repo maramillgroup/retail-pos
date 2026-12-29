@@ -575,3 +575,29 @@ test("окна отсчитываются от экрана и в прежних
   const kinds = await page.evaluate(() => [".m-desk", "#root", ".m-app"].map((s) => getComputedStyle(document.querySelector(s) ?? document.body).containerType));
   expect(kinds).toEqual(["normal", "normal", "inline-size"]);
 });
+
+test("«Переоценить»: ушли, пока черновик создавался, — программа не уводит с открытого экрана, черновика нет", async () => {
+  let made = "";
+  let go = () => {};
+  const wait = new Promise<void>((done) => (go = done));
+  const late = "**/api/v1/stock/revaluations";
+  await page.route(late, async (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    await wait;
+    const res = await r.fetch();
+    made = (await res.json()).id;
+    await r.fulfill({ response: res });
+  });
+  await open("#/stock/products");
+  await page.locator(".m-rows .m-row").first().click();
+  await expect(page).toHaveURL(/#\/stock\/products\/.+/);
+  const asked = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/stock/revaluations"));
+  await actions(page).getByRole("button", { name: "Переоценить", exact: true }).click();
+  await asked;
+  await open("#/home");
+  const dropped = page.waitForResponse((r) => made !== "" && r.url().endsWith(`/${made}/delete`));
+  go();
+  expect((await dropped).ok()).toBe(true);
+  await expect(page).toHaveURL(/#\/home$/);
+  await page.unroute(late);
+});

@@ -663,7 +663,8 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
     await open(`#/stock/${hash}`);
     await page.locator(".m-row", { hasText: /Проведен[ао]/ }).last().click();
     await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
-    await page.waitForTimeout(300);
+    // Окно открывается, когда загрузится документ: до этого осматривать нечего.
+    await expect(dialogs(page).last()).toBeVisible();
     await see.look(`${name}: отмена проведения`);
     const why = page.getByRole("dialog").last().getByLabel(/^Причина/);
     if (await why.count()) {
