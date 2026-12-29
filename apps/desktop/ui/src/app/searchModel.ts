@@ -151,8 +151,9 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.store"), tr("common.store_name"), tr("settings.work_time"), tr("settings.open_time"), tr("settings.days_off")],
     [tr("settings.organization"), tr("settings.legal_form"), tr("settings.legal_name"), tr("common.bin_iin"), tr("settings.vat_payer"), tr("settings.vat_rate")],
     [tr("settings.bank_details"), tr("settings.bank"), tr("settings.iban"), tr("settings.bic")],
-    [tr("settings.sales_way")],
     [tr("settings.contacts"), tr("common.phone"), tr("settings.city"), tr("common.address")],
+  ],
+  general: [
     [tr("settings.numbers_rounding"), tr("settings.price_decimals"), tr("settings.percent_decimals"), tr("settings.price_rounding")],
     [tr("settings.region"), tr("common.country"), tr("settings.currency"), tr("settings.time_zone"), tr("settings.app_language")],
   ],
@@ -162,8 +163,10 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.sign_in"), tr("settings.sign_in_how"), tr("settings.owner_password")],
     [tr("settings.protection"), tr("settings.check_pins"), tr("settings.check_money")],
     [tr("settings.devices_of_store"), tr("settings.device_unlink")],
+    [tr("settings.this_computer"), tr("settings.unlink_line")],
   ],
   customers: [
+    [tr("settings.sales_way"), tr("settings.sales_share")],
     [tr("customers.form")],
     [tr("customers.rules_and_consent"), tr("customers.rules"), tr("customers.pd_consent"), tr("customers.ask_marketing"), tr("customers.keep")],
     [tr("customers.invitation"), tr("customers.link"), tr("customers.message"), tr("customers.poster")],
@@ -180,7 +183,6 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.link_state"), tr("settings.unsent"), tr("settings.program_server"), tr("settings.offline_work")],
     [tr("settings.backups"), tr("settings.new_copy"), tr("settings.restore_from_copy")],
     [tr("settings.export_data")],
-    [tr("settings.this_computer"), tr("settings.unlink_line")],
   ],
   look: [[tr("kit.theme")], [tr("settings.text_size")], [tr("settings.my_tables")], [tr("settings.menu_left")], [tr("settings.start"), tr("settings.start_animation"), tr("settings.name_font")]],
 };
@@ -192,11 +194,14 @@ const SECURITY_AT: Record<string, SecurityPart> = {
   [tr("settings.sign_in")]: "login",
   [tr("settings.protection")]: "overview",
   [tr("settings.devices_of_store")]: "devices",
+  [tr("settings.this_computer")]: "devices",
 };
 
 /** Как ещё ищут вкладку: «роль», «права», «телеграм». */
 const TAB_WORDS: Record<string, string> = {
   company: tr("search.words_company"),
+  general: tr("search.words_general"),
+  customers: tr("search.words_customers"),
   roles: tr("search.words_roles"),
   security: `${tr("search.words_security")} ${tr("search.words_devices")}`,
   notify: tr("search.words_notify"),
@@ -217,12 +222,12 @@ const ANALYTICS: [string, string][] = [
 const SECTION_WORDS: Partial<Record<Me["menu"][number]["section"], string>> = { money: tr("search.words_money") };
 
 /** Разделы, вкладки и настройки, которые сотруднику доступны; вкладок «скоро» нет. */
-export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
+export function pagesOf(me: Pick<Me, "menu" | "permissions">, phone = false): Page[] {
   const can = (p: string) => me.permissions.includes(p);
   const name = (s: string) => me.menu.find((m) => m.section === s)?.title;
   const settings = tr("settings.settings");
-  const tabs = settingsTabs(me.permissions).filter((t) => t.href);
-  const parts = securityParts(me.permissions);
+  const tabs = settingsTabs(me.permissions, phone).filter((t) => t.href);
+  const parts = securityParts(me.permissions, phone);
   return [
     ...me.menu.map((m): Page => ({ title: m.title, href: `#/${m.section}`, icon: m.section, words: SECTION_WORDS[m.section] })),
     ...(name("stock") ? stockTabs({ me: me as Me }).map((t): Page => ({ title: t.label, path: name("stock"), href: t.href, icon: "stock" })) : []),
@@ -243,6 +248,9 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">): Page[] {
       (SETTINGS[t.key] ?? []).flatMap(([title, ...rows]): Page[] => {
         // «Внешний вид» есть у каждого, а «Запуск программы» в нём — по праву «Компания» (ADR-0112).
         if (title === tr("settings.start") && !can("settings.company")) return [];
+        // «Устройства» открыты и по праву «Компания» — ради этого компьютера; у телефона он в «Этом телефоне».
+        if (title === tr("settings.devices_of_store") && !can("settings.devices")) return [];
+        if (title === tr("settings.this_computer") && phone) return [];
         // Части нет — нет и права: в поиске карточки не показывать.
         const part = t.key === "security" ? parts.find((p) => p.key === SECURITY_AT[title]) : t;
         return part ? [{ title, rows, path: `${settings} › ${t.label}`, href: part.href ?? "", icon: "settings" }] : [];

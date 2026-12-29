@@ -71,10 +71,10 @@ async function login(page: Page, who: string, pin: string) {
 }
 
 const link = (page: Page, name: string | RegExp) => page.getByRole("img", { name });
-const openSync = (page: Page) =>
-  page.evaluate(() => {
-    window.location.hash = "#/settings/sync";
-  });
+const openSettings = (page: Page, tab: "sync" | "security/login" | "security/devices") =>
+  page.evaluate((t) => {
+    window.location.hash = `#/settings/${t}`;
+  }, tab);
 
 /** Продажа картой и возврат по этому же чеку; ответ — номер чека. */
 async function sellAndReturn(page: Page) {
@@ -149,7 +149,7 @@ test("442: имитация — продажа и возврат без связ
   // Управляющий: раздел есть, переключателя нет.
   await login(page, "Марина — Управляющий", "7395");
   await expect(link(page, "На связи")).toBeVisible();
-  await openSync(page);
+  await openSettings(page, "security/devices");
   await openSetting(page, "Отключение компьютера");
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByLabel(TEST)).toHaveCount(0);
@@ -160,7 +160,7 @@ test("442: имитация — продажа и возврат без связ
   const known = async () => ((await (await page.request.get(`${program.pc}/api/v1/sync/local/offline-test`)).json()) as { available: boolean }).available;
   await expect.poll(known, { timeout: 20_000 }).toBe(true);
   await login(page, "Дарья С. — Владелец", "4821");
-  await openSync(page);
+  await openSettings(page, "sync");
   await expect(page.getByText("Для проверки. Программа работает так, будто интернета нет. Только на этом компьютере")).toBeVisible();
   const direct: string[] = [];
   const watch = (p: Page) => p.on("request", (r) => r.url().startsWith(API_BASE) && direct.push(r.url()));
@@ -183,7 +183,7 @@ test("442: имитация — продажа и возврат без связ
   expect(direct, "окно обратилось к серверу").toEqual([]);
   expect(await books(page, API_BASE)).toEqual(before);
 
-  await openSync(page);
+  await openSettings(page, "sync");
   await expect(page.getByRole("checkbox", { name: TEST })).toBeChecked();
   await page.getByRole("checkbox", { name: TEST }).click();
   await expect(link(page, "На связи")).toBeVisible({ timeout: 20_000 });
@@ -215,7 +215,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   const known = async () => ((await (await page.request.get(`${program.pc}/api/v1/sync/local/offline-test`)).json()) as { available: boolean }).available;
   await expect.poll(known, { timeout: 20_000 }).toBe(true);
   await login(page, "Дарья С. — Владелец", "4821");
-  await openSync(page);
+  await openSettings(page, "security/login");
   const free = page.getByRole("checkbox", { name: "Проверка без PIN-кодов" });
   // Замечание 837: владелец уже вошёл, но включение подтверждает его PIN-код.
   await free.click();
@@ -240,7 +240,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   };
   await enter("Марина — Управляющий");
-  await openSync(page);
+  await openSettings(page, "security/devices");
   await openSetting(page, "Отключение компьютера");
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Проверка без PIN-кодов" })).toHaveCount(0);
@@ -248,7 +248,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
 
   await enter("Дарья С. — Владелец");
-  await openSync(page);
+  await openSettings(page, "security/devices");
   await openSetting(page, "Отключение компьютера");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   const ask = page.getByRole("dialog", { name: /^Отвязать этот компьютер/ });

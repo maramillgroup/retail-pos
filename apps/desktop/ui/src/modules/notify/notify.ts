@@ -50,7 +50,7 @@ function hrefOf(n: Target): string | null {
     case "role":
       return "#/settings/roles";
     case "device":
-      return "#/settings/sync";
+      return "#/settings/security/devices";
   }
   if (!n.object_id) return null;
   switch (n.object_kind) {
