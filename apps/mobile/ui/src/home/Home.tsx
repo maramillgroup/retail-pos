@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatMoney, formatPercentBp, plural } from "@retail/ui-kit";
+import { Icon, formatMoney, formatPercentBp, plural, type IconName } from "@retail/ui-kit";
 import { api, type HomeView } from "@desktop/api/client";
 import { bars, change, eventRow, grossText, homeEmpty, salesCards, type HomePeriod } from "@desktop/modules/analytics/text";
 import { hhmm } from "@desktop/modules/pos/time";
@@ -9,16 +9,62 @@ import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
 import { Block, Chips, Empty, Failed, Header, IconBtn, Line, Loading, initial } from "../ui/parts";
 import { Row } from "../ui/Row";
-import { PersonSheet, ProfilePage } from "./Profile";
+import { DutyButton, closeTillHref } from "@desktop/modules/duty/DutyButton";
+import { dutyIcon, dutySheet } from "../ui/duty";
+import { PersonSheet } from "./Profile";
 
 const REFRESH_MS = 60_000;
 const LOW = 2;
 
-/** «Главная»: те же блоки и цифры, что на компьютере, — состав решает роль. */
-export function Home({ unread, onMenu }: { unread: number; onMenu: () => void }) {
+/** «Главная»: разделы плитками — у каждого по его правам; ниже — те же блоки и цифры, что на компьютере. */
+export function Home() {
+  const env = useEnv();
+  const [person, setPerson] = useState(false);
+  const figures = env.me.menu.some((m) => m.section === "home");
+  return (
+    <>
+      <Header title={tr("m.home")}>
+        <DutyButton env={env} icon={dutyIcon} frame={dutySheet} onCloseTill={(name) => go(closeTillHref(name))} />
+        <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
+        {/* Личный телефон менять не на кого. */}
+        {!env.me.own_device && (
+          <button type="button" className="m-me" aria-label={env.me.display_name} onClick={() => setPerson(true)}>
+            <span className="m-ava">{initial(env.me.display_name)}</span>
+          </button>
+        )}
+      </Header>
+      <div className="m-scroll">
+        <Tiles />
+        {figures && <Figures />}
+      </div>
+      {person && <PersonSheet onClose={() => setPerson(false)} />}
+    </>
+  );
+}
+
+/** Этих разделов в плитках нет: они внизу экрана. */
+const BELOW = ["home", "pos", "assistant"];
+
+function Tiles() {
+  const { me } = useEnv();
+  const tiles = me.menu.filter((m) => !BELOW.includes(m.section)).map((m) => ({ key: m.section as string, title: m.title }));
+  // «Персонал» есть у всех: в нём свой профиль.
+  if (!tiles.some((t) => t.key === "staff")) tiles.push({ key: "staff", title: tr("kit.staff") });
+  return (
+    <nav className="m-tiles" aria-label={tr("m.sections")}>
+      {tiles.map((t) => (
+        <button key={t.key} type="button" onClick={() => go(`#/${t.key}`)}>
+          <Icon name={t.key as IconName} size={28} />
+          {t.title}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function Figures() {
   const env = useEnv();
   const [period, setPeriod] = useState<HomePeriod>("day");
-  const [open, setOpen] = useState<"person" | "profile" | null>(null);
   const { data: h, error, reload, stale } = useLoad(`home ${period}`, () => api.home(env.session, period));
   useEffect(() => {
     const t = window.setInterval(reload, REFRESH_MS);
@@ -26,14 +72,7 @@ export function Home({ unread, onMenu }: { unread: number; onMenu: () => void })
   }, [reload]);
   return (
     <>
-      <Header title={tr("m.home")} onMenu={onMenu}>
-        <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
-        <IconBtn icon="barcode" label={tr("m.scan")} onClick={() => go("#/scan")} />
-        <IconBtn icon="bell" label={tr("kit.notifications")} badge={unread} onClick={() => go("#/notifications")} />
-        <button type="button" className="m-me" aria-label={env.me.display_name} onClick={() => setOpen("person")}>
-          <span className="m-ava">{initial(env.me.display_name)}</span>
-        </button>
-      </Header>
+      <div className="m-gap" />
       <Chips
         label={tr("home.period")}
         items={[
@@ -44,13 +83,11 @@ export function Home({ unread, onMenu }: { unread: number; onMenu: () => void })
         current={period}
         onPick={(k) => setPeriod(k as HomePeriod)}
       />
-      <div className="m-scroll" data-stale={stale || undefined}>
+      <div data-stale={stale || undefined}>
         {error && <Failed text={error} onRetry={reload} />}
         {!h && !error && <Loading />}
         {h && <Blocks h={h} period={period} />}
       </div>
-      {open === "person" && <PersonSheet onProfile={() => setOpen("profile")} onClose={() => setOpen(null)} />}
-      {open === "profile" && <ProfilePage onClose={() => setOpen(null)} />}
     </>
   );
 }

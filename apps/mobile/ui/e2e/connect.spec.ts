@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmPin, fits, login, newPin, register, typePin, watch } from "./helpers";
+import { bottom, confirmPin, fits, login, newPin, register, typePin, watch } from "./helpers";
 
 const enter = (page: Page, code: string) => page.getByLabel("Код подключения").fill(code);
 
@@ -51,7 +51,7 @@ test("новый сотрудник: код в карточке, телефон 
   await fits(phone, "свой PIN-код");
   await newPin(phone, "5937");
   await phone.getByRole("button", { name: "Далее" }).click();
-  await expect(phone.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
+  await expect(bottom(phone)).toBeVisible({ timeout: 15_000 });
   // Окно с кодом закрылось само, телефон — в карточке.
   await expect(page.getByLabel("Код подключения", { exact: true })).toHaveCount(0);
   await expect(page.getByText(new RegExp(`· ${first}`)).first()).toBeVisible();
@@ -66,6 +66,6 @@ test("новый сотрудник: код в карточке, телефон 
   if (await skip.count()) await skip.click();
   await expect(own).toContainText(first);
   await typePin(second, "5937");
-  await expect(second.getByRole("button", { name: "Меню" })).toBeVisible({ timeout: 15_000 });
+  await expect(bottom(second)).toBeVisible({ timeout: 15_000 });
   expect([...errors, ...phoneErrors]).toEqual([]);
 });

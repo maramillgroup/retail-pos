@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmPin, fits, login, person, readSeed, register, watch } from "./helpers";
+import { bottom, confirmPin, fits, login, person, readSeed, register, watch } from "./helpers";
 
 // Ключи телефона не действуют на адресах из цифр: страница открывается по имени.
 const HOME = (process.env.PHONE_URL ?? "http://127.0.0.1:8080/phone").replace("127.0.0.1", "localhost");
@@ -22,7 +22,7 @@ test("вход: у цифр одна кнопка — бейдж, а когда 
   await register(page, "Телефон с Face ID", "Дарья");
   const face = page.getByRole("button", { name: "Войти по отпечатку" });
   const badge = page.getByRole("button", { name: "Отсканируйте свой бейдж" });
-  const menu = page.getByRole("button", { name: "Меню" });
+  const menu = bottom(page);
   // Личный телефон (ADR-0107): имя владельца сразу, выбирать некого.
   await expect(page.locator(".m-entry__own")).toContainText("Дарья");
   await expect(person(page)).toHaveCount(0);

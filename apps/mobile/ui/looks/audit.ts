@@ -145,7 +145,8 @@ export function audit(opts: { bottom: number; top: number; keyboard: boolean }):
       box.r = Math.max(box.r, q.right);
       box.b = Math.max(box.b, q.bottom);
     };
-    for (const t of texts) if (e.contains(t.e)) t.full.forEach(put);
+    // Число у значка стоит в его углу.
+    for (const t of texts) if (e.contains(t.e) && !t.e.closest(".m-badge")) t.full.forEach(put);
     for (const v of e.querySelectorAll("svg, img")) if (!hidden(v.parentElement ?? v) || v.parentElement?.getAttribute("aria-hidden") === "true") put(v.getBoundingClientRect());
     return box.l === Infinity ? null : box;
   };

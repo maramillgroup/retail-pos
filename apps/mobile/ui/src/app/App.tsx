@@ -187,7 +187,7 @@ export function App() {
         <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
           <FaceConfirmContext.Provider value={faceConfirm}>
             <BadgeCamera>
-              <Shell key={phase.me.user_id} me={phase.me} session={phase.session} logo={logo} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
+              <Shell key={phase.me.user_id} me={phase.me} session={phase.session} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
                 {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
               </Shell>
             </BadgeCamera>

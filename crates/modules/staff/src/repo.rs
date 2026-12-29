@@ -40,7 +40,7 @@ pub async fn employees(conn: &mut PgConnection, id: Option<Uuid>) -> AppResult<V
                 r.code AS role_code, u.email IS NOT NULL AS registered, u.phone, p.whatsapp, p.hired_at, p.note,
                 p.birth_date, p.personal_tax_id,
                 u.discount_max_bp,
-                EXISTS (SELECT 1 FROM shift_staff ss WHERE ss.user_id = u.id AND ss.ended_at IS NULL) AS on_shift,
+                EXISTS (SELECT 1 FROM work_marks ss WHERE ss.user_id = u.id AND ss.ended_at IS NULL) AS on_shift,
                 l.at AS login_at, d.name AS login_device, b.issued_at AS badge_at, u.pin_temporary,
                 u.access_closed_at AS closed_at, u.access_closed_reason AS closed_reason
          FROM users u

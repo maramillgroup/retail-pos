@@ -72,7 +72,29 @@ export async function login(page: Page) {
   await expect(person(page).or(page.locator(".m-entry__own"))).toBeVisible();
   if (await person(page).count()) await pickPerson(page, /Дарья/);
   await typePin(page, readSeed().pin);
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+  await expect(bottom(page)).toBeVisible();
+}
+
+/** Меню внизу: пять постоянных кнопок (ADR-0127). */
+export const bottom = (page: Page) => page.getByRole("navigation", { name: "Меню" });
+/** Действия документа, карточки и выбранных строк — на месте меню. */
+export const actions = (page: Page) => page.getByRole("group", { name: "Действия" });
+
+/** «+» списка: один способ — сразу форма, несколько — лист с выбором. */
+export async function add(page: Page, name: string) {
+  const one = page.locator(".m-head").getByRole("button", { name, exact: true });
+  const many = page.locator(".m-head").getByRole("button", { name: "Добавить", exact: true });
+  await expect(one.or(many)).toBeVisible();
+  if (await one.count()) return one.click();
+  await many.click();
+  await page.getByRole("dialog", { name: "Добавить" }).getByRole("button", { name, exact: true }).click();
+}
+/** Шаг документа: «Шаг 2 Товары». */
+export const docStep = (page: Page, name: string) => page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name: new RegExp(`${name}$`) });
+/** Раздел — плиткой на «Главной». */
+export async function tile(page: Page, name: string) {
+  await page.evaluate(() => (window.location.hash = "#/home"));
+  await page.getByRole("navigation", { name: "Разделы" }).getByRole("button", { name, exact: true }).click();
 }
 
 /** Сдвиг строки пальцем: `by` — на сколько точек, вправо больше нуля. */
@@ -150,6 +172,8 @@ async function centred(page: Page, where: string) {
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       while (walk.nextNode()) {
         const n = walk.currentNode;
+        // Число у значка стоит в его углу.
+        if ((n instanceof Element ? n : n.parentElement)?.closest(".m-badge")) continue;
         if (n instanceof Text && n.data.trim() && !n.parentElement?.closest(".uk-visually-hidden")) {
           const range = document.createRange();
           range.selectNodeContents(n);
@@ -290,20 +314,16 @@ const cameraFacts = (page: Page) =>
   });
 
 /** Закрыть смену без расхождения: следующая проверка откроет свою. */
-export async function closeShift(page: Page, step?: (n: number) => Promise<void>) {
+export async function closeShift(page: Page, look?: () => Promise<void>) {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   await page.getByRole("button", { name: "Закрыть смену" }).click();
   const w = page.getByRole("dialog", { name: "Закрытие смены" });
-  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
-  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
-  for (let i = 0; i < 3; i++) {
-    await page.waitForTimeout(600);
-    await step?.(i + 1);
-    await w.getByRole("button", { name: "Далее" }).click();
-  }
-  await page.waitForTimeout(600);
+  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
+  await w.getByLabel("Посчитано в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await expect(w.getByText("сходится", { exact: true })).toBeVisible();
+  await look?.();
   await w.getByRole("button", { name: "Закрыть смену" }).click();
-  await page.getByRole("dialog", { name: /^Смена № .+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Смена № .+ закрыта$/ })).toBeVisible();
   // Закрывший остаётся в программе, на «Главной» (замечание 1145).
   await expect(page.locator(".m-head").getByText("Главная", { exact: true })).toBeVisible();
 }

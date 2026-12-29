@@ -21,6 +21,7 @@ import {
   plural,
   dmy,
   todayIso,
+  usePhone,
   useNumbers,
   type Column,
 } from "@retail/ui-kit";
@@ -45,6 +46,7 @@ export function ShiftScreen({ session, storeName, id, checks, onLock }: { sessio
   const [share, setShare] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [look] = useReceiptLook(session);
+  const phone = usePhone() !== null;
   const [zOpen, setZOpen] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -63,6 +65,7 @@ export function ShiftScreen({ session, storeName, id, checks, onLock }: { sessio
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!d || !r) return <Skeleton />;
   const s = r.shift;
+  const noZ = s.status === "closed" && r.z_sum === null;
   const day = formatDateTime(s.opened_at).split(",")[0];
   // Не в день открытия смены — с датой (замечание 418).
   const hm = (iso: string | null) => (iso ? hhmm(iso, new Date(s.opened_at)) : "");
@@ -133,14 +136,14 @@ export function ShiftScreen({ session, storeName, id, checks, onLock }: { sessio
           actions={
             <DocActions
               primary={
-                s.status === "closed" &&
-                r.z_sum === null && (
+                noZ &&
+                !phone && (
                   <Button variant="secondary" onClick={() => setZOpen(true)}>
                     {tr("money.add_z_report")}
                   </Button>
                 )
               }
-              items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }]}
+              items={[...(noZ && phone ? [{ icon: "file" as const, label: tr("money.add_z_report"), short: tr("money.z_report"), onClick: () => setZOpen(true) }] : []), { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }]}
             />
           }
         />

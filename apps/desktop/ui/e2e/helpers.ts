@@ -276,53 +276,38 @@ export async function openMore(scope: Page | Locator) {
   await scope.getByRole("button", { name: /^Ещё поля/ }).click();
 }
 
-/** Закрытие смены, следующий шаг: 1 наличные → 2 размен → 3 Z-отчёт → 4 проверка (ADR-0078). */
-export async function closeStep(close: Locator, name: "Размен на завтра" | "Z-отчёт" | "Проверка") {
-  await close.getByRole("button", { name: "Далее" }).click();
-  await expect(close.locator("[aria-current=step]")).toContainText(name);
-}
-
-/**
- * Закрытие смены до конца с любого шага: без Z-отчёта (об этом сказано на «Проверке»), отложенные чеки удаляются.
- * Возвращает окно «Смена № N закрыта».
- */
-export async function finishShift(page: Page): Promise<Locator> {
+/** «Закрыть смену» в окне закрытия (ADR-0126); отложенные чеки удаляются. Возвращает номер закрытой смены. */
+export async function finishShift(page: Page): Promise<string> {
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  for (const step of ["Размен на завтра", "Z-отчёт", "Проверка"] as const) {
-    const now = (await close.locator("[aria-current=step]").innerText()).replace(/\s+/g, " ");
-    if (now.includes("Проверка") || (step === "Размен на завтра" && !now.includes("Наличные")) || (step === "Z-отчёт" && now.includes("Z-отчёт"))) continue;
-    await closeStep(close, step);
-  }
-  await expect(close.getByText(/^Z-отчёт внешней кассы не введён/)).toBeVisible();
   const held = close.getByRole("checkbox", { name: "Удалить отложенные чеки" });
   if (await held.isVisible()) await held.check();
   await close.getByRole("button", { name: "Закрыть смену" }).click();
-  const done = page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ });
-  await expect(done).toBeVisible();
-  return done;
+  const said = page.getByRole("status").filter({ hasText: /^Смена № \d+ закрыта$/ });
+  await expect(said).toBeVisible();
+  return (/№ (\d+)/.exec(await said.innerText()) ?? [])[1];
 }
 
-/**
- * «Готово» в окне закрытой смены: закрывший остаётся в программе и попадает на «Главную» (замечание 1145) — и снова в кассу,
- * к открытию смены.
- */
+/** После закрытия смены закрывший — на «Главной» (замечание 1145); отсюда снова в кассу, к открытию смены. */
 export async function leaveShift(page: Page) {
-  await page.getByRole("dialog", { name: /^Смена № \d+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
   await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
   await page.evaluate(() => (window.location.hash = "#/pos"));
   await expect(page.getByRole("button", { name: "Открыть смену" })).toBeVisible();
 }
 
-/** Открыть смену в окне «Открытие смены» (ADR-0113); `badges` — кого ещё отметить: бейджем в «Составе смены». */
+/** «На смене» (ADR-0128): значок с числом в верхней полосе или в кассе и окно со списком. */
+export const dutyIcon = (page: Page) => page.getByRole("button", { name: /^На смене: \d+$/ });
+export const dutyList = (page: Page) => page.getByRole("dialog", { name: "На смене", exact: true });
+
+/** Открыть смену в окне «Открытие смены» (ADR-0113); `badges` — кого ещё отметить: бейджем в окне «На смене». */
 export async function openTill(page: Page, ...badges: string[]) {
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   await dlg.getByRole("button", { name: "Открыть смену" }).click();
   await expect(dlg).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Касса", exact: true })).toBeVisible();
   if (badges.length > 0) {
-    await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
-    const crew = page.getByRole("dialog", { name: "Состав смены" });
-    const staff = crew.locator(".uk-rmk__staff");
+    await dutyIcon(page).click();
+    const crew = dutyList(page);
+    const staff = crew.locator("li");
     await expect(staff).toHaveCount(1);
     for (const [i, code] of badges.entries()) {
       await scanCode(page, code);
@@ -341,9 +326,9 @@ export async function openTill(page: Page, ...badges: string[]) {
 export async function closeShift(page: Page) {
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
-  await close.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await close.getByLabel("Посчитано в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
   await finishShift(page);
   await leaveShift(page);
 }

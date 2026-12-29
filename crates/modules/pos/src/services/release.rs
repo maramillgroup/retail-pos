@@ -30,7 +30,16 @@ pub async fn release(
     .bind(role)
     .fetch_all(&mut *conn)
     .await?;
-    for (tenant_id, shift, who) in &ended {
+    // На смене вне кассы право продавать ни при чём: заканчивается только закрытым доступом (ADR-0128).
+    let off_till: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+        "UPDATE duty_marks d SET ended_at = greatest(now(), d.started_at) FROM users u
+         WHERE u.id = d.user_id AND d.ended_at IS NULL AND u.id = $1 AND u.access_closed_at IS NOT NULL
+         RETURNING d.tenant_id, d.id, d.user_id",
+    )
+    .bind(user)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (tenant_id, shift, who) in ended.iter().chain(&off_till) {
         audit::record(
             conn,
             audit::Entry {

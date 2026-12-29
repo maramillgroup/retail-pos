@@ -14,7 +14,7 @@ export interface PosEnv {
 }
 
 /** Текст ошибки сервера; `null` — вход устарел, показан экран входа. */
-export function errText(env: PosEnv, e: unknown, fallback: string): string | null {
+export function errText(env: Pick<PosEnv, "onLock">, e: unknown, fallback: string): string | null {
   if (e instanceof RequestError && e.status === 401) {
     env.onLock(null);
     return null;

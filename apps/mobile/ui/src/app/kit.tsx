@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { PhoneKit } from "@retail/ui-kit";
+import { Bar } from "../ui/Bar";
 import { FilterChoice, FilterPeriod, FiltersPage } from "../ui/Filters";
 import { ActionSheet, IconBtn, Sheet } from "../ui/parts";
 
@@ -17,5 +18,5 @@ const Menu: PhoneKit["Menu"] = ({ title, items, onClose }) => (
   />
 );
 
-/** Детали экранов компьютера в телефонном виде: значки — в шапке телефона, фильтры — отдельной страницей, меню — листом снизу. */
-export const phoneKit = (slot: HTMLElement | null): PhoneKit => ({ slot, Tool: IconBtn, Sheet: Panel, Filters: FiltersPage, Choice: FilterChoice, Period: FilterPeriod, Menu });
+/** Детали экранов компьютера в телефонном виде: значки — в шапке телефона, фильтры — отдельной страницей, меню — листом снизу, действия — внизу экрана. */
+export const phoneKit = (slot: HTMLElement | null, act?: PhoneKit["act"]): PhoneKit => ({ slot, Tool: IconBtn, Sheet: Panel, Filters: FiltersPage, Choice: FilterChoice, Period: FilterPeriod, Menu, Bar, act });

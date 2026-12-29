@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin, openTill } from "./helpers";
+import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin, openTill, dutyList } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.17: 519, 520, 521, 523–527, 529–533, 602, 605–607, 609–611, 614. Проверки действиями (ADR-0030). */
@@ -187,25 +187,18 @@ test("касса: оплаченный заказ не берут второй �
   await expect(page.getByText("Не указано")).toHaveCount(0);
   await expect(page.getByText("Z-отчёт", { exact: true })).toHaveCount(0);
 
-  // 520, 521, 532: двойное «Далее» — один шаг, курсор в поле, у переключателя есть подпись, ошибка уходит.
+  // 521, 532: курсор в поле, Enter ведёт в следующее (ADR-0126), у переключателя есть подпись, ошибка уходит.
   await go(page, "#/pos");
   await add(page);
   await page.keyboard.press("F4");
   await page.getByRole("dialog", { name: "Отложенные чеки" }).getByRole("button", { name: /^Отложить текущий чек/ }).click();
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeFocused();
+  await expect(close.getByLabel("Посчитано в кассе")).toBeFocused();
   await page.keyboard.type("0");
   await expect(close).toContainText("сходится");
-  await close.getByRole("button", { name: "Далее" }).dblclick();
-  await expect(close.locator("[aria-current=step]")).toContainText("Размен на завтра");
-  await expect(close.locator("input").first()).toBeFocused();
-  await page.keyboard.type("0");
-  await expect(close.locator("input").first()).toHaveValue("0");
-  await close.getByRole("button", { name: "Далее" }).click();
-  await expect(close.locator("input").first()).toBeFocused();
-  await close.getByRole("button", { name: "Далее" }).click();
-  await expect(close.locator(".uk-rmk__row", { hasText: "возвраты" })).toContainText(/−20\s000/);
+  await page.keyboard.press("Enter");
+  await expect(close.getByLabel("Оставить на завтра")).toBeFocused();
   await expect(close.getByText("Удалить отложенные чеки", { exact: true })).toBeVisible();
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   await expect(close.getByRole("alert")).toContainText("Подтвердите удаление");
@@ -410,10 +403,14 @@ test("601: общие продажи — отметка с прошлого дн
       const res = await r.fetch();
       await r.fulfill({ response: res, json: withOld(await res.json()) });
     });
-    await page.route("**/pos/staff", async (r) => {
-      marked = r.request().postDataJSON().confirmation.by;
-      old = false;
-      await r.fulfill({ json: await call("GET", "/pos/state") });
+    await page.route("**/pos/duty", async (r) => {
+      if (r.request().method() === "POST") {
+        marked = r.request().postDataJSON().confirmation.by;
+        old = false;
+        return r.fulfill({ json: await call("GET", "/pos/duty") });
+      }
+      const b = (await call("GET", "/pos/duty")) as { people: { name: string; stale: boolean }[] };
+      await r.fulfill({ json: { ...b, people: b.people.map((x) => ({ ...x, stale: old && x.name.startsWith("Татьяна") })) } });
     });
     // Касса узнаёт сама, без перезахода.
     await expect(warn).toBeVisible({ timeout: 20_000 });
@@ -426,7 +423,7 @@ test("601: общие продажи — отметка с прошлого дн
     await page.getByRole("button", { name: "Готово" }).click();
 
     await page.getByRole("button", { name: "Отметиться заново" }).click();
-    const crew = page.getByRole("dialog", { name: "Состав смены" });
+    const crew = dutyList(page);
     await expect(crew.getByText(/^отметка с прошлого дня, /)).toBeVisible();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(crew.getByText(/^отметка с прошлого дня, /)).toHaveCount(0);

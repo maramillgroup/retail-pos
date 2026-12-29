@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { fits, login, opener, register, swipe, watch } from "./helpers";
+import { actions, add, bottom, docStep, fits, login, opener, register, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -60,53 +60,166 @@ test("«+»: форма новой записи открывается и зак
 
 test("расход: месяц — словом", async () => {
   await open("#/money/expenses");
-  const row = page.locator(".m-rows .m-row").first();
+  // Расход от списания открывает само списание — нужен записанный вручную.
+  const row = page.locator(".m-rows .m-row", { hasNotText: "Списания" }).first();
+  await page.waitForTimeout(500);
   if (!(await row.count())) {
     await open("#/money/expenses?new=1");
+    await page.getByLabel(/^Статья/).first().click();
+    await page.getByRole("option").first().click();
+    await page.getByRole("radio", { name: "Банковский счёт" }).click();
     await page.getByLabel(/^Сумма/).first().fill("5000");
-    await page.getByRole("button", { name: /^(Записать|Добавить|Сохранить)/ }).last().click();
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.locator(".uk-page")).toHaveCount(0);
     await open("#/money/expenses");
   }
   await row.click();
   await expect(page.locator(".m-facts", { hasText: "Месяц" })).toContainText(/[А-Я][а-я]+ 20\d\d/);
 });
 
-test("строка списка: сдвиг влево — действия, долгое нажатие — выделение", async () => {
-  await open("#/stock/products");
-  const row = page.locator(".m-rows .m-row").first();
-  await swipe(page, row, -200);
-  await expect(page.locator(".m-swipe__side[data-at=right]").first().getByRole("button", { name: "Поделиться" })).toBeVisible();
-  await row.click();
-  await swipe(page, row, 90);
-  await page.locator(".m-swipe__side[data-at=left]").first().getByRole("button", { name: "Печать" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const box = await row.boundingBox();
+const side = (at: "left" | "right") => page.locator(`.m-swipe__side[data-at=${at}]:not([hidden])`);
+const preview = () => page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Продолжить" }) });
+const shut = () => preview().getByRole("button", { name: "Отмена" }).click();
+
+test("сдвиг вправо — «Поделиться»: окно с видом, список на месте", async () => {
+  for (const [list, title] of [["stock/products", ""], ["stock/receipts", "Приёмка №"], ["stock/writeoffs", "Списание №"]] as const) {
+    await open(`#/${list}`);
+    // Черновиком не делятся: у него этого действия нет.
+    const row = (list === "stock/products" ? page.locator(".m-rows .m-row") : page.locator(".m-rows .m-row", { hasText: "Проведён" })).first();
+    await swipe(page, row, 90);
+    await side("left").getByRole("button", { name: "Поделиться" }).click();
+    await expect(preview(), list).toContainText(title);
+    await fits(page, `${list}: поделиться`);
+    await shut();
+    await expect(preview()).toHaveCount(0);
+    await expect(page.locator(".m-act"), list).toHaveCount(0);
+    await expect(row, list).toBeVisible();
+  }
+});
+
+test("люди: вправо — «Позвонить», влево — WhatsApp", async () => {
+  await open("#/stock/suppliers");
+  await swipe(page, page.locator(".m-rows .m-row").first(), 90);
+  await expect(side("left").getByRole("button")).toHaveText(["Позвонить"]);
+  await open("#/home");
+  await open("#/sales/customers");
+  await swipe(page, page.locator(".m-rows .m-row").first(), -90);
+  await expect(side("right").getByRole("button")).toHaveText(["WhatsApp"]);
+});
+
+test("сдвиг влево у проведённого — «Отменить»: причина и PIN-код, передумали — список на месте", async () => {
+  // Последнее — демо-списание: первое могли начать на другом телефоне прежние проверки.
+  await open("#/stock/writeoffs");
+  await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).last(), -90);
+  await side("right").getByRole("button", { name: "Отменить" }).click();
+  const ask = page.getByRole("dialog").last();
+  await expect(ask.getByLabel(/^Причина/).first()).toBeVisible();
+  await expect(ask.locator(".uk-pinpad")).toBeVisible();
+  await ask.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(page.locator(".m-act")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Склад" })).toBeVisible();
+});
+
+test("«Отменить» у документа с другого устройства: сначала «Продолжить здесь», дальше причина и PIN-код", async () => {
+  await open("#/stock/writeoffs");
+  // Списание проведено на этом телефоне; сервер отвечает, что оно начато на другом, пока его не заберут.
+  let away = true;
+  await page.route(/\/stock\/documents\/[^/]+$/, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), elsewhere: away ? "Телефон на складе" : null } });
+  });
+  await page.route(/\/sync\/phone\/take$/, async (route) => {
+    away = false;
+    await route.fulfill({ status: 204 });
+  });
+  const cancel = async () => {
+    await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).first(), -90);
+    await side("right").getByRole("button", { name: "Отменить" }).click();
+  };
+  const ask = page.getByRole("dialog", { name: "Документ с другого устройства" });
+  await cancel();
+  await expect(ask).toContainText("Телефон на складе");
+  await ask.getByRole("button", { name: "Закрыть" }).click();
+  await expect(page.locator(".m-act")).toHaveCount(0);
+  await cancel();
+  await ask.getByRole("button", { name: "Продолжить здесь" }).click();
+  await expect(page.getByRole("dialog").last().getByLabel(/^Причина/).first()).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  await page.getByRole("dialog").last().getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(page.locator(".m-act")).toHaveCount(0);
+  await page.unrouteAll();
+});
+
+test("удержание — выбрать несколько: «Поделиться» и «Выбрать все», проведённые не удаляют", async () => {
+  await open("#/stock/receipts");
+  const rows = page.locator(".m-rows .m-row");
+  const done = page.locator(".m-rows .m-row", { hasText: "Проведён" });
+  const box = await done.first().boundingBox();
   if (!box) throw new Error("нет строки");
   await page.mouse.move(box.x + 100, box.y + 20);
   await page.mouse.down();
   await page.waitForTimeout(600);
   await page.mouse.up();
-  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(done.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Выбрано: 1" })).toBeVisible();
+  await expect(bottom(page)).toBeHidden();
   await fits(page, "выделение");
+  await expect(actions(page).getByRole("button", { name: "Удалить" })).toHaveAttribute("aria-disabled", "true");
+  await actions(page).getByRole("button", { name: "Удалить" }).click({ force: true });
+  await expect(page.locator(".m-toast")).toContainText(/чернов/);
+  await actions(page).getByRole("button", { name: "Выбрать все" }).click();
+  await expect(page.locator('.m-row[aria-pressed="true"]')).toHaveCount(await rows.count());
+  await actions(page).getByRole("button", { name: "Поделиться" }).click();
+  await expect(preview()).toBeVisible();
+  await shut();
+  await page.getByRole("button", { name: "Снять выбор" }).click();
+  await expect(bottom(page)).toBeVisible();
+});
+
+test("несколько черновиков удаляются с вопросом", async () => {
+  await open("#/stock/revaluations");
+  await add(page, "Новая переоценка");
+  await docStep(page, "Товары").click();
+  await actions(page).getByRole("button", { name: "Добавить товар" }).click();
+  await page.getByRole("combobox").first().fill("туфли");
+  await page.getByRole("option").first().click();
+  await page.getByLabel("Новая цена").fill("19990");
+  await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
+  await expect(page.getByText("Сохранено")).toBeVisible();
+  await open("#/stock/revaluations");
+  const drafts = page.locator(".m-rows .m-row", { hasText: "Черновик" });
+  const n = await drafts.count();
+  expect(n).toBeGreaterThan(0);
+  const box = await drafts.first().boundingBox();
+  if (!box) throw new Error("нет строки");
+  await page.mouse.move(box.x + 100, box.y + 20);
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+  await actions(page).getByRole("button", { name: "Удалить" }).click();
+  const ask = page.getByRole("dialog", { name: /Удалить/ });
+  await fits(page, "удалить черновик");
+  await ask.getByRole("button", { name: "Удалить" }).click();
+  await expect(drafts).toHaveCount(n - 1);
+  await expect(bottom(page)).toBeVisible();
 });
 
 test("сдвинута только одна строка: другая, прокрутка и нажатие мимо её закрывают", async () => {
   await open("#/");
   await open("#/stock/products");
   const rows = page.locator(".m-rows .m-row");
-  const opened = page.locator(".m-swipe__side[data-at=right]:not([hidden])");
-  await swipe(page, rows.nth(0), -200);
+  const opened = side("left");
+  await swipe(page, rows.nth(0), 200);
   await expect(opened).toHaveCount(1);
-  await swipe(page, rows.nth(2), -200);
+  await swipe(page, rows.nth(2), 200);
   await expect(opened).toHaveCount(1);
-  await expect(page.locator(".m-swipe").nth(2).locator(".m-swipe__side[data-at=right]")).toBeVisible();
+  await expect(page.locator(".m-swipe").nth(2).locator(".m-swipe__side[data-at=left]")).toBeVisible();
   // Нажатие на соседнюю строку закрывает сдвинутую и ничего не открывает.
   await rows.nth(0).click();
   await expect(opened).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Склад" })).toBeVisible();
-  await swipe(page, rows.nth(1), -200);
+  await swipe(page, rows.nth(1), 200);
   await expect(opened).toHaveCount(1);
   await page.locator(".m-scroll").evaluate((el) => el.dispatchEvent(new Event("scroll")));
   await expect(opened).toHaveCount(0);
@@ -216,43 +329,52 @@ test("«Табель и зарплата»: месяц строками, в ка
   await expect(page.getByRole("button", { name: "Выплатить" })).toBeVisible();
 });
 
-test("«Фото товара» — у каждого списка своё, в «⋯»", async () => {
+test("вид списков: поля и фото строки выбирают у каждого списка отдельно", async () => {
   const photos = page.locator(".m-row .m-photo");
-  const pick = async (name: string) => {
-    await page.locator(".m-head").getByRole("button", { name: /^(Ещё|Действия)/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name }).click();
+  const pick = async (list: string, field: string) => {
+    await open("#/home");
+    await open("#/settings/phone");
+    await page.getByRole("button", { name: /Что показывать в строке/ }).click();
+    await page.getByRole("dialog").last().getByRole("button", { name: list, exact: true }).click();
+    await page.getByRole("dialog").last().getByRole("switch", { name: field, exact: true }).click();
+    await fits(page, `поля: ${list}`);
   };
   await open("#/stock/products");
   await expect(photos.first()).toBeVisible();
-  await pick("Убрать фото товара");
-  await expect(page.locator(".m-row").first()).toBeVisible();
+  const first = page.locator(".m-rows .m-row").first();
+  await expect(first).toContainText(/D-\d/);
+  await pick("Товары", "Фото товара");
+  await pick("Товары", "Артикул");
+  await open("#/stock/products");
+  await expect(first).toBeVisible();
   await expect(photos).toHaveCount(0);
-  // В приёмке фото остались, выключаются отдельно.
+  await expect(first).not.toContainText(/D-\d/);
+  // В приёмке фото и артикул остались.
   await open("#/stock/receipts");
   await page.locator(".m-row", { hasText: "Проведён" }).first().click();
   await expect(photos.first()).toBeVisible();
-  await pick("Убрать фото товара");
-  await expect(photos).toHaveCount(0);
-  await pick("Показывать фото товара");
-  await expect(photos.first()).toBeVisible();
-  // Выбор запоминается за списком.
+  await pick("Товары", "Фото товара");
+  await pick("Товары", "Артикул");
   await open("#/stock/products");
-  await expect(page.locator(".m-row").first()).toBeVisible();
-  await expect(photos).toHaveCount(0);
-  await pick("Показывать фото товара");
   await expect(photos.first()).toBeVisible();
-
+  await expect(first).toContainText(/D-\d/);
 });
 
-test("правка сотрудника: форма закрывает карточку, название — в шапке", async () => {
-  await open("#/staff/employees");
-  await page.locator(".m-rows .m-row").first().click();
-  await page.locator(".m-head").getByRole("button", { name: "Изменить" }).click();
-  await expect(page.getByRole("heading", { name: "Изменить сотрудника" }).first()).toBeVisible();
-  await expect(page.locator(".m-desk .uk-kpis")).toBeHidden();
-  await expect(page.locator(".m-head").getByRole("button", { name: "Изменить" })).toHaveCount(0);
-  await page.locator(".m-head").getByRole("button", { name: "Назад" }).click();
-  await expect(page.locator(".m-desk .uk-kpis")).toBeVisible();
+test("«Изменить» в карточке: сразу поля, «Назад» и «Сохранить» возвращают к карточке", async () => {
+  for (const list of ["staff/employees", "stock/suppliers", "sales/customers"]) {
+    await open(`#/${list}`);
+    await page.locator(".m-rows .m-row").last().click();
+    const edit = actions(page).getByRole("button", { name: "Изменить" });
+    const save = page.locator(".uk-page").getByRole("button", { name: "Сохранить" });
+    await edit.click();
+    await expect(save, list).toBeVisible();
+    await page.locator(".m-head").getByRole("button", { name: "Назад" }).click();
+    await expect(edit, list).toBeVisible();
+    await expect(page.locator(".uk-page")).toHaveCount(0);
+    await edit.click();
+    await save.click();
+    await expect(edit, list).toBeVisible();
+  }
 });
 
 test("поиск, уведомления и «Этот телефон»", async () => {
@@ -344,39 +466,30 @@ test("клавиатура телефона сама не открывается
   expect(await typing()).toBe(true);
 });
 
-test("«Все действия» открывает эту же запись, а не список; суммы не налезают на названия (замечание 956)", async () => {
-  for (const list of ["stock/products", "stock/receipts", "stock/writeoffs", "stock/revaluations", "stock/suppliers", "sales/customers"]) {
+test("карточка и документ: все действия внизу сразу, красное — последним", async () => {
+  for (const [list, names] of [
+    ["stock/products", ["Переоценить", "Поделиться"]],
+    ["stock/receipts", ["Поделиться", "Отменить"]],
+    ["stock/writeoffs", ["Поделиться", "Отменить"]],
+    ["stock/revaluations", ["Поделиться", "Отменить"]],
+    ["stock/suppliers", ["Позвонить", "WhatsApp", "Изменить", "Удалить"]],
+    ["sales/customers", ["Позвонить", "WhatsApp", "Поделиться", "Изменить", "Удалить"]],
+  ] as const) {
     await open(`#/${list}`);
-    await page.locator(".m-rows .m-row").last().click();
-    await page.getByRole("button", { name: "Действия" }).first().click();
-    await page.getByRole("button", { name: "Все действия" }).click();
-    await expect(page.locator(".m-desk"), list).toBeVisible();
-    await page.waitForTimeout(700);
-    // В списке есть «Поиск» и лента разделов, в записи их нет.
-    await expect(page.locator(".m-head").getByRole("button", { name: "Поиск" }), list).toHaveCount(0);
-    await fits(page, `${list}: запись`);
-    const over = await page.evaluate(() =>
-      [...document.querySelectorAll(".uk-prow")].filter((r) => {
-        const value = r.querySelector(".uk-prow__value")?.getBoundingClientRect();
-        const name = r.querySelector(".uk-prow__name");
-        if (!value || !name) return false;
-        const text = document.createRange();
-        text.selectNodeContents(name);
-        return [...text.getClientRects()].some((q) => q.right > value.left + 1 && q.bottom > value.top + 1 && q.top < value.bottom - 1);
-      }).length,
-    );
-    expect(over, list).toBe(0);
+    const rows = page.locator(".m-rows .m-row");
+    await (list.startsWith("stock/") && !/products|suppliers/.test(list) ? rows.filter({ hasText: "Проведён" }) : rows).last().click();
+    await expect(actions(page).getByRole("button"), list).toHaveText([...names]);
+    await expect(bottom(page)).toBeHidden();
+    await fits(page, `${list}: действия`);
   }
 });
 
-test("окно печати: кнопки на месте, даже когда настройки длиннее экрана (замечание 958)", async () => {
+test("«Поделиться»: кнопки на месте, даже когда настройки длиннее экрана (замечание 958)", async () => {
   const size = page.viewportSize() ?? { width: 393, height: 727 };
   await open("#/analytics/sellers");
   await page.setViewportSize({ width: 360, height: 420 });
-  await page.getByRole("button", { name: "Действия" }).or(page.getByRole("button", { name: /Поделиться/ })).first().click();
-  const w = page.getByRole("dialog").last();
-  if (!(await w.locator(".uk-sh__foot").count())) await w.getByRole("button", { name: /Поделиться/ }).click();
-  const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Печать" });
+  await page.getByRole("button", { name: /Поделиться/ }).first().click();
+  const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Продолжить" });
   await expect(print).toBeInViewport({ ratio: 1 });
   await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
   await expect(print).toBeInViewport({ ratio: 1 });

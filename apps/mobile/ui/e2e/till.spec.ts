@@ -206,23 +206,28 @@ test("сканер: камера браузера читает штрихкод,
   }
 });
 
-test("состав смены: у круглых цифр значок бейджа, лишней просьбы нет (замечания 963, 1150)", async () => {
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
-  await expect(win("Состав смены").getByRole("button", { name: "Окончание работы" })).toBeVisible();
-  await win("Состав смены").getByRole("button", { name: "Отметить сотрудника" }).click();
-  const w = win("Отметить сотрудника");
+test("«На смене»: у круглых цифр значок бейджа, лишней просьбы нет (замечания 963, 1150)", async () => {
+  await page.getByRole("button", { name: "На смене: 1" }).click();
+  await expect(win("На смене").getByRole("button", { name: /^Закончить: / })).toBeVisible();
+  await win("На смене").getByRole("button", { name: "Добавить" }).click();
+  const w = win("Добавить на смену");
   await expect(w.locator(".uk-pinpad").getByRole("button", { name: "Сканировать бейдж" })).toBeVisible();
   expect(await w.innerText()).not.toMatch(/бейдж|PIN/);
-  await w.getByRole("button", { name: "Закрыть" }).click();
-  await win("Состав смены").getByRole("button", { name: "Закрыть" }).click();
-  await expect(win("Состав смены")).toHaveCount(0);
+  await w.getByRole("button", { name: "Отмена" }).click();
+  await win("На смене").getByRole("button", { name: "Закрыть" }).click();
+  await expect(win("На смене")).toHaveCount(0);
+  // Тот же значок — на «Главной»; последний в кассе «Закончить» попадает на её закрытие (ADR-0128).
+  await open("#/home");
+  await page.getByRole("button", { name: "На смене: 1" }).click();
+  await win("На смене").getByRole("button", { name: /^Закончить: / }).click();
+  await expect(win("Закрытие смены")).toContainText("последний сотрудник в кассе");
+  await win("Закрытие смены").getByRole("button", { name: "Закрыть", exact: true }).click();
+  await expect(win("Закрытие смены")).toHaveCount(0);
 });
 
 test("возврат из карточки чека", async () => {
   await open("#/sales/checks");
   await page.locator(".m-rows .m-row").first().click();
-  await page.getByRole("button", { name: "Действия" }).click();
   await page.getByRole("button", { name: "Оформить возврат" }).click();
   const w = win(/^Возврат по чеку/);
   await expect(w).toBeVisible();
@@ -257,10 +262,13 @@ test("возврат: чек находится по мере набора но�
 });
 
 test("закрытие смены: деньги сходятся, смена видна в «Финансы › Касса»", async () => {
-  await closeShift(page, async (n) => {
-    // Номера шагов видны у всех, а не только у текущего (замечание 830).
-    for (const i of await win("Закрытие смены").locator(".uk-rmk__steps i").all()) expect(await i.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(10);
-    await readable(page, `закрытие смены, шаг ${n}`);
+  await closeShift(page, async () => {
+    const w = win("Закрытие смены");
+    // Всё на одном экране: главная кнопка видна без прокрутки, Z-отчёт раскрывается (ADR-0126).
+    await expect(w.getByRole("button", { name: "Закрыть смену" })).toBeInViewport({ ratio: 1 });
+    await w.getByRole("button", { name: /^Z-отчёт внешней кассы/ }).click();
+    await expect(w.getByLabel("Номер")).toBeVisible();
+    await readable(page, "закрытие смены");
   });
   await open("#/money/cash");
   await page.locator(".m-rows .m-row").first().click();

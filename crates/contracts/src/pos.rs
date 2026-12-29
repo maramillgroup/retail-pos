@@ -28,6 +28,26 @@ pub struct PosState {
     pub shared_sales: bool,
 }
 
+/// «На смене» (ADR-0128): кто сейчас на смене во всём магазине.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DutyState {
+    pub people: Vec<DutyPerson>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DutyPerson {
+    pub user_id: Uuid,
+    pub name: String,
+    pub role_name: String,
+    pub started_at: String,
+    /// Отметка с прошлого дня при общих продажах за день: сотрудника можно добавить заново (замечание 601).
+    pub stale: bool,
+    /// Последний в кассе этого устройства: «Закончить» ведёт к её закрытию.
+    pub closes_till: bool,
+}
+
 /// Смена, открытая на другом компьютере; суммы — по чекам, которые он успел передать.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

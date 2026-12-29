@@ -39,11 +39,17 @@ export function tabsOf(me: Me, section: Section): TabItem[] {
         ["sizes", tr("analytics.tab_sizes"), "#/analytics/sizes", true],
         ["sellers", tr("analytics.tab_sellers"), "#/analytics/sellers", true],
       ]);
-    case "staff":
+    // «Мой профиль» — у каждого: владельцу последним, остальным первым.
+    case "staff": {
+      const own: [string, string, string, boolean] = ["me", tr("app.my_profile"), "#/staff/me", true];
+      const people = can("staff.view");
       return list([
+        ...(people ? [] : [own]),
         ["employees", tr("settings.employees"), "#/staff/employees", can("staff.view")],
         ["timesheet", tr("settings.timesheet_and_pay"), "#/staff/timesheet", can("staff.timesheet.view")],
+        ...(people ? [own] : []),
       ]);
+    }
     case "assistant":
       return list([
         ["chat", tr("assistant.chat"), "#/assistant", can("ai.chat")],

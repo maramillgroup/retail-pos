@@ -51,7 +51,7 @@ export function Notifications({ onRead }: { onRead: () => void }) {
         if (href) go(href);
         return true;
       },
-      menu: (env, reload) => [
+      tools: (env, reload) => [
         {
           key: "all",
           label: tr("m.read_all"),
@@ -64,6 +64,7 @@ export function Notifications({ onRead }: { onRead: () => void }) {
         },
         { key: "settings", label: tr("m.notify_settings"), icon: "settings", run: () => go("#/settings/notify") },
       ],
+      act: () => null,
       empty: tr("m.no_news"),
     }),
     [onRead],

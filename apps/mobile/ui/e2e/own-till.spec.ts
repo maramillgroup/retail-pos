@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, login, opener, readSeed, register, watch } from "./helpers";
+import { bottom, closeShift, login, opener, readSeed, register, tile, watch } from "./helpers";
 
 // 1146, ADR-0113: на личном телефоне программа нигде не спрашивает, кто работает.
 let page: Page;
@@ -34,27 +34,24 @@ test("открытие смены и чек — без выбора сотруд
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
 });
 
-test("«Состав смены» и меню: отмечать некого, вместо «Сменить сотрудника» — «Заблокировать»", async () => {
+test("«На смене» и меню: отмечать некого, вместо «Сменить сотрудника» — «Заблокировать»", async () => {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   const menu = page.getByRole("dialog").last();
   await expect(menu.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
-  await menu.getByRole("button", { name: "Состав смены" }).click();
-  await expect(win("Состав смены").getByRole("button", { name: "Окончание работы" })).toBeVisible();
-  await expect(win("Состав смены").getByRole("button", { name: "Отметить сотрудника" })).toHaveCount(0);
-  await win("Состав смены").getByRole("button", { name: "Закрыть" }).click();
+  await menu.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await page.getByRole("button", { name: "На смене: 1" }).click();
+  await expect(win("На смене").getByRole("button", { name: /^Закончить: / })).toBeVisible();
+  await expect(win("На смене").getByRole("button", { name: "Добавить" })).toHaveCount(0);
+  await win("На смене").getByRole("button", { name: "Закрыть" }).click();
   await open("#/home");
-  await page.getByRole("button", { name: "Меню" }).click();
+  // Личный телефон: кружка сотрудника на «Главной» нет, «Заблокировать» — в «Моём профиле».
+  await expect(page.locator(".m-me")).toHaveCount(0);
+  await tile(page, "Персонал");
+  await page.getByRole("navigation", { name: "Персонал" }).getByRole("button", { name: "Мой профиль" }).click();
   await expect(page.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
   await page.getByRole("button", { name: "Заблокировать" }).click();
   await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
   await login(page);
-  // И в меню сотрудника на «Главной»: менять некого, остальное такое же.
-  await page.locator(".m-me").click();
-  const mine = page.getByRole("dialog", { name: /^Дарья/ });
-  await expect(mine.getByRole("button", { name: "Мой профиль" })).toBeVisible();
-  await expect(mine.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
-  await mine.getByRole("button", { name: "Заблокировать" }).click();
-  await expect(page.getByRole("button", { name: "Цифра 1", exact: true })).toBeVisible();
 });
 
 test("код набирают раньше, чем загрузилось имя: вход после загрузки, «Выберите сотрудника» не появляется", async () => {
@@ -65,7 +62,7 @@ test("код набирают раньше, чем загрузилось имя
   await page.reload();
   for (const d of readSeed().pin) await page.getByRole("button", { name: `Цифра ${d}`, exact: true }).click();
   await expect(page.getByText("Выберите сотрудника")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Меню" })).toBeVisible();
+  await expect(bottom(page)).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
 });
 

@@ -14,6 +14,7 @@ import {
   outputFile,
   outputSheet,
   plural,
+  usePhone,
   printPage,
   sheetOrientation,
   sheetPaper,
@@ -192,6 +193,7 @@ export function PrintExport({
   onPrinted?: () => void;
   onClose: () => void;
 }) {
+  const phone = usePhone() !== null;
   const [settings, setSettings] = useState<PrintSettings | null>(null);
   const [company, setCompany] = useState<CompanyView | null>(null);
   const [saved, setSaved] = useState<Partial<Record<string, string[]>>>({});
@@ -577,11 +579,13 @@ export function PrintExport({
         hint={(c) => {
           if (c.form === LABELS) {
             if (badges) return null;
+            if (phone) return tr("print.labels_total_phone", { total, forms: plural(total, FORMS), paper: paperTitle(paper) });
             return tr("print.labels_total_hint", { total, forms: plural(total, FORMS), paper: paperTitle(paper), printer: printer ?? tr("print.printer_not_set") });
           }
           const f = formOf(c);
           if (!f) return null;
           if (isPoster(f)) return tr("print.poster_hint", { size: f.size });
+          if (phone && !(c.output !== "print" && c.file === "xlsx")) return tr("print.phone_hint");
           if (isTape(f)) return tr("print.tape_hint", { tape: prefs.receiptTape() });
           if (c.output !== "print" && c.file === "xlsx") return f.stamp ? tr("print.excel_list_hint") : tr("print.excel_doc_hint");
           return tr("print.pdf_hint", {

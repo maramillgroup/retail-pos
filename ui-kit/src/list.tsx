@@ -472,6 +472,8 @@ export interface MoreItem {
   title?: string;
   /** Короткая подпись на кнопке в широком окне: «Переоценить», «Этикетки» (замечание 89 к b1.6). */
   text?: string;
+  /** Подпись внизу экрана телефона, одно короткое слово: «Отменить», «Удалить». Нет — `text` или `label`. */
+  short?: string;
 }
 
 /**
@@ -551,23 +553,28 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
   const narrow = useNarrow(900);
   const shown = items.filter(Boolean);
   const phone = usePhone();
+  // «Изменить» главной кнопкой — тем же действием внизу (замечание 1126); «Выдать» — зелёной галочкой в шапке.
+  const main = phone && isValidElement<{ icon?: IconName; label: string; onClick?: () => void; href?: string }>(primary) ? primary.props : null;
+  const all: MoreItem[] = main?.icon === "pencil" ? [{ icon: "pencil", label: main.label, onClick: main.onClick }, ...shown] : shown;
+  const act = phone?.act;
+  useEffect(() => {
+    if (!act || act.started) return;
+    act.started = true;
+    const it = all.find((x) => x.icon === act.icon);
+    if (!it?.onClick || it.disabled) return act.onMissing(it?.title);
+    it.onClick();
+    act.onStart?.();
+  });
   if (phone) {
-    // Правка — своим значком, остальное — в «⋯»; главное действие — кнопкой под сведениями.
-    // «Изменить» главной кнопкой — тем же значком (замечание 1126).
-    const main = isValidElement<{ icon?: string; label: string; onClick?: () => void }>(primary) && primary.props.icon === "pencil" ? primary.props : null;
-    const edit = main ?? shown.find((it) => it.icon === "pencil" && !it.disabled && it.onClick);
-    const rest = shown.filter((it) => it !== edit);
+    if (act) return null;
+    const go = main?.icon === "pos" ? main : all.find((it) => it.icon === "pos");
+    const run = go && (() => (go.href ? (window.location.hash = go.href.replace(/^.*#/, "")) : go.onClick?.()));
+    const items = go ? all.filter((it) => it.icon !== "pos") : all;
     return (
       <>
-        {!main && primary}
-        {phone.slot &&
-          createPortal(
-            <>
-              {edit?.onClick && <phone.Tool icon="pencil" label={edit.label} onClick={edit.onClick} />}
-              {rest.length > 0 && <MoreMenu label={tr("kit.actions")} items={rest} />}
-            </>,
-            phone.slot,
-          )}
+        {main?.icon !== "pencil" && main?.icon !== "pos" && primary}
+        {go && run && phone.slot && createPortal(<phone.Tool icon="check" label={go.label} ok onClick={run} />, phone.slot)}
+        {items.length > 0 && <phone.Bar items={[...items.filter((i) => !i.danger), ...items.filter((i) => i.danger)]} />}
       </>
     );
   }
