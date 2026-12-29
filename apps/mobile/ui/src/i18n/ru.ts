@@ -81,7 +81,6 @@ export const ru = {
   "m.scan_to_check": "Товары в чек",
   "m.scan_aim": "Наведите камеру на штрихкод",
   "m.scan_each": "Каждая отсканированная коробка сразу попадает в чек",
-  "m.can_pick_many": "Можно выбрать несколько",
   "m.scan_done": "Готово",
   "m.scan_done_sum": "Готово · {qty} на {sum}",
   "m.step_goods": "Товары",

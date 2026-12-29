@@ -1271,7 +1271,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await page.getByRole("button", { name: "Фильтры" }).click();
     await page.getByRole("button", { name: "Сбросить" }).click();
     await pick(page, "Категория", "Лоферы");
-    await page.getByRole("group", { name: "Размеры" }).getByRole("button", { name: "38", exact: true }).click();
+    await pick(page, "Размер", "38");
     // Замечание 49 к b1.2: «от» больше «до» — ошибка у полей, фильтр не применяется.
     await page.getByLabel("Цена от").fill("30 000");
     await page.getByLabel("Цена до").fill("10 000");
@@ -1291,7 +1291,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await page.getByRole("button", { name: "Убрать фильтр «Размер 38»" }).click();
     // Несколько размеров сразу — таблетка «Размеры 37, 38».
     await page.getByRole("button", { name: "Фильтры" }).click();
-    for (const z of ["37", "38"]) await page.getByRole("group", { name: "Размеры" }).getByRole("button", { name: z, exact: true }).click();
+    for (const z of ["37", "38"]) await pick(page, "Размер", z);
     await page.getByRole("button", { name: /^Показать \d+ товар/ }).click();
     await page.getByRole("button", { name: "Убрать фильтр «Размеры 37, 38»" }).click();
     await page.getByRole("button", { name: /^Убрать фильтр «от 20.000.₸»$/ }).click();

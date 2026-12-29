@@ -1,11 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { FilterField, GroupList, Icon, groupsText, Pill, RangeCalendar, periodDates, periodTerms, periodText, type PhoneKit } from "@retail/ui-kit";
+import { fold, GroupList, Icon, groupsText, RangeCalendar, periodDates, periodTerms, periodText, type PhoneKit } from "@retail/ui-kit";
 import { tr } from "../i18n";
 import { IconBtn, Page } from "./parts";
 
-/** Столько вариантов с таким текстом помещается плитками в две строки; больше — отдельной страницей выбора. */
-const TILES = 4;
-const TILES_TEXT = 44;
+/** Длинному списку нужен поиск — как у `PickList` на компьютере. */
+const SEARCH_FROM = 8;
 
 /** «Сбросить» и зелёная галочка в шапке страницы: видны всегда, и при открытой клавиатуре (ADR-0102). */
 function Apply({ label, onReset, onDone, disabled }: { label: string; onReset?: () => void; onDone: () => void; disabled?: boolean }) {
@@ -46,98 +45,88 @@ function toggled(value: string, v: string, options: readonly Option[]): string {
   return next.length === options.length ? "" : next.join(";");
 }
 
-export const FilterChoice: PhoneKit["Choice"] = ({ label, value, options, many, empty = tr("kit.all"), onChange }) => {
+/** Список под полем: нажатие мимо закрывает, раскрыт всегда один (ADR-0136). */
+function useDrop() {
   const [open, setOpen] = useState(false);
-  const chosen = many ? listOf(value) : value ? [value] : [];
-  if (options.length <= TILES && options.map(([, t]) => t).join("").length < TILES_TEXT) {
-    const tile = (v: string, text: string, on: boolean) => (
-      <Pill key={v} selected={on} onClick={() => onChange(many ? toggled(value, v, options) : v)}>
-        {text}
-      </Pill>
-    );
-    return (
-      <FilterField label={label}>
-        {() => (
-          <div className="m-chipset" role="group" aria-label={label}>
-            {tile("", empty, chosen.length === 0)}
-            {options.map(([v, t]) => tile(v, t, chosen.includes(v)))}
-          </div>
-        )}
-      </FilterField>
-    );
-  }
-  const names = chosen.map((v) => options.find(([k]) => k === v)?.[1]).filter(Boolean);
-  const text = !chosen.length ? empty : names.length > 2 || !names.length ? tr("kit.chosen_count", { count: chosen.length }) : names.join(", ");
-  return (
-    <>
-      <Row label={label} value={text} on={chosen.length > 0} onClick={() => setOpen(true)} />
-      {open && (
-        <ChoicePage
-          label={label}
-          empty={empty}
-          value={value}
-          options={options}
-          many={many}
-          onDone={(v) => {
-            onChange(v);
-            setOpen(false);
-          }}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
-  );
-};
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector(".m-drop__l")?.scrollIntoView({ block: "nearest" });
+    const away = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("click", away, true);
+    return () => document.removeEventListener("click", away, true);
+  }, [open]);
+  return { open, setOpen, box };
+}
 
-/** Варианты на весь экран: одно значение выбирается нажатием, несколько — отмечаются и подтверждаются галочкой. */
-function ChoicePage({ label, empty, value, options, many, onDone, onClose }: { label: string; empty: string; value: string; options: readonly Option[]; many?: boolean; onDone: (v: string) => void; onClose: () => void }) {
-  const [draft, setDraft] = useState(value);
-  const chosen = many ? listOf(draft) : [draft];
-  const count = many ? chosen.length : 0;
-  const groups: { title: string; options: Option[] }[] = [{ title: "", options: [["", empty]] }];
+/** Варианты поля. Одно значение закрывает список, несколько — отмечаются, «Все» снимает отметки и закрывает. */
+function Options({ label, empty, value, options, many, onChange, onClose }: { label: string; empty: string; value: string; options: readonly Option[]; many?: boolean; onChange: (v: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const chosen = many ? listOf(value) : [value];
+  const find = fold(q.trim());
+  const groups: { title: string; options: Option[] }[] = find ? [] : [{ title: "", options: [["", empty]] }];
   for (const o of options) {
+    if (find && !fold(o[1]).includes(find)) continue;
     const last = groups[groups.length - 1];
     if (last && last.title === (o[2] ?? "")) last.options.push(o);
     else groups.push({ title: o[2] ?? "", options: [o] });
   }
   return (
-    <Page title={label} sub={many ? (count ? tr("kit.chosen_count", { count }) : tr("m.can_pick_many")) : undefined} onBack={onClose} tools={many && <Apply label={tr("common.done")} onReset={count ? () => setDraft("") : undefined} onDone={() => onDone(draft)} />}>
-      <div role={many ? "group" : "radiogroup"} aria-label={label}>
+    <div className="m-drop__l">
+      {options.length > SEARCH_FROM && <input className="m-drop__q" type="search" autoComplete="off" spellCheck={false} placeholder={tr("kit.search")} aria-label={tr("kit.search_in", { label })} value={q} onChange={(e) => setQ(e.target.value)} />}
+      <div className="uk-groups" role={many ? "group" : "radiogroup"} aria-label={label}>
         {groups.map((g) => (
           <Fragment key={g.title}>
-            {g.title && <h2 className="m-group">{g.title}</h2>}
-            <div className="m-block m-pick">
-              {g.options.map(([v, text]) => {
-                const on = v ? chosen.includes(v) : !draft;
-                return (
-                  <button key={v} type="button" role={many ? "checkbox" : "radio"} aria-checked={on} className="m-line" onClick={() => (many ? setDraft(toggled(draft, v, options)) : onDone(v))}>
-                    <span className="m-line__t">
-                      <b>{text}</b>
-                    </span>
-                    {on && <Icon name="check" size={22} strokeWidth={2.4} />}
-                  </button>
-                );
-              })}
-            </div>
+            {g.title && <h3>{g.title}</h3>}
+            {g.options.map(([v, text]) => {
+              const on = v ? chosen.includes(v) : !value;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  role={many ? "checkbox" : "radio"}
+                  aria-checked={on}
+                  onClick={() => {
+                    onChange(many ? toggled(value, v, options) : v);
+                    if (!many || !v) onClose();
+                  }}
+                >
+                  <span>{text}</span>
+                  {on && <Icon name="check" size={20} strokeWidth={2.4} />}
+                </button>
+              );
+            })}
           </Fragment>
         ))}
+        {!groups.length && <p>{tr("kit.nothing_found")}</p>}
       </div>
-    </Page>
+    </div>
   );
 }
 
-/** Варианты группами: список раскрывается под полем и прокручивается сам. */
-export const FilterGroups: PhoneKit["Groups"] = ({ label, groups, value, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) list.current?.scrollIntoView({ block: "nearest" });
-  }, [open]);
+export const FilterChoice: PhoneKit["Choice"] = ({ label, value, options, many, empty = tr("kit.all"), onChange }) => {
+  const { open, setOpen, box } = useDrop();
+  const chosen = many ? listOf(value) : value ? [value] : [];
+  const names = chosen.map((v) => options.find(([k]) => k === v)?.[1]).filter(Boolean);
+  const text = !chosen.length ? empty : names.length > 2 || !names.length ? tr("kit.chosen_count", { count: chosen.length }) : names.join(", ");
   return (
-    <div className="m-drop">
+    <div className="m-drop" ref={box}>
+      <Row label={label} value={text} on={chosen.length > 0} open={open} onClick={() => setOpen(!open)} />
+      {open && <Options label={label} empty={empty} value={value} options={options} many={many} onChange={onChange} onClose={() => setOpen(false)} />}
+    </div>
+  );
+};
+
+/** Варианты группами (ADR-0135). */
+export const FilterGroups: PhoneKit["Groups"] = ({ label, groups, value, onChange }) => {
+  const { open, setOpen, box } = useDrop();
+  return (
+    <div className="m-drop" ref={box}>
       <Row label={label} value={groupsText(groups, value) || tr("kit.all")} on={value !== ""} open={open} onClick={() => setOpen(!open)} />
       {open && (
-        <div ref={list} className="m-drop__l">
+        <div className="m-drop__l">
           <GroupList label={label} groups={groups} value={value} onChange={onChange} onAll={() => setOpen(false)} />
         </div>
       )}
@@ -146,49 +135,40 @@ export const FilterGroups: PhoneKit["Groups"] = ({ label, groups, value, onChang
 };
 
 export const FilterPeriod: PhoneKit["Period"] = ({ label, value, today, future, onChange }) => {
-  const [open, setOpen] = useState<"terms" | "days" | null>(null);
+  const [days, setDays] = useState(false);
+  const { open: terms, setOpen: setTerms, box } = useDrop();
   const [draft, setDraft] = useState(value);
-  const [all, ...terms] = periodTerms();
+  const [all, ...options] = periodTerms();
   const own = draft.includes("..");
   const { from, to } = periodDates(own ? draft : "", today);
-  const close = () => setOpen(null);
   return (
-    <div className="m-period">
-      <Row label={label} value={periodText(value)} on={value !== ""} onClick={() => setOpen("terms")} />
-      <IconBtn
-        icon="calendar"
-        label={tr("kit.pick_dates")}
-        accent={value.includes("..")}
-        onClick={() => {
-          setDraft(value);
-          setOpen("days");
-        }}
-      />
-      {open === "terms" && (
-        <ChoicePage
-          label={label}
-          empty={all[1]}
-          value={value}
-          options={terms}
-          onDone={(v) => {
-            onChange(v);
-            close();
+    <div className="m-drop" ref={box}>
+      <div className="m-period">
+        <Row label={label} value={periodText(value)} on={value !== ""} open={terms} onClick={() => setTerms(!terms)} />
+        <IconBtn
+          icon="calendar"
+          label={tr("kit.pick_dates")}
+          accent={value.includes("..")}
+          onClick={() => {
+            setTerms(false);
+            setDraft(value);
+            setDays(true);
           }}
-          onClose={close}
         />
-      )}
-      {open === "days" && (
+      </div>
+      {terms && <Options label={label} empty={all[1]} value={value} options={options} onChange={onChange} onClose={() => setTerms(false)} />}
+      {days && (
         <Page
           title={label}
           sub={from && to ? periodText(draft) : undefined}
-          onBack={close}
+          onBack={() => setDays(false)}
           tools={
             <Apply
               label={tr("common.done")}
               onReset={own ? () => setDraft("") : undefined}
               onDone={() => {
                 onChange(own ? draft : value.includes("..") ? "" : value);
-                close();
+                setDays(false);
               }}
             />
           }

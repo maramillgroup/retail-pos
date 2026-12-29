@@ -83,7 +83,6 @@ export const kk: Record<MobileKey, string> = {
   "m.scan_to_check": "Чекке тауарлар",
   "m.scan_aim": "Камераны штрихкодқа бағыттаңыз",
   "m.scan_each": "Әр сканерленген қорап бірден чекке түседі",
-  "m.can_pick_many": "Бірнешеуін таңдауға болады",
   "m.scan_done": "Дайын",
   "m.scan_done_sum": "Дайын · {qty}, {sum}",
   "m.step_goods": "Тауарлар",

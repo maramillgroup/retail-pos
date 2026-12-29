@@ -1107,12 +1107,6 @@ body {
   border-radius: 16px;
   padding: 0 14px;
 }
-.m-filters .uk-pill {
-  min-height: 44px;
-}
-.m-pick > .m-line > svg:last-child {
-  color: var(--accent-ink);
-}
 .m-period {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1640,11 +1634,6 @@ ol.m-steps li {
 }
 .m-done h2 {
   font-size: 24px;
-}
-.m-chipset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 :is(.m-app, .m-veil) .m-chip {
   min-height: 44px;
@@ -3175,7 +3164,7 @@ button.uk-pin-input__field {
   margin-top: 16px;
 }
 
-/* Список под полем фильтра (ADR-0135). */
+/* Список под полем фильтра (ADR-0136). */
 .m-drop {
   display: grid;
   gap: 6px;
@@ -3191,6 +3180,25 @@ button.uk-pin-input__field {
 }
 .m-drop__l .uk-groups button {
   min-height: 48px;
+  font-size: 16px;
+}
+.m-drop__l :is(h3, p) {
+  margin: 0;
+  padding: 12px 12px 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.m-drop__q {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--key);
+  color: var(--ink);
+  font: inherit;
   font-size: 16px;
 }
 .m-select[aria-expanded="true"] svg {
