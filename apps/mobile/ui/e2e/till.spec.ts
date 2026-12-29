@@ -243,7 +243,8 @@ test("1418: чек возврата из списка — «Поделиться
     await open("#/sales/checks");
     await swipe(page, page.locator(".m-rows .m-row").first(), 90);
     await page.locator(".m-swipe__side[data-at=left]:not([hidden])").getByRole("button", { name: "Поделиться" }).click();
-    const w = win(/^Возврат № /);
+    const w = win("Поделиться");
+    await expect(w).toContainText(/Возврат № /);
     await w.getByRole("radio", { name: "Копия чека" }).check();
     return w;
   };
