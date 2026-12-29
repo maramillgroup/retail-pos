@@ -18,6 +18,8 @@ import {
   Button,
   Segmented,
   ConfirmDialog,
+  useLeaveGuard,
+  usePhone,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentView, type ImportCheck, type ImportFile, type ImportRowInput, type ImportRowView, type References } from "../../../api/client";
 import { useCrumbs } from "../../../app/crumbs";
@@ -155,6 +157,9 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
   }, [error]);
   const fresh = doc !== null && doc.lines.length === 0;
   useDropEmptyDraft(session, "receipts", id, () => fresh && !imported.current);
+  // Телефон: заголовок и выход — в шапке экрана, вторых нет (замечание 1412); о загруженных строках спросит уход.
+  const phone = usePhone() !== null;
+  useLeaveGuard(phone && fresh && file !== null && !adding);
 
   useCrumbs([
     { label: tr("kit.stock"), href: "#/stock" },
@@ -387,19 +392,21 @@ export function ImportExcel({ env, id }: { env: StockEnv; id: string }) {
     <>
       {/* Номер прихода и выход: новый пустой приход — «Отмена» (черновик удаляется), открытый — «Назад к приходу»
           (замечания 67, 68 к b1.6). */}
-      <div className="uk-imp-head">
-        <h1 className="uk-imp-title">{doc.number === null ? tr("common.new_from_excel") : tr("receipt.excel_to_receipt", { doc: numSuffix(doc.number) })}</h1>
-        {fresh ? (
-          // Загруженные строки не выбрасываются молча (замечание 219).
-          <Button variant="secondary" onClick={() => (file ? setAskCancel(true) : replaceHash(stockHref("receipts")))}>
-            {tr("kit.cancel")}
-          </Button>
-        ) : (
-          <a className="uk-btn uk-btn--secondary" href={stockHref("receipts", id)}>
-            {tr("receipt.back_to_receipt")}
-          </a>
-        )}
-      </div>
+      {!phone && (
+        <div className="uk-imp-head">
+          <h1 className="uk-imp-title">{doc.number === null ? tr("common.new_from_excel") : tr("receipt.excel_to_receipt", { doc: numSuffix(doc.number) })}</h1>
+          {fresh ? (
+            // Загруженные строки не выбрасываются молча (замечание 219).
+            <Button variant="secondary" onClick={() => (file ? setAskCancel(true) : replaceHash(stockHref("receipts")))}>
+              {tr("kit.cancel")}
+            </Button>
+          ) : (
+            <a className="uk-btn uk-btn--secondary" href={stockHref("receipts", id)}>
+              {tr("receipt.back_to_receipt")}
+            </a>
+          )}
+        </div>
+      )}
       <div className="uk-imp-steps">
         {/* Шаг — блок, действие — кнопка внутри (ADR-0036 п. 1; замечание 213). */}
         {/* ✓ у шага 1 — только когда образец скачали; свой файл без образца ✓ не ставит (замечание 302). */}

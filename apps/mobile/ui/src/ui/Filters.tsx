@@ -101,7 +101,7 @@ function ChoicePage({ label, empty, value, options, many, onDone, onClose }: { l
     else groups.push({ title: o[2] ?? "", options: [o] });
   }
   return (
-    <Page title={label} sub={many ? (count ? tr("kit.chosen_count", { count }) : tr("m.can_pick_many")) : undefined} onBack={onClose} tools={many && <Apply label={tr("common.done")} onReset={count ? () => setDraft("") : undefined} onDone={() => onDone(draft)} />}>
+    <Page title={label} sub={count ? tr("kit.chosen_count", { count }) : undefined} onBack={onClose} tools={many && <Apply label={tr("common.done")} onReset={count ? () => setDraft("") : undefined} onDone={() => onDone(draft)} />}>
       <div role={many ? "group" : "radiogroup"} aria-label={label}>
         {groups.map((g) => (
           <Fragment key={g.title}>
@@ -126,16 +126,17 @@ function ChoicePage({ label, empty, value, options, many, onDone, onClose }: { l
   );
 }
 
-export const FilterPeriod: PhoneKit["Period"] = ({ label, value, today, future, onChange }) => {
+export const FilterPeriod: PhoneKit["Period"] = ({ label, value, today, future, terms: ownTerms, onChange }) => {
   const [open, setOpen] = useState<"terms" | "days" | null>(null);
   const [draft, setDraft] = useState(value);
-  const [all, ...terms] = periodTerms();
+  const [all, ...terms] = ownTerms ?? periodTerms();
+  const text = (ownTerms ?? []).find(([v]) => v === value)?.[1] ?? periodText(value);
   const own = draft.includes("..");
   const { from, to } = periodDates(own ? draft : "", today);
   const close = () => setOpen(null);
   return (
     <div className="m-period">
-      <Row label={label} value={periodText(value)} on={value !== ""} onClick={() => setOpen("terms")} />
+      <Row label={label} value={text} on={value !== ""} onClick={() => setOpen("terms")} />
       <IconBtn
         icon="calendar"
         label={tr("kit.pick_dates")}

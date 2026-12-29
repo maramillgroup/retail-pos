@@ -80,13 +80,13 @@ test("расход: месяц — словом", async () => {
 
 const side = (at: "left" | "right") => page.locator(`.m-swipe__side[data-at=${at}]:not([hidden])`);
 const preview = () => page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Продолжить" }) });
-const shut = () => preview().getByRole("button", { name: "Отмена" }).click();
+const shut = () => preview().getByRole("button", { name: "Закрыть" }).click();
 
 test("сдвиг вправо — «Поделиться»: окно с видом, список на месте", async () => {
   for (const [list, title] of [["stock/products", ""], ["stock/receipts", "Приёмка №"], ["stock/writeoffs", "Списание №"]] as const) {
     await open(`#/${list}`);
     // Черновиком не делятся: у него этого действия нет.
-    const row = (list === "stock/products" ? page.locator(".m-rows .m-row") : page.locator(".m-rows .m-row", { hasText: "Проведён" })).first();
+    const row = (list === "stock/products" ? page.locator(".m-rows .m-row") : page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ })).first();
     await swipe(page, row, 90);
     await side("left").getByRole("button", { name: "Поделиться" }).click();
     await expect(preview(), list).toContainText(title);
@@ -137,7 +137,7 @@ test("люди: вправо — «Позвонить», влево — WhatsApp
 test("сдвиг влево у проведённого — «Отменить»: причина и PIN-код, передумали — список на месте", async () => {
   // Последнее — демо-списание: первое могли начать на другом телефоне прежние проверки.
   await open("#/stock/writeoffs");
-  await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).last(), -90);
+  await swipe(page, page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ }).last(), -90);
   await side("right").getByRole("button", { name: "Отменить" }).click();
   const ask = page.getByRole("dialog").last();
   await expect(ask.getByLabel(/^Причина/).first()).toBeVisible();
@@ -165,7 +165,7 @@ test("«Отменить» у документа с другого устрой�
     await route.continue();
   });
   const cancel = async () => {
-    await swipe(page, page.locator(".m-rows .m-row", { hasText: "Проведён" }).first(), -90);
+    await swipe(page, page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ }).first(), -90);
     await side("right").getByRole("button", { name: "Отменить" }).click();
   };
   const ask = page.getByRole("dialog", { name: "Документ с другого устройства" });
@@ -185,7 +185,7 @@ test("«Отменить» у документа с другого устрой�
 test("удержание — выбрать несколько: «Поделиться» и «Выбрать все», проведённые не удаляют", async () => {
   await open("#/stock/receipts");
   const rows = page.locator(".m-rows .m-row");
-  const done = page.locator(".m-rows .m-row", { hasText: "Проведён" });
+  const done = page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ });
   const box = await done.first().boundingBox();
   if (!box) throw new Error("нет строки");
   await page.mouse.move(box.x + 100, box.y + 20);
@@ -383,7 +383,7 @@ test("вид списков: поля и фото строки выбирают 
   await expect(first).not.toContainText(/D-\d/);
   // В приёмке фото и артикул остались.
   await open("#/stock/receipts");
-  await page.locator(".m-row", { hasText: "Проведён" }).first().click();
+  await page.locator(".m-row", { hasText: /Проведен[ао]/ }).first().click();
   await expect(photos.first()).toBeVisible();
   await pick("Товары", "Фото товара");
   await pick("Товары", "Артикул");
@@ -512,7 +512,7 @@ test("карточка и документ: все действия внизу �
   ] as const) {
     await open(`#/${list}`);
     const rows = page.locator(".m-rows .m-row");
-    await (list.startsWith("stock/") && !/products|suppliers/.test(list) ? rows.filter({ hasText: "Проведён" }) : rows).last().click();
+    await (list.startsWith("stock/") && !/products|suppliers/.test(list) ? rows.filter({ hasText: /Проведен[ао]/ }) : rows).last().click();
     await expect(actions(page).getByRole("button"), list).toHaveText([...names]);
     await expect(bottom(page)).toBeHidden();
     await fits(page, `${list}: действия`);
@@ -528,7 +528,7 @@ test("«Поделиться»: кнопки на месте, даже когд�
   await expect(print).toBeInViewport({ ratio: 1 });
   await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
   await expect(print).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Отмена" }).last().click();
+  await page.locator(".uk-sh").getByRole("button", { name: "Закрыть" }).click();
   await page.setViewportSize(size);
 });
 

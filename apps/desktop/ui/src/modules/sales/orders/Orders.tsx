@@ -77,7 +77,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
     { key: "phone", off: true, title: tr("suppliers.phone"), text: contactPhone },
     { key: "channel", off: true, title: tr("sales.channel"), sortValue: (o) => channelText(o.channel), text: (o) => channelText(o.channel) },
     { key: "delivery", off: true, title: tr("orders.delivery"), sortValue: (o) => deliveryText(o.delivery), text: (o) => deliveryText(o.delivery) },
-    { key: "qty", off: true, title: tr("kit.qty"), align: "right", sortValue: (o) => o.qty, text: (o) => String(o.qty), cell: (o) => o.qty },
+    { key: "qty", off: true, title: tr("kit.quantity"), align: "right", sortValue: (o) => o.qty, text: (o) => String(o.qty), cell: (o) => o.qty },
     { key: "comment", off: true, title: tr("common.comment"), wrap: true, text: (o) => o.comment ?? "—" },
   ];
   const { columns, view, saveView, menu, sheet } = useListColumns(LIST, known, () => setPage(0));
@@ -141,7 +141,7 @@ export function Orders({ session, storeName, onLock }: { session: string; storeN
       emptyText={tr("orders.none_yet")}
       emptyAction={
         <Button variant="primary" onClick={() => setAdding(true)}>
-          {tr("orders.new")}
+          + {tr("orders.new")}
         </Button>
       }
       onClear={() => {

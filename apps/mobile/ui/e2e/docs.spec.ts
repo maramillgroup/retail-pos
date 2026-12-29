@@ -42,11 +42,9 @@ const post = async (pin = true) => {
   await step("Проверка").click();
   await fits(page, "проверка");
   await page.getByRole("button", { name: "Провести", exact: true }).click();
-  const anyway = page.getByRole("button", { name: "Провести всё равно" });
-  if (await anyway.count()) await anyway.click();
   if (pin) await confirmPin(page);
   else await page.getByRole("dialog").last().getByRole("button", { name: "Подтвердить", exact: true }).click();
-  await expect(page.locator(".m-price")).toContainText("Проведён");
+  await expect(page.locator(".m-price")).toContainText(/Проведен[ао]/);
 };
 
 test("приёмка по шагам: накладная, товар со сканера, повторный скан — ещё одна пара, убрать и вернуть, проведение", async () => {
@@ -113,7 +111,7 @@ test("переоценка по шагам: новая цена, действи�
   await expect(actions(page).getByRole("button", { name: /Удалить/ })).toBeVisible();
   await post();
   // Переоценка закупку не меняет: такой строки у неё нет (замечание 832).
-  await expect(page.getByText("Сумма закупки")).toHaveCount(0);
+  await expect(page.getByText("Сумма закупа")).toHaveCount(0);
 });
 
 test("инвентаризация: камера вместо сканера считает товар на месте, ответ виден под камерой", async () => {
@@ -137,12 +135,7 @@ test("инвентаризация: камера вместо сканера с�
   await open("#/stock/inventory?new=1");
   await page.getByRole("radio", { name: /Частичная/ }).click();
   await page.getByRole("button", { name: "Начать счёт", exact: true }).click();
-  // Начало счёта — без PIN-кода (ADR-0119).
-  const begin = page.getByRole("dialog", { name: "Начать частичную инвентаризацию?" });
-  await expect(begin).toBeVisible();
-  await expect(begin.locator("input")).toHaveCount(0);
-  await begin.getByRole("button").last().click();
-  await expect(begin).toBeHidden();
+  // Начало счёта — сразу, без PIN-кода и второго окна (ADR-0119, замечание 1352).
   const place = page.getByRole("button", { name: "Выбрать место из списка" });
   await expect(place.or(page.getByRole("button", { name: /^Ввести PIN.код$/ })).first()).toBeVisible();
   if (!(await place.count())) {

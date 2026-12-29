@@ -301,9 +301,9 @@ div.imp-step { cursor: default; }
 /* «Удалено · Отменить» (undo.tsx). */
 /* Поверх содержимого внизу окна — не сдвигает таблицу (замечание 13 к b1.2). */
 /* «Отменить» — там же и того же вида, что все сообщения о результате: внизу по центру (замечание 127 к b1.6). */
-.uk-undo { position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: var(--space-3); max-width: calc(100vw - 32px); padding: var(--space-3) var(--space-5); border-radius: var(--radius); background: var(--tooltip-bg); color: var(--tooltip-ink); box-shadow: var(--shadow-pop); font-size: var(--text-table); }
+.uk-undo { position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: var(--space-3); max-width: calc(100vw - 32px); padding: var(--space-3) var(--space-5); border-radius: var(--radius); font-size: var(--text-14); font-weight: 600; }
 .uk-undo button { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: var(--space-1) var(--space-1); border-radius: var(--radius); }
-.uk-undo button:hover { background: var(--on-dark-hover); }
+.uk-undo button:hover { background: var(--surface); }
 
 /* Фильтр «Размер» — несколько размеров кнопками (замечание 49 к b1.2). */
 .uk-prod-size-pick { display: flex; flex-wrap: wrap; gap: var(--space-1); }

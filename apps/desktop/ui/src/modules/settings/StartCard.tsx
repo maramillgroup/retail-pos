@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, ErrorBanner, Pill, SettingsGroup, Skeleton } from "@retail/ui-kit";
+import { Button, ErrorBanner, PickList, SettingsGroup, Skeleton } from "@retail/ui-kit";
 import { api, type Me, type StoreLook } from "../../api/client";
 import { useBootPlay } from "../../app/boot-player";
 import { tr } from "../../i18n";
@@ -64,16 +64,18 @@ export function StartCard({ session, name, logoId, onStore }: StoreStart) {
     setAgain((n) => n + 1);
     void look.put(p).then(setError);
   };
-  const pills = (label: string, options: [string, string][], key: keyof StoreLook, fonts = false) => (
-    <div className="uk-nset-field" role="radiogroup" aria-label={label}>
+  // Списком, а не россыпью кнопок (замечание 1420); названия шрифтов — своим шрифтом.
+  const pick = (label: string, options: [string, string][], key: keyof StoreLook, fonts = false) => (
+    <div className="uk-nset-field">
       <span className="uk-nset-field__label">{label}</span>
-      <span className="uk-nset-chips">
-        {options.map(([code, title]) => (
-          <Pill key={code} radio selected={v?.[key] === code} onClick={() => put({ [key]: code })}>
-            {fonts ? <span className={`uk-font uk-font-${code}`}>{title}</span> : title}
-          </Pill>
-        ))}
-      </span>
+      <PickList
+        label={label}
+        value={v?.[key] ?? ""}
+        options={options}
+        search={false}
+        show={fonts ? (code) => <span className={`uk-font uk-font-${code}`}>{options.find(([c]) => c === code)?.[1]}</span> : undefined}
+        onChange={(code) => code !== v?.[key] && put({ [key]: code })}
+      />
     </div>
   );
   return (
@@ -84,8 +86,8 @@ export function StartCard({ session, name, logoId, onStore }: StoreStart) {
       ) : (
         <div className="uk-start">
           <Sample name={name} logo={logo} look={v} again={again} />
-          {pills(tr("settings.start_animation"), ANIMATIONS, "animation")}
-          {pills(tr("settings.name_font"), FONTS, "font", true)}
+          {pick(tr("settings.start_animation"), ANIMATIONS, "animation")}
+          {pick(tr("settings.name_font"), FONTS, "font", true)}
           {error && (
             <p className="uk-set-err" role="alert">
               {error}

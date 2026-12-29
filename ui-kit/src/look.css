@@ -23,6 +23,8 @@
 .uk-sb__rmk { border-radius: var(--radius-pill); min-height: 56px; padding: 0 16px; box-shadow: none; }
 .uk-frame__main { --main-end: 28px; padding: 8px 28px var(--main-end) 16px; gap: 16px; }
 .uk-frame__main > .uk-stabs:first-child { margin-top: 0; }
+/* Уведомление внизу справа: последняя строка настроек прокручивается выше него (замечание 1312). */
+.uk-frame__main:has(.uk-set-group) { --main-end: 84px; }
 
 /* Вкладки разделов — таблетками. */
 .uk-stabs, .uk-tabs { border-bottom: 0; }
@@ -139,11 +141,12 @@ input.uk-check:disabled { opacity: .45; }
 .uk-sp-bg { padding: 12px; }
 .uk-sp { border-radius: var(--radius-xl); overflow: hidden; box-shadow: var(--shadow-dialog); }
 .uk-toast, .uk-undo, .uk-ds__toast { border-radius: var(--radius-pill); padding: 16px 24px; }
+.uk-toast[data-top] { top: 10px; bottom: auto; padding-block: 12px; }
 /* «Найти» — вровень с полем телефона. */
 .uk-rmk__find > .uk-rmk__btn { min-height: 44px; }
-/* Сообщение светлое в тёмных темах и тёмное в светлых: ссылка — цветом его текста, подчёркнута (замечание 555). */
+/* Ссылка в сообщении — цветом его текста, подчёркнута (замечание 555). */
 .uk-toast :is(a, .uk-btn--text), .uk-ds__toast :is(a, .uk-btn--text) { color: inherit; text-decoration: underline; }
-.uk-toast .uk-btn--text:not(:disabled):hover { background: var(--on-dark-hover); }
+.uk-toast .uk-btn--text:not(:disabled):hover { background: var(--surface); }
 .uk-nt { border-radius: 0 0 var(--radius-xl) var(--radius-xl); border: 0; }
 .uk-nt__tabs button, .uk-nt__pills button { border-radius: var(--radius-pill); }
 .uk-nt-row__ico { border-radius: 50%; }
@@ -245,7 +248,7 @@ input.uk-check:disabled { opacity: .45; }
 .uk-rmk__close-part { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .uk-rmk__close-part .uk-rmk__row span:last-child { text-align: right; }
 .uk-rmk__close-z { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 8px; }
-.uk-rmk__close-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.uk-rmk__close-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
 .uk-rmk__close-two input { width: 100%; min-width: 0; box-sizing: border-box; }
 .uk-rmk__fold { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-16); font-weight: 600; text-align: left; cursor: pointer; }
 .uk-rmk__fold span:last-child { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-soft-ink); white-space: nowrap; }

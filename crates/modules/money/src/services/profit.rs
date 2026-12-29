@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
 use contracts::Permission;
 use contracts::money::{MonthClose, MonthReopen, ProfitExpense, ProfitMonth, ProfitQuery, ProfitReport};
 use domain::pnl::{PeriodTotals, compute};
@@ -15,7 +15,7 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{first_day, invalid, lock, month_text, parse_month, plus_months, record};
+use super::{first_day, invalid, lock, month_text, parse_date, parse_month, plus_months, record};
 use crate::repo as r;
 
 pub(super) fn money_err(e: domain::MoneyError) -> AppError {
@@ -85,8 +85,45 @@ pub(crate) async fn month(conn: &mut PgConnection, store: Uuid, m: NaiveDate) ->
         writeoffs,
         expenses,
     };
-    let (n, discounts) = r::sale_checks(conn, store, m).await?;
+    let (n, discounts) = r::sale_checks(conn, store, m, next).await?;
     with_checks(build(month_text(m), parts)?, n, discounts)
+}
+
+/// Любые дни (ADR-0133): выручка, себестоимость, валовая прибыль и списания. Расходы относятся к месяцу целиком, поэтому
+/// расходов и чистой прибыли здесь нет — они остаются нулём. `to` не входит.
+async fn days(conn: &mut PgConnection, store: Uuid, from: NaiveDate, to: NaiveDate) -> AppResult<ProfitMonth> {
+    let range = r::Range {
+        store,
+        from: from.and_time(NaiveTime::MIN),
+        to: to.and_time(NaiveTime::MIN),
+        channel: None,
+    };
+    let g = super::gross::parts(&mut *conn, range).await?;
+    let parts = Parts {
+        sales: g.sales,
+        returns: g.returns,
+        cogs: g.cogs,
+        without_cost: g.without_cost.iter().map(|(_, v)| v).sum(),
+        writeoffs: r::writeoffs(&mut *conn, store, from, to).await?,
+        expenses: vec![],
+    };
+    let (n, discounts) = r::sale_checks(conn, store, from, to).await?;
+    let mut v = with_checks(build(String::new(), parts)?, n, discounts)?;
+    v.net = 0;
+    v.net_margin_bp = None;
+    Ok(v)
+}
+
+/// Свои даты «ГГГГ-ММ-ДД..ГГГГ-ММ-ДД»: первый день и день после последнего; порядок дней не важен.
+fn parse_days(a: &str, b: &str) -> AppResult<(NaiveDate, NaiveDate)> {
+    let (a, b) = (parse_date(a)?, parse_date(b)?);
+    let last = a.max(b);
+    Ok((a.min(b), last.checked_add_days(Days::new(1)).unwrap_or(last)))
+}
+
+/// Месяцы отрезка, если он состоит из целых месяцев.
+fn whole_months(from: NaiveDate, to: NaiveDate) -> Option<Vec<NaiveDate>> {
+    (from.day() == 1 && to.day() == 1).then(|| (0..).map(|i| plus_months(from, i)).take_while(|m| *m < to).collect())
 }
 
 /// Число чеков, средний чек (выручка на чек) и скидки — рядом с прибылью (вопрос 166).
@@ -210,7 +247,16 @@ async fn report_in(conn: &mut PgConnection, store: Uuid, q: &ProfitQuery) -> App
         store,
         closings: r::closings(&mut *conn, store).await?,
     };
-    let (period, compare): (Vec<NaiveDate>, Vec<NaiveDate>) = match q.period.as_deref().unwrap_or_default() {
+    let asked = q.period.as_deref().unwrap_or_default();
+    let own = asked.split_once("..").map(|(a, b)| parse_days(a, b)).transpose()?;
+    let whole = own.map(|(from, to)| whole_months(from, to));
+    let partial = own.filter(|_| whole == Some(None));
+    // Один целый месяц своими датами — тот же месяц, что и из списка: со сравнением.
+    let (asked, whole) = match whole.flatten() {
+        Some(w) if w.len() == 1 => (w.first().copied().map(month_text).unwrap_or_default(), None),
+        w => (asked.to_owned(), w),
+    };
+    let (period, compare): (Vec<NaiveDate>, Vec<NaiveDate>) = match asked.as_str() {
         "quarter" => {
             let since = plus_months(this, -((this.month0() % 3) as i32));
             (
@@ -225,6 +271,18 @@ async fn report_in(conn: &mut PgConnection, store: Uuid, q: &ProfitQuery) -> App
                 .collect(),
             vec![],
         ),
+        _ if partial.is_some() => (vec![], vec![]),
+        m if m.contains("..") => {
+            // До первого документа магазина и после текущего месяца показывать нечего.
+            let since = r::first_month(&mut *conn, store).await?.unwrap_or(this);
+            let whole = whole.unwrap_or_default();
+            let last = whole.last().copied().unwrap_or(this);
+            let mut shown: Vec<NaiveDate> = whole.into_iter().filter(|m| (since..=this).contains(m)).collect();
+            if shown.is_empty() {
+                shown.push(last);
+            }
+            (shown, vec![])
+        }
         m => {
             let m = if m.is_empty() { this } else { parse_month(m)? };
             let other = match q.compare.as_deref().unwrap_or("prev2") {
@@ -243,7 +301,14 @@ async fn report_in(conn: &mut PgConnection, store: Uuid, q: &ProfitQuery) -> App
     for m in &period {
         chosen.push(book.month(&mut *conn, *m).await?);
     }
-    let mut total = total(&chosen)?;
+    let mut total = match partial {
+        Some((from, to)) => {
+            let v = days(&mut *conn, store, from, to).await?;
+            chosen.push(v.clone());
+            v
+        }
+        None => total(&chosen)?,
+    };
     let revenue_change_bp = match period.as_slice() {
         [m] => {
             let before = book.month(&mut *conn, plus_months(*m, -1)).await?.revenue;
@@ -269,6 +334,7 @@ async fn report_in(conn: &mut PgConnection, store: Uuid, q: &ProfitQuery) -> App
     Ok(ProfitReport {
         months,
         total,
+        partial: partial.is_some(),
         revenue_change_bp,
         can_close: next.map(month_text),
         close_payroll,

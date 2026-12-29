@@ -201,21 +201,32 @@ test("анимация и шрифт запуска: образец меняет
   await enter(page);
   await go(page, "#/settings/look");
   const card = page.getByRole("region", { name: "Запуск программы" });
-  const animations = card.getByRole("radiogroup", { name: "Анимация" });
-  await expect(animations.getByRole("radio")).toHaveCount(11);
-  await expect(card.getByRole("radiogroup", { name: "Шрифт названия" }).getByRole("radio")).toHaveCount(9);
+  // Списками, а не россыпью кнопок (замечание 1420).
+  const animation = card.getByRole("button", { name: "Анимация" });
+  const font = card.getByRole("button", { name: "Шрифт названия" });
+  const options = card.getByRole("option");
+  await font.click();
+  await expect(options).toHaveCount(9);
+  await page.keyboard.press("Escape");
+  await animation.click();
+  await expect(options).toHaveCount(11);
+  await page.keyboard.press("Escape");
+  const choose = async (list: typeof font, title: string) => {
+    if ((await list.innerText()) === title) return;
+    await list.click();
+    await saving(page, () => card.getByRole("option", { name: title, exact: true }).click());
+  };
   // У каждой анимации и каждого шрифта из списка есть свой вид: сервер, программа и заставка знают одни и те же коды.
   const sample = card.getByRole("img", { name: "Образец запуска" }).locator(".boot");
   for (const [title, code] of [["Росчерк", "stroke"], ["Фейерверк", "firework"], ["Кружево", "lace"], ["Шёлковая лента", "ribbon"], ["Полёт сквозь буквы", "flight"], ["Цветок", "flower"], ["Неоновая вывеска", "neon"], ["Цветные шторы", "curtain"], ["Коробка", "box"], ["Пульсация", "pulse"], ["Медаль", "medal"]]) {
-    const radio = animations.getByRole("radio", { name: title, exact: true });
-    if ((await radio.getAttribute("aria-checked")) !== "true") await saving(page, () => radio.click());
+    await choose(animation, title);
     await expect(sample).toHaveClass(new RegExp(`boot--${code}( |$)`));
     // Анимация доходит до конца, и на холсте остаются логотип и название: рисунок есть и по центру, и под ним.
     await expect(sample).toHaveAttribute("data-played", "true", { timeout: 15_000 });
     expect(await drawn(sample)).toBe(true);
   }
   for (const [title, code] of [["Montserrat", "montserrat"], ["Oswald", "oswald"], ["Comfortaa", "comfortaa"], ["Cormorant", "cormorant"], ["Yeseva One", "yeseva"], ["Caveat", "caveat"], ["Pacifico", "pacifico"], ["Lobster", "lobster"]]) {
-    await saving(page, () => card.getByRole("radio", { name: title, exact: true }).click());
+    await choose(font, title);
     await expect(sample).toHaveClass(new RegExp(`boot--font-${code}( |$)`));
   }
   // Казахские буквы — тем же шрифтом: нужный файл есть в программе и загружается.

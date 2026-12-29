@@ -27,6 +27,7 @@ import {
   numberField,
   parseMoneyField,
   useNumbers,
+  usePhone,
   plural,
   scrollToFirstError,
   useScanner,
@@ -216,6 +217,7 @@ export function ProductPanel({
   const category = refs.categories.find((c) => c.id === card.category_id);
   const scale = refs.size_scales.find((s) => s.id === category?.size_scale_id);
   const editable = !found;
+  const phone = usePhone() !== null;
   /** Товар заведён в этом черновике — карточка правится целиком (ADR-0015). */
   const [draftEdit, setDraftEdit] = useState(false);
 
@@ -736,11 +738,168 @@ export function ProductPanel({
     mode.kind === "edit"
       ? (ro?.name ?? card.name.trim())
       : found
-        ? tr("receipt.known_product")
+        ? phone
+          ? found.card.name
+          : tr("receipt.known_product")
         : tr("receipt.new_product_hint");
   // Неверное количество в каком-то размере — итог не показывается, он был бы неправдой (замечание 15 к b1.5).
   const okLabel =
     badQty.size > 0 || total === 0 ? (mode.kind === "edit" ? tr("kit.save") : tr("receipt.add_to_receipt")) : mode.kind === "edit" ? tr("common.save_total", { total, forms: plural(total, forms) }) : tr("receipt.add_to_receipt_total", { total });
+
+  // Телефон, товар из базы: его данные здесь не меняют, поэтому первыми — размеры и цена (замечание 1405).
+  const ready = phone && !editable;
+  const amounts = (
+    <>
+      <PanelSection
+        title={tr("kit.sizes_and_qty")}
+        tools={
+          <ColumnsMenu
+            columns={[
+              { key: "size", title: tr("kit.size"), locked: true },
+              { key: "stock", title: tr("kit.in_stock_col") },
+              { key: "barcode", title: tr("kit.barcode") },
+              { key: "ntin", title: tr("kit.ntin") },
+              { key: "qty", title: tr("kit.quantity"), locked: true },
+            ]}
+            order={sizeView.order}
+            hidden={sizeView.hidden}
+            onChange={(n) => {
+              const v = { ...sizeView, order: n.order, hidden: n.hidden };
+              setSizeView(v);
+              prefs.saveListView("receipt.sizes", v);
+            }}
+            onReset={() => {
+              setSizeView({ order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
+              prefs.saveListView("receipt.sizes", null);
+            }}
+          />
+        }
+      >
+        {editable && scale && (
+          // Размеры не выбраны — курсор сюда, к «от» (замечание 407).
+          <div className="uk-sp__row" data-field-error={errs.sizes && rows.length === 0 ? "" : undefined}>
+            <span className="uk-sp__label">
+              {tr("common.sizes")}<span className="uk-sp__req" aria-hidden="true">*</span>
+            </span>
+            <div className="uk-sp__range">
+              <label>
+                {tr("common.from")}
+                <PickList
+                  label={tr("common.sizes_from")}
+                  value={range.from}
+                  options={scaleValues.map((v) => [v.id, v.label])}
+                  // Список открывается на последнем «от» в категории или на 37 — но сам ничего не выбирает (замечание 18).
+                  anchor={prefs.sizeFrom(card.category_id) ?? scaleValues.find((v) => v.label === "37")?.id}
+                  onChange={(from) => {
+                    prefs.saveSizeFrom(card.category_id, from);
+                    const fromIdx = scaleValues.findIndex((v) => v.id === from);
+                    const toIdx = scaleValues.findIndex((v) => v.id === range.to);
+                    const next = { ...range, from, to: range.to && toIdx >= fromIdx ? range.to : from };
+                    setRange(next);
+                    prefs.saveSizeRange(card.category_id, next);
+                  }}
+                />
+              </label>
+              <label>
+                {tr("common.to_time")}
+                {/* «до» — не меньше «от»: список начинается с выбранного «от». */}
+                <PickList
+                  label={tr("common.sizes_to")}
+                  value={range.to}
+                  options={scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => [v.id, v.label])}
+                  onChange={(to) => {
+                    const next = { ...range, to };
+                    setRange(next);
+                    prefs.saveSizeRange(card.category_id, next);
+                  }}
+                />
+              </label>
+              {scale.values.some((v) => v.label.includes(",")) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={range.half}
+                    onChange={(e) => {
+                      const next = { ...range, half: e.target.checked };
+                      setRange(next);
+                      prefs.saveSizeRange(card.category_id, next);
+                    }}
+                  />
+                  {tr("common.half_sizes")}
+                </label>
+              )}
+            </div>
+          </div>
+        )}
+        {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
+        {/* Ошибки штрихкодов — в той же строке: место под неё есть, цена и место ниже не сдвигаются (замечание 406). */}
+        {rows.length > 0 ? <SizeTable rows={rows} note={[badQty.size > 0 || sizes.some((z) => z.qty > 999) ? "" : errs.sizes, ...codeErrs].filter(Boolean).join(" ")} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
+      </PanelSection>
+      <PanelSection title={tr("common.price_and_place")}>
+        {seeCost && (
+          <>
+        {/* «Закупка не указана» — только когда поле оставили пустым или сохранили без закупки (замечание 79 к b1.6). */}
+        <PanelRow
+          label={tr("receipt.cost_per_unit")}
+          error={errs.cost}
+          hint={costTouched && !cost.trim() ? tr("receipt.no_cost_note") : null}
+          check={() => {
+            if (!cost.trim()) setCostTouched(true);
+            return null;
+          }}
+        >
+          {(id) => (
+            <MoneyInput
+              id={id}
+              value={cost}
+              onChange={(v) => {
+                setCost(v);
+                clearErr("cost");
+              }}
+            />
+          )}
+        </PanelRow>
+          </>
+        )}
+        <PanelRow label={tr("common.sale_price")} required error={errs.price} check={() => (price.trim() ? null : tr("common.enter_sale_price"))}>
+          {(id) => (
+            <MoneyInput
+              id={id}
+              value={price}
+              onChange={(v) => {
+                setPrice(v);
+                clearErr("price");
+              }}
+            />
+          )}
+        </PanelRow>
+        {seeCost && (
+          <div className="uk-sp__calc">
+            {markup && markup.bp !== null && <span className="uk-sp__hint">{tr("receipt.markup_line", { sum: formatMoney(markup.sum), bp: formatCount(Math.round(markup.bp / 100)) })}</span>}
+            {markup && markup.sum < 0 && (
+              <span className="uk-sp__warn" role="status">
+                {tr("common.below_cost_by")} {formatMoney(-markup.sum)}
+              </span>
+            )}
+          </div>
+        )}
+        <PanelRow label={tr("common.place")} error={errs.place}>
+          {(id) => (
+            <SuggestInput
+              id={id}
+              options={lists[`${ids}-places`]}
+              placeholder={tr("common.start_typing", { code: locations[0]?.code ?? "A1-1" })}
+              value={place}
+              onChange={(v) => {
+                setPlace(v);
+                clearErr("place");
+              }}
+            />
+          )}
+        </PanelRow>
+      </PanelSection>
+    </>
+  );
 
   return (
     <FormPanel
@@ -791,9 +950,12 @@ export function ProductPanel({
           <span className="uk-sp__note">{note}</span>
         </div>
       )}
-      <PanelSection title={tr("common.photo")}>
-        <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
-      </PanelSection>
+      {ready && amounts}
+      {(!ready || photos.length > 0) && (
+        <PanelSection title={tr("common.photo")}>
+          <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
+        </PanelSection>
+      )}
       <PanelSection title={tr("kit.product")}>
         {text(tr("common.name"), ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: tr("receipt.name_example"), err: "name", max: 160 })}
         {!editable ? (
@@ -992,154 +1154,7 @@ export function ProductPanel({
         />
       </PanelSection>
       </MoreFields>
-      <PanelSection
-        title={tr("kit.sizes_and_qty")}
-        tools={
-          <ColumnsMenu
-            columns={[
-              { key: "size", title: tr("kit.size"), locked: true },
-              { key: "stock", title: tr("kit.in_stock_col") },
-              { key: "barcode", title: tr("kit.barcode") },
-              { key: "ntin", title: tr("kit.ntin") },
-              { key: "qty", title: tr("kit.quantity"), locked: true },
-            ]}
-            order={sizeView.order}
-            hidden={sizeView.hidden}
-            onChange={(n) => {
-              const v = { ...sizeView, order: n.order, hidden: n.hidden };
-              setSizeView(v);
-              prefs.saveListView("receipt.sizes", v);
-            }}
-            onReset={() => {
-              setSizeView({ order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
-              prefs.saveListView("receipt.sizes", null);
-            }}
-          />
-        }
-      >
-        {editable && scale && (
-          // Размеры не выбраны — курсор сюда, к «от» (замечание 407).
-          <div className="uk-sp__row" data-field-error={errs.sizes && rows.length === 0 ? "" : undefined}>
-            <span className="uk-sp__label">
-              {tr("common.sizes")}<span className="uk-sp__req" aria-hidden="true">*</span>
-            </span>
-            <div className="uk-sp__range">
-              <label>
-                {tr("common.from")}
-                <PickList
-                  label={tr("common.sizes_from")}
-                  value={range.from}
-                  options={scaleValues.map((v) => [v.id, v.label])}
-                  // Список открывается на последнем «от» в категории или на 37 — но сам ничего не выбирает (замечание 18).
-                  anchor={prefs.sizeFrom(card.category_id) ?? scaleValues.find((v) => v.label === "37")?.id}
-                  onChange={(from) => {
-                    prefs.saveSizeFrom(card.category_id, from);
-                    const fromIdx = scaleValues.findIndex((v) => v.id === from);
-                    const toIdx = scaleValues.findIndex((v) => v.id === range.to);
-                    const next = { ...range, from, to: range.to && toIdx >= fromIdx ? range.to : from };
-                    setRange(next);
-                    prefs.saveSizeRange(card.category_id, next);
-                  }}
-                />
-              </label>
-              <label>
-                {tr("common.to_time")}
-                {/* «до» — не меньше «от»: список начинается с выбранного «от». */}
-                <PickList
-                  label={tr("common.sizes_to")}
-                  value={range.to}
-                  options={scaleValues.slice(Math.max(0, scaleValues.findIndex((v) => v.id === range.from))).map((v) => [v.id, v.label])}
-                  onChange={(to) => {
-                    const next = { ...range, to };
-                    setRange(next);
-                    prefs.saveSizeRange(card.category_id, next);
-                  }}
-                />
-              </label>
-              {scale.values.some((v) => v.label.includes(",")) && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={range.half}
-                    onChange={(e) => {
-                      const next = { ...range, half: e.target.checked };
-                      setRange(next);
-                      prefs.saveSizeRange(card.category_id, next);
-                    }}
-                  />
-                  {tr("common.half_sizes")}
-                </label>
-              )}
-            </div>
-          </div>
-        )}
-        {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
-        {/* Ошибки штрихкодов — в той же строке: место под неё есть, цена и место ниже не сдвигаются (замечание 406). */}
-        {rows.length > 0 ? <SizeTable rows={rows} note={[badQty.size > 0 || sizes.some((z) => z.qty > 999) ? "" : errs.sizes, ...codeErrs].filter(Boolean).join(" ")} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
-      </PanelSection>
-      <PanelSection title={tr("common.price_and_place")}>
-        {seeCost && (
-          <>
-        {/* «Закупка не указана» — только когда поле оставили пустым или сохранили без закупки (замечание 79 к b1.6). */}
-        <PanelRow
-          label={tr("receipt.cost_per_unit")}
-          error={errs.cost}
-          hint={costTouched && !cost.trim() ? tr("receipt.no_cost_note") : null}
-          check={() => {
-            if (!cost.trim()) setCostTouched(true);
-            return null;
-          }}
-        >
-          {(id) => (
-            <MoneyInput
-              id={id}
-              value={cost}
-              onChange={(v) => {
-                setCost(v);
-                clearErr("cost");
-              }}
-            />
-          )}
-        </PanelRow>
-          </>
-        )}
-        <PanelRow label={tr("common.sale_price")} required error={errs.price} check={() => (price.trim() ? null : tr("common.enter_sale_price"))}>
-          {(id) => (
-            <MoneyInput
-              id={id}
-              value={price}
-              onChange={(v) => {
-                setPrice(v);
-                clearErr("price");
-              }}
-            />
-          )}
-        </PanelRow>
-        {seeCost && (
-          <div className="uk-sp__calc">
-            {markup && markup.bp !== null && <span className="uk-sp__hint">{tr("receipt.markup_line", { sum: formatMoney(markup.sum), bp: formatCount(Math.round(markup.bp / 100)) })}</span>}
-            {markup && markup.sum < 0 && (
-              <span className="uk-sp__warn" role="status">
-                {tr("common.below_cost_by")} {formatMoney(-markup.sum)}
-              </span>
-            )}
-          </div>
-        )}
-        <PanelRow label={tr("common.place")} error={errs.place}>
-          {(id) => (
-            <SuggestInput
-              id={id}
-              options={lists[`${ids}-places`]}
-              placeholder={tr("common.start_typing", { code: locations[0]?.code ?? "A1-1" })}
-              value={place}
-              onChange={(v) => {
-                setPlace(v);
-                clearErr("place");
-              }}
-            />
-          )}
-        </PanelRow>
-      </PanelSection>
+      {!ready && amounts}
       {askMarkup && (
         <ConfirmDialog
           title={tr("common.are_you_sure")}

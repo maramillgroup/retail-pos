@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { editPage, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
@@ -107,4 +107,21 @@ test("своя статья, доставка с выбором приёмки, 
   await pick(page, "Сравнить с", "Не сравнивать");
   await page.getByRole("button", { name: "Показать", exact: true }).click();
   await expect(profit.getByRole("columnheader")).toHaveCount(3);
+
+  // Свои даты (1419): до валовой прибыли, без расходов; весь месяц — снова с ними.
+  const dates = async (choose: (calendar: Locator) => Promise<void>) => {
+    await page.getByRole("button", { name: /^Фильтры/ }).click();
+    await page.getByRole("button", { name: "Выбрать даты" }).click();
+    await choose(page.getByRole("dialog", { name: "Выбрать даты" }));
+    await page.getByRole("button", { name: "Показать", exact: true }).click();
+  };
+  await dates(async (c) => {
+    await c.locator("[aria-current=date]").click();
+    await c.locator("[aria-current=date]").click();
+  });
+  await expect(page.getByText("Расходы и чистая прибыль считаются за целые месяцы.")).toBeVisible();
+  await expect(profit.getByRole("row", { name: "Валовая прибыль" })).toBeVisible();
+  await expect(profit.getByRole("row", { name: "Чистая прибыль" })).toHaveCount(0);
+  await dates((c) => c.getByRole("button", { name: "Весь месяц" }).click());
+  await expect(profit.getByRole("row", { name: "Чистая прибыль от выручки" })).toBeVisible();
 });

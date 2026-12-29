@@ -236,7 +236,7 @@ test("174: шапка проведённого документа — главн
     ["Переоценка", "Переоценки"],
   ] as const) {
     await stockTab(page, tab);
-    const posted = page.getByRole("table", { name: caption }).getByRole("row").filter({ hasText: "Проведён" }).first();
+    const posted = page.getByRole("table", { name: caption }).getByRole("row").filter({ hasText: /Проведен[ао]/ }).first();
     await posted.locator("a.uk-rowlink").first().click();
     const head = page.locator(".uk-dh");
     await expect(head.getByRole("button", { name: "Поделиться: печать, PDF, Excel" })).toBeVisible();

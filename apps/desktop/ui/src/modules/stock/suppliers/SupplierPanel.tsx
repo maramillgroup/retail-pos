@@ -21,7 +21,7 @@ import {
   PHONE_PLACEHOLDER,
 } from "@retail/ui-kit";
 import { api, RequestError, type DocumentSummary, type SupplierInput, type SupplierRow, type SupplierView } from "../../../api/client";
-import { docNo, stockHref } from "../kinds";
+import { KINDS, docNo, stockHref } from "../kinds";
 import { tr } from "../../../i18n";
 import { COMPANY_FORMS } from "../../../i18n/data";
 
@@ -91,7 +91,7 @@ function SupplierReceipts({ session, row }: { session: string; row: SupplierRow 
               { key: "goods", title: tr("common.goods"), wrap: true, render: (d: DocumentSummary) => d.products },
               { key: "qty", title: tr("kit.quantity"), align: "right" as const, render: (d: DocumentSummary) => d.total_qty },
               ...(seeCost ? [{ key: "cost", title: tr("common.purchase_sum"), align: "right" as const, render: (d: DocumentSummary) => <b>{d.total_cost === null ? "—" : formatMoney(d.total_cost)}</b> }] : []),
-              { key: "status", title: tr("kit.status"), render: (d: DocumentSummary) => <DocStatus status={d.status} /> },
+              { key: "status", title: tr("kit.status"), render: (d: DocumentSummary) => <DocStatus status={d.status} posted={KINDS.receipts.posted} /> },
             ]}
             rows={docs ?? []}
             rowKey={(d) => d.id}

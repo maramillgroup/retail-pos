@@ -1050,6 +1050,27 @@ async fn pin_free_test_mode_only_with_dev_server_and_keeps_rights() {
     )
     .await;
     assert_eq!(roles.status, StatusCode::FORBIDDEN);
+    // Замечание 1301: вошёл без PIN-кода и без связи; связь есть — запрос на телефон уходит. Отвечают с телефона.
+    let ask = json!({ "id": Uuid::now_v7(), "permission": "pos.cash_in_out", "title": "Внесение", "lines": [],
+                      "amount": 700, "percent_bp": null });
+    let asks = "/api/v1/auth/asks";
+    let r = post(&lapp, &seller_auth, asks, ask.clone()).await;
+    assert_eq!(r.body["message"], json!(i18n::tr("ask-offline")), "{:?}", r.body);
+    net.set_closed(false).unwrap();
+    let r = post(&lapp, &seller_auth, asks, ask.clone()).await;
+    assert_eq!(
+        (r.status, &r.body["status"]),
+        (StatusCode::OK, &json!("waiting")),
+        "{:?}",
+        r.body
+    );
+    let one = format!("{asks}/{}", ask["id"].as_str().unwrap());
+    let answer = json!({ "allow": true, "confirmation": by(o.user_id, "0000")["confirmation"] });
+    let r = post(&lapp, &owner, &format!("{one}/answer"), answer).await;
+    assert_eq!(r.body["message"], json!(i18n::tr("ask-pin-free")), "{:?}", r.body);
+    let r = post(&lapp, &seller_auth, &format!("{one}/cancel"), json!({})).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    net.set_closed(true).unwrap();
     let shift = post(&lapp, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
     let own = approve(&lapp, &seller_auth, None, "0000").await;
@@ -4015,6 +4036,17 @@ async fn accounts_are_changed_on_the_server_from_a_computer() {
         r.body
     );
     assert_eq!(name(&central.owner).await, "Мария");
+    // Спросить разрешение вошедший без связи может сразу (замечание 1301), ответить — только войдя снова.
+    let ask = json!({ "id": Uuid::now_v7(), "permission": "pos.cash_in_out", "title": "Внесение", "lines": [],
+                      "amount": 700, "percent_bp": null });
+    let r = post(&lapp, &late, "/api/v1/auth/asks", ask.clone()).await;
+    assert_eq!(r.body["status"], "waiting", "{:?}", r.body);
+    let one = format!("/api/v1/auth/asks/{}", ask["id"].as_str().unwrap());
+    let r = call(&lapp, "GET", &one, &[("authorization", &late)], None).await;
+    assert_eq!(r.body["status"], "waiting", "{:?}", r.body);
+    let answer = json!({ "allow": false, "confirmation": null });
+    let r = post(&lapp, &late, &format!("{one}/answer"), answer).await;
+    assert_eq!(r.body["message"], json!(i18n::tr("ask-sign-in-again")), "{:?}", r.body);
     assert_eq!(rename(&owner, "Прежний вход").await.status, StatusCode::NO_CONTENT);
     let again = pin_login(&lapp, &device, o.user_id, PIN).await;
     assert_eq!(rename(&again, "Новый вход").await.status, StatusCode::NO_CONTENT);

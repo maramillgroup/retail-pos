@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, type ComponentType } from "react";
-import { DOC_STATUS, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, type MoreItem } from "@retail/ui-kit";
+import { dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, type MoreItem } from "@retail/ui-kit";
 import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
 import { mayStart } from "@desktop/app/security";
 import { noText } from "@desktop/app/docNumber";
@@ -11,7 +11,7 @@ import { customerEvent, customerName, sizesText } from "@desktop/modules/sales/c
 import { receiptNo } from "@desktop/modules/sales/Receipts";
 import { orderNo } from "@desktop/modules/sales/orders/model";
 import { ProductCorrect } from "@desktop/modules/stock/products/ProductEdit";
-import { DocStepsView } from "@desktop/modules/stock/docSteps";
+import { DocStepsView, sizesText as docSizes } from "@desktop/modules/stock/docSteps";
 import { GENDERS, KINDS, KIND_BY_TYPE, SEASONS, freeOf, qtyText, unitsText } from "@desktop/modules/stock/kinds";
 import { DocStepsScreen } from "../docs/DocStepsScreen";
 import { historyRow } from "../docs/history";
@@ -184,8 +184,9 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
           key: l.product_id,
           row: {
             title: l.name,
-            sub: dots([l.article, lines.map((x) => (x.size_label ? (x.qty > 1 ? `${x.size_label}×${x.qty}` : x.size_label) : null)).filter(Boolean).join(", "), l.reason_text]),
-            value: l.new_price !== null ? `${formatMoney(l.sale_price)} → ${formatMoney(l.new_price)}` : amount !== null ? formatMoney(amount) : undefined,
+            sub: dots([lines.some((x) => x.size_label) && docSizes(lines), l.article, kind === "receipts" && env.can("stock.products.view_cost") && (l.cost_unknown || l.unit_cost === null ? tr("common.cost_not_set") : tr("receipt.step_cost", { cost: formatMoney(l.unit_cost) })), l.reason_text]),
+            // Приёмка: цена продажи и закупка — те же, что в черновике (замечание 1406).
+            value: l.new_price !== null ? `${formatMoney(l.sale_price)} → ${formatMoney(l.new_price)}` : kind === "receipts" ? formatMoney(l.sale_price) : amount !== null ? formatMoney(amount) : undefined,
             tag: { text: qtyText(env.units, qty, l.unit_code), tone: "mute" as const },
             photo: l.product_photo_id,
           },
@@ -202,7 +203,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
       top: (
         <div className="m-price">
           <b>{sum}</b>
-          <Tag tone="ok">{DOC_STATUS.posted}</Tag>
+          <Tag tone="ok">{info.posted}</Tag>
         </div>
       ),
       sections: [
@@ -216,7 +217,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
                 [tr("common.date"), dmy(d.doc_date)],
                 [tr("common.supplier"), d.supplier_name],
                 [tr("m.supplier_doc"), dots([d.supplier_doc_no && `№ ${d.supplier_doc_no}`, d.supplier_doc_date && dmy(d.supplier_doc_date)])],
-                [tr("kit.qty"), unitsText(env.units, d.qty_units)],
+                [tr("kit.quantity"), unitsText(env.units, d.qty_units)],
                 d.total_cost === null || d.total_sale_new !== null ? null : [tr("m.cost_sum"), formatMoney(d.total_cost)],
                 [tr("m.sale_sum"), formatMoney(d.total_sale)],
                 d.total_sale_new === null ? null : [tr("m.sale_sum_new"), formatMoney(d.total_sale_new)],
@@ -543,7 +544,7 @@ const Place = card<{ row: PlaceRow; goods: PlaceGoods[] }>(
             items={facts([
               [tr("places.zone"), row.zone_name],
               [tr("m.description"), row.place.description],
-              [tr("kit.qty"), pairs(row.qty)],
+              [tr("kit.quantity"), pairs(row.qty)],
               [tr("m.stock_sum"), formatMoney(row.amount)],
               [tr("m.last_count"), row.place.last_counted_at ? dmy(row.place.last_counted_at.slice(0, 10)) : tr("places.never")],
             ])}

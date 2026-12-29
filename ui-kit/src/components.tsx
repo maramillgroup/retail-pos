@@ -274,14 +274,17 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
-/** Сообщение о результате внизу экрана на 4 секунды (8.3). */
-export function Toast({ message, onDone }: { message: string; onDone: () => void }) {
+/**
+ * Сообщение о результате внизу экрана на 4 секунды (8.3). `top` — в верхней полосе: экран до низа занят строками с
+ * переключателями, и закрывать их нельзя (замечание 1313). На телефоне место ищет `app/toasts.ts`.
+ */
+export function Toast({ message, top, onDone }: { message: string; top?: boolean; onDone: () => void }) {
   useEffect(() => {
     const t = window.setTimeout(onDone, 4000);
     return () => window.clearTimeout(t);
   }, [message, onDone]);
   return (
-    <div className="uk-toast" role="status">
+    <div className="uk-toast" data-top={top || undefined} role="status">
       {message}
     </div>
   );

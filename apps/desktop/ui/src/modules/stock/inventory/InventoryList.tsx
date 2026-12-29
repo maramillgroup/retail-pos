@@ -86,7 +86,7 @@ export function InventoryList({ env }: { env: StockEnv }) {
       { key: "qty", off: true, title: tr("kit.quantity"), text: (d) => unitsText(units, d.qty) || "—" },
       ...(starts ? [{ key: "regrade", off: true, title: tr("inventory.regrade"), text: (d: InventoryRow) => unitsText(units, d.regrade) || "—" }] : []),
       { key: "author", off: true, title: tr("pages.author"), sortValue: (d) => d.author, text: (d) => d.author },
-      { key: "posted", off: true, title: tr("kit.posted"), sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
+      { key: "posted", off: true, title: tr("inventory.posted"), sortValue: (d) => d.posted_at ?? "", text: (d) => (d.posted_at ? dmy(localDay(d.posted_at)) : "—") },
       { key: "comment", off: true, title: tr("common.comment"), wrap: true, minWidth: 160, text: (d) => d.comment || "—" },
     ],
     [units, seeCost, starts],

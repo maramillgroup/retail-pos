@@ -1,4 +1,4 @@
-import { DOC_STATUS, dmy, fold, formatDateTime, formatMoney, formatPercentBp, formatPhone, localDay, plural, signedPercentBp, todayIso } from "@retail/ui-kit";
+import { dmy, fold, formatDateTime, formatMoney, formatPercentBp, formatPhone, localDay, plural, signedPercentBp, todayIso } from "@retail/ui-kit";
 import { api, type Customer, type CustomerList, type DocKind, type DocumentList, type DocumentSummary, type Employee, type EmployeeList, type ExpenseList, type ExpenseRow, type InventoryList, type InventoryRow, type OrderRow, type PlaceList, type PlaceRow, type ProductList, type ProductRow, type PromoRow, type PromoSales, type ReceiptList, type ReceiptRow, type References, type ShiftList, type ShiftRowView, type SupplierList, type SupplierRow, type SupplierView, type ZoneView } from "@desktop/api/client";
 import { loadRest, type Portion } from "@desktop/api/portions";
 import { noText } from "@desktop/app/docNumber";
@@ -181,7 +181,7 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary, DocFilters> {
     view: (d) => ({
       title: d.number === null ? tr("kit.draft") : `№ ${noText(d.number)}`,
       value: kind === "revaluations" ? signed(money(d)) : formatMoney(money(d)),
-      tag: d.status === "posted" ? { text: DOC_STATUS.posted, tone: "ok" } : { text: tr("kit.draft"), tone: "warn" },
+      tag: d.status === "posted" ? { text: info.posted, tone: "ok" } : { text: tr("kit.draft"), tone: "warn" },
       icon: kind === "receipts" ? "stock" : kind === "writeoffs" ? "trash" : "tag",
     }),
     name: "№",
@@ -202,7 +202,7 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary, DocFilters> {
         ? [{ key: "photo", label: tr("common.photo"), off: true, text: (d: DocumentSummary) => d.photo_count > 0 && tr("common.photo_count", { photoCount: d.photo_count }) }]
         : [{ key: "labels", label: tr("common.labels"), off: true, named: true, text: (d: DocumentSummary) => d.status === "posted" && tr(d.labels_printed ? "pages.printed" : "pages.not_printed") }]),
       { key: "author", label: tr("pages.author"), off: true, named: true, text: (d) => d.author },
-      { key: "posted", label: tr("kit.posted"), off: true, named: true, text: (d) => day(d.posted_at) },
+      { key: "posted", label: info.posted, off: true, named: true, text: (d) => day(d.posted_at) },
       { key: "comment", label: tr("common.comment"), off: true, text: (d) => d.comment },
     ],
     act: (d) => (d.status === "posted" ? `stock/${kind}` : null),
@@ -257,7 +257,7 @@ const inventory: ListDef<InventoryList, InventoryRow, InventoryFilters> = {
     { key: "qty", label: tr("kit.quantity"), off: true, text: (r, env) => unitsText(env.units, r.qty) },
     { key: "regrade", label: tr("inventory.regrade"), off: true, named: true, right: "stock.inventory.post", text: (r, env) => unitsText(env.units, r.regrade) },
     { key: "author", label: tr("pages.author"), off: true, named: true, text: (r) => r.author },
-    { key: "posted", label: tr("kit.posted"), off: true, named: true, text: (r) => day(r.posted_at) },
+    { key: "posted", label: tr("inventory.posted"), off: true, named: true, text: (r) => day(r.posted_at) },
     { key: "comment", label: tr("common.comment"), off: true, text: (r) => r.comment },
   ],
   act: (r) => (r.status === "draft" ? null : "stock/inventory"),
@@ -483,7 +483,7 @@ const orderList: ListDef<OrderRow[], OrderRow, OrderFilters> = {
     { key: "phone", label: tr("suppliers.phone"), off: true, text: orders.contactPhone },
     { key: "channel", label: tr("sales.channel"), off: true, text: (o) => orders.channelText(o.channel) },
     { key: "delivery", label: tr("orders.delivery"), off: true, text: (o) => orders.deliveryText(o.delivery) },
-    { key: "qty", label: tr("kit.qty"), off: true, text: (o) => pairs(o.qty), long: (o) => String(o.qty) },
+    { key: "qty", label: tr("kit.quantity"), off: true, text: (o) => pairs(o.qty), long: (o) => String(o.qty) },
     { key: "comment", label: tr("common.comment"), off: true, text: (o) => o.comment },
   ],
   act: () => "sales/orders",

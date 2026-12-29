@@ -198,7 +198,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestions>({ colors: [], materials: [], brands: [], countries: [], attribute_names: [] });
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  const [dialog, setDialog] = useState<"post" | "no-supplier" | "unpost" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
   const [unpostElsewhere, setUnpostElsewhere] = useState(false);
@@ -569,7 +569,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const supplier = suppliers.find((s) => s.id === head.supplier_id);
   const metaText = [dmy(head.doc_date), supplier?.name ?? doc.supplier_name ?? tr("receipt.supplier_not_selected"), qtyText(doc.qty_units) || `0 ${plural(0, trForms("common.pair_forms"))}`].join(" · ");
   const savedText =
-    saveState === "saved" && lines.length > 0 ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
+    saveState === "saved" && (lines.length > 0 || doc.version > 1) ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
   const noLines = lines.length === 0;
   const sheetLines = lines.map((l) => [
     tr("common.price_article", { salePrice: l.name, article: l.article }),
@@ -629,7 +629,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           {doc.unpost_reason ?? ""}
         </DoneBanner>
       )}
-      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>{tr("receipt.posted_note")}</DoneBanner>}
+      {!draft && doc.posted_at && <DoneBanner strong={tr("common.posted_at", { posted: INFO.posted, replace: shortDateTime(doc.posted_at).replace(",", tr("common.at_time")) })}>{tr("receipt.posted_note")}</DoneBanner>}
       {draft && doubtful.length > 0 && (
         <Banner kind="warn" action={editable ? (
                 <Button variant="secondary" onClick={() => void checked(doubtful.map((l) => l.sku_id))}>
@@ -675,17 +675,6 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {correct && refs && <ProductCorrect env={env} refs={refs} id={correct} onSaved={corrected} onClose={() => setCorrect(null)} />}
-      {dialog === "no-supplier" && (
-        <ConfirmDialog
-          title={tr("receipt.no_supplier")}
-          text={tr("receipt.no_supplier_text")}
-          okLabel={tr("receipt.post_anyway")}
-          danger={false}
-          pin={false}
-          onConfirm={async () => setDialog("post")}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog === "post" && (
         <ActionConfirm group="receipt"
           variant="pin"
@@ -695,6 +684,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
             [qtyText(doc.qty_units), formatMoney(doc.total_cost ?? doc.total_sale), supplier?.name ?? doc.supplier_name].filter(Boolean).join(" · "),
             // Цена продажи товара в каталоге изменится — сказано заранее (замечание 222).
             priceChanges > 0 ? tr("receipt.prices_will_change", { priceChanges, priceChanges2: plural(priceChanges, trForms("common.product_forms")) }) : "",
+            // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7), в этом же окне (замечание 1304).
+            head.supplier_id ? "" : tr("receipt.no_supplier_text"),
           ]
             .filter(Boolean)
             .join(". ")}
@@ -792,7 +783,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         busy={panel !== null}
         totals={totals}
         menu={menu}
-        post={can(env, INFO.post) ? { blocked: noLines ? tr("common.add_one_product") : null, onClick: () => setDialog(head.supplier_id ? "post" : "no-supplier") } : null}
+        post={can(env, INFO.post) ? { blocked: noLines ? tr("common.add_one_product") : null, onClick: () => setDialog("post") } : null}
         history={history}
         after={after}
       />
@@ -818,10 +809,11 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         ) : (
 <DocHeader
         title={title}
-        status={<DocStatus status={draft ? "draft" : "posted"} />}
+        status={<DocStatus status={draft ? "draft" : "posted"} posted={INFO.posted} />}
         // Подпись под заголовком серая, как в списании и переоценке (ADR-0037 п. 3).
         // № и дата накладной видны и после сохранения шапки (замечание 537).
         meta={subtitle}
+        comment={head.comment}
         saved={editable ? savedText : undefined}
         actions={
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
@@ -838,8 +830,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
                     text={tr("common.post")}
                     disabled={noLines}
                     title={noLines ? tr("common.add_one_product") : tr("common.post")}
-                    // Поставщик необязателен, но без него — предупреждение (ADR-0031 п. 7).
-                    onClick={() => setDialog(head.supplier_id ? "post" : "no-supplier")}
+                    onClick={() => setDialog("post")}
                   />
                 )}
                 </>

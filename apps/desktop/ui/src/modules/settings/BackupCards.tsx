@@ -20,7 +20,7 @@ import {
 } from "@retail/ui-kit";
 import { api, isLocalServer, type BackupBlocker, type BackupList, type BackupView, type Confirmation, type LocalStatus } from "../../api/client";
 import { ActionConfirm } from "../../app/security";
-import { useLink } from "../../api/link";
+import { useLink, useReconnect } from "../../api/link";
 import { NotifyLink } from "./NotifyLink";
 import { note } from "./saveNote";
 import { tr } from "../../i18n";
@@ -106,6 +106,8 @@ export function BackupCards({ session, canRestore, onRestored }: { session: stri
     api.backups(session).then(setList, (e: unknown) => setError(message(e)));
   }, [session]);
   useEffect(load, [load]);
+  // Связь вернулась — копии и ошибка «Нет связи» обновляются сами (замечание 1311).
+  useReconnect(load);
   const keep = async (name: string, bytes: Uint8Array, mime: string) => {
     setAsk(null);
     if (await saveFile(name, bytes, mime)) note(tr("settings.file_saved", { name }));

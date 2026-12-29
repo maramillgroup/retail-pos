@@ -21,7 +21,7 @@ test("открытие смены и чек — без выбора сотруд
   await expect(win("Открытие смены")).toBeVisible();
   await expect(win("Открытие смены").getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
   await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
-  await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
+  await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   await page.getByRole("searchbox").fill("кож");
   await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first().click();
   await expect(page.locator(".m-item")).toHaveCount(1);

@@ -205,12 +205,10 @@ export async function scanCode(page: Page, code: string) {
   }, code);
 }
 
-/** «Провести»: приёмка без поставщика сначала спрашивает «Приёмка без поставщика» → «Провести всё равно» (ADR-0031 п. 7). */
+/** «Провести» — окно подтверждения; предупреждение «без поставщика» в нём же (замечание 1304). */
 export async function clickPost(page: Page) {
   await page.getByRole("button", { name: "Провести" }).click();
   await page.getByRole("dialog").first().waitFor();
-  const warn = page.getByRole("dialog", { name: "Приёмка без поставщика" });
-  if (await warn.count()) await warn.getByRole("button", { name: "Провести всё равно" }).click();
 }
 
 /** Выбор в списке ui-kit (PickList, замечание 18 к b1.2): открыть список и щёлкнуть вариант. */
@@ -366,10 +364,10 @@ export async function rolePin(call: Awaited<ReturnType<typeof apiAs>>, code: str
 }
 
 /** Свой товар на складе: сценарий не зависит от остатков, которые оставили другие. */
-export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string | string[], article: string, place: string | null = null) {
+export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name: string, sizeLabel: string | string[], article: string, place: string | null = null, comment: string | null = null) {
   const refs = await call<{ categories: { id: string; name: string }[]; size_scales: { name: string; values: { id: string; label: string }[] }[] }>("GET", "/catalog/references");
   const sizes = refs.size_scales.find((s) => s.name === "Обувь RU")?.values.filter((v) => [sizeLabel].flat().includes(v.label)) ?? [];
-  const { id, version } = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toLocaleDateString("sv-SE"), supplier_id: null, lines: [] });
+  const { id, version } = await call<{ id: string; version: number }>("POST", "/stock/receipts", { doc_date: new Date().toLocaleDateString("sv-SE"), supplier_id: null, comment, lines: [] });
   await call("POST", `/stock/receipts/${id}/products`, {
     version,
     name,
@@ -391,6 +389,7 @@ export async function receiveShoe(call: Awaited<ReturnType<typeof apiAs>>, name:
     sizes: sizes.map((s) => ({ size_value_id: s.id, qty: 3, factory_barcode: null, ntin: null, gtin: null })),
   });
   await call("POST", `/stock/receipts/${id}/post`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
+  return id;
 }
 
 /** «Настройки» (ADR-0086): строка по названию, раскрытая, если есть что раскрывать. */

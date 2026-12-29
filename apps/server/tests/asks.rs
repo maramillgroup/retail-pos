@@ -283,3 +283,42 @@ async fn computer_asks_through_the_server() {
     s.t.drop().await;
     pc.drop().await;
 }
+
+/// Компьютер спрашивает за сотрудника, который на нём работает; телефону и за уволенного — нельзя, ответить так — тоже.
+#[tokio::test]
+async fn only_a_computer_asks_for_its_employee() {
+    let s = shop().await;
+    let ask = async |token: &str, user: Uuid, id: Uuid| {
+        let body = json!({ "id": id, "permission": "pos.cash_in_out", "title": "Внесение", "lines": [], "amount": 700,
+            "percent_bp": null });
+        let path = format!("/api/v1/auth/computer/{user}/asks");
+        call(&s.app, "POST", &path, &[("x-device-token", token)], Some(body)).await
+    };
+    let id = Uuid::now_v7();
+    assert_eq!(ok(ask(&s.device, s.seller.user_id, id).await)["status"], "waiting");
+    let path = format!("/api/v1/auth/computer/{}/asks/{id}/answer", s.owner.user_id);
+    let body = json!({ "allow": true, "confirmation": { "by": "pin", "pin": "4821", "user_id": null } });
+    let r = call(&s.app, "POST", &path, &[("x-device-token", &s.device)], Some(body)).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+
+    let body = json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Телефон", "platform": "ios", "app_version": "1" });
+    let phone = ok(call(&s.app, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await);
+    let r = ask(
+        phone["device_token"].as_str().unwrap(),
+        s.seller.user_id,
+        Uuid::now_v7(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+    let r = ask("other", s.seller.user_id, Uuid::now_v7()).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{:?}", r.body);
+
+    sqlx::query("UPDATE users SET access_closed_at = now() WHERE id = $1")
+        .bind(s.seller.user_id)
+        .execute(&s.t.owner)
+        .await
+        .unwrap();
+    let r = ask(&s.device, s.seller.user_id, Uuid::now_v7()).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    s.t.drop().await;
+}

@@ -98,7 +98,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     const heading = page.getByRole("heading", { level: 1, name: /^Приёмка № \d+$/ });
     await expect(heading).toBeVisible();
     manualNo = Number((await heading.innerText()).replace(/\D/g, ""));
-    await post("Провести приёмку", "4821", "Проведён");
+    await post("Провести приёмку", "4821", "Проведена");
     await shots(page, "b1-01-receipt-manual-posted");
 
     // Этикетки по приёмке: 4 штуки (по одной на пару), печать отмечается в документе.
@@ -166,7 +166,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await page.getByRole("button", { name: "Добавить 2 строки в приёмку" }).click();
     await expect(crumbs()).toHaveText(/^Склад›Приёмка›Приёмка № \d+$/);
     excelNo = Number((await page.getByRole("heading", { level: 1 }).innerText()).replace(/\D/g, ""));
-    await post("Провести приёмку", "7395", "Проведён");
+    await post("Провести приёмку", "7395", "Проведена");
     await shots(page, "b1-04-receipt-excel-posted");
 
     // Скан штрихкода размера 37 на любом экране открывает карточку товара (ADR-0027 п. 6).
@@ -194,7 +194,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await panel.getByRole("button", { name: "Добавить в списание · 1" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("По себестоимости: −12 000 ₸");
-    await post("Провести списание", "7395", "Проведён");
+    await post("Провести списание", "7395", "Проведено");
     await shots(page, "b1-06-writeoff-posted");
 
     // Уценка из карточки: новая цена на весь товар, количество — остаток.
@@ -207,7 +207,7 @@ test.describe.serial("приёмка В1: приёмка → этикетки �
     await add.getByRole("button", { name: /^Добавить в переоценку · \d+$/ }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Итоги" })).toContainText("Количество: 4");
-    await post("Провести переоценку", "7395", "Проведён");
+    await post("Провести переоценку", "7395", "Проведена");
     await shots(page, "b1-07-revalue-posted");
   });
 

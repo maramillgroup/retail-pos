@@ -68,7 +68,7 @@ test("товары, поиск и касса: артикул в любой ра�
   }
   await open("#/pos");
   const start = page.getByRole("dialog", { name: "Открытие смены" });
-  await expect(start.or(page.getByText(/^Смена № .+ · на связи$/)).first()).toBeVisible();
+  await expect(start.or(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).first()).toBeVisible();
   if (await start.count()) {
     await start.getByRole("button", { name: "Открыть смену" }).click();
     await expect(start).toHaveCount(0);

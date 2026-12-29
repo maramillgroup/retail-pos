@@ -161,7 +161,14 @@ h1, h2, h3 { margin: 0; }
 .uk-toast {
   position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%); z-index: 70;
   padding: var(--space-3) var(--space-5); border-radius: var(--radius);
-  background: var(--tooltip-bg); color: var(--tooltip-ink); font-size: var(--text-table); box-shadow: var(--shadow-pop);
+  font-size: var(--text-14); font-weight: 600;
+}
+/* Ссылка — в цвет темы, а не синяя (замечание 1364). */
+:where(a[href]) { color: var(--accent-ink); }
+.uk-banner a[href] { color: inherit; font-weight: 600; text-decoration: underline; }
+/* Сообщения программы — одного вида: светлые, в цвет темы (замечание 1357). */
+.uk-toast, .uk-undo, .uk-ds__toast, .uk-rmk__toast {
+  box-sizing: border-box; background: var(--accent-soft); color: var(--accent-soft-ink); border: 1px solid var(--accent); box-shadow: var(--shadow-menu);
 }
 
 /* Сообщение не мешает нажать на то, что под ним (замечание 1001); свои кнопки и ссылки в нём нажимаются. */
