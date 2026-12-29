@@ -286,24 +286,33 @@ pub(crate) async fn pin_attempt(
         serde_json::json!({ "user_id": user.id, "count": failed, "locked": locked.is_some() }),
     )
     .await?;
+    // Каждый неверный PIN-код — в журнале (ADR-0135); введённые цифры не записываются. Пауза — отдельной строкой.
+    let entry = |action, diff, comment| audit::Entry {
+        tenant_id,
+        user_id: Some(user.id),
+        device_id,
+        entity: "users",
+        entity_id: user.id,
+        action,
+        confirmed_by: Confirmed::None,
+        diff,
+        comment,
+    };
+    let wrong = serde_json::json!({ "event": "pin_wrong", "count": failed });
+    audit::record(tx, entry(Action::Update, Some(wrong), None)).await?;
     if locked.is_some() {
+        let text = i18n::t!(
+            "login-paused",
+            minutes = rules.pin_pause_min,
+            count = rules.pin_attempts
+        );
         audit::record(
             tx,
-            audit::Entry {
-                tenant_id,
-                user_id: Some(user.id),
-                device_id,
-                entity: "users",
-                entity_id: user.id,
-                action: Action::Login,
-                confirmed_by: Confirmed::None,
-                diff: None,
-                comment: Some(&i18n::t!(
-                    "login-paused",
-                    minutes = rules.pin_pause_min,
-                    count = rules.pin_attempts
-                )),
-            },
+            entry(
+                Action::Login,
+                Some(serde_json::json!({ "event": "pause", "count": failed })),
+                Some(&text),
+            ),
         )
         .await?;
     }
@@ -417,6 +426,32 @@ pub(super) async fn finish_login(
         expires_at: expires.to_rfc3339(),
         must_change_pin: pin_temporary,
     })
+}
+
+/// «Заблокировать» и «Сменить сотрудника» — в журнал действий (ADR-0135). Автоблокировку программа не присылает.
+pub async fn logout(db: &Db, ctx: &Ctx, kind: &str) -> AppResult<()> {
+    if !["lock", "switch"].contains(&kind) {
+        return Err(AppError::NotFound);
+    }
+    let user_id = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(user_id),
+            device_id: ctx.device_id,
+            entity: "users",
+            entity_id: user_id,
+            action: Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "event": "logout", "kind": kind })),
+            comment: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn change_pin(db: &Db, ctx: &Ctx, current: &str, new_pin: &str) -> AppResult<()> {

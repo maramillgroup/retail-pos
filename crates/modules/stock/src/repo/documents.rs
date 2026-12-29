@@ -781,9 +781,9 @@ pub struct HistoryRow {
     pub changes: Option<serde_json::Value>,
 }
 
-/// «История» документа: журнал аудита; автосохранения черновика сворачивает `lookup::history`.
+/// «История» документа: журнал аудита без хода подсчёта (он — в «Склад › История», ADR-0135); автосохранения черновика сворачивает `lookup::history`.
 pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<HistoryRow>> {
-    Ok(sqlx::query_as!(
+    let mut rows = sqlx::query_as!(
         HistoryRow,
         r#"SELECT a.at, a.action, CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS "confirmed_by!",
                   a.comment, (a.diff->>'labels')::int AS labels,
@@ -795,7 +795,13 @@ pub async fn history(conn: &mut PgConnection, id: Uuid) -> AppResult<Vec<History
         id
     )
     .fetch_all(conn)
-    .await?)
+    .await?;
+    let steps = ["place", "place_done", "manual", "regrade", "counter"];
+    rows.retain(|r| {
+        let event = r.changes.as_ref().and_then(|c| c["event"].as_str());
+        !event.is_some_and(|e| steps.contains(&e))
+    });
+    Ok(rows)
 }
 
 /// Поставщик строки проведённого списания — по партиям, из которых списано (движения без сторно); партии разных

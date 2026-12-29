@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { FilterField, FilterPanel, PeriodPick, PickList, Pill, filtersDiffer, periodText, plural, todayIso, usePhone } from "@retail/ui-kit";
+import { FilterField, FilterPanel, GroupPick, groupsText, type OptionGroup, PeriodPick, PickList, filtersDiffer, periodText, plural, todayIso, usePhone } from "@retail/ui-kit";
 import { tr } from "../i18n";
 
 /**
@@ -28,11 +28,16 @@ interface PeriodDef<F> extends Common<F> {
   future?: boolean;
 }
 interface ListDef<F> extends Common<F> {
-  /** `one` — одно значение, `many` — сколько угодно, `sizes` — плитками, сколько угодно. */
+  /** `one` — одно значение, `many` — сколько угодно, `sizes` — то же, в таблетке — «Размеры 36, 37». */
   type: "one" | "many" | "sizes";
   options: Option[];
   /** Подпись «ничего не выбрано» вместо «Все»: у табеля — текущий месяц. */
   empty?: string;
+}
+/** Варианты группами: «Тип операции» в «Истории». */
+interface GroupsDef<F> extends Common<F> {
+  type: "groups";
+  groups: OptionGroup[];
 }
 interface OwnDef<F> extends Common<F> {
   /** Своё поле: цена «от — до»; без `render` — фильтр из ссылки, который виден только таблеткой. */
@@ -43,7 +48,7 @@ interface OwnDef<F> extends Common<F> {
   /** Что занимает поле, когда фильтра нет. */
   none: Partial<F>;
 }
-export type FilterDef<F> = PeriodDef<F> | ListDef<F> | OwnDef<F>;
+export type FilterDef<F> = PeriodDef<F> | ListDef<F> | GroupsDef<F> | OwnDef<F>;
 
 export const valuesOf = (v: string): string[] => v.split(";").filter(Boolean);
 
@@ -65,6 +70,7 @@ export function filterTexts<F extends Texts<F>>(defs: FilterDef<F>[], f: F): { k
     }
     if (!f[d.key]) return [];
     if (d.type === "period") return [{ key: d.key, label: (d.chip ?? String)(periodText(f[d.key])), none: empty }];
+    if (d.type === "groups") return [{ key: d.key, label: groupsText(d.groups, f[d.key]) || d.label, none: empty }];
     const text = chosenText(d, f[d.key]);
     return [{ key: d.key, label: d.chip && valuesOf(f[d.key]).length <= 2 ? d.chip(text) : text, none: empty }];
   });
@@ -143,30 +149,17 @@ export function useFilters<F extends Texts<F>>({
     if (d.type === "own") {
       return d.render?.(draft, change);
     }
-    if (d.type === "sizes") {
-      const on = valuesOf(draft[d.key]);
-      return (
-        <FilterField label={d.label}>
-          {() => (
-            <div className="uk-prod-size-pick" role="group" aria-label={tr("common.sizes")}>
-              <Pill selected={on.length === 0} onClick={() => set(d.key, "")}>
-                {tr("kit.all")}
-              </Pill>
-              {d.options.map(([v, t]) => (
-                <Pill key={v} selected={on.includes(v)} onClick={() => set(d.key, (on.includes(v) ? on.filter((x) => x !== v) : [...on, v]).join(";"))}>
-                  {t}
-                </Pill>
-              ))}
-            </div>
-          )}
-        </FilterField>
+    if (d.type === "groups")
+      return phone ? (
+        <phone.Groups label={d.label} groups={d.groups} value={draft[d.key]} onChange={(v) => set(d.key, v)} />
+      ) : (
+        <FilterField label={d.label}>{(id) => <GroupPick id={id} label={d.label} groups={d.groups} value={draft[d.key]} onChange={(v) => set(d.key, v)} />}</FilterField>
       );
-    }
     if (phone)
       return d.type === "period" ? (
         <phone.Period label={d.label} value={draft[d.key]} today={todayIso()} future={d.future} onChange={(v) => set(d.key, v)} />
       ) : (
-        <phone.Choice label={d.label} many={d.type === "many"} value={draft[d.key]} options={d.options} empty={d.empty} onChange={(v) => set(d.key, v)} />
+        <phone.Choice label={d.label} many={d.type !== "one"} value={draft[d.key]} options={d.options} empty={d.empty} onChange={(v) => set(d.key, v)} />
       );
     return (
       <FilterField label={d.label}>
@@ -174,7 +167,7 @@ export function useFilters<F extends Texts<F>>({
           d.type === "period" ? (
             <PeriodPick id={id} label={d.label} value={draft[d.key]} today={todayIso()} future={d.future} onChange={(v) => set(d.key, v)} />
           ) : (
-            <PickList id={id} label={d.label} many={d.type === "many"} value={draft[d.key]} options={[["", d.empty ?? tr("kit.all"), ""], ...d.options]} onChange={(v) => set(d.key, v)} />
+            <PickList id={id} label={d.label} many={d.type !== "one"} value={draft[d.key]} options={[["", d.empty ?? tr("kit.all"), ""], ...d.options]} onChange={(v) => set(d.key, v)} />
           )
         }
       </FilterField>

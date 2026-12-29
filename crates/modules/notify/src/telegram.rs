@@ -184,10 +184,15 @@ pub async fn new_code(db: &Db, ctx: &Ctx) -> AppResult<TelegramCode> {
 pub async fn unlink(db: &Db, ctx: &Ctx) -> AppResult<()> {
     let user = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    sqlx::query("DELETE FROM notify_telegram WHERE user_id = $1")
+    let had = sqlx::query("DELETE FROM notify_telegram WHERE user_id = $1")
         .bind(user)
         .execute(&mut *tx)
-        .await?;
+        .await?
+        .rows_affected()
+        > 0;
+    if had {
+        crate::services::log(&mut tx, ctx, serde_json::json!({ "event": "telegram", "on": false })).await?;
+    }
     sqlx::query("DELETE FROM notify_telegram_codes WHERE user_id = $1")
         .bind(user)
         .execute(&mut *tx)

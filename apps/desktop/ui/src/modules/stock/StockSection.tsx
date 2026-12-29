@@ -14,6 +14,8 @@ import { Inventory } from "./inventory/Inventory";
 import { InventoryDoc } from "./inventory/InventoryDoc";
 import { ProductCard } from "./products/ProductCard";
 import { Products } from "./products/Products";
+import { History } from "../history/History";
+import { historyTab } from "../history/model";
 import { can, type StockEnv } from "./env";
 import { KINDS, stockHref, stockRoute, type StockTab } from "./kinds";
 import { tr } from "../../i18n";
@@ -21,7 +23,7 @@ import { tr } from "../../i18n";
 /** Вкладки раздела по правам — их же находит общий поиск. */
 export function stockTabs(env: Pick<StockEnv, "me">): (SectionTab & { href: string })[] {
   const doc = (k: keyof typeof KINDS) => can(env, KINDS[k].draft) || can(env, KINDS[k].post);
-  return [
+  const tabs = [
     ...(can(env, "stock.products.view") ? [{ key: "products", label: tr("common.goods"), href: stockHref("products") }] : []),
     ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
     ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
@@ -31,6 +33,7 @@ export function stockTabs(env: Pick<StockEnv, "me">): (SectionTab & { href: stri
     ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
     ...(doc("receipts") || can(env, "stock.suppliers.manage") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
   ];
+  return tabs.length ? [...tabs, historyTab("stock")] : tabs;
 }
 
 /**
@@ -56,6 +59,7 @@ export function StockSection(env: StockEnv) {
     receipts: KINDS.receipts.tab,
     writeoffs: KINDS.writeoffs.tab,
     revaluations: KINDS.revaluations.tab,
+    history: tr("common.history"),
   };
   const title = open ? names[open] : null;
   // Приход задаёт путь сам: «Склад › Приход › Приход № 13».
@@ -72,6 +76,8 @@ export function StockSection(env: StockEnv) {
       {open === null ? (
         // Ссылка на экран, закрытый для роли: пустое место без слов — не ответ (замечание 575).
         <EmptyState text={tr("common.closed_for_role")} />
+      ) : open === "history" ? (
+        <History session={env.session} part="stock" title={tr("kit.stock")} storeName={env.me.store_name} onLock={env.onLock} />
       ) : open === "suppliers" ? (
         <Suppliers env={env} />
       ) : open === "places" ? (

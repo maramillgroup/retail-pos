@@ -8,7 +8,7 @@ use contracts::pos::TakeShiftInput;
 use contracts::sync::{
     HandOver, Presence, PresenceInput, PushFailed, PushInput, PushResult, Snapshot, SnapshotTable, SyncRow,
 };
-use module_core::audit::Confirmed;
+use module_core::audit::{self, Confirmed};
 use module_core::{devices, links};
 use module_pos::services::handover::{self, Incoming};
 use platform::{AppError, AppResult, Ctx, Db};
@@ -216,6 +216,45 @@ fn foreign_audit(r: &SyncRow, row: &Value, device: Uuid) -> Option<Value> {
     Some(row)
 }
 
+/// Запись журнала пришла не сразу — действие сделали без связи: в неё пишется, когда она попала на сервер (ADR-0135).
+/// Вернётся она и своему компьютеру. Повторно присланная запись остаётся с первой отметкой.
+async fn late_audit(conn: &mut PgConnection, r: &SyncRow, row: &Value, from: &Sender) -> AppResult<Option<Value>> {
+    if r.tbl != "audit_log" {
+        return Ok(None);
+    }
+    let made = row
+        .get("at")
+        .and_then(Value::as_str)
+        .and_then(|t| DateTime::parse_from_rfc3339(t).ok());
+    let now = Utc::now();
+    if made.is_none_or(|t| now - (t.with_timezone(&Utc) + from.ahead) < TimeDelta::seconds(LATE_SECS)) {
+        return Ok(None);
+    }
+    let known: Option<Option<Value>> = sqlx::query_scalar("SELECT diff FROM audit_log WHERE id = ($1->>'id')::uuid")
+        .bind(&r.pk)
+        .fetch_optional(conn)
+        .await?;
+    let at = match known {
+        Some(diff) => match diff.and_then(|mut d| d.get_mut("received_at").map(Value::take)) {
+            Some(first) => first,
+            None => return Ok(None),
+        },
+        None => now.to_rfc3339().into(),
+    };
+    let mut row = row.clone();
+    if row["diff"].is_null() {
+        row["diff"] = serde_json::json!({});
+    }
+    let Some(diff) = row["diff"].as_object_mut() else {
+        return Ok(None);
+    };
+    diff.insert("received_at".into(), at);
+    Ok(Some(row))
+}
+
+/// Обмен идёт раз в несколько секунд: позже — значит, связи не было.
+const LATE_SECS: i64 = 120;
+
 /// Эти записи два компьютера без связи заводят под одним ключом: вид, размер товара, место, штрихкод.
 const SAME: [&str; 5] = ["product_types", "skus", "location_zones", "locations", "barcodes"];
 
@@ -278,6 +317,11 @@ async fn apply(
                 } else {
                     row
                 };
+                let late = late_audit(conn, r, row, from).await?;
+                if late.is_some() {
+                    back = true;
+                }
+                let row = late.as_ref().unwrap_or(row);
                 let relabelled = foreign_audit(r, row, from.device);
                 if relabelled.is_some() {
                     back = true;
@@ -568,7 +612,7 @@ pub async fn presence(db: &Db, ctx: &Ctx, input: &PresenceInput) -> AppResult<Ve
 
 /// «Продолжить здесь» (вопрос 129): документ переходит к этому компьютеру. Прежний должен быть на связи и передать всё:
 /// иначе его правки того же документа пришли бы позже. Отвязанный компьютер уже ничего не пришлёт.
-pub async fn take(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
+pub async fn take(db: &Db, ctx: &Ctx, document: Uuid, user: Option<Uuid>) -> AppResult<()> {
     let d = ctx.device()?;
     let mut tx = db.tenant_tx(d.tenant_id).await?;
     let node: i32 = sqlx::query_scalar("SELECT node FROM documents WHERE id = $1 AND store_id = $2 FOR UPDATE")
@@ -592,11 +636,42 @@ pub async fn take(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
     if let Some(name) = silent {
         return Err(AppError::Conflict(i18n::t!("take-owner-silent", name = name)));
     }
+    let name = "SELECT name FROM devices WHERE store_id = $1 AND number = $2";
+    let from: Option<String> = sqlx::query_scalar(name)
+        .bind(d.store_id)
+        .bind(node)
+        .fetch_optional(&mut *tx)
+        .await?;
     sqlx::query("UPDATE documents SET node = (SELECT number FROM devices WHERE id = $2) WHERE id = $1")
         .bind(document)
         .bind(d.device_id)
         .execute(&mut *tx)
         .await?;
+    // Кто забрал: телефон работает под сотрудником, компьютер называет его сам; прежние версии не называют.
+    let by: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
+        .bind(user)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let to: Option<String> = sqlx::query_scalar("SELECT name FROM devices WHERE id = $1")
+        .bind(d.device_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let change = audit::Change::new("device", from, to);
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: d.tenant_id,
+            user_id: by,
+            device_id: Some(d.device_id),
+            entity: "documents",
+            entity_id: document,
+            action: audit::Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "event": "taken", "changes": change.as_slice() })),
+            comment: Some(i18n::tr("audit-document-taken")),
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -650,7 +725,7 @@ async fn only_phone(db: &Db, ctx: &Ctx) -> AppResult<()> {
 /// «Продолжить здесь» на телефоне.
 pub async fn take_on_phone(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
     only_phone(db, ctx).await?;
-    take(db, ctx, document).await
+    take(db, ctx, document, ctx.user_id).await
 }
 
 /// «Продолжить смену» на телефоне: PIN-код проверяет сам сервер учёта.

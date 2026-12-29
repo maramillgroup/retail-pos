@@ -271,6 +271,15 @@ pub async fn subscribe(db: &Db, ctx: &Ctx, req: &PushInput) -> AppResult<()> {
         .bind(device)
         .execute(&mut *tx)
         .await?;
+    let had: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM notify_push WHERE device_id = $1 AND user_id = $2)")
+        .bind(device)
+        .bind(user)
+        .fetch_one(&mut *tx)
+        .await?;
+    // Телефон присылает подписку при каждом запуске: в журнал — только когда её включили.
+    if !had {
+        crate::services::log(&mut tx, ctx, serde_json::json!({ "event": "push", "on": true })).await?;
+    }
     sqlx::query(
         "INSERT INTO notify_push (device_id, tenant_id, user_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (device_id) DO UPDATE SET user_id = EXCLUDED.user_id, endpoint = EXCLUDED.endpoint,
@@ -293,11 +302,16 @@ pub async fn subscribe(db: &Db, ctx: &Ctx, req: &PushInput) -> AppResult<()> {
 pub async fn unsubscribe(db: &Db, ctx: &Ctx) -> AppResult<()> {
     let user = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    sqlx::query("DELETE FROM notify_push WHERE device_id = $1 AND user_id = $2")
+    let had = sqlx::query("DELETE FROM notify_push WHERE device_id = $1 AND user_id = $2")
         .bind(ctx.device_id)
         .bind(user)
         .execute(&mut *tx)
-        .await?;
+        .await?
+        .rows_affected()
+        > 0;
+    if had {
+        crate::services::log(&mut tx, ctx, serde_json::json!({ "event": "push", "on": false })).await?;
+    }
     tx.commit().await?;
     Ok(())
 }

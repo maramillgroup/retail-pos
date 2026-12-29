@@ -314,7 +314,7 @@ mod tests {
     fn every_account_route_is_listed() {
         // Меняют не учётные записи: регистрация и вход, Face ID (только на сервере учёта), подтверждения. Запросы
         // разрешения уходят на сервер учёта своим путём (`is_ask`).
-        const OTHER: [&str; 19] = [
+        const OTHER: [&str; 20] = [
             "/devices/register",
             "/devices/register/stores",
             "/devices/register/people",
@@ -322,6 +322,7 @@ mod tests {
             "/login/pin",
             "/login/badge",
             "/login/computer",
+            "/logout/{kind}",
             "/login/face/start",
             "/login/face",
             "/face/start",

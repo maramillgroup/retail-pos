@@ -1,5 +1,7 @@
 import { EmptyState, SectionTabs, type SectionTab } from "@retail/ui-kit";
 import { useCrumbs } from "../../app/crumbs";
+import { History } from "../history/History";
+import { historyTab } from "../history/model";
 import { Expenses } from "./Expenses";
 import { Profit } from "./Profit";
 import { ShiftScreen } from "./ShiftScreen";
@@ -19,6 +21,7 @@ export function MoneySection({ session, storeName, hash, permissions, onLock }: 
     ...(can("money.expenses.manage") ? [{ key: "expenses", label: tr("money.expenses"), href: "#/money/expenses" }] : []),
     ...(can("money.profit.view") ? [{ key: "profit", label: tr("money.profit"), href: "#/money/profit" }] : []),
   ];
+  if (tabs.length) tabs.push(historyTab("money"));
   const asked = hash.split("?")[0].split("/")[2] ?? "";
   const tab = tabs.find((t) => t.key === asked) ?? tabs[0];
   useCrumbs([{ label: tr("common.money") }, { label: tab?.label ?? "" }], !id);
@@ -27,7 +30,9 @@ export function MoneySection({ session, storeName, hash, permissions, onLock }: 
   return (
     <section className="uk-scr-page">
       <SectionTabs label={tr("money.money_sections")} tabs={tabs} current={tab.key} />
-      {tab.key === "expenses" ? (
+      {tab.key === "history" ? (
+        <History session={session} part="money" title={tr("common.money")} storeName={storeName} onLock={onLock} />
+      ) : tab.key === "expenses" ? (
         <Expenses key={hash} session={session} storeName={storeName} hash={hash} onLock={onLock} />
       ) : tab.key === "profit" ? (
         <Profit session={session} storeName={storeName} canClose={can("money.month.close")} onLock={onLock} />

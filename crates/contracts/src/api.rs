@@ -584,6 +584,21 @@ pub struct OutputInput {
     pub form: String,
     /// Что вывели: «Приходы», «Приход № 13».
     pub title: String,
+    /// Подраздел, откуда вывели, — чтобы запись попала в его «Историю» (ADR-0135): `receipts`, `products`, `cash`…
+    /// Прежние версии его не присылают.
+    #[serde(default)]
+    pub section: Option<String>,
+    /// Документ или карточка, если вывели не список.
+    #[serde(default)]
+    pub object_id: Option<Uuid>,
+}
+
+/// Кто отвязал компьютер: приходит вместе с просьбой отвязать.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UnlinkedBy {
+    pub user_id: Option<Uuid>,
+    /// `badge`, `pin` или `face`.
+    pub confirmed_by: Option<String>,
 }
 
 /// «Настройки › Печать»: «Этикетки и метки» и «Документы на А4» (ADR-0049) — общие для магазина. Принтеры и размер

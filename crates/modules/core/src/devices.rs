@@ -96,19 +96,20 @@ pub async fn is_phone(conn: &mut PgConnection, device_id: Uuid) -> AppResult<boo
 }
 
 /// «Отвязать этот компьютер» (замечание 38 к b1.3): токен больше не действует; запись — в журнал действий.
-pub async fn unlink(db: &Db, device: DeviceCtx) -> AppResult<()> {
+/// `by` — кто отвязал и чем подтвердил.
+pub async fn unlink(db: &Db, device: DeviceCtx, by: Option<(Uuid, crate::audit::Confirmed)>) -> AppResult<()> {
     let mut tx = db.tenant_tx(device.tenant_id).await?;
     repo::revoke_device(&mut tx, device.device_id).await?;
     crate::audit::record(
         &mut tx,
         crate::audit::Entry {
             tenant_id: device.tenant_id,
-            user_id: None,
+            user_id: by.map(|(user, _)| user),
             device_id: Some(device.device_id),
             entity: "devices",
             entity_id: device.device_id,
             action: crate::audit::Action::Update,
-            confirmed_by: crate::audit::Confirmed::None,
+            confirmed_by: by.map_or(crate::audit::Confirmed::None, |(_, how)| how),
             diff: Some(serde_json::json!({ "revoked": true })),
             comment: Some(i18n::tr("device-unlinked")),
         },

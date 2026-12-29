@@ -305,8 +305,6 @@ div.imp-step { cursor: default; }
 .uk-undo button { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: var(--space-1) var(--space-1); border-radius: var(--radius); }
 .uk-undo button:hover { background: var(--surface); }
 
-/* Фильтр «Размер» — несколько размеров кнопками (замечание 49 к b1.2). */
-.uk-prod-size-pick { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .uk-fp__pair > .uk-field__error { flex-basis: 100%; }
 /* Размер в результатах поиска — та же таблетка ui-kit, нажимается (ответ 8 к b1.4). */
 .uk-rv-money-field { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-14); font-weight: 600; color: var(--ink-2); }

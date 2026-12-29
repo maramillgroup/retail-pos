@@ -404,6 +404,15 @@ pub async fn create(db: &Db, ctx: &Ctx, b: &PromoInput) -> AppResult<PromoView> 
     view(db, ctx, id).await
 }
 
+/// Условия акции для «Истории» (ADR-0135).
+fn shown(d: &r::PromoData) -> serde_json::Value {
+    json!({
+        "name": d.name, "percent_bp": d.percent_bp, "money": d.money, "check_from": d.check_from,
+        "window_days": d.window_days, "signup_days": d.signup_days, "scope": d.scope, "starts_on": d.starts_on,
+        "ends_on": d.ends_on,
+    })
+}
+
 /// Правка действует сразу; пробитые чеки не меняются. Вид акции не меняется, завершённую акцию не изменить.
 pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &PromoInput) -> AppResult<PromoView> {
     let by = ctx.user()?;
@@ -442,9 +451,14 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &PromoInput) -> AppResult<P
     if r::set_items(&mut tx, ctx.tenant_id, id, &products(b, &d)).await? > 0 || was.scope != d.scope {
         fields.push("goods");
     }
+    let goods_changed = fields.contains(&"goods");
+    let mut changes = audit::changes(&shown(&was), &shown(&d))?;
+    if goods_changed && was.scope == d.scope {
+        changes.extend(audit::Change::new("goods", None, Some("edited".into())));
+    }
     // Ничего не изменили — ни версии, ни строки в истории (транзакция не сохраняется).
     if !fields.is_empty() {
-        let diff = json!({ "event": "update", "fields": fields });
+        let diff = json!({ "event": "update", "fields": fields, "changes": changes });
         record(&mut tx, ctx, id, Action::Update, Confirmed::None, diff).await?;
         tx.commit().await?;
     }

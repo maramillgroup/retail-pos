@@ -3,4 +3,8 @@
 /**
  * «Продолжить здесь»: забрать документ, начатый на другом ПК (вопрос 129).
  */
-export type TakeInput = { document_id: string, };
+export type TakeInput = { document_id: string, 
+/**
+ * Кто забрал — для журнала действий (ADR-0135); прежние версии не называют.
+ */
+user_id: string | null, };

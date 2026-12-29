@@ -498,6 +498,10 @@ pub async fn set_size_location(
     let (label, was) = r::sku_place(&mut tx, sku_id).await?.unwrap_or((None, None));
     r::set_sku_location(&mut tx, sku_id, location_id, ctx.user()?).await?;
     let (_, now) = r::sku_place(&mut tx, sku_id).await?.unwrap_or((None, None));
+    let change: Vec<audit::Change> = audit::Change::new("place", was.clone(), now.clone())
+        .map(|c| c.of(label.as_deref().unwrap_or("—")))
+        .into_iter()
+        .collect();
     let place = i18n::t!(
         "audit-size-place",
         size = label.as_deref().unwrap_or("—"),
@@ -514,13 +518,42 @@ pub async fn set_size_location(
             entity_id: product_id,
             action: Action::Update,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "sku_id": sku_id, "location_id": location_id, "place": place })),
+            diff: Some(
+                serde_json::json!({ "sku_id": sku_id, "location_id": location_id, "place": place,
+                "changes": change.as_slice() }),
+            ),
             comment: None,
         },
     )
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Места размеров товара одной строкой: «A1», «A1, B2».
+async fn size_places(conn: &mut PgConnection, product_id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT string_agg(DISTINCT l.code, ', ' ORDER BY l.code)
+         FROM skus s JOIN locations l ON l.id = s.location_id WHERE s.product_id = $1",
+    )
+    .bind(product_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Название и артикул удаляемого черновика: после удаления взять их больше неоткуда.
+async fn removed(conn: &mut PgConnection, doc_id: Uuid) -> AppResult<Vec<(Uuid, serde_json::Value)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, jsonb_build_object('draft_doc_id', draft_doc_id, 'name', name, 'article', article)
+         FROM products WHERE draft_doc_id = $1",
+    )
+    .bind(doc_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+fn removed_diff(all: &[(Uuid, serde_json::Value)], id: Uuid) -> Option<serde_json::Value> {
+    all.iter().find(|(i, _)| *i == id).map(|(_, d)| d.clone())
 }
 
 /// «Указать место» у выбранных в списке товаров — всем их размерам (ADR-0036 п. 7).
@@ -540,6 +573,7 @@ pub async fn set_products_location(
     let by = ctx.user()?;
     for id in product_ids {
         r::lock_product(&mut tx, *id).await?.ok_or(AppError::NotFound)?;
+        let was = size_places(&mut tx, *id).await?;
         r::set_product_sizes_location(&mut tx, *id, location_id, by).await?;
         let code = match location_id {
             Some(l) => r::location_codes(&mut tx, &[l])
@@ -563,7 +597,8 @@ pub async fn set_products_location(
                 entity_id: *id,
                 action: Action::Update,
                 confirmed_by: Confirmed::None,
-                diff: Some(serde_json::json!({ "location_id": location_id, "place": place })),
+                diff: Some(serde_json::json!({ "location_id": location_id, "place": place,
+                    "changes": audit::Change::new("place", was, code.clone()).as_slice() })),
                 comment: None,
             },
         )
@@ -601,6 +636,7 @@ pub async fn drop_unused_draft_products(
     used: &[Uuid],
 ) -> AppResult<u64> {
     let mut n = 0;
+    let known = removed(conn, doc_id).await?;
     for id in r::draft_ids(conn, doc_id).await? {
         if used.contains(&id) || !r::delete_draft(conn, doc_id, id).await? {
             continue;
@@ -615,7 +651,7 @@ pub async fn drop_unused_draft_products(
                 entity_id: id,
                 action: Action::Delete,
                 confirmed_by: Confirmed::None,
-                diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
+                diff: removed_diff(&known, id),
                 comment: Some(i18n::tr("draft-product-removed-empty")),
             },
         )
@@ -632,6 +668,7 @@ pub async fn activate_draft_products(conn: &mut PgConnection, doc_id: Uuid) -> A
 /// Удалён черновик прихода: его черновые товары удаляются вместе со штрихкодами (ТЗ 9.4).
 /// Движений у чернового товара нет: они появляются только при проведении, а оно делает товар действующим.
 pub async fn delete_draft_products(conn: &mut PgConnection, ctx: &Ctx, doc_id: Uuid) -> AppResult<u64> {
+    let known = removed(conn, doc_id).await?;
     let ids = r::delete_drafts(conn, doc_id).await?;
     for id in &ids {
         audit::record(
@@ -644,7 +681,7 @@ pub async fn delete_draft_products(conn: &mut PgConnection, ctx: &Ctx, doc_id: U
                 entity_id: *id,
                 action: Action::Delete,
                 confirmed_by: Confirmed::None,
-                diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
+                diff: removed_diff(&known, *id),
                 comment: Some(i18n::tr("draft-product-deleted")),
             },
         )
@@ -661,6 +698,7 @@ pub async fn delete_draft_product(
     doc_id: Uuid,
     product_id: Uuid,
 ) -> AppResult<bool> {
+    let known = removed(conn, doc_id).await?;
     if !r::delete_draft(conn, doc_id, product_id).await? {
         return Ok(false);
     }
@@ -674,7 +712,7 @@ pub async fn delete_draft_product(
             entity_id: product_id,
             action: Action::Delete,
             confirmed_by: Confirmed::None,
-            diff: Some(serde_json::json!({ "draft_doc_id": doc_id })),
+            diff: removed_diff(&known, product_id),
             comment: Some(i18n::tr("draft-product-replaced")),
         },
     )
@@ -834,6 +872,8 @@ pub async fn price_and_version(conn: &mut PgConnection, id: Uuid) -> AppResult<O
 /// Карточка товара для сравнения до и после правки (история товара, замечание 299).
 const PRODUCT_STATE: &str = "SELECT p.name, p.article, p.factory_article, p.category_id, t.name AS type_name, p.gender, p.season, p.color, p.material, p.brand,
                 p.country, p.attributes, p.description, p.location_id,
+                (SELECT c.name FROM categories c WHERE c.id = p.category_id) AS category,
+                (SELECT l.code FROM locations l WHERE l.id = p.location_id) AS place,
                 coalesce((SELECT array_agg(f.file_id ORDER BY f.position) FROM product_photos f WHERE f.product_id = p.id),
                          ARRAY[]::uuid[]) AS photos
          FROM products p LEFT JOIN product_types t ON t.id = p.type_id WHERE p.id = $1";
@@ -855,9 +895,28 @@ struct ProductBefore {
     description: Option<String>,
     location_id: Option<Uuid>,
     photos: Vec<Uuid>,
+    category: Option<String>,
+    place: Option<String>,
 }
 
 impl ProductBefore {
+    /// Поля карточки значениями — «было» и «стало» в «Истории» склада (ADR-0135).
+    fn shown(&self) -> serde_json::Value {
+        let attributes: Vec<String> = self
+            .attributes
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|a| Some(format!("{}: {}", a["name"].as_str()?, a["value"].as_str()?)))
+            .collect();
+        serde_json::json!({
+            "product_name": self.name, "article": self.article, "factory_article": self.factory_article,
+            "category": self.category, "type": self.type_name, "gender": self.gender, "season": self.season,
+            "color": self.color, "material": self.material, "brand": self.brand, "country": self.country,
+            "attributes": attributes, "description": self.description, "place": self.place, "photos": self.photos.len(),
+        })
+    }
+
     /// Изменённые поля карточки словами: «название», «цвет», «фото»…
     fn changed(&self, a: &ProductBefore) -> Vec<&'static str> {
         let pairs: [(bool, &'static str); 15] = [
@@ -998,7 +1057,9 @@ pub async fn update_product(
         r::insert_photo(conn, tenant_id, id, i16::try_from(i + 1).unwrap_or(4), *f, by).await?;
     }
 
+    let mut removed_labels = Vec::new();
     for sku in &p.remove_skus {
+        removed_labels.extend(r::sku_place(conn, *sku).await?.and_then(|(label, _)| label));
         if !r::delete_sku(conn, id, *sku).await? {
             return Err(AppError::Validation(i18n::tr("product-size-not-found").into()));
         }
@@ -1049,6 +1110,28 @@ pub async fn update_product(
 
     let after: ProductBefore = sqlx::query_as(PRODUCT_STATE).bind(id).fetch_one(&mut *conn).await?;
     let changed = before.changed(&after);
+    let mut changes = audit::changes(&before.shown(), &after.shown())?;
+    if before.photos != after.photos && before.photos.len() == after.photos.len() {
+        changes.extend(audit::Change::new("photo_new", None, Some("true".into())));
+    }
+    let money = |v: i64| Some(v.to_string());
+    changes.extend(audit::Change::new(
+        "sale_price",
+        money(lock.sale_price),
+        money(p.sale_price.amount()),
+    ));
+    changes.extend(audit::Change::new(
+        "unit",
+        Some(lock.unit_code.clone()),
+        Some(unit_code.clone()),
+    ));
+    let sizes = |l: Vec<String>| Some(l.join(", "));
+    changes.extend(audit::Change::new("sizes_removed", sizes(removed_labels), None));
+    changes.extend(audit::Change::new(
+        "sizes_added",
+        None,
+        sizes(added.iter().filter_map(|a| a.size_label.clone()).collect()),
+    ));
     audit::record(
         conn,
         audit::Entry {
@@ -1062,7 +1145,7 @@ pub async fn update_product(
             diff: Some(serde_json::json!({
                 "article": article, "name": name, "added_sizes": added.len(), "removed_sizes": p.remove_skus.len(),
                 "sale_price": [lock.sale_price, p.sale_price.amount()], "unit_code": [lock.unit_code, unit_code],
-                "changed": changed
+                "changed": changed, "changes": changes
             })),
             comment: None,
         },

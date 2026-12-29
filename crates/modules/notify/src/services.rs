@@ -107,6 +107,26 @@ async fn settle(conn: &mut PgConnection, events: &[&str], object: Option<Uuid>) 
     Ok(())
 }
 
+/// Запись «Уведомлений» в журнал действий: Telegram и экран телефона — о самом сотруднике.
+pub(crate) async fn log(conn: &mut PgConnection, ctx: &platform::Ctx, diff: Value) -> AppResult<()> {
+    let user = ctx.user()?;
+    module_core::audit::record(
+        conn,
+        module_core::audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: Some(user),
+            device_id: ctx.device_id,
+            entity: "notify_settings",
+            entity_id: user,
+            action: module_core::audit::Action::Update,
+            confirmed_by: module_core::audit::Confirmed::None,
+            diff: Some(diff),
+            comment: None,
+        },
+    )
+    .await
+}
+
 /// Заказ выдан чеком.
 async fn order_issued(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let order: Option<Option<Uuid>> =

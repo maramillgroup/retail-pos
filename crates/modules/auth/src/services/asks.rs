@@ -205,6 +205,11 @@ pub async fn ask(db: &Db, ctx: &Ctx, req: &AskInput) -> AppResult<AskView> {
         let to: Vec<Uuid> = to.iter().map(|(id, _)| *id).collect();
         let about = serde_json::json!({ "ask_id": req.id, "to": to });
         module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::PERMISSION_ASKED, about).await?;
+        let diff = serde_json::json!({
+            "event": "ask", "permission": permission.code(), "amount": req.amount, "percent_bp": req.percent_bp,
+            "title": req.title.trim(),
+        });
+        log(&mut tx, ctx, req.id, Action::Create, Confirmed::None, diff).await?;
     }
     let r = own_row(&mut tx, ctx, req.id).await?;
     let v = view_of(&mut tx, r, now).await?;
@@ -248,6 +253,10 @@ pub async fn cancel(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
     let r = own_row(&mut tx, ctx, id).await?;
     if r.status == WAITING {
         decide(&mut tx, ctx, id, CANCELLED, None).await?;
+        let diff = serde_json::json!({
+            "event": "ask_cancel", "permission": r.permission, "amount": r.amount, "title": r.title,
+        });
+        log(&mut tx, ctx, id, Action::Delete, Confirmed::None, diff).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -268,6 +277,31 @@ async fn decide(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, status: &str, by: 
     module_core::outbox::publish(conn, ctx.tenant_id, contracts::events::PERMISSION_ANSWERED, about)
         .await
         .map(|_| ())
+}
+
+async fn log(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    id: Uuid,
+    action: Action,
+    confirmed_by: Confirmed,
+    diff: serde_json::Value,
+) -> AppResult<()> {
+    audit::record(
+        conn,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "permission_asks",
+            entity_id: id,
+            action,
+            confirmed_by,
+            diff: Some(diff),
+            comment: None,
+        },
+    )
+    .await
 }
 
 /// Ответ: действует первый. Разрешают всегда со своим подтверждением, отклоняют без него.
@@ -303,23 +337,10 @@ pub async fn answer(db: &Db, ctx: &Ctx, id: Uuid, req: &AskAnswer) -> AppResult<
         }
     }
     decide(&mut tx, ctx, id, if req.allow { ALLOWED } else { REFUSED }, Some(by)).await?;
-    audit::record(
-        &mut tx,
-        audit::Entry {
-            tenant_id: ctx.tenant_id,
-            user_id: Some(user),
-            device_id: ctx.device_id,
-            entity: "permission_asks",
-            entity_id: id,
-            action: Action::Update,
-            confirmed_by: by.by,
-            diff: Some(serde_json::json!({
-                "allow": req.allow, "permission": r.permission, "amount": r.amount, "asked_by": r.asked_by,
-            })),
-            comment: None,
-        },
-    )
-    .await?;
+    let diff = serde_json::json!({
+        "allow": req.allow, "permission": r.permission, "amount": r.amount, "asked_by": r.asked_by, "title": r.title,
+    });
+    log(&mut tx, ctx, id, Action::Update, by.by, diff).await?;
     let r = row(&mut tx, id, false)
         .await?
         .ok_or_else(|| refuse(i18n::tr("ask-not-found")))?;

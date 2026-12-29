@@ -1565,3 +1565,34 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-start__sample > .boot { position: absolute; z-index: 0; font-size: var(--text-22); }
 .uk-start__full { position: fixed; inset: 0; z-index: 90; cursor: pointer; }
 .uk-font { font-size: var(--text-16); line-height: 1.2; }
+
+/* «История» (ADR-0135): две строки в ячейке, варианты фильтра группами, таблицы карточки. */
+.uk-twoline { display: grid; gap: var(--space-1); }
+.uk-twoline b { font-weight: 600; }
+.uk-twoline span { color: var(--muted); font-size: var(--text-13); }
+.uk-pick__pop--groups { min-width: max(100%, 300px); }
+.uk-groups { max-height: 360px; overflow-y: auto; }
+.uk-groups button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 42px; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
+.uk-groups button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); font-weight: 600; }
+.uk-groups svg { flex: none; }
+.uk-groups small { display: block; font-size: var(--text-12); font-weight: 400; color: var(--muted); }
+.uk-groups__head { display: flex; gap: var(--space-1); }
+.uk-groups__head > :first-child { flex: 1; min-width: 0; font-weight: 600; }
+.uk-groups .uk-groups__more { flex: none; width: 48px; justify-content: center; color: var(--muted); }
+.uk-groups__more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.uk-groups .uk-groups__in button { padding-left: var(--space-6); }
+@media (hover: hover) {
+  .uk-groups button:not([aria-checked="true"]):hover { background: var(--row-hover); }
+}
+.uk-hist table { width: 100%; border-collapse: collapse; font-size: var(--text-14); line-height: 1.35; }
+.uk-hist th { padding: var(--space-1) 0; font-size: var(--text-13); font-weight: 500; color: var(--muted); text-align: left; }
+.uk-hist td { padding: var(--space-3) 0; border-top: 1px solid var(--line); vertical-align: top; color: var(--ink); overflow-wrap: break-word; }
+.uk-hist :is(th, td) + :is(th, td) { padding-left: var(--space-3); text-align: right; }
+.uk-hist td:nth-child(2) { color: var(--muted); }
+.uk-hist b { font-weight: 600; }
+.uk-hist .uk-hist__items td + td { white-space: nowrap; }
+.uk-hist ul { margin: 0; padding: 0; list-style: none; }
+.uk-hist li + li { border-top: 1px solid var(--line); }
+.uk-hist li button { display: grid; gap: var(--space-1); width: 100%; min-height: 44px; padding: var(--space-3) 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-14); text-align: left; cursor: pointer; }
+.uk-hist li span { color: var(--muted); font-size: var(--text-13); }
+.uk-hist__none { margin: 0; padding: var(--space-2) 0; color: var(--muted); font-size: var(--text-14); }

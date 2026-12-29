@@ -1903,6 +1903,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-history"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "contracts",
+ "i18n",
+ "module-core",
+ "platform",
+ "serde_json",
+ "sqlx",
+ "uuid",
+]
+
+[[package]]
 name = "module-mailing"
 version = "0.1.0"
 dependencies = [
@@ -2904,6 +2919,7 @@ dependencies = [
  "module-catalog",
  "module-core",
  "module-fx",
+ "module-history",
  "module-mailing",
  "module-marking",
  "module-money",

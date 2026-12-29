@@ -17,7 +17,7 @@ use contracts::inventory::{
     InventoryStart, InventoryTurn, InventoryView, PlaceRef,
 };
 use contracts::stock::{PersonRef, QtyByUnit};
-use module_core::audit::{Action, Confirmed};
+use module_core::audit::{self, Action, Confirmed};
 use module_core::links;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -820,6 +820,7 @@ pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart) -> Ap
         id,
         by,
         mark.as_deref().unwrap_or(i18n::tr("inventory-audit-started")),
+        serde_json::json!({ "event": "count_start" }),
     )
     .await?;
     let v = view_in(&mut tx, ctx, id).await?;
@@ -828,7 +829,14 @@ pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart) -> Ap
 }
 
 /// Запись в историю документа; с комментарием она не склеивается с соседними.
-async fn note(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, by: Confirmed, text: &str) -> AppResult<()> {
+async fn note(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    id: Uuid,
+    by: Confirmed,
+    text: &str,
+    detail: serde_json::Value,
+) -> AppResult<()> {
     let text: String = text.chars().take(500).collect();
     record(
         conn,
@@ -836,10 +844,45 @@ async fn note(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, by: Confirmed, text:
         id,
         Action::Update,
         by,
-        serde_json::json!({ "doc_type": "inventory" }),
+        super::joined(serde_json::json!({ "doc_type": "inventory" }), detail),
         Some(&text),
     )
     .await
+}
+
+/// Ход подсчёта — в «Склад › История» (ADR-0135); в истории самого документа его нет, строк было бы слишком много.
+async fn step(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, by: Confirmed, detail: serde_json::Value) -> AppResult<()> {
+    let diff = super::joined(serde_json::json!({ "doc_type": "inventory" }), detail);
+    record(conn, ctx, id, Action::Update, by, diff, None).await
+}
+
+/// «Ботильоны замша · 38» для записи журнала.
+async fn goods_of(conn: &mut PgConnection, sku: Uuid) -> AppResult<String> {
+    Ok(module_catalog::sku_infos(conn, &[sku])
+        .await?
+        .first()
+        .map(|i| super::goods_name(&i.name, i.size_label.as_deref()))
+        .unwrap_or_default())
+}
+
+async fn on_place(conn: &mut PgConnection, count: Uuid, sku: Uuid) -> AppResult<i32> {
+    Ok(r::found(conn, &[count])
+        .await?
+        .iter()
+        .find(|f| f.sku_id == sku)
+        .map_or(0, |f| f.qty))
+}
+
+/// Товар на месте изменён вручную: было и стало.
+async fn manual(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, count: &Count, sku: Uuid, was: i32) -> AppResult<()> {
+    let now = on_place(conn, count.id, sku).await?;
+    let goods = goods_of(conn, sku).await?;
+    let changes: Vec<audit::Change> = audit::Change::new("qty", Some(was.to_string()), Some(now.to_string()))
+        .map(|c| c.of(&goods))
+        .into_iter()
+        .collect();
+    let detail = serde_json::json!({ "event": "manual", "place": count.code, "changes": changes });
+    step(conn, ctx, id, Confirmed::None, detail).await
 }
 
 /// «Отменить счёт»: посчитанное стирается, документ — снова черновик.
@@ -852,7 +895,15 @@ pub async fn cancel(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> A
     }
     r::clear(&mut tx, id).await?;
     r::set_status(&mut tx, id, "draft", ctx.user()?).await?;
-    note(&mut tx, ctx, id, by, i18n::tr("inventory-audit-cancelled")).await?;
+    note(
+        &mut tx,
+        ctx,
+        id,
+        by,
+        i18n::tr("inventory-audit-cancelled"),
+        serde_json::json!({ "event": "count_cancel" }),
+    )
+    .await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -892,6 +943,7 @@ pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> 
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     in_status(&mut tx, ctx, id, "counting").await?;
+    let was = r::last_counter(&mut tx, id, device).await?;
     r::set_counter(
         &mut tx,
         ctx.tenant_id,
@@ -903,6 +955,14 @@ pub async fn counter(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> 
         now_micros(),
     )
     .await?;
+    if was.as_ref().map(|w| w.user_id) != Some(who.user_id) {
+        let now = r::last_counter(&mut tx, id, device).await?;
+        let name = |c: Option<r::Counter>| c.map(|c| person(&c.first_name, &c.last_name));
+        let change = audit::Change::new("counter", name(was), name(now));
+        let detail =
+            serde_json::json!({ "event": "counter", "changes": change.as_slice(), "approved_by": who.user_id });
+        step(&mut tx, ctx, id, who.by, detail).await?;
+    }
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -964,7 +1024,11 @@ async fn open_place(conn: &mut PgConnection, ctx: &Ctx, d: &Doc, location: Uuid)
         },
     )
     .await?;
-    if started { Ok(()) } else { Err(busy(String::new())) }
+    if !started {
+        return Err(busy(String::new()));
+    }
+    let detail = serde_json::json!({ "event": "place", "place": spot.code });
+    step(conn, ctx, d.id, Confirmed::None, detail).await
 }
 
 pub async fn place(db: &Db, ctx: &Ctx, id: Uuid, location: Uuid) -> AppResult<InventoryView> {
@@ -994,7 +1058,8 @@ pub async fn release(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRelease) -> 
     }
     let name = person(&count.first_name, &count.last_name);
     let text = i18n::t!("inventory-audit-released", place = count.code, name = name);
-    note(&mut tx, ctx, id, by, &text).await?;
+    let detail = serde_json::json!({ "event": "released", "place": count.code });
+    note(&mut tx, ctx, id, by, &text, detail).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1039,6 +1104,7 @@ pub async fn add(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryAdd) -> AppResul
     if module_catalog::sku_infos(&mut tx, &[input.sku_id]).await?.is_empty() {
         return Err(AppError::Validation(i18n::tr("product-not-found").to_owned()));
     }
+    let was = on_place(&mut tx, count.id, input.sku_id).await?;
     r::insert_scan(
         &mut tx,
         ctx.tenant_id,
@@ -1049,6 +1115,7 @@ pub async fn add(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryAdd) -> AppResul
         now_micros(),
     )
     .await?;
+    manual(&mut tx, ctx, id, &count, input.sku_id, was).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1058,7 +1125,11 @@ pub async fn remove(db: &Db, ctx: &Ctx, id: Uuid, sku: Uuid) -> AppResult<Invent
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     in_status(&mut tx, ctx, id, "counting").await?;
     let count = need_current(&mut tx, ctx, id).await?;
+    let was = on_place(&mut tx, count.id, sku).await?;
     r::remove_sku(&mut tx, count.id, sku).await?;
+    if was > 0 {
+        manual(&mut tx, ctx, id, &count, sku, was).await?;
+    }
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1082,6 +1153,9 @@ pub async fn done(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<InventoryView> {
     in_status(&mut tx, ctx, id, "counting").await?;
     let count = need_current(&mut tx, ctx, id).await?;
     r::finish_count(&mut tx, count.id, now_micros()).await?;
+    let qty: i32 = r::found(&mut tx, &[count.id]).await?.iter().map(|f| f.qty).sum();
+    let detail = serde_json::json!({ "event": "place_done", "place": count.code, "qty": qty });
+    step(&mut tx, ctx, id, Confirmed::None, detail).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1133,7 +1207,8 @@ pub async fn finish(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<InventoryView> {
         })
         .collect();
     let text = i18n::t!("inventory-audit-counted", who = text.join(" · "));
-    note(&mut tx, ctx, id, Confirmed::None, &text).await?;
+    let detail = serde_json::json!({ "event": "count_end" });
+    note(&mut tx, ctx, id, Confirmed::None, &text, detail).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1188,7 +1263,8 @@ pub async fn recount(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRecount) -> 
         true => i18n::tr("inventory-audit-back").to_owned(),
         false => i18n::t!("inventory-audit-recount", places = codes.join(", ")),
     };
-    note(&mut tx, ctx, id, Confirmed::None, &text).await?;
+    let detail = serde_json::json!({ "event": "recount" });
+    note(&mut tx, ctx, id, Confirmed::None, &text, detail).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1199,6 +1275,12 @@ pub async fn regrade(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRegrade) -> 
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     in_status(&mut tx, ctx, id, "review").await?;
     r::set_regrade_off(&mut tx, ctx.tenant_id, id, input.sku_from, input.sku_to, input.off).await?;
+    let (from, to) = (
+        goods_of(&mut tx, input.sku_from).await?,
+        goods_of(&mut tx, input.sku_to).await?,
+    );
+    let detail = serde_json::json!({ "event": "regrade", "off": input.off, "from": from, "to": to });
+    step(&mut tx, ctx, id, Confirmed::None, detail).await?;
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)

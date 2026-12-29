@@ -144,12 +144,20 @@ async fn device_create(
 }
 
 async fn create_here(st: &AppState, b: &Backups, ctx: &Ctx) -> AppResult<Response> {
-    Ok(Json(service::create(&st.db, b, &st.files, ctx.tenant_id, "manual").await?).into_response())
+    let made = service::create(&st.db, b, &st.files, ctx.tenant_id, "manual").await?;
+    service::made(&st.db, ctx, &made, "copy").await?;
+    Ok(Json(made).into_response())
+}
+
+async fn upload_here(st: &AppState, b: &Backups, ctx: &Ctx, body: Body) -> AppResult<Response> {
+    let made = service::upload(&st.db, b, ctx.tenant_id, body).await?;
+    service::made(&st.db, ctx, &made, "upload").await?;
+    Ok(Json(made).into_response())
 }
 
 async fn upload(State(st): State<AppState>, Extension(at): At, ctx: Ctx, body: Body) -> AppResult<Response> {
     match &*at {
-        Place::Server(b) => Ok(Json(service::upload(&st.db, b, ctx.tenant_id, body).await?).into_response()),
+        Place::Server(b) => upload_here(&st, b, &ctx, body).await,
         Place::Pc { owner, net } => {
             let path = format!("/upload?user_id={}", ctx.user()?);
             forward(owner, net, &path, reqwest::Body::wrap_stream(body.into_data_stream())).await
@@ -170,7 +178,7 @@ async fn device_upload(
     body: Body,
 ) -> AppResult<Response> {
     let ctx = behalf(&st, ctx, q.user_id, Permission::SettingsBackupRestore).await?;
-    Ok(Json(service::upload(&st.db, server(&at)?, ctx.tenant_id, body).await?).into_response())
+    upload_here(&st, server(&at)?, &ctx, body).await
 }
 
 /// Выгрузка в Excel: данные есть и на компьютере, сервер учёта не нужен.

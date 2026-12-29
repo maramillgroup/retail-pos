@@ -193,15 +193,17 @@ pub struct EventRow {
     pub diff: Option<serde_json::Value>,
 }
 
-/// История карточки. Смена своего PIN-кода пишется модулем auth без подробностей — у неё `diff` пуст. Входы и печать
-/// списков в историю сотрудника не входят.
+/// История карточки. Смена своего PIN-кода пишется модулем auth без подробностей — у неё `diff` пуст. Входы,
+/// выходы, неверные PIN-коды и печать списков в историю сотрудника не входят: они в «Персонал › История» (ADR-0135).
 pub async fn events(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<EventRow>> {
     Ok(sqlx::query_as::<_, EventRow>(
         "SELECT a.at, coalesce(concat_ws(' ', u.first_name, u.last_name), '') AS author,
-                CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS confirmed_by, a.diff
+                CASE WHEN a.diff->>'face' = 'true' THEN 'face' ELSE a.confirmed_by END AS confirmed_by,
+                NULLIF(a.diff - 'role', '{}') AS diff
          FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
          WHERE a.entity = 'users' AND a.entity_id = $1
-           AND (jsonb_exists(a.diff, 'event') OR (a.action = 'update' AND a.diff IS NULL))
+           AND (a.diff->>'event' NOT IN ('pin_wrong', 'logout', 'pause')
+                OR (a.action = 'update' AND COALESCE(a.diff, '{}') - 'role' = '{}'))
          ORDER BY a.at DESC, a.id DESC LIMIT 1000",
     )
     .bind(user_id)

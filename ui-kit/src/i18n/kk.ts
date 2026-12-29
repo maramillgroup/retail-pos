@@ -416,4 +416,11 @@ export const kk: Record<KitKey, string> = {
   "kit.digests": "Жиынтықтар",
   "kit.nothing_to_pick": "Таңдайтын ештеңе жоқ",
   "kit.event": "Оқиға",
+  // «История» разделов (ADR-0135)
+  "kit.chosen_of": "Таңдалды: {all} ішінен {n}",
+  "kit.show_group": "{group}: операцияларды көрсету",
+  "kit.show_all_count": "Барлығын көрсету: {count}",
+  "kit.change_what": "Не",
+  "kit.change_was": "Бұрынғы",
+  "kit.change_now": "Жаңа",
 };

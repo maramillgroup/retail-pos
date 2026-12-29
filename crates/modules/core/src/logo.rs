@@ -54,6 +54,7 @@ pub async fn save_look(db: &Db, ctx: &Ctx, input: &StoreLook) -> AppResult<Store
         return Err(AppError::Validation(i18n::tr("start-look-invalid").into()));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let changes = audit::changes(&of_store(&mut tx, store).await?.1, input)?;
     sqlx::query(
         "UPDATE stores SET start_animation = $2, name_font = $3, updated_at = now(), updated_by = $4,
                 version = version + 1 WHERE id = $1",
@@ -64,7 +65,10 @@ pub async fn save_look(db: &Db, ctx: &Ctx, input: &StoreLook) -> AppResult<Store
     .bind(by)
     .execute(&mut *tx)
     .await?;
-    let diff = serde_json::json!({ "start_animation": input.animation, "name_font": input.font });
+    if changes.is_empty() {
+        return Ok(input.clone());
+    }
+    let diff = serde_json::json!({ "event": "look", "changes": changes });
     record(&mut tx, ctx, by, store, diff, i18n::tr("settings-start-look")).await?;
     tx.commit().await?;
     Ok(input.clone())
@@ -120,6 +124,7 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyLogo) -> AppResult<CompanyL
             return Err(bad());
         }
     }
+    let was = of_store(&mut tx, store).await?.0;
     sqlx::query(
         "UPDATE stores SET logo_file_id = $2, logo_source_id = $3, logo_crop = $4, updated_at = now(), updated_by = $5,
                 version = version + 1 WHERE id = $1",
@@ -131,7 +136,10 @@ pub async fn save(db: &Db, ctx: &Ctx, input: &CompanyLogo) -> AppResult<CompanyL
     .bind(by)
     .execute(&mut *tx)
     .await?;
-    let diff = serde_json::json!({ "logo_file_id": clean.logo_file_id });
+    let diff = serde_json::json!({
+        "event": "logo", "from_file_id": was, "logo_file_id": clean.logo_file_id,
+        "changes": [{ "field": "logo", "old": was.is_some().to_string(), "new": clean.logo_file_id.is_some().to_string() }],
+    });
     record(&mut tx, ctx, by, store, diff, i18n::tr("settings-company-logo")).await?;
     tx.commit().await?;
     Ok(clean)

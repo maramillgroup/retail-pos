@@ -174,6 +174,15 @@ pub async fn download(
     Ok((file, b))
 }
 
+/// Копия создана вручную или загружена файлом — в журнал действий (ADR-0135); ночную делает программа.
+pub async fn made(db: &Db, ctx: &Ctx, b: &BackupView, event: &str) -> AppResult<()> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let diff = json!({ "event": event, "data_at": b.data_at });
+    record(&mut tx, ctx, b.id, Action::Create, Confirmed::None, diff).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn record(
     conn: &mut PgConnection,
     ctx: &Ctx,
