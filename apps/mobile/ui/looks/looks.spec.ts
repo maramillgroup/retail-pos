@@ -1,5 +1,5 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
-import { login, newPin, opener, person, readSeed, register, swipe, typePin } from "../e2e/helpers";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { actions, add, bottom, docStep, login, newPin, opener, person, readSeed, register, swipe, tile, typePin } from "../e2e/helpers";
 import { fakeSafeArea, Looker, watchFocus } from "./look";
 
 // Каждый экран, окно и форма телефона — на наборе телефонов и во всех темах. Группы независимы: у каждой свой телефон.
@@ -121,6 +121,15 @@ async function tools(at0: { page: Page; see: Looker }, screen: string) {
   }
 }
 
+async function hold(page: Page, row: Locator) {
+  const box = await row.boundingBox();
+  if (!box) throw new Error("строки нет на экране");
+  await page.mouse.move(box.x + 100, box.y + 20);
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+}
+
 /** Раздел: подразделы, значки шапки, карточка первой строки с вкладками и действиями. */
 async function section(at: Parameters<Step>[0], name: string, hash: string, pages: string[]) {
   const { page, see, open } = at;
@@ -133,8 +142,15 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
     await open(url);
     const row = page.locator(".m-rows .m-row").first();
     if (!(await row.count())) continue;
-    await swipe(page, row, -200);
-    await see.look(`${name} › ${p}: сдвиг`);
+    for (const by of [200, -200]) {
+      await swipe(page, row, by);
+      if (await page.locator(".m-swipe__side:not([hidden])").count()) await see.look(`${name} › ${p}: сдвиг ${by > 0 ? "вправо" : "влево"}`);
+      await open("#/home");
+      await open(url);
+    }
+    // Удержание: выбор нескольких строк.
+    await hold(page, row);
+    await see.look(`${name} › ${p}: выбор`);
     await open("#/home");
     await open(url);
     await row.click();
@@ -149,16 +165,20 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
     }
     if (n) await chips.first().click();
     await tools(at, `${name} › ${p}: карточка`);
-    // Та же запись целиком — экран компьютера в телефонном виде (замечание 956).
-    const more = page.getByRole("button", { name: "Действия" }).first();
-    if (!(await more.count())) continue;
-    await more.click();
-    const full = page.getByRole("button", { name: "Все действия" });
-    if (await full.count()) {
-      await full.click();
+    // Действия внизу: каждое открывает окно, форму или другой экран (ADR-0126).
+    const card = page.url();
+    const names = await page.locator(".m-foot button:not([aria-disabled])").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") ?? ""));
+    for (const act of names) {
+      // Звонок, переписка и камера — вне программы.
+      if (/Позвонить|WhatsApp|Сканер/.test(act)) continue;
+      await actions(page).getByRole("button", { name: act, exact: true }).click();
       await page.waitForTimeout(700);
-      await see.look(`${name} › ${p}: все действия`);
-    } else await closeAll(page);
+      if (page.url() !== card || (await dialogs(page).count())) await see.look(`${name} › ${p} › ${act}`);
+      await closeAll(page);
+      await open("#/home");
+      await open(new URL(card).hash);
+      await page.waitForTimeout(200);
+    }
   }
 }
 
@@ -312,9 +332,11 @@ group("entry", "подключение, вход, меню, главная, по
   await expect(page.locator(".m-entry__who")).toContainText("Дарья");
   await see.look("Программа заблокирована");
   await login(page);
-  await page.getByRole("button", { name: "Меню" }).click();
-  await see.look("Меню");
-  await closeAll(page);
+  // Личный телефон: на «Главной» нет кружка сотрудника, «Мой профиль» — в «Персонале».
+  await expect(bottom(page)).toBeVisible();
+  await tile(page, "Персонал");
+  await page.getByRole("navigation", { name: "Персонал" }).getByRole("button", { name: "Мой профиль" }).click();
+  await see.look("Персонал › Мой профиль");
   await open("#/search");
   await see.look("Поиск");
   await page.getByRole("searchbox").fill("туфли");
@@ -332,7 +354,7 @@ group("money", "Финансы, аналитика", async (at) => {
   await section(at, "Аналитика", "analytics", ["overview", "goods", "stock", "sizes", "sellers"]);
 });
 group("staff", "Персонал, помощник", async (at) => {
-  await section(at, "Персонал", "staff", ["employees", "timesheet"]);
+  await section(at, "Персонал", "staff", ["employees", "timesheet", "me"]);
   await section(at, "Помощник", "assistant", ["", "kb", "tickets"]);
 });
 
@@ -402,7 +424,12 @@ group("docs", "документы по шагам: приёмка, списан�
     ["revaluations", "Новая переоценка"],
   ] as const) {
     await open(`#/stock/${list}`);
-    await page.getByRole("button", { name, exact: true }).click();
+    if (list === "receipts") {
+      await page.locator(".m-head").getByRole("button", { name: "Добавить" }).click();
+      await see.look("Приёмка: способ");
+      await closeAll(page);
+    }
+    await add(page, name);
     const steps = page.getByRole("navigation", { name: "Шаги документа" });
     await expect(steps).toBeVisible();
     await page.waitForTimeout(300);
@@ -414,12 +441,16 @@ group("docs", "документы по шагам: приёмка, списан�
       if (await dialogs(page).count()) await page.getByRole("dialog").last().getByRole("button", { name: "Продолжить здесь" }).click();
       await expect(take).toHaveCount(0);
     }
-    for (const s of await steps.getByRole("button").allInnerTexts()) {
-      await steps.getByRole("button", { name: s, exact: true }).click();
+    for (const s of await steps.getByRole("button").evaluateAll((all) => all.map((e) => e.lastChild?.textContent ?? ""))) {
+      await docStep(page, s).click();
       await form(at, `${name}: ${s}`);
     }
-    await steps.getByRole("button", { name: "Товары", exact: true }).click();
-    await page.getByRole("button", { name: "Добавить товар" }).click();
+    await docStep(page, "Товары").click();
+    await actions(page).getByRole("button", { name: "Добавить товар" }).click();
+    if (list === "receipts") {
+      await see.look(`${name}: чем добавить`);
+      await page.getByRole("dialog", { name: "Добавить" }).getByRole("button", { name: "Добавить товар" }).click();
+    }
     await form(at, `${name}: добавить товар`);
     // Товар выбран: таблица размеров, цены (замечания 1102, 1106).
     const find = page.locator(".uk-sp input[type=search], .uk-sp__find-row input").first();
@@ -434,7 +465,7 @@ group("docs", "документы по шагам: приёмка, списан�
     await closeAll(page);
     if (list !== "receipts") continue;
     // Загрузка из Excel: файл, столбцы, строки, итог с кнопкой (замечание 1149).
-    await page.locator(".m-head").getByRole("button", { name: "Действия" }).click();
+    await actions(page).getByRole("button", { name: "Добавить товар" }).click();
     await page.getByRole("dialog").getByText("Загрузить из Excel").click();
     await expect(page.getByText("Скачайте шаблон")).toBeVisible();
     await see.look(`${name}: из Excel`);
@@ -450,6 +481,28 @@ group("docs", "документы по шагам: приёмка, списан�
     await expect(page.getByRole("alert")).toBeVisible();
     await see.look(`${name}: строки не добавились`);
     await page.unroute("**/import");
+  }
+});
+
+group("rows", "вид списков: поля строки, все поля сразу, выбор черновиков", async ({ page, see, open }) => {
+  await open("#/settings/phone");
+  await page.getByRole("button", { name: /Что показывать в строке/ }).click();
+  await see.look("Вид списков");
+  const names = await page.getByRole("dialog").last().getByRole("button").allInnerTexts();
+  for (const name of names.filter((n) => ["Товары", "Приёмка", "Поставщики", "Чеки", "Сотрудники"].includes(n))) {
+    await page.getByRole("dialog").last().getByRole("button", { name, exact: true }).click();
+    const all = page.getByRole("dialog").last().getByRole("switch");
+    await expect(all.first()).toBeVisible();
+    // Все поля сразу — самая длинная строка списка.
+    for (const s of await all.all()) if ((await s.getAttribute("aria-checked")) === "false") await s.click();
+    await see.look(`Вид списков › ${name}`);
+    await page.getByRole("dialog").last().getByRole("button", { name: "Назад" }).click();
+  }
+  await closeAll(page);
+  for (const [hash, name] of [["stock/products", "Товары"], ["stock/receipts", "Приёмка"], ["stock/suppliers", "Поставщики"], ["sales/checks", "Чеки"], ["staff/employees", "Сотрудники"]] as const) {
+    await open(`#/${hash}`);
+    await page.waitForTimeout(300);
+    await see.look(`${name}: все поля`);
   }
 });
 
@@ -589,12 +642,7 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   ] as const) {
     await open(`#/stock/${hash}`);
     await page.locator(".m-row", { hasText: "Проведён" }).last().click();
-    await page.getByRole("button", { name: "Действия" }).first().click();
-    await page.getByRole("button", { name: "Все действия" }).click();
-    await page.waitForTimeout(700);
-    await page.locator(".m-head").getByRole("button").last().click();
-    await page.waitForTimeout(200);
-    await page.getByRole("dialog").last().getByRole("button", { name: /Отменить проведение/ }).click();
+    await actions(page).getByRole("button", { name: /Отменить проведение/ }).click();
     await page.waitForTimeout(300);
     await see.look(`${name}: отмена проведения`);
     const why = page.getByRole("dialog").last().getByLabel(/^Причина/);

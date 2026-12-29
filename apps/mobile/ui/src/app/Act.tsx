@@ -59,11 +59,15 @@ function Act({ screen, id, icon, onDone }: { screen: ActScreen; id: string; icon
   useEffect(() => {
     const from = Date.now();
     let seen = false;
+    const shown = () => {
+      if (!act.started || !document.querySelector(WINDOW)) return false;
+      return (seen = true);
+    };
+    // Окно могли закрыть сразу, между двумя опросами.
+    const watch = new MutationObserver(shown);
+    watch.observe(document.body, { childList: true, subtree: true });
     const t = window.setInterval(() => {
-      if (act.started && document.querySelector(WINDOW)) {
-        seen = true;
-        return;
-      }
+      if (shown()) return;
       const wrong = box.current?.querySelector('[role="alert"]')?.textContent;
       if (!seen && !wrong && Date.now() - from < WAIT_MS) return;
       window.clearInterval(t);
@@ -75,6 +79,7 @@ function Act({ screen, id, icon, onDone }: { screen: ActScreen; id: string; icon
     window.addEventListener("hashchange", left);
     return () => {
       window.clearInterval(t);
+      watch.disconnect();
       window.removeEventListener("hashchange", left);
     };
   }, [act, toast]);

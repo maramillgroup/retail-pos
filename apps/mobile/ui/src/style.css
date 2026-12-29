@@ -149,7 +149,12 @@ body {
   color: var(--on-rmk);
 }
 .m-app .m-bar [data-bad] {
-  color: var(--danger-strong);
+  color: var(--danger);
+}
+/* Ширину подписи сверяет `Label`: крупный шрифт телефона не выводит её на соседнюю. */
+.m-app .m-bar button > span {
+  flex: none;
+  white-space: nowrap;
 }
 .m-app .m-bar [aria-disabled] {
   opacity: 0.45;
@@ -247,7 +252,7 @@ body {
 }
 .m-empty[data-bad],
 .m-empty[data-bad] p {
-  color: var(--danger-strong);
+  color: var(--danger);
 }
 /* Экран открыт ради одного действия: видно только окно самого действия. */
 .m-act {
@@ -782,7 +787,7 @@ body {
   font-size: 14px;
 }
 .m-note[data-bad] {
-  color: var(--danger-strong);
+  color: var(--danger);
 }
 .m-ask {
   display: grid;
@@ -2558,6 +2563,21 @@ body {
   /* Прежний Safari, показывая поле, прокручивал и это окно: шапка уходила под вырез (замечание 959). */
   overflow: clip;
 }
+/* Короткая форма («Выплата») — лист снизу, как остальные окна. */
+.uk-sp-bg--win {
+  padding: 0;
+  align-items: flex-end;
+}
+.uk-sp-bg--win > .uk-sp {
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100% - env(safe-area-inset-top) - 16px);
+  border-radius: 30px 30px 0 0;
+}
+/* Недоступный пункт с галочкой читается и на телефоне при ярком свете. */
+body label:has(> input[type="checkbox"]:disabled) {
+  color: var(--muted);
+}
 .uk-sp-bg:not(.uk-sp-bg--win) > .uk-sp > .uk-sp__head {
   padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
 }
@@ -2796,6 +2816,7 @@ button.uk-pin-input__field {
 }
 /* Программа сама стоит над клавиатурой, и окна внутри неё второй раз от клавиатуры не отступают (замечания 960, 962). */
 .m-app :is(.m-veil, .uk-scrim, .uk-sp-bg, .uk-cf-bg, .uk-sh-bg, .uk-pv-bg, .uk-rmk__scrim) {
+  --sab: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
   top: 0;
   bottom: 0;
 }

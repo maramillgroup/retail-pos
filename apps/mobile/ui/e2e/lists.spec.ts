@@ -62,10 +62,15 @@ test("расход: месяц — словом", async () => {
   await open("#/money/expenses");
   // Расход от списания открывает само списание — нужен записанный вручную.
   const row = page.locator(".m-rows .m-row", { hasNotText: "Списания" }).first();
+  await page.waitForTimeout(500);
   if (!(await row.count())) {
     await open("#/money/expenses?new=1");
+    await page.getByLabel(/^Статья/).first().click();
+    await page.getByRole("option").first().click();
+    await page.getByRole("radio", { name: "Банковский счёт" }).click();
     await page.getByLabel(/^Сумма/).first().fill("5000");
-    await page.getByRole("button", { name: /^(Записать|Добавить|Сохранить)/ }).last().click();
+    await page.getByRole("button", { name: "Сохранить" }).click();
+    await expect(page.locator(".uk-page")).toHaveCount(0);
     await open("#/money/expenses");
   }
   await row.click();
@@ -129,14 +134,14 @@ test("удержание — выбрать несколько: «Поделит
   await expect(bottom(page)).toBeHidden();
   await fits(page, "выделение");
   await expect(actions(page).getByRole("button", { name: "Удалить" })).toHaveAttribute("aria-disabled", "true");
-  await actions(page).getByRole("button", { name: "Удалить" }).click();
+  await actions(page).getByRole("button", { name: "Удалить" }).click({ force: true });
   await expect(page.locator(".m-toast")).toContainText(/чернов/);
   await actions(page).getByRole("button", { name: "Выбрать все" }).click();
   await expect(page.locator('.m-row[aria-pressed="true"]')).toHaveCount(await rows.count());
   await actions(page).getByRole("button", { name: "Поделиться" }).click();
   await expect(preview()).toBeVisible();
   await shut();
-  await page.getByRole("button", { name: "Закрыть" }).first().click();
+  await page.getByRole("button", { name: "Снять выбор" }).click();
   await expect(bottom(page)).toBeVisible();
 });
 
@@ -296,6 +301,7 @@ test("«Табель и зарплата»: месяц строками, в ка
 test("вид списков: поля и фото строки выбирают у каждого списка отдельно", async () => {
   const photos = page.locator(".m-row .m-photo");
   const pick = async (list: string, field: string) => {
+    await open("#/home");
     await open("#/settings/phone");
     await page.getByRole("button", { name: /Что показывать в строке/ }).click();
     await page.getByRole("dialog").last().getByRole("button", { name: list, exact: true }).click();

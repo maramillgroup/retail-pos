@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName, type MoreItem, type PhoneKit } from "@retail/ui-kit";
 import { useEnv } from "../app/env";
@@ -7,6 +7,27 @@ import { tr } from "../i18n";
 /** Место внизу экрана для действий документа, карточки и выбранных строк: пока оно занято, меню программы не показано. */
 export const FootSlot = createContext<HTMLElement | null>(null);
 
+/** Подпись под значком: при крупном шрифте телефона уменьшается до ширины кнопки, а не обрезается. */
+function Label({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const button = el?.parentElement;
+    if (!el || !button) return;
+    const fit = () => {
+      const k = (button.clientWidth - 2) / el.offsetWidth;
+      el.style.transform = k < 1 && k > 0 ? `scale(${k})` : "";
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(el);
+    sizes.observe(button);
+    return () => sizes.disconnect();
+  }, [text]);
+  return <span ref={ref}>{text}</span>;
+}
+
 export function BarButton({ icon, name, label, badge, current, onClick, ...rest }: { icon: IconName; name: string; label?: string; badge?: number; current?: boolean; onClick: () => void; off?: boolean; bad?: boolean; till?: boolean }) {
   return (
     <button type="button" aria-label={label ?? name} aria-current={current ? "page" : undefined} aria-disabled={rest.off || undefined} data-bad={rest.bad || undefined} data-till={rest.till || undefined} onClick={onClick}>
@@ -14,7 +35,7 @@ export function BarButton({ icon, name, label, badge, current, onClick, ...rest 
         <Icon name={icon} size={24} />
         {badge ? <span className="m-badge">{badge > 99 ? "99+" : badge}</span> : null}
       </i>
-      {name}
+      <Label text={name} />
     </button>
   );
 }
