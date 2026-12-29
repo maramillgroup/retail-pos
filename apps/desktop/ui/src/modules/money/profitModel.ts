@@ -14,11 +14,11 @@ export interface ProfitLine {
   href: string | null;
 }
 
-/** `one` — выбранный месяц, если показан один: расходы открываются за него. */
-export function profitLines(months: ProfitMonth[], one: string | null): ProfitLine[] {
+/** `one` — выбранный месяц, если показан один: расходы открываются за него. `zero` — как показать нулевую сумму. */
+export function profitLines(months: ProfitMonth[], one: string | null, zero = "—"): ProfitLine[] {
   const money = (key: string, title: string, of: (m: ProfitMonth) => number, href: string | null = null, strong = false): ProfitLine => {
     const amounts = months.map(of);
-    return { key, title, amounts, texts: amounts.map((n) => (n ? formatMoney(n) : "—")), href, strong };
+    return { key, title, amounts, texts: amounts.map((n) => (n ? formatMoney(n) : zero)), href, strong };
   };
   // Нет чеков или скидок (и месяц, закрытый прежней версией) — прочерк.
   const plain = (key: string, title: string, of: (m: ProfitMonth) => string | null): ProfitLine => ({ key, title, amounts: null, texts: months.map((m) => of(m) ?? "—"), href: null });

@@ -121,7 +121,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
     },
     { key: "size", title: tr("kit.size"), render: (l) => l.size ?? "—" },
     { key: "place", title: tr("common.place"), hideBelow: 640, render: (l) => l.place ?? "—" },
-    { key: "qty", title: tr("kit.qty"), align: "right", render: (l) => l.qty },
+    { key: "qty", title: tr("kit.quantity"), align: "right", render: (l) => l.qty },
     { key: "price", title: tr("kit.price"), align: "right", hideBelow: 760, render: (l) => formatMoney(l.price) },
     { key: "sum", title: tr("kit.sum"), align: "right", render: (l) => formatMoney(l.amount) },
     {

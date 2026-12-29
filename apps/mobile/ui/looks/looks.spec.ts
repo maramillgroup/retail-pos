@@ -511,12 +511,12 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   const win = (name: string | RegExp) => page.getByRole("dialog", { name });
   await open("#/pos");
   // Касса загрузилась: смены нет — окно открытия, есть — её строка. Раньше решать нельзя: окно пропускалось.
-  await expect(win("Открытие смены").or(page.getByText(/^Смена № .+ · на связи$/))).toBeVisible();
+  await expect(win("Открытие смены").or(page.locator(".m-till").getByText(/^Смена № [^·]+$/))).toBeVisible();
   if (await win("Открытие смены").count()) {
     await see.look("Касса: открытие смены");
     await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
   }
-  await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
+  await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   await see.look("Касса: пустой чек");
   await page.getByRole("searchbox").fill("кож");
   const size = page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first();
@@ -665,7 +665,7 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   // «Добавить на смену»: список, PIN-код и кнопка вместе.
   await open("#/pos");
   const start = page.getByRole("button", { name: "Открыть смену" });
-  const shift = page.getByText(/^Смена № .+ · на связи$/);
+  const shift = page.locator(".m-till").getByText(/^Смена № [^·]+$/);
   await expect(start.or(shift)).toBeVisible();
   if (await start.count()) await start.click();
   await expect(shift).toBeVisible();

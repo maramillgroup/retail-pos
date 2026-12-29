@@ -35,7 +35,7 @@ test("1144: своя смена на телефоне открывается о�
   await expect(win("Открытие смены").getByRole("textbox")).toHaveCount(0);
   await expect(win("Открытие смены").getByRole("button", { name: "Сменить сотрудника" })).toBeVisible();
   await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
-  await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
+  await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   await fits(page, "пустой чек");
   // Поле поиска не сжимается (замечание 829).
   expect((await page.locator(".m-search--till").boundingBox())?.height).toBe(48);

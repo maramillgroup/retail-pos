@@ -313,7 +313,7 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-sp__title { margin: 0; font-size: var(--text-22); font-weight: 700; }
 .uk-sp__sub { font-size: var(--text-13); color: var(--muted); }
 .uk-sp__tools { margin-left: auto; display: flex; gap: var(--space-1); }
-.uk-sp__close { flex: 0 0 44px; width: 44px; height: 44px; border-radius: var(--radius); border: 0; background: var(--neutral-soft); font: inherit; font-size: var(--text-22); color: var(--ink); cursor: pointer; }
+.uk-sp__close { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 0; background: var(--key); font: inherit; font-size: var(--text-22); color: var(--ink); cursor: pointer; }
 .uk-sp__close:hover { background: var(--line); }
 .uk-sp__body { position: relative; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-6) var(--space-6); display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: var(--space-3); }
 .uk-sp__foot { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line-soft); }
@@ -350,8 +350,9 @@ td.uk-table__chev { width: 32px; text-align: right !important; color: var(--mute
 .uk-cf__face:disabled { opacity: 0.5; cursor: default; }
 .uk-cf__reason { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; text-align: left; }
 .uk-cf__label { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
-.uk-cf__input { min-height: 44px; border-radius: var(--radius); border: 1px solid var(--line-strong); padding: 0 var(--space-3); font: inherit; font-size: var(--text-14); background: var(--surface); color: var(--ink); }
-select.uk-cf__input { appearance: none; padding-right: var(--space-10); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 16px 16px; cursor: pointer; }
+.uk-cf__input { min-height: 46px; border-radius: var(--radius); border: 1px solid transparent; padding: 0 var(--space-4); font: inherit; font-size: var(--text-14); background: var(--field); color: var(--ink); }
+.uk-cf__input:focus { outline: 2px solid var(--accent-ink); outline-offset: -1px; }
+select.uk-cf__input { appearance: none; padding-right: var(--space-10); background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235E5E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center / 16px 16px; cursor: pointer; }
 .uk-cf__error { width: 100%; min-height: 20px; color: var(--danger); font-size: var(--text-14); line-height: 20px; text-align: center; }
 .uk-cf__error--box { padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--danger-soft); text-align: left; box-sizing: border-box; }
 .uk-cf__icon--danger { color: var(--danger); }
@@ -504,7 +505,7 @@ td.uk-szt__qty { padding: var(--space-1) var(--space-3) !important; }
 .uk-photos--row { align-items: center; }
 .uk-photos--row .uk-photos__thumb, .uk-photos--row .uk-photos__add { width: 72px; height: 72px; }
 .uk-photos__caption { font-size: var(--text-13); color: var(--muted); }
-.uk-szt tr[data-off="true"] td { color: var(--faint); }
+.uk-szt tr[data-off="true"] td { color: var(--muted); }
 .uk-photos__add { flex: 0 0 auto; width: 64px; height: 64px; border-radius: var(--radius); border: 2px dashed var(--line-strong); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--text-22); cursor: pointer; }
 /* Поля панели: подпись 160 px слева, поле справа (макет). */
 .uk-sp__row > textarea { min-height: 88px; padding: var(--space-2) var(--space-3); resize: vertical; }
@@ -1060,7 +1061,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .uk-rmk__modal-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--rmk-text-20); font-weight: 700; }
 .uk-rmk__modal[data-center] .uk-rmk__modal-head h2 { font-size: var(--rmk-text-26); font-weight: 800; }
-.uk-rmk__close { flex: 0 0 auto; width: 44px; height: 44px; border: 0; border-radius: var(--radius); background: var(--neutral-soft); font: inherit; font-size: var(--text-22); cursor: pointer; }
+.uk-rmk__close { flex: 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; color: var(--ink); border: 0; border-radius: var(--radius); background: var(--neutral-soft); font: inherit; font-size: var(--text-22); cursor: pointer; }
 .uk-rmk__field { display: flex; flex-direction: column; gap: 4px; }
 .uk-rmk__field input { min-height: 48px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-16); }
 .uk-rmk__field input[data-size="52"] { min-height: 52px; font-size: var(--rmk-text-20); font-weight: 700; }
@@ -1287,6 +1288,8 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-nset-head > span { flex: none; min-width: 52px; text-align: center; }
 .uk-nset-pin { flex: none; display: flex; justify-content: center; width: 52px; color: var(--muted); }
 .uk-nset-field { display: grid; gap: 8px; justify-items: start; }
+.uk-nset-field > .uk-pick { width: min(100%, 360px); }
+.uk-nset-field > .uk-pick > .uk-pick__btn { width: 100%; min-width: 0; }
 .uk-nset-field__label { font-size: var(--text-13); color: var(--muted); }
 .uk-nset-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Порог: слово, поле и единица в одной строке всегда, ошибка — под ними и не сдвигает единицу (замечание 332). */

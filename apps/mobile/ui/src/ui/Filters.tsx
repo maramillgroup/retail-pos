@@ -101,7 +101,7 @@ function ChoicePage({ label, empty, value, options, many, onDone, onClose }: { l
     else groups.push({ title: o[2] ?? "", options: [o] });
   }
   return (
-    <Page title={label} sub={many ? (count ? tr("kit.chosen_count", { count }) : tr("m.can_pick_many")) : undefined} onBack={onClose} tools={many && <Apply label={tr("common.done")} onReset={count ? () => setDraft("") : undefined} onDone={() => onDone(draft)} />}>
+    <Page title={label} sub={count ? tr("kit.chosen_count", { count }) : undefined} onBack={onClose} tools={many && <Apply label={tr("common.done")} onReset={count ? () => setDraft("") : undefined} onDone={() => onDone(draft)} />}>
       <div role={many ? "group" : "radiogroup"} aria-label={label}>
         {groups.map((g) => (
           <Fragment key={g.title}>

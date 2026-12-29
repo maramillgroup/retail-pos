@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, signedPercentBp, type Column } from "@retail/ui-kit";
+import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, signedPercentBp, usePhone, type Column } from "@retail/ui-kit";
 import { api, RequestError, type ProfitReport } from "../../api/client";
 import { ActionConfirm } from "../../app/security";
 import { useLink } from "../../api/link";
@@ -65,8 +65,10 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
   const periods: [string, string][] = [["quarter", tr("money.quarter")], ["year", tr("money.year")], ...monthChoices(current, 23)];
   const period = one ? monthTitle(one) : (periods.find(([k]) => k === filters.period)?.[1] ?? "");
   const months = report?.months ?? [];
+  // Телефон прячет прочерки, поэтому нулевая сумма — «0 ₸», а не пустое место (замечание 1411).
+  const phone = usePhone() !== null;
   const q = fold(search.trim());
-  const lines = profitLines(months, one).filter((l) => !q || fold(l.title).includes(q));
+  const lines = profitLines(months, one, phone ? formatMoney(0) : undefined).filter((l) => !q || fold(l.title).includes(q));
   const total = report?.total;
   const columns: Column<ProfitLine>[] = [
     { key: "title", title: tr("money.category"), render: (l) => (l.strong ? <b>{l.title}</b> : l.title) },

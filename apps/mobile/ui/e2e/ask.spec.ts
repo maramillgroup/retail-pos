@@ -39,7 +39,7 @@ test.beforeAll(async ({ browser }) => {
   await expect(bottom(till)).toBeVisible();
   await opener(till)("#/pos");
   await win(till, "Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
-  await expect(till.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
+  await expect(till.getByText(/^Смена № [^·]+$/)).toBeVisible();
 });
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 test.afterAll(async () => {

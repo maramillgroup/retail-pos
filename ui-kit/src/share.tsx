@@ -177,13 +177,21 @@ export function PrintExportDialog({
       <section className="uk-sh" role="dialog" aria-modal="true" aria-labelledby={id} ref={box}>
         <div className="uk-sh__side">
           <header className="uk-sh__head">
-            <span className="uk-sh__doc" aria-hidden="true">
-              <Icon name="doc" size={20} strokeWidth={2} />
-            </span>
+            {!phone && (
+              <span className="uk-sh__doc" aria-hidden="true">
+                <Icon name="doc" size={20} strokeWidth={2} />
+              </span>
+            )}
+            {/* Телефон: лист снизу, как в макете (замечание 1407): что делаем — заголовком, документ — под ним. */}
             <span className="uk-sh__titles">
-              <b id={id}>{title}</b>
-              <span title={subtitle}>{subtitle}</span>
+              <b id={id}>{phone ? tr("kit.share") : title}</b>
+              <span title={subtitle}>{phone ? [title, subtitle].filter(Boolean).join(" · ") : subtitle}</span>
             </span>
+            {phone && (
+              <button type="button" className="uk-sp__close" aria-label={tr("kit.close")} onClick={onClose}>
+                <Icon name="close" size={20} strokeWidth={2} />
+              </button>
+            )}
           </header>
           <div className="uk-sh__body">
             {!phone && <Seg label={tr("kit.output")} value={output} onChange={(v) => set({ output: v })} options={form?.printOnly ? OUTPUTS.slice(0, 1) : OUTPUTS} />}
@@ -246,9 +254,11 @@ export function PrintExportDialog({
             {preview(choice)}
           </div>
           <footer className="uk-sh__foot">
-            <Button variant="secondary" size="lg" onClick={onClose}>
-              {tr("kit.cancel")}
-            </Button>
+            {!phone && (
+              <Button variant="secondary" size="lg" onClick={onClose}>
+                {tr("kit.cancel")}
+              </Button>
+            )}
             <Button
               variant="primary"
               size="lg"

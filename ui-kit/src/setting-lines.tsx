@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Children, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Checkbox, Pill } from "./buttons";
 import { useLeaveGuard } from "./leave";
 import { PickList } from "./picklist";
@@ -58,6 +58,13 @@ export function SettingsEntry({ title, hint, onClick }: { title: string; hint?: 
   );
 }
 
+/** На странице телефона одна строка — раскрыта сразу, второе нажатие не нужно (замечание 1415). */
+const SoleLine = createContext(false);
+const isSole = (children: ReactNode): boolean => {
+  const [only, ...rest] = Children.toArray(children);
+  return rest.length === 0 && isValidElement(only) && [SettingLine, SettingPick, SettingChips, SettingText].some((t) => t === only.type);
+};
+
 /** Карточка настроек: заголовок, пояснение, строки; `foot` — образец чека, темы. `flat` — видна и в списке телефона. */
 export function SettingsGroup({ title, hint, children, foot, flat }: { title: string; hint?: ReactNode; children?: ReactNode; foot?: ReactNode; flat?: boolean }) {
   const pages = useContext(SettingsPages);
@@ -69,7 +76,7 @@ export function SettingsGroup({ title, hint, children, foot, flat }: { title: st
     <section className="uk-card uk-set-card uk-set-group" aria-label={title}>
       {!pages && <h2 className="uk-set-card__title">{title}</h2>}
       {hint && <p className="uk-set-group__hint">{hint}</p>}
-      {children}
+      <SoleLine.Provider value={pages !== null && isSole(children)}>{children}</SoleLine.Provider>
       {foot && <div className="uk-set-group__foot">{foot}</div>}
     </section>
   );
@@ -121,7 +128,7 @@ export function SettingLine({
   children?: ReactNode;
 }) {
   const id = useId();
-  const [own, setOwn] = useState(false);
+  const [own, setOwn] = useState(useContext(SoleLine));
   const off = on === false;
   const shown = open ?? own;
   // Строку раскрыли — курсор сразу в её первом поле, в конце набранного (замечание 558).
