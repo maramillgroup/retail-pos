@@ -604,7 +604,7 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await page.unroute("**/pos/state");
   await open("#/home");
   await open("#/pos");
-  await expect(page.getByText(/^Смена № .+ · на связи$/)).toBeVisible();
+  await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   // Последний в кассе: «Закончить» ведёт к закрытию смены (замечание 903).
   await page.getByRole("button", { name: /^На смене: / }).click();
   await see.look("На смене");
