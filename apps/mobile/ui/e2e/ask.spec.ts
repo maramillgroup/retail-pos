@@ -63,14 +63,26 @@ async function send(sum: string) {
   await fits(till, "ждём ответа");
 }
 
-/** Уведомление в списке открывает лист ответа. */
-async function openAsk(sum: string) {
-  const row = boss.locator(".m-row", { hasText: "просит разрешение" }).filter({ hasText: `${sum} ₸` }).first();
+const asks = () => boss.locator(".m-row", { hasText: "просит разрешение" });
+
+/** Сколько запросов в уведомлениях до отправки: в базе остаются прежние, с теми же суммами. */
+async function asksBefore() {
+  await opener(boss)("#/home");
+  await opener(boss)("#/notifications");
+  await expect(boss.locator(".m-row").first()).toBeVisible();
+  return asks().count();
+}
+
+/** Новое уведомление в списке открывает лист ответа; новые — сверху. */
+async function openAsk(sum: string, before: number) {
   await expect(async () => {
     await opener(boss)("#/home");
     await opener(boss)("#/notifications");
-    await expect(row).toContainText("Татьяна", { timeout: 1500 });
+    await expect(asks()).toHaveCount(before + 1, { timeout: 1500 });
   }).toPass({ timeout: 10_000 });
+  const row = asks().first();
+  await expect(row).toContainText("Татьяна");
+  await expect(row).toContainText(`${sum} ₸`);
   await row.click();
   const w = win(boss, /^Разрешить: Внесение\?$/);
   await expect(w).toContainText("Просит Татьяна");
@@ -79,8 +91,9 @@ async function openAsk(sum: string) {
 }
 
 test("разрешили с телефона — внесение проводится само", async () => {
+  const before = await asksBefore();
   await send("500");
-  const w = await openAsk("500");
+  const w = await openAsk("500", before);
   await expect(w).toContainText("500 ₸");
   await w.getByRole("button", { name: "Разрешить" }).click();
   await confirmPin(boss);
@@ -90,8 +103,9 @@ test("разрешили с телефона — внесение проводи
 });
 
 test("отклонили — внесения нет, в кассе видно, кто ответил", async () => {
+  const before = await asksBefore();
   await send("700");
-  const w = await openAsk("700");
+  const w = await openAsk("700", before);
   await w.getByRole("button", { name: "Отклонить" }).click();
   await expect(w).toHaveCount(0);
   const no = win(till, "Не разрешено");
