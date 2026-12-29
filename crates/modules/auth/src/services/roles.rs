@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::repo;
 
 /// Блоки Главной по ролям (ТЗ 5.3).
-fn home_blocks(role: RoleCode) -> Vec<String> {
+pub(crate) fn home_blocks(role: RoleCode) -> Vec<String> {
     let blocks: &[&str] = match role {
         RoleCode::Owner => &[
             "store_kpi",
@@ -174,14 +174,14 @@ pub async fn within_own(conn: &mut PgConnection, ctx: &Ctx, role_id: Uuid) -> Ap
     )))
 }
 
-/// Блоки Главной, которые можно выбрать для роли (ТЗ 5.3).
+/// Блоки Главной, которые можно выбрать для роли (ТЗ 5.3), в исходном порядке экрана.
 pub const HOME_BLOCKS: &[&str] = &[
     "store_kpi",
     "profit",
     "my_sales",
-    "attention",
     "revenue_chart",
     "now_in_store",
+    "attention",
     "top_products",
     "recent_events",
 ];

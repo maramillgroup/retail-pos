@@ -1,6 +1,6 @@
 //! Права сотрудника для проверки каждого запроса (ТЗ 4.3 «Авторизация»).
 
-use contracts::Permission;
+use contracts::{Permission, RoleCode};
 use platform::{AppError, AppResult, Db, Granted};
 use uuid::Uuid;
 
@@ -90,13 +90,21 @@ pub async fn role_name(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResul
     .await?)
 }
 
-/// Блоки «Главной» роли сотрудника (ТЗ §5.3).
+/// Блоки «Главной», которые может показать сотрудник (ТЗ §5.3, ADR-0132): по роли, у владельца — все блоки владельца.
 pub async fn home_blocks(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
-    Ok(sqlx::query_scalar::<_, Vec<String>>(
-        "SELECT r.home_blocks FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1",
+    let row = sqlx::query_as::<_, (String, Vec<String>)>(
+        "SELECT r.code, r.home_blocks FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1",
     )
     .bind(user_id)
     .fetch_optional(conn)
-    .await?
-    .unwrap_or_default())
+    .await?;
+    let Some((code, blocks)) = row else {
+        return Ok(Vec::new());
+    };
+    let owner = code == RoleCode::Owner.as_str();
+    Ok(if owner {
+        super::roles::home_blocks(RoleCode::Owner)
+    } else {
+        blocks
+    })
 }

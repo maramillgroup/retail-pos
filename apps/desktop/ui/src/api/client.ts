@@ -149,6 +149,7 @@ import type { AnalyticsQuery } from "./generated/AnalyticsQuery";
 import type { GoodsReport } from "./generated/GoodsReport";
 import type { GoodsRow } from "./generated/GoodsRow";
 import type { HomeEvent } from "./generated/HomeEvent";
+import type { HomeBlock } from "./generated/HomeBlock";
 import type { HomeView } from "./generated/HomeView";
 import type { IdleRow } from "./generated/IdleRow";
 import type { Metric } from "./generated/Metric";
@@ -452,6 +453,7 @@ export type {
   GoodsReport,
   GoodsRow,
   HomeEvent,
+  HomeBlock,
   HomeView,
   IdleRow,
   Metric,
@@ -785,6 +787,7 @@ export const api = {
   reopenMonth: (session: string, month: string, reason: string, confirmation: Confirmation) =>
     request<ProfitReport>("POST", `/money/months/${month}/reopen`, { session }, { reason, confirmation }),
   /** «Главная» (ТЗ §9.2; ADR-0071): блоки по роли и правам. */
+  homeBlocks: (session: string) => request<HomeBlock[]>("GET", "/home/blocks", { session }),
   home: (session: string, period: "day" | "week" | "month") => request<HomeView>("GET", `/home?period=${period}`, { session }),
   /** Отчёты «Аналитики» (ТЗ §9.6). */
   analytics: <K extends keyof AnalyticsReports>(session: string, report: K, q: Partial<AnalyticsQuery>) => {

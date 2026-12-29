@@ -207,6 +207,14 @@ export const prefs = {
     return v === 90 || v === 115 ? v : 100;
   },
   saveScale: (n: Scale) => setMine("look.scale", n),
+  /** Блоки «Главной» сотрудника: порядок и скрытые (ТЗ 2.13); `null` — исходный вид. Доступные блоки определяет сервер. */
+  homeBlocks: (): HomeBlocksPref | null => {
+    const v = mine.get("home.blocks") as Partial<HomeBlocksPref> | undefined;
+    return v && Array.isArray(v.order) && Array.isArray(v.hidden) ? (v as HomeBlocksPref) : null;
+  },
+  saveHomeBlocks: (v: HomeBlocksPref | null) => setMine("home.blocks", v),
+  /** Всё, что поменяли, уже на сервере: экран, который сервер собирает по настройкам, ждёт этого. */
+  saved: (): Promise<void> => saving,
   /** Последний выбранный размер «от» в категории (ADR-0031 п. 3): список «от» открывается на нём. */
   sizeFrom: (category: string): string | null => {
     const v = mine.get(`sizefrom.${category}`);
@@ -255,6 +263,11 @@ export const prefs = {
     if (session) void api.resetMyTables(session).catch(() => undefined);
   },
 };
+
+export interface HomeBlocksPref {
+  order: string[];
+  hidden: string[];
+}
 
 export interface ListView {
   order: string[];

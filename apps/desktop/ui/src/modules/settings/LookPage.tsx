@@ -1,8 +1,9 @@
 import { useContext, useState } from "react";
 import { Button, ConfirmDialog, SettingLine, SettingPick, SettingsColumns, SettingsGroup, SettingsPages, SettingsScreen, ThemePicker, type SettingOption } from "@retail/ui-kit";
 import { applyLook, prefs, type MenuMode, type Scale, type Theme } from "../../app/prefs";
+import { HomeBlocksCard } from "./HomeBlocks";
 import { StartCard, type StoreStart } from "./StartCard";
-import { SettingsTabs } from "./tabs";
+import { SettingsAccess, SettingsTabs } from "./tabs";
 import { tr } from "../../i18n";
 
 export const LOOK_HASH = "#/settings/look";
@@ -39,6 +40,7 @@ export function LookPage({
   const phone = useContext(SettingsPages) !== null;
   const [theme, setTheme] = useState<Theme>(prefs.theme());
   const [scale, setScale] = useState<Scale>(prefs.scale());
+  const home = useContext(SettingsAccess).includes("home.view");
   const [askReset, setAskReset] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const look = (t: Theme, n: Scale) => {
@@ -78,6 +80,7 @@ export function LookPage({
                 />
               )}
             </SettingsGroup>
+            {home && <HomeBlocksCard session={store.session} />}
             <SettingsGroup title={tr("settings.my_tables")} hint={tr("settings.my_tables_hint")}>
               <SettingLine name={tr("settings.tables_view")} summary={resetDone ? tr("settings.tables_reset") : tr("settings.tables_own")}>
                 <span className="uk-set-acts">

@@ -61,7 +61,7 @@ export { CardTabsView, type CardTabsBar } from "./card-tabs";
 export { CardFields, CardScreen, MoreButton, type CardPhotos } from "./card-screen";
 export { BUTTON_KINDS, Checkbox, ChoiceTile, DisclosureHead, Pill, PillRow, RadioList, Segmented } from "./buttons";
 export { KitShowcase } from "./kit-showcase";
-export { SettingChips, SettingField, SettingHead, SettingHint, SettingLine, SettingPick, SettingRange, SettingSwitch, SettingText, SettingsColumns, SettingsEntry, SettingsGroup, SettingsName, SettingsPages, type SaveSetting, type SettingOption, type SettingsPager } from "./setting-lines";
+export { SettingChips, SettingField, SettingHead, SettingHint, SettingLine, SettingOrder, SettingPick, SettingRange, SettingSwitch, SettingText, SettingsColumns, SettingsEntry, SettingsGroup, SettingsName, SettingsPages, type SaveSetting, type SettingOption, type SettingsPager } from "./setting-lines";
 export { EntryScreen, SettingsCard, SettingsDock, SettingsFoot, SettingsNote, SettingsRow, SettingsScreen } from "./settings-screen";
 export { ExcelSheet, LANDSCAPE_FROM, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice, type PrintFormOption, type PrintPartOption, type ShareFile, type ShareOutput, type SheetSettings } from "./share";
 export { DateValue, MoneyValue, PercentValue, SumValue, XLSX_MIME, buildXlsx, buildXlsxBook, cellText, downloadFile, sheetRows, tableSheet, type Cell, type XlsxSheet } from "./xlsx";
