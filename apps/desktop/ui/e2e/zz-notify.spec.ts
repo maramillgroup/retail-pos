@@ -74,15 +74,13 @@ test("уведомление «Смена закрыта с расхождени
   await api("POST", `/sales/orders/${orderId}/cancel`, { reason_id: refs.reasons.find((r) => r.operation === "order_cancel")?.id, text: "Проверка" });
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
+  const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
   await expect(expected).toBeVisible();
   const tenge = Number((await expected.innerText()).replace(/[^\d,]/g, "").replace(",", ".")) + 1;
-  await close.getByLabel("Посчитайте наличные в кассе").fill(String(tenge));
+  await close.getByLabel("Посчитано в кассе").fill(String(tenge));
   await expect(close.getByText(/излишек/)).toBeVisible();
   await pick(close, "Причина расхождения", "Ошибка сдачи");
-  const done = await finishShift(page);
-  const no = ((await done.getByRole("heading").innerText()).match(/№ (\d+)/) ?? [])[1];
-  await done.getByRole("button", { name: "Готово" }).click();
+  const no = await finishShift(page);
   await api("POST", "/auth/security", { lock_after_shift: security.lock_after_shift });
 
   // Главная: счётчик вырос (уведомление создаёт сервер по событию закрытия смены).

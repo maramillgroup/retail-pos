@@ -257,10 +257,13 @@ test("возврат: чек находится по мере набора но�
 });
 
 test("закрытие смены: деньги сходятся, смена видна в «Финансы › Касса»", async () => {
-  await closeShift(page, async (n) => {
-    // Номера шагов видны у всех, а не только у текущего (замечание 830).
-    for (const i of await win("Закрытие смены").locator(".uk-rmk__steps i").all()) expect(await i.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(10);
-    await readable(page, `закрытие смены, шаг ${n}`);
+  await closeShift(page, async () => {
+    const w = win("Закрытие смены");
+    // Всё на одном экране: главная кнопка видна без прокрутки, Z-отчёт раскрывается (ADR-0126).
+    await expect(w.getByRole("button", { name: "Закрыть смену" })).toBeInViewport({ ratio: 1 });
+    await w.getByRole("button", { name: /^Z-отчёт внешней кассы/ }).click();
+    await expect(w.getByLabel("Номер")).toBeVisible();
+    await readable(page, "закрытие смены");
   });
   await open("#/money/cash");
   await page.locator(".m-rows .m-row").first().click();

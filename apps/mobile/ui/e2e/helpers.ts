@@ -290,20 +290,16 @@ const cameraFacts = (page: Page) =>
   });
 
 /** Закрыть смену без расхождения: следующая проверка откроет свою. */
-export async function closeShift(page: Page, step?: (n: number) => Promise<void>) {
+export async function closeShift(page: Page, look?: () => Promise<void>) {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   await page.getByRole("button", { name: "Закрыть смену" }).click();
   const w = page.getByRole("dialog", { name: "Закрытие смены" });
-  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть в кассе" }).locator("span").nth(1);
-  await w.getByLabel("Посчитайте наличные в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
-  for (let i = 0; i < 3; i++) {
-    await page.waitForTimeout(600);
-    await step?.(i + 1);
-    await w.getByRole("button", { name: "Далее" }).click();
-  }
-  await page.waitForTimeout(600);
+  const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
+  await w.getByLabel("Посчитано в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));
+  await expect(w.getByText("сходится", { exact: true })).toBeVisible();
+  await look?.();
   await w.getByRole("button", { name: "Закрыть смену" }).click();
-  await page.getByRole("dialog", { name: /^Смена № .+ закрыта$/ }).getByRole("button", { name: "Готово" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Смена № .+ закрыта$/ })).toBeVisible();
   // Закрывший остаётся в программе, на «Главной» (замечание 1145).
   await expect(page.locator(".m-head").getByText("Главная", { exact: true })).toBeVisible();
 }

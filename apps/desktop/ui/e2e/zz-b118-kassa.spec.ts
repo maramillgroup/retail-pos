@@ -187,25 +187,18 @@ test("касса: оплаченный заказ не берут второй �
   await expect(page.getByText("Не указано")).toHaveCount(0);
   await expect(page.getByText("Z-отчёт", { exact: true })).toHaveCount(0);
 
-  // 520, 521, 532: двойное «Далее» — один шаг, курсор в поле, у переключателя есть подпись, ошибка уходит.
+  // 521, 532: курсор в поле, Enter ведёт в следующее (ADR-0126), у переключателя есть подпись, ошибка уходит.
   await go(page, "#/pos");
   await add(page);
   await page.keyboard.press("F4");
   await page.getByRole("dialog", { name: "Отложенные чеки" }).getByRole("button", { name: /^Отложить текущий чек/ }).click();
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await expect(close.getByLabel("Посчитайте наличные в кассе")).toBeFocused();
+  await expect(close.getByLabel("Посчитано в кассе")).toBeFocused();
   await page.keyboard.type("0");
   await expect(close).toContainText("сходится");
-  await close.getByRole("button", { name: "Далее" }).dblclick();
-  await expect(close.locator("[aria-current=step]")).toContainText("Размен на завтра");
-  await expect(close.locator("input").first()).toBeFocused();
-  await page.keyboard.type("0");
-  await expect(close.locator("input").first()).toHaveValue("0");
-  await close.getByRole("button", { name: "Далее" }).click();
-  await expect(close.locator("input").first()).toBeFocused();
-  await close.getByRole("button", { name: "Далее" }).click();
-  await expect(close.locator(".uk-rmk__row", { hasText: "возвраты" })).toContainText(/−20\s000/);
+  await page.keyboard.press("Enter");
+  await expect(close.getByLabel("Оставить на завтра")).toBeFocused();
   await expect(close.getByText("Удалить отложенные чеки", { exact: true })).toBeVisible();
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   await expect(close.getByRole("alert")).toContainText("Подтвердите удаление");

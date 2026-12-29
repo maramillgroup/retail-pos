@@ -723,19 +723,16 @@ export function PosPad({ value, onChange }: { value: string; onChange: (v: strin
   );
 }
 
-/** Шаги закрытия смены: пройденные нажимаются, следующие — нет. */
-export function PosSteps({ steps, at, onStep }: { steps: string[]; at: number; onStep: (i: number) => void }) {
+/** Необязательная часть окна кассы: закрыта строкой, `value` справа («Добавить» или введённое). */
+export function PosFold({ label, value, open, onToggle }: { label: string; value: string; open: boolean; onToggle: () => void }) {
   return (
-    <ol className="uk-rmk__steps">
-      {steps.map((t, i) => (
-        <li key={t}>
-          <button type="button" aria-current={i === at ? "step" : undefined} data-done={i < at || undefined} disabled={i > at} onClick={() => onStep(i)}>
-            <i>{i < at ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : i + 1}</i>
-            {t}
-          </button>
-        </li>
-      ))}
-    </ol>
+    <button type="button" className="uk-rmk__fold" aria-expanded={open} onClick={onToggle}>
+      <span>{label}</span>
+      <span>
+        {!open && value}
+        <Icon name="chevronDown" size={18} strokeWidth={2.2} />
+      </span>
+    </button>
   );
 }
 

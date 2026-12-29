@@ -232,22 +232,26 @@ input.uk-check:disabled { opacity: .45; }
 .uk-card-scr__facts { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .uk-card-scr__empty { margin: 0; color: var(--muted); font-size: var(--text-13); }
 
-/* Круглые цифры в окнах кассы и шаги закрытия смены. */
+/* Круглые цифры в окнах кассы. */
 .uk-rmk__pad { --pin-key: 58px; gap: 8px 16px; }
 /* Низкое окно: заголовок, поле и кнопки видны сразу, сумму набирают с клавиатуры. */
 :where([data-room~="h640"]) .uk-rmk__pad { display: none; }
-.uk-rmk__steps { display: flex; justify-content: space-between; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
-.uk-rmk__steps button { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-14); font-weight: 600; white-space: nowrap; cursor: pointer; }
-.uk-rmk__steps button:disabled { cursor: default; }
-.uk-rmk__steps i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--key); font-style: normal; font-weight: 700; }
-.uk-rmk__steps [aria-current] { background: var(--accent-soft); color: var(--accent-soft-ink); }
-.uk-rmk__steps [aria-current] i { background: var(--accent); color: var(--on-accent); }
-.uk-rmk__steps [data-done] i { background: var(--ok-soft); color: var(--ok); }
 .uk-rmk__step { min-height: 330px; }
 .uk-rmk__step[data-pad] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center; }
 .uk-rmk__step-main { display: flex; flex-direction: column; gap: 12px; align-self: start; min-width: 0; }
+/* Закрытие смены одним экраном (ADR-0126): посчитано слева, на завтра — справа; узко — одно под другим. */
+.uk-rmk__close-shift { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+.uk-rmk__close-part { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.uk-rmk__close-part .uk-rmk__row span:last-child { text-align: right; }
+.uk-rmk__close-z { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 8px; }
+.uk-rmk__close-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.uk-rmk__close-two input { width: 100%; min-width: 0; box-sizing: border-box; }
+.uk-rmk__fold { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-16); font-weight: 600; text-align: left; cursor: pointer; }
+.uk-rmk__fold span:last-child { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-soft-ink); white-space: nowrap; }
+.uk-rmk__fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+@media (max-width: 700px) { .uk-rmk__close-shift { grid-template-columns: minmax(0, 1fr); } .uk-rmk__close-shift .uk-rmk__slot[data-off] { display: none; } }
 label.uk-rmk__item-box { cursor: pointer; font-size: var(--text-14); }
-@media (max-width: 700px) { .uk-rmk__step[data-pad] { grid-template-columns: minmax(0, 1fr); } .uk-rmk__steps button { font-size: 0; gap: 0; padding: 4px; } .uk-rmk__steps button i { font-size: var(--text-14); } .uk-rmk__steps [aria-current] { font-size: var(--text-14); gap: 8px; padding-right: 12px; } }
+@media (max-width: 700px) { .uk-rmk__step[data-pad] { grid-template-columns: minmax(0, 1fr); } }
 input[type="checkbox"].uk-check:disabled:checked { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 32px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; }
 .uk-theme-sample__pos { background: var(--accent); }
 .uk-seg2 { flex-wrap: nowrap; }
