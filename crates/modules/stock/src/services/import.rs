@@ -602,7 +602,7 @@ pub async fn check(db: &Db, ctx: &Ctx, doc: Option<Uuid>, rows: &[ImportRowInput
     }
     let rows = without_cost(ctx, rows);
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let c = check_in(&mut tx, ctx.device()?.store_id, doc, &rows).await?;
+    let c = check_in(&mut tx, ctx.store()?, doc, &rows).await?;
     tx.commit().await?;
     Ok(c.view)
 }

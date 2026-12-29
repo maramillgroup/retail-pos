@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{title}</title>
+<style>
+:root { --brand: #2f6b5e; --ink: #1b1b19; --soft: #3f3f3a; --muted: #5e5e58; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f6f6f3; color: var(--ink); font: 16px/1.45 Inter, system-ui, -apple-system, sans-serif; }
+main { max-width: 440px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 18px; overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 26px; line-height: 1.2; }
+h2 { margin: 0; font-size: 16px; }
+p, ul { margin: 0; color: var(--soft); }
+ul { padding-left: 20px; }
+form { display: flex; flex-direction: column; gap: 16px; }
+label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--soft); }
+input[type="email"], input[type="password"] { width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid #8a8a83; padding: 0 14px; font: inherit; font-size: 17px; font-weight: 400; background: #fff; color: var(--ink); }
+fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; }
+legend { padding: 0 0 8px; font-weight: 700; }
+.store { flex-direction: row; align-items: center; gap: 12px; min-height: 48px; font-size: 16px; font-weight: 400; color: var(--ink); }
+.store input { width: 22px; height: 22px; margin: 0; accent-color: var(--brand); }
+button { min-height: 56px; border-radius: 28px; border: 0; font: inherit; font-size: 17px; font-weight: 700; background: var(--brand); color: #fff; cursor: pointer; }
+a { min-height: 48px; display: grid; place-items: center; color: var(--ink); }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.error { border-radius: 14px; padding: 12px 14px; background: #fbe9e7; border: 1px solid #b3261e; color: var(--ink); }
+</style>
+</head>
+<body><main><h1>{title}</h1>{body}</main></body>
+</html>

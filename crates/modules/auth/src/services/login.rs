@@ -99,6 +99,26 @@ pub async fn owner_stores(db: &Db, email: &str, password: &str) -> AppResult<Vec
     Ok(found.into_iter().map(|(_, s)| s).collect())
 }
 
+/// Магазин владельца и под кем он в нём.
+pub struct OwnerAccess {
+    pub tenant_id: Uuid,
+    pub user_id: Uuid,
+    pub store: OwnerStore,
+}
+
+/// Вход владельца по e-mail и паролю без устройства: владелец подключает свой ИИ (ADR-0130).
+pub async fn owner_access(db: &Db, email: &str, password: &str) -> AppResult<Vec<OwnerAccess>> {
+    let found = stores_by_password(db, email, password).await?;
+    Ok(found
+        .into_iter()
+        .map(|(o, store)| OwnerAccess {
+            tenant_id: o.tenant_id,
+            user_id: o.user_id,
+            store,
+        })
+        .collect())
+}
+
 /// Магазин, который подключают. Их несколько, а какой — не сказано: программа прежней версии, наугад не подключаем.
 async fn chosen_store(
     db: &Db,
