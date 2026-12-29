@@ -1,5 +1,5 @@
 import { dmy, formatDateTime, formatMoney, numberField, taxIdError, type NumberRules, type NumberSettings } from "@retail/ui-kit";
-import type { Employee, EmployeeEvent, EmployeeList, Me } from "../../api/client";
+import type { Employee, EmployeeEvent, EmployeeList, EmployeeRight, Me } from "../../api/client";
 import { valuesOf, type FilterDef } from "../../app/filters";
 import { tr } from "../../i18n";
 
@@ -85,6 +85,28 @@ export const discountField = (bp: number | null) => (bp === null ? "" : numberFi
 /** «до 10 %» или «выключена» (ADR-0055). */
 export const discountText = (bp: number | null) => (bp === null ? tr("staff.discount_off") : tr("staff.discount_up_to", { percent: discountField(bp) }));
 
+/** Действия в кассе (ADR-0119): порядок и названия — как в карточке. */
+export const TILL_RIGHTS: Record<string, string> = {
+  "pos.return": tr("common.return"),
+  "pos.discount.manual": tr("pos.manual_discount"),
+  "pos.cash_in_out": tr("staff.right_cash_in"),
+  "pos.cash_out": tr("staff.right_cash_out"),
+  "pos.sell.no_stock": tr("staff.right_no_stock"),
+};
+export type RightMode = "allow" | "ask" | "deny";
+export const RIGHT_MODES: Record<RightMode, string> = { allow: tr("settings.right_on"), ask: tr("settings.right_ask"), deny: tr("settings.right_off") };
+
+/** «Разрешено · до 10 %», «С разрешением». */
+export function rightText(r: Pick<EmployeeRight, "code" | "mode" | "max">): string {
+  const max = r.max === null ? null : r.code === "pos.discount.manual" ? discountText(r.max) : tr("staff.up_to_sum", { sum: formatMoney(r.max) });
+  return [RIGHT_MODES[r.mode as RightMode] ?? r.mode, max].filter(Boolean).join(" · ");
+}
+/** Значение в истории: «allow 1000». */
+const savedRight = (code: string, v: string | null) => {
+  const [mode = "", max] = (v ?? "").split(" ");
+  return mode ? rightText({ code, mode, max: max ? Number(max) : null }) : "—";
+};
+
 type Who = Pick<Me, "user_id" | "is_owner" | "permissions">;
 
 /** PIN-код и бейдж: с правом, доступ открыт; владельцу — только сам владелец (ADR-0050). */
@@ -156,11 +178,12 @@ function payNote(h: EmployeeEvent): string {
 /** Строка «Истории»: действие, подтверждение и комментарий; личные данные — без значений. */
 export function eventText(h: EmployeeEvent): { action: string; confirmed: string; note: string } {
   const value = (field: string, v: string | null) =>
-    field === "discount" ? discountText(v ? Number(v) : null) : v === null || v === "" ? "—" : field === "hired_at" ? dmy(v) : v;
+    field.startsWith("right.") ? savedRight(field.slice(6), v) : field === "discount" ? discountText(v ? Number(v) : null) : v === null || v === "" ? "—" : field === "hired_at" ? dmy(v) : v;
   const change = (c: EmployeeEvent["changes"][number]) => (c.field === "personal" ? "" : `${value(c.field, c.old)} → ${value(c.field, c.new)}`);
   const confirmed = CONFIRMED[h.confirmed_by] ?? "—";
   const [first] = h.changes;
   if (h.event === "update") {
+    if (first?.field.startsWith("right.")) return { action: tr("staff.changed_right"), confirmed, note: `${TILL_RIGHTS[first.field.slice(6)] ?? first.field}: ${change(first)}` };
     if (h.changes.length === 1 && first) return { action: FIELDS[first.field]?.[1] ?? tr("staff.changed_card"), confirmed, note: change(first) || "—" };
     const note = h.changes.map((c) => [FIELDS[c.field]?.[0] ?? c.field, change(c)].filter(Boolean).join(": ")).join(" · ");
     return { action: tr("staff.changed_card"), confirmed, note: note || "—" };

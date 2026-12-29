@@ -40,7 +40,7 @@ pub fn is_account_change(path: &str) -> bool {
             | ["auth", "roles", _, "name" | "delete"]
             | ["staff", "employees" | "badges"]
             | ["staff", "employees", _]
-            | ["staff", "employees", _, "pin" | "close" | "open"]
+            | ["staff", "employees", _, "pin" | "close" | "open" | "rights"]
     )
 }
 
@@ -279,6 +279,7 @@ mod tests {
     #[test]
     fn staff_and_payroll_paths() {
         assert!(is_account_change("/staff/employees/1/pin"));
+        assert!(is_account_change("/staff/employees/1/rights"));
         assert!(is_account_change("staff/employees"));
         assert!(!is_account_change("/staff/employees/1/schemes"));
         assert!(!is_account_change("/staff/payroll/entries"));

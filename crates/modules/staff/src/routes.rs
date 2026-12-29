@@ -5,8 +5,9 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use contracts::Permission;
 use contracts::staff::{
-    Badge, BadgesRequest, CloseAccess, EmployeeInput, EmployeeList, EmployeeView, NewEmployee, PayInput, PayScheme,
-    PayrollReopen, StaffConfirm, TemporaryPin, Timesheet, TimesheetDayView, TimesheetFixInput, TimesheetQuery,
+    Badge, BadgesRequest, CloseAccess, EmployeeInput, EmployeeList, EmployeeRight, EmployeeView, NewEmployee, PayInput,
+    PayScheme, PayrollReopen, StaffConfirm, TemporaryPin, Timesheet, TimesheetDayView, TimesheetFixInput,
+    TimesheetQuery,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -24,6 +25,7 @@ pub fn routes() -> Routes {
         .post("/employees", Access::Permission(Permission::StaffEdit), create)
         .get("/employees/{id}", Access::Permission(Permission::StaffView), view)
         .post("/employees/{id}", Access::Permission(Permission::StaffEdit), update)
+        .post("/employees/{id}/rights", EDIT, right)
         .post(
             "/employees/{id}/pin",
             Access::Permission(Permission::StaffBadges),
@@ -49,6 +51,15 @@ pub fn routes() -> Routes {
         .post("/payroll/entries/{id}/cancel", PAY, cancel)
         .post("/payroll/months/{month}/close", PAY, close_month)
         .post("/payroll/months/{month}/reopen", PAY, reopen_month)
+}
+
+async fn right(
+    State(st): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(b): Json<EmployeeRight>,
+) -> AppResult<Json<EmployeeView>> {
+    Ok(Json(s::set_right(&st.db, &ctx, id, &b).await?))
 }
 
 async fn timesheet(

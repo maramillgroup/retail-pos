@@ -3,9 +3,6 @@ import { ErrorBanner, SettingLine, SettingsGroup, Skeleton } from "@retail/ui-ki
 import { api, RequestError, type SecurityOverview as Overview, type SecuritySettings } from "../../api/client";
 import { tr } from "../../i18n";
 
-/** Деньги и остатки меняются именно этими действиями: без подтверждения их выполнит любой, кто подошёл к кассе. */
-const MONEY = ["return", "cash", "discount", "unpost"];
-
 export interface Check {
   key: string;
   ok: boolean;
@@ -16,12 +13,13 @@ export interface Check {
 
 /** Что уже защищено и что исправить: у каждой строки — вкладка, где это меняют. */
 export function checks(s: SecuritySettings, o: Overview, can: string[]): Check[] {
-  const loose = MONEY.filter((c) => !s.confirm.includes(c)).length;
+  // Прежний сервер ролей не называет.
+  const loose = o.loose_roles ?? [];
   const temporary = o.temporary_pins.length;
   return [
     { key: "pins", ok: temporary === 0, name: tr("settings.check_pins"), text: temporary ? tr("settings.check_pins_bad", { names: o.temporary_pins.join(", ") }) : tr("settings.check_pins_ok"), href: can.includes("staff.view") ? "#/staff" : "" },
     { key: "lock", ok: s.autolock_min > 0, name: tr("settings.check_lock"), text: s.autolock_min ? tr("settings.check_lock_ok", { m: s.autolock_min }) : tr("settings.check_lock_bad"), href: "#/settings/security/login" },
-    { key: "money", ok: loose === 0, name: tr("settings.check_money"), text: loose ? tr("settings.check_money_bad", { n: loose }) : tr("settings.check_money_ok"), href: "#/settings/security/confirm" },
+    { key: "money", ok: loose.length === 0, name: tr("settings.check_money"), text: loose.length ? tr("settings.check_money_bad", { names: loose.join(", ") }) : tr("settings.check_money_ok"), href: can.includes("settings.roles") ? "#/settings/roles" : "" },
   ];
 }
 

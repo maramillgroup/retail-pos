@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PanelValue, PhotoPicker, PhotoViewer, PickList, PillRow, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseCategory, type ExpenseDue, type ExpenseEvent, type ExpenseInput, type ExpenseReceipt, type ExpenseView } from "../../api/client";
+import { useNeedsPin } from "../../app/security";
 import { tr } from "../../i18n";
 import { noText } from "../../app/docNumber";
 import { compress, usePhotos } from "../stock/receipt/photos";
@@ -82,6 +83,7 @@ function ExpenseForm({
 }: ExpensePanelProps & { onView: () => void }) {
   const [editing, setEditing] = useState(!id);
   const rules = moneyRules(useNumbers());
+  const cashPin = useNeedsPin("cash_out");
   const today = todayIso();
   const [newId] = useState(() => crypto.randomUUID());
   const [form, setForm] = useState<Form>({
@@ -319,11 +321,12 @@ function ExpenseForm({
       {ask === "save" && (
         <ConfirmDialog
           anyone={!saved?.after_shift}
-          right="pos.cash_in_out"
+          right="pos.cash_out"
           title={tr(saved?.after_shift ? "money.after_shift_question" : "money.cash_question")}
           text={tr(saved?.after_shift ? "money.after_shift_text" : "money.cash_question_text")}
           okLabel={tr("kit.save")}
           danger={false}
+          pin={cashPin || Boolean(saved?.after_shift)}
           onConfirm={async (by) => save(by)}
           onClose={() => setAsk(null)}
         />
@@ -331,11 +334,11 @@ function ExpenseForm({
       {ask === "delete" && saved && (
         <ConfirmDialog
           anyone={!saved.after_shift}
-          right="pos.cash_in_out"
+          right="pos.cash_out"
           title={tr("money.delete_question")}
           text={saved.after_shift ? tr("money.after_shift_text") : saved.row.method === "cash" ? tr("money.delete_cash_text") : `${saved.row.category} · ${formatMoney(saved.row.amount)}`}
           okLabel={tr("common.delete")}
-          pin={saved.row.method === "cash"}
+          pin={saved.row.method === "cash" && (cashPin || saved.after_shift)}
           onConfirm={async (by) => {
             await api.deleteExpense(session, saved.row.id, saved.row.method === "cash" ? by : null);
             onSaved(false);

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Banner, CardScreen, DataTable, DocActions, DocHeader, DocSection, DocTotals, Skeleton, StatusPill, formatDateTime, formatMoney, plural, dmy, todayIso, type Column } from "@retail/ui-kit";
 import { api, RequestError, type CheckEvent, type CheckLineView, type CheckView } from "../../api/client";
+import { useMayStart } from "../../app/security";
 import { useCrumbs } from "../../app/crumbs";
 import { noText } from "../../app/docNumber";
 import { CheckTape, promoText } from "../pos/CheckTape";
@@ -28,6 +29,7 @@ export function ReceiptScreen({ session, storeName, id, permissions, onLock }: {
   const [printError, setPrintError] = useState<string | null>(null);
   const [look] = useReceiptLook(session);
   const [tick, setTick] = useState(0);
+  const mayReturn = useMayStart("return");
   useEffect(() => {
     api
       .receipt(session, id)
@@ -54,7 +56,7 @@ export function ReceiptScreen({ session, storeName, id, permissions, onLock }: {
   ];
   // У возврата деньги уходят покупателю — суммы оплаты с минусом, как «Итого» (замечание 368).
   const pays = c.payments.map((p) => ({ label: PAY_TEXT[p.method] ?? p.method, value: ret ? `−${formatMoney(p.amount)}` : formatMoney(p.amount) }));
-  const returnable = can("pos.sell") && !ret && c.lines.some((l) => l.qty > l.returned_qty);
+  const returnable = can("pos.sell") && mayReturn && !ret && c.lines.some((l) => l.qty > l.returned_qty);
   const events: Column<CheckEvent>[] = [
     { key: "at", title: tr("common.date_time"), width: 160, render: (e) => shortDateTime(e.at) },
     { key: "what", title: tr("common.action"), render: (e) => <b>{EVENTS[e.action] ?? e.action}</b> },

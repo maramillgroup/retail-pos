@@ -76,6 +76,47 @@ async fn set(app: &Router, auth: &str, device: &str, to: Option<Uuid>, by: (Uuid
     post(app, &path, &[("authorization", auth)], body).await
 }
 
+/// ADR-0119: на личном устройстве его владелец свои действия не подтверждает, пока этого не требует роль.
+#[tokio::test]
+async fn personal_device_owner_confirms_only_when_the_role_says_so() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let shared = token(&register(&app, "Касса", None).await);
+    let boss = own_pin(&app, &shared, owner, "4821").await;
+    let phone = token(&register(&app, "Телефон", Some(owner.user_id)).await);
+    let mine = enter(&app, &phone, owner.user_id, "4821").await;
+    let mine = bearer(mine.body["session_token"].as_str().unwrap());
+    let asks = async |auth: &str| {
+        let me = call(&app, "GET", "/api/v1/auth/me", &[("authorization", auth)], None).await;
+        let list = me.body["security"]["confirm"].as_array().unwrap().clone();
+        list.contains(&json!("pos.return"))
+    };
+    let delete_role = async |auth: &str| {
+        let body = json!({ "name": "Роль", "copy_from": null, "confirmation": null });
+        let role = post(&app, "/auth/roles", &[("authorization", auth)], body).await.body["role_id"].clone();
+        let path = format!("/auth/roles/{}/delete", role.as_str().unwrap());
+        let r = post(&app, &path, &[("authorization", auth)], json!({ "confirmation": null })).await;
+        sqlx::query("DELETE FROM roles WHERE name = 'Роль'")
+            .execute(&t.owner)
+            .await
+            .ok();
+        r.status
+    };
+    assert!(asks(&boss).await);
+    assert!(!asks(&mine).await);
+    assert_eq!(delete_role(&boss).await, StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(delete_role(&mine).await, StatusCode::NO_CONTENT);
+    sqlx::query("UPDATE roles SET confirm_personal = true WHERE code = 'owner'")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    assert!(asks(&mine).await);
+    assert_eq!(delete_role(&mine).await, StatusCode::PRECONDITION_REQUIRED);
+    t.drop().await;
+}
+
 #[tokio::test]
 async fn personal_device_lets_only_its_owner_in() {
     let t = TestDb::new().await;

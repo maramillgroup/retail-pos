@@ -38,14 +38,15 @@ const create = async (list: string, name: string) => {
     await page.getByRole("button", { name }).click();
   }
 };
-/** Подтверждение проведения: PIN-код, проведённый документ открывается карточкой. */
-const post = async () => {
+/** Подтверждение проведения: PIN-код (у приёмки его нет, ADR-0119), проведённый документ открывается карточкой. */
+const post = async (pin = true) => {
   await step("Проверка").click();
   await fits(page, "проверка");
   await page.getByRole("button", { name: "Провести", exact: true }).click();
   const anyway = page.getByRole("button", { name: "Провести всё равно" });
   if (await anyway.count()) await anyway.click();
-  await confirmPin(page);
+  if (pin) await confirmPin(page);
+  else await page.getByRole("dialog").last().getByRole("button", { name: "Подтвердить", exact: true }).click();
   await expect(page.locator(".m-price")).toContainText("Проведён");
 };
 
@@ -84,7 +85,7 @@ test("приёмка по шагам: накладная, товар со ска
   await expect(page.getByLabel("Комментарий")).toHaveValue("с телефона");
   await step("История").click();
   await expect(page.locator(".m-steps .m-row").first()).toBeVisible();
-  await post();
+  await post(false);
 });
 
 test("списание по шагам: товар со сканера, причина, проведение", async () => {
@@ -135,8 +136,12 @@ test("инвентаризация: камера вместо сканера с�
   await open("#/stock/inventory?new=1");
   await page.getByRole("radio", { name: /Частичная/ }).click();
   await page.getByRole("button", { name: "Начать счёт", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Начать частичную инвентаризацию?" })).toBeVisible();
-  await sign();
+  // Начало счёта — без PIN-кода (ADR-0119).
+  const begin = page.getByRole("dialog", { name: "Начать частичную инвентаризацию?" });
+  await expect(begin).toBeVisible();
+  await expect(begin.locator("input")).toHaveCount(0);
+  await begin.getByRole("button").last().click();
+  await expect(begin).toBeHidden();
   const place = page.getByRole("button", { name: "Выбрать место из списка" });
   await expect(place.or(page.getByRole("button", { name: /^Ввести PIN.код$/ })).first()).toBeVisible();
   if (!(await place.count())) {

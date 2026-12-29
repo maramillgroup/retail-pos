@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, PHONE_PLACEHOLDER, PanelRow, SelectBox, dateError, dmy, formatPhone, parseDmy, phoneError, phoneText, scrollToFirstError, todayIso } from "@retail/ui-kit";
+import { Checkbox, CountedInput, DateField, FormPanel, PHONE_PLACEHOLDER, PanelRow, SelectBox, dateError, dmy, formatPhone, parseDmy, phoneError, phoneText, scrollToFirstError, todayIso } from "@retail/ui-kit";
 import { api, type Confirmation, type CustomerView } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { tr } from "../../i18n";
 
 const BIRTH_FROM = 1900;
@@ -113,7 +114,7 @@ export function CustomerPanel({ session, view, canPrivate, onSaved, onClose }: {
           {(id) => <textarea id={id} rows={3} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} />}
         </PanelRow>
       </FormPanel>
-      {ask && <ConfirmDialog title={tr("customers.private_question")} text={tr("customers.private_text")} okLabel={tr("kit.save")} danger={false} onConfirm={(by) => send(by)} onClose={() => setAsk(false)} />}
+      {ask && <ActionConfirm group="customer_private" title={tr("customers.private_question")} text={tr("customers.private_text")} okLabel={tr("kit.save")} danger={false} onConfirm={(by) => send(by)} onClose={() => setAsk(false)} />}
     </>
   );
 }

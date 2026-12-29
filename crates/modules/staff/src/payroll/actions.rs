@@ -307,7 +307,7 @@ pub async fn pay(db: &Db, ctx: &Ctx, b: &PayInput) -> AppResult<()> {
         module_money::services::payroll::can_pay_cash(&mut tx, ctx, b.amount).await?;
     }
     tx.commit().await?;
-    // Деньги из кассы — всегда с PIN-кодом (ADR-0067, вопрос 162), остальное — по отметке у роли.
+    // Деньги из кассы может подтвердить и другой сотрудник с правом, остальное — только вошедший.
     let who = if cash {
         module_auth::confirm_by_any(db, ctx, PAY, b.confirmation.as_ref(), Utc::now()).await?
     } else {

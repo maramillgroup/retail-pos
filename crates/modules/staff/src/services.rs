@@ -9,7 +9,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use contracts::Permission;
 use contracts::staff::{
     Badge, BadgesRequest, CloseAccess, Employee, EmployeeChange, EmployeeEvent, EmployeeInput, EmployeeList,
-    EmployeeShift, EmployeeView, NewEmployee, PayScheme, StaffConfirm, StaffRole, TemporaryPin,
+    EmployeeRight, EmployeeShift, EmployeeView, NewEmployee, PayScheme, StaffConfirm, StaffRole, TemporaryPin,
 };
 use module_auth::Account;
 use module_core::audit::{self, Action, Confirmed};
@@ -108,6 +108,7 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<EmployeeView> {
     let shifts = repo::shifts(&mut tx, id).await?;
     let events = repo::events(&mut tx, id).await?;
     let (month_shifts, month_minutes, pay) = payroll::card(&mut tx, ctx, id).await?;
+    let rights = module_auth::employee_rights(&mut tx, id).await?;
     tx.commit().await?;
     let all = payroll::sees_all(ctx);
     let today = pay.schemes.iter().find(|s| s.valid_from <= month.today).cloned();
@@ -136,6 +137,7 @@ pub async fn view(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<EmployeeView> {
             .filter(|e| all || !PAY_EVENTS.contains(&e.event.as_str()))
             .collect(),
         pay: all.then_some(pay),
+        rights,
     })
 }
 
@@ -366,6 +368,33 @@ pub async fn update(db: &Db, ctx: &Ctx, id: Uuid, b: &EmployeeInput) -> AppResul
     }
     tx.commit().await?;
     Ok(())
+}
+
+/// «Действия в кассе»: что сотрудник делает сам, а что — с разрешением (ADR-0119).
+pub async fn set_right(db: &Db, ctx: &Ctx, id: Uuid, want: &EmployeeRight) -> AppResult<EmployeeView> {
+    let by = ctx.user()?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    if target(&mut tx, id).await?.closed_at.is_some() {
+        return refuse(i18n::tr("staff-closed"));
+    }
+    let was = module_auth::set_employee_right(&mut tx, ctx, id, want).await?;
+    let text = |r: &EmployeeRight| match r.max.filter(|_| r.mode == "allow") {
+        Some(max) => format!("{} {max}", r.mode),
+        None => r.mode.clone(),
+    };
+    if text(&was) != text(want) {
+        let changes = [EmployeeChange {
+            field: format!("right.{}", want.code),
+            old: Some(text(&was)),
+            new: Some(text(want)),
+        }];
+        let diff = json!({ "event": "update", "changes": changes });
+        log(&mut tx, ctx, id, Action::Update, Confirmed::None, diff).await?;
+        let about = json!({ "employee_id": id, "user_id": by });
+        module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
+        tx.commit().await?;
+    }
+    view(db, ctx, id).await
 }
 
 fn changes(old: &EmployeeRow, c: &Clean, role: String, personal: bool) -> Vec<EmployeeChange> {

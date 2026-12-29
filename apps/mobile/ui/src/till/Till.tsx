@@ -9,6 +9,7 @@ import { errText } from "@desktop/modules/pos/env";
 import { customerName } from "@desktop/modules/sales/customerModel";
 import { goodsArticles } from "@desktop/modules/stock/goods";
 import { freeOf, qtyText } from "@desktop/modules/stock/kinds";
+import { mayStart } from "@desktop/app/security";
 import { useEnv } from "../app/env";
 import { usePhotos } from "../app/photos";
 import { goBack, syncHash, useBackLayer } from "../app/nav";
@@ -86,7 +87,7 @@ function PhoneSale(p: SaleProps) {
         <IconBtn icon="more" label={tr("m.till_actions")} onClick={() => setOpen("shift")} />
       </header>
       <nav className="m-chips" aria-label={tr("m.actions")}>
-        {!locked && (
+        {!locked && mayStart(env.me, "return") && (
           <button type="button" onClick={() => setModal({ kind: "find" })}>
             {tr("common.return")}
           </button>
@@ -97,9 +98,11 @@ function PhoneSale(p: SaleProps) {
         <button type="button" onClick={() => setModal({ kind: "history" })}>
           {tr("common.history")}
         </button>
-        <button type="button" onClick={() => setModal({ kind: "cash" })}>
-          {tr("pos.cash_in_out")}
-        </button>
+        {(mayStart(env.me, "cash") || mayStart(env.me, "cash_out")) && (
+          <button type="button" onClick={() => setModal({ kind: "cash" })}>
+            {tr("pos.cash_in_out")}
+          </button>
+        )}
       </nav>
       <div className="m-scroll">
         <div className="m-pad16">
@@ -175,7 +178,7 @@ function PhoneSale(p: SaleProps) {
                     label={l.name}
                     left={[{ key: "more", label: tr("m.till_add_one"), icon: "plus", tone: "main", run: () => more(l.key) }]}
                     right={[
-                      ...(s.can("pos.discount.manual") && !l.noDisc ? [{ key: "disc", label: tr("kit.discount"), icon: "tag" as const, run: () => setModal({ kind: "discount", sku: l.key }) }] : []),
+                      ...(mayStart(env.me, "discount") && !l.noDisc ? [{ key: "disc", label: tr("kit.discount"), icon: "tag" as const, run: () => setModal({ kind: "discount", sku: l.key }) }] : []),
                       { key: "drop", label: tr("kit.remove"), icon: "trash", tone: "bad", run: () => (s.askRemove ? setModal({ kind: "remove", sku: l.key }) : s.drop(l.key)) },
                     ]}
                   >

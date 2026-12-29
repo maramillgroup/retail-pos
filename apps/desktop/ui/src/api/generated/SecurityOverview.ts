@@ -15,4 +15,8 @@ devices_personal: number,
 /**
  * Вошедший меняет здесь пароль владельца.
  */
-own_password: boolean, };
+own_password: boolean, 
+/**
+ * Роли, у которых возврат, наличные или отмена документа выполняются без PIN-кода (ADR-0119).
+ */
+loose_roles: Array<string>, };

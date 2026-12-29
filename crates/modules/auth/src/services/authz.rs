@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::repo;
 
-/// Права роли сотрудника и ручная скидка из его карточки. Закрытый доступ — отказ во входе; временный PIN — прав нет,
+/// Права сотрудника: роль и его карточка (`user_rights`, ADR-0119). Закрытый доступ — отказ во входе; временный PIN — прав нет,
 /// пока сотрудник не задаст свой PIN (доступны только свои данные и смена PIN); при «Проверке без PIN-кодов» (`pin_free`, ADR-0079) менять его
 /// не просят, и права действуют сразу.
 pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid, pin_free: bool) -> AppResult<Granted> {
@@ -22,16 +22,8 @@ pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid, pin_free: bool) ->
         return Ok(Granted::default());
     }
     let codes = repo::role_permission_codes(&mut tx, user_id).await?;
-    let discount = repo::discount_max_bp(&mut tx, user_id).await?;
     tx.commit().await?;
-    let mut permissions: Vec<Permission> = codes
-        .iter()
-        .filter_map(|(c, _)| Permission::from_code(c))
-        .filter(|p| !p.by_employee())
-        .collect();
-    if discount.is_some() {
-        permissions.push(Permission::PosDiscountManual);
-    }
+    let mut permissions: Vec<Permission> = codes.iter().filter_map(|(c, _)| Permission::from_code(c)).collect();
     permissions.sort();
     let own: Vec<Permission> = codes
         .iter()
@@ -41,22 +33,39 @@ pub async fn granted(db: &Db, tenant_id: Uuid, user_id: Uuid, pin_free: bool) ->
     Ok(Granted { permissions, own })
 }
 
-/// Нужен ли для действия бейдж или PIN-код; `None` — права нет. Право на ручную скидку — из карточки сотрудника
-/// (ADR-0055). Подтверждать ли действие, решает магазин в «PIN и защите» (ADR-0068), остальное — матрица прав.
+/// Нужен ли для действия бейдж или PIN-код; `None` — права нет. Решает «PIN-код» у роли сотрудника (ADR-0119).
 pub(crate) async fn requires_pin(
     conn: &mut sqlx::PgConnection,
     user_id: Uuid,
     permission: Permission,
 ) -> AppResult<Option<bool>> {
-    let granted = if permission.by_employee() {
-        repo::discount_max_bp(conn, user_id).await?.map(|_| true)
-    } else {
-        repo::permission_requires_pin(conn, user_id, permission.code()).await?
-    };
-    let Some(by_role) = granted else { return Ok(None) };
-    Ok(Some(
-        super::security::confirms(conn, permission).await?.unwrap_or(by_role),
-    ))
+    repo::permission_requires_pin(conn, user_id, permission.code()).await
+}
+
+/// То же для вошедшего на этом устройстве: на своём личном код спрашивают, только если это включено у роли.
+pub(crate) async fn session_needs_pin(
+    conn: &mut sqlx::PgConnection,
+    ctx: &platform::Ctx,
+    permission: Permission,
+) -> AppResult<Option<bool>> {
+    let user_id = ctx.user()?;
+    match requires_pin(&mut *conn, user_id, permission).await? {
+        Some(true) if permission.confirmable() && free_here(conn, ctx).await? => Ok(Some(false)),
+        needs => Ok(needs),
+    }
+}
+
+/// Вошедший делает это только с PIN-кодом — своим или, если права нет, другого сотрудника.
+pub async fn needs_pin(conn: &mut sqlx::PgConnection, ctx: &platform::Ctx, permission: Permission) -> AppResult<bool> {
+    Ok(session_needs_pin(conn, ctx, permission).await? != Some(false))
+}
+
+/// Вошёл владелец личного устройства, и его роль на личных устройствах не подтверждает.
+pub(crate) async fn free_here(conn: &mut sqlx::PgConnection, ctx: &platform::Ctx) -> AppResult<bool> {
+    match ctx.device_id {
+        Some(device) => repo::free_device(conn, ctx.user()?, device).await,
+        None => Ok(false),
+    }
 }
 
 /// Сотрудник — владелец магазина (встроенная роль `owner`): то, что ТЗ разрешает только владельцу без отдельного

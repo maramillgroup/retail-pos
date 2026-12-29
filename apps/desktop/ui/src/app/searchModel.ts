@@ -159,8 +159,6 @@ const SETTINGS: Record<string, Card[]> = {
   security: [
     [tr("settings.autolock"), tr("settings.autolock_after"), tr("settings.lock_after_shift")],
     [tr("settings.wrong_pin"), tr("settings.wrong_pin_after"), tr("settings.wrong_pin_notice")],
-    [tr("settings.confirm_till")],
-    [tr("settings.confirm_stock")],
     [tr("settings.sign_in"), tr("settings.sign_in_how"), tr("settings.owner_password")],
     [tr("settings.protection"), tr("settings.check_pins"), tr("settings.check_money")],
     [tr("settings.devices_of_store"), tr("settings.device_unlink")],
@@ -189,8 +187,6 @@ const SETTINGS: Record<string, Card[]> = {
 
 /** Карточки «Конфиденциальности и безопасности» — каждая в своей части (ADR-0109). */
 const SECURITY_AT: Record<string, SecurityPart> = {
-  [tr("settings.confirm_till")]: "confirm",
-  [tr("settings.confirm_stock")]: "confirm",
   [tr("settings.autolock")]: "login",
   [tr("settings.wrong_pin")]: "login",
   [tr("settings.sign_in")]: "login",

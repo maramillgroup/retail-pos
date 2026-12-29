@@ -22,6 +22,7 @@ pin_attempts: number,
 pin_pause_min: number, 
 /**
  * Действия, которые подтверждают бейджем или PIN-кодом: `unpost`, `return`, `cash`, `discount`, `remove_line`,
- * `shift`, `receipt`, `writeoff`, `inventory`, `price`.
+ * `shift`, `receipt`, `writeoff`, `inventory`, `price`, — и коды прав с подтверждением. В настройках магазина список
+ * не действует: у вошедшего он собран из «PIN-кода» его роли (ADR-0119).
  */
 confirm: Array<string>, };

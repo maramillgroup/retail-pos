@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Banner,
   CardScreen,
-  ConfirmDialog,
   DataTable,
   DocActions,
   DocHeader,
@@ -20,6 +19,7 @@ import {
   type Column,
 } from "@retail/ui-kit";
 import { RequestError, api, type PromoEvent, type PromoGoods, type PromoSalesView, type PromoView } from "../../../api/client";
+import { ActionConfirm } from "../../../app/security";
 import { useCrumbs } from "../../../app/crumbs";
 import { setHashQuietly } from "../../../app/nav";
 import { PrintExport } from "../../print/PrintExport";
@@ -197,7 +197,7 @@ export function PromoScreen({ env, id }: { env: StockEnv; id: string }) {
         />
       )}
       {open === "finish" && (
-        <ConfirmDialog
+        <ActionConfirm group="promo"
           variant="pin"
           title={tr("promos.finish_question")}
           text={tr("promos.finish_text")}

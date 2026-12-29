@@ -5,13 +5,14 @@ import {
   CardFields,
   CardScreen,
   ColumnsMenu,
-  ConfirmDialog,
   DataTable,
   DocActions,
   DocHeader,
   DocSection,
   KpiCards,
   Skeleton,
+  SettingLine,
+  SettingsEntry,
   StatusPill,
   Toast,
   dmy,
@@ -25,7 +26,8 @@ import {
   type Column,
   type ConfirmBy,
 } from "@retail/ui-kit";
-import { api, RequestError, type EmployeeEvent, type EmployeeShift, type EmployeeView, type Me, type PayEntry, type StaffRole, type StoreDevice } from "../../api/client";
+import { api, RequestError, type EmployeeEvent, type EmployeeRight, type EmployeeShift, type EmployeeView, type Me, type PayEntry, type StaffRole, type StoreDevice } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { useCrumbs } from "../../app/crumbs";
 import type { ListView } from "../../app/prefs";
 import { MONTHS, MONTHS_IN } from "../money/Shifts";
@@ -33,10 +35,11 @@ import { PrintExport } from "../print/PrintExport";
 import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { EmployeePanel } from "./EmployeePanel";
 import { PhoneCodeDialog, phonesOf } from "./PhoneCodeDialog";
+import { RightPanel } from "./RightPanel";
 import { SchemePanel } from "./SchemePanel";
 import { entryBasis, entryTitle, schemeFields, schemeText } from "./payModel";
 import { TempPin } from "./TempPin";
-import { CLOSE_REASONS, canClose, canEdit, canIssue, discountText, eventText, fullName, hoursText, loginText, nowText } from "./model";
+import { CLOSE_REASONS, canClose, canEdit, canIssue, eventText, fullName, hoursText, loginText, nowText, rightText, TILL_RIGHTS } from "./model";
 import { tr, trForms } from "../../i18n";
 
 const CHECKS: [string, string, string] = trForms("common.check_forms");
@@ -101,6 +104,7 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
   const [shiftView, setShiftView] = useStoredView("staff.shifts", shiftCols);
   const [payView, setPayView] = useStoredView("staff.pay", payCols);
   const [scheme, setScheme] = useState(false);
+  const [right, setRight] = useState<EmployeeRight | null>(null);
   const [historyView, setHistoryView] = useStoredView("staff.history", historyCols);
   useEffect(() => {
     let live = true;
@@ -161,11 +165,13 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
     [tr("suppliers.phone"), phone || "—"],
     ["WhatsApp", formatPhone(e.whatsapp) || "—"],
     [tr("staff.works_since"), e.hired_at ? dmy(e.hired_at) : "—"],
-    [tr("pos.manual_discount"), discountText(e.discount_max_bp)],
     [tr("common.comment"), e.note ?? "—"],
   ];
   // Свою схему меняет только владелец (ADR-0070).
   const canScheme = canEdit(me, e) && !closed && (!self || me.is_owner);
+  // Себе действия в кассе меняет только владелец; у самого владельца меняют только пределы (ADR-0119).
+  const canRights = canEdit(me, e) && !closed && (!self || me.is_owner);
+  const limited = (code: string) => code === "pos.return" || code === "pos.discount.manual";
   const next = d.pay?.schemes.filter((s) => s.valid_from > todayIso()).at(-1);
   const kpis = [
     { label: tr("staff.shifts_in", { month: MONTHS_IN[month] ?? "" }), value: String(d.month_shifts), sub: `${hoursText(d.month_minutes)} ${plural(Math.round(d.month_minutes / 60), HOURS)}` },
@@ -259,8 +265,24 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
               onLock={onLock}
             />
           )}
+          {right && (
+            <RightPanel
+              session={session}
+              user={id}
+              name={name}
+              right={right}
+              owner={e.role_code === "owner"}
+              onSaved={() => {
+                setRight(null);
+                again(tr("staff.right_saved"));
+              }}
+              onClose={() => setRight(null)}
+              onLock={onLock}
+            />
+          )}
           {ask && (
-            <ConfirmDialog
+            <ActionConfirm
+              group={ask === "pin" ? "badges" : "access"}
               title={ask === "pin" ? tr("staff.reset_pin_question") : tr(ask === "close" ? "staff.close_question" : "staff.open_question", { name: e.first_name })}
               text={ask === "pin" ? tr("staff.reset_pin_text") : ask === "close" ? [e.on_shift ? tr("staff.close_on_shift") : "", tr("staff.close_text")].filter(Boolean).join(" ") : tr("staff.open_text")}
               okLabel={ask === "pin" ? tr("staff.reset") : ask === "close" ? tr("staff.close_access") : tr("staff.open_access")}
@@ -348,6 +370,14 @@ export function EmployeeScreen({ session, me, id, onLock }: { session: string; m
           note={tr("staff.badge_hint")}
         />
       </DocSection>
+      {d.rights.length > 0 && (
+        <DocSection title={tr("staff.till_rights")} label={tr("staff.till_rights")}>
+          {d.rights.map((r) => {
+            const title = TILL_RIGHTS[r.code] ?? r.code;
+            return canRights && (e.role_code !== "owner" || limited(r.code)) ? <SettingsEntry key={r.code} title={title} hint={rightText(r)} onClick={() => setRight(r)} /> : <SettingLine key={r.code} name={title} summary={rightText(r)} />;
+          })}
+        </DocSection>
+      )}
       {d.pay && (
         <DocSection title={tr("pay.scheme")} label={tr("pay.scheme")} tools={canScheme && <Button onClick={() => setScheme(true)}>{e.scheme ? tr("common.edit") : tr("pay.set_scheme")}</Button>}>
           {e.scheme ? <CardFields fields={schemeFields(e.scheme)} note={next && tr("pay.next_scheme", { date: dmy(next.valid_from), scheme: schemeText(next) })} /> : <div className="uk-ds__empty">{next ? tr("pay.next_scheme", { date: dmy(next.valid_from), scheme: schemeText(next) }) : tr("pay.no_scheme_yet")}</div>}

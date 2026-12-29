@@ -183,7 +183,7 @@ async fn builtin_role_can_be_renamed_without_changing_permissions() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|p| p["code"] == "stock.receipt.post" && p["section"] == "Склад" && p["require_pin"] == true)
+            .any(|p| p["code"] == "stock.writeoff.post" && p["section"] == "Склад" && p["require_pin"] == true)
     );
     assert!(!detail.body["home_blocks"].as_array().unwrap().is_empty());
 
@@ -460,7 +460,7 @@ async fn role_permissions_are_saved_with_pin_and_checked_on_server() {
 /// «PIN и защита» (ТЗ 9.9; ADR-0068): магазин сам решает, что подтверждать, сколько неверных PIN-кодов до паузы и через
 /// сколько минут блокировать.
 #[tokio::test]
-async fn shop_chooses_what_to_confirm_and_the_pause() {
+async fn role_chooses_what_to_confirm_and_shop_the_pause() {
     let t = TestDb::new().await;
     let app = t.app();
     let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
@@ -501,40 +501,53 @@ async fn shop_chooses_what_to_confirm_and_the_pause() {
     let r = post(&owner, "pos/cash-ops", cash(no_pin.clone())).await;
     assert_eq!(r.body["code"], "confirm_required", "{:?}", r.body);
 
-    // Внесение — без подтверждения, смена и удаление товара — с ним; три неверных — пауза.
-    set["confirm"] = json!(["shift", "remove_line"]);
+    // Три неверных — пауза.
     set["pin_attempts"] = json!(3);
     set["autolock_min"] = json!(5);
-    let saved = post(&owner, "auth/security", set.clone()).await;
+    let saved = post(&owner, "auth/security", json!({ "pin_attempts": 3, "autolock_min": 5 })).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
-    assert_eq!(get(&seller, "auth/me").await.body["security"], set);
+    assert_eq!(get(&seller, "auth/me").await.body["security"]["pin_attempts"], 3);
     for bad in [
         json!({ "autolock_min": 7 }),
         json!({ "pin_attempts": 4 }),
-        json!({ "confirm": ["pos.sell.no_stock"] }),
+        // Подтверждения — у роли: прежняя программа получает объяснение (ADR-0119).
+        json!({ "confirm": ["shift"] }),
+        json!({ "switch": { "price": true } }),
     ] {
-        let mut wrong = set.clone();
-        wrong.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
         assert_eq!(
-            post(&owner, "auth/security", wrong).await.status,
+            post(&owner, "auth/security", bad).await.status,
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }
-    // Второй компьютер меняет своё — правка первого цела (замечание 563).
+    // У роли владельца внесение — без кода, закрытие смены — с ним.
+    let role: uuid::Uuid = sqlx::query_scalar("SELECT id FROM roles WHERE code = 'owner'")
+        .fetch_one(&t.owner)
+        .await
+        .unwrap();
+    let detail = get(&owner, &format!("auth/roles/{role}")).await.body;
+    let codes = |key: &str| -> Vec<String> {
+        detail["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p[key] == true)
+            .map(|p| p["code"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let mut pins = codes("require_pin");
+    assert!(pins.iter().any(|c| c == "pos.cash_in_out"));
+    pins.retain(|c| c != "pos.cash_in_out");
+    pins.push("pos.shift.open_close".into());
     let saved = post(
         &owner,
-        "auth/security",
-        json!({ "switch": { "price": true, "remove_line": false } }),
+        &format!("auth/roles/{role}"),
+        json!({ "name": detail["name"], "permissions": codes("granted"), "own": [], "home_blocks": detail["home_blocks"],
+            "pins": pins, "confirmation": { "by": "pin", "pin": "4826" } }),
     )
     .await;
-    assert_eq!(saved.body["confirm"], json!(["shift", "price"]), "{:?}", saved.body);
-    let saved = post(
-        &owner,
-        "auth/security",
-        json!({ "switch": { "price": false, "remove_line": true } }),
-    )
-    .await;
-    assert_eq!(saved.body, set);
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let loose = get(&owner, "auth/security/overview").await.body;
+    assert_eq!(loose["loose_roles"], json!([detail["name"]]));
     // Продавец вносит деньги с PIN-кодом того, у кого есть право; без него и своим — нет (замечание 567).
     let id = |pin: &str, who: uuid::Uuid| json!({ "by": "pin", "pin": pin, "user_id": who });
     let r = post(&seller, "pos/cash-ops", cash(json!(null))).await;
@@ -564,7 +577,7 @@ async fn shop_chooses_what_to_confirm_and_the_pause() {
         StatusCode::OK
     );
 
-    // Продажу без остатка подтверждают всегда: выключить её нельзя, и пустой PIN её не проводит.
+    // Продажа без остатка у владельца — с кодом, и пустой PIN её не проводит.
     let owner_ctx = ctx_of(&s, RoleCode::Owner);
     let empty = Confirmation::Pin {
         pin: String::new(),

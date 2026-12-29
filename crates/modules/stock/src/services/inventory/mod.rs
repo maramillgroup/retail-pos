@@ -742,14 +742,7 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &InventoryStart) -> AppResult<Inv
     if !matches!(input.kind.as_str(), "full" | "partial") {
         return Err(AppError::Validation(i18n::tr("inventory-kind-unknown").to_owned()));
     }
-    let confirmed = module_auth::confirm(
-        db,
-        ctx,
-        Permission::StockInventoryPost,
-        input.confirmation.as_ref(),
-        Utc::now(),
-    )
-    .await?;
+    let confirmed = starting(db, ctx, input.force, input.confirmation.as_ref()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_running(&mut tx, store, None, &input.kind).await?;
     let mark = match input.kind.as_str() {
@@ -792,13 +785,26 @@ pub async fn create(db: &Db, ctx: &Ctx, input: &InventoryStart) -> AppResult<Inv
     Ok(v)
 }
 
+/// Начать счёт — без PIN-кода: остатки ещё не меняются (ADR-0119). Код нужен, только чтобы обойти кассу без связи.
+async fn starting(db: &Db, ctx: &Ctx, force: bool, c: Option<&Confirmation>) -> AppResult<Confirmed> {
+    if !ctx.granted.has(Permission::StockInventoryPost) {
+        return Err(AppError::Forbidden);
+    }
+    if !force {
+        return Ok(Confirmed::None);
+    }
+    module_auth::confirm_by_owner(db, ctx, c, i18n::tr("inventory-force-owner"))
+        .await
+        .map(|who| who.by)
+}
+
 async fn confirmed(db: &Db, ctx: &Ctx, c: Option<&Confirmation>) -> AppResult<Confirmed> {
     module_auth::confirm(db, ctx, Permission::StockInventoryPost, c, Utc::now()).await
 }
 
 /// Начать заново отменённый счёт.
 pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart) -> AppResult<InventoryView> {
-    let by = confirmed(db, ctx, input.confirmation.as_ref()).await?;
+    let by = starting(db, ctx, input.force, input.confirmation.as_ref()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = in_status(&mut tx, ctx, id, "draft").await?;
     check_running(&mut tx, d.store_id, Some(id), &d.kind).await?;

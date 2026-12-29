@@ -79,9 +79,9 @@ test("роль: список ролей, группы прав, правка с 
   await page.getByRole("button", { name: "Склад", exact: true }).or(page.getByRole("tab", { name: "Склад" })).last().click();
   await enter("Операции");
   await title("Операции");
-  const right = page.getByRole("checkbox", { name: "Провести приёмку" });
+  const right = page.getByRole("checkbox", { name: "Провести приёмку", exact: true });
   const was = await right.isChecked();
-  await page.locator(".uk-nset-ev", { hasText: "Провести приёмку" }).locator("label, input").last().click();
+  await page.locator(".uk-nset-ev", { hasText: "Провести приёмку" }).locator("label, input").first().click();
   await expect(right).toBeChecked({ checked: !was });
   // Несохранённое остаётся при возврате к группам роли.
   await back();

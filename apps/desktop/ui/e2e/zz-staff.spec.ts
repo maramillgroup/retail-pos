@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closePanel, openMore, pick, resetViews, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
@@ -163,51 +163,68 @@ test("свой доступ закрыть нельзя, свою роль из�
   }
 });
 
-test("ручная скидка — у каждого сотрудника: начальная по роли, предел в карточке, в ролях её нет (111, 115, 116)", async ({ page }) => {
+test("действия в кассе — у каждого сотрудника: начальные по роли, предел скидки и возврата в карточке (111, 115, 116, ADR-0119)", async ({ page }) => {
   await enter(page);
   await openStaff(page);
 
-  // Новый сотрудник: управляющему — до 10 %, продавцу — выключена.
-  await page.getByRole("button", { name: "Новый сотрудник" }).click();
-  const create = page.getByRole("region", { name: "Новый сотрудник" });
-  const allow = create.getByRole("checkbox", { name: "Разрешить ручную скидку в кассе" });
-  await pick(create, /^Роль/, "Управляющий");
-  await expect(allow).toBeChecked();
-  await expect(create.getByLabel(/^Наибольшая скидка/)).toHaveValue("10");
-  await pick(create, /^Роль/, "Продавец");
-  await expect(allow).not.toBeChecked();
-  await expect(create.getByLabel(/^Наибольшая скидка/)).toHaveCount(0);
-  await closePanel(create);
-
-  // Свой предел одному сотруднику; больше 100 % и пустое поле — ошибка.
   await page.getByRole("table", { name: "Сотрудники" }).getByRole("row", { name: /Марина/ }).locator("a.uk-rowlink").click();
   await expect(page.getByRole("heading", { level: 1, name: /Марина/ })).toBeVisible();
+  const till = page.getByRole("region", { name: "Действия в кассе" });
+  const line = (name: string) => till.getByRole("button", { name: new RegExp(`^${name}`) });
+  await expect(line("Ручная скидка")).toContainText("Разрешено · до 10 %");
+  const open = async (name: string) => {
+    await line(name).click();
+    const w = page.getByRole("dialog", { name });
+    await expect(w).toBeVisible();
+    return w;
+  };
+  const save = async (w: Locator) => {
+    await w.getByRole("button", { name: "Сохранить" }).click();
+    await expect(w).toHaveCount(0);
+  };
+  // Свой предел одному сотруднику; больше 100 % и пустое поле — ошибка.
   const setMax = async (value: string) => {
-    await page.getByRole("button", { name: "Изменить", exact: true }).click();
-    const panel = page.getByRole("region", { name: "Изменить сотрудника" });
-    const max = panel.getByLabel(/^Наибольшая скидка/);
+    const w = await open("Ручная скидка");
+    const max = w.getByLabel(/^Предел скидки/);
     for (const [bad, text] of [["101", /Не больше 100/], ["", /Введите наибольшую скидку/]] as const) {
       await max.fill(bad);
-      await panel.getByRole("button", { name: "Сохранить" }).click();
-      await expect(panel.getByText(text)).toBeVisible();
+      await w.getByRole("button", { name: "Сохранить" }).click();
+      await expect(w.getByText(text)).toBeVisible();
     }
     await max.fill(value);
-    await panel.getByRole("button", { name: "Сохранить" }).click();
-    await expect(panel).toHaveCount(0);
+    await save(w);
   };
   await setMax("12,5");
-  await expect(page.getByText("до 12,5 %", { exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "История" })).toContainText("до 10 % → до 12,5 %");
+  await expect(line("Ручная скидка")).toContainText("до 12,5 %");
+  await expect(page.getByRole("table", { name: "История" })).toContainText("до 10 % → Разрешено · до 12,5 %");
   await setMax("10");
-  await expect(page.getByText("до 10 %", { exact: true })).toBeVisible();
+  await expect(line("Ручная скидка")).toContainText("до 10 %");
+
+  // Изъятие запретили и вернули; у возврата предел по желанию.
+  let w = await open("Изъятие наличных");
+  await w.getByRole("radio", { name: "Запрещено" }).check();
+  await save(w);
+  await expect(line("Изъятие наличных")).toContainText("Запрещено");
+  w = await open("Изъятие наличных");
+  await w.getByRole("radio", { name: "Разрешено" }).check();
+  await save(w);
+  w = await open("Возврат");
+  await w.getByLabel(/^Предел возврата/).fill("50000");
+  await save(w);
+  await expect(line("Возврат")).toContainText(/Разрешено · до 50\s000\s₸/);
+  w = await open("Возврат");
+  await w.getByLabel(/^Предел возврата/).fill("");
+  await save(w);
+  await expect(line("Возврат")).toHaveText(/Разрешено$/);
 
   await page.evaluate(() => {
     window.location.hash = "#/settings/roles";
   });
   await expect(page.getByText("Скидка ко дню рождения").first()).toBeVisible();
   // Переключателя нет, где она задаётся — сказано (замечание 577).
-  await expect(page.getByRole("checkbox", { name: /Ручная скидка/ })).toHaveCount(0);
-  await expect(page.getByText(/Ручная скидка/)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Ручная скидка", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "PIN-код: Ручная скидка" })).toBeVisible();
+  await expect(page.getByText("Предел скидки задаётся в карточке сотрудника")).toBeVisible();
 });
 
 test("личный телефон: QR-код и 6 цифр в карточке, отменённый код не подключает (ADR-0117)", async ({ page }) => {

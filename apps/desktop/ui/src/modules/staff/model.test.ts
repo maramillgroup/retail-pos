@@ -1,6 +1,6 @@
 import { DEFAULT_NUMBERS, numberError } from "@retail/ui-kit";
 import type { Employee, EmployeeEvent } from "../../api/client";
-import { NO_FILTERS, canClose, canEdit, canIssue, discountRules, discountText, eventText, findStaff, hoursText, loginText, loginTime, nowText } from "./model";
+import { NO_FILTERS, canClose, canEdit, canIssue, discountRules, discountText, eventText, findStaff, hoursText, loginText, loginTime, nowText, rightText } from "./model";
 
 const person = (p: Partial<Employee>): Employee => ({
   user_id: "u1",
@@ -104,4 +104,20 @@ test("история: табель, схема и выплата", () => {
   expect([day.action, day.note]).toEqual(["Исправлен табель", "03.12.2026: 10:00–19:30 → больничный · задержка"]);
   expect(eventText(event({ event: "scheme", changes: [{ field: "valid_from", old: null, new: "2026-12-01" }] })).note).toBe("с 01.12.2026");
   expect(eventText(event({ event: "payout", changes: [{ field: "amount", old: null, new: "-5000000" }] })).note.replace(/\s/g, " ")).toBe("50 000 ₸");
+});
+
+const flat = (t: string) => t.replace(/\s/g, " ");
+
+describe("действия в кассе (ADR-0119)", () => {
+  it("значение и предел", () => {
+    expect(flat(rightText({ code: "pos.return", mode: "allow", max: null }))).toBe("Разрешено");
+    expect(flat(rightText({ code: "pos.return", mode: "allow", max: 5_000_000 }))).toBe("Разрешено · до 50 000 ₸");
+    expect(flat(rightText({ code: "pos.discount.manual", mode: "allow", max: 1000 }))).toBe("Разрешено · до 10 %");
+    expect(flat(rightText({ code: "pos.cash_out", mode: "ask", max: null }))).toBe("С разрешением");
+  });
+  it("в истории — действие, было и стало", () => {
+    const h = { at: "", event: "update", author: "", confirmed_by: "pin", reason: null, changes: [{ field: "right.pos.return", old: "allow", new: "allow 5000000" }] } as unknown as EmployeeEvent;
+    expect(eventText(h).action).toBe("Изменено действие в кассе");
+    expect(flat(eventText(h).note)).toBe("Возврат: Разрешено → Разрешено · до 50 000 ₸");
+  });
 });

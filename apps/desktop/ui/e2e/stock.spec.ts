@@ -225,14 +225,10 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await page.keyboard.press("Escape");
   });
 
-  test("проведение с PIN: неверный PIN, затем проведён; история", async () => {
+  test("проведение без PIN-кода (ADR-0119): проведён; история", async () => {
     await page.getByRole("button", { name: "Провести" }).click();
     const dialog = page.getByRole("dialog", { name: "Провести приёмку" });
-    await pair(page, "Receipt", "06-confirm-post", "06-confirm-post-pin");
-    await dialog.getByLabel("PIN-код").fill("1357");
-    await dialog.getByRole("button", { name: "Подтвердить" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("Неверный PIN-код");
-    await dialog.getByLabel("PIN-код").fill("4821");
+    await expect(dialog.getByLabel("PIN-код")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Подтвердить" }).click();
     // После проведения — сразу окно печати на этикетках (ADR-0049; «Настройки › Печать»: «Спрашивать»).
     await skipLabels(page);
@@ -240,8 +236,6 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await expect(page.getByText("Остатки увеличены, товары в продаже.")).toBeVisible();
     const history = page.getByRole("table", { name: "История документа" });
     await expect(history).toContainText("Проведение");
-    await expect(history).toContainText("PIN-код");
-    await pair(page, "Receipt", "06-confirm-post");
     await shots(page, "08-receipt-posted");
 
     // Проведённая приёмка по макету ReceiptDone: история — новые записи сверху (замечание 405), панель товара — только просмотр.
@@ -1664,7 +1658,6 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await shots(page, "20e-import-receipt", { fullPage: false });
     await clickPost(page);
     const post = page.getByRole("dialog", { name: "Провести приёмку" });
-    await post.getByLabel("PIN-код").fill("4821");
     await post.getByRole("button", { name: "Подтвердить" }).click();
     await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён", { timeout: 30000 });
     await skipLabels(page);

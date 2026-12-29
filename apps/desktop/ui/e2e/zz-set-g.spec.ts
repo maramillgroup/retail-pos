@@ -51,7 +51,6 @@ test("16: приёмка без поставщика — «Приёмка без
   await expect(warn).toBeVisible();
   await warn.getByRole("button", { name: "Провести всё равно" }).click();
   const post = page.getByRole("dialog", { name: "Провести приёмку" });
-  await post.getByLabel("PIN-код").fill("4821");
   await post.getByRole("button", { name: "Подтвердить" }).click();
   await expect(page.locator(".uk-dh .uk-pill")).toHaveText("Проведён");
 });

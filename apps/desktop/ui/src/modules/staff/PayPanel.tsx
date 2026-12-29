@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { ConfirmDialog, CountedInput, FormPanel, MoneyInput, PanelRow, PickList, PillRow, Segmented, formatMoney, moneyRules, numberError, numberField, parseMoneyField, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { CountedInput, FormPanel, MoneyInput, PanelRow, PickList, PillRow, Segmented, formatMoney, moneyRules, numberError, numberField, parseMoneyField, useNumbers, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type TimesheetRow } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { tr } from "../../i18n";
 import { METHODS } from "../money/methods";
 import { monthChoices, monthTitle, shiftMonth } from "../money/months";
@@ -116,7 +117,7 @@ export function PayPanel({ session, rows, user, month, current, me, onSaved, onC
         {(fid) => <CountedInput id={fid} maxLength={200} value={f.comment} placeholder={pay ? tr("common.optional") : undefined} onChange={(v) => set({ comment: v })} />}
       </PanelRow>
       {ask && (
-        <ConfirmDialog
+        <ActionConfirm group="payroll"
           anyone={pay && f.method === "cash"}
           right="staff.payroll.pay"
           title={tr("pay.confirm_question", { action: KINDS.find(([k]) => k === kind)?.[1] ?? "", sum: formatMoney(amount ?? 0) })}

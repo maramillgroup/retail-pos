@@ -189,7 +189,7 @@ test("1055: «Сводки» — список «Что входит» не вс�
 });
 
 test("1028: скидка без подтверждения — кнопка «Применить», а не «Дальше — PIN-код»", async ({ page }) => {
-  let confirm = ["discount"];
+  let confirm = ["pos.discount.manual"];
   await page.route("**/api/v1/auth/me", async (route) => {
     const answer = await route.fetch();
     const me = (await answer.json()) as { security: object };
@@ -199,7 +199,7 @@ test("1028: скидка без подтверждения — кнопка «П
   const article = `SK-${Date.now() % 1_000_000}`;
   await receiveShoe(call, "Сабо проверочные", "37", article);
   await call("POST", "/pos/shifts/open", { cash_start: 0 });
-  for (const [groups, name] of [[["discount"], "Дальше — PIN-код"], [[], "Применить"]] as [string[], string][]) {
+  for (const [groups, name] of [[["pos.discount.manual"], "Дальше — PIN-код"], [[], "Применить"]] as [string[], string][]) {
     confirm = groups;
     // Настройки безопасности программа берёт при входе.
     await page.reload();

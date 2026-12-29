@@ -1,4 +1,5 @@
-import { Banner, ConfirmDialog, dmy, formatMoney, plural } from "@retail/ui-kit";
+import { Banner, dmy, formatMoney, plural } from "@retail/ui-kit";
+import { ActionConfirm } from "@desktop/app/security";
 import { api, type PayEntry, type Timesheet, type TimesheetRow } from "@desktop/api/client";
 import { sheetOf } from "@desktop/app/listColumns";
 import { monthChoices, monthTitle } from "@desktop/modules/money/months";
@@ -36,7 +37,7 @@ function askMonth(env: Env, sheet: Timesheet, what: "close" | "reopen", reload: 
   if (!month) return;
   const unchecked = what === "close" && sheet.can_close_check ? tr("pay.close_unchecked", { count: sheet.can_close_check }) : "";
   env.show((close) => (
-    <ConfirmDialog
+    <ActionConfirm group="payroll"
       title={tr(what === "close" ? "money.close_question" : "money.reopen_question", { month: monthTitle(month) })}
       text={[unchecked, tr(what === "close" ? "pay.close_text" : "pay.reopen_text")].filter(Boolean).join(" ")}
       okLabel={tr(what === "close" ? "money.close_month" : "money.reopen_month")}
@@ -145,7 +146,7 @@ export const Payroll = card<{ sheet: Timesheet; r: TimesheetRow }>(
       ));
     const cancel = (e: PayEntry) =>
       env.show((close) => (
-        <ConfirmDialog
+        <ActionConfirm group="payroll"
           title={tr("pay.cancel_question", { entry: entryTitle(e), sum: formatMoney(Math.abs(e.amount)) })}
           text={e.method === "cash" ? tr("pay.cancel_cash_text") : e.method ? tr("pay.cancel_text") : entryBasis(e)}
           okLabel={tr("pay.cancel_entry")}

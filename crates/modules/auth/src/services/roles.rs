@@ -74,7 +74,6 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let head = repo::role_head(&mut tx, role_id).await?.ok_or(AppError::NotFound)?;
     let grants = repo::role_grants_full(&mut tx, role_id).await?;
-    let confirms = super::security::switched(&mut tx).await?;
     let limited = !super::authz::is_owner(&mut tx, ctx.user()?).await?;
     let notify_yours = notify_scope(&mut tx, ctx).await?;
     tx.commit().await?;
@@ -86,26 +85,37 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
         home_blocks: head.home_blocks,
         permissions: MATRIX
             .iter()
-            .filter(|d| !d.permission.by_employee() && (!editable || !d.permission.owner_only()))
+            .filter(|d| !editable || !d.permission.owner_only())
             .map(|d| {
-                let g = grants.iter().find(|(c, _, _)| c == d.permission.code());
+                let p = d.permission;
+                let g = grants.iter().find(|(c, _, _)| c == p.code());
+                let denied = p.askable() && editable && head.denied.iter().any(|c| c == p.code());
                 contracts::api::RolePermissionView {
                     code: d.permission.code().to_owned(),
                     section: d.section().to_owned(),
                     title: d.title().to_owned(),
                     granted: g.is_some(),
-                    require_pin: g.is_some_and(|(_, _, p)| confirms.get(d.permission.code()).copied().unwrap_or(*p)),
+                    require_pin: if p.by_employee() {
+                        head.discount_pin
+                    } else {
+                        g.is_some_and(|(_, _, pin)| *pin)
+                    },
                     scoped: d.scoped(),
                     scope: g.map_or_else(|| "all".to_owned(), |(_, s, _)| s.clone()),
                     requires: d.permission.requires().map(|p| p.code().to_owned()),
                     yours: limited.then(|| yours(ctx, d.permission).to_owned()),
                     opens: Some(contracts::menu::Section::any_opened_by(d.permission)),
+                    confirmable: Some(p.confirmable()),
+                    askable: Some(p.askable() && !p.by_employee()),
+                    by_employee: Some(p.by_employee()),
+                    denied: Some(denied),
                 }
             })
             .collect(),
         editable,
         notify: NotifyScope::saved(head.notify_roles),
         notify_yours,
+        confirm_personal: head.confirm_personal,
     })
 }
 
@@ -232,7 +242,7 @@ pub async fn create_role(
     let name = name.as_str();
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     name_free(&mut tx, name, RoleCode::Custom.as_str(), None).await?;
-    let (blocks, grants, notify) = match req.copy_from {
+    let (blocks, grants, notify, confirms) = match req.copy_from {
         Some(src) => {
             let head = repo::role_head(&mut tx, src).await?.ok_or(AppError::NotFound)?;
             within_own(&mut tx, ctx, src).await?;
@@ -240,9 +250,20 @@ pub async fn create_role(
             let own = notify_scope(&mut tx, ctx).await?;
             let copied = NotifyScope::saved(head.notify_roles);
             let notify = if copied.within(&own) { copied } else { own };
-            (head.home_blocks, repo::role_grants_full(&mut tx, src).await?, notify)
+            let confirms = (head.denied, head.confirm_personal, head.discount_pin);
+            (
+                head.home_blocks,
+                repo::role_grants_full(&mut tx, src).await?,
+                notify,
+                confirms,
+            )
         }
-        None => (Vec::new(), Vec::new(), NotifyScope::default()),
+        None => (
+            Vec::new(),
+            Vec::new(),
+            NotifyScope::default(),
+            (Vec::new(), false, true),
+        ),
     };
     let id = Uuid::now_v7();
     if let Err(e) = sqlx::query!(
@@ -265,6 +286,8 @@ pub async fn create_role(
     if !notify.all {
         repo::set_role_notify(&mut tx, id, Some(&notify.roles)).await?;
     }
+    let (denied, confirm_personal, discount_pin) = confirms;
+    repo::set_role_confirms(&mut tx, id, &denied, confirm_personal, discount_pin).await?;
     audit::record(
         &mut tx,
         audit::Entry {
@@ -284,6 +307,42 @@ pub async fn create_role(
     module_core::outbox::publish(&mut tx, ctx.tenant_id, contracts::events::RIGHTS_CHANGED, about).await?;
     tx.commit().await?;
     detail(db, ctx, id).await
+}
+
+/// Подтверждения роли после сохранения; чего в запросе нет — как было.
+struct Confirms {
+    denied: Vec<String>,
+    personal: bool,
+    discount_pin: bool,
+}
+
+fn confirms_of(
+    head: &repo::RoleHead,
+    wanted: &[&PermissionDef],
+    req: &contracts::api::SaveRoleRequest,
+) -> AppResult<Confirms> {
+    let mut denied = req.denied.clone().unwrap_or_else(|| head.denied.clone());
+    denied.retain(|c| !wanted.iter().any(|w| w.permission.code() == c));
+    denied.sort();
+    denied.dedup();
+    if let Some(code) = denied
+        .iter()
+        .find(|c| !Permission::from_code(c).is_some_and(Permission::askable))
+    {
+        return Err(AppError::Validation(i18n::t!("role-unknown-permission", code = code)));
+    }
+    if head.code == RoleCode::Owner.as_str() {
+        denied.clear();
+    }
+    let discount = Permission::PosDiscountManual.code();
+    Ok(Confirms {
+        denied,
+        personal: req.confirm_personal.unwrap_or(head.confirm_personal),
+        discount_pin: req
+            .pins
+            .as_ref()
+            .map_or(head.discount_pin, |pins| pins.iter().any(|c| c == discount)),
+    })
 }
 
 /// «Сохранить роль» (ТЗ 5.1, 9.9): название, права галочками и блоки Главной; подтверждение PIN-кодом или бейджем
@@ -367,6 +426,16 @@ pub async fn save_role(
         .cloned()
         .collect();
     let old = repo::role_grants_full(&mut tx, role_id).await?;
+    // Программа прежней версии этих прав не знает — у роли они остаются как были (ADR-0119).
+    if req.pins.is_none() {
+        for p in [Permission::PosCashOut, Permission::PosLineRemove] {
+            let had = old.iter().any(|(c, _, _)| c == p.code());
+            if had && !wanted.iter().any(|w| w.permission == p) {
+                wanted.push(p.def());
+            }
+        }
+    }
+    let confirms = confirms_of(&head, &wanted, req)?;
     let changed = old.len() != wanted.len()
         || wanted
             .iter()
@@ -413,6 +482,11 @@ pub async fn save_role(
             .find(|(c, _, _)| c == code)
             .map(|(_, s, p)| (s.clone(), *p))
             .unwrap_or_else(|| (w.owner.scope().to_owned(), w.owner.require_pin()));
+        // «PIN-код» — как выбрано у роли (ADR-0119).
+        let pin = match &req.pins {
+            Some(pins) if w.permission.confirmable() => pins.iter().any(|c| c == code),
+            _ => pin,
+        };
         // Область «свои / все» — как выбрал владелец на экране роли (замечание 31 к b1.6).
         let scope = if w.scoped() {
             if req.own.iter().any(|o| o == code) {
@@ -426,6 +500,14 @@ pub async fn save_role(
         repo::insert_role_permission(&mut tx, ctx.tenant_id, role_id, code, &scope, pin).await?;
     }
     repo::set_role_home_blocks(&mut tx, role_id, &home_blocks, by).await?;
+    repo::set_role_confirms(
+        &mut tx,
+        role_id,
+        &confirms.denied,
+        confirms.personal,
+        confirms.discount_pin,
+    )
+    .await?;
     if let Some(n) = notify {
         repo::set_role_notify(&mut tx, role_id, (!n.all).then_some(n.roles.as_slice())).await?;
     }
@@ -449,6 +531,25 @@ pub async fn save_role(
             .collect()
     };
     let (narrowed, widened) = (rescoped("own"), rescoped("all"));
+    // Где стали и где перестали спрашивать PIN-код — для журнала.
+    let pins = |on: bool| -> Vec<&str> {
+        let Some(pins) = &req.pins else { return Vec::new() };
+        let turned = |code: &str, was: bool| was != on && pins.iter().any(|c| c == code) == on;
+        let mut list: Vec<&str> = old
+            .iter()
+            .filter(|(c, _, was)| {
+                turned(c, *was)
+                    && Permission::from_code(c).is_some_and(Permission::confirmable)
+                    && !removed.contains(&c.as_str())
+            })
+            .map(|(c, _, _)| c.as_str())
+            .collect();
+        if head.discount_pin != on && confirms.discount_pin == on {
+            list.push(Permission::PosDiscountManual.code());
+        }
+        list
+    };
+    let (pin_on, pin_off) = (pins(true), pins(false));
     if [&added, &removed, &narrowed, &widened].iter().any(|l| !l.is_empty()) {
         let about = serde_json::json!({ "role_id": role_id, "user_id": by, "added": added, "removed": removed,
             "narrowed": narrowed, "widened": widened });
@@ -471,6 +572,10 @@ pub async fn save_role(
                 "narrowed": narrowed,
                 "widened": widened,
                 "home_blocks": [head.home_blocks, home_blocks],
+                "pin_on": pin_on,
+                "pin_off": pin_off,
+                "denied": [head.denied, confirms.denied],
+                "confirm_personal": [head.confirm_personal, confirms.personal],
                 "notify": notify.map(|n| [&notify_was, n]),
             })),
             comment: None,

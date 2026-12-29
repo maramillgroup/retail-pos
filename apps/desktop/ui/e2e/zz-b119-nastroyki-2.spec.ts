@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, menuCloseShift, pick, receiveShoe, typePin, openTill } from "./helpers";
+import { apiAs, closeShift, menuCloseShift, pick, receiveShoe, rolePin, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 616–637 к настройкам, ролям и кассе: то, что видно только в работе экранов. Остальное — тесты сервера. */
@@ -55,7 +55,7 @@ test("618, 633: код «Удаление товара из чека» — и н
   const call = await apiAs(page, seed.users["Дарья"].badge);
   const name = `Лоферы ${Date.now() % 1_000_000}`;
   await receiveShoe(call, name, "38", `LF-${Date.now() % 1_000_000}`);
-  await call("POST", "/auth/security", { switch: { remove_line: true } });
+  await rolePin(call, "pos.line.remove", true);
   try {
     await login(page, "Дарья С. — Владелец", "4821");
     await openShift(page, seed.users["Татьяна"].badge);
@@ -132,7 +132,7 @@ test("618, 633: код «Удаление товара из чека» — и н
     await expect(held).toHaveCount(0);
     await closeShift(page);
   } finally {
-    await call("POST", "/auth/security", { switch: { remove_line: false } });
+    await rolePin(call, "pos.line.remove", false);
   }
 });
 

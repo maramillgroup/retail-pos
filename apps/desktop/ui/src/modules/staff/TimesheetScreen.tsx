@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, ConfirmDialog, DataTable, DocSection, FilterField, FilterPanel, FoundLine, Icon, IconButton, ListScreen, PayLayout, PaySlip, PickList, TimesheetGrid, Toast, filtersDiffer, fold, formatMoney, plural, sortRows } from "@retail/ui-kit";
+import { Banner, Button, DataTable, DocSection, FilterField, FilterPanel, FoundLine, Icon, IconButton, ListScreen, PayLayout, PaySlip, PickList, TimesheetGrid, Toast, filtersDiffer, fold, formatMoney, plural, sortRows } from "@retail/ui-kit";
 import { api, RequestError, type Me, type PayEntry, type Timesheet, type TimesheetRow } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { useLink } from "../../api/link";
 import { useListColumns, type ListColumn } from "../../app/listColumns";
 import { useListState } from "../../app/listState";
@@ -172,7 +173,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
             />
           )}
           {drop && (
-            <ConfirmDialog
+            <ActionConfirm group="payroll"
               title={tr("pay.cancel_question", { entry: entryTitle(drop), sum: formatMoney(Math.abs(drop.amount)) })}
               text={drop.method === "cash" ? tr("pay.cancel_cash_text") : drop.method ? tr("pay.cancel_text") : entryBasis(drop)}
               okLabel={tr("pay.cancel_entry")}
@@ -184,7 +185,7 @@ export function TimesheetScreen({ session, me, onLock }: { session: string; me: 
             />
           )}
           {ask && closing && (
-            <ConfirmDialog
+            <ActionConfirm group="payroll"
               title={tr(ask === "close" ? "money.close_question" : "money.reopen_question", { month: monthTitle(closing) })}
               text={[unchecked, tr(ask === "close" ? "pay.close_text" : "pay.reopen_text")].filter(Boolean).join(" ")}
               okLabel={tr(ask === "close" ? "money.close_month" : "money.reopen_month")}

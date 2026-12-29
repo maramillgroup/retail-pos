@@ -182,6 +182,8 @@ pub struct SecurityOverview {
     pub devices_personal: i32,
     /// Вошедший меняет здесь пароль владельца.
     pub own_password: bool,
+    /// Роли, у которых возврат, наличные или отмена документа выполняются без PIN-кода (ADR-0119).
+    pub loose_roles: Vec<String>,
 }
 
 /// Код для личного телефона сотрудника (ADR-0117).
@@ -610,7 +612,8 @@ pub struct SecuritySettings {
     #[ts(type = "number")]
     pub pin_pause_min: i64,
     /// Действия, которые подтверждают бейджем или PIN-кодом: `unpost`, `return`, `cash`, `discount`, `remove_line`,
-    /// `shift`, `receipt`, `writeoff`, `inventory`, `price`.
+    /// `shift`, `receipt`, `writeoff`, `inventory`, `price`, — и коды прав с подтверждением. В настройках магазина список
+    /// не действует: у вошедшего он собран из «PIN-кода» его роли (ADR-0119).
     pub confirm: Vec<String>,
 }
 
@@ -637,18 +640,7 @@ impl Default for SecuritySettings {
             lock_after_shift: false,
             pin_attempts: 5,
             pin_pause_min: 5,
-            confirm: [
-                "unpost",
-                "return",
-                "cash",
-                "discount",
-                "receipt",
-                "writeoff",
-                "inventory",
-                "price",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            confirm: Vec::new(),
         }
     }
 }
@@ -672,6 +664,13 @@ pub struct Me {
     pub own_device: bool,
     /// Автоблокировка и подтверждения магазина — по ним работают окна программы.
     pub security: SecuritySettings,
+    /// Действия кассы, которых вошедшему нельзя и с разрешением: их кнопок нет (ADR-0119).
+    #[serde(default)]
+    pub denied: Vec<String>,
+    /// Возврат на большую сумму — с разрешением другого сотрудника; `null` — без предела.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub return_max: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -715,6 +714,21 @@ pub struct RolePermissionView {
     #[serde(default)]
     #[ts(optional)]
     pub opens: Option<bool>,
+    /// «PIN-код» у этого действия включают и выключают (ADR-0119).
+    #[serde(default)]
+    #[ts(optional)]
+    pub confirmable: Option<bool>,
+    /// Без права действие начинают с разрешения другого; `denied` — нельзя и так (ADR-0119).
+    #[serde(default)]
+    #[ts(optional)]
+    pub askable: Option<bool>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub denied: Option<bool>,
+    /// Само право — в карточке сотрудника (ADR-0055), у роли — только «PIN-код».
+    #[serde(default)]
+    #[ts(optional)]
+    pub by_employee: Option<bool>,
 }
 
 /// Роль с правами по разделам и блоками Главной (Настройки › Роли и права).
@@ -734,6 +748,9 @@ pub struct RoleDetail {
     /// Что из этого может выдать сам вошедший.
     #[serde(default)]
     pub notify_yours: NotifyScope,
+    /// Подтверждать и на личных устройствах (ADR-0119).
+    #[serde(default)]
+    pub confirm_personal: bool,
 }
 
 /// Роли, уведомления которых можно менять: все или выбранные.
@@ -794,6 +811,15 @@ pub struct SaveRoleRequest {
     /// Уведомления каких ролей можно менять; `null` — не менялось.
     #[serde(default)]
     pub notify: Option<NotifyScope>,
+    /// У каких прав спрашивать PIN-код (ADR-0119); `null` — не менялось.
+    #[serde(default)]
+    pub pins: Option<Vec<String>>,
+    /// Действия, запрещённые и с разрешением; `null` — не менялось.
+    #[serde(default)]
+    pub denied: Option<Vec<String>>,
+    /// Подтверждать и на личных устройствах; `null` — не менялось.
+    #[serde(default)]
+    pub confirm_personal: Option<bool>,
 }
 
 /// «Удалить роль»: только своя роль магазина без сотрудников; подтверждение PIN-кодом или бейджем сотрудника сессии.

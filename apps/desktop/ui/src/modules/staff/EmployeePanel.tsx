@@ -5,24 +5,20 @@ import {
   DateField,
   FormPanel,
   MoreFields,
-  NumberField,
   PHONE_PLACEHOLDER,
   PanelRow,
   SelectBox,
   dateError,
   dmy,
   formatPhone,
-  numberError,
   parseDmy,
-  parseNumber,
   phoneError,
   phoneText,
   scrollToFirstError,
   todayIso,
-  useNumbers,
 } from "@retail/ui-kit";
 import { api, type EmployeeInput, type EmployeeView, type Me, type NewEmployee, type StaffRole } from "../../api/client";
-import { discountField, discountRules, fullName, iinError } from "./model";
+import { fullName, iinError } from "./model";
 import { tr } from "../../i18n";
 
 /** Дата рождения — раньше 2000 года. */
@@ -39,9 +35,6 @@ interface Form {
   birth: string;
   iin: string;
   note: string;
-  /** Ручная скидка разрешена; `max` — наибольшая, %. */
-  discount: boolean;
-  max: string;
 }
 
 const formOf = (v: EmployeeView | null): Form => ({
@@ -55,8 +48,6 @@ const formOf = (v: EmployeeView | null): Form => ({
   birth: v?.employee.birth_date ? dmy(v.employee.birth_date) : "",
   iin: v?.personal_tax_id ?? "",
   note: v?.employee.note ?? "",
-  discount: (v?.employee.discount_max_bp ?? null) !== null,
-  max: discountField(v?.employee.discount_max_bp ?? null),
 });
 
 /**
@@ -83,14 +74,11 @@ export function EmployeePanel({
 }) {
   const [initial] = useState<Form>(() => formOf(view));
   const [f, setF] = useState<Form>(initial);
-  // Скидку уже меняли — выбор роли её не перезаписывает.
-  const [ownDiscount, setOwnDiscount] = useState(view !== null);
   const [badge, setBadge] = useState(true);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const today = todayIso();
-  const rules = discountRules(useNumbers());
   const personal = me.permissions.includes("staff.personal.view");
   const canPrint = me.permissions.includes("staff.badges");
   const self = view?.employee.user_id === me.user_id;
@@ -101,18 +89,6 @@ export function EmployeePanel({
     setF((x) => ({ ...x, ...p }));
     setErrs((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !(k in p))));
   };
-  // Новому сотруднику скидка ставится по роли (вопрос 116), дальше она — только в карточке.
-  const setRole = (id: string) => {
-    const bp = roles.find((r) => r.id === id)?.discount_max_bp ?? null;
-    set({ role: id, ...(ownDiscount ? {} : { discount: bp !== null, max: discountField(bp) }) });
-  };
-  const setDiscount = (p: Partial<Form>) => {
-    setOwnDiscount(true);
-    set(p);
-  };
-  const maxError = (v: string) => (v.trim() ? numberError(v, rules) : tr("staff.enter_discount"));
-  // Себе скидку меняет только владелец.
-  const discountLocked = self && !me.is_owner;
   const birthError = (v: string) => dateError(v, BIRTH_FROM) ?? ((parseDmy(v, BIRTH_FROM) ?? "") > today ? tr("staff.birth_future") : null);
 
   const save = async () => {
@@ -126,7 +102,6 @@ export function EmployeePanel({
     check("phone", phoneError(f.phone));
     check("whatsapp", phoneError(f.whatsapp));
     check("hired", dateError(f.hired));
-    if (f.discount) check("max", maxError(f.max));
     if (personal) {
       check("birth", birthError(f.birth));
       check("iin", iinError(f.iin));
@@ -144,7 +119,8 @@ export function EmployeePanel({
       whatsapp: phone(f.whatsapp),
       hired_at: parseDmy(f.hired) || null,
       note: text(f.note),
-      discount_max_bp: f.discount ? Math.round((parseNumber(f.max, rules) ?? 0) * 100) : null,
+      // Предел скидки — в карточке, «Действия в кассе» (ADR-0119); новому сотруднику — как у роли.
+      discount_max_bp: view ? view.employee.discount_max_bp : (roles.find((r) => r.id === f.role)?.discount_max_bp ?? null),
       birth_date: personal ? parseDmy(f.birth, BIRTH_FROM) || null : null,
       personal_tax_id: personal ? text(f.iin.replace(/\s/g, "")) : null,
     };
@@ -163,7 +139,7 @@ export function EmployeePanel({
     }
   };
 
-  const text = (label: string, key: Exclude<keyof Form, "discount">, max: number, opts: { required?: boolean; placeholder?: string; hint?: string; mode?: "numeric" | "tel"; check?: (v: string) => string | null } = {}) => (
+  const text = (label: string, key: keyof Form, max: number, opts: { required?: boolean; placeholder?: string; hint?: string; mode?: "numeric" | "tel"; check?: (v: string) => string | null } = {}) => (
     <PanelRow label={label} wide required={opts.required} error={errs[key]} hint={opts.hint}>
       {(id) => (
         <CountedInput
@@ -197,7 +173,7 @@ export function EmployeePanel({
       {text(tr("staff.position"), "position", 60, { placeholder: tr("staff.position_hint") })}
       <PanelRow label={tr("common.role")} wide required error={errs.role} hint={self ? tr("staff.own_role_hint") : fixed ? tr("staff.owner_role_hint") : undefined}>
         {(id) => (
-          <SelectBox id={id} value={f.role} disabled={self || fixed} onChange={(e) => setRole(e.target.value)}>
+          <SelectBox id={id} value={f.role} disabled={self || fixed} onChange={(e) => set({ role: e.target.value })}>
             <option value="" disabled>{tr("staff.choose_role")}</option>
             {choices.map((r) => (
               <option key={r.id} value={r.id}>
@@ -225,15 +201,6 @@ export function EmployeePanel({
         {(id) => <textarea id={id} rows={3} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} />}
       </PanelRow>
       </MoreFields>
-      <label className="uk-set-chk">
-        <Checkbox label={tr("staff.allow_discount")} checked={f.discount} disabled={discountLocked} onChange={() => setDiscount({ discount: !f.discount })} />
-        {tr("staff.allow_discount")}
-      </label>
-      {f.discount && (
-        <PanelRow label={tr("staff.discount_max")} wide required error={errs.max} check={() => maxError(f.max)} hint={discountLocked ? tr("staff.own_discount_hint") : tr("staff.discount_hint")}>
-          {(id) => <NumberField id={id} value={f.max} rules={rules} showError={false} disabled={discountLocked} onChange={(v) => setDiscount({ max: v })} />}
-        </PanelRow>
-      )}
       {!view && canPrint && (
         <label className="uk-set-chk">
           <Checkbox label={tr("staff.print_badge_after")} checked={badge} onChange={() => setBadge(!badge)} />

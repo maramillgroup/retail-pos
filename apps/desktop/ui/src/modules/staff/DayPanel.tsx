@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Banner, ConfirmDialog, CountedInput, FormPanel, PanelRow, PanelValue, Segmented, dmy, formatDateTime, type ConfirmBy } from "@retail/ui-kit";
+import { Banner, CountedInput, FormPanel, PanelRow, PanelValue, Segmented, dmy, formatDateTime, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type TimesheetDayView } from "../../api/client";
+import { ActionConfirm } from "../../app/security";
 import { tr } from "../../i18n";
 import { hoursText } from "./model";
 import { maskTime, timeOk } from "./payModel";
@@ -121,7 +122,7 @@ export function DayPanel({ session, user, name, day, canFix, check, onSaved, onC
           )}
         </PanelRow>
       )}
-      {ask && <ConfirmDialog title={tr("pay.fix_question")} text={`${tr("pay.employee_is", { name })} · ${dmy(day)}`} okLabel={tr("kit.save")} danger={false} onConfirm={(by) => send(ask, by)} onClose={() => setAsk(null)} />}
+      {ask && <ActionConfirm group="payroll" title={tr("pay.fix_question")} text={`${tr("pay.employee_is", { name })} · ${dmy(day)}`} okLabel={tr("kit.save")} danger={false} onConfirm={(by) => send(ask, by)} onClose={() => setAsk(null)} />}
     </FormPanel>
   );
 }

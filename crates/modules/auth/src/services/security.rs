@@ -1,7 +1,5 @@
-//! «Настройки › PIN и защита» (ТЗ 9.9; ADR-0068): автоблокировка, пауза после неверных PIN-кодов и действия, которые
-//! подтверждают бейджем или PIN-кодом. Одни на магазин, для всех ролей.
-
-use std::collections::HashMap;
+//! «Настройки › Конфиденциальность и безопасность» (ТЗ 9.9; ADR-0068, 0109): автоблокировка и пауза после неверных
+//! PIN-кодов, одни на магазин. Что подтверждают PIN-кодом, решает роль (ADR-0119).
 
 use contracts::Permission;
 use contracts::api::{SaveSecuritySettings, SecurityOverview, SecuritySettings};
@@ -11,20 +9,6 @@ use sqlx::PgConnection;
 
 const KEY: &str = "security";
 
-/// Действия, у которых подтверждение включается и выключается, и право каждого. У «Удаления товара из чека» своего
-/// права нет: подтверждает любой, кто может продавать.
-const SWITCHABLE: &[(&str, Option<Permission>)] = &[
-    ("unpost", Some(Permission::StockUnpost)),
-    ("return", Some(Permission::PosReturn)),
-    ("cash", Some(Permission::PosCashInOut)),
-    ("discount", Some(Permission::PosDiscountManual)),
-    ("remove_line", None),
-    ("shift", Some(Permission::PosShiftOpenClose)),
-    ("receipt", Some(Permission::StockReceiptPost)),
-    ("writeoff", Some(Permission::StockWriteoffPost)),
-    ("inventory", Some(Permission::StockInventoryPost)),
-    ("price", Some(Permission::StockRevaluePost)),
-];
 /// Минуты автоблокировки; 0 — не блокировать.
 const AUTOLOCK: [i32; 5] = [0, 5, 15, 30, 60];
 /// Неверных PIN-кодов подряд и пауза после них, минут.
@@ -55,6 +39,22 @@ pub async fn overview(db: &Db, ctx: &Ctx) -> AppResult<SecurityOverview> {
     .fetch_all(&mut *tx)
     .await?;
     let devices = module_core::devices::active(&mut tx, store).await?;
+    let money = [
+        Permission::PosReturn,
+        Permission::PosCashInOut,
+        Permission::PosCashOut,
+        Permission::StockUnpost,
+    ]
+    .map(Permission::code);
+    let loose_roles = sqlx::query_scalar(
+        "SELECT r.name FROM roles r
+         WHERE EXISTS (SELECT FROM role_permissions p
+                       WHERE p.role_id = r.id AND NOT p.require_pin AND p.permission = ANY($1))
+         ORDER BY r.name",
+    )
+    .bind(&money[..])
+    .fetch_all(&mut *tx)
+    .await?;
     let email = crate::repo::own_email(&mut tx, ctx.user()?).await?;
     tx.commit().await?;
     let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
@@ -66,38 +66,31 @@ pub async fn overview(db: &Db, ctx: &Ctx) -> AppResult<SecurityOverview> {
         devices: count(devices.len()),
         devices_personal: count(devices.iter().filter(|d| d.owner_user_id.is_some()).count()),
         own_password: email.is_some(),
+        loose_roles,
     })
 }
 
 /// Действующие настройки с правкой.
 fn changed(was: &SecuritySettings, p: &SaveSecuritySettings) -> SecuritySettings {
-    let mut confirm = p.confirm.clone().unwrap_or_else(|| was.confirm.clone());
-    for (code, on) in &p.switch {
-        confirm.retain(|c| c != code);
-        if *on {
-            confirm.push(code.clone());
-        }
-    }
     SecuritySettings {
         autolock_min: p.autolock_min.unwrap_or(was.autolock_min),
         lock_after_shift: p.lock_after_shift.unwrap_or(was.lock_after_shift),
         pin_attempts: p.pin_attempts.unwrap_or(was.pin_attempts),
         pin_pause_min: p.pin_pause_min.unwrap_or(was.pin_pause_min),
-        confirm,
+        confirm: was.confirm.clone(),
     }
 }
 
 pub async fn save(db: &Db, ctx: &Ctx, p: &SaveSecuritySettings) -> AppResult<SecuritySettings> {
+    // Программа прежней версии ещё показывает «Подтверждения» — теперь они у каждой роли (ADR-0119).
+    if !p.switch.is_empty() || p.confirm.is_some() {
+        return Err(AppError::Validation(i18n::tr("security-confirms-in-roles").into()));
+    }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     settings::lock(&mut tx, ctx.tenant_id, KEY).await?;
     let was = load(&mut tx).await?;
     let s = changed(&was, p);
-    let known = AUTOLOCK.contains(&s.autolock_min)
-        && PAUSES.contains(&(s.pin_attempts, s.pin_pause_min))
-        && s.confirm
-            .iter()
-            .chain(p.switch.keys())
-            .all(|c| SWITCHABLE.iter().any(|(k, _)| k == c));
+    let known = AUTOLOCK.contains(&s.autolock_min) && PAUSES.contains(&(s.pin_attempts, s.pin_pause_min));
     if !known {
         return Err(AppError::Validation(i18n::tr("security-unknown").into()));
     }
@@ -122,24 +115,29 @@ pub async fn save(db: &Db, ctx: &Ctx, p: &SaveSecuritySettings) -> AppResult<Sec
     Ok(s)
 }
 
-/// Включено ли подтверждение действия `code` в «PIN и защите» (у «Удаления товара из чека» своего права нет).
-pub async fn confirm_on(conn: &mut PgConnection, code: &str) -> AppResult<bool> {
-    Ok(load(conn).await?.confirm.iter().any(|c| c == code))
-}
+/// Коды окон программы прежней версии и право каждого: по ним она решает, спрашивать ли PIN-код.
+const GROUPS: [(&str, Permission); 10] = [
+    ("unpost", Permission::StockUnpost),
+    ("return", Permission::PosReturn),
+    ("cash", Permission::PosCashInOut),
+    ("discount", Permission::PosDiscountManual),
+    ("remove_line", Permission::PosLineRemove),
+    ("shift", Permission::PosShiftOpenClose),
+    ("receipt", Permission::StockReceiptPost),
+    ("writeoff", Permission::StockWriteoffPost),
+    ("inventory", Permission::StockInventoryPost),
+    ("price", Permission::StockRevaluePost),
+];
 
-/// Подтверждать ли действие по праву; `None` — это право не из списка, решает роль.
-pub(crate) async fn confirms(conn: &mut PgConnection, permission: Permission) -> AppResult<Option<bool>> {
-    let Some((code, _)) = SWITCHABLE.iter().find(|(_, p)| *p == Some(permission)) else {
-        return Ok(None);
-    };
-    Ok(Some(load(conn).await?.confirm.iter().any(|c| c == code)))
-}
-
-/// То же для всех действий списка: код права → подтверждать ли («Роли и права» показывают «PIN»).
-pub(crate) async fn switched(conn: &mut PgConnection) -> AppResult<HashMap<&'static str, bool>> {
-    let on = load(conn).await?.confirm;
-    Ok(SWITCHABLE
-        .iter()
-        .filter_map(|(code, p)| Some((p.as_ref()?.code(), on.iter().any(|c| c == code))))
-        .collect())
+/// Что вошедший подтверждает PIN-кодом на этом устройстве (ADR-0119): коды прав и прежние коды окон.
+pub(crate) async fn confirms(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<Vec<String>> {
+    if super::authz::free_here(&mut *conn, ctx).await? {
+        return Ok(Vec::new());
+    }
+    let mut list = crate::repo::with_pin(conn, ctx.user()?).await?;
+    list.retain(|c| Permission::from_code(c).is_some_and(Permission::confirmable));
+    let old = GROUPS.iter().filter(|(_, p)| list.iter().any(|c| c == p.code()));
+    let old: Vec<String> = old.map(|(g, _)| (*g).to_owned()).collect();
+    list.extend(old);
+    Ok(list)
 }

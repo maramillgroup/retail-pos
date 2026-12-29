@@ -13,6 +13,8 @@ pub const MANIFEST: Manifest = Manifest {
         Permission::PosShiftStaffEnd,
         Permission::PosReturn,
         Permission::PosCashInOut,
+        Permission::PosCashOut,
+        Permission::PosLineRemove,
         Permission::PosDiscountManual,
         Permission::PosSellNoStock,
     ],

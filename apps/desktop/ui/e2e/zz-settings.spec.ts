@@ -32,23 +32,34 @@ test("«Конфиденциальность и безопасность»: вы
   await enter(page);
   const api = await apiAs(page, seed.users["Дарья"].badge);
   const before = await api<Record<string, unknown>>("GET", "/auth/security");
+  // Прежний адрес «Подтверждений» открывает «Роли и права» (ADR-0119): PIN-код — у каждого права роли.
   await go(page, "#/settings/security/confirm");
-  const cash = page.getByRole("checkbox", { name: "Внесение и изъятие наличных" });
+  await expect(page).toHaveURL(/#\/settings\/roles$/);
+  const cash = page.getByRole("checkbox", { name: "PIN-код: Внесение наличных" });
+  const saveRole = async (on: boolean) => {
+    await cash.setChecked(on);
+    await page.getByRole("button", { name: "Сохранить роль" }).click();
+    const ask = page.getByRole("dialog", { name: /^Сохранить роль/ });
+    await expect(ask).toContainText(on ? "С PIN-кодом" : "Без PIN-кода");
+    await ask.getByLabel("PIN-код").fill("4821");
+    await ask.getByRole("button", { name: "Сохранить роль" }).click();
+    await expect(ask).toHaveCount(0);
+  };
   await expect(cash).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Удаление товара из чека" })).not.toBeChecked();
-  await saving(page, () => cash.click());
+  await saveRole(false);
   await go(page, "#/settings/security/login");
   await pickSetting(page, "Блокировать при бездействии", "Через 15 минут");
   await expect(page.getByText("Сохранено")).toBeVisible();
   // «Обзор» показывает то же, что задано в соседних частях.
   await go(page, "#/settings/security");
   await expect(page.locator(".uk-set-card", { hasText: "Защита магазина" })).toContainText("Через 15 мин");
-  await expect(page.locator(".uk-set-card", { hasText: "Защита магазина" })).toContainText("Без подтверждения выполняется действий: 1 из 4");
-  await go(page, "#/settings/security/confirm");
+  await expect(page.locator(".uk-set-card", { hasText: "Защита магазина" })).toContainText("Без PIN-кода действия с деньгами и отмена документов у ролей: Владелец");
+  await go(page, "#/settings/roles");
   await expect(cash).not.toBeChecked();
+  await saveRole(true);
   await go(page, "#/settings/security/login");
   await expect(await openSetting(page, "Блокировать при бездействии")).toContainText("Через 15 минут");
-  await api("POST", "/auth/security", before);
+  await api("POST", "/auth/security", { autolock_min: before.autolock_min });
 });
 
 test("«Устройства» внутри раздела: чужое отвязывается с PIN-кодом, своё — нет; пароль владельца", async ({ page }) => {

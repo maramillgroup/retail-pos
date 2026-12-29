@@ -321,7 +321,7 @@ async fn check<'a>(
 
 /// Поправка расхода из закрытой смены — всегда с PIN-кодом или бейджем владельца, даже если для кассы их выключили.
 async fn confirm_owner(db: &Db, ctx: &Ctx, c: Option<&Confirmation>) -> AppResult<Option<Confirmer>> {
-    let who = module_auth::confirm_by_any(db, ctx, Permission::PosCashInOut, c, Utc::now()).await?;
+    let who = module_auth::confirm_by_any(db, ctx, Permission::PosCashOut, c, Utc::now()).await?;
     if who.by == Confirmed::None {
         return Err(AppError::ConfirmRequired);
     }
@@ -350,7 +350,7 @@ async fn confirm_cash(db: &Db, ctx: &Ctx, needed: bool, c: Option<&Confirmation>
         return Ok(None);
     }
     Ok(Some(
-        module_auth::confirm_by_any(db, ctx, Permission::PosCashInOut, c, Utc::now()).await?,
+        module_auth::confirm_by_any(db, ctx, Permission::PosCashOut, c, Utc::now()).await?,
     ))
 }
 
