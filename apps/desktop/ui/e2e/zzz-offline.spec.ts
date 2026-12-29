@@ -324,7 +324,7 @@ test("ADR-0082: смена сломанного компьютера продо�
   await item.getByRole("button", { name: "Продолжить здесь" }).click({ timeout: 30_000 });
   const ask = page.getByRole("dialog", { name: /^Продолжить смену № / });
   await expect(ask.getByText(/12\s345/)).toBeVisible();
-  await ask.getByLabel("Посчитано в кассе").fill("12000");
+  await ask.getByLabel("Посчитайте наличные в кассе").fill("12000");
   await expect(ask.getByText(/недостача 345/)).toBeVisible();
   await ask.getByRole("button", { name: "Продолжить смену" }).click();
   // Под окном — поле PIN-кода экрана открытия смены: нужно поле окна.

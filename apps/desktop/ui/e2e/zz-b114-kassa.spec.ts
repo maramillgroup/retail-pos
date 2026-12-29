@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, confirmWith, finishShift, leaveShift, menuCloseShift, openTill, pick, scanCode, typePin } from "./helpers";
+import { closeShift, confirmWith, finishShift, leaveShift, menuCloseShift, openTill, pick, scanCode, typePin, dutyIcon, dutyList } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -249,16 +249,17 @@ test("429, 1144: не на смене — «Оплатить» отмечает 
   await enter(page);
   await openShift(page);
   await addFound(page);
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
-  const crew = page.getByRole("dialog", { name: "Состав смены" });
-  await crew.locator(".uk-rmk__staff", { hasText: "Дарья" }).getByRole("button", { name: "Окончание работы" }).click();
+  await dutyIcon(page).click();
+  const crew = dutyList(page);
+  await crew.locator("li", { hasText: "Дарья" }).getByRole("button", { name: /^Закончить: / }).click();
   // 900: со смены — только со своим кодом; чужой бейдж без права не снимает.
-  const end = page.getByRole("dialog", { name: /^Дарья.* заканчивает работу\?$/ });
+  const end = page.getByRole("dialog", { name: "Закончить смену" });
+  await expect(end).toContainText(/Дарья.*, на смене с \d\d:\d\d/);
   await scanCode(page, seed.users["Татьяна"].badge);
   await expect(end.getByRole("alert")).toContainText("Со смены сотрудник уходит сам");
   await scanCode(page, seed.users["Дарья"].badge);
   await expect(end).toHaveCount(0);
-  await expect(crew.locator(".uk-rmk__staff")).toHaveCount(1);
+  await expect(crew.locator("li")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(seller(page)).not.toContainText("Татьяна");
   // «Оплатить» — вошедший снова на смене и он же продавец, без окна и PIN-кода (ADR-0113); оплата продолжается.
@@ -268,8 +269,8 @@ test("429, 1144: не на смене — «Оплатить» отмечает 
   await page.keyboard.press("Escape");
   await expect(pay).toHaveCount(0);
   await expect(seller(page)).toContainText("Дарья");
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
-  await expect(crew.locator(".uk-rmk__staff")).toHaveCount(2);
+  await dutyIcon(page).click();
+  await expect(crew.locator("li")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(crew).toHaveCount(0);
   // Касса закрыта с набранным чеком — он в «Отложенных».
@@ -279,23 +280,23 @@ test("429, 1144: не на смене — «Оплатить» отмечает 
   await closeShift(page);
 });
 
-test("903: «Окончание работы» последнего на смене ведёт к закрытию смены, без него он не уходит", async ({ page }) => {
+test("903: «Закончить» у последнего в кассе ведёт к закрытию смены, без него он не уходит", async ({ page }) => {
   await enter(page);
   await openShift(page);
-  const crew = page.getByRole("dialog", { name: "Состав смены" });
-  const ends = (who: string) => crew.locator(".uk-rmk__staff", { hasText: who }).getByRole("button", { name: "Окончание работы" }).click();
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
+  const crew = dutyList(page);
+  const ends = (who: string) => crew.locator("li", { hasText: who }).getByRole("button", { name: /^Закончить: / }).click();
+  await dutyIcon(page).click();
   await ends("Татьяна");
   await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(crew.locator(".uk-rmk__staff")).toHaveCount(1);
+  await expect(crew.locator("li")).toHaveCount(1);
   await ends("Дарья");
   const closing = page.getByRole("dialog", { name: "Закрытие смены" });
-  await expect(closing).toContainText("уходит со смены последним");
+  await expect(closing).toContainText("последний сотрудник в кассе");
   // Передумали — сотрудник остаётся на смене.
   await page.keyboard.press("Escape");
   await expect(closing).toHaveCount(0);
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
-  await expect(crew.locator(".uk-rmk__staff", { hasText: "Дарья" })).toBeVisible();
+  await dutyIcon(page).click();
+  await expect(crew.locator("li", { hasText: "Дарья" })).toBeVisible();
   await page.keyboard.press("Escape");
   await closeShift(page);
 });
@@ -317,28 +318,28 @@ test("1144: открытие смены — остаток прошлой сме
   await closeShift(page);
 });
 
-test("447, 1144: «Отметить сотрудника» — те же кружки: сотрудник из списка, Enter, ошибка в окне, бейдж", async ({ page }) => {
+test("447, 1144: «Добавить на смену» — те же кружки: сотрудник из списка, четвёртая цифра добавляет, ошибка в окне, бейдж", async ({ page }) => {
   await enter(page);
   await go(page, "#/pos");
   await openTill(page);
-  await page.locator(".uk-rmk__bar").getByRole("button", { name: "Состав смены" }).click();
-  await page.getByRole("dialog", { name: "Состав смены" }).getByRole("button", { name: "Отметить сотрудника" }).click();
-  const dlg = page.getByRole("dialog", { name: "Отметить сотрудника" });
+  await dutyIcon(page).click();
+  await dutyList(page).getByRole("button", { name: "Добавить" }).click();
+  const dlg = page.getByRole("dialog", { name: "Добавить на смену" });
   const pin = dlg.getByLabel("PIN-код");
-  const ok = dlg.getByRole("button", { name: "Отметить на смене" });
-  await ok.click();
-  await expect(dlg.getByRole("alert")).toHaveText("Выберите сотрудника");
   // Кто уже на смене, того в списке нет.
   await dlg.getByRole("button", { name: "Сотрудник", exact: true }).click();
   await expect(page.getByRole("listbox", { name: "Сотрудник" }).getByRole("option", { name: /Дарья/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(dlg).toBeVisible();
   await pick(page, "Сотрудник", "Татьяна — Продавец");
-  await expect(pin).toBeFocused();
   await pin.fill("12");
-  await ok.click();
+  await page.keyboard.press("Enter");
   await expect(dlg.getByRole("alert")).toHaveText("Введите PIN-код из 4 цифр или отсканируйте бейдж");
+  await pin.fill("0000");
+  await expect(dlg.getByRole("alert")).toContainText("Неверный PIN-код");
   await scanCode(page, seed.users["Татьяна"].badge);
-  await expect(page.getByRole("dialog", { name: "Состав смены" }).locator(".uk-rmk__staff", { hasText: "Татьяна" })).toBeVisible();
+  await expect(dlg).toHaveCount(0);
+  await expect(dutyList(page).locator("li", { hasText: "Татьяна" })).toBeVisible();
   await page.keyboard.press("Escape");
   await closeShift(page);
 });

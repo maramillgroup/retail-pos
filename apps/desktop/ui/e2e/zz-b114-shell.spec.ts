@@ -204,7 +204,9 @@ test("383: связь, сотрудник и колокольчик — рядо
     const link = await box(page.locator(".uk-link"));
     const store = await box(page.locator(".uk-store"));
     const bell = await box(page.locator(".uk-bell"));
-    expect(store.x - link.right, `${width}: связь и сотрудник`).toBeLessThanOrEqual(16);
+    const duty = await box(page.locator(".uk-duty__ic"));
+    expect(duty.x - link.right, `${width}: связь и «На смене»`).toBeLessThanOrEqual(16);
+    expect(store.x - duty.right, `${width}: «На смене» и сотрудник`).toBeLessThanOrEqual(16);
     expect(bell.x - store.right, `${width}: сотрудник и колокольчик`).toBeLessThanOrEqual(16);
     expect(width - bell.right, `${width}: у правого края`).toBeLessThanOrEqual(16);
   }

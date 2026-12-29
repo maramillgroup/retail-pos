@@ -26,6 +26,7 @@ export { PeriodPick, RangeCalendar, periodDates, periodOf, periodTerms, periodTe
 export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseDmy, periodError, quickPeriods } from "./period";
 export { PhoneContext, usePhone, type PhoneKit } from "./phone";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
+export { DutyIcon, DutyList, type DutyRow } from "./duty";
 export { BadgeCameraContext, ConfirmDialog, ConfirmPeopleContext, FaceButton, FaceConfirmContext, PinCorner, type ConfirmBy, type ConfirmPeople, type FaceConfirm, useFaceAtOnce } from "./confirm";
 export { Code128, Ean13, code128Modules, ean13CheckDigit, ean13Modules } from "./barcode";
 export { QrCode, QrPoster, qrModules } from "./qr";

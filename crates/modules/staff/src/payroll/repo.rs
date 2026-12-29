@@ -49,7 +49,7 @@ pub async fn people(conn: &mut PgConnection) -> AppResult<Vec<Person>> {
     .await?)
 }
 
-/// Отработанное по отметкам кассы за день, в котором сотрудник начал работу. Без связи он мог быть на смене сразу на
+/// Отработанное по отметкам на смене за день, в котором сотрудник начал работу. Без связи он мог быть на смене сразу на
 /// двух кассах (ADR-0063): общее время считается один раз.
 #[derive(FromRow)]
 pub struct WorkRow {
@@ -63,7 +63,7 @@ pub async fn work(conn: &mut PgConnection, from: NaiveDate, to: NaiveDate) -> Ap
     Ok(sqlx::query_as(
         "WITH m AS (
             SELECT s.user_id, (s.started_at AT TIME ZONE t.timezone)::date AS day, s.started_at, s.ended_at
-            FROM shift_staff s JOIN tenants t ON t.id = s.tenant_id
+            FROM work_marks s JOIN tenants t ON t.id = s.tenant_id
             WHERE s.started_at >= $1::timestamp AT TIME ZONE t.timezone
               AND s.started_at < ($2::date + 1)::timestamp AT TIME ZONE t.timezone
          ), d AS (
@@ -92,7 +92,7 @@ pub async fn marks(conn: &mut PgConnection, user: Uuid, day: NaiveDate) -> AppRe
         "SELECT to_char(s.started_at AT TIME ZONE t.timezone, 'HH24:MI') AS from,
                 to_char(s.ended_at AT TIME ZONE t.timezone, CASE WHEN (s.ended_at AT TIME ZONE t.timezone)::date > $2
                         THEN 'DD.MM.YYYY HH24:MI' ELSE 'HH24:MI' END) AS to
-         FROM shift_staff s JOIN tenants t ON t.id = s.tenant_id
+         FROM work_marks s JOIN tenants t ON t.id = s.tenant_id
          WHERE s.user_id = $1 AND (s.started_at AT TIME ZONE t.timezone)::date = $2 ORDER BY s.started_at",
     )
     .bind(user)

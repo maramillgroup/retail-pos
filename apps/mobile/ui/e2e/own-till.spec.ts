@@ -34,14 +34,15 @@ test("открытие смены и чек — без выбора сотруд
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
 });
 
-test("«Состав смены» и меню: отмечать некого, вместо «Сменить сотрудника» — «Заблокировать»", async () => {
+test("«На смене» и меню: отмечать некого, вместо «Сменить сотрудника» — «Заблокировать»", async () => {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   const menu = page.getByRole("dialog").last();
   await expect(menu.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
-  await menu.getByRole("button", { name: "Состав смены" }).click();
-  await expect(win("Состав смены").getByRole("button", { name: "Окончание работы" })).toBeVisible();
-  await expect(win("Состав смены").getByRole("button", { name: "Отметить сотрудника" })).toHaveCount(0);
-  await win("Состав смены").getByRole("button", { name: "Закрыть" }).click();
+  await menu.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await page.getByRole("button", { name: "На смене: 1" }).click();
+  await expect(win("На смене").getByRole("button", { name: /^Закончить: / })).toBeVisible();
+  await expect(win("На смене").getByRole("button", { name: "Добавить" })).toHaveCount(0);
+  await win("На смене").getByRole("button", { name: "Закрыть" }).click();
   await open("#/home");
   // Личный телефон: кружка сотрудника на «Главной» нет, «Заблокировать» — в «Моём профиле».
   await expect(page.locator(".m-me")).toHaveCount(0);

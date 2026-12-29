@@ -558,7 +558,6 @@ group("till", "касса: смена, чек, оплата, возврат, з�
     await closeAll(page);
   }
   for (const [item, name] of [
-    ["Состав смены", "Состав смены"],
     ["Отчёт о смене", "Отчёт о смене"],
   ] as const) {
     await page.getByRole("button", { name: "Действия со сменой" }).click();
@@ -592,10 +591,10 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await page.waitForTimeout(400);
   await see.look("Касса: история чеков смены");
   await closeAll(page);
-  // Последний на смене: «Окончание работы» ведёт к закрытию смены (замечание 903).
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
-  await win("Состав смены").getByRole("button", { name: "Окончание работы" }).click();
+  // Последний в кассе: «Закончить» ведёт к закрытию смены (замечание 903).
+  await page.getByRole("button", { name: /^На смене: / }).click();
+  await see.look("На смене");
+  await win("На смене").getByRole("button", { name: /^Закончить: / }).first().click();
   const w = win("Закрытие смены");
   await see.look("Закрытие смены");
   const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
@@ -663,21 +662,20 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   await expect(face).toBeVisible();
   await see.look("Отключение телефона");
   await closeAll(page);
-  // «Отметить сотрудника»: список, PIN-код и кнопка вместе.
+  // «Добавить на смену»: список, PIN-код и кнопка вместе.
   await open("#/pos");
   const start = page.getByRole("button", { name: "Открыть смену" });
   const shift = page.getByText(/^Смена № .+ · на связи$/);
   await expect(start.or(shift)).toBeVisible();
   if (await start.count()) await start.click();
   await expect(shift).toBeVisible();
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "Состав смены" }).click();
-  await page.getByRole("button", { name: "Отметить сотрудника" }).click();
-  const crew = page.getByRole("dialog", { name: "Отметить сотрудника" });
-  await see.look("Отметить сотрудника");
+  await page.getByRole("button", { name: /^На смене: / }).click();
+  await page.getByRole("dialog", { name: "На смене" }).getByRole("button", { name: "Добавить" }).click();
+  const crew = page.getByRole("dialog", { name: "Добавить на смену" });
+  await see.look("Добавить на смену");
   await crew.getByLabel("Сотрудник").first().click();
   await page.getByRole("option", { name: /Татьяна/ }).click();
-  await see.look("Отметить сотрудника: выбран", true);
+  await see.look("Добавить на смену: выбран", true);
 }, false);
 
 // Вход по временному PIN-коду: «Задайте свой PIN-код» (замечание 1103).

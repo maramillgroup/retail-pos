@@ -28,6 +28,7 @@ use uuid::Uuid;
 
 use crate::repo as r;
 
+pub mod duty;
 pub mod expenses;
 pub mod handover;
 pub mod lists;
@@ -285,27 +286,25 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         cash_start,
     )
     .await?;
-    // Без связи смену сломанного компьютера сюда не перевести: отметка на нём не мешает работать здесь (ADR-0082).
-    let offline = links::cut_off(&mut tx, d.store_id).await?;
-    if offline || !r::busy_elsewhere(&mut tx, by, d.device_id).await? {
+    let opener = module_auth::Confirmer {
+        by: Confirmed::None,
+        user_id: by,
+    };
+    if duty::come_here(&mut tx, ctx, &opener, now).await? {
         r::start_staff(&mut tx, ctx.tenant_id, id, by, now, "pin").await?;
     }
+    // Кассу открыл тот, кто не продаёт: на смене он всё равно есть (ADR-0128).
+    if r::till_of(&mut tx, by).await?.is_none() && !r::has_duty(&mut tx, by).await? {
+        r::start_duty(&mut tx, ctx.tenant_id, by, now, "pin").await?;
+    }
     for who in &crew {
-        if !offline && r::busy_elsewhere(&mut tx, who.user_id, d.device_id).await? {
+        if !duty::come_here(&mut tx, ctx, who, now).await? {
             return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
         }
         r::start_staff(&mut tx, ctx.tenant_id, id, who.user_id, now, who.by.as_str()).await?;
-        record(
-            &mut tx,
-            ctx,
-            "shift_staff",
-            id,
-            Action::Create,
-            who.by,
-            serde_json::json!({ "user_id": who.user_id, "started": true }),
-        )
-        .await?;
+        duty::started(&mut tx, ctx, id, who).await?;
     }
+    duty::join_till(&mut tx, ctx, id, now).await?;
     record(
         &mut tx,
         ctx,
@@ -350,43 +349,38 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
             user_id: ctx.user()?,
         },
     };
-    // Другого значения таблица не примет; что подтверждения не было, видно в журнале.
-    let by = match who.by {
-        Confirmed::None => Confirmed::Pin.as_str(),
-        by => by.as_str(),
-    };
-    let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
-    if r::on_shift(&mut tx, shift.id, who.user_id).await? {
-        let share_by = module_core::settings::sales(&mut tx).await?.share_by;
-        if !stale_staff(&mut tx, share_by.as_deref(), shift.id)
+    r::lock_person(&mut tx, who.user_id).await?;
+    mark(&mut tx, ctx, shift.id, &who, now).await?;
+    let s = state_in(&mut tx, ctx.device()?.device_id, ctx.device()?.store_id).await?;
+    tx.commit().await?;
+    Ok(s)
+}
+
+/// Отметить сотрудника в кассе этого устройства.
+async fn mark(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    shift: Uuid,
+    who: &module_auth::Confirmer,
+    now: chrono::DateTime<Utc>,
+) -> AppResult<()> {
+    if r::on_shift(conn, shift, who.user_id).await? {
+        let share_by = module_core::settings::sales(conn).await?.share_by;
+        if !stale_staff(conn, share_by.as_deref(), shift)
             .await?
             .contains(&who.user_id)
         {
             return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
         }
-        leave_shift(&mut tx, ctx, shift.id, who.user_id, now, &who).await?;
+        leave_shift(conn, ctx, shift, who.user_id, now, who).await?;
     }
-    if r::busy_elsewhere(&mut tx, who.user_id, device).await?
-        && !links::cut_off(&mut tx, ctx.device()?.store_id).await?
-    {
+    if !duty::come_here(conn, ctx, who, now).await? {
         return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
     }
-    r::start_staff(&mut tx, ctx.tenant_id, shift.id, who.user_id, now, by).await?;
-    record(
-        &mut tx,
-        ctx,
-        "shift_staff",
-        shift.id,
-        Action::Create,
-        who.by,
-        serde_json::json!({ "user_id": who.user_id, "started": true }),
-    )
-    .await?;
-    let s = state_in(&mut tx, device, ctx.device()?.store_id).await?;
-    tx.commit().await?;
-    Ok(s)
+    r::start_staff(conn, ctx.tenant_id, shift, who.user_id, now, duty::stored(who.by)).await?;
+    duty::started(conn, ctx, shift, who).await
 }
 
 /// «Окончание работы» сотрудника на смене: подтверждает он сам, другого снимает сотрудник с правом (ADR-0098).
@@ -405,10 +399,7 @@ pub async fn end_staff(db: &Db, ctx: &Ctx, user_id: Uuid, input: &StaffInput) ->
     let device = ctx.device()?.device_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
-    // Двое уходят одновременно — второй ждёт первого и узнаёт, что он последний.
-    r::lock_shift(&mut tx, shift.id).await?;
-    let on = r::staff(&mut tx, shift.id).await?;
-    if on.iter().all(|s| s.user_id == user_id) && !on.is_empty() {
+    if duty::only_one(&mut tx, shift.id, user_id).await? {
         return Err(AppError::Validation(i18n::tr("staff-end-last").into()));
     }
     leave_shift(&mut tx, ctx, shift.id, user_id, now, &who).await?;

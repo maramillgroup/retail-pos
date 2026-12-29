@@ -326,7 +326,7 @@ describe("окно подтверждения (макеты WriteoffDoc, Receipt
     ];
     render(
       <ConfirmPeopleContext.Provider value={{ people, me: "u1", refresh: () => {} }}>
-        <ConfirmDialog anyone right="pos.shift.staff_end" self="u2" title="Дана заканчивает работу?" okLabel="Завершить работу" onConfirm={vi.fn()} onClose={() => {}} />
+        <ConfirmDialog anyone right="pos.shift.staff_end" self="u2" title="Закончить смену" okLabel="Закончить" onConfirm={vi.fn()} onClose={() => {}} />
       </ConfirmPeopleContext.Provider>,
     );
     const who = screen.getByRole("button", { name: "Сотрудник" });

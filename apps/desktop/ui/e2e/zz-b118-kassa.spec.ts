@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin, openTill } from "./helpers";
+import { apiAs, closeShift, finishShift, leaveShift, menuCloseShift, pick, resetViews, scanCode, typePin, openTill, dutyList } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.17: 519, 520, 521, 523–527, 529–533, 602, 605–607, 609–611, 614. Проверки действиями (ADR-0030). */
@@ -403,10 +403,14 @@ test("601: общие продажи — отметка с прошлого дн
       const res = await r.fetch();
       await r.fulfill({ response: res, json: withOld(await res.json()) });
     });
-    await page.route("**/pos/staff", async (r) => {
-      marked = r.request().postDataJSON().confirmation.by;
-      old = false;
-      await r.fulfill({ json: await call("GET", "/pos/state") });
+    await page.route("**/pos/duty", async (r) => {
+      if (r.request().method() === "POST") {
+        marked = r.request().postDataJSON().confirmation.by;
+        old = false;
+        return r.fulfill({ json: await call("GET", "/pos/duty") });
+      }
+      const b = (await call("GET", "/pos/duty")) as { people: { name: string; stale: boolean }[] };
+      await r.fulfill({ json: { ...b, people: b.people.map((x) => ({ ...x, stale: old && x.name.startsWith("Татьяна") })) } });
     });
     // Касса узнаёт сама, без перезахода.
     await expect(warn).toBeVisible({ timeout: 20_000 });
@@ -419,7 +423,7 @@ test("601: общие продажи — отметка с прошлого дн
     await page.getByRole("button", { name: "Готово" }).click();
 
     await page.getByRole("button", { name: "Отметиться заново" }).click();
-    const crew = page.getByRole("dialog", { name: "Состав смены" });
+    const crew = dutyList(page);
     await expect(crew.getByText(/^отметка с прошлого дня, /)).toBeVisible();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(crew.getByText(/^отметка с прошлого дня, /)).toHaveCount(0);

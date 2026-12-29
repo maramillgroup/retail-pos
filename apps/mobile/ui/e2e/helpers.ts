@@ -172,6 +172,8 @@ async function centred(page: Page, where: string) {
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       while (walk.nextNode()) {
         const n = walk.currentNode;
+        // Число у значка стоит в его углу.
+        if ((n instanceof Element ? n : n.parentElement)?.closest(".m-badge")) continue;
         if (n instanceof Text && n.data.trim() && !n.parentElement?.closest(".uk-visually-hidden")) {
           const range = document.createRange();
           range.selectNodeContents(n);

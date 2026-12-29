@@ -9,6 +9,8 @@ import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
 import { Block, Chips, Empty, Failed, Header, IconBtn, Line, Loading, initial } from "../ui/parts";
 import { Row } from "../ui/Row";
+import { DutyButton, closeTillHref } from "@desktop/modules/duty/DutyButton";
+import { dutyIcon, dutySheet } from "../ui/duty";
 import { PersonSheet } from "./Profile";
 
 const REFRESH_MS = 60_000;
@@ -22,6 +24,7 @@ export function Home() {
   return (
     <>
       <Header title={tr("m.home")}>
+        <DutyButton env={env} icon={dutyIcon} frame={dutySheet} onCloseTill={(name) => go(closeTillHref(name))} />
         <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
         {/* Личный телефон менять не на кого. */}
         {!env.me.own_device && (

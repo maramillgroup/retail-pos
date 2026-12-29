@@ -3,6 +3,7 @@ import {
   Banner,
   CheckReceipt,
   DataTable,
+  DutyIcon,
   PickList,
   PosAsk,
   PosBack,
@@ -50,12 +51,6 @@ import {
   PosStat,
   PosToast,
   PosTotal,
-  PIN_FREE,
-  PIN_LENGTH,
-  PinBox,
-  PinCorner,
-  PinEntry,
-  SelectBox,
   Skeleton,
   StatusPill,
   formatDateTime,
@@ -73,11 +68,9 @@ import {
   plural,
   useNumbers,
   useScanner,
-  FaceButton,
   type ConfirmBy,
   type Column,
   type PosLine,
-  usePinFree,
 } from "@retail/ui-kit";
 import { showNotice } from "../../app/notice";
 import { noHas, noText, typedNo } from "../../app/docNumber";
@@ -102,7 +95,6 @@ import {
   type CheckView,
   type Confirmation,
   type CustomerFound,
-  type LockScreenUser,
   type PosState,
   type CashPayees,
   type QuoteView,
@@ -114,6 +106,7 @@ import {
 import { defaultSection } from "../../app/sections";
 import { isPlaceLabel, isPlaceQuery, noBarcodeText } from "../../app/scan";
 import { useLink, useReconnect } from "../../api/link";
+import { DutyButton, dutyChanged } from "../duty/DutyButton";
 import { REASON_OTHER } from "../../i18n/data";
 import { printReceipt } from "./receiptPrint";
 import { setHashQuietly } from "../../app/nav";
@@ -243,106 +236,15 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
     }, 5_000);
     return () => window.clearInterval(t);
   }, [waiting, env.session, load]);
+  // Кассу открыли, закрыли, кто-то отметился — число у значка «На смене» обновляется сразу (ADR-0128).
+  const crew = pos && `${pos.shift?.id ?? ""} ${pos.staff.map((s) => s.user_id).join(" ")}`;
+  useEffect(() => {
+    if (crew !== null) dutyChanged();
+  }, [crew]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
   if (!pos.shift) return <OpenShift env={env} pos={pos} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
   return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
-}
-
-/**
- * Бейдж или PIN-код сотрудника в окнах смены — тот же блок с кружками, что в окнах подтверждения (замечание 447): скан
- * бейджа — сразу; PIN — сначала сотрудник из списка, как на экране входа. `skip` — уже на смене, в списке их нет.
- */
-function BadgeField({ onBy, skip, okLabel }: { onBy: (by: Confirmation) => Promise<void>; skip: string[]; okLabel: string }) {
-  const free = usePinFree();
-  const [typed, setPin] = useState("");
-  const pin = free ? PIN_FREE : typed;
-  const [users, setUsers] = useState<LockScreenUser[]>([]);
-  const [who, setWho] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const pinRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    let live = true;
-    api
-      .lockScreenUsers(prefs.deviceToken() ?? "")
-      .then((r) => live && setUsers(r))
-      .catch(() => live && setErr(tr("pos.staff_load_failed_scan")));
-    return () => {
-      live = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (who) pinRef.current?.focus();
-  }, [who]);
-  const run = async (by: Confirmation | (() => Promise<Confirmation>)) => {
-    if (busy) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      await onBy(typeof by === "function" ? await by() : by);
-      setWho("");
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : tr("pos.failed"));
-    } finally {
-      setPin("");
-      setBusy(false);
-    }
-  };
-  useScanner((code) => {
-    const badge = code.toUpperCase();
-    setPin("");
-    if (BADGE.test(badge)) void run({ by: "badge", code: badge });
-    else setErr(tr("kit.pin_or_badge"));
-  });
-  const submit = () => {
-    if (!who) return setErr(tr("pos.pick_employee"));
-    if (pin.length !== PIN_LENGTH) return setErr(tr("kit.pin_or_badge"));
-    void run({ by: "pin", pin, user_id: who });
-  };
-  const rest = users.filter((u) => !skip.includes(u.user_id));
-  return (
-    <>
-      <PinBox>
-        <SelectBox
-          aria-label={tr("common.employee")}
-          value={who}
-          onChange={(e) => {
-            setWho(e.target.value);
-            setPin("");
-            setErr(null);
-          }}
-        >
-          <option value="" disabled>{users.length > 0 && rest.length === 0 ? tr("pos.all_on_shift") : tr("pos.pick_employee")}</option>
-          {rest.map((u) => (
-            <option key={u.user_id} value={u.user_id}>
-              {u.display_name} — {u.role_name}
-            </option>
-          ))}
-        </SelectBox>
-        {!free && (
-          <PinEntry
-            place="dialog"
-            inputRef={pinRef}
-            value={pin}
-            invalid={err !== null}
-            onChange={(v) => {
-              setPin(v);
-              setErr(null);
-            }}
-            onSubmit={submit}
-            onReject={() => setErr(tr("kit.pin_digits_only"))}
-            corner={<PinCorner who={who} disabled={busy} onAsk={(ask) => void run(ask)} />}
-          />
-        )}
-        <FaceButton who={who} disabled={busy} onAsk={(ask) => void run(ask)} />
-        <PosError>{err}</PosError>
-      </PinBox>
-      <PosButton kind="go" disabled={busy} onClick={submit}>
-        {okLabel}
-      </PosButton>
-    </>
-  );
 }
 
 /**
@@ -550,6 +452,14 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       .catch((e: unknown) => setNotice({ kind: "error", text: errText(env, e, tr("pos.order_failed")) ?? "" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // «Закончить» у последнего в кассе нажали на другом экране — сразу закрытие смены (ADR-0128).
+  useEffect(() => {
+    const name = hashParam(window.location.hash, "close");
+    if (!name) return;
+    setHashQuietly("#/pos");
+    void closeShift(name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Не отмечен на смене — продавать нельзя (замечание 429). Кто вошёл, программа знает: отмечает его сама с первой
   // оплатой или продолженным чеком, без окна и PIN-кода (ADR-0113).
   const join = async (): Promise<PosState | null> => {
@@ -564,7 +474,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       return null;
     }
   };
-  /** «Отметиться заново»: себя — сразу, остальных — в «Составе смены». */
+  /** «Отметиться заново»: себя — сразу, остальных — в окне «На смене». */
   const markAgain = () => (pos.staff.some((s) => s.stale && s.user_id === env.me.user_id) ? void join() : setModal({ kind: "crew" }));
   /** Нажали «Оплатить» — вошедший отмечен, и оплата продолжается, когда касса узнала об этом. */
   const [payAfterJoin, setPayAfterJoin] = useState(false);
@@ -977,6 +887,13 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   const closeShift = async (last?: string) => {
     if (await hold()) setModal({ kind: "close", last });
   };
+  /** «На смене»: пока окно открыто, клавиши и сканер кассы заняты им. */
+  const duty = {
+    open: modal?.kind === "crew",
+    onOpen: (v: boolean) => setModal(v ? { kind: "crew" } : null),
+    onCloseTill: (name: string) => void closeShift(name),
+    onChanged: () => void refresh().catch(() => undefined),
+  };
   // Покупатель отложенного чека; без права искать покупателей — только имя, чтобы чек его не потерял.
   const heldCustomer = async (c: CheckView): Promise<CustomerFound | null> => {
     if (!c.customer || c.customer.name === null) return null;
@@ -1140,6 +1057,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     payNow,
     hold,
     closeShift,
+    duty,
     resume,
     onScanKey,
     view,
@@ -1210,10 +1128,10 @@ function Sale(props: SaleProps) {
     <>
       <PosScreen
         mode="sale"
-        covered={modal !== null}
+        covered={modal !== null && modal.kind !== "crew"}
         bar={
           <>
-            {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи и четыре значка с
+            {/* Шапка по ТЗ ревизии 255 (замечание 326): слева «←» и «Касса», справа точка связи, «На смене» (ADR-0128) и три значка с
                 подсказками; на узком окне — точка и ☰ с теми же пунктами. Между «Касса» и точкой связи — новое уведомление, колокольчик —
                 первым из значков (ADR-0084). */}
             <PosBack label={tr("pos.to_home")} onClick={() => (window.location.hash = "#/home")} />
@@ -1221,15 +1139,14 @@ function Sale(props: SaleProps) {
             <PosFill>{env.notes && <TillAlert session={env.session} notes={env.notes} hold={modal !== null} />}</PosFill>
             <PosLink online={!link.offline} onlineOnly={link.localFailed} />
             {env.notes && <TillBell session={env.session} notes={env.notes} />}
+            <DutyButton env={env} icon={(p) => <DutyIcon till {...p} />} {...sale.duty} />
             <span className="uk-rmk__icons uk-rmk__wide-only">
-              <PosBarIcon icon="user" label={tr("pos.shift_crew")} onClick={() => setModal({ kind: "crew" })} />
               <PosBarIcon icon="info" label={tr("pos.shift_report")} onClick={() => setModal({ kind: "report" })} />
               <PosBarIcon icon="lock" label={tr("pos.lock_till")} onClick={() => env.onLock(tr("pos.till_locked"))} />
               {can("pos.shift.open_close") && <PosBarIcon icon="exit" label={tr("pos.close_shift")} onClick={() => void closeShift()} />}
             </span>
             <PosMenu
               items={[
-                { text: tr("pos.shift_crew"), onClick: () => setModal({ kind: "crew" }) },
                 { text: tr("pos.shift_report"), onClick: () => setModal({ kind: "report" }) },
                 { text: tr("pos.lock_till"), onClick: () => env.onLock(tr("pos.till_locked")) },
                 ...(can("pos.shift.open_close") ? [{ text: tr("pos.close_shift"), danger: true, separated: true, onClick: () => void closeShift() }] : []),
@@ -1437,7 +1354,6 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
     less,
     drop,
     hold,
-    closeShift,
     resume,
     view,
     total,
@@ -1658,7 +1574,6 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
             else void refresh();
           }}
         />}
-      {modal?.kind === "crew" && <CrewDialog env={env} pos={pos} setPos={setPos} onCloseShift={(last) => void closeShift(last)} onClose={() => setModal(null)} />}
       {modal?.kind === "report" && <ReportDialog env={env} onClose={() => setModal(null)} />}
       {toast && <PosToast message={toast} onDone={() => setToast(null)} />}
     </>
@@ -2970,90 +2885,6 @@ function ReportDialog({ env, onClose }: { env: PosEnv; onClose: () => void }) {
         <PrintArea className="uk-print-area--receipt">
           <CheckReceipt tape={prefs.receiptTape()} logo={look?.logo} size={look?.size} store={env.me.store_name} title={tr("pos.shift_report_no", { s: noText(s.number) })} meta={[formatDateTime(new Date().toISOString()), tr("pos.not_fiscal")]} lines={[]} totals={rows.slice(1)} />
         </PrintArea>
-      )}
-    </PosModal>
-  );
-}
-
-/**
- * Состав смены (макет RMK, окно 520 px): строки с «Окончание работы» — с PIN-кодом или бейджем (ADR-0098), бейдж или
- * PIN — начало работы. Последний уходит только с закрытием смены (замечание 903); доступ закрыли единственному на
- * смене — окно говорит, что она открыта, и предлагает закрыть.
- */
-function CrewDialog({ env, pos, setPos, onCloseShift, onClose }: { env: PosEnv; pos: PosState; setPos: (p: PosState) => void; onCloseShift: (last?: string) => void; onClose: () => void }) {
-  const canClose = env.me.permissions.includes("pos.shift.open_close");
-  const [err, setErr] = useState<string | null>(null);
-  const [leave, setLeave] = useState<{ id: string; name: string } | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [users, setUsers] = useState<LockScreenUser[] | null>(null);
-  useEffect(() => {
-    void api.lockScreenUsers(prefs.deviceToken() ?? "").then(setUsers, () => undefined);
-  }, []);
-  const here = pos.staff.filter((s) => !s.stale).map((s) => s.user_id);
-  // Бейдж отмечает сразу, без кнопки «Отметить сотрудника»; на личном устройстве отмечать некого.
-  useScanner((code) => {
-    const badge = code.toUpperCase();
-    if (!BADGE.test(badge)) return;
-    setErr(null);
-    void api.addStaff(env.session, { by: "badge", code: badge }).then(setPos, (e: unknown) => setErr(errText(env, e, tr("pos.failed"))));
-  }, !adding && !leave && !env.me.own_device);
-  if (adding)
-    return (
-      <PosModal title={tr("pos.add_staff")} width={520} onClose={() => setAdding(false)}>
-        <BadgeField
-          okLabel={tr("pos.add_staff_ok")}
-          skip={here}
-          onBy={async (by) => {
-            setPos(await api.addStaff(env.session, by));
-            setAdding(false);
-          }}
-        />
-      </PosModal>
-    );
-  if (leave)
-    return (
-      <PosConfirm
-        right="pos.shift.staff_end"
-        self={leave.id}
-        title={tr("pos.end_work_question", { leave: leave.name })}
-        text={tr("pos.end_work_hint")}
-        okLabel={tr("pos.end_work_ok")}
-        onConfirm={async (by) => {
-          setPos(await api.endStaff(env.session, leave.id, confirmation(by)));
-          setLeave(null);
-        }}
-        onClose={() => setLeave(null)}
-      />
-    );
-  return (
-    <PosModal title={tr("pos.shift_crew")} width={520} noScan={false} onClose={onClose}>
-      {pos.shift && pos.staff.length === 0 && (
-        <>
-          <PosNote>{tr("pos.crew_empty", { shift: noText(pos.shift.number) })}</PosNote>
-          {canClose && (
-            <PosButton kind="go" onClick={() => onCloseShift()}>
-              {tr("pos.close_shift")}
-            </PosButton>
-          )}
-        </>
-      )}
-      {pos.staff.map((s) => (
-        <PosStaff
-          key={s.user_id}
-          name={s.name}
-          note={s.stale ? tr("pos.stale_since", { at: formatDateTime(s.started_at) }) : tr("common.since", { startedAt: hhmm(s.started_at) })}
-          action={
-            <PosButton kind="plain" small onClick={() => (pos.staff.length > 1 ? setLeave({ id: s.user_id, name: s.name }) : canClose ? onCloseShift(s.name) : setErr(tr("pos.last_needs_right")))}>
-              {tr("pos.end_work")}
-            </PosButton>
-          }
-        />
-      ))}
-      {err && <PosError>{err}</PosError>}
-      {!env.me.own_device && (users === null || users.some((u) => !here.includes(u.user_id))) && (
-        <PosButton kind="plain" onClick={() => setAdding(true)}>
-          {tr("pos.add_staff")}
-        </PosButton>
       )}
     </PosModal>
   );
