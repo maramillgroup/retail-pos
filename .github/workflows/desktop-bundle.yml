@@ -21,7 +21,8 @@ jobs:
         include:
           - os: windows-latest
             args: ""
-          - os: macos-latest
+          # macos-latest бывает занята часами: другую машину на Apple Silicon задаёт переменная Actions MAC_RUNNER.
+          - os: ${{ vars.MAC_RUNNER || 'macos-latest' }}
             args: "--target aarch64-apple-darwin"
     runs-on: ${{ matrix.os }}
     steps:
