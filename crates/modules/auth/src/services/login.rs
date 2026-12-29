@@ -57,7 +57,7 @@ async fn owner_by_password(db: &Db, email: &str, password: &str) -> AppResult<Ve
     if let Some(until) = locked.filter(|u| *u > now) {
         return Err(AppError::TooMany(i18n::t!(
             "login-too-many-wrong",
-            minutes = minutes_left(until, now)
+            minutes = platform::error::minutes_up(seconds_left(until, now))
         )));
     }
     let mut owners = repo::owners_by_email(&mut tx, email).await?;
@@ -248,7 +248,7 @@ pub(crate) async fn pin_attempt(
     now: DateTime<Utc>,
 ) -> AppResult<Result<(), AppError>> {
     if let Some(until) = user.pin_locked_until.filter(|u| *u > now) {
-        return Ok(Err(AppError::Locked(minutes_left(until, now))));
+        return Ok(Err(AppError::Locked(seconds_left(until, now))));
     }
     if secret::verify(entered, &user.pin_hash) {
         repo::reset_pin_failures(tx, user.id).await?;
@@ -288,15 +288,14 @@ pub(crate) async fn pin_attempt(
         .await?;
     }
     Ok(Err(match locked {
-        Some(until) => AppError::Locked(minutes_left(until, now)),
+        Some(until) => AppError::Locked(seconds_left(until, now)),
         None => AppError::WrongPin,
     }))
 }
 
-/// Сколько минут осталось до конца паузы, с округлением вверх.
-fn minutes_left(until: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
-    let secs = (until - now).num_seconds().max(0);
-    (secs + 59) / 60
+/// Сколько секунд осталось до конца паузы, с округлением вверх.
+fn seconds_left(until: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
+    ((until - now).num_milliseconds().max(0) + 999) / 1000
 }
 
 /// Вход по бейджу: сканирование кода на экране блокировки (ТЗ 8.8).
@@ -517,15 +516,15 @@ pub async fn roles(db: &Db, ctx: &Ctx) -> AppResult<Vec<contracts::api::RoleSumm
 
 #[cfg(test)]
 mod tests {
-    use super::minutes_left;
+    use super::seconds_left;
     use chrono::{Duration, Utc};
 
     #[test]
-    fn minutes_left_rounds_up() {
+    fn time_left_rounds_up() {
         let now = Utc::now();
-        assert_eq!(minutes_left(now + Duration::minutes(5), now), 5);
-        assert_eq!(minutes_left(now + Duration::seconds(61), now), 2);
-        assert_eq!(minutes_left(now + Duration::seconds(1), now), 1);
-        assert_eq!(minutes_left(now - Duration::seconds(10), now), 0);
+        assert_eq!(seconds_left(now + Duration::minutes(5), now), 300);
+        assert_eq!(seconds_left(now + Duration::milliseconds(1), now), 1);
+        assert_eq!(seconds_left(now - Duration::seconds(10), now), 0);
+        assert_eq!([300, 61, 1, 0].map(platform::error::minutes_up), [5, 2, 1, 0]);
     }
 }

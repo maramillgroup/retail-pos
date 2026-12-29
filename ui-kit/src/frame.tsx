@@ -19,6 +19,8 @@ export interface StoreMenuItem {
   onClick?: () => void;
   /** Пункт, который появится позже: серый, без действия (макет TopBar «Другие магазины — позже»). */
   later?: boolean;
+  /** Кнопкой в цвет темы: «Сменить сотрудника» на общем компьютере (ADR-0118). */
+  main?: boolean;
 }
 
 /**
@@ -161,7 +163,7 @@ export function TopBar({
                     key={m.label}
                     type="button"
                     role="menuitem"
-                    className="uk-store__item"
+                    className={m.main ? "uk-store__item uk-store__item--main" : "uk-store__item"}
                     onClick={() => {
                       setOpen(false);
                       m.onClick?.();

@@ -15,7 +15,6 @@ async function enter(page: Page) {
   await resetViews(page, seed.users["Дарья"].badge);
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   return apiAs(page, seed.users["Дарья"].badge);
 }
@@ -119,7 +118,7 @@ test("товар в приёмке: продавцу «Изменить» не �
   await receiveShoe(call, `Лоферы ${tag}`, "37", tag);
   const { rows } = await call<{ rows: { id: string }[] }>("GET", `/stock/receipts?q=${encodeURIComponent(tag)}`);
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await scanCode(page, seed.users["Татьяна"].badge);
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   await go(page, `#/stock/receipts/${rows[0].id}`);

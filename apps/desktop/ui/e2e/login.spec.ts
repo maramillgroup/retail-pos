@@ -25,31 +25,29 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
 
   test("экран блокировки: сотрудник из списка (имя и роль) и вход по временному PIN", async () => {
     // «Сотрудник» — список ui-kit (замечание 10 к b1.4).
-    await expect(page.getByRole("button", { name: "Войти" })).toBeDisabled();
+    // Кнопки «Войти» нет: входит четвёртая цифра (ADR-0118); пока сотрудник не выбран, цифры не нажимаются.
+    await expect(page.getByRole("button", { name: "Войти" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "5", exact: true })).toBeDisabled();
     await shots(page, "02-lock");
     await page.getByRole("button", { name: "Сотрудник", exact: true }).click();
     const who = page.getByRole("listbox", { name: "Сотрудник" });
     await expect(who.getByRole("option")).toHaveText(["Дарья С. — Владелец", "Марина — Управляющий", "Татьяна — Продавец"]);
     await who.getByRole("option", { name: "Дарья С. — Владелец", exact: true }).click();
     await typePin(page, seed.users["Дарья"].pin === "0000" ? "1111" : "0000");
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
     await typePin(page, seed.users["Дарья"].pin);
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
   });
 
   test("обязательная смена временного PIN: простой отклоняется", async () => {
     await shots(page, "03-change-pin");
     await page.getByLabel("Новый PIN-код", { exact: true }).fill("1234");
-    await page.getByLabel("Новый PIN-код ещё раз").fill("1234");
-    await page.getByRole("button", { name: "Сохранить" }).click();
+    await page.getByLabel("Повторите новый PIN-код").fill("1234");
     await expect(page.getByRole("alert")).toContainText("Слишком простой PIN-код");
     // После ошибки поля PIN пустые (замечание 23 к b1.2).
     await expect(page.getByLabel("Новый PIN-код", { exact: true })).toHaveValue("");
     await page.getByLabel("Новый PIN-код", { exact: true }).fill("4821");
-    await page.getByLabel("Новый PIN-код ещё раз").fill("4821");
-    await page.getByRole("button", { name: "Сохранить" }).click();
+    await page.getByLabel("Повторите новый PIN-код").fill("4821");
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   });
 
@@ -113,7 +111,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await expect(page.getByRole("button", { name: "Роль", exact: true })).toContainText("Управляющий");
   });
 
-  test("меню значков; меню магазина — «Мой профиль» (свой PIN-код, ссылка на внешний вид), «Сменить пользователя», версия", async () => {
+  test("меню значков; меню магазина — «Сменить сотрудника», «Мой профиль» (свой PIN-код, ссылка на внешний вид), «Заблокировать», версия", async () => {
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
     await page.getByRole("button", { name: "Меню: полное, иконки или скрытое" }).click();
@@ -137,14 +135,13 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
 
   test("смена пользователя: продавец входит по бейджу (сканер) и видит только свои разделы", async () => {
     await page.locator(".uk-store__btn").click();
-    await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+    await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
     await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
     await scanCode(page, seed.users["Татьяна"].badge);
     await expect(page.getByRole("heading", { name: "Задайте свой PIN-код" })).toBeVisible();
     await page.getByLabel("Временный PIN-код").fill(seed.users["Татьяна"].pin);
     await page.getByLabel("Новый PIN-код", { exact: true }).fill("5937");
-    await page.getByLabel("Новый PIN-код ещё раз").fill("5937");
-    await page.getByRole("button", { name: "Сохранить" }).click();
+    await page.getByLabel("Повторите новый PIN-код").fill("5937");
     const menu = page.getByRole("navigation", { name: "Главное меню" });
     await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Персонал", "Помощник"]);
     await shots(page, "06-shell-seller");

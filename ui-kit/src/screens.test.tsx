@@ -515,13 +515,13 @@ describe("верхняя полоса (макет TopBar)", () => {
         onForward={() => {}}
         userName="Михаил"
         userLine="Владелец"
-        menu={[{ label: "Сменить пользователя" }, { label: "Другие магазины — позже", later: true }]}
+        menu={[{ label: "Сменить сотрудника" }, { label: "Другие магазины — позже", later: true }]}
       />,
     );
     expect(screen.getByRole("link", { name: "Склад" })).toBeTruthy();
     expect(screen.getByText("Приёмка № 13").getAttribute("aria-current")).toBe("page");
     fireEvent.click(screen.getByRole("button", { name: "Михаил" }));
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Сменить пользователя"]);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Сменить сотрудника"]);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
   });

@@ -13,7 +13,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -76,15 +75,16 @@ test("«Устройства» внутри раздела: чужое отвя�
   await expect(row).toHaveCount(0);
 
   await go(page, "#/settings/security/login");
-  const password = await openSetting(page, "Пароль владельца");
-  await password.getByLabel("Прежний пароль").fill("wrong-password-1");
+  await openSetting(page, "Пароль владельца");
+  const password = page.getByRole("dialog", { name: "Пароль владельца" });
+  await password.getByLabel("Старый пароль").fill("wrong-password-1");
   await password.getByLabel("Новый пароль, от 10 символов").fill("another-password-1");
-  await password.getByLabel("Новый пароль ещё раз").fill("another-password-2");
-  await password.getByRole("button", { name: "Сменить пароль" }).click();
+  await password.getByLabel("Повторите новый пароль").fill("another-password-2");
+  await password.getByRole("button", { name: "Сохранить" }).click();
   await expect(password).toContainText("Пароли не совпадают");
-  await password.getByLabel("Новый пароль ещё раз").fill("another-password-1");
-  await password.getByRole("button", { name: "Сменить пароль" }).click();
-  await expect(password).toContainText("Прежний пароль неверен");
+  await password.getByLabel("Повторите новый пароль").fill("another-password-1");
+  await password.getByRole("button", { name: "Сохранить" }).click();
+  await expect(password).toContainText("Старый пароль неверен");
 });
 
 test("«Компания»: контакты, часы работы, НДС и счёт сохраняются сразу; ошибка счёта — у поля", async ({ page }) => {

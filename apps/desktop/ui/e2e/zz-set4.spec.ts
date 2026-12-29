@@ -12,7 +12,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -261,20 +260,19 @@ test("45: телефон поставщика — подсказка маско�
   await card.getByRole("button", { name: "Отмена" }).click();
 });
 
-test("186: «Сменить пользователя» — «Отмена» возвращает к работе; после перезапуска последний сотрудник уже выбран", async ({ page }) => {
+test("186: «Сменить сотрудника» — «Назад» возвращает к работе; после перезапуска последний сотрудник уже выбран", async ({ page }) => {
   await enter(page);
   await stockTab(page, "Приёмка");
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Отмена" }).click();
+  await page.getByRole("button", { name: "Назад" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
-  // Перезапуск: сессия только в памяти — экран входа, Дарья уже выбрана, «Отмены» нет.
+  // Перезапуск: сессия только в памяти — экран входа, Дарья уже выбрана, «Назад» нет.
   await page.reload();
   await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Дарья С. — Владелец");
-  await expect(page.getByRole("button", { name: "Отмена" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Назад" })).toHaveCount(0);
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 });

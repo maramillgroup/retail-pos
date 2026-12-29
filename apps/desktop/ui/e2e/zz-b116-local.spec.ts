@@ -40,7 +40,6 @@ test("460: работа без связи не запустилась — вид
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
   const told = page.waitForResponse((r) => r.url().endsWith("/notify/client-events"));
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 
   // Не «На связи»: без интернета программа здесь работать не будет.

@@ -555,6 +555,8 @@ export class RequestError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Через сколько секунд можно повторить: пауза после неверных PIN-кодов. */
+    readonly retryAfter: number | null = null,
   ) {
     super(message);
   }
@@ -608,7 +610,7 @@ async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body
     const e = (data ?? {}) as Partial<ApiError>;
     // В журнал — адрес, код и текст ошибки, без тела запроса (ПДн, PIN).
     journal("api", `${method} ${pathOf(path)} — ${resp.status} ${e.code ?? ""} ${e.message ?? ""}`);
-    throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }));
+    throw new RequestError(resp.status, e.code ?? "error", e.message ?? tr("app.server_error_status", { status: resp.status }), e.retry_after ?? null);
   }
   // Операция проведена — уведомления о ней появятся через пару секунд, не дожидаясь очередной проверки (ADR-0084).
   if (method === "POST" && !/^\/(notify|sync)\/|quote|search/.test(path)) window.dispatchEvent(new Event(CHANGED_EVENT));

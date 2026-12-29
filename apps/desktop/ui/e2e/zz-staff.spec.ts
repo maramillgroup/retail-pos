@@ -16,7 +16,6 @@ async function enter(page: Page, who = "Дарья С. — Владелец", pi
   await resetViews(page, seed.users["Дарья"].badge);
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 

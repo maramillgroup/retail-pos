@@ -18,7 +18,7 @@ const WINDOWS = [
 ] as const;
 
 async function fits(page: Page, state: string) {
-  const enter = page.getByRole("button", { name: "Войти" });
+  const zero = page.getByRole("button", { name: "0", exact: true });
   for (const [width, height] of WINDOWS) {
     await page.setViewportSize({ width, height });
     for (const big of [false, true]) {
@@ -30,7 +30,7 @@ async function fits(page: Page, state: string) {
       });
       expect(hidden, `${state}: ${width}×${height}, масштаб ${big ? 115 : 100} % — прокрутка`).toBeLessThanOrEqual(0);
       await wholly(page.locator(".uk-brand-mark"));
-      await wholly(enter);
+      await wholly(zero);
       // Цифры остаются удобными для нажатия.
       const key = await page.getByRole("button", { name: "5", exact: true }).boundingBox();
       expect(key?.height ?? 0).toBeGreaterThanOrEqual(40);
@@ -39,7 +39,7 @@ async function fits(page: Page, state: string) {
   }
 }
 
-test("1025: вход помещается в окно целиком — обычный, с ошибкой и с «Отмена»", async ({ page }) => {
+test("1025: вход помещается в окно целиком — обычный, с ошибкой и с «Назад»", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
@@ -49,20 +49,18 @@ test("1025: вход помещается в окно целиком — обы�
 
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "1111");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
   await fits(page, "неверный PIN-код");
 
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-  await expect(page.getByRole("button", { name: "Отмена" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
+  await expect(page.getByRole("button", { name: "Назад" })).toBeVisible();
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "1111");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
   await fits(page, "смена пользователя, неверный PIN-код");
-  await wholly(page.getByRole("button", { name: "Отмена" }));
+  await wholly(page.getByRole("button", { name: "Назад" }));
 });

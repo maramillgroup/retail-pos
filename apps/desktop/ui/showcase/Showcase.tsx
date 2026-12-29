@@ -132,7 +132,7 @@ function Top({ crumbs }: { crumbs: { label: string; href?: string }[] }) {
       userName="Михаил"
       userLine="Владелец"
       menu={[
-        { label: "Сменить пользователя", icon: "lock" },
+        { label: "Сменить сотрудника", icon: "lock" },
         { label: "Сменить свой PIN-код", icon: "key" },
         { label: "Настройки", icon: "settings" },
         { label: "Другие магазины — позже", later: true },

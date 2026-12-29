@@ -54,11 +54,9 @@ async function login() {
     await page.getByRole("option", { name: NAMES[ROLE] ?? new RegExp(ROLE) }).first().click();
     await page.locator("input").first().focus().catch(() => {});
     await page.keyboard.type(cfg.pins[ROLE] ?? "4826"); 
-    await page.getByRole("button", { name: "Войти" }).click().catch(() => {});
   } else if (!(await nav.isVisible().catch(() => false))) {
     const list = page.locator('[aria-haspopup="listbox"]').first();
     if (await list.isVisible().catch(() => false)) { await list.click(); await page.getByRole("option", { name: NAMES[ROLE] ?? new RegExp(ROLE) }).first().click(); }
-    await page.getByRole("button", { name: "Войти" }).click();
   }
   await sleep(2000);
 }

@@ -12,7 +12,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -42,10 +41,9 @@ test("303, 304: управляющий — «Связь и копии» по п�
   await expect(tabs().getByRole("link", { name: "Связь и копии" })).toBeVisible();
 
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await pick(page, "Сотрудник", "Марина — Управляющий");
   await typePin(page, "7395");
-  await page.getByRole("button", { name: "Войти" }).click();
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await expect(tabs().getByRole("link", { name: "Профиль компании" })).toBeVisible();
   await expect(tabs()).not.toContainText("Помощник");

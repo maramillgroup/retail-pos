@@ -12,7 +12,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -132,8 +131,8 @@ test("16: поставщик в шапке приёмки — список ui-ki
 test("38, 69: на экране входа «Подключить другой магазин» нет — только в «Настройки › Связь и копии» с PIN владельца", async ({ page }) => {
   await enter(page);
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
-  await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
+  await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Подключить другой магазин" })).toHaveCount(0);
 });
 

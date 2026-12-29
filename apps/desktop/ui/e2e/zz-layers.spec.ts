@@ -55,7 +55,6 @@ test.describe.serial("слои и нажатия", () => {
     await resetViews(page, seed.users["Дарья"].badge);
     await pick(page, "Сотрудник", "Дарья С. — Владелец");
     await typePin(page, "4821");
-    await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   });
 

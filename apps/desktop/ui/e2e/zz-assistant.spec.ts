@@ -84,7 +84,7 @@ async function enter(page: Page, badge: string) {
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
-  await expect(page.getByText("Отсканируйте свой бейдж")).toBeVisible();
+  await expect(page.getByText("Выберите сотрудника или отсканируйте бейдж")).toBeVisible();
   await scanCode(page, badge);
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }

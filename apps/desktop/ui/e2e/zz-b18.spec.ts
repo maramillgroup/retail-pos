@@ -14,7 +14,6 @@ async function enter(page: Page, who = "Дарья С. — Владелец", pi
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -202,17 +201,17 @@ test("192–195: без связи — последние данные спис�
   await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByRole("img", { name: "На связи" })).toBeVisible({ timeout: 15_000 });
 });
 
-test("186: «Смена пользователя» — прежний сотрудник уже выбран, вернуться можно только его PIN-кодом", async ({ page }) => {
+test("186: «Смена сотрудника» — не выбран никто, входят PIN-кодом из списка (ADR-0118)", async ({ page }) => {
   await enter(page);
   await page.locator(".uk-store__btn").first().click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toContainText("Дарья С. — Владелец");
+  await expect(page.getByRole("heading", { name: "Смена сотрудника" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Сотрудник", exact: true })).toHaveText("Выберите сотрудника");
+  await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "0000");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("alert")).toContainText("Неверный PIN-код");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 });
 
@@ -363,10 +362,9 @@ test("184, 185: продавец в чужом черновике — сразу
   const doc = await call(page.request, "POST", "/stock/receipts", { session: owner }, { doc_date: new Date().toISOString().slice(0, 10), lines: [{ sku_id: sku, qty: 1 }] });
   // Входит продавец.
   await page.locator(".uk-store__btn").first().click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
   await pick(page, "Сотрудник", "Татьяна — Продавец");
   await typePin(page, "5937");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   await page.evaluate((id) => {
     window.location.hash = `#/stock/receipts/${id}`;
@@ -466,11 +464,13 @@ test("175: «Мой профиль» — без «Отмена · Сохрани
   await page.getByRole("menuitem", { name: "Мой профиль" }).click();
   const profile = page.getByRole("dialog", { name: "Мой профиль" });
   await expect(profile.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
-  await expect(profile.getByLabel("Текущий PIN-код")).toHaveCount(0);
+  await expect(profile.getByLabel("Старый PIN-код")).toHaveCount(0);
   await profile.getByRole("button", { name: "Сменить PIN-код" }).click();
-  await expect(profile.getByLabel("Текущий PIN-код")).toBeVisible();
-  await profile.getByRole("button", { name: "Отмена" }).click();
-  await expect(profile.getByLabel("Текущий PIN-код")).toHaveCount(0);
+  const change = page.getByRole("dialog", { name: "Смена PIN-кода" });
+  await expect(change.getByLabel("Старый PIN-код")).toBeVisible();
+  await expect(change.getByRole("button", { name: "Сохранить" })).toHaveCount(0);
+  await change.getByRole("button", { name: "Отмена" }).click();
+  await expect(change).toHaveCount(0);
   await expect(profile.getByRole("button", { name: "Сменить PIN-код" })).toBeVisible();
 });
 
@@ -816,7 +816,6 @@ test("159, 160: цифры в окне PIN-кода открывает «Пок�
   await page.reload();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   await page.evaluate(() => {
     window.location.hash = "#/settings/sync";

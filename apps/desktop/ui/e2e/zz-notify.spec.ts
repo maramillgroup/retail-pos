@@ -16,7 +16,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -29,7 +28,6 @@ test("уведомление «Смена закрыта с расхождени
   await page.reload();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   const bell = page.getByRole("button", { name: /^Уведомления: непрочитанных \d+$/ });
   await expect(bell).toBeVisible();
   const before = Number(((await bell.getAttribute("aria-label")) ?? "").replace(/\D/g, ""));

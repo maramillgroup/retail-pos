@@ -696,3 +696,35 @@ a.uk-feed__row:hover { background: var(--row-hover); }
 .uk-kpis--six { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 /* Что изменится в правах роли — строками в окне подтверждения (замечание 571). */
 .uk-role-diff { display: block; margin-top: 8px; }
+/* Сотрудник строкой и списком на экране входа, пауза после неверных PIN-кодов, шаги над полями (ADR-0118). */
+.uk-emp { display: flex; align-items: center; gap: var(--space-3); text-align: left; min-width: 0; }
+.uk-emp__mark { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-soft-ink); font-weight: 700; }
+.uk-emp__mark::before { content: attr(data-letter); }
+.uk-emp__text { display: grid; min-width: 0; line-height: 1.25; }
+.uk-emp__text b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uk-emp__text small { font-size: var(--text-13); font-weight: 500; color: var(--ink-2); }
+.uk-emp-pick { display: block; width: 100%; }
+.uk-emp-pick .uk-pick, .uk-emp-pick .uk-pick__btn { width: 100%; }
+.uk-emp-pick .uk-pick__btn { min-height: 56px; border-radius: var(--radius-lg); padding-left: var(--space-3); }
+.uk-emp-pick .uk-pick__opt { padding: var(--space-2) var(--space-3); }
+.uk-center-screen .uk-lock-card > .uk-emp { min-height: 40px; }
+.uk-lock-pause { width: 100%; box-sizing: border-box; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--warn-soft); color: var(--warn); display: grid; text-align: center; font-size: var(--text-14); }
+.uk-lock-pause b { font-size: var(--text-section); font-variant-numeric: tabular-nums; }
+.uk-lock-hint { min-height: 1.4em; font-size: var(--text-14); color: var(--ink-2); }
+.uk-lock-hint[role="alert"] { color: var(--danger); font-weight: 650; }
+.uk-store__item--main { justify-content: center; margin: var(--space-1) 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.uk-store__item--main:hover { background: var(--accent); color: var(--on-accent); filter: brightness(1.06); }
+.uk-fsteps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+/* Полоса шага — тенью: надпись остаётся по центру кнопки, а кнопка не меньше пальца. */
+.uk-fsteps button { min-height: 44px; padding: 0; border: 0; box-shadow: inset 0 5px 0 var(--line); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-13); text-align: left; cursor: pointer; }
+.uk-fsteps [data-done] { box-shadow: inset 0 5px 0 var(--accent); }
+.uk-fsteps [aria-current] { color: var(--accent-ink); font-weight: 700; }
+.uk-pass { position: relative; display: block; }
+.uk-pass .uk-input { width: 100%; padding-right: 104px; }
+.uk-pass button { position: absolute; right: 4px; top: 0; bottom: 0; padding: 0 var(--space-3); border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: var(--text-14); font-weight: 600; cursor: pointer; }
+/* Поля PIN-кода одно под другим — полосой, как поля ввода; у ошибки — красной рамкой. */
+.uk-pin-form .uk-pin-field { align-items: stretch; text-align: left; }
+.uk-pin-form .uk-pin-input { align-self: stretch; border-radius: var(--radius-lg); background: var(--field); }
+.uk-pin-form .uk-pin-input:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.uk-pin-form .uk-field--err .uk-pin-input { box-shadow: inset 0 0 0 2px var(--danger); }
+.uk-newpass { display: flex; flex-direction: column; gap: var(--space-3); }

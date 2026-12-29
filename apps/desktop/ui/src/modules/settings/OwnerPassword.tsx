@@ -1,71 +1,95 @@
-import { useState, type FormEvent } from "react";
-import { Banner, Button, SettingLine, TextField } from "@retail/ui-kit";
+import { useState, type ReactNode } from "react";
+import { Button, FormPanel, PasswordField, SettingLine } from "@retail/ui-kit";
 import { api, RequestError } from "../../api/client";
+import { useRestoreForm } from "../../app/CreateStore";
+import { NewPassword, NO_PASSWORD, type PasswordStep } from "../../app/NewPassword";
+import { PASSWORD_MIN, useSignupInfo } from "../../app/ownerEntry";
 import { tr } from "../../i18n";
 import { note } from "./saveNote";
 
-const EMPTY = { current: "", next: "", again: "" };
-
-/** Пароль владельца: нужен, чтобы подключить устройство. Меняет сам владелец, зная прежний (ADR-0109). */
+/** Пароль владельца: нужен, чтобы подключить устройство. Меняет сам владелец, зная старый (ADR-0109, ADR-0118). */
 export function OwnerPassword({ session }: { session: string }) {
-  const [v, setV] = useState(EMPTY);
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const field = (key: keyof typeof EMPTY, label: string, complete: string) => (
-    <TextField
-      label={label}
-      type="password"
-      autoComplete={complete}
-      required
-      value={v[key]}
-      onChange={(e) => {
-        setError(null);
-        setV({ ...v, [key]: e.target.value });
-      }}
-    />
+  const [open, setOpen] = useState<"change" | "restore" | null>(null);
+  const done = () => {
+    setOpen(null);
+    note(tr("settings.password_changed"));
+  };
+  return (
+    <>
+      <SettingLine name={tr("settings.owner_password")} summary={tr("settings.owner_password_text")} open={false} onToggle={() => setOpen("change")}>
+        <></>
+      </SettingLine>
+      {open === "change" && <ChangeWindow session={session} onDone={done} onForgot={() => setOpen("restore")} onClose={() => setOpen(null)} />}
+      {open === "restore" && <RestoreWindow onDone={done} onClose={() => setOpen(null)} />}
+    </>
   );
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+}
+
+function ChangeWindow({ session, onDone, onForgot, onClose }: { session: string; onDone: () => void; onForgot: () => void; onClose: () => void }) {
+  const { mail } = useSignupInfo();
+  const [v, setV] = useState(NO_PASSWORD);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<{ at: PasswordStep; text: string } | null>(null);
+  const save = async () => {
     if (busy) return;
-    if (v.next !== v.again) {
-      setError(tr("settings.password_differs"));
-      return;
-    }
+    if (!v.first) return setProblem({ at: "first", text: tr("settings.enter_old_password") });
+    if (v.next.length < PASSWORD_MIN) return setProblem({ at: "next", text: tr("app.password_short") });
+    if (v.next !== v.again) return setProblem({ at: "again", text: tr("settings.password_differs") });
     setBusy(true);
     try {
-      await api.changePassword(session, v.current, v.next);
-      setV(EMPTY);
-      setOpen(false);
-      note(tr("settings.password_changed"));
+      await api.changePassword(session, v.first, v.next);
+      onDone();
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : tr("common.save_failed"));
-    } finally {
+      setProblem({ at: "first", text: err instanceof RequestError ? err.message : tr("common.save_failed") });
       setBusy(false);
     }
   };
   return (
-    <SettingLine
-      name={tr("settings.owner_password")}
-      summary={tr("settings.owner_password_text")}
-      open={open}
-      onToggle={() => {
-        setOpen(!open);
-        setV(EMPTY);
-        setError(null);
+    <FormPanel place="window" title={tr("settings.owner_password")} onClose={onClose} primary={{ label: busy ? tr("app.saving") : tr("kit.save"), disabled: busy, onClick: () => void save() }}>
+      <PasswordForm onSubmit={() => void save()}>
+        <NewPassword
+          step={tr("app.step_old")}
+          first={(p) => <PasswordField {...p} label={tr("settings.password_current")} autoComplete="current-password" error={problem?.at === "first" ? problem.text : null} />}
+          value={v}
+          onChange={(x) => {
+            setProblem(null);
+            setV(x);
+          }}
+          problem={problem}
+        />
+        {mail && (
+          <Button variant="text" onClick={onForgot}>
+            {tr("app.forgot_password")}
+          </Button>
+        )}
+      </PasswordForm>
+    </FormPanel>
+  );
+}
+
+/** Старый пароль забыт: код приходит на e-mail владельца. */
+function RestoreWindow({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+  const { s, body, submit, text, lead } = useRestoreForm(onDone);
+  return (
+    <FormPanel place="window" title={tr("app.restore_password")} subtitle={lead} error={s.error} onClose={onClose} primary={{ label: s.busy ? tr("app.wait") : text, disabled: s.busy, onClick: submit }}>
+      <PasswordForm onSubmit={submit}>{body}</PasswordForm>
+    </FormPanel>
+  );
+}
+
+/** Enter в поле сохраняет — как кнопка внизу окна. */
+function PasswordForm({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) {
+  return (
+    <form
+      className="uk-newpass"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
       }}
     >
-      <form className="uk-form-card" onSubmit={submit}>
-        {field("current", tr("settings.password_current"), "current-password")}
-        {field("next", tr("settings.password_new"), "new-password")}
-        {field("again", tr("settings.password_again"), "new-password")}
-        {error && <Banner kind="error">{error}</Banner>}
-        <div>
-          <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? tr("app.saving") : tr("settings.password_change")}
-          </Button>
-        </div>
-      </form>
-    </SettingLine>
+      {children}
+      <input type="submit" hidden />
+    </form>
   );
 }

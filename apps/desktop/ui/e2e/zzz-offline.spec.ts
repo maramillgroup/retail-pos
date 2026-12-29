@@ -67,7 +67,6 @@ async function start(context: BrowserContext, data: string): Promise<Program> {
 async function login(page: Page, who: string, pin: string) {
   await pick(page, "Сотрудник", who);
   await typePin(page, pin);
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -157,7 +156,7 @@ test("442: имитация — продажа и возврат без связ
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByLabel(TEST)).toHaveCount(0);
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
 
   // Сервер назвал себя сервером разработки при первой проверке связи.
   const known = async () => ((await (await page.request.get(`${program.pc}/api/v1/sync/local/offline-test`)).json()) as { available: boolean }).available;
@@ -240,6 +239,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
     await expect(page.getByText("Проверка без PIN-кодов: вводить код не нужно")).toBeVisible();
     await expect(page.getByLabel("PIN-код")).toHaveCount(0);
     await pick(page, "Сотрудник", who);
+    // Кода нет, четвёртой цифры не будет: входят кнопкой (ADR-0118).
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
   };
@@ -249,7 +249,7 @@ test("ADR-0079: проверка без PIN-кодов — включает вл
   await expect(page.getByRole("button", { name: "Отвязать этот компьютер" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Проверка без PIN-кодов" })).toHaveCount(0);
   await page.locator(".uk-store__btn").click();
-  await page.getByRole("menuitem", { name: "Сменить пользователя" }).click();
+  await page.getByRole("menuitem", { name: "Сменить сотрудника" }).click();
 
   await enter("Дарья С. — Владелец");
   await openSync(page);

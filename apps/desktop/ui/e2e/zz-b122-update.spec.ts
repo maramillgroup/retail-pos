@@ -54,7 +54,6 @@ test("новая версия: значок в шапке, загрузка с �
   await open(page, shift);
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await page.getByRole("button", { name: "Обновление программы: 0.1.0-b9.1" }).click();
   const panel = page.getByRole("dialog", { name: "Обновление программы" });
   await expect(panel.getByText("Версия 0.1.0-b9.1")).toBeVisible();

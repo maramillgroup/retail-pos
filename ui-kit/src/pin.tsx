@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { Fragment, useRef, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { Icon } from "./icons";
 import { tr } from "./i18n";
 
@@ -131,9 +131,9 @@ export function PinKeys({ value, onChange, disabled, children }: { value: string
 /**
  * PIN-код — один вид на всё приложение (ADR-0059, ADR-0077; замечания 23, 159, 352, 447, 449): четыре кружка без рамки,
  * набор с клавиатуры, Enter — `onSubmit` или кнопка формы. Под кружками — круглые цифры и надпись «Показать цифры» /
- * «Скрыть цифры», которая их открывает и закрывает. На входе (`place="entry"`) они открыты, в остальных местах (`place="dialog"`)
- * закрыты, пока на этом компьютере их не откроют. Других полей для PIN-кода нет. На телефоне цифры в окне видны сразу, а
- * кружки — не поле ввода: курсора в них нет, клавиатура телефона не открывается (ADR-0120).
+ * «Скрыть цифры», которая их открывает и закрывает; закрыты, пока на этом компьютере их не откроют. На входе
+ * (`place="entry"`) цифры открыты всегда, надписи нет (ADR-0118). Других полей для PIN-кода нет. На телефоне цифры в окне
+ * видны сразу, а кружки — не поле ввода: курсора в них нет, клавиатура телефона не открывается (ADR-0120).
  *
  * Не поле пароля: система и браузер не подставляют сохранённое. Скан бейджа при курсоре в поле забирает `useScanner`
  * (`data-scan="badge"`).
@@ -175,9 +175,8 @@ export function PinEntry({
   corner?: ReactNode;
 }) {
   const keys = ownKeys && onPhone === null;
-  const [entryPad, setEntryPad] = useState(true);
   const dialogPad = usePadInDialogs();
-  const open = keys && (place === "entry" ? entryPad : dialogPad);
+  const open = keys && (place === "entry" || dialogPad);
   const box = useRef<HTMLSpanElement>(null);
   const dots = (
     <span className="uk-pin-dots" aria-hidden="true">
@@ -261,14 +260,14 @@ export function PinEntry({
         {dots}
       </span>
       {open && <PinPad place={place} value={value} onChange={onChange} disabled={disabled} />}
-      {keys && (
+      {keys && place === "dialog" && (
         <PadToggle
           open={open}
           disabled={disabled}
           onToggle={() => {
             // Курсор — в поле этой кнопки: дальше можно и с клавиатуры.
             box.current?.querySelector("input")?.focus();
-            (place === "entry" ? setEntryPad : openPadInDialogs)(!open);
+            openPadInDialogs(!open);
           }}
         />
       )}

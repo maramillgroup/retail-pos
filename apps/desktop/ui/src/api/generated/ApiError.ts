@@ -3,4 +3,8 @@
 /**
  * Ошибка API: машинный код и текст для человека.
  */
-export type ApiError = { code: string, message: string, };
+export type ApiError = { code: string, message: string, 
+/**
+ * Через сколько секунд можно повторить: пауза после неверных PIN-кодов.
+ */
+retry_after?: number, };

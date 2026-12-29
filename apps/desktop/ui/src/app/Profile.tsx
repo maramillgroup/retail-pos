@@ -18,41 +18,34 @@ export function ProfilePanel({
   role: string;
   onClose: () => void;
 }) {
-  const [pinKey, setPinKey] = useState(0);
   const [pinDone, setPinDone] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
+  if (pinOpen)
+    return (
+      <FormPanel place="window" title={tr("app.pin_change")} onClose={() => setPinOpen(false)}>
+        <ChangePinForm
+          session={session}
+          knownCurrent={null}
+          forced={false}
+          onDone={() => {
+            setPinDone(true);
+            setPinOpen(false);
+          }}
+          onCancel={() => setPinOpen(false)}
+        />
+      </FormPanel>
+    );
   return (
     <FormPanel place="window" title={tr("app.my_profile")} subtitle={`${name} · ${role}`} onClose={onClose}>
-      {/* Тема и масштаб применяются сразу; «Отмена · Сохранить» — только у формы PIN-кода, которая открывается
-          кнопкой (замечание 175). */}
       <PanelSection title={tr("app.change_own_pin")}>
-        {pinOpen ? (
-          <ChangePinForm
-            key={pinKey}
-            session={session}
-            knownCurrent={null}
-            forced={false}
-            onDone={() => {
-              setPinDone(true);
-              setPinOpen(false);
-              setPinKey((k) => k + 1);
-            }}
-            onCancel={() => {
-              setPinOpen(false);
-              setPinKey((k) => k + 1);
-            }}
-          />
-        ) : (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setPinDone(false);
-              setPinOpen(true);
-            }}
-          >
-            {tr("app.change_pin")}
-          </Button>
-        )}
+        <Button
+          onClick={() => {
+            setPinDone(false);
+            setPinOpen(true);
+          }}
+        >
+          {tr("app.change_pin")}
+        </Button>
         {pinDone && (
           <span className="uk-sp__note" aria-live="polite">
             {tr("app.pin_changed")}

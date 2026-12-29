@@ -90,18 +90,29 @@ export function SettingsNote({ children }: { children: ReactNode }) {
  * PIN-коду, смена временного PIN-кода. Знак — только когда магазин известен (`store`): логотип, а без него первая буква
  * названия (ADR-0089).
  */
-export function EntryScreen({ title, lead, store, children }: { title: string; lead?: ReactNode; /** Чей знак показать над заголовком. */ store?: { name: string; logo?: string | null }; children: ReactNode }) {
+export function EntryScreen({ title, lead, store, card, children }: { title: string; lead?: ReactNode; /** Чей знак показать над заголовком. */ store?: { name: string; logo?: string | null }; /** Всё в одной карточке с этим названием области: экран входа (ADR-0118). */ card?: string; children: ReactNode }) {
+  const body = (
+    <>
+      {store && (
+        <div className="uk-brand-mark" data-logo={store.logo ? "true" : undefined} aria-hidden="true">
+          {store.logo ? <img src={store.logo} alt="" draggable={false} /> : (store.name.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
+        </div>
+      )}
+      <h1 className="uk-screen-title">{title}</h1>
+      {lead && <p className="uk-screen-lead">{lead}</p>}
+      {children}
+    </>
+  );
   return (
     <div className="uk-center-screen">
       <main className="uk-scr-narrow">
-        {store && (
-          <div className="uk-brand-mark" data-logo={store.logo ? "true" : undefined} aria-hidden="true">
-            {store.logo ? <img src={store.logo} alt="" draggable={false} /> : (store.name.trim()[0] ?? tr("kit.app_letter")).toUpperCase()}
-          </div>
+        {card ? (
+          <section className="uk-card uk-lock-card" aria-label={card}>
+            {body}
+          </section>
+        ) : (
+          body
         )}
-        <h1 className="uk-screen-title">{title}</h1>
-        {lead && <p className="uk-screen-lead">{lead}</p>}
-        {children}
       </main>
     </div>
   );

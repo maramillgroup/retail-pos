@@ -36,7 +36,7 @@ test("1103: свой PIN-код — четвёртая цифра ведёт в 
   await expect(fields.nth(1)).toBeFocused();
   await inside(".uk-form-card");
   await page.unroute("**/api/v1/auth/me");
-  await page.getByRole("button", { name: "Сменить пользователя" }).click();
+  await page.getByRole("button", { name: "Сменить сотрудника" }).click();
   await login(page);
 });
 

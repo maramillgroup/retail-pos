@@ -154,10 +154,10 @@ test("с почтой: код из письма, повторная отправ
   await page.getByRole("button", { name: "Отправить код" }).click();
   await page.getByLabel("Код из письма").fill("654321");
   await page.getByLabel("Новый пароль, от 10 символов").fill("new-long-password");
-  await page.getByLabel("Новый пароль ещё раз").fill("other-long-password");
+  await page.getByLabel("Повторите новый пароль").fill("other-long-password");
   await page.getByRole("button", { name: "Сохранить пароль" }).click();
   await expect(page.getByRole("alert")).toContainText("Пароли не совпадают");
-  await page.getByLabel("Новый пароль ещё раз").fill("new-long-password");
+  await page.getByLabel("Повторите новый пароль").fill("new-long-password");
   await page.getByRole("button", { name: "Сохранить пароль" }).click();
   await expect(page.getByRole("status")).toContainText("Пароль изменён");
   await expect(page.getByLabel("E-mail владельца")).toHaveValue("dana@e2e.test");

@@ -12,7 +12,6 @@ async function enter(page: Page) {
   await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
   await pick(page, "Сотрудник", "Дарья С. — Владелец");
   await typePin(page, "4821");
-  await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
 }
 
@@ -63,11 +62,15 @@ test("5, 6: «Отвязать этот компьютер» — с PIN-кодо
   // Свой PIN-код — «Мой профиль» в меню магазина (замечание 139 к b1.6).
   await page.locator(".uk-store__btn").click();
   await page.getByRole("menuitem", { name: "Мой профиль" }).click();
-  const pin = page.getByRole("dialog", { name: "Мой профиль" });
-  await pin.getByRole("button", { name: "Сменить PIN-код" }).click();
+  await page.getByRole("dialog", { name: "Мой профиль" }).getByRole("button", { name: "Сменить PIN-код" }).click();
+  // Окно с тремя полями; сохраняет четвёртая цифра повтора (ADR-0118).
+  const pin = page.getByRole("dialog", { name: "Смена PIN-кода" });
   await expect(pin.getByRole("button", { name: "Отмена" })).toBeVisible();
-  await pin.getByRole("button", { name: "Сохранить" }).click();
-  await expect(pin.getByRole("alert")).toHaveText("Введите текущий PIN-код — 4 цифры");
+  await pin.getByLabel("Старый PIN-код").fill("12");
+  await pin.getByLabel("Старый PIN-код").press("Enter");
+  await expect(pin.getByRole("alert")).toHaveText("Введите старый PIN-код — 4 цифры");
+  await pin.getByRole("button", { name: "Отмена" }).click();
+  await expect(page.getByRole("dialog", { name: "Мой профиль" })).toBeVisible();
 });
 
 test("8: «Приёмки этого поставщика» не меняет сохранённый вид — сняли поставщика, снова «Этот месяц»", async ({ page }) => {

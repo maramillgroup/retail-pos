@@ -27,7 +27,8 @@ pub enum AppError {
     NoShift(String),
     #[error("{}", i18n::tr("error-wrong-pin"))]
     WrongPin,
-    #[error("{}", i18n::t!("error-locked", minutes = .0))]
+    /// Пауза после неверных PIN-кодов: сколько секунд осталось.
+    #[error("{}", i18n::t!("error-locked", minutes = minutes_up(*.0)))]
     Locked(i64),
     /// Слишком много попыток (регистрация компьютера, замечание 223): текст — с тем, сколько ждать.
     #[error("{0}")]
@@ -63,6 +64,11 @@ pub enum AppError {
     Migrate(#[from] sqlx::migrate::MigrateError),
     #[error("внутренняя ошибка: {0}")]
     Internal(String),
+}
+
+/// Секунды — в минуты для текста, с округлением вверх.
+pub fn minutes_up(secs: i64) -> i64 {
+    (secs.max(0) + 59) / 60
 }
 
 impl From<sqlx::Error> for AppError {
@@ -112,11 +118,16 @@ impl IntoResponse for AppError {
         } else {
             self.to_string()
         };
+        let retry_after = match self {
+            AppError::Locked(secs) => Some(secs),
+            _ => None,
+        };
         (
             status,
             Json(ApiError {
                 code: code.into(),
                 message,
+                retry_after,
             }),
         )
             .into_response()
