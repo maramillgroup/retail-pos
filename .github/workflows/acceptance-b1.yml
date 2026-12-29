@@ -52,9 +52,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Сервер — сборка, миграции, демо-магазин, запуск
+        env:
+          POSTGRESQL_VERSION: ^16
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # Тот же сервер — и как сервер ПК (zzz-offline.spec.ts): PostgreSQL скачивается при первом запуске.
-          cargo build -p retail-server --features local
+          # Тот же сервер — и как сервер ПК (zzz-offline.spec.ts). PostgreSQL внутри, как в установщике: одно скачивание
+          # при сборке, с повтором; раньше каждый запуск в тестах качал её заново, и обрыв связи ронял проверку.
+          for i in 1 2 3; do cargo build -p retail-server --features local-bundled && break; [ $i -lt 3 ] && sleep 15 || exit 1; done
           ./target/debug/retail-server migrate
           ./target/debug/retail-server seed-demo owner@e2e.test > "$RUNNER_TEMP/seed.txt"
           nohup ./target/debug/retail-server serve > "$RUNNER_TEMP/server.log" 2>&1 &
