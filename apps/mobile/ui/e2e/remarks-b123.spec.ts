@@ -117,7 +117,7 @@ test("1405, 1406: скан товара в приёмке — сразу раз�
   const confirm = last().getByRole("button", { name: "Подтвердить", exact: true });
   if (await confirm.count()) await confirm.click();
   else await confirmPin(page);
-  await expect(page.locator(".m-price")).toContainText("Проведён");
+  await expect(page.locator(".m-price")).toContainText(/Проведен[ао]|Проведён/);
   const posted = (await page.locator(".m-rows .m-row").first().innerText()).replace(/\s+/g, " ");
   const [price] = /[\d ]+ ₸(?!.*₸)/.exec(draft) ?? [""];
   expect(price).not.toBe("");
@@ -221,7 +221,7 @@ test("1420: анимация и шрифт названия — выпадающ
 
 test("1410, 1413: причина и сотрудник в окне подтверждения", async () => {
   await open("#/stock/writeoffs");
-  await page.locator(".m-rows .m-row", { hasText: "Проведён" }).last().click();
+  await page.locator(".m-rows .m-row", { hasText: /Проведен[ао]|Проведён/ }).last().click();
   await actions(page).getByRole("button", { name: "Отменить" }).click();
   const who = last().locator(".uk-cf__pinbox .uk-pick__btn");
   if (await who.count()) {

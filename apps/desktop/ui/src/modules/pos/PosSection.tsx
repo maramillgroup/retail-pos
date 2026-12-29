@@ -246,7 +246,7 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
   if (!pos.shift) return <OpenShift env={env} pos={pos} phone={View !== Sale} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
-  if (pos.shift.overdue) return <OverdueShift env={env} pos={pos} reasons={reasons} onClosed={() => void load()} />;
+  if (pos.shift.overdue) return <OverdueShift env={env} pos={pos} phone={View !== Sale} reasons={reasons} onClosed={() => void load()} />;
   return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
 }
 
@@ -254,7 +254,7 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
  * Вчерашнюю смену не закрыли (ADR-0129): до закрытия с пересчётом наличных касса не продаёт. Кому нельзя закрывать смену —
  * видит, кто может, и меняет сотрудника.
  */
-function OverdueShift({ env, pos, reasons, onClosed }: { env: PosEnv; pos: PosState; reasons: ReasonView[]; onClosed: () => void }) {
+function OverdueShift({ env, pos, phone, reasons, onClosed }: { env: PosEnv; pos: PosState; phone: boolean; reasons: ReasonView[]; onClosed: () => void }) {
   const rules = moneyRules(useNumbers());
   const shift = pos.shift;
   const home = () => (window.location.hash = "#/home");
@@ -283,10 +283,13 @@ function OverdueShift({ env, pos, reasons, onClosed }: { env: PosEnv; pos: PosSt
         <PosModal
           title={tr("pos.shift_closing")}
           center
+          onClose={phone ? home : undefined}
           aside={
-            <PosButton kind="link" onClick={home}>
-              {tr("pos.back_home")}
-            </PosButton>
+            !phone && (
+              <PosButton kind="link" onClick={home}>
+                {tr("pos.back_home")}
+              </PosButton>
+            )
           }
         >
           <PosNotice kind="warn">{text}</PosNotice>
