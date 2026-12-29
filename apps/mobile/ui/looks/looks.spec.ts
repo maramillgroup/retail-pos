@@ -248,7 +248,7 @@ group("entry", "подключение, вход, меню, главная, по
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(page.getByRole("heading", { name: "Чей это телефон?" })).toBeVisible();
   await see.look("Чей это телефон");
-  await page.getByRole("button", { name: /^Владелец телефона/ }).click();
+  await page.getByRole("button", { name: /^Чей это телефон/ }).click();
   await see.look("Чей это телефон: сотрудник");
   // Телефон с Face ID или отпечатком: у цифр одна кнопка — бейдж, а когда Face ID включён, его значок (замечание 1142).
   await page.addInitScript(() => void Object.assign(window, { PublicKeyCredential: { isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(true) } }));
