@@ -64,11 +64,18 @@ describe("общий поиск: разделы и настройки — по �
     expect(titles(owner, "настройки роли")).toEqual(["Роли и права"]);
     expect(titles(owner, "п")).toEqual([]);
     // 599: строка внутри карточки и другие слова; строка — в пути.
-    expect(titles(owner, "роль")).toEqual(["Роли и права"]);
+    expect(titles(owner, "роль")).toEqual(["Роли и права", "Конфиденциальность и безопасность"]);
     const row = (q: string) => findPages(pagesOf(owner), q)[0]?.rows.map((r) => [r.title, r.sub?.split(" › ").pop()]);
     expect(row("часы работы")).toEqual([["Магазин", "Часы работы"]]);
     // «Запуск программы» — во «Внешнем виде» (ADR-0112).
     expect(findPages(pagesOf(owner), "запуск программы")[0]?.rows.map((r) => r.href)).toEqual(["#/settings/look"]);
+    // Числа — в «Общих», продажи — с покупателями, отвязка — в «Устройствах»; на телефоне «Этого компьютера» нет.
+    const hrefs = (q: string, phone = false) => findPages(pagesOf(owner, phone), q)[0]?.rows.map((r) => r.href) ?? [];
+    expect(hrefs("числа и округление")[0]).toBe("#/settings/general");
+    expect(hrefs("продажи сотрудников")).toEqual(["#/settings/customers"]);
+    expect(hrefs("этот компьютер")).toEqual(["#/settings/security/devices"]);
+    expect(hrefs("этот компьютер", true)).toEqual([]);
+    expect(hrefs("устройства магазина")).toEqual([]);
     expect(row("ндс")?.[0]).toEqual(["Организация", "Плательщик НДС"]);
   });
 

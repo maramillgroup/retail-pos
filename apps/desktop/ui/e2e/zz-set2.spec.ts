@@ -31,13 +31,12 @@ test("305: «Компания» — подсказка и ошибка начи�
   await expect(tax).toHaveValue(was);
 });
 
-test("303, 304: управляющий — «Связь и копии» по праву «Компания», отвязка PIN-кодом владельца; «Помощник» и «Модули» без прав не видны", async ({ page }) => {
+test("303, 304: управляющий — «Связь и копии» и «Этот компьютер» по праву «Компания», отвязка PIN-кодом владельца; «Помощник» без права не виден", async ({ page }) => {
   await enter(page);
   const tabs = () => page.getByRole("navigation", { name: "Разделы настроек" });
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   // Владелец — все вкладки.
   await expect(tabs()).toContainText("Помощник");
-  await expect(tabs()).toContainText("Модули");
   await expect(tabs().getByRole("link", { name: "Связь и копии" })).toBeVisible();
 
   await page.locator(".uk-store__btn").click();
@@ -47,8 +46,11 @@ test("303, 304: управляющий — «Связь и копии» по п�
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Настройки" }).click();
   await expect(tabs().getByRole("link", { name: "Профиль компании" })).toBeVisible();
   await expect(tabs()).not.toContainText("Помощник");
-  await expect(tabs()).not.toContainText("Модули");
-  await tabs().getByRole("link", { name: "Связь и копии" }).click();
+  await expect(tabs().getByRole("link", { name: "Связь и копии" })).toBeVisible();
+  // «Безопасность» у управляющего — только этот компьютер: списка устройств магазина без своего права нет (ADR-0112).
+  await tabs().getByRole("link", { name: "Конфиденциальность и безопасность" }).click();
+  await expect(page.getByRole("heading", { name: "Этот компьютер" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Устройства магазина" })).toHaveCount(0);
   await expect(await openSetting(page, "Отключение компьютера")).toContainText("Подтверждает владелец PIN-кодом");
   await page.getByRole("button", { name: "Отвязать этот компьютер" }).click();
   await expect(page.getByRole("dialog", { name: "Отвязать этот компьютер?" })).toContainText("PIN-кодом владельца");

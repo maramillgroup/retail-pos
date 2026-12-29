@@ -297,7 +297,7 @@ test("общие продажи: касса не спрашивает прода
   await enter(page);
   const call = await apiAs(page, seed.users["Дарья"].badge);
   await receive(call, "Лоферы общие", "ZK-80");
-  await go(page, "#/settings/company");
+  await go(page, "#/settings/customers");
   await pickSetting(page, "Распределение продаж", "Общие, поровну за день");
   await expect(page.getByText("Продажи дня делятся поровну между работавшими в этот день")).toBeVisible();
   try {

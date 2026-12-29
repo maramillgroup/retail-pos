@@ -18,6 +18,7 @@ import { api, type CustomerSettings, type CustomerSettingsView, type FormField }
 import { tr } from "../../i18n";
 import { LinkCopy, SignupPoster } from "../sales/SignupInvite";
 import { rulesVersion, signupLink } from "../sales/customerModel";
+import { SalesCard } from "./SalesCard";
 import { SettingsTabs } from "./tabs";
 import { changed, useSetting } from "./useSetting";
 
@@ -36,7 +37,7 @@ const KEEP: SettingOption[] = [
 ];
 
 /**
- * «Настройки › Покупатели» (ТЗ 9.9; ADR-0066, 0086): анкета, согласия, срок хранения, ссылка и QR-код сохраняются сразу.
+ * «Настройки › Продажи и покупатели» (ТЗ 9.9; ADR-0066, 0080, 0086, 0112): кому засчитываются продажи, анкета, согласия, срок хранения, ссылка и QR-код сохраняются сразу.
  * Текст правил — отдельной кнопкой: новый текст становится новой версией, а первый открывает регистрацию.
  */
 export function CustomersPage({ session, storeName, roles }: { session: string; storeName: string; roles: boolean }) {
@@ -68,25 +69,30 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
     <SettingsScreen tabs={<SettingsTabs current="customers" company roles={roles} />}>
       {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
       {posterError && <ErrorBanner message={posterError} />}
-      {!s || !view ? (
-        !error && <Skeleton />
-      ) : (
-        <SettingsColumns
-          left={
-            <SettingsGroup title={tr("customers.form")} hint={tr("customers.form_lead")}>
-              <SettingLine name={tr("suppliers.phone")} summary={tr("customers.always_required")}>
-                <SettingHint>{tr("customers.phone_note")}</SettingHint>
-              </SettingLine>
-              <SettingLine name={tr("staff.first_name")} summary={tr("customers.always_required")} />
-              {ask("last", tr("staff.last_name"), s.last_name, (last_name) => set({ last_name }))}
-              {ask("birth", tr("staff.birth_date"), s.birth_date, (birth_date) => set({ birth_date }), tr("customers.birth_note"))}
-              {view.scales.map((x) => ask(x.id, tr("customers.size_of", { scale: x.name }), s.sizes[x.id] ?? OFF, (f) => set({ sizes: { ...s.sizes, [x.id]: f } })))}
-              {ask("city", tr("customers.city"), s.city, (city) => set({ city }))}
-              {ask("email", tr("customers.email"), s.email, (email) => set({ email }))}
-              {ask("prefs", tr("customers.preferences"), s.preferences, (preferences) => set({ preferences }))}
-            </SettingsGroup>
-          }
-          right={
+      <SettingsColumns
+        left={
+          <>
+            <SalesCard session={session} />
+            {!s || !view ? (
+              !error && <Skeleton />
+            ) : (
+              <SettingsGroup title={tr("customers.form")} hint={tr("customers.form_lead")}>
+                <SettingLine name={tr("suppliers.phone")} summary={tr("customers.always_required")}>
+                  <SettingHint>{tr("customers.phone_note")}</SettingHint>
+                </SettingLine>
+                <SettingLine name={tr("staff.first_name")} summary={tr("customers.always_required")} />
+                {ask("last", tr("staff.last_name"), s.last_name, (last_name) => set({ last_name }))}
+                {ask("birth", tr("staff.birth_date"), s.birth_date, (birth_date) => set({ birth_date }), tr("customers.birth_note"))}
+                {view.scales.map((x) => ask(x.id, tr("customers.size_of", { scale: x.name }), s.sizes[x.id] ?? OFF, (f) => set({ sizes: { ...s.sizes, [x.id]: f } })))}
+                {ask("city", tr("customers.city"), s.city, (city) => set({ city }))}
+                {ask("email", tr("customers.email"), s.email, (email) => set({ email }))}
+                {ask("prefs", tr("customers.preferences"), s.preferences, (preferences) => set({ preferences }))}
+              </SettingsGroup>
+            )}
+          </>
+        }
+        right={
+          s && view && (
             <>
               <SettingsGroup title={tr("customers.rules_and_consent")} hint={tr("customers.rules_lead")}>
                 <SettingLine
@@ -170,9 +176,9 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
                 </SettingLine>
               </SettingsGroup>
             </>
-          }
-        />
-      )}
+          )
+        }
+      />
       {poster && view && <SignupPoster session={session} storeName={storeName} invite={view.invite} onError={setPosterError} onClose={() => setPoster(false)} />}
     </SettingsScreen>
   );

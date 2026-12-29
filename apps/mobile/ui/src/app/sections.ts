@@ -52,7 +52,7 @@ export function tabsOf(me: Me, section: Section): TabItem[] {
       ]);
     case "settings":
       return [
-        ...settingsTabs(me.permissions).flatMap((t) => (t.href && t.key ? [{ key: t.key, label: t.label, href: t.href }] : [])),
+        ...settingsTabs(me.permissions, true).flatMap((t) => (t.href && t.key ? [{ key: t.key, label: t.label, href: t.href }] : [])),
         { key: "phone", label: tr("m.phone_page"), href: "#/settings/phone" },
       ];
     default:

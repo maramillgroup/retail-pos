@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import type { NumberSettings } from "@retail/ui-kit";
+import { useContext, useEffect, useState } from "react";
+import { SettingsPages, type NumberSettings } from "@retail/ui-kit";
 import type { Me, SecuritySettings } from "../../api/client";
 import { replaceHash } from "../../app/nav";
 import { CompanyPage } from "./CompanyPage";
 import { CustomersPage } from "./CustomersPage";
+import { GeneralPage } from "./GeneralPage";
 import { PrintPage } from "./PrintPage";
 import { RolesPage } from "./Roles";
 import { SecurityPage } from "./SecurityPage";
@@ -40,9 +41,9 @@ export function SettingsSection({
   }, []);
   const company = permissions.includes("settings.company");
   const roles = permissions.includes("settings.roles");
-  // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6); «Связь и копии» — по праву «Компания», отвязка — PIN-кодом
-  // владельца (замечание 303). Вкладки без права нет — открывается первая доступная (замечание 345, ADR-0081).
-  const tabs = settingsTabs(permissions).filter((t) => t.href);
+  // Свой PIN-код — в «Мой профиль» (замечание 139 к b1.6). Вкладки без права нет — открывается первая доступная (замечание 345, ADR-0081).
+  const phone = useContext(SettingsPages) !== null;
+  const tabs = settingsTabs(permissions, phone).filter((t) => t.href);
   // «Устройства» были отдельной вкладкой: прежний адрес открывает их в «Конфиденциальности и безопасности».
   // «Подтверждения» теперь у каждой роли (ADR-0119): прежний адрес открывает «Роли и права».
   const confirms = hash.startsWith("#/settings/security/confirm");
@@ -55,9 +56,9 @@ export function SettingsSection({
   }, [elsewhere]);
   const page =
     open.key === "sync" ? (
-      <SyncPage session={session} owner={owner} roles={roles} canRestore={permissions.includes("settings.backup.restore")} storeName={storeName} onUnlink={onUnlink} />
+      <SyncPage session={session} owner={owner} roles={roles} canRestore={permissions.includes("settings.backup.restore")} />
     ) : open.key === "security" ? (
-      <SecurityPage session={session} company={company} roles={roles} own={owner} hash={hash} onSecurity={onSecurity} />
+      <SecurityPage session={session} company={company} roles={roles} own={owner} hash={hash} onSecurity={onSecurity} storeName={storeName} onUnlink={onUnlink} />
     ) : open.key === "print" ? (
       <PrintPage session={session} roles={roles} company={company} storeName={storeName} />
     ) : open.key === "customers" ? (
@@ -65,7 +66,9 @@ export function SettingsSection({
     ) : open.key === "roles" ? (
       <RolesPage session={session} owner={owner} onLock={onLock} canCompany={company} />
     ) : open.key === "company" ? (
-      <CompanyPage session={session} canRoles={roles} onNumbers={onNumbers} onStore={onStore} />
+      <CompanyPage session={session} canRoles={roles} onStore={onStore} />
+    ) : open.key === "general" ? (
+      <GeneralPage session={session} roles={roles} onNumbers={onNumbers} />
     ) : null;
   return <SettingsAccess.Provider value={permissions}>{page}</SettingsAccess.Provider>;
 }
