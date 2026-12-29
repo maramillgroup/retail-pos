@@ -120,8 +120,29 @@ impl Shop {
         id(&find(&self.refs["categories"], "name", "Обувь")["id"])
     }
 
+    /// Продажа и возврат на смене, дату которой сценарий перенёс в прошлое: касса продаёт только на сегодняшней (ADR-0129).
+    async fn on_todays_shift(&self, path: &str, body: Value) -> Value {
+        let was: Vec<(Uuid, chrono::DateTime<chrono::Utc>)> =
+            sqlx::query_as("SELECT id, opened_at FROM shifts WHERE status = 'open'")
+                .fetch_all(&self.t.owner)
+                .await
+                .unwrap();
+        self.sql("UPDATE shifts SET opened_at = now() WHERE status = 'open'")
+            .await;
+        let done = self.ok(path, body).await;
+        for (id, at) in was {
+            sqlx::query("UPDATE shifts SET opened_at = $2 WHERE id = $1")
+                .bind(id)
+                .bind(at)
+                .execute(&self.t.owner)
+                .await
+                .unwrap();
+        }
+        done
+    }
+
     async fn sell(&self, sku: Uuid, qty: i64) -> Value {
-        self.ok(
+        self.on_todays_shift(
             "/api/v1/pos/checks",
             json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": qty, "discount": 0 }],
                 "payments": [{ "method": "card", "amount": 2_400_000 * qty, "cash_given": null }] }),
@@ -601,78 +622,84 @@ async fn permissions_and_schemes() {
     x.t.drop().await;
 }
 
-/// 601: при общих продажах за день отметка с прошлого дня видна кассе, продажу не останавливает и заменяется новой.
-/// Правило деления прежнее: сегодняшнее делят отмеченные сегодня.
+/// ADR-0129: вчерашняя смена не закрыта — утром ни продажи, ни возврата, пока её не закроют с пересчётом наличных. Забывшие
+/// «Закончить» заканчивают вместе с ней, пришедшие утром сразу попадают в сегодняшнюю.
 #[tokio::test]
-async fn mark_of_yesterday_is_renewed() {
+async fn yesterdays_shift_is_closed_before_selling() {
     let x = Shop::new().await;
     let [owner, manager, seller] = [RoleCode::Owner, RoleCode::Manager, RoleCode::Seller].map(|r| x.user(r));
     login(&x.app, &x.s, RoleCode::Manager, MANAGER_PIN).await;
     login(&x.app, &x.s, RoleCode::Seller, SELLER_PIN).await;
     let sku = x.goods(5).await;
     let mark = |user: Uuid, p: &str| json!({ "confirmation": { "by": "pin", "pin": p, "user_id": user } });
-    x.ok("/api/v1/core/settings/sales", json!({ "share_by": "day" })).await;
-    x.ok("/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
-    x.ok("/api/v1/pos/staff", mark(manager, MANAGER_PIN)).await;
-    let stale = || async {
-        let state = x.get("/api/v1/pos/state").await.body;
-        let staff = state["staff"].as_array().unwrap().clone();
-        let mut old: Vec<Uuid> = staff
-            .iter()
-            .filter(|s| s["stale"] == true)
-            .map(|s| id(&s["user_id"]))
-            .collect();
-        old.sort();
-        old
+    // Время магазина сейчас — `hour` часов: тест не зависит от времени запуска. «Etc/GMT-5» — это UTC+5.
+    let clock = async |hour: i32| {
+        x.sql(&format!(
+            "UPDATE tenants SET timezone = (SELECT 'Etc/GMT' || CASE WHEN off > 0 THEN '-' || off ELSE '+' || -off END
+             FROM (SELECT ({hour} - extract(hour FROM now() AT TIME ZONE 'UTC')::int + 35) % 24 - 11 AS off) t)"
+        ))
+        .await;
     };
-    assert_eq!(stale().await, Vec::<Uuid>::new());
-
-    // Смену открыли сутки с лишним назад и не закрыли; продавец отметился уже сегодня.
-    x.sql(
-        "UPDATE shifts SET opened_at = now() - interval '30 hours';
-           UPDATE shift_staff SET started_at = now() - interval '30 hours'",
-    )
-    .await;
-    x.ok("/api/v1/pos/staff", mark(seller, SELLER_PIN)).await;
-    assert_eq!(stale().await, [manager], "владелец {owner} в делении не участвует");
-    let check = x.sell(sku, 1).await;
-    let path = format!("/api/v1/pos/receipts/{}", check["id"].as_str().unwrap());
-    assert_eq!(x.get(&path).await.body["shared_with"].as_array().unwrap().len(), 1);
-
-    // Отметился заново — в доле, прежняя отметка закончена; второй раз отметиться нельзя.
+    let check = |hold: bool| {
+        json!({ "id": Uuid::now_v7(), "hold": hold, "lines": [{ "sku_id": sku, "qty": 1, "discount": 0 }],
+            "payments": if hold { json!([]) } else { json!([{ "method": "card", "amount": 2_400_000, "cash_given": null }]) } })
+    };
+    let state = async || x.get("/api/v1/pos/state").await.body;
+    let on_duty = async || -> Vec<(Uuid, bool)> {
+        let body = x.get("/api/v1/pos/duty").await.body;
+        let people = body["people"].as_array().unwrap();
+        people
+            .iter()
+            .map(|p| (id(&p["user_id"]), p["in_till"].as_bool().unwrap()))
+            .collect()
+    };
+    x.ok("/api/v1/core/settings/sales", json!({ "share_by": "day" })).await;
+    clock(12).await;
+    x.ok("/api/v1/pos/shifts/open", json!({})).await;
     x.ok("/api/v1/pos/staff", mark(manager, MANAGER_PIN)).await;
-    assert_eq!(stale().await, Vec::<Uuid>::new());
-    assert_eq!(x.get(&path).await.body["shared_with"].as_array().unwrap().len(), 2);
-    let ended: Vec<bool> =
-        sqlx::query_scalar("SELECT ended_at IS NOT NULL FROM shift_staff WHERE user_id = $1 ORDER BY started_at")
-            .bind(manager)
-            .fetch_all(&x.t.owner)
-            .await
-            .unwrap();
-    assert_eq!(ended, [true, false]);
-    let text = x.refused("/api/v1/pos/staff", mark(manager, MANAGER_PIN)).await;
-    assert_eq!(text, "Сотрудник уже на смене");
+    assert_eq!(on_duty().await, [(owner, true), (manager, true)]);
+    let sold = x.sell(sku, 1).await;
+    assert_eq!(state().await["shift"]["overdue"], false);
 
-    // Ночная смена: первые 16 часов продажи относятся ко дню открытия — отметка того дня верна.
-    x.sql(
-        "UPDATE shifts SET opened_at = now() - interval '15 hours';
-           DELETE FROM shift_staff WHERE ended_at IS NOT NULL;
-           UPDATE shift_staff SET started_at = now() - interval '15 hours'",
-    )
-    .await;
-    assert_eq!(stale().await, Vec::<Uuid>::new());
+    // Торговля после полуночи идёт: смена открыта вчера, но ещё нет шести утра.
+    x.sql("UPDATE shifts SET opened_at = now() - interval '13 hours'; UPDATE shift_staff SET started_at = now() - interval '13 hours'")
+        .await;
+    clock(5).await;
+    assert_eq!(state().await["shift"]["overdue"], false);
+    x.ok("/api/v1/pos/checks", check(false)).await;
 
-    // Личные продажи и «за месяц» отметку с прошлого дня не проверяют.
-    x.sql(
-        "UPDATE shifts SET opened_at = now() - interval '30 hours';
-           UPDATE shift_staff SET started_at = now() - interval '30 hours'",
-    )
-    .await;
-    assert_eq!(stale().await.len(), 2);
-    for by in [json!("month"), Value::Null] {
-        x.ok("/api/v1/core/settings/sales", json!({ "share_by": by })).await;
-        assert_eq!(stale().await, Vec::<Uuid>::new());
-    }
+    // Утро: касса просит закрыть вчерашнюю смену. Отложить набранное можно, продать и вернуть — нет.
+    clock(6).await;
+    assert_eq!(state().await["shift"]["overdue"], true);
+    let text = x.refused("/api/v1/pos/checks", check(false)).await;
+    assert!(
+        text.starts_with("Смена № 1 от ") && text.contains("не закрыта. Посчитайте наличные и закройте её"),
+        "{text}"
+    );
+    let reason = find(&x.refs["reasons"], "operation", "return")["id"].clone();
+    let back = json!({ "id": Uuid::now_v7(), "original_check_id": sold["id"], "reason_id": reason,
+        "lines": [{ "line_id": sold["lines"][0]["id"], "qty": 1 }], "confirmation": pin(PIN) });
+    assert_eq!(x.refused("/api/v1/pos/returns", back).await, text);
+    assert_eq!(x.refused("/api/v1/pos/staff", mark(seller, SELLER_PIN)).await, text);
+    x.ok("/api/v1/pos/checks", check(true)).await;
+
+    // Продавец пришёл: он на смене, но не во вчерашней кассе; забывший числится в ней, второй раз не добавляется.
+    x.ok("/api/v1/pos/duty", mark(seller, SELLER_PIN)).await;
+    assert_eq!(on_duty().await, [(owner, true), (manager, true), (seller, false)]);
+    assert_eq!(
+        x.refused("/api/v1/pos/duty", mark(manager, MANAGER_PIN)).await,
+        "Сотрудник уже на смене"
+    );
+
+    // Закрыли с пересчётом — забывшие закончили вместе с ней; сегодняшняя смена продаёт.
+    let close = json!({ "cash_counted": 0, "cash_next": 0, "diff_reason_id": null, "diff_comment": null, "z_sum": null,
+        "z_number": null, "drop_held": true });
+    x.ok("/api/v1/pos/shifts/current/close", close).await;
+    assert_eq!(on_duty().await, [(seller, false)]);
+    x.ok("/api/v1/pos/shifts/open", json!({})).await;
+    assert_eq!(on_duty().await, [(seller, true), (owner, true)]);
+    assert_eq!(state().await["shift"]["overdue"], false);
+    x.sell(sku, 1).await;
     x.t.drop().await;
 }
 
@@ -749,7 +776,7 @@ async fn shared_sales_split_equally() {
     // Возврат пары с 3-го числа оформлен 4-го: по 12 000 у обоих, хотя 4-го управляющий не работал.
     let reason = find(&x.refs["reasons"], "operation", "return")["id"].clone();
     let back = x
-        .ok(
+        .on_todays_shift(
             "/api/v1/pos/returns",
             json!({ "id": Uuid::now_v7(), "original_check_id": a["id"], "reason_text": "не подошли",
                 "lines": [{ "line_id": a["lines"][0]["id"], "qty": 1 }], "reason_id": reason, "confirmation": pin(PIN) }),
@@ -789,7 +816,8 @@ async fn shared_sales_split_equally() {
     share(Value::Null).await;
     assert_eq!((percent(seller).await, percent(manager).await), (252_000, 36_000));
     x.sql(&format!(
-        "UPDATE shift_staff SET ended_at = NULL WHERE user_id = '{seller}' AND started_at::date = '{t}-04'"
+        "UPDATE shift_staff SET ended_at = NULL WHERE user_id = '{seller}' AND started_at::date = '{t}-04';
+         UPDATE shifts SET opened_at = now()"
     ))
     .await;
     let text = x
@@ -800,6 +828,7 @@ async fn shared_sales_split_equally() {
         )
         .await;
     assert!(text.starts_with("Выберите продавца"), "{text}");
+    x.sql(&format!("UPDATE shifts SET opened_at = '{t}-03 09:00+05'")).await;
 
     // Неделимый остаток не теряется.
     let parts: Vec<i64> = sqlx::query_scalar("SELECT share_of(100, k, 3) FROM generate_series(0, 2) k")

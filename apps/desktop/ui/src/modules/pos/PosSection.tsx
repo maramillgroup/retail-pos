@@ -54,6 +54,7 @@ import {
   Skeleton,
   StatusPill,
   formatDateTime,
+  formatDate,
   formatMoney,
   formatPercentBp,
   moneyRules,
@@ -204,7 +205,8 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
       // Смена не открыта — отложить некуда: чек ждёт открытия (ADR-0061).
       const wait = hasHeld();
       const now = await api.posState(env.session);
-      if (now.shift && wait) {
+      // Во вчерашнюю смену не откладывают: чек ждёт сегодняшней (ADR-0129).
+      if (now.shift && !now.shift.overdue && wait) {
         setRefused(await flushHeld(env.session));
         setPos(await api.posState(env.session));
       } else setPos(now);
@@ -244,7 +246,60 @@ export function PosSection({ view: View = Sale, ...env }: PosEnv & { /** Экр�
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!pos) return <PosLoading />;
   if (!pos.shift) return <OpenShift env={env} pos={pos} phone={View !== Sale} onOpened={(p) => (hasHeld() ? void load() : setPos(p))} />;
+  if (pos.shift.overdue) return <OverdueShift env={env} pos={pos} reasons={reasons} onClosed={() => void load()} />;
   return <View env={env} pos={pos} setPos={setPos} reasons={reasons} refused={refused} />;
+}
+
+/**
+ * Вчерашнюю смену не закрыли (ADR-0129): до закрытия с пересчётом наличных касса не продаёт. Кому нельзя закрывать смену —
+ * видит, кто может, и меняет сотрудника.
+ */
+function OverdueShift({ env, pos, reasons, onClosed }: { env: PosEnv; pos: PosState; reasons: ReasonView[]; onClosed: () => void }) {
+  const rules = moneyRules(useNumbers());
+  const shift = pos.shift;
+  const home = () => (window.location.hash = "#/home");
+  // «Закончить» у последнего вёл сюда же: после закрытия открывать закрытие ещё раз не нужно.
+  useEffect(() => {
+    if (hashParam(window.location.hash, "close")) setHashQuietly("#/pos");
+  }, []);
+  if (!shift) return null;
+  const text = tr("pos.overdue", { no: noText(shift.number), day: formatDate(shift.opened_at) });
+  return (
+    <div className="uk-rmk" data-mode="sale">
+      {env.me.permissions.includes("pos.shift.open_close") ? (
+        <CloseDialog
+          env={env}
+          warn={text}
+          staff={pos.staff}
+          reasons={reasons}
+          rules={rules}
+          onClose={home}
+          onClosed={(r) => {
+            showNotice(tr("pos.shift_closed_no", { shift: noText(r.shift.number) }));
+            onClosed();
+          }}
+        />
+      ) : (
+        <PosModal
+          title={tr("pos.shift_closing")}
+          center
+          aside={
+            <PosButton kind="link" onClick={home}>
+              {tr("pos.back_home")}
+            </PosButton>
+          }
+        >
+          <PosNotice kind="warn">{text}</PosNotice>
+          <PosNote>{tr("pos.overdue_no_right")}</PosNote>
+          {env.onSwitch && !env.me.own_device && (
+            <PosButton kind="plain" onClick={env.onSwitch}>
+              {tr("pos.switch_staff")}
+            </PosButton>
+          )}
+        </PosModal>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -479,8 +534,6 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       return null;
     }
   };
-  /** «Отметиться заново»: себя — сразу, остальных — в окне «На смене». */
-  const markAgain = () => (pos.staff.some((s) => s.stale && s.user_id === env.me.user_id) ? void join() : setModal({ kind: "crew" }));
   /** Нажали «Оплатить» — вошедший отмечен, и оплата продолжается, когда касса узнала об этом. */
   const [payAfterJoin, setPayAfterJoin] = useState(false);
   const joining = useRef(false);
@@ -658,7 +711,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     try {
       const p = await api.identifyStaff(env.session, by);
       if (env.me.own_device && p.user_id !== env.me.user_id) return setNotice({ kind: "error", text: tr("pos.badge_of_other") });
-      if (!pos.staff.some((s) => s.user_id === p.user_id && !s.stale)) setPos(await api.addStaff(env.session, by));
+      if (!pos.staff.some((s) => s.user_id === p.user_id)) setPos(await api.addStaff(env.session, by));
       pickSeller(p.user_id);
       // Общие продажи (ADR-0080): бейдж только отмечает на смене.
       setNotice({ kind: "ok", text: tr(pos.shared_sales ? "pos.on_shift_named" : "pos.seller_named", { p: p.name }) });
@@ -767,9 +820,6 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   // не ждёт перезахода в кассу.
   const stopped = pos.inventory;
   const shiftId = pos.shift?.id;
-  // Общие продажи за день: отмеченные с прошлого дня в сегодняшних не участвуют (замечание 601); продавать это не мешает.
-  const stale = pos.staff.filter((s) => s.stale);
-  const staleNames = stale.map((s) => s.name).join(", ");
   // Идёт закрытие смены: итог «Смена № N закрыта» остаётся до «Готово» — за ним блокировка (ADR-0068), опрос экран не меняет.
   const closing = useRef(false);
   closing.current = modal?.kind === "close";
@@ -780,12 +830,13 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
         .then((p) => {
           if (closing.current) return;
           // Смену продолжили на другом компьютере — касса здесь закрывается (ADR-0082).
-          if (p.inventory !== stopped || p.shift?.id !== shiftId || p.staff.filter((s) => s.stale).map((s) => s.name).join(", ") !== staleNames) setPos(p);
+          // Программу не закрывали с вечера — утром касса просит закрыть вчерашнюю смену (ADR-0129).
+          if (p.inventory !== stopped || p.shift?.id !== shiftId || p.shift?.overdue) setPos(p);
         })
         .catch(() => undefined);
     }, 15_000);
     return () => window.clearInterval(t);
-  }, [env.session, stopped, shiftId, staleNames, setPos]);
+  }, [env.session, stopped, shiftId, setPos]);
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
   const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].manual === l.discount) && (quote.birthday?.applied ?? false) === (birthday && (quote.birthday?.available ?? false));
@@ -1056,9 +1107,6 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     less,
     drop,
     stopped,
-    stale,
-    staleNames,
-    markAgain,
     payNow,
     hold,
     closeShift,
@@ -1119,9 +1167,6 @@ function Sale(props: SaleProps) {
     less,
     drop,
     stopped,
-    stale,
-    staleNames,
-    markAgain,
     payNow,
     closeShift,
     onScanKey,
@@ -1198,18 +1243,6 @@ function Sale(props: SaleProps) {
               }
             />
             {stopped !== null && <PosNotice kind="error">{tr("pos.inventory_running", { n: noText(stopped) })}</PosNotice>}
-            {stale.length > 0 && (
-              <PosNotice
-                kind="warn"
-                action={
-                  <PosButton kind="plain" small onClick={markAgain}>
-                    {tr("pos.mark_again")}
-                  </PosButton>
-                }
-              >
-                {tr("pos.stale_marks", { names: staleNames })}
-              </PosNotice>
-            )}
             {notice && <PosNotice kind={notice.kind}>{notice.text}</PosNotice>}
             <PosLines
               lines={cart}
@@ -1569,7 +1602,7 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop }: SaleProp
           }}
         />
       )}
-      {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={(r) => {
+      {modal?.kind === "close" && <CloseDialog env={env} last={modal.last} staff={pos.staff} reasons={reasons} rules={rules} onClose={() => setModal(null)} onClosed={(r) => {
             // Закрывший остаётся в программе и попадает на «Главную» (ADR-0113); замок — по настройке магазина.
             if (env.me.security.lock_after_shift) return env.onLock(tr("pos.locked_after_shift"));
             setModal(null);
@@ -2635,6 +2668,8 @@ function diffText(v: number | null, plus: string, minus: string): string {
 function CloseDialog({
   env,
   last,
+  warn,
+  staff,
   reasons,
   rules,
   onClose,
@@ -2642,6 +2677,10 @@ function CloseDialog({
 }: {
   env: PosEnv;
   last?: string;
+  /** Почему закрыть нужно сейчас: смена вчерашняя. */
+  warn?: string;
+  /** Кто в кассе: их смена закончится вместе с ней. */
+  staff: PosState["staff"];
   reasons: ReasonView[];
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
@@ -2774,7 +2813,8 @@ function CloseDialog({
         errs.form ? <PosError>{errs.form}</PosError> : <Skeleton />
       ) : (
         <>
-          {last && <PosNote>{tr("pos.last_leaves", { name: last })}</PosNote>}
+          {warn && <PosNotice kind="warn">{warn}</PosNotice>}
+          {staff.length > 1 ? <PosNote>{tr("pos.all_leave", { names: staff.map((s) => s.name).join(", ") })}</PosNote> : last && <PosNote>{tr("pos.last_leaves", { name: last })}</PosNote>}
           <div ref={box} className="uk-rmk__close-shift">
             <div className="uk-rmk__close-part">
               <PosField label={tr("pos.counted_in_till")} strong money autoFocus value={counted} error={errs.counted} onChange={(e) => field("counted", setCounted)(e.target.value)} />

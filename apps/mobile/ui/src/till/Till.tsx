@@ -130,14 +130,6 @@ function PhoneSale(p: SaleProps) {
               {tr("pos.inventory_running", { n: noText(s.stopped) })}
             </p>
           )}
-          {s.stale.length > 0 && (
-            <div className="m-box" data-tone="warn">
-              {tr("pos.stale_marks", { names: s.staleNames })}
-              <button type="button" className="m-link" onClick={s.markAgain}>
-                {tr("pos.mark_again")}
-              </button>
-            </div>
-          )}
           {/* Бейдж продавца и другое без товара в чеке: иначе ответа на скан не видно. */}
           {s.notice?.kind === "ok" && s.lines.length === 0 && (
             <p className="m-note" role="status">
