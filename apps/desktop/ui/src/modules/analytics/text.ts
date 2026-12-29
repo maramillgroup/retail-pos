@@ -1,6 +1,7 @@
 import { noText } from "../../app/docNumber";
 import { dmy, formatMoney, formatPercentBp, plural, type Bar, type KpiItem } from "@retail/ui-kit";
 import type { ChartPoint, HomeEvent, HomeView, Metric, ProfitKpi, SalesKpi, Span } from "../../api/client";
+import { prefs } from "../../app/prefs";
 import { tr, type StringKey, trForms } from "../../i18n";
 import { stockHref, unitsText, type Units } from "../stock/kinds";
 import { monthTitle } from "../money/months";
@@ -125,4 +126,33 @@ export function eventRow(e: HomeEvent): { title: string; sub: string; value?: st
 }
 
 /** Есть ли на «Главной» хоть один блок. */
-export const homeEmpty = (h: HomeView) => !h.notifications && !h.kpi && !h.profit && !h.mine && !h.chart && !h.now && !h.top && !h.events;
+/** Данные блока по его коду (коды — `HomeView.blocks`). */
+const DATA: Record<string, (h: HomeView) => unknown> = {
+  store_kpi: (h) => h.kpi,
+  profit: (h) => h.profit,
+  my_sales: (h) => h.mine,
+  revenue_chart: (h) => h.chart,
+  now_in_store: (h) => h.now,
+  attention: (h) => h.notifications,
+  top_products: (h) => h.top,
+  recent_events: (h) => h.events,
+};
+
+/**
+ * Блоки в порядке сотрудника (ТЗ 2.13), собранные в части экрана: показатели, стоящие подряд (`figures`), — вместе, остальные
+ * подряд — вместе. Блок без данных пропускается.
+ */
+export function homeParts(h: HomeView, figures: string[], skip: string[] = []): { figures: boolean; codes: string[] }[] {
+  const parts: { figures: boolean; codes: string[] }[] = [];
+  for (const code of h.blocks) {
+    if (skip.includes(code) || !DATA[code]?.(h)) continue;
+    const kind = figures.includes(code);
+    const last = parts.at(-1);
+    if (last?.figures === kind) last.codes.push(code);
+    else parts.push({ figures: kind, codes: [code] });
+  }
+  return parts;
+}
+
+/** Показывать нечего: скрыл сам сотрудник или блоков нет у роли. */
+export const homeEmptyText = () => tr(prefs.homeBlocks()?.hidden.length ? "home.all_hidden" : "home.empty");

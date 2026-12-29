@@ -207,6 +207,8 @@ export const kk: Record<KitKey, string> = {
   "kit.always_shown": "әрқашан көрсетіледі",
   "kit.rows_per_page": "Беттегі жол саны",
   "kit.reset_view": "Бастапқы түрін қайтару",
+  "kit.move_up": "Жоғары: {name}",
+  "kit.move_down": "Төмен: {name}",
   "kit.search": "Іздеу",
   "kit.more_hint": "Тағы: сүзгілер, бағандар, бөлісу",
   "kit.filters_count": "Сүзгілер · {filterCount}",
