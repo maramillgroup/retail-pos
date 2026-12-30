@@ -19,7 +19,7 @@ import { hasForm, NewForm } from "./NewForm";
 import { useEnv } from "./env";
 import { go, goBack, goRoot, type Route } from "./nav";
 import { tabsOf } from "./sections";
-import { openCode } from "./Shell";
+import { openCode } from "./openCode";
 
 export interface ScreenProps {
   route: Route;
@@ -41,7 +41,7 @@ export function Screen(p: ScreenProps): ReactNode {
     case "notifications":
       return <Notifications onRead={p.onRead} />;
     case "scan":
-      return <CodeScanner title={tr("m.scan_title")} onClose={() => goBack("#/")} onCode={(code) => openCode(env, code)} />;
+      return <CodeScanner many title={tr("m.scan_title")} onClose={() => goBack("#/")} onCode={(code) => openCode(env, code)} />;
   }
   // Личное: уведомления и внешний вид открываются и без раздела «Настройки».
   if (route.section === "settings" && route.tab === "phone") return <PhonePage onUnlink={p.onUnlink} full={env.me.menu.some((m) => m.section === "settings")} />;
@@ -73,7 +73,7 @@ export function Screen(p: ScreenProps): ReactNode {
   const desktop = () => <Embedded {...p} section={section} />;
   if (route.query.has("full")) return desktop();
   const made = `${own}:${route.query.get("new")}`;
-  if (hasForm(made)) return <NewForm what={made} parent={tab.href} title={tab.label} />;
+  if (hasForm(made)) return <NewForm what={made} parent={tab.href} title={tab.label} query={route.query} />;
   const id = route.id ?? route.query.get("id");
   if (id && Card) return <Card key={id} id={id} parent={tab.href} query={route.query} desktop={desktop} />;
   const def = LISTS[own];

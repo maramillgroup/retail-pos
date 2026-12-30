@@ -1,28 +1,30 @@
-import { useCallback, useEffect, useMemo, type ComponentType } from "react";
-import { dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, type MoreItem } from "@retail/ui-kit";
-import { RequestError, api, type CheckView, type CustomerView, type DocumentView, type ExpenseView, type PlaceGoods, type PlaceRow, type ProductScreen, type ShiftDetail, type SupplierRow } from "@desktop/api/client";
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
+import { Banner, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, plural, signedPercentBp, type MoreItem } from "@retail/ui-kit";
+import { RequestError, api, type CheckView, type CustomerView, type DocumentSummary, type DocumentView, type ExpenseView, type LineView, type PlaceGoods, type PlaceRow, type ProductEvent, type ProductScreen, type PromoPrice, type ShiftDetail, type SupplierRow, type ZoneView } from "@desktop/api/client";
 import { mayStart } from "@desktop/app/security";
 import { noText } from "@desktop/app/docNumber";
 import { monthTitle } from "@desktop/modules/money/months";
 import { methodText } from "@desktop/modules/money/methods";
 import { promoText } from "@desktop/modules/pos/CheckTape";
 import { hhmm } from "@desktop/modules/pos/time";
-import { customerEvent, customerName, sizesText } from "@desktop/modules/sales/customerModel";
+import { customerEvent, customerName, rulesVersion, sizesText } from "@desktop/modules/sales/customerModel";
 import { receiptNo } from "@desktop/modules/sales/Receipts";
 import { orderNo } from "@desktop/modules/sales/orders/model";
+import { DIFF_TEXT, sizePair } from "@desktop/modules/stock/inventory/text";
+import { eventComment, eventHref, qtySigned } from "@desktop/modules/stock/products/ProductCard";
 import { ProductCorrect } from "@desktop/modules/stock/products/ProductEdit";
 import { DocStepsView, sizesText as docSizes } from "@desktop/modules/stock/docSteps";
-import { GENDERS, KINDS, KIND_BY_TYPE, SEASONS, freeOf, qtyText, unitsText } from "@desktop/modules/stock/kinds";
+import { GENDERS, KINDS, KIND_BY_TYPE, SEASONS, freeOf, namesCell, qtyText, unitsText } from "@desktop/modules/stock/kinds";
 import { DocStepsScreen } from "../docs/DocStepsScreen";
 import { historyRow } from "../docs/history";
-import { ACTION_TEXT } from "@desktop/modules/stock/receipt/ReceiptDoc";
+import { ACTION_TEXT, CONFIRM_TEXT } from "@desktop/modules/stock/receipt/ReceiptDoc";
 import { act } from "../app/Act";
 import { useEnv, useLoad, type Env } from "../app/env";
 import { go, goBack } from "../app/nav";
-import { tr } from "../i18n";
-import { removeExpense, removePlace, removeSupplier, writeTo } from "../lists/actions";
+import { tr, trForms } from "../i18n";
+import { removeExpense, removePlace, removeSupplier, say, writeTo } from "../lists/actions";
 import { PrintRows } from "../lists/PrintRows";
-import { Block, Facts, Failed, Header, Line, Loading, Photo, Tag } from "../ui/parts";
+import { Block, Facts, Failed, Header, Line, Loading, Shots, Tag } from "../ui/parts";
 import { Rows, cap, dots, facts, named, pairs } from "./rows";
 import { Operation } from "../history/history";
 import { Payroll } from "../staff/payroll";
@@ -60,10 +62,15 @@ function Correct({ id, onSaved, onClose }: { id: string; onSaved: () => void; on
 }
 
 /* Товар: из списка — просмотр, из строки приёмки — ещё и «Изменить». */
-const Product = card<ProductScreen>(
-  (env, id) => api.productScreen(env.session, id),
-  (d, env, reload, query) => {
+const Product = card<{ d: ProductScreen; promo: PromoPrice | undefined; zones: ZoneView[] }>(
+  async (env, id) => {
+    // Акция и места — дополнение: без них карточка всё равно открывается, как на компьютере.
+    const [d, promo, zones] = await Promise.all([api.productScreen(env.session, id), api.promoPrices(env.session, [id]).catch(() => []), api.locations(env.session).catch(() => [])]);
+    return { d, promo: promo[0], zones };
+  },
+  ({ d, promo, zones }, env, reload, query) => {
     const c = d.card;
+    const placeOf = (id: string | null) => zones.flatMap((z) => z.locations).find((l) => l.id === id)?.code;
     const cost = env.can("stock.products.view_cost");
     return {
       kind: tr("kit.product"),
@@ -75,11 +82,29 @@ const Product = card<ProductScreen>(
       ],
       top: (
         <>
-          <Photo id={c.photo_ids[0] ?? null} size="large" icon="stock" />
+          {d.reviews.map((r) => (
+            <Banner
+              key={r.id}
+              kind="warn"
+              action={
+                <button type="button" className="m-link" onClick={() => go(`#/stock/inventory/${r.inventory_id}`)}>
+                  {tr("inventory.title", { n: noText(r.inventory_number) })}
+                </button>
+              }
+            >
+              <strong>{tr("inventory.reviews")}.</strong> {[`${DIFF_TEXT[r.kind] ?? r.kind} ${sizePair(r.size_label, r.pair_size)}`, r.place_code && tr("inventory.place_lower", { place: r.place_code })].filter(Boolean).join(", ")}
+            </Banner>
+          ))}
+          <Shots ids={c.photo_ids} title={c.name} large />
           <div className="m-price">
             <b>{formatMoney(c.sale_price)}</b>
             <Tag tone={d.qty === 0 ? "mute" : d.qty <= 2 ? "warn" : "ok"}>{d.qty > 0 ? tr("m.in_stock_n", { n: qtyText(env.units, d.qty, c.unit_code) }) : tr("products.out_of_stock")}</Tag>
           </div>
+          {promo && (
+            <Block label={tr("promos.promo")}>
+              <Facts items={[{ label: tr("promos.promo"), value: `${promo.promo_name} · ${formatMoney(promo.price)}` }]} />
+            </Block>
+          )}
         </>
       ),
       sections: [
@@ -87,14 +112,25 @@ const Product = card<ProductScreen>(
           key: "sizes",
           title: tr("m.sizes"),
           body: (
+            <>
             <div className="m-sizes">
               {d.sizes.map((s) => (
-                <div key={s.sku_id} data-tone={s.qty === 0 ? "mute" : s.qty <= 2 ? "warn" : undefined}>
+                <div key={s.sku_id} data-on={s.sku_id === query.get("sku") || undefined} data-tone={s.qty === 0 ? "mute" : s.qty <= 2 ? "warn" : undefined}>
                   <b>{s.label ?? "—"}</b>
                   <small>{s.qty === 0 ? tr("m.none") : s.reserved > 0 ? tr("m.free_of", { free: freeOf(s), qty: s.qty }) : qtyText(env.units, s.qty, c.unit_code)}</small>
                 </div>
               ))}
             </div>
+            <div className="m-gap">
+              {d.sizes.map((s) => (
+                <Line
+                  key={s.sku_id}
+                  title={s.label ? tr("m.size_n", { size: s.label }) : (s.barcode ?? "—")}
+                  sub={dots([`${tr("kit.barcode")}: ${s.barcode ?? "—"}`, `${tr("common.place")}: ${placeOf(s.location_id) ?? "—"}`, `${tr("products.sold_30")}: ${s.sold_30}`])}
+                />
+              ))}
+            </div>
+            </>
           ),
         },
         {
@@ -114,6 +150,7 @@ const Product = card<ProductScreen>(
                 [tr("m.brand"), c.brand],
                 [tr("common.country"), c.country],
                 ...c.attributes.map((a): [string, string] => [a.name, a.value]),
+                [tr("products.in_base_since"), dmy(c.created_at.slice(0, 10))],
                 [tr("m.description"), c.description],
               ])}
             />
@@ -129,7 +166,7 @@ const Product = card<ProductScreen>(
                 [tr("common.supplier"), c.supplier],
                 [tr("m.stock_sum"), formatMoney(d.amount)],
                 [tr("m.sold_30"), qtyText(env.units, d.sizes.reduce((n, s) => n + s.sold_30, 0), c.unit_code)],
-                cost ? [tr("m.last_cost"), d.last_cost === null ? "—" : formatMoney(d.last_cost)] : null,
+                cost ? [tr("m.last_cost"), d.cost_unknown ? tr("common.not_specified_f") : d.last_cost === null ? "—" : formatMoney(d.last_cost)] : null,
                 cost ? [tr("m.avg_cost"), d.avg_cost === null ? "—" : formatMoney(d.avg_cost)] : null,
                 cost && d.markup !== null ? [tr("m.markup"), dots([formatMoney(d.markup), d.markup_bp === null ? null : formatPercentBp(d.markup_bp)])] : null,
               ])}
@@ -140,28 +177,41 @@ const Product = card<ProductScreen>(
           key: "history",
           title: tr("common.history"),
           bare: true,
-          body: (
-            <Rows
-              empty={tr("m.empty_list")}
-              rows={d.history.map((h, i) => ({
-                key: `${h.at}${i}`,
-                row: { title: h.document ?? h.title, sub: dots([formatDateTime(h.at), h.document ? h.title : null, h.sizes, h.author, h.comment]), value: h.new_price !== null ? formatMoney(h.new_price) : h.qty === null ? undefined : `${h.qty > 0 ? "+" : ""}${h.qty}` },
-                href: h.doc_id && h.doc_type ? hrefOfDoc(h.doc_type, h.doc_id) : undefined,
-              }))}
-            />
-          ),
+          body: <ProductHistory d={d} />,
         },
       ],
     };
   },
 );
 
-function hrefOfDoc(type: string, id: string): string | undefined {
-  const kind = KIND_BY_TYPE[type];
-  if (kind) return `#/stock/${kind}/${id}`;
-  if (type === "inventory") return `#/stock/inventory/${id}`;
-  return type === "sale" || type === "return" ? `#/sales/checks/${id}` : undefined;
+/** Последние события товара и «Показать всю историю»; событие открывает свой документ или чек. */
+function ProductHistory({ d }: { d: ProductScreen }) {
+  const env = useEnv();
+  const [all, setAll] = useState<ProductEvent[] | null>(null);
+  const more = () => void api.productHistory(env.session, d.card.id).then(setAll, (e: unknown) => say(env, e, tr("products.history_load_failed")));
+  return (
+    <>
+      <Rows
+        empty={tr("m.empty_list")}
+        rows={(all ?? d.history).map((h, i) => {
+          const comment = eventComment(h);
+          return {
+            key: `${h.at}${i}`,
+            row: { title: h.document ?? h.title, sub: dots([formatDateTime(h.at), h.document ? h.title : null, h.sizes, h.author, comment !== "—" && comment]), value: h.qty !== null ? qtySigned(h.qty) : h.new_price !== null ? formatMoney(h.new_price) : undefined },
+            href: eventHref(h, env.can("sales.receipts.view")) ?? undefined,
+          };
+        })}
+      />
+      {!all && d.history_count > d.history.length && (
+        <Block label={tr("products.history")}>
+          <Line title={`${tr("products.show_all_history")} ${d.history_count}`} onClick={more} />
+        </Block>
+      )}
+    </>
+  );
 }
+
+const several = (lines: LineView[], of: (l: LineView) => string | null) => [...new Set(lines.map(of).filter(Boolean))].join(", ");
 
 /* Проведённые приёмка, списание и переоценка; черновик открывается для правки. */
 const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api.history>> }>(
@@ -185,7 +235,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
           key: l.product_id,
           row: {
             title: l.name,
-            sub: dots([lines.some((x) => x.size_label) && docSizes(lines), l.article, kind === "receipts" && env.can("stock.products.view_cost") && (l.cost_unknown || l.unit_cost === null ? tr("common.cost_not_set") : tr("receipt.step_cost", { cost: formatMoney(l.unit_cost) })), l.reason_text]),
+            sub: dots([lines.some((x) => x.size_label) && docSizes(lines), l.article, kind === "receipts" && env.can("stock.products.view_cost") && (l.cost_unknown || l.unit_cost === null ? tr("common.cost_not_set") : tr("receipt.step_cost", { cost: formatMoney(l.unit_cost) })), kind === "receipts" && env.can("stock.products.view_cost") && qty > 1 && amount !== null && tr("common.for_total", { totalCost: formatMoney(amount) }), kind === "revaluations" && l.change_bp !== null && signedPercentBp(l.change_bp), kind === "revaluations" && amount !== null && formatMoney(amount, true), l.reason_text, kind === "writeoffs" && several(lines, (x) => x.supplier_name), several(lines, (x) => x.location_code) && `${tr("common.place")} ${several(lines, (x) => x.location_code)}`]),
             // Приёмка: цена продажи и закупка — те же, что в черновике (замечание 1406).
             value: l.new_price !== null ? `${formatMoney(l.sale_price)} → ${formatMoney(l.new_price)}` : kind === "receipts" ? formatMoney(l.sale_price) : amount !== null ? formatMoney(amount) : undefined,
             tag: { text: qtyText(env.units, qty, l.unit_code), tone: "mute" as const },
@@ -208,7 +258,19 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
         </div>
       ),
       sections: [
-        { key: "goods", title: tr("common.goods"), bare: true, body: <Rows rows={rows} empty={tr("m.empty_list")} /> },
+        { key: "goods", title: tr("common.goods"), bare: true, body: (
+          <>
+            <Rows rows={rows} empty={tr("m.empty_list")} />
+            {goods.map((lines) => {
+              const ids = lines.flatMap((x) => x.photo_file_ids);
+              return ids.length > 0 && lines[0] ? (
+                <Block key={lines[0].product_id} title={tr("m.photo_of", { name: lines[0].name })}>
+                  <Shots ids={ids} title={lines[0].name} />
+                </Block>
+              ) : null;
+            })}
+          </>
+        ) },
         {
           key: "main",
           title: tr("m.main_data"),
@@ -223,6 +285,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
                 [tr("m.sale_sum"), formatMoney(d.total_sale)],
                 d.total_sale_new === null ? null : [tr("m.sale_sum_new"), formatMoney(d.total_sale_new)],
                 d.markup_bp === null ? null : [tr("m.markup"), formatPercentBp(d.markup_bp)],
+                kind === "revaluations" ? [tr("common.labels"), !d.labels_printed_at ? tr("pages.not_printed") : d.labels_printed_count < d.total_qty ? tr("m.labels_part", { printed: d.labels_printed_count, total: d.total_qty }) : dots([tr("pages.printed"), formatDateTime(d.labels_printed_at)])] : null,
                 [tr("pages.author"), d.author],
                 [tr("m.posted_at"), d.posted_at && formatDateTime(d.posted_at)],
                 [tr("common.comment"), d.comment],
@@ -263,7 +326,9 @@ function Doc(p: CardProps) {
 }
 
 /* Чек */
-const PAY: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card") };
+const PAY: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card"), mixed: tr("common.mixed") };
+const CHECKS = trForms("common.check_forms");
+const confirmed = (t: string | undefined) => t !== "—" && t;
 const CHECK_EVENTS: Record<string, string> = { sale: tr("common.sale"), return: tr("common.return"), copy: tr("pos.print_copy"), fiscal: tr("sales.fiscal_check") };
 
 const Check = card<CheckView>(
@@ -283,7 +348,7 @@ const Check = card<CheckView>(
               empty={tr("m.empty_list")}
               rows={c.lines.map((l) => ({
                 key: l.id,
-                row: { title: l.name, sub: dots([l.size_label && tr("m.size_n", { size: l.size_label }), l.qty > 1 && pairs(l.qty), l.discount > 0 && `${promoText(l) ?? tr("kit.discount")} −${formatMoney(l.discount)}`]), value: money(l.amount), tag: l.returned_qty > 0 ? { text: tr("m.returned_n", { n: l.returned_qty }), tone: "warn" } : undefined, photo: null },
+                row: { title: l.name, sub: dots([l.size_label && tr("m.size_n", { size: l.size_label }), l.qty > 1 ? `${pairs(l.qty)} × ${formatMoney(l.price)}` : l.discount > 0 && formatMoney(l.price), l.discount > 0 && `${promoText(l) ?? tr("kit.discount")} −${formatMoney(l.discount)}`]), value: money(l.amount), tag: l.returned_qty > 0 ? { text: tr("m.returned_n", { n: l.returned_qty }), tone: "warn" } : undefined, photo: null },
                 href: env.can("stock.products.view") ? `#/stock/products/${l.product_id}` : undefined,
               }))}
             />
@@ -313,7 +378,7 @@ const Check = card<CheckView>(
         ),
       },
       ...(c.returns.length ? [{ key: "returns", title: tr("common.returns"), bare: true, body: <Rows empty="" rows={c.returns.map((r) => ({ key: r.id, row: { title: receiptNo("return", r.number), sub: formatDateTime(r.at), value: formatMoney(-r.total), icon: "undo" as const }, href: `#/sales/checks/${r.id}` }))} /> }] : []),
-      { key: "history", title: tr("common.history"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={c.history.map((e, i) => ({ key: `${e.at}${i}`, row: { title: CHECK_EVENTS[e.action] ?? e.action, sub: dots([formatDateTime(e.at), e.employee, e.comment]) } }))} /> },
+      { key: "history", title: tr("common.history"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={c.history.map((e, i) => ({ key: `${e.at}${i}`, row: { title: CHECK_EVENTS[e.action] ?? e.action, sub: dots([formatDateTime(e.at), e.employee, confirmed(CONFIRM_TEXT[e.confirmed_by]), e.comment]) } }))} /> },
     ];
     return {
       kind: ret ? tr("common.return") : tr("kit.check"),
@@ -340,6 +405,10 @@ const Shift = card<ShiftDetail>(
     const s = r.shift;
     const closed = s.status === "closed";
     const diff = r.cash_diff;
+    // Не в день открытия смены — с датой (замечание 418).
+    const at = (iso: string) => hhmm(iso, new Date(s.opened_at));
+    const returns = d.checks.filter((c) => c.kind === "return").length;
+    const checksOf = (n: number) => `${n} ${plural(n, CHECKS)}`;
     return {
       kind: tr("common.shift"),
       share: "money/cash",
@@ -359,6 +428,8 @@ const Shift = card<ShiftDetail>(
             <Facts
               items={[
                 ...facts([
+                  [tr("common.sales"), dots([formatMoney(s.sales_total), checksOf(s.sales_count)])],
+                  [tr("common.returns"), dots([formatMoney(-s.returns_total), checksOf(returns)])],
                   [tr("m.sales_cash"), formatMoney(r.sales_cash)],
                   [tr("m.sales_card"), formatMoney(r.sales_card)],
                   [tr("m.returns_cash"), formatMoney(-r.returns_cash)],
@@ -373,15 +444,17 @@ const Shift = card<ShiftDetail>(
                 ...(diff === null ? [] : [{ label: tr("common.difference"), value: diff === 0 ? tr("m.none") : `${diff > 0 ? "+" : "−"}${formatMoney(Math.abs(diff))}`, tone: diff === 0 ? ("ok" as const) : ("bad" as const) }]),
                 ...facts([
                   [tr("common.difference_reason"), d.diff_reason],
+                  d.cash_next === null || d.cash_taken === null ? null : [tr("money.left_for_change"), formatMoney(d.cash_next)],
+                  d.cash_next === null || d.cash_taken === null ? null : [tr("money.taken_at_close"), dots([formatMoney(d.cash_taken), d.closed_by])],
                   closed ? [tr("money.z_report"), r.z_sum === null ? tr("money.not_entered") : dots([formatMoney(r.z_sum), d.z_number && `№ ${d.z_number}`])] : null,
-                  [tr("money.opened_by"), dots([s.opened_by, hhmm(s.opened_at)])],
-                  closed ? [tr("money.closed_by"), dots([d.closed_by, d.closed_at && hhmm(d.closed_at)])] : null,
+                  [tr("money.opened_by"), dots([s.opened_by, formatDateTime(s.opened_at)])],
+                  closed ? [tr("money.closed_by"), dots([d.closed_by, d.closed_at && at(d.closed_at)])] : null,
                 ]),
               ]}
             />
           ),
         },
-        { key: "cash", title: tr("m.cash_moves"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={d.cash.map((m, i) => ({ key: `${m.at}${i}`, row: { title: m.what, sub: dots([m.to ? `${hhmm(m.at)}–${hhmm(m.to)}` : hhmm(m.at), m.who, m.reason]), value: formatMoney(m.amount, !m.balance) } }))} /> },
+        { key: "cash", title: tr("m.cash_moves"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={d.cash.map((m, i) => ({ key: `${m.at}${i}`, row: { title: m.what, sub: dots([m.to ? `${at(m.at)}–${at(m.to)}` : at(m.at), m.who, m.reason]), value: formatMoney(m.amount, !m.balance) } }))} /> },
         {
           key: "checks",
           title: tr("sales.checks"),
@@ -391,7 +464,7 @@ const Shift = card<ShiftDetail>(
               empty={tr("m.empty_list")}
               rows={d.checks.map((c) => ({
                 key: c.id,
-                row: { title: receiptNo(c.kind, c.number), sub: dots([hhmm(c.at), c.seller ?? c.cashier, pairs(c.items)]), value: formatMoney(c.kind === "return" ? -c.total : c.total), icon: c.kind === "return" ? "undo" : "sales" },
+                row: { title: receiptNo(c.kind, c.number), sub: dots([at(c.at), c.seller ?? c.cashier, pairs(c.items), PAY[c.pay]]), value: formatMoney(c.kind === "return" ? -c.total : c.total), icon: c.kind === "return" ? "undo" : "sales" },
                 href: env.can("sales.receipts.view") ? `#/sales/checks/${c.id}` : undefined,
               }))}
             />
@@ -431,6 +504,7 @@ const Customer = card<CustomerView>(
                 [tr("customers.mailing"), c.marketing ? tr("customers.agreed") : tr("customers.not_agreed")],
                 [tr("customers.avg_check"), c.avg_check === null ? null : formatMoney(c.avg_check)],
                 [tr("customers.returns"), String(c.returns)],
+                [tr("customers.birthday_discount"), d.last_birthday_discount_at ? `${tr("customers.received")} ${dmy(d.last_birthday_discount_at)}` : tr("customers.not_received")],
                 [tr("customers.last_purchase"), c.last_purchase_at && dmy(c.last_purchase_at.slice(0, 10))],
                 [tr("customers.since_col"), dmy(c.registered_at.slice(0, 10))],
                 [tr("customers.note"), d.preferences],
@@ -442,7 +516,17 @@ const Customer = card<CustomerView>(
           key: "purchases",
           title: tr("customers.purchases_list"),
           bare: true,
-          body: <Rows empty={tr("customers.no_purchases")} rows={d.purchases.map((p) => ({ key: p.line_id, row: { title: p.name, sub: dots([dmy(p.at.slice(0, 10)), receiptNo(p.kind, p.number), p.size && tr("m.size_n", { size: p.size })]), value: formatMoney(p.kind === "return" ? -p.amount : p.amount), icon: p.kind === "return" ? "undo" : "sales" }, href: `#/sales/checks/${p.check_id}` }))} />,
+          body: <Rows empty={tr("customers.no_purchases")} rows={d.purchases.map((p) => ({ key: p.line_id, row: { title: p.name, sub: dots([dmy(p.at.slice(0, 10)), receiptNo(p.kind, p.number), p.size && tr("m.size_n", { size: p.size }), p.qty > 1 && pairs(p.qty), p.discount > 0 && `${tr("kit.discount")} ${formatMoney(p.discount)}`]), value: formatMoney(p.kind === "return" ? -p.amount : p.amount), icon: p.kind === "return" ? "undo" : "sales" }, href: env.can("sales.receipts.view") ? `#/sales/checks/${p.check_id}` : undefined }))} />,
+        },
+        {
+          key: "consent",
+          title: tr("customers.consent"),
+          body: (
+            <>
+              <p>{tr(d.source === "link" ? "customers.consent_link" : "customers.consent_qr", { at: formatDateTime(c.registered_at), version: rulesVersion(d.rules_version) })}</p>
+              <p>{tr(c.marketing ? "customers.marketing_yes" : "customers.marketing_no")}</p>
+            </>
+          ),
         },
         {
           key: "history",
@@ -453,7 +537,7 @@ const Customer = card<CustomerView>(
               empty={tr("m.empty_list")}
               rows={d.history.map((h, i) => {
                 const e = customerEvent(h);
-                return { key: `${h.at}${i}`, row: { title: e.action, sub: dots([formatDateTime(h.at), e.author, e.note === "—" ? null : e.note]) } };
+                return { key: `${h.at}${i}`, row: { title: e.action, sub: dots([formatDateTime(h.at), e.author, confirmed(e.confirmed), e.note === "—" ? null : e.note]) } };
               })}
             />
           ),
@@ -470,13 +554,20 @@ const Customer = card<CustomerView>(
 );
 
 /* Поставщик */
-const Supplier = card<SupplierRow>(
+const Supplier = card<{ r: SupplierRow; docs: DocumentSummary[] }>(
   async (env, id) => {
-    const row = (await api.supplierList(env.session)).rows.find((r) => r.supplier.id === id);
-    if (!row) throw new RequestError(404, "not_found", tr("kit.nothing_found"));
-    return row;
+    const [list, docs] = await Promise.all([
+      api.supplierList(env.session),
+      api.documents(env.session, "receipts", { supplier_id: id }).then(
+        (d) => d.rows,
+        () => [],
+      ),
+    ]);
+    const r = list.rows.find((x) => x.supplier.id === id);
+    if (!r) throw new RequestError(404, "not_found", tr("kit.nothing_found"));
+    return { r, docs };
   },
-  (r, env, _, __, gone) => {
+  ({ r, docs }, env, _, __, gone) => {
     const s = r.supplier;
     const manage = env.can("stock.suppliers.manage");
     return {
@@ -507,10 +598,25 @@ const Supplier = card<SupplierRow>(
           title: tr("m.purchases"),
           body: (
             <>
-              <Facts items={facts([[tr("suppliers.receipts_qty"), String(r.receipts)], [tr("m.year_cost"), r.year_cost === null ? null : formatMoney(r.year_cost)], [tr("m.in_stock"), pairs(r.stock_qty)], [tr("m.sold_part"), r.sold_percent === null ? null : `${r.sold_percent} %`]])} />
+              <Facts items={facts([[tr("suppliers.receipts_qty"), String(r.receipts)], [tr("suppliers.last_receipt"), r.last_receipt ? dmy(r.last_receipt.slice(0, 10)) : "—"], [tr("m.year_cost"), r.year_cost === null ? null : formatMoney(r.year_cost)], [tr("m.in_stock"), pairs(r.stock_qty)], [tr("m.sold_part"), r.sold_percent === null ? null : `${r.sold_percent} %`]])} />
               <Line title={tr("common.receipts")} onClick={() => go(`#/stock/receipts?supplier=${s.id}`)} />
               <Line title={tr("common.goods")} onClick={() => go(`#/stock/products?supplier=${s.id}`)} />
             </>
+          ),
+        },
+        {
+          key: "receipts",
+          title: tr("common.receipts"),
+          bare: true,
+          body: (
+            <Rows
+              empty={tr("common.no_records")}
+              rows={docs.map((d) => ({
+                key: d.id,
+                row: { title: d.number === null ? tr("kit.draft") : `№ ${noText(d.number)}`, sub: dots([dmy(d.doc_date), unitsText(env.units, d.qty_units), namesCell(d.items)]), value: r.year_cost !== null && d.total_cost !== null ? formatMoney(d.total_cost) : undefined, tag: d.status === "posted" ? { text: KINDS.receipts.posted, tone: "ok" } : { text: tr("kit.draft"), tone: "warn" }, icon: "stock" },
+                href: `#/stock/receipts/${d.id}`,
+              }))}
+            />
           ),
         },
       ],
@@ -577,6 +683,7 @@ const Expense = card<ExpenseView>(
         key: "main",
         title: tr("m.main_data"),
         body: (
+          <>
           <Facts
             items={facts([
               [tr("money.paid_from"), e.method && methodText(e.method)],
@@ -587,6 +694,9 @@ const Expense = card<ExpenseView>(
               [tr("m.locked"), locked],
             ])}
           />
+          {e.photo_id && <span className="m-label m-gap">{tr("money.receipt_photo")}</span>}
+          <Shots ids={e.photo_id ? [e.photo_id] : []} title={tr("money.receipt_photo")} />
+          </>
         ),
       },
       { key: "history", title: tr("common.history"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={history.map((h, i) => ({ key: `${h.at}${i}`, row: { title: ACTION_TEXT[h.action] ?? h.action, sub: dots([formatDateTime(h.at), h.author]) } }))} /> },

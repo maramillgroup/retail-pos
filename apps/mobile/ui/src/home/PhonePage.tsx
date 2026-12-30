@@ -7,6 +7,7 @@ import { inApp, phonePrefs, savePhonePrefs } from "../app/phone";
 import { tabsOf } from "../app/sections";
 import { tr } from "../i18n";
 import { PinSheet } from "../ui/Pin";
+import { SupportLines } from "./SupportLines";
 import { IconSheet } from "./IconSheet";
 import { ListLook } from "./ListLook";
 import { Block, Chips, Header, IconBtn, Line, PickSheet, Seg, Switch } from "../ui/parts";
@@ -47,6 +48,7 @@ export function PhonePage({ onUnlink, full }: { onUnlink: () => void; /** У р�
         <Block title={tr("m.about")}>
           <Line title={env.me.store_name} value={prefs.storeName() === env.me.store_name ? undefined : prefs.storeName()} />
           <Line title={tr("m.version")} value={buildName(__APP_VERSION__)} />
+          <SupportLines />
           <Line title={tr("m.unlink")} tone="bad" onClick={() => setOpen("unlink")} />
         </Block>
       </div>
