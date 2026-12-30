@@ -17,7 +17,7 @@ export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinGoesOn,
 export { usePinDone } from "./pin-done";
 export { EmployeeLine, EmployeePick, type Employee } from "./employee-pick";
 export { FormSteps, PasswordField } from "./form-steps";
-export { ScanBuffer, sendBadge, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
+export { CoveredContext, ScanBuffer, sendBadge, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
 export { latinText, otherLayout } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";

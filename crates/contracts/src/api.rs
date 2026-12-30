@@ -677,9 +677,13 @@ pub struct MenuItem {
 /// «Настройки › Конфиденциальность и безопасность» (ТЗ 9.9; ADR-0068, 0109).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
+#[serde(default)]
 pub struct SecuritySettings {
     /// Минут без действий до блокировки; 0 — не блокировать.
     pub autolock_min: i32,
+    /// Телефон: через сколько минут после сворачивания программы или блокировки экрана нужен вход; 0 — сразу,
+    /// −1 — не нужен (ADR-0139).
+    pub phone_lock_min: i32,
     /// Блокировать сразу после закрытия смены; по умолчанию — нет, закрывший остаётся в программе (ADR-0113).
     pub lock_after_shift: bool,
     /// Неверных PIN-кодов подряд до паузы.
@@ -699,6 +703,7 @@ pub struct SecuritySettings {
 #[serde(default)]
 pub struct SaveSecuritySettings {
     pub autolock_min: Option<i32>,
+    pub phone_lock_min: Option<i32>,
     pub lock_after_shift: Option<bool>,
     pub pin_attempts: Option<i16>,
     #[ts(type = "number | null")]
@@ -713,6 +718,7 @@ impl Default for SecuritySettings {
     fn default() -> Self {
         SecuritySettings {
             autolock_min: 30,
+            phone_lock_min: 0,
             lock_after_shift: false,
             pin_attempts: 5,
             pin_pause_min: 5,

@@ -206,7 +206,7 @@ export function BackArrow({ onBack }: { onBack: () => void }) {
  * кнопка: Face ID включён — его значок, не включён — бейдж (замечание 1142). `locked` — программу заблокировали: тот же
  * экран говорит об этом вместо названия магазина (макет «Вход, выход и подтверждения», страница 4).
  */
-export function Login({ device, storeName, logo, reason, locked = false, previous, onLogin, onRevoked, onBack }: { device: string; storeName: string; logo: string | null; reason: string | null; locked?: boolean; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void; onRevoked: () => void; onBack?: () => void }) {
+export function Login({ device, storeName, logo, reason, locked = false, previous, onLogin, onRevoked, onBack }: { device: string; storeName: string; logo: string | null; reason: string | null; locked?: boolean; previous: string | null; onLogin: (r: LoginResponse, pin: string | null, wantFace: boolean) => void | Promise<void>; onRevoked: () => void; onBack?: () => void }) {
   const [users, setUsers] = useState<LockScreenUser[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [who, setWho] = useState<string | null>(onBack ? null : previous);
@@ -242,7 +242,17 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
       },
     );
   }, [device, onRevoked]);
-  useEffect(() => load(), [load]);
+  // Программу свернули — экран входа уже стоит, а список читается, когда к ней вернулись: в фоне телефон обрывает запросы.
+  useEffect(() => {
+    const show = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", show);
+      load();
+    };
+    document.addEventListener("visibilitychange", show);
+    show();
+    return () => document.removeEventListener("visibilitychange", show);
+  }, [load]);
   const chosen = users?.find((u) => u.user_id === who) ?? null;
 
   // Ответа телефона ждут отдельно от входа: сам вызванный Face ID не мешает ни кнопке, ни набору PIN-кода — они его отменяют.
@@ -259,7 +269,7 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
       // Телефон умеет, а Face ID ещё не включён — предложить включить один раз.
       const offer = can === true && own !== null && !own.face && phonePrefs().faceAsked !== own.user_id;
       if (offer) savePhonePrefs({ faceAsked: own.user_id });
-      onLogin(r, typed, offer || wantFace.current);
+      await onLogin(r, typed, offer || wantFace.current);
     } catch (e) {
       setPin("");
       if (e instanceof RequestError && e.code === "device_unknown") onRevoked();
@@ -283,7 +293,7 @@ export function Login({ device, storeName, logo, reason, locked = false, previou
     try {
       const r = await faceLogin(device, signal);
       if (signal.aborted) return;
-      if (r) return onLogin(r, null, false);
+      if (r) return await onLogin(r, null, false);
       load();
       if (!self) {
         wantFace.current = true;

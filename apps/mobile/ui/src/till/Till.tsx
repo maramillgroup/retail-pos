@@ -264,7 +264,6 @@ function PhoneSale(p: SaleProps) {
             { key: "report", label: tr("pos.shift_report"), icon: "file", run: () => setModal({ kind: "report" }) },
             ...(cart.length > 0 ? photoItem : []),
             ...(env.me.own_device ? [] : [{ key: "switch", label: tr("m.exit"), icon: "user" as const, run: env.onSwitch }]),
-            { key: "lock", label: tr("pos.lock_till"), icon: "lock", run: () => env.onLock(null) },
             { key: "close", label: tr("pos.close_shift"), icon: "checkCircle", danger: true, run: () => void s.closeShift() },
           ]}
           onClose={() => setOpen(null)}

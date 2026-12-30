@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, fits, login, person, pickPerson, readSeed, register, tile, typePin, watch } from "./helpers";
+import { bottom, fits, leave, lockedScreen, login, person, pickPerson, readSeed, register, tile, typePin, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -102,9 +102,13 @@ test("«Сменить сотрудника»: передумали — «Наз
   await fits(page, "смена PIN-кода");
   await page.getByRole("dialog", { name: /^Сменить PIN.код$/ }).getByRole("button", { name: "Отмена" }).click();
   await back.click();
+  // Кнопки блокировки на телефоне нет: программа блокируется, когда её свернули (ADR-0139).
   await page.locator(".m-me").click();
-  await mine.getByRole("button", { name: "Заблокировать" }).click();
-  await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Сменить сотрудника" })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Заблокировать" })).toHaveCount(0);
+  await mine.getByRole("button", { name: "Закрыть" }).click();
+  await leave(page);
+  await expect(lockedScreen(page)).toBeVisible();
   await expect(back).toHaveCount(0);
   await login(page);
   // Программу открыли заново — возврата нет, только PIN-код.

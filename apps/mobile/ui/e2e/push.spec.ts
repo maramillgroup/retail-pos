@@ -130,6 +130,9 @@ test("1203, 1117: список открыт — новое сразу в нём,
     Reflect.deleteProperty(document, "visibilityState");
   });
   expect((await closed).postDataJSON()).toEqual({ ids: [], closed: true });
+  // Свёрнутая программа заблокирована (ADR-0139): вернулись — вход.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await login(page);
 });
 
 test("1203: строка нового появилась на другом экране, потом открыли список — поверх списка её нет", async () => {

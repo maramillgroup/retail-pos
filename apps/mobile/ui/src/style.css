@@ -264,6 +264,16 @@ body {
   visibility: visible;
 }
 
+/* Программу свернули (ADR-0139): экран сотрудника и его окна ждут под экраном входа — скрыты, но не убраны. */
+.m-work {
+  display: contents;
+}
+.m-work[data-covered],
+.m-work[data-covered] .m-act *,
+body:has(.m-work[data-covered]) > :not(#root, [data-entry]) {
+  visibility: hidden;
+}
+
 /* Шапка и лента */
 .m-head {
   flex: none;

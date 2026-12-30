@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { FaceConfirmContext, plural } from "@retail/ui-kit";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CoveredContext, FaceConfirmContext, plural } from "@retail/ui-kit";
 import { api, CHANGED_EVENT, RequestError, type LoginResponse, type Me } from "@desktop/api/client";
 import { RESTORED_EVENT, useReconnect } from "@desktop/api/link";
 import { bootDone } from "@desktop/app/boot";
@@ -13,10 +13,11 @@ import { dropHeld } from "@desktop/modules/pos/autoHold";
 import { tr, trForms } from "../i18n";
 import { BadgeCamera } from "../scan/BadgeCamera";
 import { FaceSheet } from "../ui/FaceSheet";
-import { Failed, Loading } from "../ui/parts";
+import { EntryContext, Failed, Loading } from "../ui/parts";
 import { Login, Register } from "./Entry";
 import { useFaceAvailable, useFaceConfirm } from "./face";
-import { goRoot } from "./nav";
+import { useLeaveLock } from "./leave";
+import { goRoot, useBackLayer } from "./nav";
 import { phonePrefs, savePhonePrefs } from "./phone";
 import { Shell } from "./Shell";
 import { rememberShop } from "./shopIcon";
@@ -25,9 +26,14 @@ const AUTOLOCK_MINUTES = 30;
 /** Как часто проверять, не изменились ли права вошедшего, мс. */
 const ME_EVERY = 20_000;
 
+interface Work {
+  session: string;
+  me: Me;
+}
+
 type Phase =
   | { kind: "register" }
-  | { kind: "lock"; reason: string | null; locked?: boolean; previous: string | null; back?: { session: string; me: Me } }
+  | { kind: "lock"; reason: string | null; locked?: boolean; previous: string | null; back?: Work; /** Программу свернули: экран сотрудника закрыт, но не убран (ADR-0139). */ kept?: Work }
   | { kind: "loading" }
   | { kind: "change_pin"; session: string; pin: string | null }
   | { kind: "shell"; session: string; me: Me }
@@ -53,6 +59,14 @@ export function App() {
   // «Сменить сотрудника»: пока не вошёл другой, «Назад» возвращает прежнего туда, где он был (замечание 844). После
   // блокировки, простоя и повторного запуска возврата нет — только PIN-код.
   const change = useCallback(() => setPhase((p) => (p.kind === "shell" ? { kind: "lock", reason: null, previous: p.me.user_id, back: { session: p.session, me: p.me } } : p)), []);
+  // Свернули или погас экран: набранное остаётся под экраном входа. Возврат после «Сменить сотрудника» пропадает, как при простое.
+  const cover = useCallback(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setPhase((p) => {
+      if (p.kind === "shell") return { kind: "lock", reason: null, locked: true, previous: p.me.user_id, kept: { session: p.session, me: p.me } };
+      return p.kind === "lock" && p.back ? { kind: "lock", reason: null, locked: true, previous: p.back.me.user_id } : p;
+    });
+  }, []);
   const unlinked = useCallback(() => {
     prefs.forgetDevice();
     void forgetPush().catch(() => undefined);
@@ -80,8 +94,25 @@ export function App() {
   );
   // Нажали Face ID до того, как его включили: PIN-код помнится до ответа на предложение включить.
   const [face, setFace] = useState<{ pin: string | null } | null>(null);
+  const kept = phase.kind === "lock" ? phase.kept : undefined;
+  const keptNow = useRef(kept);
+  keptNow.current = kept;
   const onLogin = useCallback(
-    (r: LoginResponse, pin: string | null, wantFace: boolean) => {
+    async (r: LoginResponse, pin: string | null, wantFace: boolean) => {
+      const was = keptNow.current;
+      if (was && !r.must_change_pin) {
+        // Вошёл тот же сотрудник — тот же экран со всем набранным. Прежняя сессия остаётся: с новой экраны перечитали бы
+        // данные и потеряли ввод. Она закончилась или вошёл другой — обычный вход.
+        const me = await api.me(r.session_token);
+        const alive = me.user_id === was.me.user_id && (await api.me(was.session).then(() => true, (e: unknown) => {
+          if (e instanceof RequestError && e.status === 401) return false;
+          throw e;
+        }));
+        if (alive && keptNow.current === was) {
+          if (wantFace) setFace({ pin });
+          return setPhase({ kind: "shell", session: was.session, me });
+        }
+      }
       setFace(wantFace ? { pin: r.must_change_pin ? null : pin } : null);
       void loadMe(r.session_token, pin);
     },
@@ -93,9 +124,11 @@ export function App() {
   const shell = phase.kind === "shell" ? phase : null;
   const session = shell?.session ?? null;
   const waiting = phase.kind === "lock" ? phase.back : undefined;
-  const inside = shell !== null || phase.kind === "change_pin" || waiting !== undefined;
-  const autolock = (shell ?? waiting)?.me.security.autolock_min ?? AUTOLOCK_MINUTES;
+  const inside = shell !== null || phase.kind === "change_pin" || waiting !== undefined || kept !== undefined;
+  const autolock = (shell ?? waiting ?? kept)?.me.security.autolock_min ?? AUTOLOCK_MINUTES;
   useIdleLock(autolock, inside, () => lock(tr("m.idle", { time: `${autolock} ${plural(autolock, trForms("m.minute_forms"))}` }), true));
+  // Сервер прежней версии срока не присылает — «Сразу».
+  useLeaveLock((shell ?? waiting)?.me.security.phone_lock_min ?? 0, shell !== null || waiting !== undefined, cover);
   useEffect(() => {
     if (!inside) return;
     const on = () => {
@@ -161,7 +194,34 @@ export function App() {
         />
       );
     case "lock":
-      return device ? <Login device={device} storeName={prefs.storeName()} logo={logo} reason={phase.reason} locked={phase.locked} previous={phase.previous} onLogin={onLogin} onRevoked={unlinked} onBack={waiting && (() => setPhase({ kind: "shell", ...waiting }))} /> : null;
+    case "shell": {
+      const work = shell ?? kept;
+      return (
+        <>
+          {work && (
+            <CoveredContext.Provider value={shell === null}>
+              <div className="m-work" data-covered={shell === null || undefined}>
+                <ConfirmStaff session={work.session} me={work.me.user_id} name={work.me.display_name} role={work.me.role_name}>
+                  <FaceConfirmContext.Provider value={faceConfirm}>
+                    <BadgeCamera>
+                      <Shell key={work.me.user_id} me={work.me} session={work.session} covered={shell === null} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
+                        {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
+                      </Shell>
+                    </BadgeCamera>
+                  </FaceConfirmContext.Provider>
+                </ConfirmStaff>
+              </div>
+            </CoveredContext.Provider>
+          )}
+          {kept && <StayHere />}
+          {phase.kind === "lock" && device && (
+            <EntryContext.Provider value>
+              <Login device={device} storeName={prefs.storeName()} logo={logo} reason={phase.reason} locked={phase.locked} previous={phase.previous} onLogin={onLogin} onRevoked={unlinked} onBack={waiting && (() => setPhase({ kind: "shell", ...waiting }))} />
+            </EntryContext.Provider>
+          )}
+        </>
+      );
+    }
     case "loading":
       return (
         <div className="m-app">
@@ -182,17 +242,11 @@ export function App() {
           <ForcedPinChange session={phase.session} knownCurrent={phase.pin} onDone={() => void loadMe(phase.session, null)} onSwitchUser={() => lock(null)} />
         </div>
       );
-    case "shell":
-      return (
-        <ConfirmStaff session={phase.session} me={phase.me.user_id} name={phase.me.display_name} role={phase.me.role_name}>
-          <FaceConfirmContext.Provider value={faceConfirm}>
-            <BadgeCamera>
-              <Shell key={phase.me.user_id} me={phase.me} session={phase.session} onLock={lock} onChange={change} onUnlink={unlinked} onMe={onMe}>
-                {face && <FaceSheet known={face.pin} onDone={() => setFace(null)} onClose={() => setFace(null)} />}
-              </Shell>
-            </BadgeCamera>
-          </FaceConfirmContext.Provider>
-        </ConfirmStaff>
-      );
   }
+}
+
+/** Под экраном входа ждёт экран сотрудника: «Назад» телефона его не меняет. */
+function StayHere() {
+  useBackLayer(() => undefined);
+  return null;
 }

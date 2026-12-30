@@ -3,7 +3,7 @@ import type { Me } from "../api/generated/Me";
 import { withSecurity } from "../api/older";
 import { mayStart, needsPin } from "./security";
 
-const security = { autolock_min: 30, lock_after_shift: true, pin_attempts: 5, pin_pause_min: 5, confirm: ["pos.return"] };
+const security = { autolock_min: 30, phone_lock_min: 0, lock_after_shift: true, pin_attempts: 5, pin_pause_min: 5, confirm: ["pos.return"] };
 
 describe("needsPin", () => {
   const actor = { security, permissions: ["pos.return", "stock.receipt.post"] };

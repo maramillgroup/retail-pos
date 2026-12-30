@@ -110,7 +110,7 @@ fn known(key: &str) -> Option<&'static str> {
 
 /// Код из перечня словами: `hist-v-<поле>-<код>` или общий для всех полей `hist-v-<код>`.
 pub fn word(field: &str, v: &str) -> Option<&'static str> {
-    if v.is_empty() || !v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+    if v.is_empty() || !v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')) {
         return None;
     }
     let slug = |t: &str| t.to_ascii_lowercase().replace(['_', '.'], "-");
@@ -256,6 +256,9 @@ mod tests {
         assert_eq!(date("2026-12-09"), "09.12.2026");
         assert_eq!(date("2026-11"), "11.2026");
         assert_eq!(value("autolock_min", "10"), "10");
+        assert_eq!(value("phone_lock_min", "0"), "сразу");
+        assert_eq!(value("phone_lock_min", "5"), "5");
+        assert_eq!(value("phone_lock_min", "-1"), "не блокировать");
         assert_eq!(value("right.pos.return", "ask"), "С разрешением");
         assert_eq!(value("right.pos.discount.manual", "allow 1000"), "Разрешено, 10\u{a0}%");
         assert_eq!(value("photo", "0190"), "Есть");
