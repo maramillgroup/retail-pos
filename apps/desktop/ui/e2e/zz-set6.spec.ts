@@ -81,7 +81,7 @@ test("335, 336: «Кому» — роли по порядку; порог сох
 test("337: тихие часы «25:99» — поле красное, ошибка у полей сразу", async ({ page }) => {
   await enter(page);
   await notifySettings(page);
-  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name: "Мои устройства", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByRole("button", { name: "Мои уведомления", exact: true }).click();
   await openSetting(page, "Тихие часы");
   const from = page.getByRole("textbox", { name: "Тихие часы: с" });
   await from.fill("25:99");

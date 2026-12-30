@@ -1188,7 +1188,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     // Поля вида — в «Настройки › Печать», общие для магазина: «Место хранения» у «Классики».
     const placeField = async (on: boolean) => {
       await page.evaluate(() => {
-        window.location.hash = "#/settings/print";
+        window.location.hash = "#/settings/print/labels";
       });
       const row = await openSetting(page, "Поля на этикетке");
       await row.getByRole("radio", { name: "Классика" }).click();

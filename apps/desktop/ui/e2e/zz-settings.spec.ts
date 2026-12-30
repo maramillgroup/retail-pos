@@ -131,7 +131,7 @@ test("«Компания»: контакты, часы работы, НДС и �
   const sunday = shop.getByRole("button", { name: "Вс" });
   if ((await sunday.getAttribute("aria-pressed")) !== "true") await saving(page, () => sunday.click());
   // НДС: включили — сразу сохраняется основная ставка (589), выше неё не принимается (591).
-  const vat = page.getByRole("checkbox", { name: "Плательщик НДС" });
+  const vat = page.getByRole("region", { name: "Организация" }).getByRole("checkbox", { name: "Плательщик НДС" });
   if (await vat.isChecked()) await saving(page, () => vat.click());
   await saving(page, () => vat.click());
   const rate = await openSetting(page, "Плательщик НДС");
@@ -201,6 +201,13 @@ test("«Печать»: форма приёмки по умолчанию — с
   const before = await api<Record<string, unknown>>("GET", "/core/settings/print");
   await go(page, "#/settings/print");
   await expect(page.getByRole("checkbox", { name: "Копия чека для магазина при возврате" })).toBeChecked();
+  // «Чеки», «Этикетки», «Документы» — второй ряд вкладок (ADR-0112 п. 10).
+  const parts = page.getByRole("navigation", { name: "Части раздела «Печать»" });
+  await expect(page.getByRole("region", { name: "Принтер этикеток" })).toHaveCount(0);
+  await parts.getByRole("link", { name: "Этикетки" }).click();
+  await expect(page.getByRole("region", { name: "Принтер этикеток" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Чековый принтер" })).toHaveCount(0);
+  await parts.getByRole("link", { name: "Документы" }).click();
   await pickSetting(page, "Приёмка", "Приходный ордер (З-1)");
   const list = await api<{ rows: { id: string; status: string }[] }>("GET", "/stock/receipts");
   const posted = list.rows.find((r) => r.status === "posted");
