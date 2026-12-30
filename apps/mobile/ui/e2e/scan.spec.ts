@@ -73,6 +73,7 @@ test("товары, поиск и касса: артикул в любой ра�
     await start.getByRole("button", { name: "Открыть смену" }).click();
     await expect(start).toHaveCount(0);
   }
+  await page.getByRole("button", { name: "Поиск", exact: true }).click();
   for (const code of ARTICLE) {
     await page.getByRole("searchbox").fill(code);
     await expect(page.getByRole("region", { name: new RegExp(GOODS) }), code).toHaveCount(1);

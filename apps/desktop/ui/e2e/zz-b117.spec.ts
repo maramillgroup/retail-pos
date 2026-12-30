@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, menuCloseShift, openSetting, pick, pickSetting, resetViews, typePin, openTill } from "./helpers";
+import { countCash, apiAs, closeShift, menuCloseShift, openSetting, pick, pickSetting, resetViews, typePin, openTill } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.16: 485, 486, 488, 490, 492, 493, 496–500, 504 (484 и 487 — в zz-orders). Проверки действиями (ADR-0030). */
@@ -125,15 +125,14 @@ test("486, 488, 500: отложенное для заказов видно в к
   await expect(seller).toContainText("не выбран");
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await close.getByLabel("Посчитано в кассе").fill("0");
-  await expect(close).toContainText("сходится");
+  const counted = await countCash(close);
   const drop = close.getByRole("checkbox", { name: "Удалить отложенные чеки" });
   await expect(close).toContainText("Отложенных чеков: 1");
   await expect(drop).not.toBeChecked();
   await close.getByRole("button", { name: "Закрыть смену" }).dblclick();
   await expect(close.getByRole("alert")).toContainText("Подтвердите удаление отложенных чеков");
   // Введённое остаётся.
-  await expect(close.getByLabel("Посчитано в кассе")).toHaveValue("0");
+  await expect(close.getByLabel("Посчитано в кассе")).toHaveValue(counted);
   await close.getByRole("button", { name: "Закрыть", exact: true }).click();
   await closeShift(page);
 

@@ -155,7 +155,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
   const [dropping, setDropping] = useState<R[] | null>(null);
   const [job, setJob] = useState<PrintJob | null>(null);
   const look = phonePrefs().look;
-  const [photos] = usePhotos(def.photos);
+  const photos = usePhotos(def.photos);
 
   useEffect(() => {
     const t = window.setTimeout(() => setAsked(q.trim()), 250);

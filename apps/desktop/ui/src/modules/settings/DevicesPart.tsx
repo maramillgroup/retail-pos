@@ -16,7 +16,7 @@ function seen(d: StoreDevice): string {
 }
 
 /** «Устройства» (ADR-0107, 0109): чьё устройство — личное одного сотрудника или общее; отвязать другое. Право «Устройства». */
-export function DevicesPart({ session }: { session: string }) {
+export function DevicesPart({ session, onUnlinked }: { session: string; onUnlinked: () => void }) {
   const [devices, setDevices] = useState<StoreDevice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const people = useContext(ConfirmPeopleContext)?.people ?? [];
@@ -92,6 +92,7 @@ export function DevicesPart({ session }: { session: string }) {
           onConfirm={async (by) => {
             await api.unlinkDevice(session, unlink.device_id, by);
             setUnlink(null);
+            onUnlinked();
             await load();
           }}
           onClose={() => setUnlink(null)}

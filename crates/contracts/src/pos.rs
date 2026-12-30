@@ -224,6 +224,9 @@ pub struct CartLineView {
     pub sku_id: Uuid,
     pub product_id: Uuid,
     pub name: String,
+    pub article: String,
+    /// Заводской артикул — когда указан (ADR-0083).
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
@@ -392,6 +395,9 @@ pub struct CheckInput {
     /// Заказ онлайн, который выдают этим чеком (ADR-0072).
     #[serde(default)]
     pub order_id: Option<Uuid>,
+    /// Продолжен отложенный чек: если его уже продолжили на другом устройстве, продажа не проводится (ADR-0141).
+    #[serde(default)]
+    pub resumed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -401,6 +407,9 @@ pub struct CheckLineView {
     pub sku_id: Uuid,
     pub product_id: Uuid,
     pub name: String,
+    pub article: String,
+    /// Заводской артикул — когда указан (ADR-0083).
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
@@ -461,6 +470,8 @@ pub struct CheckView {
     /// Смена чека — ссылка из карточки чека (замечание 368).
     pub shift_id: Uuid,
     pub shift_number: i32,
+    /// Устройство, на котором продали (ADR-0141).
+    pub device: String,
     pub cashier: String,
     pub seller: Option<String>,
     /// Продавец — для продолжения отложенного чека (замечание 435).
@@ -513,6 +524,10 @@ pub struct CheckSummary {
     pub at: String,
     pub status: String,
     pub items: i32,
+    /// Первый товар чека с размером: «Ботильоны замша · 37».
+    pub first: String,
+    /// По чеку продажи ещё есть что вернуть.
+    pub returnable: bool,
     #[ts(type = "number")]
     pub total: i64,
     /// Кто пробил или набрал чек.
@@ -622,6 +637,10 @@ pub struct CloseShiftInput {
     /// Отложенные чеки при закрытии смены удаляются (ТЗ §9.1 «вопрос об удалении»).
     #[serde(default)]
     pub drop_held: bool,
+    /// Наличные по программе, которые видел закрывающий: на другом устройстве могли продать, пока он считал (ADR-0141).
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub expected: Option<i64>,
     #[serde(default)]
     pub confirmation: Option<Confirmation>,
 }

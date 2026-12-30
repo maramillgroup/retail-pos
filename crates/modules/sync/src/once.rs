@@ -1,6 +1,8 @@
 //! ПК: документ проводят, отменяют и удаляют один раз (ADR-0137). Перед этим компьютер передаёт своё, отмечает документ
 //! на сервере учёта и забирает последние правки других устройств. Без связи всё решает сам компьютер: провести можно
 //! документ, который последним меняли на нём.
+//!
+//! Так же — общая смена (ADR-0141): открыть, закрыть, продолжить отложенный чек.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,6 +43,68 @@ fn document_of(path: &str) -> Option<Uuid> {
         ] => id.parse().ok(),
         _ => None,
     }
+}
+
+/// Действие с общей сменой, перед которым нужно знать о других устройствах.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Till {
+    Open,
+    Close,
+    /// Продолжить или удалить отложенный чек.
+    Held,
+}
+
+fn till_of(path: &str) -> Option<Till> {
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        ["pos", "shifts", "open"] => Some(Till::Open),
+        ["pos", "shifts", "current", "close"] => Some(Till::Close),
+        ["pos", "checks", _, "resume" | "delete-held"] => Some(Till::Held),
+        _ => None,
+    }
+}
+
+/// Дольше у кассы не ждут: дальше решает сам компьютер, а чеки, пришедшие позже, войдут в ту же смену.
+const TILL_LIMIT: Duration = Duration::from_secs(8);
+
+/// Своё передано, чужое получено. Перед закрытием — и последние чеки компьютеров, которые продавали в эту смену и
+/// сейчас на связи.
+pub async fn before_till(owner: &PgPool, up: &dyn Upstream, closing: bool) -> AppResult<()> {
+    local::push_all(owner, up).await?;
+    let since = std::time::Instant::now();
+    for _ in 0..if closing { WAITS } else { 0 } {
+        let late = |o: &contracts::sync::Presence| {
+            o.shift_open
+                && o.silent_secs < module_core::links::SILENT_SECS
+                && (o.pending > 0 || o.silent_secs > since.elapsed().as_secs_f64())
+        };
+        if !local::presence_once(owner, up).await?.iter().any(late) {
+            break;
+        }
+        tokio::time::sleep(WAIT).await;
+    }
+    crate::pull::pull_all(owner, up).await?;
+    Ok(())
+}
+
+/// Подготовить действие с общей сменой; `false` — касса здесь отдельная, других устройств или связи нет.
+async fn prepare_till(st: &LocalState, till: Till) -> AppResult<bool> {
+    let own: bool = sqlx::query_scalar("SELECT d.own_till FROM sync_state s JOIN devices d ON d.id = s.device_id")
+        .fetch_optional(&st.owner)
+        .await?
+        .unwrap_or(true);
+    let (others, online) = others_and_online(&st.owner).await?;
+    if own || !others || !online {
+        return Ok(false);
+    }
+    let Some(up) = upstream_of(&st.owner, &st.net).await? else {
+        return Ok(false);
+    };
+    let ready = tokio::time::timeout(TILL_LIMIT, before_till(&st.owner, &up, till == Till::Close)).await;
+    if let Err(e) = ready.unwrap_or_else(|e| Err(AppError::Internal(e.to_string()))) {
+        tracing::info!(error = %e, "sync: смена меняется без сервера учёта");
+    }
+    Ok(true)
 }
 
 /// Есть ли в магазине другие действующие устройства и есть ли связь.
@@ -90,23 +154,23 @@ pub async fn before(owner: &PgPool, up: &dyn Upstream, document: Uuid, anyway: b
 
 /// Слой над маршрутами сервера ПК.
 pub(crate) async fn layer(State(st): State<Arc<LocalState>>, req: Request, next: Next) -> Response {
-    let document = req
-        .uri()
-        .path()
-        .strip_prefix("/api/v1/")
-        .and_then(document_of)
-        .filter(|_| req.method() == Method::POST);
-    let Some(document) = document else {
-        return next.run(req).await;
+    let path = req.uri().path().strip_prefix("/api/v1/").unwrap_or_default();
+    let post = req.method() == Method::POST;
+    let (document, till) = (document_of(path).filter(|_| post), till_of(path).filter(|_| post));
+    let ready = match (document, till) {
+        (Some(document), _) => {
+            let query = req.uri().query().unwrap_or_default().to_owned();
+            let asks = |k: &str| query.split('&').any(|p| p == k);
+            // Пустой черновик, с которого ушли, удаляется без ожидания.
+            if asks("empty=true") {
+                return next.run(req).await;
+            }
+            prepare(&st, document, asks("anyway=true")).await
+        }
+        (None, Some(till)) => prepare_till(&st, till).await,
+        (None, None) => return next.run(req).await,
     };
-    let query = req.uri().query().unwrap_or_default().to_owned();
-    let asks = |k: &str| query.split('&').any(|p| p == k);
-    // Пустой черновик, с которого ушли, удаляется без ожидания.
-    let (empty, anyway) = (asks("empty=true"), asks("anyway=true"));
-    if empty {
-        return next.run(req).await;
-    }
-    match prepare(&st, document, anyway).await {
+    match ready {
         Err(e) => return e.into_response(),
         Ok(false) => return next.run(req).await,
         Ok(true) => {}
@@ -139,6 +203,20 @@ async fn prepare(st: &LocalState, document: Uuid, anyway: bool) -> AppResult<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Маршруты кассы, о которых знает слой, действительно есть.
+    #[test]
+    fn till_routes_exist() {
+        let routes = module_pos::routes();
+        let known = |r: &str| till_of(&format!("pos{}", r.replace("{id}", "x")));
+        let found: Vec<_> = routes
+            .specs()
+            .iter()
+            .filter(|r| r.method == "POST")
+            .filter_map(|r| known(&r.path))
+            .collect();
+        assert_eq!(found.len(), 4, "{found:?}");
+    }
 
     /// Новый маршрут складских документов, который проводит, отменяет или удаляет, должен попасть в `document_of`.
     #[test]

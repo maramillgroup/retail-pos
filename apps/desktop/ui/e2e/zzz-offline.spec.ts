@@ -299,6 +299,15 @@ test("ADR-0082: смена сломанного компьютера продо�
     await page.getByRole("button", { name: "Зарегистрировать компьютер" }).click();
     await expect(page.getByLabel("Сотрудник")).toBeVisible({ timeout: 60_000 });
     await login(page, "Дарья С. — Владелец", "4821");
+    // Своя смена — только у отдельной кассы (ADR-0141): её выбирают на самом компьютере, решает сервер учёта.
+    await page.evaluate(() => {
+      window.location.hash = "#/settings/security/devices";
+    });
+    const till = await openSetting(page, `${name} (это устройство)`, "Касса на устройствах");
+    await till.getByRole("radio", { name: "Отдельная" }).click();
+    await confirmWith(page.getByRole("dialog", { name: `Сделать кассу отдельной: ${name}?` }), "4821", "Сохранить");
+    // Перед записью компьютер передаёт и получает всё своё: сразу после подключения это дольше обычных 5 секунд.
+    await expect(till.getByRole("radio", { name: "Отдельная" })).toBeChecked({ timeout: 40_000 });
     await page.evaluate(() => {
       window.location.hash = "#/pos";
     });

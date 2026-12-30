@@ -7,11 +7,11 @@ use chrono::Utc;
 use contracts::Permission;
 use contracts::api::{
     AskAnswer, AskInput, AskView, BadgeLoginRequest, ChangePasswordRequest, ChangePinRequest, ConfirmPerson,
-    Confirmation, CreateRoleRequest, DeleteRoleRequest, DeviceOwnerRequest, FaceConfirm, FaceEnableRequest,
-    FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus, LockScreenUser, LoginResponse, Me,
-    OwnerStore, PhoneCode, PhoneCodeRequest, PinLoginRequest, RegisterDeviceRequest, RegisterDeviceResponse,
-    RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest, SaveSecuritySettings,
-    SecurityOverview, SecuritySettings, StoreDevice,
+    Confirmation, CreateRoleRequest, DeleteRoleRequest, DeviceOwnerRequest, DeviceTillRequest, FaceConfirm,
+    FaceEnableRequest, FaceLoginRequest, FaceLoginStart, FaceStart, FaceStartRequest, FaceStatus, LockScreenUser,
+    LoginResponse, Me, OwnerStore, PhoneCode, PhoneCodeRequest, PinLoginRequest, RegisterDeviceRequest,
+    RegisterDeviceResponse, RegisterPeopleRequest, RenameRoleRequest, RoleDetail, RoleSummary, SaveRoleRequest,
+    SaveSecuritySettings, SecurityOverview, SecuritySettings, StoreDevice,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
@@ -33,6 +33,11 @@ pub fn routes() -> Routes {
             "/devices/{id}/owner",
             Access::Permission(Permission::SettingsDevices),
             device_owner,
+        )
+        .post(
+            "/devices/{id}/till",
+            Access::Permission(Permission::SettingsDevices),
+            device_till,
         )
         .post(
             "/devices/{id}/unlink",
@@ -211,6 +216,16 @@ async fn device_owner(
     Json(req): Json<DeviceOwnerRequest>,
 ) -> AppResult<StatusCode> {
     crate::services::devices::set_owner(&s.db, &ctx, id, &req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn device_till(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DeviceTillRequest>,
+) -> AppResult<StatusCode> {
+    crate::services::devices::set_till(&s.db, &ctx, id, &req).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, closeShift, confirmPin, fits, login, opener, pickPerson, readSeed, register, typePin, watch } from "./helpers";
+import { bottom, closeShift, confirmPin, fits, login, opener, part, pickPerson, readSeed, register, typePin, watch } from "./helpers";
 
 // Запрос разрешения на телефон (ADR-0121): касса продавца и личный телефон владельца.
 const PIN = "5937";
@@ -49,13 +49,15 @@ test.afterAll(async () => {
 
 /** Внесение: у продавца — с разрешением. */
 async function send(sum: string) {
-  await till.getByRole("button", { name: "Внесение / изъятие" }).click();
-  const w = win(till, "Внесение / изъятие");
+  await part(till, "Смена").click();
+  const w = till.getByRole("region", { name: "Внесение", exact: true });
+  // После отказа внесение остаётся раскрытым.
+  if (!(await w.count())) await till.getByRole("button", { name: "Внесение", exact: true }).click();
   await w.getByLabel(/^Сумма/).fill(sum);
   await w.getByLabel(/^Причина/).click();
   await till.getByRole("option").first().click();
   await w.getByRole("button", { name: "Провести" }).click();
-  const ask = win(till, /^Внесение /);
+  const ask = win(till, /^Внесение/);
   await fits(till, "подтверждение с запросом");
   await ask.getByRole("button", { name: "Отправить запрос на телефон" }).click();
   await expect(win(till, "Нужно разрешение")).toContainText("Ждём ответа");

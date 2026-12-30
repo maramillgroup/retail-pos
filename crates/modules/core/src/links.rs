@@ -62,10 +62,11 @@ pub struct Other {
 }
 
 /// Остальные действующие компьютеры магазина — на сервере учёта. Телефон (ADR-0094) работает прямо на нём, поэтому
-/// всегда на связи и всё передал; сообщать о нём нужно, пока на нём открыта смена или идёт полная инвентаризация.
+/// всегда на связи и всё передал; смену компьютера, который пропал, могли закрыть на другом устройстве (ADR-0141); сообщать о нём нужно, пока на нём открыта смена или идёт полная инвентаризация.
 pub async fn others(conn: &mut PgConnection, store: Uuid, device: Uuid) -> AppResult<Vec<Other>> {
     Ok(sqlx::query_as(
-        "SELECT l.device_id, l.name, EXTRACT(EPOCH FROM now() - l.seen_at)::float8 AS silent_secs, l.shift_open,
+        "SELECT l.device_id, l.name, EXTRACT(EPOCH FROM now() - l.seen_at)::float8 AS silent_secs,
+                l.shift_open AND EXISTS (SELECT FROM shifts x WHERE x.store_id = l.store_id AND x.status = 'open') AS shift_open,
                 l.full_number, l.pending
          FROM device_links l JOIN devices d ON d.id = l.device_id AND d.revoked_at IS NULL
          WHERE l.store_id = $1 AND l.device_id <> $2
@@ -159,7 +160,9 @@ pub struct Computer {
 /// Действующие компьютеры компании, которые выходили на связь за последние 30 дней.
 pub async fn computers(conn: &mut PgConnection) -> AppResult<Vec<Computer>> {
     Ok(sqlx::query_as(
-        "SELECT l.name, l.seen_at < now() - make_interval(secs => $1) AS silent, l.shift_open, l.pending
+        "SELECT l.name, l.seen_at < now() - make_interval(secs => $1) AS silent,
+                l.shift_open AND EXISTS (SELECT FROM shifts x WHERE x.store_id = l.store_id AND x.status = 'open') AS shift_open,
+                l.pending
          FROM device_links l JOIN devices d ON d.id = l.device_id AND d.revoked_at IS NULL
          WHERE l.seen_at > now() - make_interval(days => $2) ORDER BY l.name, l.device_id",
     )

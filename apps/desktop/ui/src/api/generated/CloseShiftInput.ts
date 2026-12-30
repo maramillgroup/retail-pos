@@ -8,4 +8,8 @@ export type CloseShiftInput = { cash_counted: number, cash_next: number, diff_re
 /**
  * Отложенные чеки при закрытии смены удаляются (ТЗ §9.1 «вопрос об удалении»).
  */
-drop_held: boolean, confirmation: Confirmation | null, };
+drop_held: boolean, 
+/**
+ * Наличные по программе, которые видел закрывающий: на другом устройстве могли продать, пока он считал (ADR-0141).
+ */
+expected: number | null, confirmation: Confirmation | null, };

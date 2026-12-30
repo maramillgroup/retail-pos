@@ -32,15 +32,20 @@ pub(super) fn correction_row(o: &super::CashRow) -> Option<contracts::pos::CashM
     })
 }
 
-/// Наличные в кассе этого компьютера; `None` — смена закрыта.
+/// Наличные в кассе, где работает это устройство; `None` — смена закрыта.
 pub async fn cash_now(conn: &mut PgConnection, device: Uuid) -> AppResult<Option<i64>> {
     let Some(s) = r::open_shift(&mut *conn, device).await? else {
         return Ok(None);
     };
     let sums = r::shift_sums(conn, s.id).await?;
-    Ok(Some(
-        s.cash_start + sums.sales_cash - sums.returns_cash + sums.cash_in - sums.cash_out,
-    ))
+    Ok(Some(super::in_till(&s, &sums)))
+}
+
+/// Наличные в смене сейчас.
+pub async fn cash_of(conn: &mut PgConnection, shift: Uuid) -> AppResult<i64> {
+    let s = r::shift(&mut *conn, shift).await?.ok_or(AppError::NotFound)?;
+    let sums = r::shift_sums(conn, shift).await?;
+    Ok(super::in_till(&s, &sums))
 }
 
 /// Наличные для «Расходов»: касса этого компьютера, а если на нём смена закрыта — открытая позже всех в магазине, с
@@ -54,15 +59,15 @@ pub async fn cash_in_store(
         return Ok(Some((cash, None)));
     }
     let other: Option<(Uuid, i32)> = sqlx::query_as(
-        "SELECT device_id, number FROM shifts WHERE store_id = $1 AND status = 'open' ORDER BY opened_at DESC LIMIT 1",
+        "SELECT id, number FROM shifts WHERE store_id = $1 AND status = 'open' ORDER BY opened_at DESC LIMIT 1",
     )
     .bind(store)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((device, number)) = other else {
+    let Some((shift, number)) = other else {
         return Ok(None);
     };
-    Ok(cash_now(conn, device).await?.map(|cash| (cash, Some(number))))
+    Ok(Some((cash_of(conn, shift).await?, Some(number))))
 }
 
 /// Можно ли взять столько из кассы: смена открыта и денег хватает. Спрашивают до PIN-кода (замечание 539).
@@ -85,8 +90,9 @@ pub async fn take(
     note: &str,
     who: Confirmer,
 ) -> AppResult<Uuid> {
-    can_take(&mut *conn, ctx, amount).await?;
     let shift = need_shift(&mut *conn, ctx).await?;
+    super::hold(&mut *conn, shift.id, true).await?;
+    can_take(&mut *conn, ctx, amount).await?;
     let reason: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM reasons WHERE operation = 'cash_out' AND (expense_category_id = $1 OR name = 'другое')
          ORDER BY expense_category_id IS NULL, name LIMIT 1",
@@ -124,9 +130,9 @@ pub async fn take(
 /// Смена, из которой взяли деньги на расход.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Till {
-    /// Открыта на этом компьютере: изъятие можно вернуть или переписать.
+    /// Открыта, и это устройство работает в ней: изъятие можно вернуть или переписать.
     Open,
-    /// Открыта на другом компьютере.
+    /// Открыта в другой кассе.
     Elsewhere,
     /// Закрыта: наличные пересчитаны, изъятие больше не меняется — только [`correct`].
     Closed,
@@ -134,13 +140,17 @@ pub enum Till {
 
 pub async fn till(conn: &mut PgConnection, ctx: &Ctx, op: Uuid) -> AppResult<Till> {
     let shift: Option<(String, Uuid)> = sqlx::query_as(
-        "SELECT s.status, s.device_id FROM cash_operations o JOIN shifts s ON s.id = o.shift_id WHERE o.id = $1",
+        "SELECT s.status, s.id FROM cash_operations o JOIN shifts s ON s.id = o.shift_id WHERE o.id = $1",
     )
     .bind(op)
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await?;
+    let here = match ctx.device_id {
+        Some(d) => r::open_shift(conn, d).await?.map(|s| s.id),
+        None => None,
+    };
     Ok(match shift {
-        Some((status, device)) if status == "open" && Some(device) == ctx.device_id => Till::Open,
+        Some((status, id)) if status == "open" && Some(id) == here => Till::Open,
         Some((status, _)) if status == "open" => Till::Elsewhere,
         _ => Till::Closed,
     })
