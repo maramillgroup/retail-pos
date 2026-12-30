@@ -31,7 +31,9 @@ const KIT = phoneKit(null);
 export interface ShellProps {
   me: Me;
   session: string;
-  onLock: (reason: string | null, locked?: boolean) => void;
+  /** Закрыт экраном входа, но не убран: набранное ждёт (ADR-0139). */
+  covered: boolean;
+  onLock: (reason: string | null) => void;
   /** «Сменить сотрудника»: с возвратом, если передумали. */
   onChange: () => void;
   onUnlink: () => void;
@@ -41,7 +43,7 @@ export interface ShellProps {
 }
 
 /** Каркас: экран по адресу, внизу — меню из пяти кнопок или действия экрана (ADR-0127), уведомления и сообщения. */
-export function Shell({ me, session, onLock, onChange, onUnlink, onMe, children }: ShellProps) {
+export function Shell({ me, session, covered, onLock, onChange, onUnlink, onMe, children }: ShellProps) {
   // До первого списка: фильтры и порядок строк — этого сотрудника.
   prefs.setUser(me.user_id, session);
   const [ready, setReady] = useState(false);
@@ -123,7 +125,11 @@ export function Shell({ me, session, onLock, onChange, onUnlink, onMe, children 
   const seen = useRef(new Set<string>());
   const last = useRef<NotificationView[] | null>(null);
   const os = useRef(osNotifier(osNotify, (text) => journal("notify", text)));
+  const hidden = useRef(covered);
+  hidden.current = covered;
   const refreshNews = useCallback(() => {
+    // Под экраном входа новое не показывается и не считается увиденным: о нём говорит система.
+    if (hidden.current) return;
     // Программа на экране — о новом говорит она, система молчит (замечание 1117). Свёрнута — говорит система.
     const open = document.visibilityState === "visible";
     void api
@@ -145,7 +151,7 @@ export function Shell({ me, session, onLock, onChange, onUnlink, onMe, children 
       })
       .catch(() => undefined);
   }, [session]);
-  useEffect(() => refreshNews(), [refreshNews, hash]);
+  useEffect(() => refreshNews(), [refreshNews, hash, covered]);
   useEffect(() => {
     let soon: number | undefined;
     const on = () => {

@@ -158,7 +158,7 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.region"), tr("common.country"), tr("settings.currency"), tr("settings.time_zone"), tr("settings.app_language")],
   ],
   security: [
-    [tr("settings.autolock"), tr("settings.autolock_after"), tr("settings.lock_after_shift")],
+    [tr("settings.autolock"), tr("settings.autolock_after"), tr("settings.phone_lock"), tr("settings.lock_after_shift")],
     [tr("settings.wrong_pin"), tr("settings.wrong_pin_after"), tr("settings.wrong_pin_notice")],
     [tr("settings.sign_in"), tr("settings.sign_in_how"), tr("settings.owner_password")],
     [tr("settings.protection"), tr("settings.check_pins"), tr("settings.check_money")],
