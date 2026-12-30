@@ -292,6 +292,13 @@ pub struct ConfirmPerson {
     pub is_owner: bool,
     /// Коды прав из тех, что подтверждает любой сотрудник.
     pub rights: Vec<String>,
+    /// Предел ручной скидки, сотые доли процента; `null` — скидка не разрешена.
+    #[serde(default)]
+    pub discount_max_bp: Option<i32>,
+    /// Предел возврата; `null` — без предела.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub return_max: Option<i64>,
 }
 
 /// Новое название роли (Настройки › Роли и права); права роли не меняются.
@@ -764,6 +771,10 @@ pub struct Me {
     #[serde(default)]
     #[ts(type = "number | null")]
     pub return_max: Option<i64>,
+    /// Ручная скидка до этого размера — без PIN-кода, сотые доли процента (ADR-0142).
+    #[serde(default)]
+    #[ts(optional)]
+    pub discount_free_bp: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -844,6 +855,10 @@ pub struct RoleDetail {
     /// Подтверждать и на личных устройствах (ADR-0119).
     #[serde(default)]
     pub confirm_personal: bool,
+    /// Ручная скидка до этого размера — без PIN-кода, сотые доли процента (ADR-0142).
+    #[serde(default)]
+    #[ts(optional)]
+    pub discount_free_bp: Option<i32>,
 }
 
 /// Роли, уведомления которых можно менять: все или выбранные.
@@ -913,6 +928,10 @@ pub struct SaveRoleRequest {
     /// Подтверждать и на личных устройствах; `null` — не менялось.
     #[serde(default)]
     pub confirm_personal: Option<bool>,
+    /// Ручная скидка до этого размера — без PIN-кода, сотые доли процента (ADR-0142); нет — не менялось.
+    #[serde(default)]
+    #[ts(optional)]
+    pub discount_free_bp: Option<i32>,
 }
 
 /// «Удалить роль»: только своя роль магазина без сотрудников; подтверждение PIN-кодом или бейджем сотрудника сессии.

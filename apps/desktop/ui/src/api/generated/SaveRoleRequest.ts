@@ -22,4 +22,8 @@ denied: Array<string> | null,
 /**
  * Подтверждать и на личных устройствах; `null` — не менялось.
  */
-confirm_personal: boolean | null, };
+confirm_personal: boolean | null, 
+/**
+ * Ручная скидка до этого размера — без PIN-кода, сотые доли процента (ADR-0142); нет — не менялось.
+ */
+discount_free_bp?: number, };

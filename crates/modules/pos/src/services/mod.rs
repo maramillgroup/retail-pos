@@ -570,12 +570,19 @@ async fn price(
     )
     .await?;
     let stock = sales::free(conn, store, &skus, buyer.order_id).await?;
+    let needed = ask
+        .lines
+        .iter()
+        .zip(&cart)
+        .map(|(asked, l)| pricing::percent_needed(l.price, asked.qty, asked.manual, step))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| AppError::Validation(i18n::tr("discount-percent-range").into()))?;
     let views = lines
         .iter()
         .zip(&totals.lines)
         .zip(&applied)
-        .zip(ask.lines.iter().zip(&cart))
-        .map(|(((l, p), a), (asked, priced))| {
+        .zip(ask.lines.iter().zip(&cart).zip(&needed))
+        .map(|(((l, p), a), ((asked, priced), needed))| {
             let info = infos.iter().find(|i| i.sku_id == l.sku_id);
             let free = stock.iter().find(|f| f.sku_id == l.sku_id);
             CartLineView {
@@ -594,6 +601,7 @@ async fn price(
                 stock: free.map_or(0, |f| f.qty),
                 reserved: free.map_or(0, |f| f.reserved),
                 manual: asked.manual,
+                manual_bp: i32::try_from(*needed).unwrap_or(i32::MAX),
                 // Цена дня заказа есть только у товара заказа.
                 prepaid: a.price.is_some() && order.as_ref().is_some_and(|o| o.paid),
             }
@@ -802,6 +810,12 @@ async fn check_discount_limit(
     )))
 }
 
+/// Скидки этого размера сотрудник даёт без PIN-кода (ADR-0142).
+async fn small_enough(conn: &mut PgConnection, ctx: &Ctx, user_id: Uuid, lines: &[&CartLineView]) -> AppResult<bool> {
+    let free = module_auth::discount_alone_bp(conn, ctx, user_id).await?;
+    Ok(free.is_some_and(|free| lines.iter().all(|l| l.manual_bp <= free)))
+}
+
 const DISCOUNT: &str = "discount";
 const NO_STOCK: &str = "no_stock";
 
@@ -815,7 +829,14 @@ pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveI
     };
     let now = Utc::now();
     let given = Some(&input.confirmation);
-    let who = module_auth::confirm_or_asked(db, ctx, permission, given, now).await?;
+    let who = match module_auth::confirm_or_asked(db, ctx, permission, given, now).await {
+        // Без кода — ещё не отказ: небольшую скидку роль разрешает и так, размер проверяется ниже (ADR-0142).
+        Err(AppError::ConfirmRequired) if kind == DISCOUNT => Confirmer {
+            by: Confirmed::None,
+            user_id: ctx.user()?,
+        },
+        other => other?,
+    };
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     need_shift(&mut tx, ctx).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
@@ -832,6 +853,11 @@ pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveI
         l.discount = l.manual;
     }
     if kind == DISCOUNT {
+        if who.by == Confirmed::None
+            && !small_enough(&mut tx, ctx, who.user_id, &q.lines.iter().collect::<Vec<_>>()).await?
+        {
+            return Err(AppError::ConfirmRequired);
+        }
         check_discount_limit(&mut tx, &who, &q.lines.iter().collect::<Vec<_>>(), cur).await?;
     }
     let sum = if kind == DISCOUNT {
@@ -1072,7 +1098,10 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
         for a in known.iter().filter(|a| a.kind == DISCOUNT) {
             let line: Vec<&CartLineView> = discounted.iter().copied().filter(|l| l.sku_id == a.sku_id).collect();
             let limits = discount_limits(&mut tx, a.approved_by, &line, cur).await?;
-            if line.iter().zip(&limits).all(|(l, max)| l.discount <= *max) {
+            // Дана без кода — размер, до которого его не спрашивают, действует и для оставшихся пар.
+            let alone =
+                a.confirmed_by != Confirmed::None.as_str() || small_enough(&mut tx, ctx, a.approved_by, &line).await?;
+            if alone && line.iter().zip(&limits).all(|(l, max)| l.discount <= *max) {
                 allowed.push((a.approved_by, a.sku_id));
             }
         }

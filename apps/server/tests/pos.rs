@@ -1303,6 +1303,18 @@ async fn discount_limit_of_the_employee_who_confirms() {
     let paid = sell(a, 1, 240_000, Value::Null).await;
     assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
 
+    // Касса узнаёт до подтверждения, какой предел нужен скидке и какой он у каждого.
+    let body = json!({ "lines": [{ "sku_id": sku38, "qty": 1, "discount": 240_000 }] });
+    let q = post(&app, &owner, "/api/v1/pos/quote", body).await;
+    assert_eq!(q.body["lines"][0]["manual_bp"], 1000, "{:?}", q.body);
+    let people = get(&app, &owner, "/api/v1/auth/confirmers").await.body;
+    let max = |id: Uuid| {
+        let all = people.as_array().unwrap();
+        all.iter().find(|p| p["user_id"] == json!(id)).unwrap()["discount_max_bp"].clone()
+    };
+    assert_eq!(max(sel.user_id), Value::Null);
+    assert_eq!(max(o.user_id), json!(10_000));
+
     // Продавец: скидка выключена; владелец разрешил ему 5 % — действует сразу.
     let b = Uuid::now_v7();
     let off = approve(b, 1, 100_000, badge(&sel.badge)).await;
@@ -1618,6 +1630,60 @@ async fn discount_without_confirmation_when_it_is_off() {
     // 1029: кода не спрашивали — история чека его и не показывает.
     let view = get(&app, &owner, &format!("/api/v1/pos/checks/{check}")).await.body;
     assert_eq!(view["history"][0]["confirmed_by"], "none", "{:?}", view["history"]);
+    t.drop().await;
+}
+
+/// ADR-0142: до размера, заданного роли, скидка проходит без кода; больше — с кодом. Товара в чеке стало меньше, и доля
+/// скидки выросла — код нужен снова.
+#[tokio::test]
+async fn small_discount_goes_without_the_code() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let sel = user(&s, RoleCode::Seller);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (_, seller) = sign_in(&app, EMAIL, PASSWORD, sel.user_id, &sel.temporary_pin, "5937").await;
+    let (sku, _, _) = receipt(&app, &owner).await;
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    // Продавец — на своём устройстве, со своей сменой.
+    let opened = post(&app, &seller, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+    sqlx::query("UPDATE roles SET discount_free_bp = 1000")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let me = get(&app, &owner, "/api/v1/auth/me").await.body;
+    assert_eq!(me["discount_free_bp"], 1000, "{me}");
+
+    // Пара — 24 000 ₸: 2 400 ₸ — ровно 10 %.
+    let approve = async |who: &str, check: Uuid, qty: i32, discount: i64, by: Value| {
+        let body = json!({ "check_id": check, "kind": "discount", "confirmation": by,
+            "lines": [{ "sku_id": sku, "qty": qty, "discount": discount }] });
+        post(&app, who, "/api/v1/pos/approvals", body).await
+    };
+    let check = Uuid::now_v7();
+    let more = approve(&owner, check, 1, 250_000, pin("")).await;
+    assert_eq!(more.body["code"], "confirm_required", "{:?}", more.body);
+    let ok = approve(&owner, check, 1, 240_000, pin("")).await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    // У продавца права нет: размер роли его не заменяет.
+    let foreign = approve(&seller, check, 1, 100_000, pin("")).await;
+    assert_eq!(foreign.body["code"], "confirm_required", "{:?}", foreign.body);
+
+    let two = Uuid::now_v7();
+    let ok = approve(&owner, two, 2, 480_000, pin("")).await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    let sell = async |check: Uuid, discount: i64| {
+        let body = json!({ "id": check, "lines": [{ "sku_id": sku, "qty": 1, "discount": discount }],
+            "payments": [{ "method": "card", "amount": 2_400_000 - discount, "cash_given": null }] });
+        post(&app, &owner, "/api/v1/pos/checks", body).await
+    };
+    let refused = sell(two, 480_000).await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
+    let paid = sell(check, 240_000).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
     t.drop().await;
 }
 

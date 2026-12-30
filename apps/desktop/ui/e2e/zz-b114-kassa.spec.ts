@@ -84,6 +84,9 @@ test("424, 435: неверный PIN-код скидку не применяет
   await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
   await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
   const ask = page.getByRole("dialog", { name: "Ручная скидка" });
+  // Скидку делает сам владелец: спрашивать разрешения не у кого и незачем (ADR-0142).
+  await expect(ask).toContainText("Выполняет: Дарья");
+  await expect(ask.getByRole("button", { name: "Отправить запрос на телефон" })).toHaveCount(0);
   await confirmWith(ask, "0000", "Применить");
   await expect(ask.getByRole("alert")).toContainText("Неверный PIN-код");
   expect(await total(page)).toBe(before);

@@ -124,6 +124,8 @@ pub async fn people(db: &Db, ctx: &Ctx) -> AppResult<Vec<ConfirmPerson>> {
             role_name: u.role_name,
             is_owner: u.owner,
             rights: u.rights,
+            discount_max_bp: u.discount_max_bp,
+            return_max: u.return_max,
         })
         .collect())
 }

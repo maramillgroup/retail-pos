@@ -12,12 +12,12 @@ export function ConfirmStaff({ session, me, name, role, children }: { session: s
   const refresh = useCallback(() => {
     api
       .confirmers(session)
-      .then((r) => setLoaded(r.map((u) => ({ id: u.user_id, label: `${u.display_name} — ${u.role_name}`, rights: u.is_owner ? [...u.rights, "owner"] : u.rights }))))
+      .then((r) => setLoaded(r.map((u) => ({ id: u.user_id, label: `${u.display_name} — ${u.role_name}`, rights: u.is_owner ? [...u.rights, "owner"] : u.rights, name: u.display_name, discount_max: u.discount_max_bp ?? null, return_max: u.return_max ?? null }))))
       .catch(() => undefined);
   }, [session]);
   useEffect(() => refresh(), [refresh]);
   const value = useMemo(
-    () => ({ people: loaded ?? [{ id: me, label: `${name} — ${role}` }], loading: loaded === null, me, refresh }),
+    () => ({ people: loaded ?? [{ id: me, label: `${name} — ${role}`, name }], loading: loaded === null, me, refresh }),
     [loaded, me, name, role, refresh],
   );
   return <ConfirmPeopleContext.Provider value={value}>{children}</ConfirmPeopleContext.Provider>;

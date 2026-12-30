@@ -1944,6 +1944,7 @@ hist-v-own = Только свои
 hist-v-allow = Разрешено
 hist-v-ask = С разрешением
 hist-v-deny = Запрещено
+hist-f-discount-free = Скидка без PIN-кода, до
 hist-v-pin-on = С PIN-кодом
 hist-v-pin-off = Без PIN-кода
 hist-v-share-by-day = Поровну за день
