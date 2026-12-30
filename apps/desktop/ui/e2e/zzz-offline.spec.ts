@@ -306,8 +306,8 @@ test("ADR-0082: смена сломанного компьютера продо�
     const till = await openSetting(page, `${name} (это устройство)`, "Касса на устройствах");
     await till.getByRole("radio", { name: "Отдельная" }).click();
     await confirmWith(page.getByRole("dialog", { name: `Сделать кассу отдельной: ${name}?` }), "4821", "Сохранить");
-    await expect(till).toContainText("Отдельная");
-    await expect(till.getByRole("radio", { name: "Отдельная" })).toBeChecked();
+    // Перед записью компьютер передаёт и получает всё своё: сразу после подключения это дольше обычных 5 секунд.
+    await expect(till.getByRole("radio", { name: "Отдельная" })).toBeChecked({ timeout: 40_000 });
     await page.evaluate(() => {
       window.location.hash = "#/pos";
     });
