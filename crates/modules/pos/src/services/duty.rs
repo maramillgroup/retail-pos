@@ -22,8 +22,8 @@ pub async fn state(db: &Db, ctx: &Ctx) -> AppResult<DutyState> {
 }
 
 async fn state_in(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<DutyState> {
-    let device = ctx.device()?.device_id;
-    let people = r::on_duty(conn, device)
+    let here = r::open_shift(conn, ctx.device()?.device_id).await?.map(|s| s.id);
+    let people = r::on_duty(conn, here)
         .await?
         .into_iter()
         .map(|p| DutyPerson {
@@ -53,6 +53,7 @@ pub async fn add(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<DutyState>
     };
     let sells = r::sells(&mut tx, who.user_id).await?;
     if let Some(shift) = own.filter(|_| sells) {
+        super::hold(&mut tx, shift, true).await?;
         super::mark(&mut tx, ctx, shift, &who, now).await?;
     } else {
         if r::till_of(&mut tx, who.user_id).await?.is_some() || r::has_duty(&mut tx, who.user_id).await? {
@@ -120,7 +121,8 @@ pub async fn end(db: &Db, ctx: &Ctx, user_id: Uuid, input: &StaffInput) -> AppRe
     match r::till_of(&mut tx, user_id).await? {
         Some(till) => {
             if only_one(&mut tx, till.shift_id, user_id).await? {
-                return Err(AppError::Validation(if till.device_id == ctx.device()?.device_id {
+                let here = r::open_shift(&mut tx, ctx.device()?.device_id).await?;
+                return Err(AppError::Validation(if here.is_some_and(|s| s.id == till.shift_id) {
                     i18n::tr("staff-end-last").into()
                 } else {
                     i18n::t!("staff-end-last-elsewhere", name = till.device)
@@ -154,18 +156,17 @@ pub(super) async fn only_one(conn: &mut PgConnection, shift: Uuid, user_id: Uuid
     Ok(!on.is_empty() && on.iter().all(|s| s.user_id == user_id))
 }
 
-/// Сотрудник начинает продавать здесь, а числится в другой кассе: он переходит сюда, если там остаётся кто-то ещё.
+/// Сотрудник начинает продавать в смене `shift`, а числится в другой кассе: он переходит сюда, если там остаётся кто-то ещё.
 /// `false` — он там последний: сначала нужно закрыть ту кассу.
 pub(super) async fn come_here(
     conn: &mut PgConnection,
     ctx: &Ctx,
+    shift: Uuid,
     who: &Confirmer,
     now: DateTime<Utc>,
 ) -> AppResult<bool> {
     let d = ctx.device()?;
-    let elsewhere = r::till_of(conn, who.user_id)
-        .await?
-        .filter(|t| t.device_id != d.device_id);
+    let elsewhere = r::till_of(conn, who.user_id).await?.filter(|t| t.shift_id != shift);
     // Без связи о другой кассе ничего не известно: отметка в ней не мешает работать здесь (ADR-0082).
     let Some(till) = elsewhere else { return Ok(true) };
     if links::cut_off(conn, d.store_id).await? {
@@ -178,7 +179,7 @@ pub(super) async fn come_here(
     Ok(true)
 }
 
-/// Кассу открыли: кто уже на смене и вправе продавать, числится и в ней. На личном устройстве — только его владелец.
+/// Кассу открыли: кто уже на смене и вправе продавать, числится и в ней. В отдельной кассе личного устройства — только его владелец.
 pub(super) async fn join_till(conn: &mut PgConnection, ctx: &Ctx, shift: Uuid, now: DateTime<Utc>) -> AppResult<()> {
     for (user, by) in r::waiting_sellers(conn, ctx.device()?.device_id).await? {
         r::start_staff(conn, ctx.tenant_id, shift, user, now, &by).await?;

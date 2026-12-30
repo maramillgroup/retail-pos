@@ -378,14 +378,13 @@ pub async fn shifts_worked(conn: &mut PgConnection, store: Uuid, d: Slice) -> Ap
 #[derive(FromRow)]
 pub struct Shift {
     pub id: Uuid,
-    pub device_id: Uuid,
     pub device: String,
     pub opened_at: DateTime<Utc>,
 }
 
 pub async fn open_shifts(conn: &mut PgConnection, store: Uuid) -> AppResult<Vec<Shift>> {
     Ok(sqlx::query_as(
-        "SELECT h.id, h.device_id, d.name AS device, h.opened_at FROM shifts h JOIN devices d ON d.id = h.device_id
+        "SELECT h.id, d.name AS device, h.opened_at FROM shifts h JOIN devices d ON d.id = h.device_id
          WHERE h.store_id = $1 AND h.status = 'open' ORDER BY h.opened_at",
     )
     .bind(store)

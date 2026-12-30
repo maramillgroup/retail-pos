@@ -57,6 +57,7 @@ pub fn routes() -> Routes {
         .get("/promos/{id}", PROMOS, promo_sales_view)
         .get("/shifts", Access::Permission(Permission::MoneyCashView), shifts)
         .post("/checks/{id}/delete-held", SELL, delete_held)
+        .post("/checks/{id}/resume", SELL, resume)
         .post("/checks/{id}/fiscal", SELL, set_fiscal)
         .post("/checks/{id}/printed", SELL, printed)
         .post(
@@ -192,6 +193,10 @@ async fn set_z(
     Json(b): Json<ZInput>,
 ) -> AppResult<Json<ShiftReport>> {
     Ok(Json(s::set_z(&st.db, &ctx, id, &b).await?))
+}
+
+async fn resume(State(st): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<CheckView>> {
+    Ok(Json(s::resume(&st.db, &ctx, id).await?))
 }
 
 async fn delete_held(

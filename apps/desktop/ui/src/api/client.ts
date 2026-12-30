@@ -924,6 +924,9 @@ export const api = {
   cancelPhoneCode: (session: string, user: string) => request<undefined>("POST", `/auth/devices/codes/${user}/cancel`, { session }, {}),
   setDeviceOwner: (session: string, id: string, owner: string | null, confirmation: Confirmation) =>
     request<undefined>("POST", `/auth/devices/${id}/owner`, { session }, { owner_user_id: owner, confirmation }),
+  /** Касса на устройстве: отдельная или общая с магазином (ADR-0141). Меняет сервер учёта — с компьютера только при связи. */
+  setDeviceTill: (session: string, id: string, own: boolean, confirmation: Confirmation | null) =>
+    request<undefined>("POST", `/auth/devices/${id}/till`, { session }, { own_till: own, confirmation }),
   deleteRole: (session: string, roleId: string, confirmation: Confirmation | null) =>
     request<undefined>("POST", `/auth/roles/${roleId}/delete`, { session }, { confirmation }),
   renameRole: (session: string, roleId: string, name: string) =>
@@ -1015,6 +1018,8 @@ export const api = {
   /** «Печать копии» — строкой в «Историю» чека: из кассы и из карточки чека (замечание 420). */
   checkPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/checks/${id}/printed`, { session }, {}),
   receiptPrinted: (session: string, id: string) => request<undefined>("POST", `/pos/receipts/${id}/printed`, { session }, {}),
+  /** «Продолжить» отложенный чек; отложен на другом устройстве — переходит сюда под новым id (ADR-0141). */
+  resumeHeld: (session: string, id: string) => request<CheckView>("POST", `/pos/checks/${id}/resume`, { session }, {}),
   deleteHeld: (session: string, id: string, confirmation: Confirmation | null = null) =>
     request<undefined>("POST", `/pos/checks/${id}/delete-held`, { session }, { confirmation }),
   /** Сколько и чем вернуть — до подтверждения (замечание 417). */

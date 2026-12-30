@@ -685,11 +685,14 @@ pub async fn push_all(owner: &PgPool, up: &dyn Upstream) -> AppResult<usize> {
 }
 
 /// Обмен о себе и других компьютерах магазина (ADR-0062): ПК узнаёт, где идёт полная инвентаризация и какие кассы
-/// пропали. Связи нет — последнее известное остаётся: касса, узнавшая об остановке, не продаёт и без связи.
-pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
+/// пропали. Смена открыта — и когда здесь продавали в общую смену (ADR-0141). Связи нет — последнее известное остаётся: касса, узнавшая об остановке, не продаёт и без связи.
+pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<Vec<Presence>> {
     let Some(me) = sqlx::query(
         "SELECT s.device_id, s.tenant_id, d.store_id, d.name,
-                EXISTS (SELECT FROM shifts x WHERE x.device_id = s.device_id AND x.closed_at IS NULL) AS shift_open,
+                EXISTS (SELECT FROM shifts x WHERE x.closed_at IS NULL AND x.store_id = d.store_id
+                          AND (x.device_id = s.device_id
+                               OR NOT x.own_till AND EXISTS (SELECT FROM pos_checks c
+                                                             WHERE c.shift_id = x.id AND c.device_id = s.device_id))) AS shift_open,
                 (SELECT max(coalesce(x.number, 0)) FROM documents x
                  WHERE x.store_id = d.store_id AND x.doc_type = 'inventory' AND x.inventory_kind = 'full'
                    AND x.status IN ('counting', 'review')) AS full_number,
@@ -699,7 +702,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
     .fetch_optional(owner)
     .await?
     else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let input = PresenceInput {
         shift_open: me.get("shift_open"),
@@ -749,7 +752,7 @@ pub async fn presence_once(owner: &PgPool, up: &dyn Upstream) -> AppResult<()> {
         .await?;
     }
     tx.commit().await?;
-    Ok(())
+    Ok(others)
 }
 
 pub async fn status(owner: &PgPool) -> AppResult<LocalStatus> {
@@ -819,7 +822,7 @@ pub(crate) async fn exchange(owner: &PgPool, up: &dyn Upstream) -> AppResult<()>
         Err(e @ (AppError::DataRestored | AppError::DeviceUnknown)) => return Err(e),
         // Прежний сервер учёта этого не знает — обмен данными от этого не зависит.
         Err(e) => tracing::debug!(error = %e, "sync: состояние компьютеров не получено"),
-        Ok(()) => {}
+        Ok(_) => {}
     }
     match crate::pull::pull_all(owner, up).await {
         Err(e @ (AppError::DataRestored | AppError::DeviceUnknown)) => Err(e),

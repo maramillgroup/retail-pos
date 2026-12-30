@@ -310,7 +310,8 @@ test("1144: открытие смены — остаток прошлой сме
   const dlg = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(dlg.getByText(/^✓ Дарья/)).toBeVisible();
   await expect(dlg.getByRole("textbox")).toHaveCount(0);
-  await expect(dlg.getByRole("status")).toHaveAccessibleName(/^В кассе.*: 0\s₸$/);
+  // Остаток — с прошлой смены магазина, на каком бы устройстве она ни была (ADR-0141).
+  await expect(dlg.getByRole("status")).toHaveAccessibleName(/^В кассе.*: \d[\d\s]*\s₸$/);
   // Общий компьютер: «Сменить сотрудника» — экран входа.
   await dlg.getByRole("button", { name: "Сменить сотрудника" }).click();
   await expect(page.getByRole("region", { name: "Вход", exact: true })).toBeVisible();
@@ -576,7 +577,7 @@ test("406: «Сдача» и ошибки не сдвигают кнопки о�
   await expect(close.getByLabel("Посчитано в кассе")).toBeVisible();
   const y3 = await top("Закрытие смены", "Закрыть смену");
   await close.getByLabel("Посчитано в кассе").fill("100");
-  await expect(close.getByText(/излишек/)).toBeVisible();
+  await expect(close.getByText(/излишек|недостача/)).toBeVisible();
   await close.getByRole("button", { name: "Закрыть смену" }).click();
   await expect(close.getByRole("alert")).toContainText("выберите причину");
   expect(await top("Закрытие смены", "Закрыть смену")).toBe(y3);

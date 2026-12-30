@@ -392,6 +392,9 @@ pub struct CheckInput {
     /// Заказ онлайн, который выдают этим чеком (ADR-0072).
     #[serde(default)]
     pub order_id: Option<Uuid>,
+    /// Продолжен отложенный чек: если его уже продолжили на другом устройстве, продажа не проводится (ADR-0141).
+    #[serde(default)]
+    pub resumed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -461,6 +464,8 @@ pub struct CheckView {
     /// Смена чека — ссылка из карточки чека (замечание 368).
     pub shift_id: Uuid,
     pub shift_number: i32,
+    /// Устройство, на котором продали (ADR-0141).
+    pub device: String,
     pub cashier: String,
     pub seller: Option<String>,
     /// Продавец — для продолжения отложенного чека (замечание 435).
@@ -622,6 +627,10 @@ pub struct CloseShiftInput {
     /// Отложенные чеки при закрытии смены удаляются (ТЗ §9.1 «вопрос об удалении»).
     #[serde(default)]
     pub drop_held: bool,
+    /// Наличные по программе, которые видел закрывающий: на другом устройстве могли продать, пока он считал (ADR-0141).
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub expected: Option<i64>,
     #[serde(default)]
     pub confirmation: Option<Confirmation>,
 }

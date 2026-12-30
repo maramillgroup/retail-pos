@@ -90,6 +90,7 @@ export function ReceiptScreen({ session, storeName, id, permissions, onLock }: {
       fields={[
         [tr("common.seller"), [c.seller ?? "—", ...(c.shared_with.length > 0 ? [c.shared_with.join(", ")] : [])].join(": ")],
         [tr("sales.cashier"), c.cashier],
+        [tr("sales.device"), c.device],
         [tr("sales.customer"), buyer],
         [tr("sales.channel"), channel],
         // Смена и исходный чек — ссылками (замечание 368); смена — тем, кому её можно открыть.

@@ -152,7 +152,7 @@ async fn now(conn: &mut PgConnection, ctx: &Ctx, x: Scope<'_>) -> AppResult<NowI
             device: s.device,
             opened_at: iso(s.opened_at),
             cash: if cash {
-                module_pos::services::expenses::cash_now(&mut *conn, s.device_id).await?
+                Some(module_pos::services::expenses::cash_of(&mut *conn, s.id).await?)
             } else {
                 None
             },

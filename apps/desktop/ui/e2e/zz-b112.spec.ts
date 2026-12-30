@@ -118,8 +118,8 @@ test("набор 1: закрытие смены, размен на завтра,
   await pay.getByRole("button", { name: "Провести оплату" }).click();
   await page.getByRole("dialog", { name: /^Чек № \d+ проведён$/ }).getByRole("button", { name: "Готово" }).click();
 
-  // 319: «Закрыть смену» в окне — главная кнопка набора; 354: с прошлой смены ничего не осталось — остаётся всё
-  // посчитанное.
+  // 319: «Закрыть смену» в окне — главная кнопка набора; 354: на завтра остаётся
+  // столько же, сколько с прошлой смены магазина (ADR-0126, 0141).
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = close.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
@@ -128,11 +128,11 @@ test("набор 1: закрытие смены, размен на завтра,
   await close.getByLabel("Посчитано в кассе").fill(sum);
   await expect(close.getByLabel("Посчитано в кассе")).toHaveValue(/\d \d{3}$/);
   expect(await close.getByRole("button", { name: "Закрыть смену" }).evaluate((el) => el.className)).toContain("uk-rmk__btn--go");
+  await close.getByLabel("Оставить на завтра").fill("1234");
   await finishShift(page);
   await leaveShift(page);
-  // 354: новая смена — размен из посчитанного.
-  const amount = sum.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  await expect(page.getByRole("status", { name: new RegExp(`^В кассе с прошлой смены: ${amount.replace(/ /g, "\\s")}\\s₸$`) })).toBeVisible();
+  // 354: новая смена — с оставленного на завтра.
+  await expect(page.getByRole("status", { name: /^В кассе с прошлой смены: 1\s234\s₸$/ })).toBeVisible();
 
   // 274 / 324: «Финансы › Касса» — смена в списке, строка открывает смену; 355, 356 — наличные и итоги.
   await go(page, "#/money");

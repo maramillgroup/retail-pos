@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,\n                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum\n           FROM shifts s JOIN users u ON u.id = s.opened_by\n           WHERE s.device_id = $1 AND s.status = 'open'\n           ORDER BY s.opened_at DESC LIMIT 1",
+  "query": "SELECT s.id, s.device_id, s.number, s.opened_at, u.first_name AS opened_by_first,\n                  u.last_name AS opened_by_last, s.status, s.cash_start, s.cash_counted,\n                  s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum\n           FROM devices me JOIN shifts s ON s.store_id = me.store_id JOIN users u ON u.id = s.opened_by\n           WHERE me.id = $1 AND s.status = 'open'\n             AND (s.device_id = $1 OR NOT s.own_till AND NOT me.own_till)\n           ORDER BY s.device_id = $1 DESC, s.opened_at DESC",
   "describe": {
     "columns": [
       {
@@ -10,51 +10,56 @@
       },
       {
         "ordinal": 1,
+        "name": "device_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
         "name": "number",
         "type_info": "Int4"
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "opened_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "opened_by_first",
         "type_info": "Text"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "opened_by_last",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "status",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "cash_start",
         "type_info": "Int8"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "cash_counted",
         "type_info": "Int8"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "cash_diff",
         "type_info": "Int8"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "late_cash",
         "type_info": "Int8"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "z_sum",
         "type_info": "Int8"
       }
@@ -69,6 +74,7 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -78,5 +84,5 @@
       true
     ]
   },
-  "hash": "b7181f83bbbd33528b2ea35d0cbb146db9c801362da5027ad678b678a66eb10b"
+  "hash": "b42424103453ec9b8c6888a2aa528eb707ed49bcbb5f4ff851912021b793f50a"
 }

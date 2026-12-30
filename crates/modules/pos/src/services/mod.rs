@@ -157,7 +157,15 @@ fn summary(c: r::SummaryRow) -> CheckSummary {
     }
 }
 
-/// Открытая смена этого компьютера — для продажи, возврата, кассовых операций.
+/// Смену не закроют, пока идёт операция (ADR-0141): закрыть её могли и с другого устройства. См. [`r::hold_open`].
+async fn hold(conn: &mut PgConnection, shift: Uuid, alone: bool) -> AppResult<()> {
+    match r::hold_open(conn, shift, alone).await? {
+        true => Ok(()),
+        false => Err(AppError::NoShift(i18n::tr("shift-closed-meanwhile").into())),
+    }
+}
+
+/// Открытая смена, в которой работает это устройство, — для продажи, возврата, кассовых операций.
 async fn need_shift(conn: &mut PgConnection, ctx: &Ctx) -> AppResult<r::ShiftRow> {
     let device = ctx.device()?.device_id;
     if let Some(s) = r::open_shift(conn, device).await? {
@@ -249,7 +257,8 @@ async fn state_in(conn: &mut PgConnection, device: Uuid, store: Uuid) -> AppResu
     })
 }
 
-/// Открытие смены: наличные на начало, вошедший — на смене (ТЗ §9.1). На кассе одна открытая смена.
+/// Открытие смены: наличные на начало, вошедший — на смене (ТЗ §9.1). На кассе одна открытая смена; общую уже открыли на
+/// другом устройстве — вошедший начинает работать в ней (ADR-0141).
 pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult<PosState> {
     if input.cash_start.is_some_and(|c| c < 0) {
         return Err(AppError::Validation(i18n::tr("shift-start-cash").into()));
@@ -268,8 +277,30 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
     let confirmed = confirm_opt(db, ctx, Permission::PosShiftOpenClose, input.confirmation.as_ref(), now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     r::lock_register(&mut tx, d.device_id).await?;
-    if r::open_shift(&mut tx, d.device_id).await?.is_some() {
-        return Err(AppError::Validation(i18n::tr("shift-already-open").into()));
+    if let Some(open) = r::open_shift(&mut tx, d.device_id).await? {
+        if open.device_id == d.device_id {
+            return Err(AppError::Validation(i18n::tr("shift-already-open").into()));
+        }
+        // Во вчерашнюю не отмечают: её сначала закрывают (ADR-0129).
+        if r::overdue(&mut tx, open.id).await?.is_none() {
+            hold(&mut tx, open.id, true).await?;
+            crew.insert(
+                0,
+                Confirmer {
+                    by: Confirmed::None,
+                    user_id: by,
+                },
+            );
+            for who in &crew {
+                r::lock_person(&mut tx, who.user_id).await?;
+                if !r::on_shift(&mut tx, open.id, who.user_id).await? && r::sells(&mut tx, who.user_id).await? {
+                    mark(&mut tx, ctx, open.id, who, now).await?;
+                }
+            }
+        }
+        let s = state_in(&mut tx, d.device_id, d.store_id).await?;
+        tx.commit().await?;
+        return Ok(s);
     }
     // Первая смена кассы — с нуля: размен вносят после открытия.
     let cash_start = match input.cash_start {
@@ -294,7 +325,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         by: Confirmed::None,
         user_id: by,
     };
-    if duty::come_here(&mut tx, ctx, &opener, now).await? {
+    if duty::come_here(&mut tx, ctx, id, &opener, now).await? {
         r::start_staff(&mut tx, ctx.tenant_id, id, by, now, "pin").await?;
     }
     // Кассу открыл тот, кто не продаёт: на смене он всё равно есть (ADR-0128).
@@ -302,7 +333,7 @@ pub async fn open_shift(db: &Db, ctx: &Ctx, input: &OpenShiftInput) -> AppResult
         r::start_duty(&mut tx, ctx.tenant_id, by, now, "pin").await?;
     }
     for who in &crew {
-        if !duty::come_here(&mut tx, ctx, who, now).await? {
+        if !duty::come_here(&mut tx, ctx, id, who, now).await? {
             return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
         }
         r::start_staff(&mut tx, ctx.tenant_id, id, who.user_id, now, who.by.as_str()).await?;
@@ -356,13 +387,14 @@ pub async fn add_staff(db: &Db, ctx: &Ctx, input: &StaffInput) -> AppResult<PosS
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_today_shift(&mut tx, ctx).await?;
     r::lock_person(&mut tx, who.user_id).await?;
+    hold(&mut tx, shift.id, true).await?;
     mark(&mut tx, ctx, shift.id, &who, now).await?;
     let s = state_in(&mut tx, ctx.device()?.device_id, ctx.device()?.store_id).await?;
     tx.commit().await?;
     Ok(s)
 }
 
-/// Отметить сотрудника в кассе этого устройства.
+/// Отметить сотрудника в кассе.
 async fn mark(
     conn: &mut PgConnection,
     ctx: &Ctx,
@@ -373,7 +405,7 @@ async fn mark(
     if r::on_shift(conn, shift, who.user_id).await? {
         return Err(AppError::Validation(i18n::tr("seller-already-on").into()));
     }
-    if !duty::come_here(conn, ctx, who, now).await? {
+    if !duty::come_here(conn, ctx, shift, who, now).await? {
         return Err(AppError::Validation(i18n::tr("seller-on-other-pos").into()));
     }
     r::start_staff(conn, ctx.tenant_id, shift, who.user_id, now, duty::stored(who.by)).await?;
@@ -1171,8 +1203,14 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
             no = contracts::numbering::text(o.number)
         )));
     }
+    hold(&mut tx, shift.id, false).await?;
     // Продолженный отложенный чек: прежняя запись заменяется в той же транзакции — при ошибке он остаётся отложенным.
     let continued = r::delete_held(&mut tx, input.id).await? > 0;
+    // Отложенные чеки общие (ADR-0141): его тем временем продолжили или удалили на другом устройстве.
+    // Отложить набранное можно и тогда: оно не теряется.
+    if input.resumed && !continued && !input.hold {
+        return Err(AppError::Conflict(i18n::tr("held-taken").into()));
+    }
     r::insert_check(
         &mut tx,
         &r::NewCheck {
@@ -1329,6 +1367,23 @@ async fn removal_confirmed(
         .map(Some)
 }
 
+/// «Продолжить» отложенный чек. Отложен на другом устройстве — он переходит сюда под новым id: если там его тоже
+/// продолжат, две продажи не сотрут друг друга, а здесь второй раз его уже не найти (ADR-0141).
+pub async fn resume(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<CheckView> {
+    let device = ctx.device()?.device_id;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let held = r::held_device(&mut tx, id, ctx.device()?.store_id)
+        .await?
+        .ok_or_else(|| AppError::Conflict(i18n::tr("held-taken").into()))?;
+    let id = match held == device {
+        true => id,
+        false => handover::renew_one(&mut tx, id, device).await?,
+    };
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
 /// Отложенный чек убрать (ТЗ §9.1). Все его товары уже убраны из чека с подтверждением — второго не нужно.
 pub async fn delete_held(db: &Db, ctx: &Ctx, id: Uuid, input: &DeleteHeldInput) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
@@ -1389,6 +1444,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
         status: c.status,
         shift_id: c.shift_id,
         shift_number: c.shift_number,
+        device: c.device,
         cashier: name(Some(c.cashier_first), c.cashier_last),
         seller: seller_text(shared, c.seller_first, c.seller_last),
         seller_id: c.seller_id,
@@ -1631,6 +1687,7 @@ pub async fn return_check(db: &Db, ctx: &Ctx, input: &ReturnInput) -> AppResult<
     let who = module_auth::confirm_or_asked(db, ctx, Permission::PosReturn, given, now).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_today_shift(&mut tx, ctx).await?;
+    hold(&mut tx, shift.id, true).await?;
     not_counting(&mut tx, d.store_id).await?;
     let cur = currency(&mut tx, ctx.tenant_id).await?;
     let sale = sale_of(&mut tx, d.store_id, input.original_check_id).await?;
@@ -1811,6 +1868,7 @@ pub async fn cash_op(db: &Db, ctx: &Ctx, input: &CashOpInput) -> AppResult<PosSt
     }
     module_auth::spend_ask(&mut tx, given, Some(input.amount)).await?;
     let shift = need_shift(&mut tx, ctx).await?;
+    hold(&mut tx, shift.id, true).await?;
     let operation = if kind == "in" { "cash_in" } else { "cash_out" };
     let reason = r::reason_of(&mut tx, input.reason_id, operation)
         .await?
@@ -1886,6 +1944,7 @@ pub async fn cash_fix(db: &Db, ctx: &Ctx, input: &CashFixInput) -> AppResult<Pos
         return Ok(s);
     }
     let shift = need_shift(&mut tx, ctx).await?;
+    hold(&mut tx, shift.id, true).await?;
     let expected = in_till(&shift, &r::shift_sums(&mut tx, shift.id).await?);
     if expected != input.expected {
         return Err(AppError::Validation(i18n::t!(
@@ -1999,6 +2058,11 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let shift = need_shift(&mut tx, ctx).await?;
     let id = shift.id;
+    // Без связи продажи других устройств сюда не приходят: общую смену закрывают там, где её открыли.
+    if shift.device_id != ctx.device()?.device_id && links::cut_off(&mut tx, ctx.device()?.store_id).await? {
+        return Err(AppError::Validation(i18n::tr("shift-close-offline").into()));
+    }
+    hold(&mut tx, id, true).await?;
     let sums = r::shift_sums(&mut tx, id).await?;
     if sums.held > 0 && !input.drop_held {
         return Err(AppError::Validation(i18n::t!("shift-held-receipts", count = sums.held)));
@@ -2011,6 +2075,13 @@ pub async fn close_shift(db: &Db, ctx: &Ctx, input: &CloseShiftInput) -> AppResu
         return Err(AppError::ConfirmRequired);
     }
     let expected = in_till(&shift, &sums);
+    // Пока считали, на другом устройстве продали: итоги в окне уже не те.
+    if input.expected.is_some_and(|e| e != expected) {
+        return Err(AppError::Conflict(i18n::t!(
+            "shift-cash-changed",
+            sum = tenge(expected)
+        )));
+    }
     let diff = input.cash_counted - expected;
     if input.cash_next > input.cash_counted {
         return Err(AppError::Validation(i18n::tr("shift-tomorrow-cash").into()));
