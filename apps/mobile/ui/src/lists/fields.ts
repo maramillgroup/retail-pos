@@ -1,5 +1,7 @@
 import { prefs } from "@desktop/app/prefs";
+import type { PrintTable } from "@desktop/modules/print/PrintExport";
 import type { Env } from "../app/env";
+import { tr } from "../i18n";
 import type { RowView } from "../ui/Row";
 
 /**
@@ -19,6 +21,24 @@ export interface FieldDef<R> {
   named?: boolean;
   /** Без права поля нет и в выборе. */
   right?: string;
+  /** По столбцу можно упорядочить строки — как нажатием на его заголовок на компьютере. */
+  sort?: (r: R) => string | number;
+}
+
+/** Порядок по столбцу: «f:qty», по убыванию — «f:qty:down». */
+const BY = "f:";
+const DOWN = ":down";
+
+export const sortFields = <R>(def: Pick<Fielded<R>, "fields">, env: Pick<Env, "can">) => (def.fields ?? []).filter((f) => f.sort && (!f.right || env.can(f.right)));
+export const fieldSort = (key: string): { value: string; down: boolean } | null => (key.startsWith(BY) ? { value: key.replace(DOWN, ""), down: key.endsWith(DOWN) } : null);
+export const sortKey = (field: string, down = false) => `${field.startsWith(BY) ? field : BY + field}${down ? DOWN : ""}`;
+
+export function sorterOf<R>(def: Pick<Fielded<R>, "fields">, key: string, env: Pick<Env, "can">): ((a: R, b: R) => number) | null {
+  const at = fieldSort(key);
+  const sort = at && sortFields(def, env).find((f) => sortKey(f.key) === at.value)?.sort;
+  if (!sort) return null;
+  const compare = (x: string | number, y: string | number) => (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ru"));
+  return (a, b) => compare(sort(a), sort(b)) * (at.down ? -1 : 1);
 }
 
 interface Fielded<R> {
@@ -60,8 +80,15 @@ export function rowOf<R>(def: Fielded<R>, r: R, env: Env): RowView {
   };
 }
 
+/** «Итого» выбранных строк: по ключам полей; строка под таблицей; какие строки в него входят (черновики — нет). */
+export interface Totals {
+  total?: Record<string, string>;
+  summary?: string;
+  counted?: boolean[];
+}
+
 /** Таблица выбранных строк — столбцами, как на компьютере. */
-export function tableOf<R>(def: Fielded<R>, rows: R[], env: Env, name: string): { head: string[]; rows: string[][] } {
+export function tableOf<R>(def: Fielded<R>, rows: R[], env: Env, name: string, { total, summary, counted }: Totals = {}): PrintTable {
   const on = allowed(def, env).filter((f) => fieldOn(def.key, f));
   return {
     head: [name, ...on.map((f) => f.label)],
@@ -69,6 +96,9 @@ export function tableOf<R>(def: Fielded<R>, rows: R[], env: Env, name: string): 
       const v = def.view(r, env);
       return [v.title, ...on.map((f) => (f.at === "value" ? v.value : f.at === "tag" ? v.tag?.text : (f.long ?? f.text)?.(r, env)) || "—")];
     }),
+    total: total && [tr("kit.total"), ...on.map((f) => total[f.key] ?? "")],
+    summary,
+    counted,
   };
 }
 

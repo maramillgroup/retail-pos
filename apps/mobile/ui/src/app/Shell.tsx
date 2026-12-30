@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_NUMBERS, LeaveGuardHost, NumbersContext, PhoneContext, confirmLeave, hasUnsaved, isValidGtin, onPrintFailure, osNotify, setCurrencySign, useScanner, type NumberSettings } from "@retail/ui-kit";
+import { DEFAULT_NUMBERS, LeaveGuardHost, NumbersContext, PhoneContext, confirmLeave, hasUnsaved, onPrintFailure, osNotify, setCurrencySign, useScanner, type NumberSettings } from "@retail/ui-kit";
 import { CHANGED_EVENT, api, type Me, type NotificationView } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { useReconnect } from "@desktop/api/link";
@@ -21,6 +21,7 @@ import { EnvContext, type Env } from "./env";
 import { phoneKit } from "./kit";
 import { go, goRoot, parseRoute, replaceRoot, useHash } from "./nav";
 import { ASK_SECTION, OPEN_SECTION, noteHref, onPushTap, pushTarget } from "./push";
+import { openCode } from "./openCode";
 import { Screen } from "./Screen";
 import { placeToasts } from "./toasts";
 import { AnswerSheet } from "../home/AnswerSheet";
@@ -211,10 +212,7 @@ export function Shell({ me, session, covered, onLock, onChange, onUnlink, onMe, 
 
   // Сканер по Bluetooth: код товара открывает карточку, как на компьютере.
   useScanner(
-    (code) => {
-      if (/^\d+$/.test(code) && [8, 12, 13, 14].includes(code.length) && !/^99\d{10}$/.test(code) && !isValidGtin(code)) say(tr("kit.barcode_checksum_error"));
-      else void openCode(env, code);
-    },
+    (code) => void openCode(env, code),
     true,
     (code) => scanOpensCard(window.location.hash, code) && !document.querySelector('[aria-modal="true"]'),
   );
@@ -283,18 +281,4 @@ export function Shell({ me, session, covered, onLock, onChange, onUnlink, onMe, 
       </ActorContext.Provider>
     </NumbersContext.Provider>
   );
-}
-
-/** Код со сканера: чек, товар или — если это не товар — общий поиск с этим кодом. */
-export async function openCode(env: Env, code: string): Promise<void> {
-  try {
-    if (/^99\d{10}$/.test(code)) {
-      const c = await api.checkByCode(env.session, code);
-      return go(`#/sales/checks/${c.id}`);
-    }
-    const b = await api.barcode(env.session, code);
-    go(`#/stock/products/${b.product_id}?sku=${b.sku_id}`);
-  } catch {
-    go(`#/search?q=${encodeURIComponent(code)}`);
-  }
 }
