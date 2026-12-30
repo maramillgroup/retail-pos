@@ -28,6 +28,7 @@ import {
   SettingsGroup,
   SettingsName,
   SettingsPages,
+  formatPercentBp,
 } from "@retail/ui-kit";
 import { api, RequestError, type NotifyScope, type RoleDetail, type RoleSummary } from "../../api/client";
 import { useLink } from "../../api/link";
@@ -168,6 +169,9 @@ const PIN_FIRST = [
   "settings.backup.restore",
 ];
 
+/** С какого размера ручной скидки спрашивать PIN-код — на выбор. */
+const FREE_SIZES = [0, 300, 500, 1000, 1500, 2000, 3000, 5000];
+
 /** «Создать роль» поверх несохранённых прав — тот же вопрос, что и переход к другой роли. */
 const NEW_ROLE = "new";
 /** Право, у которого выбирают роли: уведомления каких ролей можно менять (ADR-0103). */
@@ -193,19 +197,22 @@ export interface RoleConfirms {
   pins: Set<string>;
   denied: Set<string>;
   personal: boolean;
+  /** Ручная скидка до этого размера — без кода, сотые доли процента (ADR-0142). */
+  free: number;
 }
 
-export const confirmsOf = (d: Pick<RoleDetail, "permissions" | "confirm_personal">): RoleConfirms => ({
+export const confirmsOf = (d: Pick<RoleDetail, "permissions" | "confirm_personal" | "discount_free_bp">): RoleConfirms => ({
   pins: new Set(d.permissions.filter((p) => p.require_pin && p.confirmable).map((p) => p.code)),
   denied: new Set(d.permissions.filter((p) => p.denied).map((p) => p.code)),
   personal: d.confirm_personal,
+  free: d.discount_free_bp ?? 0,
 });
 
 /** Код у права есть, пока само право разрешено; у ручной скидки право — в карточке сотрудника. */
 const hasPin = (p: Right, on: Set<string>) => Boolean(p.confirmable && (p.by_employee || on.has(p.code)));
 
 /** Что изменится при сохранении: добавлено, снято, область, код — с названиями прав (замечание 571). */
-export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>, c?: RoleConfirms): [string, string[]][] {
+export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>, c?: RoleConfirms, was?: number): [string, string[]][] {
   const names = (f: (p: Right) => boolean) => perms.filter(f).map((p) => p.title);
   const kept = (p: Right) => p.granted && on.has(p.code) && p.scoped;
   const list: [string, string[]][] = [
@@ -219,6 +226,7 @@ export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>, 
           [tr("settings.rights_asked"), names((p) => Boolean(p.denied) && !c.denied.has(p.code) && !on.has(p.code))],
           [tr("settings.pin_added"), names((p) => hasPin(p, on) && !p.require_pin && c.pins.has(p.code))],
           [tr("settings.pin_removed"), names((p) => hasPin(p, on) && p.require_pin && !c.pins.has(p.code))],
+          [tr("settings.discount_size"), names((p) => Boolean(p.by_employee) && c.pins.has(p.code) && c.free !== (was ?? c.free))],
         ] as [string, string[]][])
       : []),
   ];
@@ -243,7 +251,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
   const [on, setOn] = useState<Set<string>>(new Set());
   /** Права с областью «свои» (замечание 31 к b1.6). */
   const [own, setOwn] = useState<Set<string>>(new Set());
-  const [confirms, setConfirms] = useState<RoleConfirms>({ pins: new Set(), denied: new Set(), personal: false });
+  const [confirms, setConfirms] = useState<RoleConfirms>({ pins: new Set(), denied: new Set(), personal: false, free: 0 });
   const [blocks, setBlocks] = useState<Set<string>>(new Set());
   const [notify, setNotify] = useState<NotifyScope>({ all: true, roles: [] });
   /** Открытая группа разделов, не сбрасывается при смене роли. */
@@ -330,6 +338,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       detail.permissions.some((p) => p.granted !== on.has(p.code) || (p.scoped && p.granted && (p.scope === "own") !== own.has(p.code))) ||
       detail.permissions.some((p) => (hasPin(p, on) && p.require_pin !== confirms.pins.has(p.code)) || (Boolean(p.denied) !== confirms.denied.has(p.code) && !on.has(p.code))) ||
       detail.confirm_personal !== confirms.personal ||
+      (detail.discount_free_bp ?? 0) !== confirms.free ||
       detail.home_blocks.length !== blocks.size ||
       detail.home_blocks.some((b) => !blocks.has(b)) ||
       (on.has(NOTIFY_RIGHT) && !sameScope(detail.notify, notify)));
@@ -400,6 +409,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
       pins: detail.permissions.filter((p) => hasPin(p, on) && confirms.pins.has(p.code)).map((p) => p.code),
       denied: [...confirms.denied].filter((c) => !on.has(c)),
       confirm_personal: confirms.personal,
+      discount_free_bp: confirms.free,
     });
     show(d);
     setSaving(false);
@@ -482,23 +492,39 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
   );
   const pinOf = (p: Right) =>
     hasPin(p, on) ? { label: tr("settings.pin_for", { right: capital(p.title) }), on: confirms.pins.has(p.code), onSwitch: () => switchPin(p.code, !confirms.pins.has(p.code)) } : null;
-  /** Ручная скидка — право сотрудника, а не роли (ADR-0055); ищут её здесь (замечание 577). У роли — только код. */
-  const byEmployee = (p: Right) => (
-    <SettingLine
-      key={p.code}
-      name={capital(p.title)}
-      pin={pinOf(p)}
-      summary={
-        viewer?.permissions.includes("staff.view") ? (
+  /** Ручная скидка — право сотрудника, а не роли (ADR-0055); ищут её здесь (замечание 577). У роли — код и с какого размера. */
+  const freeText = (bp: number) => (bp > 0 ? tr("settings.discount_pin_above", { size: formatPercentBp(bp) }) : tr("settings.discount_pin_any"));
+  const byEmployee = (p: Right) => {
+    const pin = confirms.pins.has(p.code);
+    const where = tr("settings.manual_discount_where");
+    const sizes = [...new Set([...FREE_SIZES, confirms.free])].sort((a, b) => a - b);
+    return (
+      <SettingLine
+        key={p.code}
+        name={capital(p.title)}
+        pin={pinOf(p)}
+        summary={
+          <>
+            {tr("kit.pin")}: {pin ? freeText(confirms.free) : tr("settings.discount_pin_off")}
+            <br />
+            {where}
+          </>
+        }
+      >
+        {pin && (
+          <div className="uk-nset-field">
+            <span className="uk-nset-field__label">{tr("settings.discount_pin_when")}</span>
+            <PickList label={tr("settings.discount_pin_when")} value={String(confirms.free)} options={sizes.map((v): [string, string] => [String(v), capital(freeText(v))])} onChange={(v) => setConfirms((c) => ({ ...c, free: Number(v) }))} />
+          </div>
+        )}
+        {viewer?.permissions.includes("staff.view") && (
           <a className="uk-set-link" href="#/staff/employees">
-            {tr("settings.manual_discount_where")}
+            {tr("settings.discount_limits")}
           </a>
-        ) : (
-          tr("settings.manual_discount_where")
-        )
-      }
-    />
-  );
+        )}
+      </SettingLine>
+    );
+  };
   const right = (p: Right, pins: boolean) => {
     if (p.by_employee) return byEmployee(p);
     const yes = on.has(p.code);
@@ -685,7 +711,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
           text={
             <>
               {tr("settings.rights_change_now")}
-              {rightChanges(detail.permissions, on, own, confirms).map(([what, list]) => (
+              {rightChanges(detail.permissions, on, own, confirms, detail.discount_free_bp ?? 0).map(([what, list]) => (
                 <span key={what} className="uk-role-diff">
                   <b>{what}:</b> {list.join(", ")}
                 </span>

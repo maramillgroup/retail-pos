@@ -56,7 +56,7 @@ describe("Роли и права: разделы «N из M» (п. 12)", () => {
     const was = confirmsOf({ permissions: [back, out], confirm_personal: false });
     expect([...was.pins]).toEqual(["pos.return"]);
     expect(rightChanges([back, out], new Set(["pos.return"]), new Set(), was)).toEqual([]);
-    expect(rightChanges([back, out], new Set(["pos.return"]), new Set(), { pins: new Set(), denied: new Set(["pos.cash_out"]), personal: false })).toEqual([
+    expect(rightChanges([back, out], new Set(["pos.return"]), new Set(), { pins: new Set(), denied: new Set(["pos.cash_out"]), personal: false, free: 0 })).toEqual([
       ["Запрещено", ["изъятие"]],
       ["Без PIN-кода", ["возврат"]],
     ]);

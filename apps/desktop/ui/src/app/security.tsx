@@ -1,6 +1,7 @@
-import { createContext, useContext, useMemo, useState, type ComponentProps } from "react";
-import { ConfirmDialog, PosConfirm } from "@retail/ui-kit";
+import { Fragment, createContext, useContext, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { ConfirmDialog, ConfirmPeopleContext, NoBreak, PosConfirm, formatMoney, formatPercentBp, type ConfirmPeople } from "@retail/ui-kit";
 import type { AskInput, AskView, Me } from "../api/client";
+import { tr } from "../i18n";
 import { AskSend, AskWait } from "./AskPhone";
 
 /** Право, которое проверяет сервер у того, кто подтверждает. Спрашивать ли бейдж или PIN-код, решает роль (ADR-0119). */
@@ -66,16 +67,69 @@ export function ActionConfirm({ group, ...rest }: { group: ConfirmGroup } & Omit
 /** Что просят разрешить с телефона: сумма, строки для того, кто отвечает, и чем закончить без разрешения. */
 export type AskAbout = Pick<AskInput, "lines" | "amount" | "percent_bp"> & { session: string; title: string; without?: string };
 
+type Person = ConfirmPeople["people"][number];
+
+/** Предел сотрудника для действия; `null` — без предела. */
+const limitOf = (p: Person | undefined, group: ConfirmGroup): number | null => (group === "discount" ? (p?.discount_max ?? null) : group === "return" ? (p?.return_max ?? null) : null);
+
 /**
- * То же в кассе: подтвердить может другой сотрудник, у которого есть право. `over` — больше своего предела: нужен PIN-код.
- * `ask` — разрешить можно и с телефона (ADR-0121): кнопка есть, когда самому сотруднику действие не разрешено.
+ * Чьё решение нужно в кассе. Смотрят право и предел вошедшего, а не продавца в чеке: продавца выбирают без PIN-кода.
+ * `need` — какой предел нужен (доля скидки, сумма возврата). `others` — кто может разрешить, кроме вошедшего; пока список
+ * сотрудников не загружен — `null`.
  */
-export function PosActionConfirm({ group, over = false, ask, ...rest }: { group: ConfirmGroup; over?: boolean; ask?: AskAbout } & Omit<ComponentProps<typeof PosConfirm>, "pin" | "right" | "below">) {
+export function whoDecides(group: ConfirmGroup, may: boolean, staff: Pick<ConfirmPeople, "people" | "me" | "loading"> | null, need: number | null, over = false) {
+  const me = staff?.people.find((p) => p.id === staff.me);
+  const limit = limitOf(me, group);
+  const above = may && (over || (need !== null && limit !== null && need > limit));
+  const enough = (p: Person) => {
+    const max = limitOf(p, group);
+    return need === null || max === null || need <= max;
+  };
+  const others = staff && !staff.loading ? staff.people.filter((p) => p.id !== staff.me && p.rights?.includes(RIGHT[group]) && enough(p)) : null;
+  return { me, above, limit, foreign: !may || above, others };
+}
+
+/**
+ * То же в кассе: подтвердить может другой сотрудник, у которого есть право. `over` — сервер уже ответил, что это больше
+ * своего предела; `need` — какой предел нужен. Окно называет, кто выполняет действие, а если ему не разрешено — его предел и
+ * кто может разрешить. `ask` — разрешить можно и с телефона (ADR-0121): кнопка есть, только когда самому сотруднику действие
+ * не разрешено и есть кого спросить.
+ */
+export function PosActionConfirm({
+  group,
+  over = false,
+  need = null,
+  ask,
+  text,
+  ...rest
+}: { group: ConfirmGroup; over?: boolean; need?: number | null; ask?: AskAbout } & Omit<ComponentProps<typeof PosConfirm>, "pin" | "right" | "below" | "skip" | "blocked">) {
   const actor = useContext(ActorContext);
+  const staff = useContext(ConfirmPeopleContext);
   const pin = useNeedsPin(group);
   const [sent, setSent] = useState<AskView | null>(null);
   const right = RIGHT[group];
   if (ask && sent) return <AskWait about={ask} first={sent} onAgain={setSent} onAllowed={(id) => rest.onConfirm({ by: "asked", ask: id })} onClose={rest.onClose} />;
-  const foreign = over || !actor?.permissions.includes(right);
-  return <PosConfirm {...rest} right={right} pin={pin || over} below={ask && foreign && <AskSend about={ask} right={right} onSent={setSent} />} />;
+  const { me, above, limit, foreign, others } = whoDecides(group, Boolean(actor?.permissions.includes(right)), staff, need, over);
+  const nobody = foreign && others?.length === 0;
+  const about: ReactNode[] = [text];
+  if (me?.name && (pin || foreign)) about.push(tr("ask.actor", { name: me.name }));
+  if (above && limit !== null) about.push(group === "discount" ? tr("ask.limit_discount", { max: formatPercentBp(limit) }) : tr("ask.limit_return", { max: formatMoney(limit) }));
+  else if (foreign) about.push(tr("ask.not_allowed"));
+  if (foreign && others?.length) about.push(tr("ask.who_may", { names: others.map((p) => p.name ?? p.label).join(", ") }));
+  return (
+    <PosConfirm
+      {...rest}
+      text={about.filter(Boolean).map((t, i) => (
+        <Fragment key={i}>
+          {i > 0 && <br />}
+          {typeof t === "string" ? <NoBreak text={t} /> : t}
+        </Fragment>
+      ))}
+      right={right}
+      pin={pin || foreign}
+      skip={foreign && others && staff ? staff.people.filter((p) => !others.includes(p)).map((p) => p.id) : undefined}
+      blocked={nobody ? tr("ask.nobody_may") : undefined}
+      below={ask && foreign && !nobody && <AskSend about={ask} right={right} onSent={setSent} />}
+    />
+  );
 }

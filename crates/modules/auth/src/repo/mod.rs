@@ -156,6 +156,8 @@ pub struct ConfirmUser {
     pub role_name: String,
     pub owner: bool,
     pub rights: Vec<String>,
+    pub discount_max_bp: Option<i32>,
+    pub return_max: Option<i64>,
 }
 
 /// Действующие сотрудники и какие из прав `codes` у них есть.
@@ -163,7 +165,8 @@ pub async fn confirm_people(conn: &mut PgConnection, codes: &[&str]) -> AppResul
     Ok(sqlx::query_as(
         "SELECT u.id, u.first_name, u.last_name, r.name AS role_name, r.code = 'owner' AS owner,
                 ARRAY(SELECT p.permission FROM user_rights(u.id) p
-                      WHERE p.permission = ANY($1) ORDER BY p.permission) AS rights
+                      WHERE p.permission = ANY($1) ORDER BY p.permission) AS rights,
+                u.discount_max_bp, u.return_max
          FROM users u JOIN roles r ON r.id = u.role_id
          WHERE u.access_closed_at IS NULL ORDER BY u.first_name, u.last_name, u.id",
     )
@@ -244,6 +247,16 @@ pub async fn free_device(conn: &mut PgConnection, user_id: Uuid, device_id: Uuid
     .bind(device_id)
     .fetch_one(conn)
     .await?)
+}
+
+/// Скидка, до которой роль сотрудника кода не спрашивает (ADR-0142).
+pub async fn discount_free_bp(conn: &mut PgConnection, user_id: Uuid) -> AppResult<i32> {
+    let free: Option<Option<i32>> =
+        sqlx::query_scalar("SELECT r.discount_free_bp FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1")
+            .bind(user_id)
+            .fetch_optional(conn)
+            .await?;
+    Ok(free.flatten().unwrap_or(0))
 }
 
 /// Наибольший возврат без разрешения; `None` — без предела.
@@ -451,6 +464,8 @@ pub struct RoleHead {
     pub confirm_personal: bool,
     /// «PIN-код» у ручной скидки: само право — в карточке сотрудника (ADR-0055).
     pub discount_pin: bool,
+    /// До какой скидки кода не спрашивают (ADR-0142).
+    pub discount_free_bp: i32,
 }
 
 /// Подтверждения роли: запрещённые действия, личные устройства и ручная скидка.
@@ -460,21 +475,26 @@ pub async fn set_role_confirms(
     denied: &[String],
     confirm_personal: bool,
     discount_pin: bool,
+    discount_free_bp: i32,
 ) -> AppResult<()> {
-    sqlx::query("UPDATE roles SET denied = $2, confirm_personal = $3, discount_pin = $4 WHERE id = $1")
-        .bind(role_id)
-        .bind(denied)
-        .bind(confirm_personal)
-        .bind(discount_pin)
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "UPDATE roles SET denied = $2, confirm_personal = $3, discount_pin = $4, discount_free_bp = $5 WHERE id = $1",
+    )
+    .bind(role_id)
+    .bind(denied)
+    .bind(confirm_personal)
+    .bind(discount_pin)
+    .bind(discount_free_bp)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
 pub async fn role_head(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<RoleHead>> {
     Ok(sqlx::query_as(
         "SELECT id, code, name, home_blocks, notify_roles, coalesce(denied, '{}') AS denied,
-                coalesce(confirm_personal, false) AS confirm_personal, coalesce(discount_pin, true) AS discount_pin
+                coalesce(confirm_personal, false) AS confirm_personal, coalesce(discount_pin, true) AS discount_pin,
+                coalesce(discount_free_bp, 0) AS discount_free_bp
          FROM roles WHERE id = $1",
     )
     .bind(id)
