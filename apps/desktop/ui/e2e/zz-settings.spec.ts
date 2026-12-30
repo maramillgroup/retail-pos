@@ -76,11 +76,13 @@ test("«Устройства» внутри раздела: чужое отвя�
   expect(other.ok()).toBe(true);
   await go(page, "#/settings/company");
   await go(page, "#/settings/security/devices");
-  const row = await openSetting(page, "Потерянный телефон");
+  const row = await openSetting(page, "Потерянный телефон", "Устройства магазина");
   await row.getByRole("button", { name: "Отвязать устройство" }).click();
   await confirmPin(page);
   // Только строка списка: «Подключено устройство: …» в уведомлении показывается ещё несколько секунд.
   await expect(row).toHaveCount(0);
+  // И в «Кассе на устройствах» его больше нет (ADR-0141).
+  await expect(page.getByRole("region", { name: "Касса на устройствах" }).getByText("Потерянный телефон", { exact: true })).toHaveCount(0);
 
   await go(page, "#/settings/security/login");
   await openSetting(page, "Пароль владельца");

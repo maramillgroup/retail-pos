@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { ErrorBanner, SettingHint, SettingLine, SettingPick, SectionTabs, SettingsColumns, SettingsGroup, SettingsPages, SettingsScreen, SettingSwitch, Skeleton, type SettingOption } from "@retail/ui-kit";
 import { api, isLocalServer, type SecuritySettings } from "../../api/client";
 import { replaceHash } from "../../app/nav";
@@ -33,6 +33,7 @@ const PAUSES: SettingOption[] = [
  */
 export function SecurityPage({ session, company, roles, own, hash, onSecurity, storeName, onUnlink }: { session: string; company: boolean; roles: boolean; /** Вошёл владелец. */ own: boolean; hash: string; onSecurity: (s: SecuritySettings) => void; storeName: string; onUnlink: () => void }) {
   const can = useContext(SettingsAccess);
+  const [unlinked, setUnlinked] = useState(0);
   const phone = useContext(SettingsPages) !== null;
   const parts = securityParts(can, phone);
   const old = hash.startsWith("#/settings/devices");
@@ -54,8 +55,8 @@ export function SecurityPage({ session, company, roles, own, hash, onSecurity, s
       {can.includes("settings.security") && <Protection session={session} own={own} can={can} open={open} onSecurity={onSecurity} />}
       {open("devices") && (
         <>
-          {can.includes("settings.devices") && <DevicesPart session={session} />}
-          {can.includes("settings.devices") && <TillPart session={session} />}
+          {can.includes("settings.devices") && <DevicesPart session={session} onUnlinked={() => setUnlinked((n) => n + 1)} />}
+          {can.includes("settings.devices") && <TillPart session={session} changes={unlinked} />}
           {!phone && <ThisComputer session={session} storeName={storeName} onUnlink={onUnlink} />}
         </>
       )}

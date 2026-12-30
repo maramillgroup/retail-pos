@@ -8,7 +8,7 @@ import { tr } from "../../i18n";
  * «Касса на устройствах» (ADR-0141): общая — смена и наличные одни на магазин, отдельная — своя смена и свои наличные.
  * Сама загружает устройства и ни от чего вокруг не зависит: в другой раздел «Настроек» переносится целиком.
  */
-export function TillPart({ session }: { session: string }) {
+export function TillPart({ session, changes }: { session: string; /** Счёт изменений рядом: отвязали устройство — список читается заново. */ changes?: number }) {
   const [devices, setDevices] = useState<StoreDevice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -19,7 +19,7 @@ export function TillPart({ session }: { session: string }) {
       setError(e instanceof RequestError ? e.message : tr("app.data_load_failed"));
     }
   }, [session]);
-  useEffect(() => void load(), [load]);
+  useEffect(() => void load(), [load, changes]);
   // Строка ждёт ответа окна.
   const [ask, setAsk] = useState<{ device: StoreDevice; own: boolean; done: () => void } | null>(null);
   const close = () => {
