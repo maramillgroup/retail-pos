@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { actions, add, closeShift, confirmPin, docStep, fits, login, opener, pickPerson, readSeed, register, watch } from "./helpers";
+import { actions, add, addGoods, closeShift, confirmPin, docStep, fits, login, opener, pickPerson, readSeed, register, watch } from "./helpers";
 
 // Замечания проверки b1.23 на телефонах (1402–1417).
 test.describe.configure({ mode: "serial" });
@@ -68,8 +68,7 @@ test("1409, 1408, 1403: открытие смены с крестиком, ша�
   await expect(page.locator(".m-head").getByText("Главная", { exact: true })).toBeVisible();
   await open("#/pos");
   await win.getByRole("button", { name: "Открыть смену" }).click();
-  await page.getByRole("searchbox").fill("кож");
-  await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^([2-9]|\d\d)$/ }) }).first().click();
+  await addGoods(page);
   const pay = page.getByRole("button", { name: /Оплатить/ });
   await expect(pay).toBeVisible();
   const was = page.viewportSize();
@@ -90,7 +89,7 @@ test("1409, 1408, 1403: открытие смены с крестиком, ша�
     expect(bg, theme).toBe(accent);
   }
   if (was) await page.setViewportSize(was);
-  await page.locator(".m-item").getByRole("button", { name: /^Убрать/ }).click();
+  await page.locator(".m-qty").getByRole("button", { name: "Удалить" }).click();
   await expect(page.locator(".m-item")).toHaveCount(0);
 });
 

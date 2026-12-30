@@ -3,7 +3,11 @@
 /**
  * Строка корзины после расчёта сервера.
  */
-export type CartLineView = { sku_id: string, product_id: string, name: string, size_label: string | null, barcode: string | null, qty: number, price: number, discount: number, 
+export type CartLineView = { sku_id: string, product_id: string, name: string, article: string, 
+/**
+ * Заводской артикул — когда указан (ADR-0083).
+ */
+factory_article: string | null, size_label: string | null, barcode: string | null, qty: number, price: number, discount: number, 
 /**
  * Откуда скидка: `promo`, `birthday`, `manual`; без скидки — пусто.
  */

@@ -331,10 +331,21 @@ const cameraFacts = (page: Page) =>
     return `камера: ${stream}; показ: ${plays}; кадр: ${size}; на экране: ${document.querySelector(".m-cam")?.textContent ?? ""}`;
   });
 
+/** Раздел кассы внизу экрана (ADR-0143). */
+export const part = (page: Page, name: "Продажа" | "Возврат" | "Отложенные" | "Чеки" | "Смена") => page.getByRole("navigation", { name: "Разделы кассы" }).getByRole("button", { name, exact: true });
+
+/** Найти товар в кассе и добавить размер, которого хватит на две пары; `one` — последнюю пару: пары для других проверок не тратятся. */
+export async function addGoods(page: Page, what = "кож", one = false) {
+  await page.getByRole("button", { name: "Поиск", exact: true }).click();
+  await page.getByRole("searchbox").fill(what);
+  await page.locator(".m-sizes button", { has: page.locator("small", { hasText: one ? /^1$/ : /^([2-9]|\d\d)$/ }) }).first().click();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+}
+
 /** Закрыть смену без расхождения: следующая проверка откроет свою. */
 export async function closeShift(page: Page, look?: () => Promise<void>) {
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  await page.getByRole("button", { name: "Закрыть смену" }).click();
+  await part(page, "Смена").click();
+  await page.locator(".m-pay").getByRole("button", { name: "Закрыть смену" }).click();
   const w = page.getByRole("dialog", { name: "Закрытие смены" });
   const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
   await w.getByLabel("Посчитано в кассе").fill((await expected.innerText()).replace(/[^\d,]/g, ""));

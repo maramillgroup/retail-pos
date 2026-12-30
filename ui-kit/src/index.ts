@@ -107,6 +107,8 @@ export {
   PosLabel,
   PosLines,
   PosLink,
+  PosFrameContext,
+  type PosFrame,
   PosModal,
   PosNote,
   PosPad,

@@ -1577,35 +1577,79 @@ ol.m-steps li {
   background: var(--surface);
   color: var(--ink);
 }
-.m-till + .m-chips {
-  padding-top: 10px;
-}
 .m-item {
-  display: grid;
-  grid-template-columns: 44px 1fr auto;
-  align-items: center;
-  gap: 2px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   width: 100%;
-  padding: 11px 14px;
+  padding: 12px 14px;
   background: var(--surface);
   box-shadow: inset 0 -1px 0 var(--line-soft);
+  transition: transform 0.18s ease-out;
 }
-.m-item .m-photo {
-  grid-row: span 2;
+.m-item[data-drag] {
+  transition: none;
 }
-.m-item > b {
-  font-size: 15px;
+.m-goods {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.m-goods > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.m-goods__a > :first-child {
+  min-width: 0;
+  font-size: 15.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
-.m-item > strong {
+.m-goods__a > strong {
   font-size: 16px;
+  line-height: 1.25;
   white-space: nowrap;
-  text-align: right;
 }
-.m-item > span:not(.m-photo, .m-qty) {
-  font-size: 13px;
+.m-app .m-goods__name {
+  margin: -8px 0;
+  padding: 8px 0;
+  min-height: 44px;
+  background: none;
+  color: var(--ink);
+}
+.m-goods__name > svg {
+  display: inline-block;
+  vertical-align: -3px;
+  margin-left: 4px;
   color: var(--muted);
+}
+:is(.m-goods__name, .m-fold > .m-line)[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+.m-goods__b > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.m-goods__b p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 10px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.m-goods__b p b {
+  color: var(--ink);
+}
+.m-goods__b em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent-ink);
 }
 .m-item [data-tone="bad"] {
   color: var(--danger);
@@ -1869,12 +1913,6 @@ ol.m-steps li {
 .m-box[data-tone="warn"] {
   background: var(--warn-soft);
   color: var(--warn);
-}
-.m-item em {
-  font-style: normal;
-}
-.m-item small {
-  display: block;
 }
 .m-pos .uk-rmk__scrim {
   padding: 0;
@@ -2380,9 +2418,6 @@ body {
 }
 .m-desk .uk-ds__empty {
   padding-block: 16px;
-}
-.m-item:not(:has(> .m-photo)) {
-  grid-template-columns: 1fr auto;
 }
 .m-head__slot[hidden] {
   display: none;
@@ -3137,18 +3172,22 @@ button.uk-pin-input__field {
   /* 1111: касса на боку: чек слева, итог и «Оплатить» справа */
   .m-pos {
     display: grid;
-    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 236px;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 236px;
   }
-  .m-pos > :is(header, .m-chips) {
+  .m-pos > :is(header, .m-bar) {
     grid-column: 1 / -1;
   }
   .m-pos > .m-scroll {
     grid-column: 1;
+    grid-row: 2;
     min-height: 0;
+  }
+  .m-pos:not(:has(> .m-pay)) > .m-scroll {
+    grid-column: 1 / -1;
   }
   .m-pos > .m-pay {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 2;
     align-self: stretch;
     display: flex;
     flex-direction: column;
@@ -3389,4 +3428,330 @@ button.uk-pin-input__field {
 /* 1420: списки «Запуска программы» — тем же полем и той же ширины, что в «Фильтрах». */
 .m-desk .uk-nset-field > .uk-pick {
   width: 100%;
+}
+
+/* ── Касса телефона (ADR-0143): разделы внизу, раскрытое на месте, страницы ── */
+.m-contents {
+  display: contents;
+}
+.m-app .m-till {
+  padding-bottom: 12px;
+}
+.m-till .m-search {
+  flex: 1;
+  width: auto;
+  height: 44px;
+  margin: 0;
+}
+.m-till .m-search:has(input:focus-visible) {
+  outline-color: var(--on-rmk);
+}
+.m-pos .m-bar .m-badge {
+  position: absolute;
+}
+.m-pay:has(+ .m-bar) {
+  padding: 10px 14px;
+}
+.m-pay:has(+ .m-bar) + .m-bar {
+  box-shadow: none;
+}
+:root[data-osk] .m-pay:has(+ .m-bar) {
+  padding-bottom: 10px;
+}
+.m-pay .m-btn b,
+.m-big {
+  font-weight: 700;
+}
+.m-pay .m-btn:has(b) {
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 18px;
+}
+.m-pay .m-btn b {
+  font-size: 23px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.m-app button.m-empty {
+  width: 100%;
+  background: none;
+  color: inherit;
+  text-align: center;
+}
+.m-notices {
+  padding-top: 12px;
+}
+.m-totals {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.m-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.m-pick label {
+  font-size: 14px;
+  color: var(--muted);
+}
+.m-pick p {
+  font-size: 14px;
+  color: var(--danger);
+}
+.m-pos .m-pick .uk-pick__btn {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.m-fold + .m-fold {
+  border-top: 1px solid var(--line-soft);
+}
+.m-fold__in {
+  padding: 4px 0 14px;
+}
+/* Раскрыто под своей строкой: её название уже видно. */
+.m-fold__in .uk-rmk__inline > .uk-rmk__modal-head:has(+ .uk-rmk__label),
+.m-fold__in > .uk-rmk__card > .uk-rmk__label:first-child {
+  display: none;
+}
+.m-pos .m-fold__in .uk-rmk__card {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.m-pos .uk-rmk__inline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.m-pos .uk-rmk__inline > .uk-rmk__modal-head {
+  margin: -6px -4px -4px 0;
+}
+.m-pos .uk-rmk__inline > .uk-rmk__modal-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.m-pos .m-fold__in .uk-rmk__inline {
+  padding: 0;
+}
+.m-pos .uk-rmk__inline > .uk-rmk__modal-head > button {
+  flex: none;
+  border-radius: 50%;
+  background: var(--key);
+}
+.m-pos .uk-rmk__inline :is(input, .uk-pick, .uk-pick__btn) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+}
+.m-pos .uk-rmk__inline > * {
+  max-width: none;
+}
+.m-block:has(> .m-fold) {
+  padding-block: 4px;
+}
+.m-goods__b .m-qty {
+  flex: none;
+}
+.m-goods__b .m-qty output {
+  white-space: nowrap;
+}
+.m-pos :is(.uk-rmk__inline, .m-fold__in) .uk-rmk__err:empty {
+  display: none;
+}
+.m-pos .uk-rmk__inline .uk-rmk__btn {
+  border-radius: 999px;
+}
+.m-pos .uk-rmk__inline .uk-duty {
+  width: auto;
+}
+.m-pos [data-part="shift"] .uk-rmk__inline {
+  margin-bottom: 12px;
+}
+.m-pos .uk-rmk__inline > .uk-rmk__step,
+.m-pos .uk-rmk__inline .uk-rmk__step-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.m-inplace {
+  padding: 12px 14px;
+  background: var(--surface);
+}
+/* Готовые скидки и купюры — поровну */
+.m-pos .uk-rmk__bills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+}
+.m-pos .uk-rmk__inline .uk-rmk__bills {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.m-pos .uk-rmk__inline .uk-rmk__bills button {
+  padding: 0 4px;
+}
+/* Страница кассы */
+.m-pos .uk-rmk__scrim[data-page] {
+  background: var(--surface);
+  overflow: hidden;
+}
+.m-pos .uk-rmk__scrim[data-page] > .uk-rmk__modal {
+  margin: 0;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0 14px;
+  gap: 14px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  justify-content: flex-start;
+  margin: 0 -14px;
+  padding: calc(env(safe-area-inset-top) + 10px) 12px 12px;
+  background: var(--rmk);
+  color: var(--on-rmk);
+}
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__modal-head h2 {
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.2;
+}
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__close {
+  border-radius: 50%;
+  background: var(--on-rmk-soft);
+  color: var(--on-rmk);
+}
+.m-pos .uk-rmk__scrim[data-page] > .uk-rmk__modal > .uk-rmk__actions {
+  position: sticky;
+  bottom: 0;
+  margin: auto -14px 0;
+  padding: 10px 14px calc(max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px)) + 12px);
+  box-shadow: 0 -6px 20px rgb(0 0 0 / 7%);
+}
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__actions > .uk-rmk__total {
+  flex: 1 0 100%;
+}
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__actions > .uk-rmk__btn {
+  flex: 1 1 0;
+}
+/* «Чек проведён»: «Готово» во всю ширину, над ним остальное */
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__actions > .uk-rmk__btn:nth-child(3) {
+  flex: 1 0 100%;
+}
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__modal > section > .m-item,
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__modal > section .m-swipe {
+  width: auto;
+  margin-inline: -14px;
+}
+.m-pos .uk-rmk__scrim[data-page] .uk-rmk__modal > section:has(.m-goods) {
+  margin-top: -14px;
+}
+/* Чеки и отложенные строками */
+.m-chk {
+  display: grid;
+  gap: 2px;
+}
+.m-chk__goods {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.m-chk > small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.m-row:has(> .m-chk) > svg {
+  color: var(--muted);
+}
+.m-sums {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.m-sums small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m-sums b {
+  font-size: 20px;
+  white-space: nowrap;
+}
+.m-big {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+.m-acts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-bottom: 8px;
+}
+.m-app .m-acts button {
+  min-height: 60px;
+  margin: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.m-app .m-acts [aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-ink);
+}
+.m-acts svg {
+  color: var(--accent-ink);
+}
+.m-acts i {
+  position: relative;
+  font-style: normal;
+}
+.m-acts .m-badge {
+  position: absolute;
+  top: -6px;
+  right: -16px;
+}
+@media (max-width: 350px) {
+  .m-item {
+    gap: 10px;
+  }
+  .m-item > .m-photo {
+    width: 36px;
+    height: 36px;
+  }
+  .m-pay .m-btn:has(b) {
+    padding-inline: 14px;
+  }
+  .m-pay .m-btn b {
+    font-size: 21px;
+  }
+}
+/* На боку столбец узкий: сумма — под надписью */
+@media (orientation: landscape) and (max-height: 500px) {
+  .m-pay .m-btn:has(b) {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding: 6px 14px;
+  }
 }

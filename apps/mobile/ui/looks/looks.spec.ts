@@ -524,58 +524,57 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   }
   await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   await see.look("Касса: пустой чек");
+  const part = (name: string) => page.getByRole("navigation", { name: "Разделы кассы" }).getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: "Поиск", exact: true }).click();
   await page.getByRole("searchbox").fill("кож");
   const size = page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first();
   await size.waitFor();
   await see.look("Касса: поиск товара", true);
   await size.click();
-  await expect(page.locator(".m-item")).toHaveCount(1);
+  const item = page.locator(".m-pos > .m-scroll .m-item");
+  await expect(item).toHaveCount(1);
   await see.look("Касса: чек с товаром");
-  // Отложенный чек: строка и две кнопки (замечание 1104); потом чек возвращается.
-  await page.getByRole("button", { name: /^Отложенные/ }).click();
-  const held = page.getByRole("dialog").last();
-  await held.getByRole("button", { name: /Отложить/ }).first().click();
-  // Окно закрывается, когда сервер отложил чек; раньше его открывать незачем — закроется следом.
-  await expect(dialogs(page)).toHaveCount(0);
-  await page.getByRole("button", { name: /^Отложенные/ }).click();
+  // Раскрывается на месте: скидка на товар, продавец, покупатель с QR-кодом, акция (ADR-0143).
+  await page.locator(".m-goods__name").click();
+  await expect(page.getByRole("region", { name: "Скидка", exact: true })).toBeVisible();
+  await see.look("Касса: скидка на товар");
+  await page.goBack();
+  const seller = page.getByRole("button", { name: "Продавец" });
+  if (await seller.count()) {
+    await seller.click();
+    await see.look("Касса: продавец");
+    await page.getByRole("option").last().click();
+  }
+  await page.getByRole("button", { name: /^Покупатель/ }).click();
+  await see.look("Касса: покупатель");
+  await page.goBack();
+  await page.getByRole("button", { name: /^Акция или скидка/ }).click();
+  await see.look("Касса: акция или скидка");
+  await page.goBack();
+  // Отложенный чек: строка, чек с кнопками, вопрос об удалении; потом чек возвращается.
+  await part("Отложенные").click();
+  await see.look("Касса: отложить чек");
+  await page.getByRole("button", { name: /^Отложить/ }).click();
+  await page.locator(".m-chk").waitFor();
+  await see.look("Касса: отложенные");
+  await page.locator(".m-chk").click();
+  const held = win("Отложенный чек");
+  await held.locator(".m-item").waitFor();
   await see.look("Касса: отложенный чек");
-  await page.getByRole("dialog").last().getByRole("button", { name: "Продолжить" }).click();
-  await expect(page.locator(".m-item")).toHaveCount(1);
-  const chips = page.locator(".m-pos .m-chips button");
-  for (const name of await chips.allInnerTexts()) {
-    const b = page.locator(".m-pos .m-chips").getByRole("button", { name, exact: true });
-    if (!(await b.count()) || !(await b.isEnabled())) continue;
-    await b.click();
-    await page.waitForTimeout(200);
-    if (await dialogs(page).count()) await see.look(`Касса: ${name.replace(/ · \d+/, "")}`);
-    await closeAll(page);
-  }
-  // «Исправить остаток»: разница и причина (замечание 1147).
-  await page.getByRole("button", { name: "Внесение / изъятие" }).click();
-  const cash = win("Внесение / изъятие");
-  await cash.getByRole("radio", { name: "Исправить остаток" }).click();
-  await see.look("Касса: исправить остаток");
-  await cash.getByLabel("Посчитайте наличные в кассе").fill("1234500");
-  await see.look("Касса: исправить остаток, излишек", true);
-  await closeAll(page);
-  for (const name of ["Действия со сменой"]) {
-    await page.getByRole("button", { name }).click();
+  await held.getByRole("button", { name: "Удалить", exact: true }).click();
+  await see.look("Касса: удалить отложенный чек");
+  await held.getByRole("button", { name: "Отмена" }).click();
+  await held.getByRole("button", { name: "Продолжить" }).click();
+  await expect(item).toHaveCount(1);
+  await part("Смена").click();
+  await expect(page.getByText("В кассе по программе", { exact: true })).toBeVisible();
+  await see.look("Касса: смена");
+  for (const name of ["Внесение", "Изъятие"]) {
+    await page.getByRole("button", { name, exact: true }).click();
     await see.look(`Касса: ${name}`);
-    await closeAll(page);
+    await page.goBack();
   }
-  for (const [item, name] of [
-    ["Отчёт о смене", "Отчёт о смене"],
-  ] as const) {
-    await page.getByRole("button", { name: "Действия со сменой" }).click();
-    await page.getByRole("dialog").last().getByRole("button", { name: item }).click();
-    await page.waitForTimeout(300);
-    await see.look(`Касса: ${name}`);
-    await closeAll(page);
-  }
-  await page.locator(".m-item").first().click();
-  await page.waitForTimeout(200);
-  if (await dialogs(page).count()) await see.look("Касса: строка чека");
-  await closeAll(page);
+  await part("Продажа").click();
   await page.getByRole("button", { name: "Оплатить" }).click();
   for (const way of await win(/^Оплата/).getByRole("radio").allInnerTexts()) {
     await page.getByRole("dialog").last().getByRole("radio", { name: way, exact: true }).click();
@@ -593,10 +592,24 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await expect(win(/^Чек № .+ проведён$/)).toBeVisible();
   await see.look("Чек проведён");
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
-  await page.locator(".m-pos .m-chips").getByRole("button", { name: "История" }).click();
-  await page.waitForTimeout(400);
-  await see.look("Касса: история чеков смены");
-  await closeAll(page);
+  await part("Чеки").click();
+  await page.locator(".m-chk").first().waitFor();
+  await see.look("Касса: чеки смены");
+  await page.locator(".m-chk", { hasText: "Чек № " }).first().click();
+  await win(/^Чек № /).locator(".m-item").first().waitFor();
+  await see.look("Касса: чек");
+  await page.goBack();
+  await part("Возврат").click();
+  await page.locator(".m-chk").first().waitFor();
+  await see.look("Касса: возврат, чеки");
+  await page.locator(".m-chk").first().click();
+  const back = win(/^Возврат по чеку/);
+  await back.locator(".m-item").first().waitFor();
+  await see.look("Касса: возврат по чеку");
+  await back.getByRole("button", { name: "Причина возврата" }).click();
+  await page.getByRole("option", { name: "Другое" }).click();
+  await see.look("Касса: возврат, своя причина");
+  await page.goBack();
   // Вчерашняя смена не закрыта: касса сразу просит её закрыть (ADR-0129).
   await page.route("**/pos/state", async (r) => {
     const res = await r.fetch();
@@ -612,9 +625,10 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   await open("#/pos");
   await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   // Последний в кассе: «Закончить» ведёт к закрытию смены (замечание 903).
+  await part("Смена").click();
   await page.getByRole("button", { name: /^На смене: / }).click();
   await see.look("На смене");
-  await win("На смене").getByRole("button", { name: /^Закончить: / }).first().click();
+  await page.getByRole("region", { name: "На смене", exact: true }).getByRole("button", { name: /^Закончить: / }).first().click();
   const w = win("Закрытие смены");
   await see.look("Закрытие смены");
   const expected = w.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
@@ -690,8 +704,9 @@ group("confirm", "подтверждения: PIN-код, Face ID, причин�
   await expect(start.or(shift)).toBeVisible();
   if (await start.count()) await start.click();
   await expect(shift).toBeVisible();
+  await page.getByRole("navigation", { name: "Разделы кассы" }).getByRole("button", { name: "Смена", exact: true }).click();
   await page.getByRole("button", { name: /^На смене: / }).click();
-  await page.getByRole("dialog", { name: "На смене" }).getByRole("button", { name: "Добавить" }).click();
+  await page.getByRole("region", { name: "На смене", exact: true }).getByRole("button", { name: "Добавить" }).click();
   const crew = page.getByRole("dialog", { name: "Добавить на смену" });
   await see.look("Добавить на смену");
   await crew.getByLabel("Сотрудник").first().click();

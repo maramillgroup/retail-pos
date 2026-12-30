@@ -37,7 +37,7 @@ const ICONS: Record<string, IconName> = {
   assistant: "assistant",
 };
 
-const dayTitle = (iso: string) => {
+export const dayTitle = (iso: string) => {
   const day = localDay(iso);
   const before = new Date();
   before.setDate(before.getDate() - 1);
