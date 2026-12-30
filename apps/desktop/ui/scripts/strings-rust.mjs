@@ -21,6 +21,7 @@ const ALLOW = {
   "crates/modules/assistant/src/chat.rs": true, // указания модели: сотрудник их не видит
   "crates/modules/assistant/src/claude.rs": ["ответ не по схеме инструмента"], // причины сбоя — в журнал сервера
   "crates/modules/assistant/src/llm.rs": [/^служба /],
+  "crates/modules/assistant/src/links/tables.rs": ["Проверить", "Тексеру"], // заголовок столбца в таблице от ИИ, как в import.rs
   "crates/modules/assistant/src/tools.rs": [/^неверный вход инструмента/], // ответ модели
   "crates/modules/assistant/src/yandex.rs": ["в ответе нет номера операции", "текст не готов вовремя"],
   "crates/modules/assistant/src/whisper.rs": ["не задан адрес сервера Whisper"],

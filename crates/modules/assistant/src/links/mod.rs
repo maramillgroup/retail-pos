@@ -6,6 +6,7 @@
 
 mod mcp;
 mod oauth;
+mod tables;
 
 use axum::Router;
 use axum::http::{HeaderMap, header};
@@ -42,6 +43,7 @@ pub fn router() -> Router<AppState> {
         .route("/mcp/register", post(oauth::register))
         .route("/mcp/authorize", get(oauth::page).post(oauth::submit))
         .route("/mcp/token", post(oauth::token))
+        .route("/mcp/table/{key}", get(tables::page).post(tables::upload))
 }
 
 /// Адрес сервера, как его видит обратившийся: в программе и репозитории его нет (ADR-0024). Снаружи — всегда HTTPS.
@@ -219,7 +221,12 @@ struct Link {
 
 async fn authorize(st: &AppState, key: &str) -> AppResult<Link> {
     let k = opened(st, ACCESS, key).ok_or(AppError::Unauthorized)?;
-    let mut tx = st.db.tenant_tx(k.tenant).await?;
+    link(st, k.tenant, k.link).await
+}
+
+/// Действующее подключение и права владельца на сейчас.
+async fn link(st: &AppState, tenant: Uuid, id: Uuid) -> AppResult<Link> {
+    let mut tx = st.db.tenant_tx(tenant).await?;
     if !crate::config::links(&mut tx).await?.enabled {
         return Err(AppError::Unauthorized);
     }
@@ -227,23 +234,23 @@ async fn authorize(st: &AppState, key: &str) -> AppResult<Link> {
         "SELECT store_id, user_id, service, coalesce(last_used_at < now() - interval '1 minute', true)
          FROM ai_links WHERE id = $1 AND revoked_at IS NULL",
     )
-    .bind(k.link)
+    .bind(id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::Unauthorized)?;
     if stale {
         sqlx::query("UPDATE ai_links SET last_used_at = now() WHERE id = $1")
-            .bind(k.link)
+            .bind(id)
             .execute(&mut *tx)
             .await?;
     }
     tx.commit().await?;
-    let granted = st.auth.granted(&st.db, k.tenant, user).await?;
+    let granted = st.auth.granted(&st.db, tenant, user).await?;
     Ok(Link {
-        id: k.link,
+        id,
         service,
         ctx: Ctx {
-            tenant_id: k.tenant,
+            tenant_id: tenant,
             store_id: Some(store),
             device_id: None,
             user_id: Some(user),
