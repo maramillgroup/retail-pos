@@ -31,7 +31,7 @@ test("смену открыли на одном телефоне — второ�
   await opener(second)("#/pos");
   await expect(shift(second)).toHaveText(await shift(first).innerText());
   await expect(win(second, "Открытие смены")).toHaveCount(0);
-  await second.getByRole("searchbox").fill("кож");
+  await second.getByRole("searchbox").fill("замша");
   await second.locator(".m-sizes button", { has: second.locator("small", { hasText: /^[1-9]/ }) }).first().click();
   await second.getByRole("button", { name: "Оплатить" }).click();
   await second.getByRole("dialog").last().getByRole("radio", { name: "Карта" }).click();
