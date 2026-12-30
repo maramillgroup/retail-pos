@@ -6,7 +6,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use serde_json::Value;
+use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Версия этой сборки — как в меню магазина («0.1.0-b1.22»); номер в `tauri.conf.json` от сборки к сборке не меняется.
@@ -15,6 +16,8 @@ const LABEL: Option<&str> = option_env!("RETAIL_BUILD_LABEL");
 /// Найденная версия.
 struct Offer {
     update: Update,
+    /// Откуда пришло предложение: от этого адреса считается страница изменений.
+    endpoint: Url,
     /// Загруженный файл с проверенной подписью.
     file: Option<Vec<u8>>,
     /// Идёт загрузка, проценты.
@@ -50,6 +53,16 @@ pub struct UpdateState {
     ready: bool,
     percent: Option<u64>,
     failed: bool,
+    /// Что изменилось: названия на каждом языке (ADR-0137); прежний сервер их не присылает.
+    changes: Value,
+    /// Есть страница с подробностями.
+    page: bool,
+}
+
+/// Адрес страницы изменений: с сервера учёта или с сайта, только по защищённому соединению.
+fn page_url(endpoint: &Url, page: Option<&str>, lang: &str) -> Option<Url> {
+    let url = endpoint.join(&page?.replace("{lang}", lang)).ok()?;
+    (url.scheme() == "https" || url.origin() == endpoint.origin()).then_some(url)
 }
 
 /// Предлагаемая версия новее этой. Номера сборок сравниваются как числа: b1.9 < b1.10.
@@ -81,11 +94,11 @@ pub async fn update_check(app: AppHandle, endpoint: String) -> Result<Option<Upd
     let Some(label) = LABEL.filter(|_| signed) else {
         return Ok(None);
     };
-    let url = endpoint.parse().map_err(|_| "endpoint".to_owned())?;
+    let url: Url = endpoint.parse().map_err(|_| "endpoint".to_owned())?;
     let handle = app.clone();
     let updater = app
         .updater_builder()
-        .endpoints(vec![url])
+        .endpoints(vec![url.clone()])
         .map_err(|e| e.to_string())?
         .version_comparator(move |_, release| newer(&release.version.to_string(), label))
         // Windows: установщик заменяет файлы, поэтому сервер ПК и база останавливаются до него.
@@ -100,9 +113,11 @@ pub async fn update_check(app: AppHandle, endpoint: String) -> Result<Option<Upd
     app.state::<Found>().with(|found| {
         let known = found.take();
         *found = update.map(|update| match known {
-            Some(o) if o.update.signature == update.signature => o,
+            // Описание могли поправить уже после публикации.
+            Some(o) if o.update.signature == update.signature => Offer { update, ..o },
             _ => Offer {
                 update,
+                endpoint: url,
                 file: None,
                 percent: None,
                 failed: false,
@@ -121,8 +136,22 @@ pub fn update_state(app: AppHandle) -> Result<Option<UpdateState>, String> {
             ready: o.file.is_some(),
             percent: o.percent,
             failed: o.failed,
+            changes: o.update.raw_json["changes"].clone(),
+            page: page_url(&o.endpoint, o.update.raw_json["page"].as_str(), "ru").is_some(),
         })
     })
+}
+
+/// Открыть в браузере страницу изменений найденной версии. Адрес — только из ответа сервера, окно его не задаёт.
+#[tauri::command]
+pub fn update_page(app: AppHandle, lang: String) -> Result<(), String> {
+    let lang = if lang == "kk" { "kk" } else { "ru" };
+    let url = app.state::<Found>().with(|found| {
+        found
+            .as_ref()
+            .and_then(|o| page_url(&o.endpoint, o.update.raw_json["page"].as_str(), lang))
+    })?;
+    crate::journal::open_in_browser(url.ok_or("page")?.as_str())
 }
 
 /// Загрузить найденную версию и проверить подпись.
@@ -210,7 +239,7 @@ pub fn selftest(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::newer;
+    use super::{newer, page_url};
 
     #[test]
     fn builds_are_compared_as_numbers() {
@@ -226,5 +255,19 @@ mod tests {
     fn a_test_build_is_not_updated() {
         assert!(!newer("0.1.0-b1.22", "проба-7"));
         assert!(!newer("0.1.0-dev.4", "0.1.0-b1.21"));
+    }
+
+    #[test]
+    fn the_page_opens_only_from_the_server_or_a_secure_site() {
+        let server = "https://sauda.test/api/v1/core/desktop-release".parse().unwrap();
+        let open = |page| page_url(&server, Some(page), "kk").map(|u| u.to_string());
+        assert_eq!(
+            open("/api/v1/core/changes/0.1.0-b1.25?lang={lang}").as_deref(),
+            Some("https://sauda.test/api/v1/core/changes/0.1.0-b1.25?lang=kk")
+        );
+        assert_eq!(open("https://site.test/{lang}/b1.25").as_deref(), Some("https://site.test/kk/b1.25"));
+        assert_eq!(open("http://site.test/"), None);
+        assert_eq!(open("file:///etc/passwd"), None);
+        assert_eq!(page_url(&server, None, "ru"), None);
     }
 }

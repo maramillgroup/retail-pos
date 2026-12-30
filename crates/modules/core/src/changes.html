@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{title}</title>
+<style>
+:root { --brand: #2f6b5e; --ink: #1b1b19; --soft: #3f3f3a; --muted: #5e5e58; --line: #e4e4df; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f6f6f3; color: var(--ink); font: 16px/1.5 Inter, system-ui, -apple-system, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 28px 20px 56px; overflow-wrap: anywhere; }
+main > a { float: right; padding: 10px 0 10px 16px; color: var(--brand); font-size: 14px; font-weight: 600; }
+h1 { margin: 0 0 24px; font-size: 30px; line-height: 1.15; }
+section { margin: 0 0 20px; padding: 22px; border: 1px solid var(--line); border-radius: 22px; background: #fff; }
+h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+ul { margin: 16px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
+li { color: var(--soft); }
+li b { display: block; color: var(--ink); }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<a href="?lang={other}" lang="{other}">{other_name}</a>
+<h1>{title}</h1>
+{body}
+</main>
+</body>
+</html>

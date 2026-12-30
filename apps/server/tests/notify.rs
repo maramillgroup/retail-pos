@@ -2026,6 +2026,22 @@ async fn new_program_version_is_offered_and_told_once() {
     tx.commit().await.unwrap();
     // Программа спрашивает и до входа сотрудника, без токена.
     assert_eq!(call(&app, "GET", path, &[], None).await.body, good);
+    // О версии написано, что изменилось (ADR-0137): названия — в ответе, страница открывается без входа.
+    let mut told = good.clone();
+    told["version"] = json!("0.1.0-b1.24");
+    let mut tx = t.db.system_tx().await.unwrap();
+    module_core::desktop::set(&mut tx, &told).await.unwrap();
+    tx.commit().await.unwrap();
+    let offer = call(&app, "GET", path, &[], None).await.body;
+    assert_eq!(offer["changes"]["ru"][0], "История действий");
+    assert_eq!(offer["changes"]["kk"][0], "Әрекеттер тарихы");
+    let page = offer["page"].as_str().unwrap().replace("{lang}", "kk");
+    assert_eq!(call(&app, "GET", &page, &[], None).await.status, StatusCode::OK);
+    let unknown = "/api/v1/core/changes/0.1.0-b9.99";
+    assert_eq!(
+        call(&app, "GET", unknown, &[], None).await.status,
+        StatusCode::NOT_FOUND
+    );
 
     // Владельцу и управляющему, продавцу — нет; повторная публикация не повторяет уведомление.
     assert_eq!(module_notify::update_available(&t.db, &version).await.unwrap(), 2);

@@ -8,9 +8,9 @@ const seed = readSeed();
 async function open(page: Page, shift: { open: boolean }) {
   await page.addInitScript(() => {
     const token = "e2e.device_token";
-    const w = window as unknown as { __TAURI_INTERNALS__: unknown; upd: { ready: boolean; percent: number | null; fail: boolean; installed: number } };
-    w.upd = { ready: false, percent: null, fail: true, installed: 0 };
-    const state = () => ({ version: "0.1.0-b9.1", ready: w.upd.ready, percent: w.upd.percent, failed: false });
+    const w = window as unknown as { __TAURI_INTERNALS__: unknown; upd: { ready: boolean; percent: number | null; fail: boolean; installed: number; page: string | null } };
+    w.upd = { ready: false, percent: null, fail: true, installed: 0, page: null };
+    const state = () => ({ version: "0.1.0-b9.1", ready: w.upd.ready, percent: w.upd.percent, failed: false, changes: { ru: ["История действий", "Фильтры"], kk: ["Әрекеттер тарихы", "Сүзгілер"] }, page: true });
     const commands: Record<string, (a: Record<string, string | null>) => unknown> = {
       local_api: () => null,
       device_token_get: () => window.localStorage.getItem(token),
@@ -19,6 +19,7 @@ async function open(page: Page, shift: { open: boolean }) {
       log_read: () => "",
       update_check: (a) => (a.endpoint?.endsWith("/api/v1/core/desktop-release") ? state() : null),
       update_state: state,
+      update_page: (a) => (w.upd.page = a.lang),
       // Первая загрузка обрывается, вторая доходит до конца.
       update_download: async () => {
         if (w.upd.fail) {
@@ -57,6 +58,10 @@ test("новая версия: значок в шапке, загрузка с �
   await page.getByRole("button", { name: "Обновление программы: 0.1.0-b9.1" }).click();
   const panel = page.getByRole("dialog", { name: "Обновление программы" });
   await expect(panel.getByText("Версия 0.1.0-b9.1")).toBeVisible();
+  // Что изменилось — в окне и по ссылке (ADR-0137).
+  await expect(panel.getByRole("listitem")).toHaveText(["История действий", "Фильтры"]);
+  await panel.getByRole("button", { name: "Подробнее об обновлении" }).click();
+  expect(await page.evaluate(() => (window as unknown as { upd: { page: string | null } }).upd.page)).toBe("ru");
 
   await panel.getByRole("button", { name: "Скачать" }).click();
   await expect(panel.getByRole("alert")).toHaveText("Обновление не загружено. Проверьте интернет и повторите.");

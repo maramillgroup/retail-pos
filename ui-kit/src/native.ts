@@ -1,4 +1,4 @@
-import { tr } from "./i18n";
+import { tr, type Lang } from "./i18n";
 import { areaPdf } from "./pdf";
 
 /**
@@ -405,6 +405,15 @@ export interface AppUpdate {
   ready: boolean;
   percent: number | null;
   failed: boolean;
+  /** Что изменилось, названия на каждом языке (ADR-0137); прежний сервер их не присылает. */
+  changes?: Record<Lang, string[]> | null;
+  /** Есть страница с подробностями. */
+  page?: boolean;
+}
+
+/** Страница изменений найденной версии — в браузере системы. */
+export async function openUpdatePage(lang: Lang): Promise<void> {
+  await app()?.invoke("update_page", { lang });
 }
 
 /** Спросить сервер о новой версии; в браузере, в сборке для проверки и без связи — `null`. */

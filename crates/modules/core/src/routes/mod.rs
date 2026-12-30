@@ -1,8 +1,8 @@
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use contracts::Permission;
 use contracts::api::{
     CompanyDetails, CompanyLogo, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings,
@@ -12,13 +12,15 @@ use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
 
 use crate::audit::{self, Action, Confirmed};
-use crate::{desktop, details, files, logo, prefs, settings, support};
+use crate::{changes, desktop, details, files, logo, prefs, settings, support};
 
 pub fn routes() -> Routes {
     Routes::new()
         .get("/health", Access::Public, health)
         // Новая версия программы (ADR-0105): тайного в записи нет, программа спрашивает и до входа сотрудника.
         .get("/desktop-release", Access::Public, desktop_release)
+        // Что изменилось в версии (ADR-0137): страница для браузера, ссылка на неё — в окне обновления.
+        .get("/changes/{version}", Access::Public, changes_page)
         // Фото товаров и дефектов: загружает и смотрит любой сотрудник в сессии; права на сам товар
         // или документ проверяет модуль, который ссылается на файл.
         .post("/files", Access::Session, upload)
@@ -106,7 +108,36 @@ async fn desktop_release(State(s): State<AppState>) -> AppResult<Response> {
     let mut tx = s.db.system_tx().await?;
     let found = desktop::get(&mut tx).await?;
     tx.commit().await?;
-    Ok(found.map_or_else(|| StatusCode::NO_CONTENT.into_response(), |m| Json(m).into_response()))
+    Ok(found.map_or_else(
+        || StatusCode::NO_CONTENT.into_response(),
+        |mut m| {
+            changes::describe(&mut m);
+            Json(m).into_response()
+        },
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct PageLang {
+    lang: Option<String>,
+}
+
+async fn changes_page(Path(version): Path<String>, Query(q): Query<PageLang>) -> AppResult<Response> {
+    let lang = q
+        .lang
+        .as_deref()
+        .and_then(i18n::Lang::parse)
+        .unwrap_or_else(i18n::current);
+    let page = changes::page(&version, lang).ok_or(AppError::NotFound)?;
+    let headers = [
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        ),
+    ];
+    Ok((headers, Html(page)).into_response())
 }
 
 async fn get_company(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<contracts::api::CompanyView>> {

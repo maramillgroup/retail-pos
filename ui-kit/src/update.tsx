@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Button } from "./components";
-import { tr } from "./i18n";
+import { lang, tr } from "./i18n";
 import { Icon } from "./icons";
 import type { AppUpdate } from "./native";
 
@@ -18,6 +18,7 @@ export function UpdateButton({
   onToggle,
   onDownload,
   onInstall,
+  onPage,
 }: {
   update: AppUpdate;
   /** Установленная версия. */
@@ -30,6 +31,7 @@ export function UpdateButton({
   onToggle: () => void;
   onDownload: () => void;
   onInstall: () => void;
+  onPage: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef(onToggle);
@@ -45,6 +47,7 @@ export function UpdateButton({
       window.removeEventListener("keydown", esc);
     };
   }, [open]);
+  const changes = update.changes?.[lang()] ?? [];
   const loading = update.percent !== null;
   const text = busy ? tr("kit.update_installing") : loading ? tr("kit.update_percent", { percent: update.percent ?? 0 }) : update.ready ? (blocked ?? tr("kit.update_ready")) : tr("kit.update_background");
   return (
@@ -59,6 +62,21 @@ export function UpdateButton({
             <b>{tr("kit.update_version", { version: update.version })}</b>
             <span>{tr("kit.update_current", { version: current })}</span>
           </p>
+          {changes.length > 0 && (
+            <div className="uk-upd__new">
+              <h3>{tr("kit.update_changes")}</h3>
+              <ul>
+                {changes.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {update.page && (
+            <button type="button" className="uk-upd__more" onClick={onPage}>
+              {tr("kit.update_page")}
+            </button>
+          )}
           {loading && <progress className="uk-progress" aria-label={tr("kit.update_loading")} value={update.percent ?? 0} max={100} />}
           {error && (
             <p className="uk-upd__err" role="alert">

@@ -191,6 +191,7 @@ fn main() {
             share::share_file,
             update::update_check,
             update::update_state,
+            update::update_page,
             update::update_download,
             update::update_install,
             selftest_log

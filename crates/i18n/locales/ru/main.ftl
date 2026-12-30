@@ -427,6 +427,12 @@ supplier-bin-suffix = , БИН { $t }
 supplier-similar = Похожий поставщик уже есть: «{ $name }»{ $bin }. Выберите его или, если это другой поставщик, — «Создать всё равно»
 supplier-in-use = Поставщик есть в приёмках или товарах — удалить нельзя
 
+## core/changes.rs
+
+changes-title = Обновление программы
+changes-version = Версия { $version }
+changes-other-language = Қазақша
+
 ## core/company.rs
 
 store-name-length = Название магазина — от 1 до 120 символов

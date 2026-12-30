@@ -427,6 +427,12 @@ supplier-bin-suffix = , БСН { $t }
 supplier-similar = Ұқсас жеткізуші бұрыннан бар: «{ $name }»{ $bin }. Соны таңдаңыз немесе басқа жеткізуші болса — «Бәрібір құру»
 supplier-in-use = Жеткізуші қабылдауларда немесе тауарларда бар — жоюға болмайды
 
+## core/changes.rs
+
+changes-title = Бағдарламаны жаңарту
+changes-version = { $version } нұсқасы
+changes-other-language = Русский
+
 ## core/company.rs
 
 store-name-length = Дүкен атауы — 1-ден 120 таңбаға дейін
