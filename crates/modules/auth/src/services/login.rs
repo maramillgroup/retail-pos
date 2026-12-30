@@ -532,6 +532,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
     security.confirm = super::security::confirms(&mut tx, ctx).await?;
     let denied = repo::denied(&mut tx, user_id).await?;
     let return_max = repo::return_max(&mut tx, user_id).await?;
+    let discount_free_bp = super::authz::discount_alone_bp(&mut tx, ctx, user_id).await?;
     let own_device = devices::owner(&mut tx, device.device_id).await? == Some(user_id);
     tx.commit().await?;
     let granted = &ctx.granted.permissions;
@@ -556,6 +557,7 @@ pub async fn me(db: &Db, ctx: &Ctx) -> AppResult<Me> {
         security,
         denied,
         return_max,
+        discount_free_bp,
     })
 }
 

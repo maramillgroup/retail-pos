@@ -13,6 +13,7 @@ async function ask(page: Page) {
   await disc.getByLabel("Скидка на строку").fill("500");
   await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
   await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+  await expect(page.getByRole("dialog", { name: "Ручная скидка" })).toContainText("Могут разрешить: Дарья");
   await page.getByRole("dialog", { name: "Ручная скидка" }).getByRole("button", { name: "Отправить запрос на телефон" }).click();
   const wait = page.getByRole("dialog", { name: "Нужно разрешение" });
   await expect(wait).toContainText("Ждём ответа");

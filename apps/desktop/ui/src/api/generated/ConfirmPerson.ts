@@ -7,4 +7,12 @@ export type ConfirmPerson = { user_id: string, display_name: string, role_name: 
 /**
  * Коды прав из тех, что подтверждает любой сотрудник.
  */
-rights: Array<string>, };
+rights: Array<string>, 
+/**
+ * Предел ручной скидки, сотые доли процента; `null` — скидка не разрешена.
+ */
+discount_max_bp: number | null, 
+/**
+ * Предел возврата; `null` — без предела.
+ */
+return_max: number | null, };
