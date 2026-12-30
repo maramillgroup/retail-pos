@@ -52,6 +52,8 @@ export const ru = {
   "kit.update_named": "Обновление программы: {version}",
   "kit.update_version": "Версия {version}",
   "kit.update_current": "Установлена {version}",
+  "kit.update_changes": "Что изменилось",
+  "kit.update_page": "Подробнее об обновлении",
   "kit.update_background": "Загрузка идёт в фоне и не мешает работе.",
   "kit.update_loading": "Загрузка обновления",
   "kit.update_percent": "Загружено {percent} %",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { UpdateButton, checkUpdate, downloadUpdate, hasUnsaved, installUpdate, updateState, type AppUpdate } from "@retail/ui-kit";
+import { UpdateButton, checkUpdate, downloadUpdate, hasUnsaved, installUpdate, lang, openUpdatePage, updateState, type AppUpdate } from "@retail/ui-kit";
 import { API_BASE, api } from "../api/client";
 import { useReconnect } from "../api/link";
 import { tr } from "../i18n";
@@ -101,6 +101,12 @@ export function ProgramUpdate({ session, offline }: { session: string; offline: 
       }}
       onDownload={() => void download()}
       onInstall={() => void install()}
+      onPage={() =>
+        void openUpdatePage(lang()).catch((e: unknown) => {
+          journal("update", `page ${update.version}: ${String(e)}`);
+          setError(tr("app.update_page_failed"));
+        })
+      }
     />
   );
 }
