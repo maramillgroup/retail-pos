@@ -350,11 +350,12 @@ group("entry", "подключение, вход, меню, главная, по
 }, false);
 
 group("stock-a", "Склад: товары, приёмки, списания", (at) => section(at, "Склад", "stock", ["products", "receipts", "writeoffs"]));
-group("stock-b", "Склад: переоценки, инвентаризация, места, поставщики", (at) => section(at, "Склад", "stock", ["revaluations", "inventory", "places", "suppliers"]));
-group("history", "«История» пяти разделов", async (at) => {
-  for (const [name, hash] of [["Склад", "stock"], ["Продажи", "sales"], ["Финансы", "money"], ["Персонал", "staff"], ["Настройки", "settings"]]) await section(at, name, hash, ["history"]);
+group("stock-b", "Склад: переоценки, инвентаризация, места", (at) => section(at, "Склад", "stock", ["revaluations", "inventory", "places"]));
+group("partners", "Контрагенты", (at) => section(at, "Контрагенты", "partners", ["customers", "suppliers"]));
+group("history", "«История» шести разделов", async (at) => {
+  for (const [name, hash] of [["Склад", "stock"], ["Продажи", "sales"], ["Контрагенты", "partners"], ["Финансы", "money"], ["Персонал", "staff"], ["Настройки", "settings"]]) await section(at, name, hash, ["history"]);
 });
-group("sales", "Продажи", (at) => section(at, "Продажи", "sales", ["checks", "promos", "customers", "orders"]));
+group("sales", "Продажи", (at) => section(at, "Продажи", "sales", ["checks", "promos", "orders"]));
 group("money", "Финансы, аналитика", async (at) => {
   await section(at, "Финансы", "money", ["cash", "expenses", "profit"]);
   await section(at, "Аналитика", "analytics", ["overview", "goods", "stock", "sizes", "sellers"]);
@@ -366,13 +367,13 @@ group("staff", "Персонал, помощник", async (at) => {
 
 group("forms", "формы «+»", async (at) => {
   for (const [hash, name] of [
-    ["stock/suppliers?new=1", "Новый поставщик"],
+    ["partners/suppliers?new=1", "Новый поставщик"],
     ["stock/places?new=place", "Новое место"],
     ["stock/places?new=rack", "Новый стеллаж"],
     ["stock/inventory?new=1", "Новая инвентаризация"],
     ["sales/promos?new=1", "Новая акция"],
     ["sales/orders?new=1", "Новый заказ"],
-    ["sales/customers?new=1", "Новый покупатель"],
+    ["partners/customers?new=1", "Новый покупатель"],
     ["money/expenses?new=1", "Новый расход"],
     ["staff/employees?new=1", "Новый сотрудник"],
   ] as const) {
@@ -505,7 +506,7 @@ group("rows", "вид списков: поля строки, все поля с�
     await page.getByRole("dialog").last().getByRole("button", { name: "Назад" }).click();
   }
   await closeAll(page);
-  for (const [hash, name] of [["stock/products", "Товары"], ["stock/receipts", "Приёмка"], ["stock/suppliers", "Поставщики"], ["sales/checks", "Чеки"], ["staff/employees", "Сотрудники"]] as const) {
+  for (const [hash, name] of [["stock/products", "Товары"], ["stock/receipts", "Приёмка"], ["partners/suppliers", "Поставщики"], ["sales/checks", "Чеки"], ["staff/employees", "Сотрудники"]] as const) {
     await open(`#/${hash}`);
     await page.waitForTimeout(300);
     await see.look(`${name}: все поля`);

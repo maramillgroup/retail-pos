@@ -9,6 +9,8 @@ import { stockTabs } from "../modules/stock/StockSection";
 import { KIND_BY_TYPE, KINDS, stockHref } from "../modules/stock/kinds";
 import { STATUS_PILL, STATUS_TEXT } from "../modules/stock/inventory/text";
 import { noText } from "./docNumber";
+import { partnersHref } from "../modules/partners/links";
+import { partnersTabs } from "../modules/partners/PartnersSection";
 
 /** Общий поиск (ТЗ §9.10, ADR-0056): что показать и куда вести. Данные и права на них — с сервера. */
 
@@ -35,10 +37,10 @@ const LISTS: Record<string, { href: string; title: string }> = {
   writeoff: { href: stockHref("writeoffs"), title: KINDS.writeoffs.tab },
   revalue: { href: stockHref("revaluations"), title: KINDS.revaluations.tab },
   inventory: { href: stockHref("inventory"), title: tr("common.inventory") },
-  suppliers: { href: stockHref("suppliers"), title: tr("common.suppliers") },
+  suppliers: { href: partnersHref("suppliers"), title: tr("common.suppliers") },
   places: { href: stockHref("places"), title: tr("common.storage_places") },
   staff: { href: "#/staff/employees", title: tr("settings.employees") },
-  customers: { href: "#/sales/customers", title: tr("common.customers") },
+  customers: { href: partnersHref("customers"), title: tr("common.customers") },
 };
 
 /** Список с запросом; без запроса («приход») — просто список. */
@@ -88,11 +90,11 @@ export function hitRow(h: SearchHit): SearchRow {
         href: orderHref(h.id),
       };
     case "supplier":
-      return { ...row, icon: "stock", title: h.name, sub: dots(h.notes), href: listHref("suppliers", h.name, h.id) };
+      return { ...row, icon: "partners", title: h.name, sub: dots(h.notes), href: listHref("suppliers", h.name, h.id) };
     case "place":
       return { ...row, icon: "stock", title: h.name, sub: dots(h.notes), href: listHref("places", h.name, h.id) };
     case "customer":
-      return { ...row, icon: "user", title: h.name, sub: dots(h.notes.map(formatPhone)), href: `#/sales/customers/${h.id}` };
+      return { ...row, icon: "user", title: h.name, sub: dots(h.notes.map(formatPhone)), href: partnersHref("customers", h.id) };
     case "employee":
       return {
         ...row,
@@ -155,6 +157,7 @@ const SETTINGS: Record<string, Card[]> = {
   ],
   general: [
     [tr("settings.numbers_rounding"), tr("settings.price_decimals"), tr("settings.percent_decimals"), tr("settings.price_rounding")],
+    [tr("settings.sales_way"), tr("settings.sales_share")],
     [tr("settings.region"), tr("common.country"), tr("settings.currency"), tr("settings.time_zone"), tr("settings.app_language")],
   ],
   security: [
@@ -167,7 +170,6 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.test_tools"), tr("settings.pin_free")],
   ],
   customers: [
-    [tr("settings.sales_way"), tr("settings.sales_share")],
     [tr("customers.form")],
     [tr("customers.rules_and_consent"), tr("customers.rules"), tr("customers.pd_consent"), tr("customers.ask_marketing"), tr("customers.keep")],
     [tr("customers.invitation"), tr("customers.link"), tr("customers.message"), tr("customers.poster")],
@@ -238,7 +240,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">, phone = false, tes
     ...(name("sales") && can("sales.receipts.view") ? [{ title: tr("sales.checks"), path: name("sales"), href: "#/sales", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.orders.manage") ? [{ title: tr("sales.online_orders"), path: name("sales"), href: "#/sales/orders", icon: "sales" as const }] : []),
     ...(name("sales") && can("sales.promos.manage") ? [{ title: tr("sales.promos"), path: name("sales"), href: "#/sales/promos", icon: "sales" as const }] : []),
-    ...(name("sales") && can("sales.customers.view") ? [{ title: tr("common.customers"), path: name("sales"), href: "#/sales/customers", icon: "sales" as const }] : []),
+    ...(name("partners") ? partnersTabs(me).map((t): Page => ({ title: t.label, path: name("partners"), href: t.href, icon: "partners" })) : []),
     ...(name("money") && can("money.cash.view") ? [{ title: tr("kit.till"), path: name("money"), href: "#/money", icon: "money" as const }] : []),
     ...(name("money") && can("money.expenses.manage") ? [{ title: tr("money.expenses"), path: name("money"), href: "#/money/expenses", icon: "money" as const }] : []),
     ...(name("money") && can("money.profit.view") ? [{ title: tr("money.profit"), path: name("money"), href: "#/money/profit", icon: "money" as const }] : []),

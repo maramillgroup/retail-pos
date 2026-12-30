@@ -52,6 +52,8 @@ import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
 import { AnalyticsSection } from "../modules/analytics/AnalyticsSection";
 import { Home } from "../modules/analytics/Home";
 import { StockSection } from "../modules/stock/StockSection";
+import { movedHash } from "../modules/partners/links";
+import { PartnersSection } from "../modules/partners/PartnersSection";
 import type { Section } from "../api/generated/Section";
 import { CrumbsProvider, withPage } from "./crumbs";
 import { ActorContext } from "./security";
@@ -76,6 +78,12 @@ import { tr } from "../i18n";
  * меню слева по правам, рабочая область. Путь задаёт открытый экран (`useCrumbs`).
  */
 const KIT_HASH = "#/kit";
+
+/** Прежний адрес покупателей и поставщиков (закладка, ссылка, «Назад») — тем же экраном в «Контрагентах» (ADR-0143). */
+function renameMoved() {
+  const to = movedHash(window.location.hash);
+  if (to) setHashQuietly(to);
+}
 
 export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, storeLogo }: { me: Me; storeLogo: string | null; onStore: (p: Partial<Pick<Me, "store_name" | "store_logo" | "store_look">>) => void; session: string; onLock: (reason: string | null, why?: LockKind) => void; onUnlink: () => void; onSecurity: (s: Me["security"]) => void }) {
   // До первого списка: виды и фильтры списков — этого сотрудника, с сервера (замечание 73 к b1.2). Список
@@ -116,6 +124,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
   }, [me.user_id, session]);
   const allowed = useMemo(() => me.menu.map((m) => m.section), [me.menu]);
   const titles = useMemo(() => new Map(me.menu.map((m) => [m.section, m.title])), [me]);
+  useState(renameMoved);
   const [section, setSection] = useState<Section | null>(() => sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
   const [chosenMenu, setMenuMode] = useState<MenuMode>(() => prefs.menuMode() ?? defaultMenuMode(window.innerWidth));
   const [width, setWidth] = useState(() => window.innerWidth);
@@ -146,6 +155,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
 
   useEffect(() => {
     const onHash = () => {
+      renameMoved();
       setKit(window.location.hash === KIT_HASH);
       setHash(window.location.hash);
       setSection(sectionFromHash(window.location.hash, allowed) ?? defaultSection(allowed));
@@ -825,6 +835,8 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
             <AssistantSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "sales" ? (
             <SalesSection session={session} me={me} hash={hash} onLock={onLock} />
+          ) : section === "partners" ? (
+            <PartnersSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === "staff" ? (
             <StaffSection session={session} me={me} hash={hash} onLock={onLock} />
           ) : section === null ? (

@@ -12,12 +12,12 @@ test.skip(!process.env.AUDIT, "аудит — только в прогоне «�
 test.setTimeout(25 * 60_000);
 
 const TABS: [string, string][] = [
-  ["products", "Товары"],
-  ["receipts", "Приёмка"],
-  ["writeoffs", "Списание"],
-  ["revaluations", "Переоценка"],
-  ["places", "Места хранения"],
-  ["suppliers", "Поставщики"],
+  ["stock/products", "Товары"],
+  ["stock/receipts", "Приёмка"],
+  ["stock/writeoffs", "Списание"],
+  ["stock/revaluations", "Переоценка"],
+  ["stock/places", "Места хранения"],
+  ["partners/suppliers", "Поставщики"],
 ];
 const PINS: Record<string, [string, string]> = {
   Дарья: ["Дарья С. — Владелец", "4821"],

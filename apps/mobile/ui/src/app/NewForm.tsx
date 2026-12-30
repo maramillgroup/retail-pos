@@ -20,7 +20,7 @@ import { goBack } from "./nav";
 
 export const dueKey = (d: Pick<ExpenseDue, "plan_id" | "month">) => `${d.plan_id}:${d.month}`;
 
-const FORMS = ["stock/inventory:1", "stock/suppliers:1", "stock/places:1", "stock/places:place", "stock/places:rack", "sales/promos:1", "sales/orders:1", "sales/customers:1", "money/expenses:1", "staff/employees:1"];
+const FORMS = ["stock/inventory:1", "partners/suppliers:1", "stock/places:1", "stock/places:place", "stock/places:rack", "sales/promos:1", "sales/orders:1", "partners/customers:1", "money/expenses:1", "staff/employees:1"];
 /** Есть ли у телефона форма по этому адресу; нет — ссылка открывает список. */
 export const hasForm = (what: string) => FORMS.includes(what);
 
@@ -58,7 +58,7 @@ function Form({ what, close, query }: { what: string; close: () => void; query: 
   switch (what) {
     case "stock/inventory:1":
       return <NewInventory env={env} onClose={close} />;
-    case "stock/suppliers:1":
+    case "partners/suppliers:1":
       return <SupplierPanel session={session} supplier={null} canEdit onSaved={saved(tr("m.supplier_added"))} onClose={close} />;
     case "stock/places:1":
     case "stock/places:place":
@@ -68,7 +68,7 @@ function Form({ what, close, query }: { what: string; close: () => void; query: 
       return <PromoPanel env={env} promo={null} onClose={close} onSaved={(p) => open(`#/sales/promos/${p.promo.id}`)} />;
     case "sales/orders:1":
       return <OrderPanel session={session} view={null} onLock={onLock} onSaved={(v) => open(`#/sales/orders/${v.order.id}`)} onClose={close} />;
-    case "sales/customers:1":
+    case "partners/customers:1":
       return (
         <SettingsAccess.Provider value={me.permissions}>
           <InviteDialog session={session} storeName={me.store_name} by="qr" canSettings={me.permissions.includes("settings.company")} onClose={close} />

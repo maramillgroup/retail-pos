@@ -41,7 +41,7 @@ const element = (css) => call("POST", `/session/${id}/element`, { using: "css se
 const type = (css, text) => run("const f = document.querySelector(arguments[0]); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, arguments[1]); f.dispatchEvent(new Event('input', { bubbles: true }))", css, text);
 const click = (text) => run("const b=[...document.querySelectorAll('button,[role=radio]')].find(b=>(b.innerText||b.ariaLabel||'').trim().includes(arguments[0])||b.getAttribute('aria-label')===arguments[0]); if(!b) return false; b.click(); return true;", text);
 
-const SCREENS = ["home", "stock/products", "stock/receipts", "stock/writeoffs", "stock/inventory", "stock/places", "stock/revaluations", "stock/suppliers", "sales/checks", "sales/customers", "sales/promos", "sales/orders", "money/cash", "money/expenses", "analytics/overview", "staff/employees", "staff/timesheet", "assistant/kb", "settings", "notifications", "settings/look", "sales/promos?new=1", "stock/receipts?new=1", "pos"];
+const SCREENS = ["home", "stock/products", "stock/receipts", "stock/writeoffs", "stock/inventory", "stock/places", "stock/revaluations", "partners/suppliers", "sales/checks", "partners/customers", "sales/promos", "sales/orders", "money/cash", "money/expenses", "analytics/overview", "staff/employees", "staff/timesheet", "assistant/kb", "settings", "notifications", "settings/look", "sales/promos?new=1", "stock/receipts?new=1", "pos"];
 const found = [];
 try {
   // На свежей машине драйвер поднимается не сразу и не всегда с первого раза.

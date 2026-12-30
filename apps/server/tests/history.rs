@@ -16,7 +16,7 @@ const EMAIL: &str = "owner@history.test";
 const PASSWORD: &str = "owner-password-123";
 const PIN: &str = "4821";
 const SELLER_PIN: &str = "6048";
-const PARTS: [&str; 5] = ["sales", "stock", "money", "staff", "settings"];
+const PARTS: [&str; 6] = ["sales", "stock", "partners", "money", "staff", "settings"];
 
 fn id(v: &Value) -> Uuid {
     v.as_str().unwrap_or_else(|| panic!("нет id: {v:?}")).parse().unwrap()
@@ -402,15 +402,21 @@ async fn every_operation_has_a_place_and_a_name() {
             "create",
         ),
         ("sales", "promotions", "update", json!({ "event": "finish" }), "cancel"),
-        ("sales", "customers", "view_pd", Value::Null, "view_pd"),
+        ("partners", "customers", "view_pd", Value::Null, "view_pd"),
         (
-            "sales",
+            "partners",
             "customers",
             "update",
             json!({ "event": "update", "fields": ["phone", "city"] }),
             "update",
         ),
-        ("sales", "customers", "delete", json!({ "event": "expired" }), "delete"),
+        (
+            "partners",
+            "customers",
+            "delete",
+            json!({ "event": "expired" }),
+            "delete",
+        ),
         (
             "sales",
             "orders",
@@ -553,7 +559,7 @@ async fn every_operation_has_a_place_and_a_name() {
             json!({ "letter": "A", "rack": 2, "locations": ["A2-1"] }),
             "update",
         ),
-        ("stock", "suppliers", "delete", json!({ "name": "Береке" }), "delete"),
+        ("partners", "suppliers", "delete", json!({ "name": "Береке" }), "delete"),
         (
             "money",
             "shifts",

@@ -64,6 +64,7 @@ export const ru = {
   "kit.notifications": "Уведомления",
   "kit.home": "Главная",
   "kit.stock": "Склад",
+  "kit.partners": "Контрагенты",
   "kit.staff": "Персонал",
   "kit.operations": "Операции",
   "kit.of": "из",

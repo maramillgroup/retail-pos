@@ -53,7 +53,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
 
   test("владелец: все разделы меню, Настройки › Роли и права", async () => {
     const menu = page.getByRole("navigation", { name: "Главное меню" });
-    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки"]);
+    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Контрагенты", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки"]);
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Главная");
     await page.setViewportSize({ width: 960, height: 900 });
     await expect(page.locator(".uk-shell")).toHaveAttribute("data-menu", "icons");
@@ -76,7 +76,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     // Счёт прав одинаковый в списке ролей и по разделам (замечание 25 к b1.3).
     const inList = (await page.getByRole("button", { name: "Роль", exact: true }).innerText()).match(/(\d+) прав/)?.[1];
     let sum = 0;
-    for (const area of ["Касса и продажи", "Склад", "Персонал и финансы", "Система"]) {
+    for (const area of ["Касса и продажи", "Склад", "Контрагенты", "Персонал и финансы", "Система"]) {
       await page.getByRole("navigation", { name: "Разделы программы" }).getByRole("button", { name: area }).click();
       sum += Number((await page.getByText(/^Разрешено \d+ из \d+$/).innerText()).match(/\d+/)?.[0]);
     }
@@ -142,7 +142,7 @@ test.describe.serial("вход в приложение ПК (веха В0)", () 
     await page.getByLabel("Новый PIN-код", { exact: true }).fill("5937");
     await page.getByLabel("Повторите новый PIN-код").fill("5937");
     const menu = page.getByRole("navigation", { name: "Главное меню" });
-    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Персонал", "Помощник"]);
+    await expect(menu.getByRole("link")).toHaveText(["КАССА", "Главная", "Продажи", "Склад", "Контрагенты", "Персонал", "Помощник"]);
     await shots(page, "06-shell-seller");
     // Раздел, закрытый правами, не открывается и по прямому адресу (сессия хранится в памяти — без перезагрузки).
     await page.evaluate(() => {

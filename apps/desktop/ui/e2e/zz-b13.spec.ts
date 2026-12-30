@@ -17,7 +17,7 @@ async function enter(page: Page) {
 
 async function suppliers(page: Page) {
   await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы контрагентов" }).getByRole("link", { name: "Поставщики", exact: true }).click();
   await expect(page.getByRole("table", { name: "Поставщики" })).toBeVisible();
 }
 

@@ -64,7 +64,7 @@ async function phonePage(page: Page, url: string) {
   return phone;
 }
 
-test("«Настройки › Продажи и покупатели»: черновик правил открывает регистрацию; анкета, срок хранения и сообщение сохраняются, ссылка в сообщении обязательна", async ({ page }) => {
+test("«Настройки › Контрагенты»: черновик правил открывает регистрацию; анкета, срок хранения и сообщение сохраняются, ссылка в сообщении обязательна", async ({ page }) => {
   await enter(page);
   await go(page, "#/settings/customers");
   // Пока правила не сохранены, регистрация закрыта (на повторном прогоне той же базы она уже открыта).
@@ -105,7 +105,7 @@ test("«Настройки › Продажи и покупатели»: чер�
 
 test("покупатель регистрируется по ссылке, находится в списке, на кассе и в чеке; данные удаляются по просьбе", async ({ page }) => {
   await enter(page);
-  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Продажи" }).click();
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Контрагенты" }).click();
   await page.getByRole("link", { name: "Покупатели", exact: true }).click();
   const table = page.getByRole("table", { name: "Покупатели" });
 
@@ -260,7 +260,7 @@ test("покупатель регистрируется по ссылке, на�
   await closeShift(page);
 
   // Карточка: покупка; чек ведёт обратно к покупателю.
-  await go(page, `#/sales/customers/${found.id}`);
+  await go(page, `#/partners/customers/${found.id}`);
   const purchases = page.getByRole("table", { name: "Покупки" });
   await expect(purchases.locator("tbody tr")).toHaveCount(1);
   await purchases.getByRole("link").click();

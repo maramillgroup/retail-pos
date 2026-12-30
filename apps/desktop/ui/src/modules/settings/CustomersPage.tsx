@@ -18,7 +18,6 @@ import { api, type CustomerSettings, type CustomerSettingsView, type FormField }
 import { tr } from "../../i18n";
 import { LinkCopy, SignupPoster } from "../sales/SignupInvite";
 import { rulesVersion, signupLink } from "../sales/customerModel";
-import { SalesCard } from "./SalesCard";
 import { SettingsTabs } from "./tabs";
 import { changed, useSetting } from "./useSetting";
 
@@ -37,7 +36,7 @@ const KEEP: SettingOption[] = [
 ];
 
 /**
- * «Настройки › Продажи и покупатели» (ТЗ 9.9; ADR-0066, 0080, 0086, 0112): кому засчитываются продажи, анкета, согласия, срок хранения, ссылка и QR-код сохраняются сразу.
+ * «Настройки › Контрагенты» (ТЗ 9.9; ADR-0066, 0086, 0143): анкета покупателя, согласия, срок хранения, ссылка и QR-код сохраняются сразу.
  * Текст правил — отдельной кнопкой: новый текст становится новой версией, а первый открывает регистрацию.
  */
 export function CustomersPage({ session, storeName, roles }: { session: string; storeName: string; roles: boolean }) {
@@ -72,7 +71,6 @@ export function CustomersPage({ session, storeName, roles }: { session: string; 
       <SettingsColumns
         left={
           <>
-            <SalesCard session={session} />
             {!s || !view ? (
               !error && <Skeleton />
             ) : (

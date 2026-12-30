@@ -22,11 +22,11 @@ async function enter(page: Page) {
 }
 const card = (page: Page) => page.locator(".uk-sp");
 
-test("«История» — последней вкладкой в пяти разделах; приёмка: карточка, изменения, «Открыть»", async ({ page }) => {
+test("«История» — последней вкладкой в шести разделах; приёмка: карточка, изменения, «Открыть»", async ({ page }) => {
   await enter(page);
   const call = await apiAs(page, seed.users["Дарья"].badge);
   const doc = await receiveShoe(call, "Туфли для истории", "37", `HIST-${Date.now() % 100000}`);
-  for (const [part, name] of [["sales", "Продажи"], ["money", "Финансы"], ["staff", "Персонал"], ["settings", "Настройки"], ["stock", "Склад"]] as const) {
+  for (const [part, name] of [["sales", "Продажи"], ["partners", "Контрагенты"], ["money", "Финансы"], ["staff", "Персонал"], ["settings", "Настройки"], ["stock", "Склад"]] as const) {
     await go(page, `#/${part}/history`);
     const tabs = page.locator(".uk-stabs").first().locator(".uk-stabs__tab, a, span[aria-disabled]");
     await expect(tabs.last(), name).toHaveText("История");
@@ -82,4 +82,24 @@ test("продавец видит в «Истории» только свои д
   const list = await call<{ rows: { user: string }[]; options: { users: unknown[] } }>("GET", "/history/sales");
   expect(list.options.users).toEqual([]);
   expect(list.rows.every((r) => r.user.startsWith(seller[0]))).toBe(true);
+});
+
+test("ADR-0143: «Контрагенты» — «Покупатели», «Поставщики», «История»; прежние адреса открывают новое место", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Контрагенты" }).click();
+  const tabs = page.getByRole("navigation", { name: "Разделы контрагентов" });
+  await expect(tabs.getByRole("link")).toHaveText(["Покупатели", "Поставщики", "История"]);
+  await go(page, "#/stock/suppliers");
+  await expect(page).toHaveURL(/#\/partners\/suppliers$/);
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Контрагенты›Поставщики");
+  await expect(page.getByRole("table", { name: "Поставщики" })).toBeVisible();
+  await go(page, "#/sales/customers");
+  await expect(page).toHaveURL(/#\/partners\/customers$/);
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Контрагенты›Покупатели");
+  for (const [hash, name] of [["#/stock/products", "Разделы склада"], ["#/sales/checks", "Разделы продаж"]] as const) {
+    await go(page, hash);
+    const own = page.getByRole("navigation", { name });
+    await expect(own.getByRole("link").first()).toBeVisible();
+    await expect(own.getByRole("link", { name: /^(Покупатели|Поставщики)$/ })).toHaveCount(0);
+  }
 });

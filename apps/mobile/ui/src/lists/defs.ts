@@ -365,13 +365,13 @@ const suppliers: ListDef<SupplierList, SupplierRow, SupplierFilters> = {
     { key: "sold", label: tr("suppliers.sold_percent"), off: true, text: (r) => r.sold_percent !== null && tr("m.sold_percent", { n: r.sold_percent }), long: (r) => (r.sold_percent === null ? "—" : `${r.sold_percent} %`), sort: (r) => r.sold_percent ?? -1 },
   ],
   person: (r, env) => people(r.supplier.phone, r.supplier.whatsapp, env),
-  href: (r) => `#/stock/suppliers/${r.supplier.id}`,
+  href: (r) => `#/partners/suppliers/${r.supplier.id}`,
   filter: { none: NO_SUPPLIER_FILTERS, forms: trForms("suppliers.forms"), fields: (d) => supplierFilters(d?.cities ?? []) },
   sorts: [
     { key: "", label: tr("m.by_name"), by: (a, b) => byText(a.supplier.name, b.supplier.name) },
     { key: "cost", label: tr("m.sum_down"), by: (a, b) => (b.year_cost ?? 0) - (a.year_cost ?? 0) },
   ],
-  plus: (env) => (env.can("stock.suppliers.manage") ? [create("new", tr("m.new_supplier"), () => go("#/stock/suppliers?new=1"))] : []),
+  plus: (env) => (env.can("stock.suppliers.manage") ? [create("new", tr("m.new_supplier"), () => go("#/partners/suppliers?new=1"))] : []),
 };
 
 /* Чеки */
@@ -484,14 +484,14 @@ const customers: ListDef<CustomerList, Customer, CustomerFilters> = {
     { key: "marketing", label: tr("customers.mailing"), off: true, text: (c) => `${tr("customers.mailing")}: ${tr(c.marketing ? "customers.agreed" : "customers.not_agreed")}`, long: (c) => tr(c.marketing ? "customers.agreed" : "customers.not_agreed"), sort: (c) => String(c.marketing) },
   ],
   person: (c, env) => people(c.phone, null, env),
-  href: (c) => `#/sales/customers/${c.id}`,
+  href: (c) => `#/partners/customers/${c.id}`,
   filter: { none: NO_CUSTOMER_FILTERS, forms: CUSTOMER_FORMS, fields: (d) => customerFilters(d?.scales ?? []) },
   sorts: [
     { key: "", label: tr("m.by_name"), by: (a, b) => byText(customerName(a), customerName(b)) },
     { key: "sum", label: tr("m.sum_down"), by: (a, b) => b.total - a.total },
     { key: "last", label: tr("m.last_purchase"), by: (a, b) => byText(b.last_purchase_at ?? "", a.last_purchase_at ?? "") },
   ],
-  plus: () => [create("invite", tr("m.invite_customer"), () => go("#/sales/customers?new=1"))],
+  plus: () => [create("invite", tr("m.invite_customer"), () => go("#/partners/customers?new=1"))],
 };
 
 /* Заказы онлайн */
@@ -644,15 +644,16 @@ export const LISTS: Record<string, ListDef<any, any, any> | undefined> = {
   "stock/revaluations": documents("revaluations"),
   "stock/inventory": inventory,
   "stock/places": places,
-  "stock/suppliers": suppliers,
+  "partners/suppliers": suppliers,
   "sales/checks": checks,
   "sales/promos": promoList,
-  "sales/customers": customers,
+  "partners/customers": customers,
   "sales/orders": orderList,
   "money/cash": shifts,
   "money/expenses": expenses,
   "staff/employees": employees,
   "staff/timesheet": payroll,
+  "partners/history": history("partners"),
   "sales/history": history("sales"),
   "stock/history": history("stock"),
   "money/history": history("money"),

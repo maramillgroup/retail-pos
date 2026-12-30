@@ -8,7 +8,7 @@ import { LISTS } from "../lists/defs";
 import { allowedFields, fieldOn, resetFields, setField } from "../lists/fields";
 import { Block, Btn, Line, Page, Switch } from "../ui/parts";
 
-const SECTIONS: Section[] = ["stock", "sales", "money", "staff"];
+const SECTIONS: Section[] = ["stock", "sales", "partners", "money", "staff"];
 /** «Фото товара» внутри документа, места и чека: у этих списков в строках фото нет, а у их товаров — есть. */
 const INSIDE: Record<string, PhotoList> = { "stock/products": "products", "stock/receipts": "receipts", "stock/writeoffs": "writeoffs", "stock/revaluations": "revaluations", "stock/places": "place", "sales/checks": "check" };
 

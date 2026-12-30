@@ -10,6 +10,7 @@ import { useStoredView } from "../stock/receipt/ReceiptDoc";
 import { CustomerPanel } from "./CustomerPanel";
 import { receiptNo } from "./Receipts";
 import { birthdayText, customerEvent, customerName, rulesVersion, sizesText } from "./customerModel";
+import { PARTNERS_HASH, partnersHref } from "../partners/links";
 
 interface TextColumn<T> extends Omit<Column<T>, "render"> {
   text: (r: T) => string;
@@ -75,7 +76,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
   }, [session, id, tick]);
   const c = d?.customer;
   const name = c ? customerName(c) : tr("sales.customer");
-  useCrumbs([{ label: tr("common.sales") }, { label: tr("common.customers"), href: "#/sales/customers" }, { label: name }]);
+  useCrumbs([{ label: tr("common.partners"), href: PARTNERS_HASH }, { label: tr("common.customers"), href: partnersHref("customers") }, { label: name }]);
   if (error) return <Banner kind="error">{error}</Banner>;
   if (!d || !c) return <Skeleton />;
 
@@ -157,7 +158,7 @@ export function CustomerScreen({ session, storeName, id, permissions, onLock }: 
               okLabel={tr("customers.erase_ok")}
               onConfirm={async (by) => {
                 await api.eraseCustomer(session, id, by);
-                window.location.hash = "#/sales/customers";
+                window.location.hash = partnersHref("customers");
               }}
               onClose={() => setErase(false)}
             />

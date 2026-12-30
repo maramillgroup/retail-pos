@@ -277,8 +277,9 @@ test("аудит b1.7: на 1440 и 1280 таблицы списков и кар
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const tab of tabs) {
-      await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
-      await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+      const [section, strip] = tab === "Поставщики" ? ["Контрагенты", "Разделы контрагентов"] : ["Склад", "Разделы склада"];
+      await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: section }).click();
+      await page.getByRole("navigation", { name: strip }).getByRole("link", { name: tab, exact: true }).click();
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
       await expect(page.locator(".uk-table-wrap").first()).toBeVisible();
       for (const w of await wideTables(page)) found.push(`${width} · ${tab}: ${w}`);
