@@ -124,7 +124,16 @@ pub async fn set_till(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceTillReque
     let who = super::confirm::confirm_by_any(db, ctx, Permission::SettingsDevices, by, Utc::now()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let was = devices::set_own_till(&mut tx, device_id, req.own_till, who.user_id).await?;
-    let word = |own: bool| Some(i18n::tr(if own { "device-till-own" } else { "device-till-shared" }).to_owned());
+    let word = |own: bool| {
+        Some(
+            (if own {
+                i18n::tr("device-till-own")
+            } else {
+                i18n::tr("device-till-shared")
+            })
+            .to_owned(),
+        )
+    };
     if let Some(change) = audit::Change::new("device_till", word(was), word(req.own_till)) {
         audit::record(
             &mut tx,
