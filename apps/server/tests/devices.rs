@@ -181,7 +181,24 @@ async fn personal_device_lets_only_its_owner_in() {
     let wrong = set(&app, &boss, &phone, None, (owner.user_id, "1111")).await;
     assert_eq!(wrong.body["code"], "wrong_pin");
 
-    // Открыта смена — владельца не меняют.
+    // Касса на телефоне — отдельная (ADR-0141); меняет её тот, у кого есть право «Устройства».
+    let till = async |auth: &str, own: bool| {
+        let path = format!("/auth/devices/{}/till", id_of(&phone));
+        post(
+            &app,
+            &path,
+            &[("authorization", auth)],
+            json!({ "own_till": own, "confirmation": { "by": "pin", "pin": by.1, "user_id": by.0 } }),
+        )
+        .await
+    };
+    assert_eq!(rows[1]["own_till"], false);
+    assert_eq!(till(&sale, true).await.status, StatusCode::FORBIDDEN);
+    let r = till(&boss, true).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    assert_eq!(list(boss.clone()).await.body[1]["own_till"], true);
+
+    // Открыта смена отдельной кассы — владельца не меняют.
     let open = json!({"cash_start": 0, "staff": [{"by": "pin", "pin": "5937", "user_id": seller.user_id}],
                       "confirmation": {"by": "pin", "pin": "5937", "user_id": seller.user_id}});
     let r = post(&app, "/pos/shifts/open", &[("authorization", &own)], open).await;

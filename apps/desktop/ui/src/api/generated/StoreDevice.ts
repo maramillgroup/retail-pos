@@ -15,4 +15,8 @@ this: boolean,
 /**
  * Последний раз было на связи; `None` — неизвестно: списком без связи ответил компьютер.
  */
-last_seen_at: string | null, shift_open: boolean, };
+last_seen_at: string | null, shift_open: boolean, 
+/**
+ * Отдельная касса: своя смена и свои наличные (ADR-0141); иначе — общая со всем магазином.
+ */
+own_till: boolean, };

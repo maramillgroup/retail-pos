@@ -3138,7 +3138,8 @@ async fn duty_marks_of_two_computers_agree() {
     assert!(r.status.is_success(), "{:?}", r.body);
     assert_eq!(on(&b).await, [(json!(me), json!(true))]);
     everyone().await;
-    assert_eq!(on(&a).await, [(json!(me), json!(false))]);
+    // Касса общая (ADR-0141): на первом он тоже в ней.
+    assert_eq!(on(&a).await, [(json!(me), json!(true))]);
     let r = close_shift(&b, 0).await;
     assert!(r.status.is_success(), "{:?}", r.body);
     everyone().await;
@@ -3679,9 +3680,20 @@ async fn shift_on(pool: &PgPool) -> Vec<String> {
     sqlx::query_scalar(sql).fetch_all(pool).await.unwrap()
 }
 
+/// Кассы на всех устройствах — отдельные (ADR-0141).
+async fn own_tills(central: &TestDb, pcs: &[&Pc]) {
+    let all = "UPDATE devices SET own_till = true";
+    sqlx::query(all).execute(&central.owner).await.unwrap();
+    for pc in pcs {
+        sqlx::query(all).execute(&pc.db.owner).await.unwrap();
+    }
+}
+
 /// На A открыта смена (100 000 тиын), продана пара и отложен чек, B всё это видит; потом A пропал, продав ещё пару.
+/// Кассы отдельные.
 async fn broken_register() -> (TestDb, Pc, Pc, Uuid, Value) {
     let (central, a, b, tenant) = two_linked().await;
+    own_tills(&central, &[&a, &b]).await;
     let sku = receipt(&a.app, &a.auth, "Туфли", "MOV-1", 10).await.body["lines"][0]["sku_id"].clone();
     let open = open_shift(&a, 100_000).await;
     assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
@@ -3985,7 +3997,315 @@ async fn factory_article_and_own_numbers_on_two_computers() {
     }
 }
 
-/// ADR-0094: телефон — отдельная касса прямо на сервере учёта. Номера чеков, смен и документов — со своим номером
+/// Вход на телефоне: своей базы у него нет, работает прямо на сервере учёта. Ответ — его заголовок сессии.
+async fn phone(central: &TestDb) -> String {
+    let capp = central.app();
+    let who = "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'owner'";
+    let owner: Uuid = sqlx::query_scalar(who).fetch_one(&central.owner).await.unwrap();
+    let body = json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Телефон", "platform": "android",
+                       "app_version": "0.1.0" });
+    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await;
+    assert_eq!(reg.status, StatusCode::OK, "{:?}", reg.body);
+    let head = [("x-device-token", reg.body["device_token"].as_str().unwrap())];
+    let body = json!({ "user_id": owner, "pin": PIN });
+    let login = call(&capp, "POST", "/api/v1/auth/login/pin", &head, Some(body)).await;
+    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
+    format!("Bearer {}", login.body["session_token"].as_str().unwrap())
+}
+
+fn cash_sale(sku: &Value) -> Value {
+    json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],
+            "payments": [{ "method": "cash", "amount": PAIR, "cash_given": PAIR }] })
+}
+
+/// ADR-0141: открытая смена одна на магазин. Второй компьютер и телефон продают в неё сразу, наличные общие, в чеке
+/// видно устройство; отложенный чек продолжают где угодно, но один раз; закрывают с любого устройства, остаток — общий.
+#[tokio::test]
+async fn one_shift_for_all_devices() {
+    let (central, a, b, tenant) = two_linked().await;
+    let capp = central.app();
+    let me = phone(&central).await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "SH-1", 10).await.body["lines"][0]["sku_id"].clone();
+    let open = open_shift(&a, 100_000).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    let id = open.body["shift"]["id"].clone();
+    sold_cash(&a, &sku).await;
+    a.meet().await;
+    b.meet().await;
+
+    // Второй компьютер: смена та же; «Открыть смену», нажатое до обмена, приводит в неё же.
+    let there = pos_state(&b).await;
+    assert_eq!(
+        (&there["shift"]["id"], &there["shift"]["cash_now"]),
+        (&id, &json!(100_000 + PAIR))
+    );
+    assert_eq!(there["elsewhere"], json!([]));
+    let again = open_shift(&b, 0).await;
+    assert_eq!((again.status, &again.body["shift"]["id"]), (StatusCode::OK, &id));
+    assert_eq!(again.body["staff"].as_array().unwrap().len(), 1);
+    sold_cash(&b, &sku).await;
+    park(&b, &sku).await;
+    b.meet().await;
+
+    // Телефон.
+    let get = async |path: &str| call(&capp, "GET", path, &[("authorization", &me)], None).await.body;
+    let state = get("/api/v1/pos/state").await;
+    assert_eq!(
+        (&state["shift"]["id"], &state["shift"]["cash_now"]),
+        (&id, &json!(100_000 + 2 * PAIR))
+    );
+    let sold = post(&capp, &me, "/api/v1/pos/checks", cash_sale(&sku)).await;
+    assert_eq!(
+        (sold.status, &sold.body["device"], &sold.body["shift_id"]),
+        (StatusCode::OK, &json!("Телефон"), &id),
+        "{:?}",
+        sold.body
+    );
+
+    // Отложенный на B продолжают на телефоне: там он под новым id, на B его больше нет.
+    let held = state["held"][0]["id"].as_str().unwrap().to_owned();
+    let r = post(&capp, &me, &format!("/api/v1/pos/checks/{held}/resume"), json!({})).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_ne!(r.body["id"], json!(held));
+    let twice = post(&capp, &me, &format!("/api/v1/pos/checks/{held}/resume"), json!({})).await;
+    assert_eq!(twice.status, StatusCode::CONFLICT, "{:?}", twice.body);
+    let mut pay = cash_sale(&sku);
+    pay["resumed"] = json!(true);
+    pay["id"] = json!(held);
+    b.meet().await;
+    let late = post(&b.app, &b.auth, "/api/v1/pos/checks", pay.clone()).await;
+    assert_eq!(late.status, StatusCode::CONFLICT, "{:?}", late.body);
+    pay["id"] = r.body["id"].clone();
+    let paid = post(&capp, &me, "/api/v1/pos/checks", pay).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+
+    // Закрывает B: перед этим получены продажи телефона и A. Насчитали по старым итогам — отказ с новой суммой.
+    sold_cash(&a, &sku).await;
+    a.meet().await;
+    once::before_till(&b.db.owner, &b.up, true).await.unwrap();
+    let total = 100_000 + 5 * PAIR;
+    let seen = json!({ "cash_counted": total, "cash_next": 70_000, "drop_held": false, "expected": total - PAIR });
+    let no = post(&b.app, &b.auth, "/api/v1/pos/shifts/current/close", seen.clone()).await;
+    assert_eq!(no.status, StatusCode::CONFLICT, "{:?}", no.body);
+    let mut ok = seen;
+    ok["expected"] = json!(total);
+    let closed = post(&b.app, &b.auth, "/api/v1/pos/shifts/current/close", ok).await;
+    assert_eq!(
+        (closed.status, &closed.body["cash_diff"]),
+        (StatusCode::OK, &json!(0)),
+        "{:?}",
+        closed.body
+    );
+    for pc in [&b, &a, &b] {
+        pc.meet().await;
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    assert_eq!(told(&central, "pos.shift_late").await, 0);
+    // Смены нет ни у кого, остаток на завтра у всех один.
+    for s in [pos_state(&a).await, pos_state(&b).await, get("/api/v1/pos/state").await] {
+        assert_eq!((&s["shift"], &s["cash_suggested"]), (&Value::Null, &json!(70_000)));
+    }
+    let no = post(&capp, &me, "/api/v1/pos/checks", cash_sale(&sku)).await;
+    assert_eq!(no.body["code"], "no_shift", "{:?}", no.body);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// ADR-0141: закрытие с двух устройств. A закрыл смену без связи, а на сервере её уже закрыли с телефона: действует
+/// первое, чеки A — в той же смене, пересчёт — отдельной строкой. Без связи общую смену закрывает только открывший.
+#[tokio::test]
+async fn a_shared_shift_is_closed_once() {
+    let (central, a, b, tenant) = two_linked().await;
+    let capp = central.app();
+    let me = phone(&central).await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "SH-2", 10).await.body["lines"][0]["sku_id"].clone();
+    assert_eq!(open_shift(&a, 0).await.status, StatusCode::OK);
+    sold_cash(&a, &sku).await;
+    a.meet().await;
+    b.meet().await;
+    a.meet().await;
+    for pc in [&a, &b] {
+        pc.up.online.store(false, Ordering::SeqCst);
+        wait_silent(&pc.db.owner, 60.0).await;
+        sold_cash(pc, &sku).await;
+    }
+    let no = close_shift(&b, 2 * PAIR).await;
+    assert_eq!(no.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", no.body);
+    wait_silent(&central.owner, 60.0).await;
+    let head = [("authorization", me.as_str())];
+    let rep = call(&capp, "GET", "/api/v1/pos/shifts/current/report", &head, None).await;
+    assert!(rep.body["waiting"]["computer"].is_string(), "{:?}", rep.body);
+    let body = json!({ "cash_counted": PAIR, "cash_next": 0, "drop_held": true });
+    let closed = post(&capp, &me, "/api/v1/pos/shifts/current/close", body).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    let own = close_shift(&a, 2 * PAIR).await;
+    assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
+
+    for pc in [&a, &b, &a] {
+        pc.up.online.store(true, Ordering::SeqCst);
+        pc.meet().await;
+    }
+    b.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    let sums: (i64, i64, i64) = sqlx::query_as("SELECT cash_expected, cash_counted, late_cash FROM shifts")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(sums, (PAIR, PAIR, 2 * PAIR));
+    let open: i64 = sqlx::query_scalar("SELECT count(*) FROM shift_staff WHERE ended_at IS NULL")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    assert_eq!(open, 0);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// ADR-0141: утром компьютер без связи открыл свою смену. Каждый продаёт в свою, обе закрываются как обычно, чеки не
+/// теряются; чужую вчерашнюю незакрытую смену без связи не ждут.
+#[tokio::test]
+async fn without_a_link_two_shared_shifts_are_closed_in_turn() {
+    let (central, a, b, tenant) = two_linked().await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "SH-3", 10).await.body["lines"][0]["sku_id"].clone();
+    assert_eq!(open_shift(&a, 0).await.status, StatusCode::OK);
+    for pc in [&a, &b] {
+        pc.meet().await;
+    }
+    b.up.online.store(false, Ordering::SeqCst);
+    wait_silent(&b.db.owner, 60.0).await;
+    local_sql(&b, "UPDATE shifts SET opened_at = opened_at - interval '2 days'").await;
+    sqlx::query("DELETE FROM sync_log WHERE tbl = 'shifts'")
+        .execute(&b.db.owner)
+        .await
+        .unwrap();
+    let late: bool = sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::time >= '06:00' FROM tenants")
+        .fetch_one(&b.db.owner)
+        .await
+        .unwrap();
+    // Ночью вчерашняя смена ещё идёт (ADR-0129): открывать нечего.
+    if late {
+        let st = pos_state(&b).await;
+        assert_eq!((&st["shift"], &st["offline"]), (&Value::Null, &json!(true)));
+        let open = open_shift(&b, 50_000).await;
+        assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+        sold_cash(&b, &sku).await;
+        sold_cash(&a, &sku).await;
+        b.up.online.store(true, Ordering::SeqCst);
+        for pc in [&b, &a, &b] {
+            pc.meet().await;
+        }
+        assert_eq!(shift_on(&central.owner).await.len(), 2);
+        // У каждого — своя, пока её не закроют.
+        assert_eq!(pos_state(&a).await["shift"]["cash_now"], PAIR);
+        assert_eq!(pos_state(&b).await["shift"]["cash_now"], 50_000 + PAIR);
+        assert_eq!(close_shift(&a, PAIR).await.body["cash_diff"], 0);
+        a.meet().await;
+        b.meet().await;
+        // На A осталась смена B: её закрывают с любого устройства.
+        assert_eq!(close_shift(&a, 50_000 + PAIR).await.body["cash_diff"], 0);
+        a.meet().await;
+        b.meet().await;
+        assert_eq!(pos_state(&b).await["shift"], Value::Null);
+        assert_eq!(told(&central, "pos.shift_late").await, 0);
+        let checks: i64 = sqlx::query_scalar("SELECT count(*) FROM pos_checks WHERE status = 'paid'")
+            .fetch_one(&central.owner)
+            .await
+            .unwrap();
+        assert_eq!((checks, tenant), (2, tenant));
+    }
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// ADR-0141: на B касса отдельная — своя смена и наличные, в общую он не попадает; остаток прошлой смены у каждой кассы
+/// свой. Отложенный чек, удалённый без связи на B, а на телефоне уже оплаченный, остаётся проданным.
+#[tokio::test]
+async fn a_separate_till_keeps_its_own_money() {
+    let (central, a, b, _) = two_linked().await;
+    let capp = central.app();
+    let me = phone(&central).await;
+    let sku = receipt(&a.app, &a.auth, "Туфли", "SH-4", 10).await.body["lines"][0]["sku_id"].clone();
+    assert_eq!(open_shift(&a, 100_000).await.status, StatusCode::OK);
+    a.meet().await;
+    b.meet().await;
+
+    // Отложен на телефоне: B его удаляет без связи, телефон в это время оплачивает.
+    let hold = json!({ "id": Uuid::now_v7(), "hold": true, "lines": [{ "sku_id": sku, "qty": 1 }], "payments": [] });
+    assert_eq!(
+        post(&capp, &me, "/api/v1/pos/checks", hold.clone()).await.status,
+        StatusCode::OK
+    );
+    b.meet().await;
+    let path = format!("/api/v1/pos/checks/{}/delete-held", hold["id"].as_str().unwrap());
+    let mut pay = cash_sale(&sku);
+    pay["id"] = hold["id"].clone();
+    pay["resumed"] = json!(true);
+    let paid = post(&capp, &me, "/api/v1/pos/checks", pay).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    let gone = post(
+        &b.app,
+        &b.auth,
+        &path,
+        json!({ "confirmation": { "by": "pin", "pin": PIN } }),
+    )
+    .await;
+    assert!(gone.status.is_success(), "{:?}", gone.body);
+    b.meet().await;
+    b.meet().await;
+    for p in [&central.owner, &b.db.owner] {
+        let left: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT c.status, (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id) FROM pos_checks c",
+        )
+        .fetch_all(p)
+        .await
+        .unwrap();
+        assert_eq!(left, [("paid".to_owned(), 1)]);
+    }
+
+    // Кассу B сделали отдельной.
+    let device: Uuid = sqlx::query_scalar("SELECT id FROM devices WHERE name = 'Windows'")
+        .fetch_one(&central.owner)
+        .await
+        .unwrap();
+    let own = json!({ "own_till": true, "confirmation": { "by": "pin", "pin": PIN } });
+    let r = post(&capp, &me, &format!("/api/v1/auth/devices/{device}/till"), own).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+    b.meet().await;
+    let st = pos_state(&b).await;
+    assert_eq!((&st["shift"], &st["cash_suggested"]), (&Value::Null, &Value::Null));
+    // Единственного в общей кассе отдельная не забирает (ADR-0128): в общей остаётся продавец.
+    sqlx::query(
+        "INSERT INTO shift_staff (id, tenant_id, shift_id, user_id, started_at, confirmed_by)
+         SELECT gen_random_uuid(), s.tenant_id, s.id, u.id, now(), 'pin'
+         FROM shifts s, users u JOIN roles r ON r.id = u.role_id WHERE s.status = 'open' AND r.code = 'seller'",
+    )
+    .execute(&central.owner)
+    .await
+    .unwrap();
+    b.meet().await;
+    let open = open_shift(&b, 5_000).await;
+    assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
+    sold_cash(&b, &sku).await;
+    b.meet().await;
+    a.meet().await;
+    assert_eq!(pos_state(&b).await["shift"]["cash_now"], 5_000 + PAIR);
+    assert_eq!(pos_state(&a).await["shift"]["cash_now"], 100_000 + PAIR);
+    let end = json!({ "cash_counted": 5_000 + PAIR, "cash_next": 3_000, "drop_held": true });
+    let closed = post(&b.app, &b.auth, "/api/v1/pos/shifts/current/close", end).await;
+    assert_eq!(closed.status, StatusCode::OK, "{:?}", closed.body);
+    assert_eq!(pos_state(&b).await["cash_suggested"], 3_000);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// ADR-0094: телефон с отдельной кассой — прямо на сервере учёта. Номера чеков, смен и документов — со своим номером
 /// телефона; смена и черновик переходят с телефона на компьютер и обратно, ждать «молчащий» телефон никто не должен.
 #[tokio::test]
 async fn a_phone_is_a_register_of_its_own() {
@@ -3993,24 +4313,8 @@ async fn a_phone_is_a_register_of_its_own() {
     let capp = central.app();
     let sku = receipt(&a.app, &a.auth, "Туфли", "PH-1", 10).await.body["lines"][0]["sku_id"].clone();
     a.meet().await;
-    let who = "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'owner'";
-    let owner: Uuid = sqlx::query_scalar(who).fetch_one(&central.owner).await.unwrap();
-    let body = json!({ "email": EMAIL, "password": PASSWORD, "device_name": "Телефон", "platform": "android",
-                       "app_version": "0.1.0" });
-    let reg = call(&capp, "POST", "/api/v1/auth/devices/register", &[], Some(body)).await;
-    assert_eq!(reg.status, StatusCode::OK, "{:?}", reg.body);
-    let token = reg.body["device_token"].as_str().unwrap().to_owned();
-    let body = json!({ "user_id": owner, "pin": PIN });
-    let login = call(
-        &capp,
-        "POST",
-        "/api/v1/auth/login/pin",
-        &[("x-device-token", &token)],
-        Some(body),
-    )
-    .await;
-    assert_eq!(login.status, StatusCode::OK, "{:?}", login.body);
-    let me = format!("Bearer {}", login.body["session_token"].as_str().unwrap());
+    let me = phone(&central).await;
+    own_tills(&central, &[&a, &b]).await;
     let get = async |path: &str| call(&capp, "GET", path, &[("authorization", &me)], None).await.body;
     let sale = || {
         json!({ "id": Uuid::now_v7(), "lines": [{ "sku_id": sku, "qty": 1 }],

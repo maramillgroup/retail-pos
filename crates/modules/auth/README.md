@@ -16,6 +16,7 @@
 | `GET /devices` | `settings.devices` | устройства магазина: общее или чьё, когда было на связи, открыта ли смена |
 | `POST /devices/{id}/unlink` | `settings.devices` + PIN или бейдж | отвязать другое устройство (ADR-0109); личное владельца — только он сам |
 | `POST /devices/{id}/owner` | `settings.devices` + PIN или бейдж | сделать устройство личным или общим |
+| `POST /devices/{id}/till` | `settings.devices` + PIN или бейдж | касса устройства: общая или отдельная (ADR-0141) |
 | `POST /devices/codes` | `settings.devices` + PIN или бейдж | одноразовый код для личного телефона сотрудника (ADR-0117) |
 | `POST /devices/codes/{user}/cancel` | `settings.devices` | отменить код |
 | `GET /lock-screen/users` | Device | сотрудники для экрана блокировки; на личном устройстве — только его владелец |

@@ -628,6 +628,20 @@ async fn history_search_return_series_and_late_z() {
     }
     let recent = get(&app, &owner, "/api/v1/pos/checks/search").await;
     assert_eq!(recent.body.as_array().map(Vec::len), Some(1), "{:?}", recent.body);
+    // Касса телефона (ADR-0145): в строке чека — первый товар с размером, в товарах — артикулы; возврат предлагается, пока есть что вернуть.
+    let first = recent.body[0]["first"].as_str().unwrap().to_owned();
+    let line0 = &sale.body["lines"][0];
+    assert!(!line0["article"].as_str().unwrap().is_empty(), "{line0:?}");
+    assert!(line0.get("factory_article").is_some(), "{line0:?}");
+    assert_eq!(
+        first,
+        format!(
+            "{} · {}",
+            line0["name"].as_str().unwrap(),
+            line0["size_label"].as_str().unwrap()
+        )
+    );
+    assert_eq!(recent.body[0]["returnable"], json!(true));
     // Дата чека — по времени магазина (Алматы), а не UTC: вечером по UTC там уже завтра.
     let today: chrono::NaiveDate =
         sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")
@@ -646,6 +660,16 @@ async fn history_search_return_series_and_late_z() {
     let ret = post(&app, &owner, "/api/v1/pos/returns", json!({ "id": Uuid::now_v7(), "original_check_id": a, "lines": [{ "line_id": line, "qty": 1 }], "reason_id": reason, "reason_text": null, "confirmation": pin(PIN) })).await;
     assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
     assert_eq!(ret.body["number"].as_i64(), Some(1));
+    let after = get(&app, &owner, "/api/v1/pos/checks/search").await;
+    let sold = after
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == json!(a))
+        .unwrap()
+        .clone();
+    assert_eq!(sold["returnable"], json!(false), "{sold:?}");
 
     // 273: история товара — продажа и возврат; «Продано за 30 дней» = 0.
     let card_id: Uuid = sqlx::query_scalar("SELECT product_id FROM skus WHERE id = $1")
@@ -1647,7 +1671,11 @@ async fn small_discount_goes_without_the_code() {
     let (sku, _, _) = receipt(&app, &owner).await;
     let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
-    // Продавец — на своём устройстве, со своей сменой.
+    // Продавец — на своём устройстве, с отдельной кассой и своей сменой (ADR-0141).
+    sqlx::query("UPDATE devices SET own_till = true")
+        .execute(&t.owner)
+        .await
+        .unwrap();
     let opened = post(&app, &seller, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
     sqlx::query("UPDATE roles SET discount_free_bp = 1000")
@@ -1771,13 +1799,13 @@ async fn cash_in_till_is_of_this_computer() {
     )
     .await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
-    // Второй компьютер открыл смену позже.
+    // Второй компьютер, с отдельной кассой, открыл смену позже.
     let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
     sqlx::query(
         "WITH d AS (INSERT INTO devices SELECT (jsonb_populate_record(d, jsonb_build_object(
-                        'id', gen_random_uuid(), 'receipt_series', 'ZZ', 'number', 77))).* FROM devices d LIMIT 1 RETURNING id)
-         INSERT INTO shifts (id, tenant_id, store_id, device_id, number, opened_at, opened_by, cash_start, status)
-         SELECT gen_random_uuid(), tenant_id, store_id, d.id, number + 1, opened_at + interval '1 minute', opened_by, 100, 'open'
+                        'id', gen_random_uuid(), 'receipt_series', 'ZZ', 'number', 77, 'own_till', true))).* FROM devices d LIMIT 1 RETURNING id)
+         INSERT INTO shifts (id, tenant_id, store_id, device_id, number, opened_at, opened_by, cash_start, status, own_till)
+         SELECT gen_random_uuid(), tenant_id, store_id, d.id, number + 1, opened_at + interval '1 minute', opened_by, 100, 'open', true
          FROM shifts, d",
     )
     .execute(&mut *tx)

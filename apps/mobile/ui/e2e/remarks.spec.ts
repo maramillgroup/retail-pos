@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { actions, closeShift, confirmPin, docStep, login, opener, pickPerson, readSeed, register, tile, watch } from "./helpers";
+import { actions, addGoods, closeShift, confirmPin, docStep, login, opener, part, pickPerson, readSeed, register, tile, watch } from "./helpers";
 
 // Замечания проверки b1.21 на телефонах (1102–1136).
 test.describe.configure({ mode: "serial" });
@@ -118,26 +118,25 @@ test("1104, 1109: отложенный чек и история смены — �
     await shift.getByRole("button", { name: "Открыть смену" }).click();
   }
   await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
-  await page.getByRole("searchbox").fill("кож");
-  await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first().click();
-  await page.getByRole("button", { name: /^Отложенные/ }).click();
-  await last().getByRole("button", { name: /Отложить/ }).click();
+  await addGoods(page, "кож", true);
+  await page.getByRole("button", { name: "Отложить", exact: true }).click();
   await expect(page.locator(".m-item")).toHaveCount(0);
-  await page.getByRole("button", { name: /^Отложенные/ }).click();
-  await expect(page.locator(".uk-rmk__item-box")).toBeVisible();
-  await inside(".uk-rmk__item-box");
+  await part(page, "Отложенные").click();
+  await expect(page.locator(".m-chk")).toBeVisible();
+  await inside(".m-chk");
+  await page.locator(".m-chk").click();
+  await inside(".m-item");
   await last().getByRole("button", { name: "Продолжить" }).click();
   await expect(page.locator(".m-item")).toHaveCount(1);
   await page.getByRole("button", { name: "Оплатить" }).click();
   await last().getByRole("radio", { name: "Карта" }).click();
   await last().getByRole("button", { name: "Провести оплату" }).click();
   await last().getByRole("button", { name: "Готово" }).click();
-  await page.locator(".m-pos .m-chips").getByRole("button", { name: "История" }).click();
-  const row = last().locator(".uk-prow").first();
-  await expect(row.locator(".uk-prow__value")).toContainText("₸");
-  await expect(last().locator("table")).toHaveCount(0);
+  await part(page, "Чеки").click();
+  await expect(page.locator(".m-chk strong").first()).toContainText("₸");
+  await inside(".m-chk");
+  await expect(page.locator("table")).toHaveCount(0);
   // Открытая смена держала бы сотрудника на этом устройстве, и другие проверки не смогли бы продавать.
-  await last().getByRole("button", { name: "Закрыть" }).click();
   await closeShift(page);
 });
 
