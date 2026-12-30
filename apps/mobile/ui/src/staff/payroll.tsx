@@ -68,31 +68,39 @@ interface PayRow {
 }
 
 /* Табель и зарплата: сотрудник — строка, справа — сколько осталось выплатить. */
-export const payroll: ListDef<Timesheet, PayRow> = {
+export const payroll: ListDef<Timesheet & { shown: TimesheetRow[] }, PayRow> = {
   key: "timesheet",
   icon: "staff",
-  load: (env, f) => api.timesheet(env.session, f.month || thisMonth()),
-  rows: (sheet) => sheet.rows.map((r) => ({ r, sheet })),
+  load: async (env, f) => {
+    const sheet = await api.timesheet(env.session, f.month || thisMonth());
+    // Роль — отбор строк; часы для проверки и закрытие месяца — по всем сотрудникам.
+    const roles = f.role?.split(";").filter(Boolean) ?? [];
+    return { ...sheet, shown: roles.length ? sheet.rows.filter((r) => roles.includes(r.role_id)) : sheet.rows };
+  },
+  rows: (sheet) => sheet.shown.map((r) => ({ r, sheet })),
   id: ({ r }) => r.user_id,
   match: ({ r }, q) => r.name.toLowerCase().includes(q),
   view: ({ r }) => view(r),
   name: tr("common.employee"),
   fields: [
-    { key: "role", label: tr("common.role"), off: true, text: ({ r }) => r.role_name },
+    { key: "role", label: tr("common.role"), off: true, text: ({ r }) => r.role_name, sort: ({ r }) => r.role_name },
     { key: "shifts", label: tr("m.shifts_hours"), text: ({ r }) => shiftsText(r) },
     { key: "scheme", label: tr("pay.scheme_col"), off: true, named: true, text: ({ r }) => schemeText(r.scheme) },
-    { key: "carry", label: tr("pay.carry"), off: true, text: ({ r }) => r.carry !== 0 && `${tr("pay.carry")} ${formatMoney(r.carry)}`, long: ({ r }) => formatMoney(r.carry) },
-    { key: "accrued", label: tr("pay.accrued"), text: ({ r }) => `${tr("pay.accrued")} ${formatMoney(r.accrued)}`, long: ({ r }) => formatMoney(r.accrued) },
-    { key: "paid", label: tr("pay.paid"), text: ({ r }) => r.paid !== 0 && `${tr("pay.paid")} ${formatMoney(r.paid)}`, long: ({ r }) => formatMoney(r.paid) },
+    { key: "carry", label: tr("pay.carry"), off: true, text: ({ r }) => r.carry !== 0 && `${tr("pay.carry")} ${formatMoney(r.carry)}`, long: ({ r }) => formatMoney(r.carry), sort: ({ r }) => r.carry },
+    { key: "accrued", label: tr("pay.accrued"), text: ({ r }) => `${tr("pay.accrued")} ${formatMoney(r.accrued)}`, long: ({ r }) => formatMoney(r.accrued), sort: ({ r }) => r.accrued },
+    { key: "paid", label: tr("pay.paid"), text: ({ r }) => r.paid !== 0 && `${tr("pay.paid")} ${formatMoney(r.paid)}`, long: ({ r }) => formatMoney(r.paid), sort: ({ r }) => r.paid },
     { key: "due", label: tr("pay.due"), at: "value" },
     { key: "state", label: tr("kit.status"), at: "tag" },
   ],
   href: ({ r, sheet }) => `#/staff/timesheet/${r.user_id}?month=${sheet.month}`,
   filter: {
-    none: { month: "" },
+    none: { month: "", role: "" },
     forms: trForms("staff.forms"),
     // Без выбора — текущий месяц.
-    fields: () => [{ key: "month", label: tr("pay.month"), at: "period", type: "one", empty: monthTitle(thisMonth()), options: monthChoices(thisMonth(), 23).slice(1) }],
+    fields: (sheet) => [
+      { key: "month", label: tr("pay.month"), at: "period", type: "one", empty: monthTitle(thisMonth()), options: monthChoices(thisMonth(), 23).slice(1) },
+      { key: "role", label: tr("common.role"), at: "who", type: "many", options: [...new Map((sheet?.rows ?? []).map((r) => [r.role_id, r.role_name]))] },
+    ],
   },
   sorts: [
     { key: "", label: tr("m.by_name"), by: (a, b) => a.r.name.localeCompare(b.r.name, "ru") },

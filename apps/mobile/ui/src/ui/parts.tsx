@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Icon, NoBreak, type IconName } from "@retail/ui-kit";
+import { Icon, NoBreak, PhotoViewer, type IconName } from "@retail/ui-kit";
 import { usePhotos } from "@desktop/modules/stock/receipt/photos";
 import { useBackLayer } from "../app/nav";
 import { useEnv } from "../app/env";
@@ -344,6 +344,47 @@ export function Photo({ id, size = "row", icon = "photo" }: { id: string | null;
     <span className="m-photo" data-size={size}>
       {url ? <img src={url} alt="" loading="lazy" /> : <Icon name={icon} size={size === "row" ? 22 : 44} />}
     </span>
+  );
+}
+
+/** Все фото записи: нажатие открывает крупно, следующие — стрелками. */
+export function Shots({ ids, title, large }: { ids: string[]; title: string; /** Первое — во всю ширину, остальные — рядом под ним. */ large?: boolean }) {
+  const env = useEnv();
+  if (!ids.length) return large ? <Photo id={null} size="large" icon="stock" /> : null;
+  const open = (start: number) => env.show((close) => <Viewer ids={ids} start={start} title={title} onClose={close} />);
+  const shot = (id: string, i: number, size: "row" | "large") => (
+    <button key={id} type="button" className="m-shot" aria-label={ids.length > 1 ? `${title}: ${tr("m.photo_n", { n: i + 1, total: ids.length })}` : title} onClick={() => open(i)}>
+      <Photo id={id} size={size} />
+    </button>
+  );
+  const small = large ? (ids.length > 1 ? ids : []) : ids;
+  return (
+    <>
+      {large && ids[0] && shot(ids[0], 0, "large")}
+      {small.length > 0 && <div className="m-shots">{small.map((id, i) => shot(id, i, "row"))}</div>}
+    </>
+  );
+}
+
+function Viewer({ ids, start, title, onClose }: { ids: string[]; start: number; title: string; onClose: () => void }) {
+  const { session } = useEnv();
+  const urls = usePhotos(session, ids);
+  useBackLayer(onClose);
+  return <PhotoViewer urls={urls} start={start} title={title} onClose={onClose} />;
+}
+
+/** Показатели над списком — по два в ряд. */
+export function Kpis({ items, label }: { items: { label: string; value: string; sub?: string }[]; label?: string }) {
+  return (
+    <div className="m-kpis" role={label ? "group" : undefined} aria-label={label}>
+      {items.map((c) => (
+        <div key={c.label} className="m-kpi">
+          {c.label}
+          <b>{c.value}</b>
+          {c.sub && <small>{c.sub}</small>}
+        </div>
+      ))}
+    </div>
   );
 }
 

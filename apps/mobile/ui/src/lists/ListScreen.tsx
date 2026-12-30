@@ -3,6 +3,7 @@ import { ConfirmDialog, Icon, PhoneContext, filtersDiffer, fold, otherLayout, pl
 import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { useFilters, type FilterDef } from "@desktop/app/filters";
+import { useServerTotals } from "@desktop/modules/stock/totals";
 import { act, type ActScreen } from "../app/Act";
 import { failText, useEnv, useLoad, type Env } from "../app/env";
 import { phoneKit } from "../app/kit";
@@ -14,7 +15,7 @@ import { Bar } from "../ui/Bar";
 import { FilterChoice } from "../ui/Filters";
 import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, type ActionItem } from "../ui/parts";
 import { RowBody, Swipe, type RowView, type SwipeAction } from "../ui/Row";
-import { rowOf, tableOf, type FieldDef } from "./fields";
+import { fieldSort, rowOf, sortFields, sortKey, sorterOf, tableOf, type FieldDef, type Totals } from "./fields";
 import { PrintRows, type PrintJob } from "./PrintRows";
 
 /** Значения фильтров; пусто — фильтра нет, несколько — через «;» (ADR-0102). */
@@ -75,6 +76,10 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   /** Черновик, который сотрудник может удалить: сдвигом или несколько сразу. */
   draft?: (r: R, env: Env) => boolean;
   drop?: (r: R, env: Env) => Promise<unknown>;
+  /** Выбранные строки: количество и сумма рядом с «Выбрано» — те же, что на компьютере. */
+  picked?: (rows: R[], env: Env, f: F, q: string) => string | Promise<string>;
+  /** «Итого» под таблицей выбранных строк при печати. */
+  sums?: (rows: R[], env: Env, f: F, q: string) => Totals | Promise<Totals>;
   /** Печать строк: этикетки или таблица списка. */
   print?: (rows: R[], env: Env) => PrintJob | null;
   plus?: (env: Env) => ActionItem[];
@@ -86,7 +91,7 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   /** Событие окна, по которому список загружается заново сразу. */
   reloadOn?: string;
   /** Над строками: сообщение с действием («Ноябрь закончился»). */
-  top?: (data: D, env: Env, reload: () => void) => ReactNode;
+  top?: (data: D, env: Env, reload: () => void, f: F) => ReactNode;
   empty?: string;
   icon?: IconName;
   /** В строках есть фото товара — его можно убрать в «Виде списков». */
@@ -214,9 +219,9 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
   const rows = useMemo(() => {
     if (!data) return [];
     const list = found(data, state.f);
-    const by = def.sorts?.find((s) => s.key === state.sort)?.by;
+    const by = sorterOf(def, state.sort, env) ?? def.sorts?.find((s) => s.key === state.sort)?.by;
     return by ? [...list].sort(by) : list;
-  }, [data, def, found, state]);
+  }, [data, def, found, state, env]);
 
   // Строки — порциями: у магазина их тысячи, а слабый телефон рисует все сразу больше десяти секунд.
   const [shown, setShown] = useState(back?.shown ?? PORTION);
@@ -262,6 +267,8 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
   }, [rest, shown, data]);
 
   const sorts = def.sorts ?? [];
+  const byField = sortFields(def, env);
+  const usual = sorts[0]?.label ?? tr("m.sort_usual");
   const current = useMemo(() => ({ ...state.f, [SORT]: state.sort }), [state]);
   const bar = useFilters<Filters>({
     filters: current,
@@ -281,7 +288,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     valid: def.filter?.valid,
     defs: [
       ...((def.filter?.fields(data, env) as FilterDef<Filters>[] | undefined) ?? []),
-      ...(sorts.length > 1
+      ...(sorts.length > 1 || byField.length > 0
         ? [
             {
               key: SORT,
@@ -290,7 +297,15 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
               type: "own" as const,
               none: {},
               text: () => "",
-              render: (f: Filters, change: (part: Filters) => void) => <FilterChoice label={tr("m.sort")} value={f[SORT] ?? ""} empty={sorts[0]?.label} options={sorts.slice(1).map((s) => [s.key, s.label] as const)} onChange={(v) => change({ [SORT]: v })} />,
+              render: (f: Filters, change: (part: Filters) => void) => {
+                const at = fieldSort(f[SORT] ?? "");
+                return (
+                  <>
+                    <FilterChoice label={tr("m.sort")} value={at?.value ?? f[SORT] ?? ""} empty={usual} options={[...sorts.slice(1).map((s) => [s.key, s.label] as const), ...byField.map((x) => [sortKey(x.key), x.label, tr("m.sort_by_column")] as const)]} onChange={(v) => change({ [SORT]: v })} />
+                    {at && <FilterChoice label={tr("m.sort_dir")} value={at.down ? "down" : ""} empty={tr("m.sort_up")} options={[["down", tr("m.sort_down")]]} onChange={(v) => change({ [SORT]: sortKey(at.value, v === "down") })} />}
+                  </>
+                );
+              },
             },
           ]
         : []),
@@ -298,18 +313,25 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
   });
 
   const chosen = picked ? rows.filter((r) => picked.has(def.id(r))) : [];
+  const pickedSum = useServerTotals(chosen.map(def.id), async () => (await def.picked?.(chosen, env, state.f, server)) ?? "");
   const isDraft = (r: R) => def.draft?.(r, env) ?? false;
   /** Несколько строк — таблицей списка: столбцы те же, что в «Виде списков»; у товаров и мест — ещё этикетки. */
-  const shareRows = (list: R[]) => {
+  const shareRows = async (list: R[]) => {
     const own = def.print?.(list, env);
-    setJob({ title, rows: [], table: own?.forms ? undefined : tableOf(def, list, env, def.name ?? tr("common.name")), ...own });
+    try {
+      const sums = own?.forms ? undefined : await def.sums?.(list, env, state.f, server);
+      setJob({ title, rows: [], table: own?.forms ? undefined : tableOf(def, list, env, def.name ?? tr("common.name"), sums), ...own });
+    } catch (e) {
+      const text = failText(env, e, tr("m.load_failed"));
+      if (text) env.toast(text);
+    }
   };
   const right = (r: R): SwipeAction[] => {
     if (def.person) return def.person(r, env).right;
     if (isDraft(r)) return [];
     const screen = def.act?.(r);
     if (def.act && !screen) return [];
-    return [{ key: "share", label: tr("kit.share"), icon: "share", tone: "main", run: () => (def.share ? def.share(r, env) : screen ? act(env, screen, def.id(r), "share") : shareRows([r])) }];
+    return [{ key: "share", label: tr("kit.share"), icon: "share", tone: "main", run: () => (def.share ? def.share(r, env) : screen ? act(env, screen, def.id(r), "share") : void shareRows([r])) }];
   };
   const left = (r: R): SwipeAction[] => {
     if (def.person) return def.person(r, env).left;
@@ -345,6 +367,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
           <IconBtn icon="close" label={tr("common.clear_selection")} onClick={() => setPicked(null)} />
           <h1>
             <span>{tr("m.selected", { n: chosen.length })}</span>
+            {pickedSum && <small>{pickedSum}</small>}
           </h1>
         </header>
       ) : search ? (
@@ -385,6 +408,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
         )}
         {error && <Failed text={error} onRetry={reload} />}
         {!data && !error && <Loading />}
+        {data && def.top && <div className="m-top">{def.top(data, env, reload, state.f)}</div>}
         {data && rows.length === 0 && (
           <Empty icon={def.icon} title={bar.on || asked ? tr("kit.nothing_found") : (def.empty ?? tr("m.empty_list"))}>
             {(bar.on || asked) && (
@@ -400,13 +424,13 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
             )}
           </Empty>
         )}
-        {data && def.top?.(data, env, reload)}
         <PhotosShown.Provider value={photos}>
           <div className="m-rows">
             {rows.slice(0, shown).map((r) => {
               const id = def.id(r);
               const v = rowOf(def, r, env);
-              const g = def.group?.(r) ?? "";
+              // Порядок по столбцу перемешивает разделы: заголовок над каждой строкой не нужен.
+              const g = fieldSort(state.sort) ? "" : (def.group?.(r) ?? "");
               const head = g !== group ? g : "";
               group = g;
               const selected = picked?.has(id);
@@ -442,7 +466,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
       {picked && (
         <Bar
           items={[
-            { icon: "share", label: tr("kit.share"), disabled: !chosen.length || chosen.every(isDraft), title: tr(chosen.length ? "m.draft_no_share" : "m.pick_rows"), onClick: () => shareRows(chosen) },
+            { icon: "share", label: tr("kit.share"), disabled: !chosen.length || chosen.every(isDraft), title: tr(chosen.length ? "m.draft_no_share" : "m.pick_rows"), onClick: () => void shareRows(chosen) },
             { icon: "readAll", label: tr("m.select_all"), onClick: () => setPicked(new Set(rows.map(def.id))) },
             ...(def.drop ? [{ icon: "trash" as const, label: tr("common.delete"), danger: true, disabled: !chosen.length || !chosen.every(isDraft), title: tr(chosen.length ? "m.only_drafts" : "m.pick_rows"), onClick: () => setDropping(chosen) }] : []),
           ]}
