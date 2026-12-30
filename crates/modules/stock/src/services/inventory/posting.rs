@@ -14,12 +14,12 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::calc::Regrade;
-use super::{Data, confirmed, in_status, load, result_rows, view_in};
+use super::{Data, confirmed, deciding, load, result_rows, view_in};
 use crate::repo::documents as docs;
 use crate::repo::inventory::{self as r, Doc, ResultRow};
 use crate::repo::ledger as reg;
 use crate::services::DocType;
-use crate::services::drafts::now_micros;
+use crate::services::drafts::{here, now_micros};
 use crate::services::posting::{Posting, currency, domain_err, publish, qty32, sku};
 use crate::services::record;
 
@@ -269,7 +269,7 @@ pub(super) async fn write_off(
         docs::insert_line(
             &mut *conn,
             docs::LineInsert {
-                id: Uuid::now_v7(),
+                id: Some(Uuid::now_v7()),
                 tenant_id: ctx.tenant_id,
                 document_id: id,
                 line_no: i16::try_from(n + 1).map_err(|e| AppError::Internal(e.to_string()))?,
@@ -375,7 +375,7 @@ pub(super) async fn adjust(
         docs::insert_line(
             &mut *conn,
             docs::LineInsert {
-                id: l.id,
+                id: Some(l.id),
                 tenant_id: ctx.tenant_id,
                 document_id: d.id,
                 line_no,
@@ -424,13 +424,14 @@ pub(super) async fn adjust(
     Ok(out)
 }
 
-pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> AppResult<InventoryView> {
+pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>, anyway: bool) -> AppResult<InventoryView> {
     let by = confirmed(db, ctx, c).await?;
     let user = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let store = ctx.device()?.store_id;
     r::lock_store(&mut tx, store).await?;
-    let d = in_status(&mut tx, ctx, id, "review").await?;
+    let d = deciding(&mut tx, ctx, id, "review").await?;
+    here(&mut tx, ctx, id, anyway).await?;
     let data = load(&mut tx, &d).await?;
     let at = now_micros();
     r::lock_reviews(&mut tx, store).await?;

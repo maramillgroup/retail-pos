@@ -46,6 +46,7 @@ import { NotifySettingsPage } from "../modules/notify/NotifySettingsPage";
 import { SaveNoteHost } from "../modules/settings/saveNote";
 import { SettingsAccess } from "../modules/settings/tabs";
 import { NOTICE_EVENT } from "./notice";
+import { UnsentAsk } from "./UnsentAsk";
 import { chime } from "./chime";
 import { LOOK_HASH, LookPage } from "../modules/settings/LookPage";
 import { AnalyticsSection } from "../modules/analytics/AnalyticsSection";
@@ -873,6 +874,7 @@ export function Shell({ me, session, onLock, onUnlink, onSecurity, onStore, stor
         <ProfilePanel session={session} name={me.display_name} role={me.role_name} onClose={() => setProfile(false)} />
       )}
       <LeaveGuardHost />
+      <UnsentAsk />
       <SaveNoteHost />
       {toast && <Toast message={toast} onDone={clearToast} />}
       {unknownCode && (

@@ -16,7 +16,7 @@ use contracts::stock::{
 use contracts::{Many, Permission};
 use module_money::services::gross::{Gross, Range, gross};
 use module_stock::services::import::Origin;
-use module_stock::services::{DocType, drafts, import, product_card, products, suppliers};
+use module_stock::services::{DeleteQuery, DocType, drafts, import, product_card, products, suppliers};
 use platform::{AppError, AppResult, Ctx, Db};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -887,7 +887,7 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: ReceiptArgs, found: &m
         Ok(d) => d,
         Err(e) => {
             if created {
-                drafts::delete(db, ctx, DocType::Receipt, id).await?;
+                drafts::delete(db, ctx, DocType::Receipt, id, &DeleteQuery::default()).await?;
             }
             return Err(e);
         }

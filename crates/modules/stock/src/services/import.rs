@@ -1072,7 +1072,7 @@ pub async fn apply_from(
         return Err(AppError::Validation(i18n::t!("rows-max", max = MAX_ROWS)));
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(input.version)).await?;
+    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, None).await?;
     let rows = without_cost(ctx, &input.rows);
     let checked = check_in(&mut tx, h.store_id, Some(id), &rows).await?;
     if checked.ready.is_empty() {
@@ -1189,7 +1189,7 @@ pub async fn apply_from(
             docs::insert_line(
                 &mut tx,
                 docs::LineInsert {
-                    id: Uuid::now_v7(),
+                    id: None,
                     tenant_id: ctx.tenant_id,
                     document_id: id,
                     line_no,

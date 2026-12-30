@@ -22,6 +22,7 @@ pub struct Doc {
     pub kind: String,
     pub status: String,
     pub currency: String,
+    pub created_by: Option<Uuid>,
     pub comment: Option<String>,
     pub created_at: DateTime<Utc>,
     pub posted_at: Option<DateTime<Utc>>,
@@ -31,7 +32,7 @@ pub struct Doc {
 
 const DOC: &str =
     "SELECT d.id, d.store_id, COALESCE(d.number, 0) AS number, COALESCE(d.inventory_kind, 'partial') AS kind,
-        d.status, d.currency::text AS currency, d.comment, d.created_at, d.posted_at, u.first_name, u.last_name
+        d.status, d.currency::text AS currency, d.created_by, d.comment, d.created_at, d.posted_at, u.first_name, u.last_name
     FROM documents d LEFT JOIN users u ON u.id = d.created_by WHERE d.doc_type = 'inventory'";
 
 /// `lock` — строка документа блокируется до конца транзакции.
@@ -700,6 +701,8 @@ pub async fn results(conn: &mut PgConnection, docs: &[Uuid]) -> AppResult<Vec<Re
 pub struct Review {
     pub id: Uuid,
     pub document_id: Uuid,
+    /// Кто начал инвентаризацию.
+    pub created_by: Option<Uuid>,
     pub number: i32,
     pub sku_id: Uuid,
     pub pair_sku_id: Option<Uuid>,
@@ -718,7 +721,7 @@ pub struct Review {
 /// Открытые строки «На проверке»: сначала те, у которых срок раньше. `product` — только одного товара.
 pub async fn open_reviews(conn: &mut PgConnection, store: Uuid, product: Option<Uuid>) -> AppResult<Vec<Review>> {
     Ok(sqlx::query_as(
-        "SELECT r.id, r.document_id, COALESCE(d.number, 0) AS number, r.sku_id, r.pair_sku_id, r.location_id,
+        "SELECT r.id, r.document_id, d.created_by, COALESCE(d.number, 0) AS number, r.sku_id, r.pair_sku_id, r.location_id,
                 l.code AS place_code, r.kind, r.qty_book, r.qty_fact, r.qty_diff, r.cost_diff, r.due_at,
                 u.first_name, u.last_name
          FROM inventory_reviews r JOIN documents d ON d.id = r.document_id

@@ -14,11 +14,12 @@ use domain::pricing;
 use domain::{Currency, Money};
 use module_catalog::{NewProduct, NewSku, SkuInfo};
 use module_core::audit::{self, Action, Confirmed};
+use module_core::links;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{DocType, check_price, check_tiyn, doc_date, max_len, opt, parse_date, record};
+use super::{DeleteQuery, DocType, check_price, check_tiyn, doc_date, max_len, opt, parse_date, record};
 use crate::repo::{documents as r, ledger};
 
 const MAX_LINES: usize = 2000;
@@ -62,7 +63,9 @@ pub async fn create(db: &Db, ctx: &Ctx, t: DocType, input: &DocumentInput) -> Ap
 /// Сохранение черновика целиком. Проведённый документ не меняется (ТЗ 7.1).
 pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInput) -> AppResult<DocumentView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let h = lock_draft(&mut tx, ctx, t, id, input.version).await?;
+    // С `base` чужая правка — не помеха: из запроса берётся только изменённое (ADR-0137).
+    let version = input.version.filter(|_| input.base.is_none());
+    let h = lock_draft(&mut tx, ctx, t, id, version).await?;
     let before = r::lines(&mut tx, id).await?;
     let head_before: HeadRow = sqlx::query_as(
         "SELECT doc_date, supplier_id, supplier_doc_no, supplier_doc_date, comment FROM documents WHERE id = $1",
@@ -70,7 +73,13 @@ pub async fn save(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, input: &DocumentInpu
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
+    let merged = match &input.base {
+        Some(base) => Some(join(&mut tx, t, id, base, input, &before).await?),
+        None => None,
+    };
+    let input = merged.as_ref().unwrap_or(input);
     write_draft(&mut tx, ctx, t, id, h.store_id, input).await?;
+    changed_here(&mut tx, id).await?;
     let changes = line_changes(&mut tx, &before, input).await?;
     let after = r::lines(&mut tx, id).await?;
     let head_after: HeadRow = sqlx::query_as(
@@ -319,7 +328,7 @@ pub async fn add_new_product(db: &Db, ctx: &Ctx, id: Uuid, p: &NewProductInput) 
     check_cost_right(ctx, p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_new_product_tiyn(&mut tx, p).await?;
-    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, None).await?;
     check_unit_owner(&mut tx, by, p).await?;
     check_similar(&mut tx, h.store_id, id, p, None).await?;
     let created = insert_new_product(&mut tx, ctx, id, &h, p).await?;
@@ -354,7 +363,7 @@ pub async fn replace_new_product(
     check_cost_right(ctx, p)?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     check_new_product_tiyn(&mut tx, p).await?;
-    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, Some(p.version)).await?;
+    let h = lock_draft(&mut tx, ctx, DocType::Receipt, id, None).await?;
     check_unit_owner(&mut tx, by, p).await?;
     // Без права «видеть себестоимость» закупка товара остаётся прежней (замечание 132 к b1.6).
     let mut p = p.clone();
@@ -537,7 +546,7 @@ async fn insert_new_product(
         r::insert_line(
             &mut *tx,
             r::LineInsert {
-                id: Uuid::now_v7(),
+                id: None,
                 tenant_id: ctx.tenant_id,
                 document_id: id,
                 line_no,
@@ -559,9 +568,14 @@ async fn insert_new_product(
 }
 
 /// Удаление черновика — физическое, с записью в аудит (ТЗ 7.1); черновик после отмены проведения — тоже.
-pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<()> {
+/// `empty` — пустой черновик, с которого ушли: удаляется только свой и только если он всё ещё пуст (ADR-0137).
+pub async fn delete(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, how: &DeleteQuery) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_draft(&mut tx, ctx, t, id, None).await?;
+    if how.empty && (h.created_by != Some(ctx.user()?) || !r::lines(&mut tx, id).await?.is_empty()) {
+        return Ok(());
+    }
+    here(&mut tx, ctx, id, how.anyway).await?;
     // После отмены проведения документ — обычный черновик: удаляется, как любой (ADR-0036 п. 6). Движения и сторно
     // отменённого проведения в учёте остаются; удаление — в журнале действий с отметкой, что документ проводился.
     let was_posted = r::posted_at(&mut tx, id).await?.is_some();
@@ -652,6 +666,8 @@ pub async fn list(db: &Db, ctx: &Ctx, t: DocType, f: &DocumentFilter) -> AppResu
             .map(|d| {
                 let is_receipt = d.doc_type == DocType::Receipt.code();
                 DocumentSummary {
+                    editable: d.status == "draft" && super::may(ctx, t.draft_permission(), d.created_by),
+                    can_unpost: d.status == "posted" && super::may(ctx, Permission::StockUnpost, d.created_by),
                     id: d.id,
                     doc_type: d.doc_type,
                     number: d.number,
@@ -779,9 +795,7 @@ pub(crate) async fn lock_draft(
     let h = lock_doc(conn, ctx, t, id).await?;
     // Право черновика «свои» (продавец) — только свои черновики: чужой не правится и не удаляется (замечание 134
     // к b1.6, ADR-0035).
-    if !ctx.granted.all(t.draft_permission()) && h.created_by != Some(ctx.user()?) {
-        return Err(AppError::Forbidden);
-    }
+    super::must(ctx, t.draft_permission(), h.created_by)?;
     if h.status != "draft" {
         return Err(AppError::Validation(i18n::tr("document-posted-locked").into()));
     }
@@ -794,20 +808,37 @@ pub(crate) async fn lock_draft(
 pub(crate) async fn lock_doc(conn: &mut PgConnection, ctx: &Ctx, t: DocType, id: Uuid) -> AppResult<r::Header> {
     let store = ctx.store()?;
     match r::lock(conn, id).await? {
-        Some(h) if h.store_id == store && h.doc_type == t.code() => {
-            here(conn, id).await?;
-            Ok(h)
-        }
+        Some(h) if h.store_id == store && h.doc_type == t.code() => Ok(h),
         _ => Err(AppError::NotFound),
     }
 }
 
-/// Документ меняют, проводят и отменяют только на компьютере, где он начат (вопрос 129, ADR-0063).
-pub(crate) async fn here(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+/// Проводят, отменяют и удаляют документ один раз (ADR-0137). На сервере учёта — с отметкой, что документ занят (телефон
+/// работает прямо на нём). На компьютере при связи отметку заранее ставит обмен (`module_sync::local::claim`), и документ
+/// числится за ним; без связи проводить можно только то, что последним меняли здесь.
+pub(crate) async fn here(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, anyway: bool) -> AppResult<()> {
+    if links::on_server(&mut *conn).await? {
+        let d = ctx.device()?;
+        if links::claim(&mut *conn, d.store_id, d.device_id, id, anyway).await? {
+            links::claim(&mut *conn, d.store_id, d.device_id, id, true).await?;
+        }
+        // Операция идёт в этой же транзакции под блокировкой документа: ждать после неё некого.
+        links::unclaim(conn, id).await?;
+        return Ok(());
+    }
     match r::elsewhere(conn, id).await? {
         Some(name) => Err(AppError::Conflict(i18n::t!("document-elsewhere", name = name))),
         None => Ok(()),
     }
+}
+
+/// Черновик изменили на телефоне: он за телефоном, и компьютер без связи его не проведёт (ADR-0137). Кто менял на
+/// компьютере, сервер отметит при обмене.
+async fn changed_here(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    if links::on_server(&mut *conn).await? {
+        r::set_node(conn, id).await?;
+    }
+    Ok(())
 }
 
 /// Шапка и строки черновика с проверкой по виду документа.
@@ -947,34 +978,111 @@ async fn write_draft(
         rows.push(row);
     }
 
-    r::delete_lines(conn, id).await?;
-    for (i, row) in rows.iter().enumerate() {
-        r::insert_line(
-            conn,
-            r::LineInsert {
-                id: Uuid::now_v7(),
-                tenant_id: ctx.tenant_id,
-                document_id: id,
-                line_no: i16::try_from(i + 1).map_err(|_| AppError::Internal(i18n::tr("line-number").into()))?,
-                sku_id: row.sku_id,
-                qty: row.qty,
-                unit_cost: row.unit_cost,
-                sale_price: row.sale_price,
-                new_price: row.new_price,
-                location_id: row.location_id,
-                reason_id: row.reason_id,
-                reason_text: row.reason_text.as_deref(),
-                comment: row.comment.as_deref(),
-                photo_file_ids: &row.photo_file_ids,
-            },
-        )
-        .await?;
+    // Строка остаётся той же строкой: правки с разных устройств складываются по строкам (ADR-0137).
+    let mut old: HashMap<LineKey, r::LineRow> = r::lines(conn, id)
+        .await?
+        .into_iter()
+        .map(|l| (line_key(t, l.sku_id, l.reason_id, l.reason_text.as_deref()), l))
+        .collect();
+    let mut kept = Vec::with_capacity(rows.len());
+    for row in &rows {
+        kept.push(old.remove(&line_key(t, row.sku_id, row.reason_id, row.reason_text.as_deref())));
+    }
+    r::delete_lines(conn, &old.into_values().map(|l| l.id).collect::<Vec<_>>()).await?;
+    for (i, (row, was)) in rows.iter().zip(kept).enumerate() {
+        let line = r::LineInsert {
+            id: None,
+            tenant_id: ctx.tenant_id,
+            document_id: id,
+            line_no: i16::try_from(i + 1).map_err(|_| AppError::Internal(i18n::tr("line-number").into()))?,
+            sku_id: row.sku_id,
+            qty: row.qty,
+            unit_cost: row.unit_cost,
+            sale_price: row.sale_price,
+            new_price: row.new_price,
+            location_id: row.location_id,
+            reason_id: row.reason_id,
+            reason_text: row.reason_text.as_deref(),
+            comment: row.comment.as_deref(),
+            photo_file_ids: &row.photo_file_ids,
+        };
+        match was {
+            Some(l) => r::update_line(conn, l.id, line).await?,
+            None => {
+                r::insert_line(conn, line).await?;
+            }
+        }
     }
     // Переоценка — на весь товар: остальные размеры с остатком добавляются строками (ADR-0022 п. 2).
     if t == DocType::Revalue {
         r::revalue_sync(conn, store, Some(id)).await?;
     }
     r::recalc_totals(conn, id).await
+}
+
+/// Черновики, правки которых пришли с компьютеров, — после приёма пакета.
+pub async fn settle(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<()> {
+    r::settle_drafts(conn, ids).await
+}
+
+/// Одна строка документа: размер, у списания — ещё и причина (ADR-0019 п. 3).
+type LineKey = (Uuid, Option<Uuid>, Option<String>);
+
+fn line_key(t: DocType, sku: Uuid, reason: Option<Uuid>, words: Option<&str>) -> LineKey {
+    match t {
+        DocType::Writeoff => (sku, reason, opt(words)),
+        _ => (sku, None, None),
+    }
+}
+
+/// Правка сотрудника поверх того, что в документе сейчас (ADR-0137): `base` — каким он документ получил.
+async fn join(
+    conn: &mut PgConnection,
+    t: DocType,
+    id: Uuid,
+    base: &DocumentInput,
+    mine: &DocumentInput,
+    lines: &[r::LineRow],
+) -> AppResult<DocumentInput> {
+    let d = r::view(&mut *conn, id).await?.ok_or(AppError::NotFound)?;
+    let now = DocumentInput {
+        version: None,
+        doc_date: d.doc_date.to_string(),
+        supplier_id: d.supplier_id,
+        supplier_doc_no: d.supplier_doc_no,
+        supplier_doc_date: d.supplier_doc_date.map(|x| x.to_string()),
+        reason_id: d.reason_id,
+        comment: d.comment,
+        lines: lines
+            .iter()
+            .map(|l| LineInput {
+                sku_id: l.sku_id,
+                qty: Some(l.qty),
+                unit_cost: l.unit_cost,
+                sale_price: Some(l.sale_price),
+                new_price: l.new_price,
+                location_id: l.location_id,
+                reason_id: l.reason_id,
+                reason_text: l.reason_text.clone(),
+                comment: l.comment.clone(),
+                photo_file_ids: l.photo_file_ids.clone(),
+            })
+            .collect(),
+        base: None,
+    };
+    let skus: Vec<Uuid> = mine.lines.iter().chain(&now.lines).map(|l| l.sku_id).collect();
+    let products: HashMap<Uuid, Uuid> = module_catalog::sku_infos(conn, &skus)
+        .await?
+        .into_iter()
+        .map(|i| (i.sku_id, i.product_id))
+        .collect();
+    Ok(super::join::join(
+        base,
+        mine,
+        now,
+        |l| line_key(t, l.sku_id, l.reason_id, l.reason_text.as_deref()),
+        |sku| products.get(&sku).copied().unwrap_or(sku),
+    ))
 }
 
 struct LineData {
@@ -1275,15 +1383,18 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
             }),
         }
     }
-    let elsewhere = r::elsewhere(conn, id).await?;
+    let others = match ctx.device() {
+        Ok(device) => links::also_here(conn, id, device.device_id).await?,
+        Err(_) => Vec::new(),
+    };
     let editable = d.status == "draft"
-        && elsewhere.is_none()
-        && DocType::from_code(&d.doc_type).is_some_and(|t| {
-            ctx.granted.has(t.draft_permission())
-                && (ctx.granted.all(t.draft_permission()) || (d.created_by.is_some() && d.created_by == ctx.user_id))
-        });
+        && DocType::from_code(&d.doc_type).is_some_and(|t| super::may(ctx, t.draft_permission(), d.created_by));
+    let can_post = d.status == "draft"
+        && DocType::from_code(&d.doc_type).is_some_and(|t| super::may(ctx, t.post_permission(), d.created_by));
+    let can_unpost = d.status == "posted" && super::may(ctx, Permission::StockUnpost, d.created_by);
     Ok(DocumentView {
-        elsewhere,
+        elsewhere: None,
+        others,
         qty_units: units,
         lines: lines
             .into_iter()
@@ -1382,6 +1493,8 @@ pub(crate) async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> App
         author: author(d.author_first, d.author_last),
         version: d.version,
         editable,
+        can_post,
+        can_unpost,
     })
 }
 

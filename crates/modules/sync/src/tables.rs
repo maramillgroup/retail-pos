@@ -122,6 +122,8 @@ pub const NOT_COPIED: &[&str] = &[
     "sync_epochs",
     "backups",
     "sync_feed",
+    // Кто сейчас проводит документ (ADR-0137) — только сервер учёта.
+    "document_claims",
     // Связь компьютеров (ADR-0062): на сервере и на каждом ПК — своя.
     "device_links",
     "storefront_settings",

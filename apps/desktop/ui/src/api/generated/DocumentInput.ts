@@ -2,7 +2,8 @@
 import type { LineInput } from "./LineInput";
 
 /**
- * Сохранение черновика целиком (автосохранение, ТЗ 7.1). `version` — из последнего ответа:
- * если документ уже изменили на другом компьютере, сервер ответит конфликтом версий.
+ * Сохранение черновика целиком (автосохранение, ТЗ 7.1). `base` — каким программа получила документ: сервер берёт из
+ * запроса только то, что сотрудник изменил, чужие правки остаются (ADR-0137). Программы до ADR-0137 `base` не
+ * присылают: у них при чужой правке — конфликт по `version`.
  */
-export type DocumentInput = { version: number | null, doc_date: string, supplier_id: string | null, supplier_doc_no: string | null, supplier_doc_date: string | null, reason_id: string | null, comment: string | null, lines: Array<LineInput>, };
+export type DocumentInput = { version: number | null, doc_date: string, supplier_id: string | null, supplier_doc_no: string | null, supplier_doc_date: string | null, reason_id: string | null, comment: string | null, lines: Array<LineInput>, base?: DocumentInput, };

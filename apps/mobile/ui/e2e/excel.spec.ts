@@ -21,14 +21,8 @@ let page: Page;
 let errors: string[];
 let open: (hash: string) => Promise<void>;
 
-/** Удалить открытый черновик: «+» открывает начатую приёмку, а нужна пустая. Начатую на другом телефоне сначала забирают. */
+/** Удалить открытый черновик: «+» открывает начатую приёмку, а нужна пустая. */
 async function drop() {
-  const take = page.getByRole("button", { name: "Продолжить здесь" });
-  if (await take.count()) {
-    await take.click();
-    await page.getByRole("dialog").getByRole("button", { name: "Продолжить здесь" }).click();
-    await expect(take).toHaveCount(0);
-  }
   await actions(page).getByRole("button", { name: /Удалить/ }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: /Удалить/ }).click();
   await expect(page.locator(".m-steps")).toHaveCount(0);
