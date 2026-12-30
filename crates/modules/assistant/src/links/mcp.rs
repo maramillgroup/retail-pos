@@ -11,11 +11,14 @@ use platform::{AppError, AppResult, AppState};
 use reqwest::Url;
 use serde_json::{Value, json};
 
-use super::{Link, base};
+use super::{Link, base, tables};
 use crate::tools::{self, By, Found};
 use crate::{chat, mask, settings};
 
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+/// Строк в одной приёмке, набранной построчно, — не больше: длинная таблица идёт целиком (`tables`), иначе каждая
+/// строка — сотни токенов владельца (ADR-0144).
+const MAX_LINES: usize = 20;
 const VERSION_HEADER: &str = "mcp-protocol-version";
 
 const BAD_REQUEST: i32 = -32600;
@@ -75,7 +78,7 @@ pub async fn handle(State(st): State<AppState>, headers: HeaderMap, body: Bytes)
         "kk" => i18n::Lang::Kk,
         _ => i18n::current(),
     };
-    let answer = i18n::scope(lang, answer(&st, &link, &set, method, &params)).await?;
+    let answer = i18n::scope(lang, answer(&st, &link, &set, &base, method, &params)).await?;
     Ok(Json(match answer {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
         Err((code, text)) => error(id, code, text),
@@ -99,6 +102,7 @@ async fn answer(
     st: &AppState,
     link: &Link,
     set: &AssistantSettings,
+    base: &str,
     method: &str,
     params: &Value,
 ) -> AppResult<Result<Value, (i32, &'static str)>> {
@@ -116,10 +120,15 @@ async fn answer(
         }
         "ping" => Ok(json!({})),
         "tools/list" => {
-            let tools: Vec<Value> = tools::list(&link.ctx, set)
+            let mut all = tools::list(&link.ctx, set);
+            all.extend(tables::list(link, set));
+            let tools: Vec<Value> = all
                 .into_iter()
-                .map(|t| {
-                    let read = !tools::drafts(&t.name);
+                .map(|mut t| {
+                    if t.name == "create_receipt_draft" {
+                        t.schema["properties"]["lines"]["maxItems"] = json!(MAX_LINES);
+                    }
+                    let read = !tools::drafts(&t.name) && !tables::has(&t.name);
                     json!({
                         "name": t.name,
                         "description": t.description,
@@ -131,20 +140,37 @@ async fn answer(
             Ok(json!({ "tools": tools }))
         }
         "tools/call" => match params.get("name").and_then(Value::as_str) {
-            Some(name) => Ok(call(st, link, set, name, params.get("arguments").unwrap_or(&Value::Null)).await?),
+            Some(name) => Ok(call(
+                st,
+                link,
+                set,
+                base,
+                (name, params.get("arguments").unwrap_or(&Value::Null)),
+            )
+            .await?),
             None => Err((BAD_PARAMS, "Tool name is required")),
         },
         _ => Err((NO_METHOD, "Method not found")),
     })
 }
 
-async fn call(st: &AppState, link: &Link, set: &AssistantSettings, name: &str, input: &Value) -> AppResult<Value> {
+async fn call(
+    st: &AppState,
+    link: &Link,
+    set: &AssistantSettings,
+    base: &str,
+    (name, input): (&str, &Value),
+) -> AppResult<Value> {
     let by = By::Link {
         id: link.id,
         service: &link.service,
     };
     let mut found = Found::default();
-    let done = tools::run(&st.db, &link.ctx, set, by, (name, input), &mut found).await;
+    let done = if tables::has(name) {
+        tables::run(st, link, set, base, (name, input), &mut found).await
+    } else {
+        tools::run(&st.db, &link.ctx, set, by, (name, input), &mut found).await
+    };
     if !found.cards.is_empty() {
         let mut tx = st.db.tenant_tx(link.ctx.tenant_id).await?;
         for c in &found.cards {
