@@ -56,6 +56,18 @@ export function securityParts(can: string[], phone = false): { key: SecurityPart
   ];
 }
 
+export type PrintPart = "checks" | "labels" | "docs";
+
+/** Части «Печати» (ADR-0112 п. 10): принтер — рядом с тем, что на нём печатают. */
+export function printParts(): { key: PrintPart; label: string; href: string }[] {
+  const root = "#/settings/print";
+  return [
+    { key: "checks", label: tr("sales.checks"), href: root },
+    { key: "labels", label: tr("common.labels"), href: `${root}/labels` },
+    { key: "docs", label: tr("search.documents"), href: `${root}/docs` },
+  ];
+}
+
 /** Раздел «Настройки» есть в меню: личные «Уведомления» и «Внешний вид» открываются и без него — из профиля. */
 export function opensSettings(can: string[]): boolean {
   return ["settings.company", "settings.roles", "settings.security", "settings.devices", "settings.notify", "settings.assistant"].some((p) => can.includes(p));

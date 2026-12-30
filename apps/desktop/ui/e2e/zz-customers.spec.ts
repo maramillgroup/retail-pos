@@ -68,7 +68,7 @@ test("«Настройки › Контрагенты»: черновик пра
   await enter(page);
   await go(page, "#/settings/customers");
   // Пока правила не сохранены, регистрация закрыта (на повторном прогоне той же базы она уже открыта).
-  const rules = await openSetting(page, "Правила программы");
+  const rules = await openSetting(page, "Правила для покупателей");
   const publish = rules.getByRole("button", { name: "Сохранить и открыть регистрацию" });
   await expect(publish.or(rules.getByRole("button", { name: "Сохранить правила" }))).toBeVisible();
   if (await publish.isVisible()) {

@@ -236,7 +236,7 @@ test("604, 690: сдвиг этикетки двигает содержимое,
   expect(plain.color).toBe("rgb(0, 0, 0)");
   await printShot(page, plain.html, ".uk-lbl", info.outputPath("label.png"), 8);
 
-  await go(page, "#/settings/print");
+  await go(page, "#/settings/print/labels");
   const row = await openSetting(page, "Сдвиг этикетки", "Принтер этикеток");
   await expect(row).toContainText("Без сдвига");
   await pick(row, "Сдвиг этикетки", "Вправо на 1,5 мм");

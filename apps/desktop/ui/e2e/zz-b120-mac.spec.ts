@@ -48,7 +48,7 @@ async function covered(page: Page, stuck: Locator, low?: number) {
 
 test("824: при прокрутке в просвете над вкладками «Настроек» и шапкой формы не видно содержимого", async ({ page }) => {
   await enter(page);
-  await go(page, "#/settings/print");
+  await go(page, "#/settings/company");
   const tabs = page.locator(".uk-scr-page--set > .uk-stabs").first();
   await expect(tabs).toBeVisible();
   await covered(page, tabs);
