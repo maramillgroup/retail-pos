@@ -62,7 +62,7 @@ export function SettingsSection({
     ) : open.key === "security" ? (
       <SecurityPage session={session} company={company} roles={roles} own={owner} hash={hash} onSecurity={onSecurity} storeName={storeName} onUnlink={onUnlink} />
     ) : open.key === "print" ? (
-      <PrintPage session={session} roles={roles} company={company} storeName={storeName} />
+      <PrintPage session={session} roles={roles} company={company} storeName={storeName} hash={hash} />
     ) : open.key === "customers" ? (
       <CustomersPage session={session} storeName={storeName} roles={roles} />
     ) : open.key === "roles" ? (
