@@ -309,6 +309,7 @@ export const kk: Record<MobileKey, string> = {
   "m.act_missing": "Бұл жазба үшін әрекет қолжетімсіз",
   "m.draft_forms": "нобай|нобай|нобай",
   "m.deleted": "Жойылды",
+  "m.doc_gone": "Құжат жойылған",
   "m.delete_failed": "Жою мүмкін болмады",
   "m.delete_draft_q": "Нобайды жою керек пе?",
   "m.delete_drafts_q": "{n} жою керек пе?",

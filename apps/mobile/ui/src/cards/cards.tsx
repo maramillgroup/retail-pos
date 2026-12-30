@@ -312,7 +312,21 @@ function Refresh({ run }: { run: () => void }) {
 /** Черновик открывается для правки, проведённый — для просмотра: какой это документ, говорит сервер. */
 function Doc(p: CardProps) {
   const env = useEnv();
-  const { data, error, reload } = useLoad(p.id, () => api.document(env.session, p.id));
+  const { toast } = env;
+  const { parent } = p;
+  // Документа уже нет: черновик удалили — назад, откуда пришли, а не «не найдено» с «Повторить».
+  const [gone, setGone] = useState(false);
+  const { data, error, reload } = useLoad(p.id, () =>
+    api.document(env.session, p.id).catch((e: unknown) => {
+      if (e instanceof RequestError && e.status === 404) setGone(true);
+      throw e;
+    }),
+  );
+  useEffect(() => {
+    if (!gone) return;
+    toast(tr("m.doc_gone"));
+    goBack(parent);
+  }, [gone, toast, parent]);
   // Провели — тот же адрес показывает уже проведённый документ.
   const Posted = useCallback(() => <Refresh run={reload} />, [reload]);
   const steps = useMemo(() => ({ Draft: DocStepsScreen, Posted }), [Posted]);
@@ -320,7 +334,7 @@ function Doc(p: CardProps) {
   return (
     <>
       <Header title="" onBack={() => goBack(p.parent)} />
-      {error ? <Failed text={error} onRetry={reload} /> : <Loading />}
+      <div className="m-scroll">{error && !gone ? <Failed text={error} onRetry={reload} /> : <Loading />}</div>
     </>
   );
 }

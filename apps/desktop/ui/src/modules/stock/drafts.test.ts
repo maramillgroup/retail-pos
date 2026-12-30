@@ -43,6 +43,29 @@ describe("удаление черновика (замечание 1011)", () => 
     expect(del).toHaveBeenCalledTimes(1);
   });
 
+  it("поиск поверх пустого черновика его не удаляет: вернулись — черновик на месте, ушли дальше — удалён", () => {
+    const del = vi.spyOn(api, "dropEmptyDraft").mockResolvedValue(undefined);
+    const to = (hash: string) => {
+      window.history.replaceState(null, "", hash);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    };
+    const search = () => {
+      const d = renderHook(() => useDropEmptyDraft("s", "writeoffs", "g", true));
+      window.history.replaceState(null, "", "#/search");
+      d.unmount();
+    };
+    search();
+    to("#/stock/writeoffs/g");
+    to("#/home");
+    expect(del).not.toHaveBeenCalled();
+    search();
+    to("#/scan");
+    expect(del).not.toHaveBeenCalled();
+    to("#/stock/products/p");
+    to("#/home");
+    expect(del).toHaveBeenCalledTimes(1);
+  });
+
   it("«Новая приёмка» сразу после ухода с пустой: сначала та удаляется, потом ищут открытый черновик", async () => {
     let gone: () => void = () => undefined;
     vi.spyOn(api, "dropEmptyDraft").mockReturnValue(new Promise((done) => (gone = () => done(undefined))));

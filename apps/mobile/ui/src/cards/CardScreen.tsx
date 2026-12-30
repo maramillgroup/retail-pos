@@ -60,7 +60,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
       return (
         <>
           <Header title="" onBack={back} />
-          {error ? <Failed text={error} onRetry={reload} /> : <Loading />}
+          <div className="m-scroll">{error ? <Failed text={error} onRetry={reload} /> : <Loading />}</div>
         </>
       );
     const current = m.sections.find((s) => s.key === tab) ?? m.sections[0];
