@@ -1,0 +1,78 @@
+[
+  {
+    "name": "request_table_file",
+    "description": "Файл Excel (.xlsx) или CSV с товарами — в приёмку целиком, без переписывания строк. Вызови сразу, когда владелец просит загрузить товары из файла: сам файл не читай и строки не переписывай. Вернёт table_id и одноразовую ссылку url на час. Если умеешь выполнять команды и файл у тебя есть — отправь его сам: curl -F \"file=@ПУТЬ\" \"url\". Команд нет или адрес недоступен — не повторяй, а дай владельцу ссылку: он откроет её, выберет файл и напишет тебе. Затем вызови receipt_from_table с этим table_id.",
+    "schema": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "receipt_from_table",
+    "description": "Черновик приёмки из целой таблицы: разбирает и проверяет строки сама программа. Источник — table_id из request_table_file или text: таблица, которую ты прочитал с фото. Сначала вызови без create: вернёт столбцы, сколько строк готово, ошибки и вопросы. Все строки сервер помнит: дальше передавай только table_id и то, что меняешь, — columns, defaults, replace, fix, skip. Когда вопросов нет, вызови с create=true. Вернул unmapped — реши в columns, что это за столбцы; в сомнении спроси владельца. Вернул similar — есть товары с тем же заводским артикулом: спроси, прибавить к карточке или создать новую. Вернул in_store — товар с таким своим артикулом уже есть: спроси, прибавить количество или пропустить. Ответы, цены и категории не угадывай.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "table_id": { "type": "string", "description": "id таблицы из прошлого ответа" },
+        "text": {
+          "type": "string",
+          "description": "Только для фото: вся таблица одним текстом. Первая строка — заголовки, столбцы через «;», ячейка с «;» — в кавычках. Заголовки: Артикул; Заводской артикул; Название; Категория; Тип; Пол; Сезон; Цвет; Бренд; Материал; Страна; Размеры; Закупочная цена; Цена продажи; Штрихкод; Проверить — только те, что есть на фото, и любые свои. Одна строка — одна модель одного цвета, размеры в одной ячейке: 36, 37×2, 38. В «Проверить» — что прочитано неуверенно. Нечитаемое не придумывай"
+        },
+        "columns": {
+          "type": "array",
+          "description": "Что в столбцах: поле программы, attr — своя характеристика, skip — не загружать",
+          "items": {
+            "type": "object",
+            "properties": {
+              "header": { "type": "string", "description": "Заголовок, как в файле" },
+              "field": { "type": "string", "enum": ["article", "factory", "name", "category", "type", "gender", "season", "color", "brand", "material", "country", "sizes", "cost", "price", "barcode", "doubt", "attr", "skip"], "description": "article — свой номер магазина, factory — артикул производителя, cost — закупочная цена, price — цена продажи" }
+            },
+            "required": ["header", "field"],
+            "additionalProperties": false
+          }
+        },
+        "defaults": {
+          "type": "array",
+          "description": "Одно значение всем строкам, где ячейка пуста: например, category = Обувь",
+          "items": {
+            "type": "object",
+            "properties": { "field": { "type": "string" }, "value": { "type": "string" } },
+            "required": ["field", "value"],
+            "additionalProperties": false
+          }
+        },
+        "replace": {
+          "type": "array",
+          "description": "Заменить значение поля во всех строках: например, category: «Обувь жен.» → «Обувь»",
+          "items": {
+            "type": "object",
+            "properties": { "field": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" } },
+            "required": ["field", "from", "to"],
+            "additionalProperties": false
+          }
+        },
+        "fix": {
+          "type": "array",
+          "description": "Исправить поле в одной строке. Поле choice — ответ владельца о похожем товаре: артикул карточки или new",
+          "items": {
+            "type": "object",
+            "properties": { "line": { "type": "integer" }, "field": { "type": "string" }, "value": { "type": "string" } },
+            "required": ["line", "field", "value"],
+            "additionalProperties": false
+          }
+        },
+        "skip": { "type": "array", "items": { "type": "integer" }, "description": "Номера строк, которые не загружать" },
+        "similar": { "type": "string", "enum": ["new", "skip"], "description": "Ответ владельца сразу на все похожие товары: new — новые карточки, skip — не загружать" },
+        "in_store": { "type": "string", "enum": ["add", "skip"], "description": "Ответ владельца о товарах, которые уже есть: add — прибавить количество, skip — не загружать" },
+        "merge_duplicates": { "type": "boolean", "description": "Одинаковые товары в разных строках — в одну: размеры складываются, цены остаются из первой" },
+        "skip_errors": { "type": "boolean", "description": "Владелец согласен загрузить без строк с ошибками" },
+        "markup_percent": { "type": "integer", "description": "Наценка на закупочную цену в процентах для новых товаров без цены продажи: 100 — вдвое дороже" },
+        "cost_from_price_markup": { "type": "integer", "description": "Только когда владелец сам попросил посчитать закупочную от цены продажи: наценка в процентах" },
+        "supplier": { "type": "string", "description": "Название поставщика" },
+        "supplier_doc_no": { "type": "string", "description": "Номер накладной" },
+        "supplier_doc_date": { "type": "string", "description": "Дата накладной, ГГГГ-ММ-ДД" },
+        "comment": { "type": "string", "description": "Комментарий к документу" },
+        "document_id": { "type": "string", "description": "id черновика, который ты создал раньше: добавить строки в него" },
+        "create": { "type": "boolean", "description": "true — создать черновик; без него — только проверка" }
+      },
+      "additionalProperties": false
+    }
+  }
+]
