@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import {
   Banner,
   CheckReceipt,
@@ -70,7 +70,6 @@ import {
   useNumbers,
   usePhone,
   useScanner,
-  type ConfirmBy,
   type Column,
   type PosLine,
 } from "@retail/ui-kit";
@@ -147,6 +146,8 @@ type Modal =
   | { kind: "promo" }
   | { kind: "remove"; sku: string; /** Убрать одну штуку, а не всю строку. */ one?: boolean }
   | { kind: "nostock" }
+  /** Один PIN-код на все скидки чека — перед оплатой (ADR-0142). */
+  | { kind: "sign" }
   | { kind: "return"; check: CheckView }
   | { kind: "find" }
   | { kind: "report" };
@@ -612,11 +613,11 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     setQuoteFailed(false);
     const t = window.setTimeout(() => {
       api
-        .quote(env.session, lines, { cash_part: partSent, customer_id: customer?.id, birthday, order_id: order?.id })
+        .quote(env.session, lines, { cash_part: partSent, customer_id: customer?.id, birthday, order_id: order?.id, check_id: checkId })
         .catch((e: unknown) => {
           // Чек стал меньше введённой наличной части — посчитать без неё: ошибка будет у поля.
           if (partSent === null || !(e instanceof RequestError) || e.status !== 422) throw e;
-          return api.quote(env.session, lines, { customer_id: customer?.id, birthday, order_id: order?.id });
+          return api.quote(env.session, lines, { customer_id: customer?.id, birthday, order_id: order?.id, check_id: checkId });
         })
         .then((r) => {
           if (!live) return;
@@ -642,7 +643,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, partSent, customer, birthday, order, env.session]);
+  }, [lines, partSent, customer, birthday, order, checkId, env.session]);
 
   // Поиск товара по названию или артикулу — список под полем скана (макет RMK).
   useEffect(() => {
@@ -893,8 +894,22 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       return;
     }
     if (pay === "mixed" && (partT === null || partBad)) return setPartAsked(true);
-    if (quote.shortages.length > 0 && noStock !== shortKey(quote)) return setModal({ kind: "nostock" });
-    setModal({ kind: "pay" });
+    if (waiting.length > 0) return setModal({ kind: "sign" });
+    afterSign();
+  };
+  /** Скидки, которые ставят сразу, а подтверждают перед оплатой: их называет сервер (ADR-0142). */
+  const waiting = (quote?.lines ?? []).filter((l) => l.confirm);
+  const afterSign = () => setModal({ kind: quote && quote.shortages.length > 0 && noStock !== shortKey(quote) ? "nostock" : "pay" });
+  const signed = () => {
+    setQuote((v) => v && { ...v, lines: v.lines.map((l) => ({ ...l, confirm: false })) });
+    afterSign();
+  };
+  /** Подтвердить некому или отказали — продать без этих скидок: оплата откроется с новой суммой. */
+  const sellWithout = () => {
+    const next = lines.map((l) => (waiting.some((w) => w.sku_id === l.sku_id) ? { ...l, discount: 0, discount_bp: null } : l));
+    setModal(null);
+    setLines(next);
+    setPayFor(next);
   };
   /** Сервер ответил «этот чек уже проведён, а прислали другое» — взять проведённый. */
   const posted = (e: unknown): Promise<CheckView> => {
@@ -1078,6 +1093,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       price: v ? formatMoney(v.price) : early?.price === undefined ? "…" : formatMoney(early.price),
       disc: v && v.discount > 0 ? `−${formatMoney(v.discount)}` : "",
       promo: v ? promoText(v) : undefined,
+      waits: v?.confirm ? tr("pos.discount_waits") : undefined,
       // Сумму считает сервер: до ответа известна только цена одной пары.
       sum: v ? formatMoney(v.amount) : early?.price !== undefined && l.qty === 1 ? formatMoney(early.price) : "…",
       noDisc: v?.prepaid ? tr("pos.order_no_discount") : undefined,
@@ -1093,6 +1109,9 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     lines,
     setLines,
     quote,
+    waiting,
+    signed,
+    sellWithout,
     birthday,
     setBirthday,
     checkId,
@@ -1347,6 +1366,7 @@ function Sale(props: SaleProps) {
               </PosButton>
               <PosPay label={issue ? tr("pos.issue_paid") : tr("pos.pay_total", { total: formatMoney(quote?.due ?? 0) })} disabled={!quote || lines.length === 0 || stopped !== null} onClick={payNow}>
                 {/* Поля — над способами: кнопки остаются на месте (замечание 533). */}
+                {sale.waiting.length > 0 && <PosNote small>{tr("pos.discount_sign_later")}</PosNote>}
                 {pay === "mixed" && (
                   <div className="uk-rmk__mixed">
                     <PosField
@@ -1450,6 +1470,9 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop, phoneLines
     lines,
     setLines,
     quote,
+    waiting,
+    signed,
+    sellWithout,
     birthday,
     setBirthday,
     checkId,
@@ -1497,6 +1520,7 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop, phoneLines
         />
       )}
       {modal?.kind === "done" && <DoneDialog env={env} look={look} check={modal.check} note={modal.note} onClose={() => setModal(null)} />}
+      {modal?.kind === "sign" && waiting.length > 0 && <DiscountsSign env={env} checkId={checkId} orderId={order?.id ?? null} lines={waiting} onSigned={signed} onWithout={sellWithout} onClose={() => setModal(null)} />}
       {modal?.kind === "nostock" && quote && (
         <PosActionConfirm
           group="no_stock"
@@ -1570,10 +1594,7 @@ export function SaleModals({ env, pos, setPos, reasons, sale, payTop, phoneLines
             setLines((ls) => ls.map((x) => (x.sku_id === modal.sku ? { ...x, discount: 0 } : x)));
             setModal(null);
           }}
-          onApply={async (amount, by) => {
-            // PIN-код и право проверяет сервер, пока окно открыто; отказ — в окне, чек не меняется (замечание 424).
-            const qty = lines.find((x) => x.sku_id === modal.sku)?.qty ?? 1;
-            await api.approve(env.session, { check_id: checkId, kind: "discount", lines: [{ sku_id: modal.sku, qty, discount: amount, discount_bp: null }], confirmation: confirmation(by), order_id: order?.id ?? null });
+          onApply={(amount) => {
             setLines((ls) => ls.map((x) => (x.sku_id === modal.sku ? { ...x, discount: amount } : x)));
             setModal(null);
           }}
@@ -1958,7 +1979,62 @@ function DoneDialog({ env, look, check, note, onClose }: { env: PosEnv; look: Re
   );
 }
 
-/** Ручная скидка на строку — суммой или процентом (замечание 278), применённую можно изменить и убрать (425); проверка сервером до PIN (277); PIN — право «ручная скидка». */
+/** Сколько скидок окно называет поимённо. */
+const SIGN_SHOWN = 6;
+
+/**
+ * Скидки чека — одно подтверждение на все, перед оплатой (ADR-0142): список, кто выполняет и чей предел превышен. Без
+ * подтверждения сервер чек не проводит.
+ */
+function DiscountsSign({ env, checkId, orderId, lines, onSigned, onWithout, onClose }: { env: PosEnv; checkId: string; orderId: string | null; lines: QuoteView["lines"]; onSigned: () => void; onWithout: () => void; onClose: () => void }) {
+  // Код у роли выключен, а скидка всё же ждёт — она больше своего предела.
+  const over = !useNeedsPin("discount");
+  const sum = lines.reduce((n, l) => n + l.discount, 0);
+  const full = lines.reduce((n, l) => n + l.price * l.qty, 0);
+  const need = Math.max(...lines.map((l) => l.manual_bp));
+  const rows = lines.slice(0, SIGN_SHOWN).map((l) => tr("pos.discount_confirm", { name: lineTitle(l), amount: formatMoney(l.discount) }));
+  if (lines.length > SIGN_SHOWN) rows.push(tr("pos.discounts_more", { n: lines.length - SIGN_SHOWN }));
+  if (lines.length > 1) rows.push(tr("pos.discounts_sum", { sum: formatMoney(sum) }));
+  return (
+    <PosActionConfirm
+      group="discount"
+      over={over}
+      need={need}
+      title={tr("pos.manual_discount")}
+      text={rows.map((r, i) => (
+        <Fragment key={i}>
+          {i > 0 && <br />}
+          {r}
+        </Fragment>
+      ))}
+      okLabel={tr("kit.confirm")}
+      ask={{
+        session: env.session,
+        title: tr("ask.discount"),
+        lines: [
+          { label: lines.length === 1 ? lineTitle(lines[0]) : tr("pos.discounts_goods", { n: lines.length }), value: formatMoney(full) },
+          { label: tr("ask.with_discount"), value: formatMoney(full - sum) },
+        ],
+        amount: sum,
+        percent_bp: need,
+        without: { label: tr("ask.no_discount"), run: onWithout },
+      }}
+      onConfirm={async (by) => {
+        await api.approve(env.session, {
+          check_id: checkId,
+          kind: "discount",
+          lines: lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty, discount: l.discount, discount_bp: null })),
+          confirmation: confirmation(by),
+          order_id: orderId,
+        });
+        onSigned();
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Ручная скидка на строку — суммой или процентом (замечание 278), применённую можно изменить и убрать (425). Ставится сразу, подтверждают её перед оплатой. */
 function DiscountDialog({
   env,
   lines,
@@ -1981,9 +2057,9 @@ function DiscountDialog({
   name: string;
   rules: ReturnType<typeof moneyRules>;
   onClose: () => void;
-  /** Убрать применённую скидку — без PIN-кода: сумма чека становится полной. */
+  /** Убрать применённую скидку: сумма чека становится полной. */
   onRemove: () => void;
-  onApply: (amount: number, by: ConfirmBy) => Promise<void>;
+  onApply: (amount: number) => void;
 }) {
   const applied = lines.find((x) => x.sku_id === sku)?.discount ?? 0;
   const phone = usePhone() !== null;
@@ -1993,14 +2069,8 @@ function DiscountDialog({
   const quick = useRef(false);
   const [value, setValue] = useState(applied > 0 ? numberText(String(applied / 100).replace(".", ",")) : "");
   const [err, setErr] = useState<string | null>(null);
-  /** Цена строки без скидки — для запроса разрешения. */
-  const [full, setFull] = useState(0);
-  /** Какой предел нужен для этой скидки — от сервера. */
-  const [need, setNeed] = useState<number | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
-  /** Окно подтверждения; `over` — сервер ответил, что скидка больше своего предела. */
-  const [ask, setAsk] = useState<"own" | "over" | null>(null);
-  // «Дальше» нажали раньше, чем сервер посчитал скидку: окно PIN-кода откроется с ответом (замечание 445).
+  // «Применить» нажали раньше, чем сервер посчитал скидку: она применится с ответом (замечание 445).
   const [wait, setWait] = useState(false);
   const parsed = (): CartLineInput | null => {
     const t = value.trim();
@@ -2016,7 +2086,6 @@ function DiscountDialog({
   // Сумма скидки — от сервера: и для процента (округление по «Числам»), и для проверки «не больше суммы строки».
   useEffect(() => {
     setAmount(null);
-    setNeed(null);
     setWait(quick.current);
     quick.current = false;
     const p = parsed();
@@ -2036,14 +2105,12 @@ function DiscountDialog({
         .then((q) => {
           if (!live) return;
           const line = q.lines.find((x) => x.sku_id === sku);
-          // Действует наибольшая скидка: меньше акции — просить PIN-код незачем (ADR-0065).
+          // Действует наибольшая скидка: меньше акции — применять незачем (ADR-0065).
           if (line?.promo_name && line.manual <= line.discount) {
             setWait(false);
             return setErr(tr("pos.promo_larger", { name: line.promo_name, sum: formatMoney(line.discount) }));
           }
           setAmount(line?.manual ?? null);
-          setNeed(line?.manual_bp ?? null);
-          setFull(line ? line.price * line.qty : 0);
           setErr(null);
         })
         .catch((e: unknown) => {
@@ -2058,54 +2125,18 @@ function DiscountDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, how]);
-  const byRole = useNeedsPin("discount");
-  // Небольшую скидку роль даёт без PIN-кода (ADR-0142); права нет — `discount_free_bp` пуст.
-  const pin = byRole && !(need !== null && need <= (env.me.discount_free_bp ?? -1));
-  // PIN-код у роли выключен или скидка небольшая — применяется сразу.
-  const apply = (v: number) => {
-    if (pin) return setAsk("own");
-    void onApply(v, { by: "pin", pin: "", user_id: null }).catch((e: unknown) => {
-      // Больше своего предела — разрешает другой сотрудник (ADR-0119).
-      if (e instanceof RequestError && e.code === "confirm_required") return setAsk("over");
-      setErr(errText(env, e, tr("pos.discount_invalid")) ?? null);
-    });
-  };
   useEffect(() => {
     if (!wait || amount === null) return;
     setWait(false);
-    if (amount > 0) apply(amount);
+    if (amount > 0) onApply(amount);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wait, amount]);
   const next = () => {
     if (amount === null && !err && parsed()) return setWait(true);
     if (amount === null || amount <= 0) return setErr(err ?? (how === "sum" ? tr("pos.enter_discount_sum") : tr("pos.enter_discount_percent")));
-    apply(amount);
+    onApply(amount);
   };
-  useEnter(next, !ask);
-  if (ask && amount !== null)
-    return (
-      <PosActionConfirm
-        group="discount"
-        over={ask === "over"}
-        need={need}
-        title={tr("pos.manual_discount")}
-        text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
-        okLabel={tr("pos.apply")}
-        ask={{
-          session: env.session,
-          title: tr("ask.discount"),
-          lines: [
-            { label: name, value: formatMoney(full) },
-            { label: tr("ask.with_discount"), value: formatMoney(full - amount) },
-          ],
-          amount,
-          percent_bp: need,
-          without: tr("ask.no_discount"),
-        }}
-        onConfirm={(by) => onApply(amount, by)}
-        onClose={onClose}
-      />
-    );
+  useEnter(next);
   return (
     <PosModal title={phone ? tr("kit.discount") : tr("pos.discount_for", { name })} width={480} onClose={onClose}>
       <PosChoice
@@ -2151,7 +2182,7 @@ function DiscountDialog({
           </PosButton>
         )}
         <PosButton kind="go" onClick={next}>
-          {tr(pin ? "pos.next_pin" : "pos.apply")}
+          {tr("pos.apply")}
         </PosButton>
       </div>
     </PosModal>

@@ -137,8 +137,8 @@ export function AskWait({ about, first, onAgain, onAllowed, onClose }: { about: 
         )
       ) : (
         <>
-          <PosButton kind="go" onClick={onClose}>
-            {about.without ?? tr(waiting ? "ask.cancel" : "kit.close")}
+          <PosButton kind="go" onClick={about.without?.run ?? onClose}>
+            {about.without?.label ?? tr(waiting ? "ask.cancel" : "kit.close")}
           </PosButton>
           {waiting && about.without && (
             <PosButton kind="soft" onClick={onClose}>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, closeShift, docMenu, openSetting, pick, receiveShoe, resetViews, scale, scanCode, typePin, wholly } from "./helpers";
+import { apiAs, closeShift, docMenu, openSetting, pick, receiveShoe, resetViews, scale, typePin, wholly } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания к b1.21 (проверка на Mac и Windows 28.12.2026): 1026–1028, 1051–1055. Проверки действиями (ADR-0030). */
@@ -188,32 +188,36 @@ test("1055: «Сводки» — список «Что входит» не вс�
   }
 });
 
-test("1028: скидка без подтверждения — кнопка «Применить», а не «Дальше — PIN-код»", async ({ page }) => {
-  let confirm = ["pos.discount.manual"];
-  await page.route("**/api/v1/auth/me", async (route) => {
-    const answer = await route.fetch();
-    const me = (await answer.json()) as { security: object };
-    await route.fulfill({ response: answer, json: { ...me, security: { ...me.security, confirm } } });
-  });
+test("1028: скидки ставятся сразу кнопкой «Применить», PIN-код — один на весь чек перед оплатой", async ({ page }) => {
   const call = await enter(page);
   const article = `SK-${Date.now() % 1_000_000}`;
   await receiveShoe(call, "Сабо проверочные", "37", article);
+  await receiveShoe(call, "Сланцы проверочные", "38", `${article}-2`);
   await call("POST", "/pos/shifts/open", { cash_start: 0 });
-  for (const [groups, name] of [[["pos.discount.manual"], "Дальше — PIN-код"], [[], "Применить"]] as [string[], string][]) {
-    confirm = groups;
-    // Настройки безопасности программа берёт при входе.
-    await page.reload();
-    await scanCode(page, seed.users["Дарья"].badge);
-    await expect(page.getByRole("navigation", { name: "Главное меню" })).toBeVisible();
-    await go(page, "#/pos");
-    await page.getByLabel("Сканер или поиск товара").fill(article);
-    await page.getByRole("listbox", { name: "Найденные товары" }).getByRole("button").first().click();
-    await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
-    const box = page.getByRole("dialog", { name: /^Скидка · / });
-    await expect(box.locator(".uk-rmk__btn--go")).toHaveText(name);
-    await page.keyboard.press("Escape");
-    await expect(box).toHaveCount(0);
-  }
   await go(page, "#/pos");
+  const table = page.getByRole("table", { name: "Чек" });
+  for (const name of ["Сабо проверочные", "Сланцы проверочные"]) {
+    await page.getByLabel("Сканер или поиск товара").fill(name);
+    await page.getByRole("listbox", { name: "Найденные товары" }).getByRole("button").first().click();
+    const row = table.locator("tbody tr", { hasText: name });
+    await row.getByRole("button", { name: "Скидка" }).click();
+    const box = page.getByRole("dialog", { name: /^Скидка · / });
+    await box.getByLabel("Скидка на строку").fill("100");
+    await box.getByRole("button", { name: "Применить" }).click();
+    await expect(box).toHaveCount(0);
+    await expect(row).toContainText("Скидка ждёт подтверждения");
+  }
+  await page.keyboard.press("F2");
+  const ask = page.getByRole("dialog", { name: "Ручная скидка" });
+  await expect(ask).toContainText("Сабо проверочные");
+  await expect(ask).toContainText("Сланцы проверочные");
+  await expect(ask).toContainText(/Всего скидка: 200\s₸/);
+  await ask.getByLabel("PIN-код").fill("4821");
+  const pay = page.getByRole("dialog", { name: /^Оплата/ });
+  await expect(pay).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(pay).toHaveCount(0);
+  await expect(table).not.toContainText("Скидка ждёт подтверждения");
   await closeShift(page);
 });
