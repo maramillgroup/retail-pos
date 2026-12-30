@@ -58,7 +58,7 @@ test("новая версия: значок в шапке, загрузка с �
   await page.getByRole("button", { name: "Обновление программы: 0.1.0-b9.1" }).click();
   const panel = page.getByRole("dialog", { name: "Обновление программы" });
   await expect(panel.getByText("Версия 0.1.0-b9.1")).toBeVisible();
-  // Что изменилось — в окне и по ссылке (ADR-0137).
+  // Что изменилось — в окне и по ссылке (ADR-0140).
   await expect(panel.getByRole("listitem")).toHaveText(["История действий", "Фильтры"]);
   await panel.getByRole("button", { name: "Подробнее об обновлении" }).click();
   expect(await page.evaluate(() => (window as unknown as { upd: { page: string | null } }).upd.page)).toBe("ru");

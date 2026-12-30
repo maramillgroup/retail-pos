@@ -19,12 +19,14 @@ use axum::{Json, Router};
 use common::{TestDb, call, sign_in};
 use contracts::RoleCode;
 use contracts::sync::{
-    BootstrapInput, FilesInput, HandOver, Presence, PresenceInput, Pull, PushInput, PushResult, Snapshot,
+    BootstrapInput, ClaimInput, Claimed, FilesInput, HandOver, Presence, PresenceInput, Pull, PushInput, PushResult,
+    Snapshot,
 };
 use http_body_util::BodyExt;
 use module_sync::files;
 use module_sync::local::{self, Upstream};
 use module_sync::net::Net;
+use module_sync::once;
 use module_sync::pull;
 use module_sync::tables;
 use platform::http::BoxFuture;
@@ -59,6 +61,9 @@ impl TestUpstream {
         let r = call(&self.app, method, path, &[("x-device-token", &self.token)], body).await;
         if r.status == StatusCode::CONFLICT && r.body["code"] == "conflict" {
             return Err(AppError::Conflict(r.body["message"].as_str().unwrap().to_owned()));
+        }
+        if r.status == StatusCode::CONFLICT && r.body["code"] == "unsent" {
+            return Err(AppError::Unsent(r.body["message"].as_str().unwrap().to_owned()));
         }
         if r.status != StatusCode::OK {
             return Err(AppError::Internal(format!("сервер ответил {}: {}", r.status, r.body)));
@@ -115,10 +120,10 @@ impl Upstream for TestUpstream {
             Ok(serde_json::from_value(self.send("GET", &path, None).await?).unwrap())
         })
     }
-    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>> {
+    fn claim<'a>(&'a self, input: &'a ClaimInput) -> BoxFuture<'a, AppResult<Claimed>> {
         Box::pin(async move {
-            let body = json!({ "document_id": document, "user_id": user });
-            self.send("POST", "/api/v1/sync/take", Some(body)).await.map(|_| ())
+            let body = serde_json::to_value(input).unwrap();
+            Ok(serde_json::from_value(self.send("POST", "/api/v1/sync/claim", Some(body)).await?).unwrap())
         })
     }
     fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>> {
@@ -2216,7 +2221,7 @@ async fn the_last_change_of_each_field_wins() {
 }
 
 /// Действие без связи помнит, когда попало на сервер учёта (ADR-0135); отметку видят оба компьютера, а повторно присланная
-/// запись её не меняет. Действие при связи отметки не имеет. «Продолжить здесь» — в истории документа.
+/// запись её не меняет. Действие при связи отметки не имеет.
 #[tokio::test]
 async fn actions_made_offline_remember_when_they_came() {
     let (central, a, b, _) = two_linked().await;
@@ -2260,76 +2265,296 @@ async fn actions_made_offline_remember_when_they_came() {
     a.meet().await;
     assert_eq!(marks(&central.owner).await, seen);
 
-    let me: Uuid = sqlx::query_scalar("SELECT user_id FROM audit_log WHERE entity_id = $1")
-        .bind(doc)
-        .fetch_one(&b.db.owner)
-        .await
-        .unwrap();
-    local::take(&b.db.owner, &b.up, doc, Some(me)).await.unwrap();
-    b.meet().await;
-    let taken: Uuid =
-        sqlx::query_scalar("SELECT user_id FROM audit_log WHERE entity_id = $1 AND diff->>'event' = 'taken'")
-            .bind(doc)
-            .fetch_one(&b.db.owner)
-            .await
-            .unwrap();
-    assert_eq!(taken, me);
     for t in [central, a.db, b.db] {
         t.drop().await;
     }
 }
 
-/// Вопрос 129: чужой черновик виден, но меняют его там, где он начат; «Продолжить здесь» забирает его, когда прежний
-/// компьютер на связи и всё передал.
-#[tokio::test]
-async fn a_document_is_changed_only_where_it_belongs() {
-    let (central, a, b, _) = two_linked().await;
+/// Черновик приёмки с размером товара; ответ — номер документа.
+async fn draft_with(pc: &Pc, skus: &[&Value]) -> Uuid {
+    let lines: Vec<Value> = skus.iter().map(|s| line_of(s, 1)).collect();
     let d = post(
-        &a.app,
-        &a.auth,
+        &pc.app,
+        &pc.auth,
         "/api/v1/stock/receipts",
-        json!({ "doc_date": DATE, "lines": [] }),
+        json!({ "doc_date": DATE, "lines": lines }),
     )
     .await;
-    let doc = id(&d.body["id"]);
+    assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+    id(&d.body["id"])
+}
+
+fn line_of(sku: &Value, qty: i64) -> Value {
+    json!({ "sku_id": sku, "qty": qty, "unit_cost": 1_000_000, "sale_price": 2_000_000, "photo_file_ids": [] })
+}
+
+async fn see(pc: &Pc, doc: Uuid) -> Value {
+    read(pc, &format!("/api/v1/stock/documents/{doc}")).await
+}
+
+/// Каким программа получила документ.
+fn as_seen(d: &Value) -> Value {
+    let lines: Vec<Value> = d["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| line_of(&l["sku_id"], l["qty"].as_i64().unwrap()))
+        .collect();
+    json!({ "doc_date": DATE, "comment": d["comment"], "lines": lines })
+}
+
+/// Правка в открытом документе `seen`; `None` — количество не меняли.
+async fn edit(pc: &Pc, seen: &Value, comment: Option<&str>, qty: Option<(&Value, i64)>) -> common::Resp {
+    let base = as_seen(seen);
+    let mut body = base.clone();
+    if let Some(c) = comment {
+        body["comment"] = json!(c);
+    }
+    if let Some((sku, qty)) = qty {
+        let lines = body["lines"].as_array_mut().unwrap();
+        lines.iter_mut().find(|l| &l["sku_id"] == sku).unwrap()["qty"] = json!(qty);
+    }
+    body["base"] = base;
+    let path = format!("/api/v1/stock/receipts/{}", seen["id"].as_str().unwrap());
+    post(&pc.app, &pc.auth, &path, body).await
+}
+
+async fn close(pc: &Pc, doc: Uuid) -> common::Resp {
+    let path = format!("/api/v1/stock/receipts/{doc}/post");
+    post(&pc.app, &pc.auth, &path, confirm()).await
+}
+
+fn qty_of(d: &Value, sku: &Value) -> i64 {
+    let lines = d["lines"].as_array().unwrap();
+    lines.iter().find(|l| &l["sku_id"] == sku).unwrap()["qty"]
+        .as_i64()
+        .unwrap()
+}
+
+/// Два товара, известные обоим компьютерам.
+async fn two_goods(a: &Pc, b: &Pc) -> (Value, Value) {
+    let x = receipt(&a.app, &a.auth, "Туфли", "ART-1", 2).await.body["lines"][0]["sku_id"].clone();
+    let y = receipt(&a.app, &a.auth, "Сапоги", "ART-2", 2).await.body["lines"][0]["sku_id"].clone();
     a.meet().await;
     b.meet().await;
-    let see = async |pc: &Pc| {
-        let path = format!("/api/v1/stock/documents/{doc}");
-        call(&pc.app, "GET", &path, &[("authorization", &pc.auth)], None)
-            .await
-            .body
-    };
-    let save = async |pc: &Pc| {
-        let version = see(pc).await["version"].clone();
-        let path = format!("/api/v1/stock/receipts/{doc}");
-        let body = json!({ "version": version, "doc_date": DATE, "comment": "правка", "lines": [] });
-        post(&pc.app, &pc.auth, &path, body).await
-    };
-    let seen = see(&b).await;
-    assert!(seen["elsewhere"].is_string(), "{seen:?}");
-    assert_eq!(seen["editable"], false);
-    assert_eq!(see(&a).await["elsewhere"], Value::Null);
-    let r = save(&b).await;
+    (x, y)
+}
+
+/// ADR-0137: черновик меняют на любом компьютере, без передачи. Одновременные правки остаются обе; у одной строки
+/// действует последняя. Программа прежней версии (без `base`) поверх чужой правки не сохраняет.
+#[tokio::test]
+async fn a_draft_is_changed_on_any_computer() {
+    let (central, a, b, tenant) = two_linked().await;
+    let (x, y) = two_goods(&a, &b).await;
+    let doc = draft_with(&a, &[&x, &y]).await;
+    a.meet().await;
+    b.meet().await;
+    let seen = see(&b, doc).await;
+    assert_eq!(seen["editable"], true, "{seen:?}");
+    assert_eq!(seen["elsewhere"], Value::Null);
+    assert_eq!(seen["others"].as_array().unwrap().len(), 1, "{seen:?}");
+
+    // Оба меняют открытый документ, не видя правки друг друга.
+    let (at_a, at_b) = (see(&a, doc).await, seen);
+    let r = edit(&a, &at_a, None, Some((&x, 5))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = edit(&b, &at_b, Some("правка"), Some((&y, 7))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    a.meet().await;
+    b.meet().await;
+    a.meet().await;
+    for pc in [&a, &b] {
+        let d = see(pc, doc).await;
+        assert_eq!((qty_of(&d, &x), qty_of(&d, &y)), (5, 7), "{d:?}");
+        assert_eq!((&d["comment"], &d["total_qty"]), (&json!("правка"), &json!(12)));
+    }
+
+    // Документ у B открыт с прежними данными: в его правку чужие не попадают.
+    let r = edit(&b, &at_b, None, Some((&y, 9))).await;
+    assert_eq!((qty_of(&r.body, &x), qty_of(&r.body, &y)), (5, 9), "{:?}", r.body);
+    let mut old = as_seen(&at_b);
+    old["version"] = at_b["version"].clone();
+    let path = format!("/api/v1/stock/receipts/{doc}");
+    let r = post(&b.app, &b.auth, &path, old).await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
 
-    // Прежний компьютер молчит — забрать нельзя; связи нет самому — тоже.
-    wait_silent(&central.owner, 600.0).await;
-    assert!(local::take(&b.db.owner, &b.up, doc, None).await.is_err());
+    b.meet().await;
     a.meet().await;
+    b.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for t in [central, a.db, b.db] {
+        t.drop().await;
+    }
+}
+
+/// ADR-0137: проводят один раз. Перед проведением приходят последние правки другого компьютера; второй раз — отказ;
+/// правка, сделанная без связи в уже проведённом документе, не входит, о ней — уведомление.
+#[tokio::test]
+async fn a_document_is_posted_once() {
+    let (central, a, b, tenant) = two_linked().await;
+    let (x, y) = two_goods(&a, &b).await;
+    let doc = draft_with(&a, &[&x, &y]).await;
+    a.meet().await;
+    b.meet().await;
+    let at_a = see(&a, doc).await;
+    edit(&a, &at_a, None, Some((&x, 5))).await;
+    a.meet().await;
+
+    // У B этой правки ещё нет; A на связи, но после вопроса ещё не отозвался — B ждёт его.
+    assert_eq!(qty_of(&see(&b, doc).await, &x), 1);
+    let ready = async {
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        a.meet().await;
+    };
+    let (r, ()) = tokio::join!(once::before(&b.db.owner, &b.up, doc, false), ready);
+    r.unwrap();
+    let busy = once::before(&a.db.owner, &a.up, doc, false).await;
+    assert!(matches!(busy, Err(AppError::Conflict(_))), "{busy:?}");
+    let r = close(&b, doc).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(qty_of(&r.body, &x), 5);
+
+    // A об этом не знает и ещё правит, потом проводит: оба действия опоздали.
+    let r = edit(&a, &see(&a, doc).await, Some("поздно"), Some((&y, 9))).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    b.meet().await;
+    // Без связи A провести не может: документ последним меняли на B.
+    a.meet().await;
+    assert_eq!(told(&central, "system.sync_held").await, 1);
+    a.meet().await;
+    b.meet().await;
+    let d = see(&a, doc).await;
+    assert_eq!((&d["status"], qty_of(&d, &y)), (&json!("posted"), 1), "{d:?}");
+    assert_ne!(d["comment"], "поздно");
+    let r = close(&a, doc).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", r.body);
+    for pool in [&central.owner, &a.db.owner, &b.db.owner] {
+        assert_eq!(on_hand(pool, &x).await.0, 7);
+    }
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for t in [central, a.db, b.db] {
+        t.drop().await;
+    }
+}
+
+/// ADR-0137: без связи компьютер правит любой черновик, а проводит только тот, что последним меняли на нём. Другой
+/// компьютер пропал: всё передал — работа продолжается, мог передать не всё — один вопрос.
+#[tokio::test]
+async fn a_lost_computer_does_not_stop_the_document() {
+    let (central, a, b, tenant) = two_linked().await;
+    let (x, y) = two_goods(&a, &b).await;
+    let (doc, second) = (draft_with(&a, &[&x]).await, draft_with(&a, &[&y]).await);
+    a.meet().await;
+    b.meet().await;
+
     b.up.online.store(false, Ordering::SeqCst);
-    assert!(local::take(&b.db.owner, &b.up, doc, None).await.is_err());
+    let r = edit(&b, &see(&b, doc).await, Some("без связи"), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    once::before(&b.db.owner, &b.up, doc, false).await.unwrap();
+    let r = close(&b, doc).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
     b.up.online.store(true, Ordering::SeqCst);
-    local::take(&b.db.owner, &b.up, doc, None).await.unwrap();
-    let r = save(&b).await;
+
+    // A молчит, но всё передал.
+    wait_silent(&central.owner, 600.0).await;
+    b.meet().await;
+    once::before(&b.db.owner, &b.up, doc, false).await.unwrap();
+    let r = close(&b, doc).await;
+    assert_eq!(
+        (r.status, &r.body["comment"]),
+        (StatusCode::OK, &json!("без связи")),
+        "{:?}",
+        r.body
+    );
+
+    // A молчит, а в последний раз передал не всё.
+    sqlx::query("UPDATE device_links SET pending = 3 WHERE name <> (SELECT name FROM devices WHERE number = 2)")
+        .execute(&central.owner)
+        .await
+        .unwrap();
+    let asked = once::before(&b.db.owner, &b.up, second, false).await;
+    assert!(matches!(asked, Err(AppError::Unsent(_))), "{asked:?}");
+    once::before(&b.db.owner, &b.up, second, true).await.unwrap();
+    let r = close(&b, second).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     b.meet().await;
     a.meet().await;
-    assert_eq!(see(&a).await["comment"], "правка");
-    assert_eq!(save(&a).await.status, StatusCode::CONFLICT);
-    central.drop().await;
-    a.db.drop().await;
-    b.db.drop().await;
+    b.meet().await;
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for t in [central, a.db, b.db] {
+        t.drop().await;
+    }
+}
+
+/// ADR-0137: одну инвентаризацию считают на двух компьютерах — разные места. Одно место начали на обоих без связи:
+/// считает тот, кто раньше дошёл до сервера, у второго место освобождено.
+#[tokio::test]
+async fn one_inventory_is_counted_on_two_computers() {
+    let (central, a, b, tenant) = two_linked().await;
+    let (x, _) = two_goods(&a, &b).await;
+    let zone = json!({ "letter": "A", "name": "Зал" });
+    let zone = post(&a.app, &a.auth, "/api/v1/catalog/locations/zones", zone).await;
+    for rack in [1, 2] {
+        let place = json!({ "zone_id": zone.body["id"], "rack": rack, "shelf": null, "description": null });
+        let r = post(&a.app, &a.auth, "/api/v1/catalog/locations", place).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    }
+    let places: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM locations WHERE rack IS NOT NULL ORDER BY rack")
+        .fetch_all(&a.db.owner)
+        .await
+        .unwrap();
+    let started = a.start("partial", false).await;
+    assert_eq!(started.status, StatusCode::OK, "{:?}", started.body);
+    let doc = id(&started.body["id"]);
+    a.meet().await;
+    b.meet().await;
+    let act = async |pc: &Pc, what: &str, body: Value| {
+        let path = format!("/api/v1/stock/inventories/{doc}/{what}");
+        let r = post(&pc.app, &pc.auth, &path, body).await;
+        assert_eq!(r.status, StatusCode::OK, "{what}: {:?}", r.body);
+        r.body
+    };
+    // Оба без связи начали место 1.
+    for pc in [&a, &b] {
+        act(pc, "counter", confirm()).await;
+        act(pc, "place", json!({ "location_id": places[0] })).await;
+        act(pc, "add", json!({ "sku_id": x, "qty": 1 })).await;
+    }
+    a.meet().await;
+    b.meet().await;
+    b.meet().await;
+    a.meet().await;
+    let open: Vec<(bool, bool)> = sqlx::query_as(
+        "SELECT finished_at IS NULL, voided FROM inventory_counts WHERE location_id = $1 ORDER BY attempt DESC",
+    )
+    .bind(places[0])
+    .fetch_all(&central.owner)
+    .await
+    .unwrap();
+    assert_eq!(open, [(true, false), (false, true)]);
+    // Сотрудник заканчивает первое место на A и считает второе на B.
+    act(&a, "done", json!({ "location_id": places[0] })).await;
+    a.meet().await;
+    b.meet().await;
+    act(&b, "place", json!({ "location_id": places[1] })).await;
+    act(&b, "add", json!({ "sku_id": x, "qty": 1 })).await;
+    act(&b, "done", json!({ "location_id": places[1] })).await;
+    once::before(&b.db.owner, &b.up, doc, true).await.unwrap();
+    let v = act(&b, "finish", json!({})).await;
+    assert_eq!(v["status"], "review", "{v:?}");
+    b.meet().await;
+    a.meet().await;
+    let path = format!("/api/v1/stock/inventories/{doc}/post");
+    once::before(&a.db.owner, &a.up, doc, true).await.unwrap();
+    let r = post(&a.app, &a.auth, &path, confirm()).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    a.meet().await;
+    b.meet().await;
+    assert_eq!(on_hand(&b.db.owner, &x).await.0, 2);
+    assert_everywhere(&central.owner, &[&a, &b], tenant).await;
+    for t in [central, a.db, b.db] {
+        t.drop().await;
+    }
 }
 
 /// Вопрос 130: без связи возврат только по своим чекам; вернули на двух компьютерах — уведомление, «возвращено» не
@@ -3258,8 +3483,8 @@ impl Upstream for OldServer {
     fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>> {
         self.0.pull(after, epoch)
     }
-    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>> {
-        self.0.take(document, user)
+    fn claim<'a>(&'a self, input: &'a ClaimInput) -> BoxFuture<'a, AppResult<Claimed>> {
+        self.0.claim(input)
     }
     fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>> {
         self.0.take_shift(input)
@@ -3814,11 +4039,11 @@ async fn a_phone_is_a_register_of_its_own() {
         (&other["computer"], &other["online"]),
         (&json!("Телефон"), &json!(true))
     );
-    assert_eq!(read(&a, &path).await["elsewhere"], "Телефон");
-    wait_silent(&central.owner, 600.0).await;
-    local::take(&a.db.owner, &a.up, doc, None).await.unwrap();
-    assert_eq!(read(&a, &path).await["elsewhere"], Value::Null);
-    assert!(get(&path).await["elsewhere"].is_string());
+    // Черновик с телефона меняют и на компьютере, и снова на телефоне (ADR-0137).
+    let r = edit(&a, &read(&a, &path).await, Some("с компьютера"), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    a.meet().await;
+    assert_eq!(get(&path).await["comment"], "с компьютера");
 
     // Смена переходит на компьютер и обратно на телефон.
     continue_here(&a, 100_000 + PAIR).await.unwrap();
@@ -3840,9 +4065,16 @@ async fn a_phone_is_a_register_of_its_own() {
     let done = post(&capp, &me, "/api/v1/sync/phone/take-shift", take.clone()).await;
     assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
     assert_eq!(get("/api/v1/pos/state").await["shift"]["cash_now"], 100_000 + 2 * PAIR);
-    let done = post(&capp, &me, "/api/v1/sync/phone/take", json!({ "document_id": doc })).await;
+    let seen = get(&path).await;
+    let mut body = as_seen(&seen);
+    body["base"] = as_seen(&seen);
+    body["comment"] = json!("с телефона");
+    let done = post(&capp, &me, &format!("/api/v1/stock/receipts/{doc}"), body).await;
     assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
-    assert_eq!(get(&path).await["elsewhere"], Value::Null);
+    a.meet().await;
+    assert_eq!(read(&a, &path).await["comment"], "с телефона");
+    let no = close(&a, doc).await;
+    assert_eq!(no.status, StatusCode::CONFLICT, "{:?}", no.body);
     let sold = post(&capp, &me, "/api/v1/pos/checks", sale()).await;
     assert_eq!(sold.body["number"], 3_000_002, "{:?}", sold.body);
 

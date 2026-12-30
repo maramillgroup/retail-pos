@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actions, add, bottom, catchShare, docStep, fits, login, opener, register, sharedFile, swipe, watch } from "./helpers";
+import { actions, add, bottom, catchShare, confirmPin, docStep, fits, login, opener, register, sharedFile, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -176,36 +176,30 @@ test("сдвиг влево у проведённого — «Отменить»
   await expect(page.getByRole("heading", { name: "Склад" })).toBeVisible();
 });
 
-test("«Отменить» у документа с другого устройства: сначала «Продолжить здесь», дальше причина и PIN-код", async () => {
+test("«Отменить», а компьютер с последними правками пропал: один вопрос, «Продолжить» повторяет действие (ADR-0137)", async () => {
   await open("#/stock/writeoffs");
-  // Списание проведено на этом телефоне; сервер отвечает, что оно начато на другом, пока его не заберут.
-  let away = true;
-  await page.route(/\/stock\/documents\/[^/]+$/, async (route) => {
-    const r = await route.fetch();
-    await route.fulfill({ response: r, json: { ...(await r.json()), elsewhere: away ? "Телефон на складе" : null } });
+  const sent: string[] = [];
+  // Настоящего документа не трогаем: сервер сначала спрашивает, потом отвечает, что документ занят.
+  await page.route(/\/unpost(\?.*)?$/, async (route) => {
+    const anyway = route.request().url().endsWith("?anyway=true");
+    sent.push(anyway ? "anyway" : "ask");
+    const body = anyway ? { code: "conflict", message: "Документ сейчас проводят на устройстве «Склад»" } : { code: "unsent", message: "«Склад» не на связи с 14:20. Продолжить без них?" };
+    await route.fulfill({ status: 409, json: { ...body, retry_after: null } });
   });
-  await page.route(/\/sync\/phone\/take$/, async (route) => {
-    away = false;
-    await route.fulfill({ status: 204 });
-  });
-  // Медленная связь: пока причина и PIN-код ещё не открылись, действие не считается закрытым.
-  await page.route(/\/unpost/, async (route) => {
-    await new Promise((r) => setTimeout(r, 700));
-    await route.continue();
-  });
-  const cancel = async () => {
-    await swipe(page, page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ }).first(), -90);
-    await side("right").getByRole("button", { name: "Отменить" }).click();
-  };
-  const ask = page.getByRole("dialog", { name: "Документ с другого устройства" });
-  await cancel();
-  await expect(ask).toContainText("Телефон на складе");
-  await ask.getByRole("button", { name: "Закрыть" }).click();
-  await expect(page.locator(".m-act")).toHaveCount(0);
-  await cancel();
-  await ask.getByRole("button", { name: "Продолжить здесь" }).click();
-  await expect(page.getByRole("dialog").last().getByLabel(/^Причина/).first()).toBeVisible();
-  await expect(ask).toHaveCount(0);
+  await swipe(page, page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ }).first(), -90);
+  await side("right").getByRole("button", { name: "Отменить" }).click();
+  const act = page.getByRole("dialog").last();
+  await act.getByLabel(/^Причина/).first().click();
+  await page.getByRole("option").first().click();
+  const ask = page.getByRole("dialog", { name: "Последние правки не получены" });
+  await confirmPin(page);
+  await expect(ask).toContainText("«Склад» не на связи с 14:20");
+  await ask.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(page.getByText("Действие отменено")).toBeVisible();
+  await confirmPin(page);
+  await ask.getByRole("button", { name: "Продолжить" }).click();
+  await expect(page.getByText("Документ сейчас проводят на устройстве «Склад»")).toBeVisible();
+  expect(sent).toEqual(["ask", "ask", "anyway"]);
   await page.getByRole("dialog").last().getByRole("button", { name: "Отмена", exact: true }).click();
   await expect(page.locator(".m-act")).toHaveCount(0);
   await page.unrouteAll();

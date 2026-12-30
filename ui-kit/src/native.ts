@@ -405,7 +405,7 @@ export interface AppUpdate {
   ready: boolean;
   percent: number | null;
   failed: boolean;
-  /** Что изменилось, названия на каждом языке (ADR-0137); прежний сервер их не присылает. */
+  /** Что изменилось, названия на каждом языке (ADR-0140); прежний сервер их не присылает. */
   changes?: Record<Lang, string[]> | null;
   /** Есть страница с подробностями. */
   page?: boolean;

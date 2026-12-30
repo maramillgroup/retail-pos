@@ -14,22 +14,31 @@ use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::drafts::{lock_doc, now_micros, view_in};
+use super::drafts::{here, lock_doc, now_micros, view_in};
 use super::{DocType, record};
 use crate::repo::documents::{self as docs, LineRow};
 use crate::repo::inventory as inv;
 use crate::repo::ledger as reg;
 
-pub async fn post(db: &Db, ctx: &Ctx, t: DocType, id: Uuid, req: &PostRequest) -> AppResult<DocumentView> {
+pub async fn post(
+    db: &Db,
+    ctx: &Ctx,
+    t: DocType,
+    id: Uuid,
+    req: &PostRequest,
+    anyway: bool,
+) -> AppResult<DocumentView> {
     let confirmed = module_auth::confirm(db, ctx, t.post_permission(), req.confirmation.as_ref(), now_micros()).await?;
     let by = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
+    super::must(ctx, t.post_permission(), h.created_by)?;
     // Время документа — после проверки PIN-кода: по нему история товара находит запись журнала об этом же проведении.
     let at = now_micros();
     if h.status != "draft" {
         return Err(AppError::Validation(i18n::tr("document-already-posted").into()));
     }
+    here(&mut tx, ctx, id, anyway).await?;
     // Переоценка: количество и суммы — по остатку на момент проведения (ADR-0022 п. 2).
     if t == DocType::Revalue {
         docs::revalue_sync(&mut tx, h.store_id, Some(id)).await?;
@@ -223,6 +232,7 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let t = doc_type(&mut tx, id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
+    super::must(ctx, Permission::StockUnpost, h.created_by)?;
     let reason = if h.status != "posted" {
         Some(i18n::tr("document-not-posted").to_owned())
     } else if t == DocType::Receipt
@@ -257,7 +267,7 @@ pub async fn unpost_check(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<UnpostCheck
 }
 
 /// Отмена проведения: документ снова черновик, движения сторнируются (ТЗ 7.1).
-pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppResult<DocumentView> {
+pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest, anyway: bool) -> AppResult<DocumentView> {
     let reason = req.reason.trim();
     if reason.is_empty() || reason.chars().count() > 500 {
         return Err(AppError::Validation(i18n::tr("unpost-reason-required").into()));
@@ -274,11 +284,13 @@ pub async fn unpost(db: &Db, ctx: &Ctx, id: Uuid, req: &UnpostRequest) -> AppRes
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let t = doc_type(&mut tx, id).await?;
     let h = lock_doc(&mut tx, ctx, t, id).await?;
+    super::must(ctx, Permission::StockUnpost, h.created_by)?;
     // Время документа — после проверки PIN-кода: по нему история товара находит запись журнала об этом же проведении.
     let at = now_micros();
     if h.status != "posted" {
         return Err(AppError::Validation(i18n::tr("document-not-posted").into()));
     }
+    here(&mut tx, ctx, id, anyway).await?;
     if t == DocType::Writeoff && inv::has_parent(&mut tx, id).await? {
         return Err(AppError::Validation(i18n::tr("unpost-writeoff-inventory").into()));
     }

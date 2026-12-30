@@ -50,14 +50,7 @@ function Act({ screen, id, icon, onDone }: { screen: ActScreen; id: string; icon
     const act: NonNullable<PhoneKit["act"]> = {
       icon,
       started: false,
-      // Окно «Продолжить здесь» закрылось, окно самого действия ещё не открыто: экран ждёт его, а не закрывается.
-      restart: () => {
-        act.started = false;
-        wait.current = { seen: false, from: Date.now() };
-      },
       onMissing: (why?: string) => {
-        // Документ с другого устройства: сначала окно «Продолжить здесь» (`Elsewhere`).
-        if (document.querySelector("[data-elsewhere]")) return;
         toast(why ?? tr("m.act_missing"));
         done.current();
       },

@@ -52,10 +52,10 @@ import { useListView } from "../../../app/listView";
 import type { ListView } from "../../../app/prefs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
-import { Elsewhere } from "../Elsewhere";
+import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
 import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
-import { deleteDraft, useDropEmptyDraft } from "../drafts";
+import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
 import { HeadPanel, type Head } from "./HeadPanel";
 import { usePhotos } from "./photos";
@@ -201,7 +201,6 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
-  const [unpostElsewhere, setUnpostElsewhere] = useState(false);
   // Что будет с ценами при отмене (ADR-0036 п. 5).
   const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [panel, setPanel] = useState<PanelMode | null>(null);
@@ -226,8 +225,12 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   headRef.current = head;
   linesRef.current = lines;
 
+  // Каким документ получен: сервер берёт только изменённое здесь, правки с других устройств остаются (ADR-0137).
+  const base = useRef<DocumentInput | null>(null);
+
   const adopt = useCallback((d: DocumentView) => {
     version.current = d.version;
+    base.current = toInput(headFrom(d), linesFrom(d), d.version);
     setDoc(d);
     setHead(headFrom(d));
     setLines(linesFrom(d));
@@ -286,13 +289,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setSaveState("saving");
     setSaveError(null);
     try {
-      const d = await api.saveDocument(session, "receipts", id, toInput(h, linesRef.current, version.current));
+      const sent = toInput(h, linesRef.current, version.current);
+      const d = await api.saveDocument(session, "receipts", id, { ...sent, base: base.current ?? undefined });
       version.current = d.version;
+      base.current = edits.current === mine ? toInput(headFrom(d), linesFrom(d), d.version) : sent;
       setDoc(d);
       // История — сразу: что добавлено, убрано, изменено (замечание 237).
       void loadHistory();
       savedEdits.current = mine;
       if (edits.current === mine) {
+        setHead(headFrom(d));
         setLines(linesFrom(d));
         setSaveState("saved");
       } else {
@@ -354,6 +360,10 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
     setPanel({ kind: "add", code });
   }, [draft, id]);
   useDropEmptyDraft(env.session, "receipts", id, draft && lines.length === 0);
+  useFollow(session, "receipts", doc, saveState === "saved" && !panel && !headPanel && !dialog && !share, (d) => {
+    adopt(d);
+    void loadHistory();
+  });
   // Чужой черновик при праве «свои» — только просмотр (замечание 134 к b1.6): решает сервер.
   const editable = draft && can(env, INFO.draft) && doc.editable;
 
@@ -500,7 +510,6 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // Товары из базы, у которых цена в приходе не та, что в каталоге: при проведении она изменится (замечание 222).
   const priceChanges = new Set(doc?.lines.filter((l) => !l.new_in_draft && l.catalog_price !== null && l.catalog_price !== l.sale_price).map((l) => l.product_id) ?? []).size;
   const askUnpost = async () => {
-    if (doc?.elsewhere) return setUnpostElsewhere(true);
     try {
       const c = await api.unpostCheck(env.session, id);
       setUnpostBlocked(c.allowed ? null : (c.reason ?? tr("common.cannot_unpost")));
@@ -615,11 +624,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const warnings = (
     <>
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
-          {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
-          {doc.elsewhere && (draft || unpostElsewhere) && (
-            <Elsewhere env={env} id={id} name={doc.elsewhere} mayTake={can(env, draft ? INFO.draft : "stock.unpost")} onTaken={load} />
-          )}
-          {draft && !editable && !doc.elsewhere && (
+          {draft && <AlsoHere others={doc.others} />}
+          {draft && !editable && (
             <Banner kind="info">
               {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
@@ -783,7 +789,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
         busy={panel !== null}
         totals={totals}
         menu={menu}
-        post={can(env, INFO.post) ? { blocked: noLines ? tr("common.add_one_product") : null, onClick: () => setDialog("post") } : null}
+        post={doc.can_post ? { blocked: noLines ? tr("common.add_one_product") : null, onClick: () => setDialog("post") } : null}
         history={history}
         after={after}
       />
@@ -822,7 +828,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               primary={
                 <>
                   {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
-                  {can(env, INFO.post) && (
+                  {doc.can_post && (
                   <ToolButton
                     icon="checkCircle"
                     kind="primary"
@@ -838,7 +844,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               items={menu}
             />
           ) : (
-            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />

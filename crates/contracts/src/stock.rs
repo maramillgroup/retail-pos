@@ -11,7 +11,7 @@ use crate::api::Confirmation;
 
 /// Строка документа в запросе сохранения черновика. Какие поля нужны — зависит от вида документа:
 /// приход — `unit_cost`, `sale_price`, `location_id`; списание — `reason_id`; переоценка — `new_price`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LineInput {
     pub sku_id: Uuid,
@@ -32,9 +32,10 @@ pub struct LineInput {
     pub photo_file_ids: Vec<Uuid>,
 }
 
-/// Сохранение черновика целиком (автосохранение, ТЗ 7.1). `version` — из последнего ответа:
-/// если документ уже изменили на другом компьютере, сервер ответит конфликтом версий.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+/// Сохранение черновика целиком (автосохранение, ТЗ 7.1). `base` — каким программа получила документ: сервер берёт из
+/// запроса только то, что сотрудник изменил, чужие правки остаются (ADR-0137). Программы до ADR-0137 `base` не
+/// присылают: у них при чужой правке — конфликт по `version`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DocumentInput {
     pub version: Option<i32>,
@@ -45,6 +46,9 @@ pub struct DocumentInput {
     pub reason_id: Option<Uuid>,
     pub comment: Option<String>,
     pub lines: Vec<LineInput>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub base: Option<Box<DocumentInput>>,
 }
 
 /// Размер нового товара в приходе.
@@ -219,8 +223,10 @@ pub struct DocumentView {
     pub posted_at: Option<String>,
     pub unposted_at: Option<String>,
     pub unpost_reason: Option<String>,
-    /// Документ начат на другом компьютере — его название: менять и проводить там или «Продолжить здесь» (вопрос 129).
+    /// Для программ до ADR-0137, всегда пусто: документ меняют на любом устройстве.
     pub elsewhere: Option<String>,
+    /// Кто ещё работает с документом на других устройствах: «Татьяна А. («Windows»)».
+    pub others: Vec<String>,
     pub labels_printed_at: Option<String>,
     /// Сколько этикеток напечатано после проведения — «Напечатано этикеток: 1 из 4» (замечание 1019).
     #[ts(type = "number")]
@@ -232,6 +238,9 @@ pub struct DocumentView {
     /// Черновик, который этот сотрудник может править и удалять: право черновика и, при области «свои», — автор
     /// (замечание 134 к b1.6).
     pub editable: bool,
+    /// Право провести и право отменить проведение действуют на этот документ: область «все» или автор (ADR-0137).
+    pub can_post: bool,
+    pub can_unpost: bool,
     pub lines: Vec<LineView>,
 }
 
@@ -240,6 +249,9 @@ pub struct DocumentView {
 #[ts(export)]
 pub struct DocumentSummary {
     pub id: Uuid,
+    /// Черновик, который этот сотрудник может удалить, и проведённый, который может отменить (ADR-0137).
+    pub editable: bool,
+    pub can_unpost: bool,
     pub doc_type: String,
     /// Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
     #[ts(type = "number | null")]

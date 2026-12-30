@@ -2,6 +2,7 @@ pub mod delivery;
 pub mod drafts;
 pub mod import;
 pub mod inventory;
+mod join;
 pub mod lookup;
 pub mod oversold;
 pub mod places;
@@ -17,7 +18,22 @@ use chrono::NaiveDate;
 use contracts::Permission;
 use module_core::audit::{self, Action, Confirmed};
 use platform::{AppError, AppResult, Ctx};
+use serde::Deserialize;
 use uuid::Uuid;
+
+/// Провести, отменить или удалить документ (ADR-0137). `anyway` — без последних правок пропавшего компьютера.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AnywayQuery {
+    pub anyway: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct DeleteQuery {
+    pub anyway: bool,
+    pub empty: bool,
+}
 
 /// Вид складского документа с черновиком и строками. Инвентаризация идёт своим порядком — [`inventory`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +41,19 @@ pub enum DocType {
     Receipt,
     Writeoff,
     Revalue,
+}
+
+/// Действует ли право на документ этого автора: область «свои» — только на начатые самим сотрудником (ADR-0137).
+pub(crate) fn may(ctx: &Ctx, p: Permission, author: Option<Uuid>) -> bool {
+    ctx.granted.all(p) || (ctx.granted.has(p) && author.is_some() && author == ctx.user_id)
+}
+
+pub(crate) fn must(ctx: &Ctx, p: Permission, author: Option<Uuid>) -> AppResult<()> {
+    if may(ctx, p, author) {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
 }
 
 impl DocType {

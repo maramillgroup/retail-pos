@@ -2026,7 +2026,7 @@ async fn new_program_version_is_offered_and_told_once() {
     tx.commit().await.unwrap();
     // Программа спрашивает и до входа сотрудника, без токена.
     assert_eq!(call(&app, "GET", path, &[], None).await.body, good);
-    // О версии написано, что изменилось (ADR-0137): названия — в ответе, страница открывается без входа.
+    // О версии написано, что изменилось (ADR-0140): названия — в ответе, страница открывается без входа.
     let mut told = good.clone();
     told["version"] = json!("0.1.0-b1.24");
     let mut tx = t.db.system_tx().await.unwrap();

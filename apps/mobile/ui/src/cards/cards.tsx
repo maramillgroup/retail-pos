@@ -198,7 +198,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
     return {
       kind: info.title,
       share: `stock/${kind}`,
-      actions: env.can("stock.unpost") ? [{ icon: "xCircle", label: tr("common.unpost"), danger: true, onClick: () => act(env, `stock/${kind}`, d.id, "xCircle", reload) }] : [],
+      actions: d.can_unpost ? [{ icon: "xCircle", label: tr("common.unpost"), danger: true, onClick: () => act(env, `stock/${kind}`, d.id, "xCircle", reload) }] : [],
       photos: kind,
       title: `№ ${noText(d.number)}`,
       top: (
