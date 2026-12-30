@@ -36,6 +36,10 @@ pub enum AppError {
     /// Запись изменили на другом компьютере (§8.6 «конфликт версий»).
     #[error("{0}")]
     Conflict(String),
+    /// Компьютер, где документ меняли последним, пропал, не передав всего: сотрудник решает, продолжать ли без него
+    /// (ADR-0137).
+    #[error("{0}")]
+    Unsent(String),
     /// Чек, возврат или кассовая операция с этим номером уже проведены, а прислали другое (замечание 1101).
     #[error("{0}")]
     AlreadyPosted(String),
@@ -93,6 +97,7 @@ impl AppError {
             AppError::Locked(_) => (StatusCode::LOCKED, "locked"),
             AppError::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many"),
             AppError::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            AppError::Unsent(_) => (StatusCode::CONFLICT, "unsent"),
             AppError::AlreadyPosted(_) => (StatusCode::CONFLICT, "already_posted"),
             AppError::RegistersOffline(_) => (StatusCode::CONFLICT, "registers_offline"),
             AppError::NoNumber => (StatusCode::CONFLICT, "no_number"),

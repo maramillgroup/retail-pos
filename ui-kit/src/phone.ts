@@ -26,8 +26,7 @@ export interface PhoneKit {
   act?: { icon: IconName; started: boolean;
     /** Поля уже открывали: следующий просмотр — возврат к карточке. */
     opened?: boolean;
-    /** Документ забрали на этот телефон: начать то же действие заново. */
-    restart?: () => void; onStart?: () => void; onMissing: (why?: string) => void };
+    onStart?: () => void; onMissing: (why?: string) => void };
 }
 
 export const PhoneContext = createContext<PhoneKit | null>(null);

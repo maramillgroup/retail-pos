@@ -20,7 +20,10 @@ use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::services::{DocType, drafts, import, lookup, places, posting, product_card, products, similar, suppliers};
+use crate::services::{
+    AnywayQuery, DeleteQuery, DocType, drafts, import, lookup, places, posting, product_card, products, similar,
+    suppliers,
+};
 
 const VIEW: Access = Access::Permission(Permission::StockProductsView);
 
@@ -164,12 +167,14 @@ pub fn routes() -> Routes {
             .post(
                 &format!("/{path}/{{id}}/delete"),
                 draft,
-                move |s: State<AppState>, c: Ctx, p: Path<Uuid>| delete(s, c, t, p),
+                move |s: State<AppState>, c: Ctx, p: Path<Uuid>, q: Query<DeleteQuery>| delete(s, c, t, p, q),
             )
             .post(
                 &format!("/{path}/{{id}}/post"),
                 post,
-                move |s: State<AppState>, c: Ctx, p: Path<Uuid>, b: Json<PostRequest>| post_doc(s, c, t, p, b),
+                move |s: State<AppState>, c: Ctx, p: Path<Uuid>, q: Query<AnywayQuery>, b: Json<PostRequest>| {
+                    post_doc(s, c, t, p, q, b)
+                },
             );
     }
     inventory::add(r)
@@ -394,8 +399,14 @@ async fn replace_new_product(
     ))
 }
 
-async fn delete(State(s): State<AppState>, ctx: Ctx, t: DocType, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
-    drafts::delete(&s.db, &ctx, t, id).await?;
+async fn delete(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    t: DocType,
+    Path(id): Path<Uuid>,
+    Query(q): Query<DeleteQuery>,
+) -> AppResult<StatusCode> {
+    drafts::delete(&s.db, &ctx, t, id, &q).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -404,18 +415,20 @@ async fn post_doc(
     ctx: Ctx,
     t: DocType,
     Path(id): Path<Uuid>,
+    Query(q): Query<AnywayQuery>,
     Json(b): Json<PostRequest>,
 ) -> AppResult<Json<DocumentView>> {
-    Ok(Json(posting::post(&s.db, &ctx, t, id, &b).await?))
+    Ok(Json(posting::post(&s.db, &ctx, t, id, &b, q.anyway).await?))
 }
 
 async fn unpost(
     State(s): State<AppState>,
     ctx: Ctx,
     Path(id): Path<Uuid>,
+    Query(q): Query<AnywayQuery>,
     Json(b): Json<UnpostRequest>,
 ) -> AppResult<Json<DocumentView>> {
-    Ok(Json(posting::unpost(&s.db, &ctx, id, &b).await?))
+    Ok(Json(posting::unpost(&s.db, &ctx, id, &b, q.anyway).await?))
 }
 
 #[derive(Deserialize)]

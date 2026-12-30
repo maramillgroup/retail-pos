@@ -2,7 +2,7 @@
 //! пишет модуль `sync` — при обмене с сервером учёта; здесь — их чтение и запись.
 
 use chrono::{DateTime, Utc};
-use platform::AppResult;
+use platform::{AppError, AppResult};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -168,3 +168,160 @@ pub async fn computers(conn: &mut PgConnection) -> AppResult<Vec<Computer>> {
     .fetch_all(conn)
     .await?)
 }
+
+/// Пока отметка не старше, проводящее устройство — в работе: другое ждёт несколько секунд.
+pub const CLAIM_SECS: f64 = 30.0;
+/// После отметки компьютер выходил на связь и всё передал, а документ прежний — проведение не состоялось.
+const CLAIM_SETTLED_SECS: f64 = 3.0;
+
+#[derive(sqlx::FromRow)]
+struct Holder {
+    name: String,
+    /// Последняя связь по часам магазина: «14:20» или «29.12 14:20».
+    seen: String,
+    /// Отметка этого устройства младше `CLAIM_SECS`.
+    fresh: bool,
+    /// С отметки компьютер был на связи и всё передал.
+    settled: bool,
+    silent: bool,
+    pending: bool,
+    /// Был на связи после отметки того, кто просит документ сейчас.
+    after: bool,
+}
+
+const HOLDER: &str = "SELECT v.name,
+        to_char(coalesce(l.seen_at, v.created_at) AT TIME ZONE t.timezone,
+                CASE WHEN (coalesce(l.seen_at, v.created_at) AT TIME ZONE t.timezone)::date = (now() AT TIME ZONE t.timezone)::date
+                     THEN 'HH24:MI' ELSE 'DD.MM HH24:MI' END) AS seen,
+        coalesce(c.at > now() - make_interval(secs => $2), false) AS fresh,
+        coalesce(l.seen_at > c.at + make_interval(secs => $3) AND l.pending = 0, false) AS settled,
+        coalesce(l.seen_at < now() - make_interval(secs => $4), true) AS silent,
+        coalesce(l.pending > 0, false) AS pending,
+        coalesce(l.seen_at > $5, false) AS after
+    FROM documents d JOIN tenants t ON t.id = d.tenant_id
+    LEFT JOIN document_claims c ON c.document_id = d.id
+    JOIN devices v ON v.store_id = d.store_id AND v.revoked_at IS NULL AND v.platform NOT IN ('android', 'ios')
+    LEFT JOIN device_links l ON l.device_id = v.id
+    WHERE d.id = $1";
+
+/// Операция на самом сервере учёта закончена: отметка больше никого не задерживает.
+pub async fn unclaim(conn: &mut PgConnection, document: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM document_claims WHERE document_id = $1")
+        .bind(document)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Документ сейчас проведут, отменят или удалят на устройстве `device` (ADR-0137) — только на сервере учёта. Второе
+/// устройство в это время получает отказ на несколько секунд. Компьютер, где документ меняли последним, пропал, не
+/// передав всего, — вопрос сотруднику; `anyway` — продолжать без него и не ждать. Ответ: `true` — компьютер на связи, но его последние
+/// правки ещё в пути: подождать и спросить снова.
+pub async fn claim(
+    conn: &mut PgConnection,
+    store: Uuid,
+    device: Uuid,
+    document: Uuid,
+    anyway: bool,
+) -> AppResult<bool> {
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM documents WHERE id = $1 AND store_id = $2 FOR UPDATE")
+        .bind(document)
+        .bind(store)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    // Повторный вопрос того же устройства время отметки не сдвигает: оно ждёт связи после первого.
+    let asked: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT coalesce((SELECT at FROM document_claims
+                          WHERE document_id = $1 AND device_id = $2 AND at > now() - interval '10 seconds'), now())",
+    )
+    .bind(document)
+    .bind(device)
+    .fetch_one(&mut *conn)
+    .await?;
+    let find = async |conn: &mut PgConnection, which: &str| -> AppResult<Option<Holder>> {
+        Ok(sqlx::query_as(&format!("{HOLDER} AND {which} AND v.id <> $6"))
+            .bind(document)
+            .bind(CLAIM_SECS)
+            .bind(CLAIM_SETTLED_SECS)
+            .bind(SILENT_SECS)
+            .bind(asked)
+            .bind(device)
+            .fetch_optional(conn)
+            .await?)
+    };
+    let unsent = |h: &Holder| AppError::Unsent(i18n::t!("document-unsent", name = h.name, at = h.seen));
+    if let Some(h) = find(&mut *conn, "v.id = c.device_id").await?
+        && !h.settled
+    {
+        if h.fresh {
+            return Err(AppError::Conflict(i18n::t!("document-busy", name = h.name)));
+        }
+        if !anyway {
+            return Err(unsent(&h));
+        }
+    }
+    let mut wait = false;
+    if let Some(h) = find(&mut *conn, "v.number = d.node").await? {
+        if h.silent && h.pending && !anyway {
+            return Err(unsent(&h));
+        }
+        wait = !anyway && !h.silent && (h.pending || !h.after);
+    }
+    sqlx::query(
+        "INSERT INTO document_claims (document_id, tenant_id, device_id, at) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (document_id) DO UPDATE SET device_id = EXCLUDED.device_id, at = EXCLUDED.at",
+    )
+    .bind(document)
+    .bind(tenant)
+    .bind(device)
+    .bind(asked)
+    .execute(&mut *conn)
+    .await?;
+    if !wait {
+        sqlx::query(
+            "UPDATE documents SET node = v.number FROM devices v
+             WHERE documents.id = $1 AND v.id = $2 AND documents.node <> v.number",
+        )
+        .bind(document)
+        .bind(device)
+        .execute(conn)
+        .await?;
+    }
+    Ok(wait)
+}
+
+/// Работает ли эта база на сервере учёта (иначе — на компьютере магазина).
+pub async fn on_server(conn: &mut PgConnection) -> AppResult<bool> {
+    Ok(
+        sqlx::query_scalar("SELECT current_setting('retail.node', true) IS DISTINCT FROM 'local'")
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+/// Кто ещё сейчас работает с документом (ADR-0137): сотрудники, которые меняли его на других устройствах за последние
+/// минуты, — «Татьяна А. («Windows»)».
+pub async fn also_here(conn: &mut PgConnection, document: Uuid, device: Uuid) -> AppResult<Vec<String>> {
+    let rows: Vec<(String, Option<String>, String)> = sqlx::query_as(
+        "SELECT u.first_name, u.last_name, v.name FROM audit_log a
+         JOIN users u ON u.id = a.user_id JOIN devices v ON v.id = a.device_id
+         WHERE a.entity_id = $1 AND a.entity = 'documents' AND a.device_id <> $2
+           AND a.at > now() - make_interval(mins => $3)
+         GROUP BY u.id, u.first_name, u.last_name, v.id, v.name ORDER BY max(a.at) DESC",
+    )
+    .bind(document)
+    .bind(device)
+    .bind(HERE_MINUTES)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(first, last, device)| {
+            let last = last.and_then(|l| l.chars().next()).map(|c| format!(" {c}."));
+            format!("{first}{} («{device}»)", last.unwrap_or_default())
+        })
+        .collect())
+}
+
+const HERE_MINUTES: i32 = 5;

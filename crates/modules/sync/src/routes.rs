@@ -9,18 +9,20 @@ use axum::response::{IntoResponse, Response};
 use contracts::Permission;
 use contracts::pos::TakeShiftInput;
 use contracts::sync::{
-    FilesInput, HandOver, Presence, PresenceInput, Pull, PullQuery, PushInput, PushResult, Snapshot, TakeInput,
+    ClaimInput, Claimed, FilesInput, HandOver, Presence, PresenceInput, Pull, PullQuery, PushInput, PushResult,
+    Snapshot, TakeInput,
 };
 use platform::{Access, AppResult, AppState, Ctx, Routes};
 
 use uuid::Uuid;
 
-use crate::{central, feed, files};
+use crate::{central, documents, feed, files};
 
 pub fn routes() -> Routes {
     Routes::new()
         .post("/push", Access::Device, push)
         .get("/pull", Access::Device, pull)
+        .post("/claim", Access::Device, claim)
         .post("/take", Access::Device, take)
         .post("/take-shift", Access::Device, take_shift)
         .post("/files/missing", Access::Device, files_missing)
@@ -28,7 +30,6 @@ pub fn routes() -> Routes {
         .get("/files/{id}", Access::Device, file_get)
         .post("/presence", Access::Device, presence)
         .get("/snapshot", Access::Device, snapshot)
-        .post("/phone/take", Access::Session, take_on_phone)
         .post(
             "/phone/take-shift",
             Access::Permission(Permission::PosShiftOpenClose),
@@ -41,6 +42,11 @@ async fn push(State(st): State<AppState>, ctx: Ctx, Json(b): Json<PushInput>) ->
     Ok(Json(central::push(&st.db, &ctx, &b).await?))
 }
 
+async fn claim(State(st): State<AppState>, ctx: Ctx, Json(b): Json<ClaimInput>) -> AppResult<Json<Claimed>> {
+    central::only_computer(&st.db, &ctx).await?;
+    Ok(Json(documents::claim(&st.db, &ctx, &b).await?))
+}
+
 async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
     central::only_computer(&st.db, &ctx).await?;
     central::take(&st.db, &ctx, b.document_id, b.user_id).await?;
@@ -50,11 +56,6 @@ async fn take(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) ->
 async fn take_shift(State(st): State<AppState>, ctx: Ctx, Json(b): Json<HandOver>) -> AppResult<Json<()>> {
     central::only_computer(&st.db, &ctx).await?;
     central::take_shift(&st.db, &ctx, &b).await?;
-    Ok(Json(()))
-}
-
-async fn take_on_phone(State(st): State<AppState>, ctx: Ctx, Json(b): Json<TakeInput>) -> AppResult<Json<()>> {
-    central::take_on_phone(&st.db, &ctx, b.document_id).await?;
     Ok(Json(()))
 }
 
