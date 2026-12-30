@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import {
   Button,
   CheckReceipt,
   ErrorBanner,
   listPrinters,
+  SectionTabs,
   SettingChips,
   SettingField,
   SettingHint,
@@ -11,6 +12,7 @@ import {
   SettingPick,
   SettingsColumns,
   SettingsGroup,
+  SettingsPages,
   SettingsScreen,
   SettingSwitch,
   Skeleton,
@@ -27,7 +29,7 @@ import { LabelView } from "../stock/labels/LabelView";
 import { fieldsOf, fitsKind, fitsPaper, kindOf, LABEL_FIELDS, LABEL_KINDS, LABEL_PAPERS, LABEL_SHIFTS, PLACE_KINDS, onlyBarcode, paperTitle, priceMode, printedOn, REQUIRED_FIELD, shiftTitle, type LabelKindKey, type LabelPaperKey, type LabelShift } from "../stock/labels/kinds";
 import { capital } from "./Roles";
 import { note } from "./saveNote";
-import { SettingsTabs } from "./tabs";
+import { printParts, SettingsTabs, type PrintPart } from "./tabs";
 import { changed, useSetting } from "./useSetting";
 
 const kindTitle = (k: { title: string; w: number; h: number }) => `${k.title}, ${tr("labels.w_h_mm", { w: k.w, h: k.h })}`;
@@ -363,9 +365,14 @@ interface Labels {
 
 /**
  * «Настройки › Печать» (ТЗ 9.9; ADR-0038, 0049, 0086): принтеры, лента, бумага и печать после оплаты — этого
- * компьютера; чек, этикетки, метки и документы A4 — общие для магазина.
+ * компьютера; чек, этикетки, метки и документы A4 — общие для магазина. «Чеки», «Этикетки», «Документы» — второй ряд
+ * вкладок (ADR-0112 п. 10); на телефоне части не разделены: его список карточек уже открывает каждую своей страницей.
  */
-export function PrintPage({ session, roles, company, storeName }: { session: string; roles: boolean; company: boolean; storeName: string }) {
+export function PrintPage({ session, roles, company, storeName, hash }: { session: string; roles: boolean; company: boolean; storeName: string; hash: string }) {
+  const phone = useContext(SettingsPages) !== null;
+  const parts = printParts();
+  const part = parts.find((p) => p.key !== "checks" && hash.startsWith(p.href))?.key ?? "checks";
+  const open = (key: PrintPart) => phone || part === key;
   const [printers, setPrinters] = useState<Printers>(undefined);
   const [tape, setTape] = useState<80 | 58>(() => prefs.receiptTape());
   const [paper, setPaper] = useState<LabelPaperKey>(() => prefs.labelPaper());
@@ -402,39 +409,48 @@ export function PrintPage({ session, roles, company, storeName }: { session: str
   const shown = fieldsOf(kind, value?.fields ?? {}, s?.label_shop ?? false);
   const place = s ? ["code", ...(s.place_desc ? ["desc"] : []), ...(s.place_barcode ? ["barcode"] : [])] : [];
   return (
-    <SettingsScreen tabs={<SettingsTabs current="print" company={company} roles={roles} />}>
+    <SettingsScreen
+      tabs={
+        <>
+          <SettingsTabs current="print" company={company} roles={roles} />
+          {!phone && <SectionTabs sub label={tr("settings.print_parts")} current={part} tabs={parts} />}
+        </>
+      }
+    >
       {error && <ErrorBanner message={error} onRetry={() => void reload()} />}
-      <SettingsColumns
-        left={
-          <>
-            <CheckPrinter printers={printers} tape={tape} onTape={setTape} />
-            <CheckLook session={session} tape={tape} storeName={storeName} />
-            <SettingsGroup title={tr("settings.a4_docs")} hint={tr("settings.for_all_computers")}>
-              {!s ? (
-                <Skeleton />
-              ) : (
-                <>
-                  <SettingSwitch name={tr("settings.doc_logo")} on={s.logo} onSave={(logo) => put({ logo })} />
-                  <SettingSwitch name={tr("settings.doc_signature_lines")} hint={tr("settings.doc_signatures_hint")} on={s.signatures} onSave={(signatures) => put({ signatures })} />
-                  <SettingHint>{tr("settings.official_forms_note")}</SettingHint>
-                  <SettingPick name={tr("settings.margins")} value={s.margins} options={MARGINS} onSave={(margins) => put({ margins })} />
-                </>
-              )}
-            </SettingsGroup>
-            <SettingsGroup title={tr("settings.default_form")} hint={tr("settings.default_forms_hint")}>
-              {!s ? (
-                <Skeleton />
-              ) : (
-                DOC_FORMS.map(({ doc, title, forms }) => (
-                  <SettingPick key={doc} name={title} value={s.a4_forms[doc] ?? forms[0][0]} options={forms} onSave={(v) => run((cur) => save({ ...cur, print: { ...cur.print, a4_forms: { ...cur.print.a4_forms, [doc]: v } } }, cur))} />
-                ))
-              )}
-            </SettingsGroup>
-          </>
-        }
-        right={
-          <>
-            <LabelPrinter printers={printers} paper={paper} onPaper={setPaper} />
+      {open("checks") && <SettingsColumns left={<CheckPrinter printers={printers} tape={tape} onTape={setTape} />} right={<CheckLook session={session} tape={tape} storeName={storeName} />} />}
+      {open("labels") && (
+        <SettingsColumns
+          left={
+            <>
+              <LabelPrinter printers={printers} paper={paper} onPaper={setPaper} />
+              <SettingsGroup title={tr("settings.place_marks")} hint={tr("settings.for_all_computers")}>
+                {!s ? (
+                  <Skeleton />
+                ) : (
+                  <>
+                    <SettingPick name={tr("settings.default_mark")} value={s.place_kind} options={MARKS} warning={mismatch(markKind, PLACE_KINDS)} onSave={(place_kind) => put({ place_kind })} />
+                    <SettingLine
+                      name={tr("settings.mark_fields")}
+                      summary={[tr("settings.place_code"), ...(s.place_desc ? [tr("settings.place_desc").toLowerCase()] : []), ...(s.place_barcode ? [tr("kit.barcode").toLowerCase()] : [])].join(", ")}
+                    >
+                      <SettingChips
+                        label={tr("settings.mark_fields_hint")}
+                        options={[
+                          ["code", tr("settings.place_code"), true],
+                          ["desc", tr("settings.place_desc")],
+                          ["barcode", tr("kit.barcode")],
+                        ]}
+                        selected={place}
+                        onSave={(list) => put({ place_desc: list.includes("desc"), place_barcode: list.includes("barcode") })}
+                      />
+                    </SettingLine>
+                  </>
+                )}
+              </SettingsGroup>
+            </>
+          }
+          right={
             <SettingsGroup
               title={tr("settings.product_labels")}
               hint={tr("settings.for_all_computers")}
@@ -478,33 +494,38 @@ export function PrintPage({ session, roles, company, storeName }: { session: str
                 </>
               )}
             </SettingsGroup>
-            <SettingsGroup title={tr("settings.place_marks")} hint={tr("settings.for_all_computers")}>
+          }
+        />
+      )}
+      {open("docs") && (
+        <SettingsColumns
+          left={
+            <SettingsGroup title={tr("settings.a4_docs")} hint={tr("settings.for_all_computers")}>
               {!s ? (
                 <Skeleton />
               ) : (
                 <>
-                  <SettingPick name={tr("settings.default_mark")} value={s.place_kind} options={MARKS} warning={mismatch(markKind, PLACE_KINDS)} onSave={(place_kind) => put({ place_kind })} />
-                  <SettingLine
-                    name={tr("settings.mark_fields")}
-                    summary={[tr("settings.place_code"), ...(s.place_desc ? [tr("settings.place_desc").toLowerCase()] : []), ...(s.place_barcode ? [tr("kit.barcode").toLowerCase()] : [])].join(", ")}
-                  >
-                    <SettingChips
-                      label={tr("settings.mark_fields_hint")}
-                      options={[
-                        ["code", tr("settings.place_code"), true],
-                        ["desc", tr("settings.place_desc")],
-                        ["barcode", tr("kit.barcode")],
-                      ]}
-                      selected={place}
-                      onSave={(list) => put({ place_desc: list.includes("desc"), place_barcode: list.includes("barcode") })}
-                    />
-                  </SettingLine>
+                  <SettingSwitch name={tr("settings.doc_logo")} on={s.logo} onSave={(logo) => put({ logo })} />
+                  <SettingSwitch name={tr("settings.doc_signature_lines")} hint={tr("settings.doc_signatures_hint")} on={s.signatures} onSave={(signatures) => put({ signatures })} />
+                  <SettingHint>{tr("settings.official_forms_note")}</SettingHint>
+                  <SettingPick name={tr("settings.margins")} value={s.margins} options={MARGINS} onSave={(margins) => put({ margins })} />
                 </>
               )}
             </SettingsGroup>
-          </>
-        }
-      />
+          }
+          right={
+            <SettingsGroup title={tr("settings.default_form")} hint={tr("settings.default_forms_hint")}>
+              {!s ? (
+                <Skeleton />
+              ) : (
+                DOC_FORMS.map(({ doc, title, forms }) => (
+                  <SettingPick key={doc} name={title} value={s.a4_forms[doc] ?? forms[0][0]} options={forms} onSave={(v) => run((cur) => save({ ...cur, print: { ...cur.print, a4_forms: { ...cur.print.a4_forms, [doc]: v } } }, cur))} />
+                ))
+              )}
+            </SettingsGroup>
+          }
+        />
+      )}
     </SettingsScreen>
   );
 }

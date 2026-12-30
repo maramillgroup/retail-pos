@@ -571,12 +571,11 @@ async fn oversold_in_a_closed_month_is_settled_in_the_month_of_the_receipt() {
     let (_, sku37, _) = x.receipt(last).await;
     x.open_shift().await;
     let check = x.oversell(sku37, 3).await;
+    // Месяц назад — по часам магазина: по UTC ночью 31-го выходило 1-е число того же месяца.
     for table in ["pos_checks WHERE id", "stock_moves WHERE source_id"] {
         let (table, key) = table.split_once(" WHERE ").unwrap();
-        // Середина прошлого месяца по времени магазина: «месяц назад» 31-го числа — ещё этот месяц.
         sqlx::query(&format!(
-            "UPDATE {table} SET at = (date_trunc('month', at AT TIME ZONE 'Asia/Almaty') - interval '10 days')
-                 AT TIME ZONE 'Asia/Almaty' WHERE {key} = $1"
+            "UPDATE {table} SET at = (at AT TIME ZONE 'Asia/Almaty' - interval '1 month') AT TIME ZONE 'Asia/Almaty' WHERE {key} = $1"
         ))
         .bind(id(&check["id"]))
         .execute(&x.t.owner)

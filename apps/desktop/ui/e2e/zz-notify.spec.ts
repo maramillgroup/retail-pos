@@ -191,7 +191,7 @@ test("1203: журнал и центр уведомлений открыты —
   await expect(center.getByText(second)).toBeVisible({ timeout: 30_000 });
 });
 
-test("«Настройки › Уведомления»: «Кому», порог, когда, «Сводки», «Мои устройства» (ADR-0103)", async ({ page }) => {
+test("«Настройки › Уведомления»: «Кому», порог, когда, «Сводки», «Мои уведомления» (ADR-0103)", async ({ page }) => {
   await enter(page);
   // ⚙ в центре уведомлений → «Настройки › Уведомления».
   await page.getByRole("button", { name: /^Уведомления: непрочитанных/ }).click();
@@ -271,8 +271,8 @@ test("«Настройки › Уведомления»: «Кому», поро�
   await event.click();
   await saving(page, () => control.getByRole("radio", { name: "Сразу" }).click());
 
-  // «Мои устройства»: категории — любые, кроме ошибок; своё — у каждого устройства.
-  await tab("Мои устройства");
+  // «Мои уведомления»: категории — любые, кроме ошибок; своё — у каждого устройства.
+  await tab("Мои уведомления");
   const what = await openSetting(page, "Что приходит");
   await expect(what).toContainText("Всё");
   await expect(what.getByRole("button", { name: "Ошибки", exact: true })).toBeDisabled();
@@ -280,7 +280,7 @@ test("«Настройки › Уведомления»: «Кому», поро�
   await expect(what).toContainText("Ошибки, Предупреждения, Операции, Подтверждения, Сводки");
   await saving(page, () => page.getByRole("checkbox", { name: "Различные для моих устройств" }).click());
   await reopen();
-  await tab("Мои устройства");
+  await tab("Мои уведомления");
   await expect(page.getByRole("checkbox", { name: "Различные для моих устройств" })).toBeChecked();
   await expect(page.getByText("Ошибки, Предупреждения, Операции, Подтверждения, Сводки")).toBeVisible();
   const again = await openSetting(page, "Что приходит");

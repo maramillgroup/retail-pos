@@ -215,7 +215,7 @@ test("822: «Сдвиг этикетки» действует в окне при
     return printed(".uk-lbl");
   };
   const shift = async (to: string) => {
-    await go(page, "#/settings/print");
+    await go(page, "#/settings/print/labels");
     const row = await openSetting(page, "Сдвиг этикетки", "Принтер этикеток");
     await pick(row, "Сдвиг этикетки", to);
     await expect(row).toContainText(to);

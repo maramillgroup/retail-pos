@@ -154,7 +154,7 @@ test("1110, 1421: у роли без «Настроек» «Уведомлени
   const scroll = page.locator(".m-scroll");
   await scroll.getByRole("button", { name: "Уведомления", exact: true }).click();
   await expect(page).toHaveURL(/#\/settings\/notify$/);
-  await expect(page.getByText("Мои устройства", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Мои уведомления", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Назад" }).first().click();
   await scroll.getByRole("button", { name: "Этот телефон" }).click();
   await expect(page.getByText("Версия")).toBeVisible();
