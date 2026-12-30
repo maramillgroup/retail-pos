@@ -209,7 +209,7 @@ test("1139: связь прервалась и вернулась — докум
   await page.waitForTimeout(1000);
   await expect(docStep(page, "Товары")).toHaveAttribute("aria-current", "step");
   // Пустой черновик удаляется, когда с него уходят: иначе «+» на другом телефоне открыл бы его только для просмотра.
-  const dropped = page.waitForResponse((r) => r.url().endsWith("/delete"));
+  const dropped = page.waitForResponse((r) => r.url().includes("/delete"));
   await open("#/stock/writeoffs");
   await dropped;
   errors.splice(0);
@@ -241,7 +241,7 @@ test("1140: набирали в поле и сразу нажали кнопку
   await expect(page.getByText("Товаров пока нет")).toBeVisible();
   await expect(toast).toBeVisible();
   await page.setViewportSize(size);
-  const dropped = page.waitForResponse((r) => r.url().endsWith("/delete"));
+  const dropped = page.waitForResponse((r) => r.url().includes("/delete"));
   await open("#/stock/writeoffs");
   await dropped;
 });

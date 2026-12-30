@@ -7,6 +7,7 @@ const units: Units = new Map([["pair", { code: "pair", name_short: "пар", plu
 const line = (sku: string, qty: number, size = "38"): InventoryLine => ({ sku_id: sku, product_id: "p", name: "Ботильоны", article: "1", size_label: size, unit_code: "pair", qty, manual: false });
 const view = (p: Partial<InventoryView>): InventoryView => ({
   id: "i",
+  decides: true,
   number: 8,
   kind: "partial",
   status: "counting",
@@ -16,6 +17,7 @@ const view = (p: Partial<InventoryView>): InventoryView => ({
   posted_at: null,
   author: "Дана",
   elsewhere: null,
+  others: [],
   places_text: "",
   places: [],
   places_done: 0,

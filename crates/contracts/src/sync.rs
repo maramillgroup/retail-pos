@@ -104,9 +104,23 @@ pub struct PullQuery {
     pub epoch: Option<Uuid>,
 }
 
-/// «Продолжить здесь»: забрать документ, начатый на другом ПК (вопрос 129).
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
+/// Документ сейчас проведут, отменят или удалят на этом компьютере (ADR-0137).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClaimInput {
+    pub document_id: Uuid,
+    /// Сотрудник согласился продолжить без последних правок пропавшего компьютера.
+    #[serde(default)]
+    pub anyway: bool,
+}
+
+/// `wait` — последние правки другого компьютера ещё в пути: спросить снова через полсекунды.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Claimed {
+    pub wait: bool,
+}
+
+/// «Продолжить здесь» программ до ADR-0137: забрать документ, начатый на другом ПК (вопрос 129).
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TakeInput {
     pub document_id: Uuid,
     /// Кто забрал — для журнала действий (ADR-0135); прежние версии не называют.

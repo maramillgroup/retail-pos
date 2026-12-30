@@ -20,9 +20,13 @@ total_change: number | null,
  */
 markup_bp: number | null, posted_at: string | null, unposted_at: string | null, unpost_reason: string | null, 
 /**
- * Документ начат на другом компьютере — его название: менять и проводить там или «Продолжить здесь» (вопрос 129).
+ * Для программ до ADR-0137, всегда пусто: документ меняют на любом устройстве.
  */
-elsewhere: string | null, labels_printed_at: string | null, 
+elsewhere: string | null, 
+/**
+ * Кто ещё работает с документом на других устройствах: «Татьяна А. («Windows»)».
+ */
+others: Array<string>, labels_printed_at: string | null, 
 /**
  * Сколько этикеток напечатано после проведения — «Напечатано этикеток: 1 из 4» (замечание 1019).
  */
@@ -35,4 +39,8 @@ updated_at: string, author: string, version: number,
  * Черновик, который этот сотрудник может править и удалять: право черновика и, при области «свои», — автор
  * (замечание 134 к b1.6).
  */
-editable: boolean, lines: Array<LineView>, };
+editable: boolean, 
+/**
+ * Право провести и право отменить проведение действуют на этот документ: область «все» или автор (ADR-0137).
+ */
+can_post: boolean, can_unpost: boolean, lines: Array<LineView>, };

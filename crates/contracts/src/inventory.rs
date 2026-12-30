@@ -62,6 +62,8 @@ pub struct PlaceRef {
 #[ts(export)]
 pub struct InventoryRow {
     pub id: Uuid,
+    /// Право провести инвентаризацию действует на эту: область «все» или начал сам (ADR-0137).
+    pub decides: bool,
     pub number: i32,
     pub kind: String,
     pub status: String,
@@ -92,6 +94,8 @@ pub struct InventoryRow {
 #[ts(export)]
 pub struct InventoryView {
     pub id: Uuid,
+    /// Право провести инвентаризацию действует на эту: область «все» или начал сам (ADR-0137).
+    pub decides: bool,
     pub number: i32,
     pub kind: String,
     pub status: String,
@@ -101,8 +105,10 @@ pub struct InventoryView {
     pub finished_at: Option<String>,
     pub posted_at: Option<String>,
     pub author: String,
-    /// Начата на другом компьютере — его название (вопрос 129).
+    /// Для программ до ADR-0137, всегда пусто: считают с любого устройства.
     pub elsewhere: Option<String>,
+    /// Кто ещё работает с ней на других устройствах: «Татьяна А. («Windows»)».
+    pub others: Vec<String>,
     /// «Весь склад», «A1–A4», «A1, A2».
     pub places_text: String,
     pub places: Vec<InventoryPlace>,

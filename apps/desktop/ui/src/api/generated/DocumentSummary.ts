@@ -5,7 +5,11 @@ import type { TypeQty } from "./TypeQty";
 /**
  * Строка списка документов (ТЗ 9.4).
  */
-export type DocumentSummary = { id: string, doc_type: string, 
+export type DocumentSummary = { id: string, 
+/**
+ * Черновик, который этот сотрудник может удалить, и проведённый, который может отменить (ADR-0137).
+ */
+editable: boolean, can_unpost: boolean, doc_type: string, 
 /**
  * Номер выдаётся при первом сохранении с товаром; до этого — пусто («Новый приход», замечание 34 к b1.2).
  */

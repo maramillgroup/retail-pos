@@ -69,8 +69,8 @@ pub async fn lock(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<Header>
     .await?)
 }
 
-/// Название компьютера, на котором документ начат, если это не этот компьютер (вопрос 129). На сервере учёта и у
-/// документов без номера компьютера — пусто.
+/// Название устройства, на котором документ меняли последним, если это не этот компьютер (ADR-0137). На сервере учёта и
+/// у документов без номера устройства — пусто.
 pub async fn elsewhere(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<String>> {
     Ok(sqlx::query_scalar(
         "SELECT v.name FROM documents d JOIN devices v ON v.store_id = d.store_id AND v.number = d.node
@@ -79,6 +79,15 @@ pub async fn elsewhere(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<St
     .bind(id)
     .fetch_optional(conn)
     .await?)
+}
+
+/// Документ — за устройством, от которого пришёл запрос; у самого сервера номера нет.
+pub async fn set_node(conn: &mut PgConnection, id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE documents SET node = node_no() WHERE id = $1 AND node_no() NOT IN (0, node)")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 pub struct HeaderUpdate<'a> {
@@ -228,8 +237,11 @@ pub async fn skus_in_other_docs(conn: &mut PgConnection, skus: &[Uuid], doc_id: 
     .await?)
 }
 
+/// Строка документа. Её номер в базе считается от документа, размера и причины (`document_line_id`): тот же размер,
+/// добавленный на двух компьютерах, — одна строка (ADR-0137).
 pub struct LineInsert<'a> {
-    pub id: Uuid,
+    /// Готовый номер — у строк, которые пишет само проведение инвентаризации.
+    pub id: Option<Uuid>,
     pub tenant_id: Uuid,
     pub document_id: Uuid,
     pub line_no: i16,
@@ -245,10 +257,13 @@ pub struct LineInsert<'a> {
     pub photo_file_ids: &'a [Uuid],
 }
 
-pub async fn delete_lines(conn: &mut PgConnection, document_id: Uuid) -> AppResult<()> {
-    sqlx::query!("DELETE FROM document_lines WHERE document_id = $1", document_id)
-        .execute(conn)
-        .await?;
+pub async fn delete_lines(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<()> {
+    if !ids.is_empty() {
+        sqlx::query("DELETE FROM document_lines WHERE id = ANY($1)")
+            .bind(ids)
+            .execute(conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -273,26 +288,53 @@ pub async fn max_line_no(conn: &mut PgConnection, document_id: Uuid) -> AppResul
     .await?)
 }
 
-pub async fn insert_line(conn: &mut PgConnection, l: LineInsert<'_>) -> AppResult<()> {
-    sqlx::query!(
-        r#"INSERT INTO document_lines (id, tenant_id, document_id, line_no, sku_id, qty, unit_cost, sale_price, new_price,
-                                       location_id, reason_id, reason_text, comment, photo_file_ids)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"#,
-        l.id,
-        l.tenant_id,
-        l.document_id,
-        l.line_no,
-        l.sku_id,
-        l.qty,
-        l.unit_cost,
-        l.sale_price,
-        l.new_price,
-        l.location_id,
-        l.reason_id,
-        l.reason_text,
-        l.comment,
-        l.photo_file_ids
+pub async fn insert_line(conn: &mut PgConnection, l: LineInsert<'_>) -> AppResult<Uuid> {
+    let words = l.reason_text.filter(|_| l.reason_id.is_some());
+    Ok(sqlx::query_scalar(
+        "INSERT INTO document_lines (id, tenant_id, document_id, line_no, sku_id, qty, unit_cost, sale_price, new_price,
+                                     location_id, reason_id, reason_text, comment, photo_file_ids)
+         SELECT coalesce($15, CASE WHEN d.doc_type = 'writeoff' THEN document_line_id(d.id, $4, $10, $14)
+                                   ELSE document_line_id(d.id, $4) END),
+                $1, d.id, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+         FROM documents d WHERE d.id = $2 RETURNING id",
     )
+    .bind(l.tenant_id)
+    .bind(l.document_id)
+    .bind(l.line_no)
+    .bind(l.sku_id)
+    .bind(l.qty)
+    .bind(l.unit_cost)
+    .bind(l.sale_price)
+    .bind(l.new_price)
+    .bind(l.location_id)
+    .bind(l.reason_id)
+    .bind(l.reason_text)
+    .bind(l.comment)
+    .bind(l.photo_file_ids)
+    .bind(words)
+    .bind(l.id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Строка прежняя, значения новые. Ничего не изменилось — в обмен она не уходит.
+pub async fn update_line(conn: &mut PgConnection, id: Uuid, l: LineInsert<'_>) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE document_lines SET line_no = $2, qty = $3, unit_cost = $4, sale_price = $5, new_price = $6,
+                                   location_id = $7, comment = $8, photo_file_ids = $9, reason_id = $10, reason_text = $11
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(l.line_no)
+    .bind(l.qty)
+    .bind(l.unit_cost)
+    .bind(l.sale_price)
+    .bind(l.new_price)
+    .bind(l.location_id)
+    .bind(l.comment)
+    .bind(l.photo_file_ids)
+    .bind(l.reason_id)
+    .bind(l.reason_text)
     .execute(conn)
     .await?;
     Ok(())
@@ -391,6 +433,7 @@ pub async fn view(conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ViewRow
 
 pub struct SummaryRow {
     pub id: Uuid,
+    pub created_by: Option<Uuid>,
     pub doc_type: String,
     pub number: Option<i32>,
     pub doc_date: NaiveDate,
@@ -450,7 +493,7 @@ pub struct ListFilter<'a> {
 pub async fn list(conn: &mut PgConnection, f: &ListFilter<'_>) -> AppResult<Vec<SummaryRow>> {
     Ok(sqlx::query_as!(
         SummaryRow,
-        r#"SELECT d.id, d.doc_type, d.number, d.doc_date, d.status, s.name AS "supplier_name?",
+        r#"SELECT d.id, d.created_by, d.doc_type, d.number, d.doc_date, d.status, s.name AS "supplier_name?",
                   COALESCE((SELECT string_agg(DISTINCT COALESCE(t.name, $14::text), ', ') FROM document_lines l JOIN skus k ON k.id = l.sku_id
                             JOIN products p ON p.id = k.product_id LEFT JOIN product_types t ON t.id = p.type_id
                             WHERE l.document_id = d.id), '') AS "types!",
@@ -993,4 +1036,41 @@ pub async fn place_goods(conn: &mut PgConnection, store_id: Uuid, location_id: U
     )
     .fetch_all(conn)
     .await?)
+}
+
+/// Черновики, правки которых пришли с компьютеров: порядковые номера строк — без повторов, итоги и номер документа — по
+/// сложенным строкам (ADR-0137).
+pub async fn settle_drafts(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<()> {
+    let drafts: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM documents WHERE id = ANY($1) AND status = 'draft' AND doc_type <> 'inventory' ORDER BY id",
+    )
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    // Программа до ADR-0137 при сохранении заводит строки заново: один размер мог прийти дважды.
+    sqlx::query(
+        "DELETE FROM document_lines l USING (
+             SELECT l.id, row_number() OVER (PARTITION BY l.document_id, l.sku_id,
+                        CASE WHEN d.doc_type = 'writeoff' THEN concat(l.reason_id, l.reason_text) END ORDER BY l.id DESC) AS n
+             FROM document_lines l JOIN documents d ON d.id = l.document_id WHERE d.id = ANY($1)) x
+         WHERE x.id = l.id AND x.n > 1",
+    )
+    .bind(&drafts)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE document_lines l SET line_no = x.n
+         FROM (SELECT id, (row_number() OVER (PARTITION BY document_id ORDER BY line_no, id))::smallint AS n
+               FROM document_lines
+               WHERE document_id IN (SELECT document_id FROM document_lines WHERE document_id = ANY($1)
+                                     GROUP BY document_id, line_no HAVING count(*) > 1)) x
+         WHERE x.id = l.id AND l.line_no <> x.n",
+    )
+    .bind(&drafts)
+    .execute(&mut *conn)
+    .await?;
+    for id in drafts {
+        recalc_totals(conn, id).await?;
+    }
+    Ok(())
 }

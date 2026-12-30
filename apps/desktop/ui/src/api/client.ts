@@ -1,5 +1,6 @@
 // Клиент API сервера учёта. Типы — из crates/contracts (ts-rs), не пишутся вручную (ТЗ 3.2).
 import { journal, pathOf } from "../app/journal";
+import { askingUnsent } from "../app/unsent";
 import { markOffline, markOnline, setLinkBase, watchLocalSync } from "./link";
 import { withForms, withSecurity, type ServerMe } from "./older";
 import type { AskInput } from "./generated/AskInput";
@@ -597,6 +598,13 @@ const PUSH_SHOWN = "/notify/push/shown";
 /** `fresh` — только ответ сервера: без связи последний прочитанный не подставляется. */
 type Auth = { device?: string; session?: string; fresh?: boolean };
 
+/** Провести, отменить или удалить документ: на вопрос сервера отвечает сотрудник (ADR-0137). */
+async function closing<T>(id: string, send: (query: string) => Promise<T>): Promise<T> {
+  const done = await askingUnsent(id, async (q) => ({ value: await send(q) }), (e) => (e instanceof RequestError && e.code === "unsent" ? e.message : null));
+  if (!done) throw new RequestError(409, "cancelled", tr("unsent.stopped"));
+  return done.value;
+}
+
 async function request<T>(method: "GET" | "POST", path: string, auth: Auth, body?: unknown, at = base): Promise<T> {
   // Ошибки, уведомления и названия сервер отдаёт на языке программы (ADR-0048).
   const headers: Record<string, string> = { "accept-language": lang() };
@@ -1124,10 +1132,9 @@ export const api = {
   inventoryBlock: (session: string, kind: string, except?: string) => request<InventoryBlock | null>("GET", `/stock/inventories/can-start?kind=${kind}${except ? `&except=${except}` : ""}`, { session }),
   startInventory: (session: string, body: InventoryStart) => request<InventoryView>("POST", "/stock/inventories", { session }, body),
   /** «Продолжить здесь» (ADR-0063): забрать документ, начатый на другом компьютере. */
-  takeDocument: (session: string, id: string) => request<undefined>("POST", isLocalServer() ? "/sync/local/take" : "/sync/phone/take", { session }, { document_id: id }),
   inventoryStep: (session: string, id: string, step: InventoryStep, body: unknown = {}) =>
-    request<InventoryView>("POST", `/stock/inventories/${id}/${step}`, { session }, body),
-  deleteInventory: (session: string, id: string) => request<undefined>("POST", `/stock/inventories/${id}/delete`, { session }, {}),
+    closing(id, (q) => request<InventoryView>("POST", `/stock/inventories/${id}/${step}${q}`, { session }, body)),
+  deleteInventory: (session: string, id: string) => closing(id, (q) => request<undefined>("POST", `/stock/inventories/${id}/delete${q}`, { session }, {})),
   inventoryGoods: (session: string, q: string) => request<InventoryFound[]>("GET", `/stock/inventories/goods?q=${encodeURIComponent(q)}`, { session }),
   /** Строки печатных форм: `sheet` — «Лист счёта» без количества, `act` — опись. */
   inventorySheet: (session: string, id: string, form: "sheet" | "act") => request<InventorySheetRow[]>("GET", `/stock/inventories/${id}/${form}`, { session }),
@@ -1143,14 +1150,16 @@ export const api = {
   addNewProduct: (session: string, id: string, body: NewProductInput) =>
     request<DocumentView>("POST", `/stock/receipts/${id}/products`, { session }, body),
   deleteDocument: (session: string, kind: DocKind, id: string) =>
-    request<undefined>("POST", `/stock/${kind}/${id}/delete`, { session }, {}),
+    closing(id, (q) => request<undefined>("POST", `/stock/${kind}/${id}/delete${q}`, { session }, {})),
+  /** Пустой черновик, с которого ушли: сервер удалит его, только если он всё ещё пуст и начат этим сотрудником. */
+  dropEmptyDraft: (session: string, kind: DocKind, id: string) => request<undefined>("POST", `/stock/${kind}/${id}/delete?empty=true`, { session }, {}),
   postDocument: (session: string, kind: DocKind, id: string, confirmation: Confirmation | null) =>
-    request<DocumentView>("POST", `/stock/${kind}/${id}/post`, { session }, { confirmation }),
+    closing(id, (q) => request<DocumentView>("POST", `/stock/${kind}/${id}/post${q}`, { session }, { confirmation })),
   /** Новая цена переоценки по проценту или процент по цене — считает сервер (ADR-0022 п. 3). */
   revaluePrice: (session: string, input: RevaluePriceInput) => request<RevaluePrice>("POST", "/stock/revaluations/price", { session }, input),
   unpostCheck: (session: string, id: string) => request<UnpostCheck>("GET", `/stock/documents/${id}/unpost-check`, { session }),
   unpostDocument: (session: string, id: string, confirmation: Confirmation | null, reason: string) =>
-    request<DocumentView>("POST", `/stock/documents/${id}/unpost`, { session }, { confirmation, reason }),
+    closing(id, (q) => request<DocumentView>("POST", `/stock/documents/${id}/unpost${q}`, { session }, { confirmation, reason })),
   history: (session: string, id: string) => request<HistoryEntry[]>("GET", `/stock/documents/${id}/history`, { session }),
   labels: (session: string, id: string) => request<LabelItem[]>("GET", `/stock/documents/${id}/labels`, { session }),
   /** Этикетки выбранных размеров без документа. */

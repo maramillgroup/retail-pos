@@ -6270,3 +6270,197 @@ async fn excel_import_stays_fast_with_many_barcodes() {
     drop(tx);
     t.drop().await;
 }
+
+/// Провести, отменить и сверить можно «только свои» документы, если так выбрано у роли (ADR-0137).
+#[tokio::test]
+async fn posting_and_cancelling_may_cover_only_own_documents() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let owner = login(&app, &s, RoleCode::Owner, PIN).await;
+    let manager = login(&app, &s, RoleCode::Manager, "5937").await;
+    let r = refs(&app, &owner).await;
+    let (owners_posted, sku, _, _) = first_receipt(&app, &owner, &r).await;
+
+    let by_author = [
+        "stock.receipt.post",
+        "stock.writeoff.post",
+        "stock.revalue.draft",
+        "stock.revalue.post",
+        "stock.inventory.post",
+        "stock.unpost",
+    ];
+    let roles = get(&app, &owner, "/api/v1/auth/roles").await;
+    let role = roles
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["code"] == "manager")
+        .unwrap()["role_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let was = get(&app, &owner, &format!("/api/v1/auth/roles/{role}")).await.body;
+    let rights = was["permissions"].as_array().unwrap();
+    for code in by_author {
+        let p = rights.iter().find(|p| p["code"] == code).unwrap();
+        assert_eq!((&p["scoped"], &p["scope"]), (&json!(true), &json!("all")), "{code}");
+    }
+    let mut codes: Vec<&str> = rights
+        .iter()
+        .filter(|p| p["granted"] == true)
+        .map(|p| p["code"].as_str().unwrap())
+        .collect();
+    codes.push("stock.unpost");
+    let save = |own: Vec<&str>| {
+        let body = json!({ "name": was["name"], "permissions": codes, "home_blocks": was["home_blocks"], "own": own,
+            "pins": [], "confirmation": { "by": "pin", "pin": PIN } });
+        let (app, owner, path) = (app.clone(), owner.clone(), format!("/api/v1/auth/roles/{role}"));
+        async move { post(&app, &owner, &path, body).await }
+    };
+
+    // «Всех сотрудников»: документ владельца управляющий проводит и отменяет.
+    let draft = |auth: String| {
+        let app = app.clone();
+        async move {
+            let d = post(
+                &app,
+                &auth,
+                "/api/v1/stock/receipts",
+                json!({ "doc_date": DATE, "lines": [{ "sku_id": sku, "qty": 1, "unit_cost": 1_000_000 }] }),
+            )
+            .await;
+            assert_eq!(d.status, StatusCode::OK, "{:?}", d.body);
+            id(&d.body["id"])
+        }
+    };
+    assert_eq!(save(vec![]).await.status, StatusCode::OK);
+    let any = draft(owner.clone()).await;
+    let seen = get(&app, &manager, &format!("/api/v1/stock/documents/{any}"))
+        .await
+        .body;
+    assert_eq!((&seen["can_post"], &seen["can_unpost"]), (&json!(true), &json!(false)));
+    let done = post(&app, &manager, &format!("/api/v1/stock/receipts/{any}/post"), json!({})).await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(
+        (&done.body["can_post"], &done.body["can_unpost"]),
+        (&json!(false), &json!(true))
+    );
+
+    // «Только свои»: чужой — смотреть, свой — провести и отменить.
+    let saved = save(by_author.to_vec()).await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
+    let foreign = draft(owner.clone()).await;
+    let mine = draft(manager.clone()).await;
+    let seen = get(&app, &manager, &format!("/api/v1/stock/documents/{foreign}"))
+        .await
+        .body;
+    assert_eq!((&seen["editable"], &seen["can_post"]), (&json!(true), &json!(false)));
+    let refused = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/receipts/{foreign}/post"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{:?}", refused.body);
+    let done = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/receipts/{mine}/post"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    let reason = json!({ "reason": "ошибка" });
+    for (doc, ok) in [(owners_posted, false), (mine, true)] {
+        let check = get(&app, &manager, &format!("/api/v1/stock/documents/{doc}/unpost-check")).await;
+        assert_eq!(check.status == StatusCode::OK, ok, "{:?}", check.body);
+        let undone = post(
+            &app,
+            &manager,
+            &format!("/api/v1/stock/documents/{doc}/unpost"),
+            reason.clone(),
+        )
+        .await;
+        assert_eq!(undone.status == StatusCode::OK, ok, "{:?}", undone.body);
+    }
+    let list = get(&app, &manager, "/api/v1/stock/receipts").await.body;
+    let row = |doc: Uuid| {
+        list["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| id(&x["id"]) == doc)
+            .unwrap()
+    };
+    assert_eq!(row(owners_posted)["can_unpost"], json!(false));
+    assert_eq!(row(mine)["editable"], json!(true));
+
+    // Черновик переоценки: чужой — только смотреть.
+    let price = json!({ "doc_date": DATE, "lines": [{ "sku_id": sku, "qty": 1, "new_price": 2_000_000, "reason_id": r.revalue_reason }] });
+    let change = post(&app, &owner, "/api/v1/stock/revaluations", price).await;
+    assert_eq!(change.status, StatusCode::OK, "{:?}", change.body);
+    let change = id(&change.body["id"]);
+    let seen = get(&app, &manager, &format!("/api/v1/stock/documents/{change}"))
+        .await
+        .body;
+    assert_eq!((&seen["editable"], &seen["can_post"]), (&json!(false), &json!(false)));
+    let gone = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/revaluations/{change}/delete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(gone.status, StatusCode::FORBIDDEN, "{:?}", gone.body);
+
+    // Инвентаризация: чужую не отменить и не завершить, считать в ней можно; свою — отменить.
+    let zone = json!({ "letter": "A", "name": "Торговый зал" });
+    let zone = post(&app, &owner, "/api/v1/catalog/locations/zones", zone).await;
+    let place = json!({ "zone_id": zone.body["id"], "rack": 1, "shelf": null, "description": null });
+    let place = post(&app, &owner, "/api/v1/catalog/locations", place).await;
+    assert_eq!(place.status, StatusCode::OK, "{:?}", place.body);
+    let start = json!({ "kind": "partial" });
+    let theirs = post(&app, &owner, "/api/v1/stock/inventories", start.clone()).await;
+    assert_eq!(theirs.status, StatusCode::OK, "{:?}", theirs.body);
+    let theirs = id(&theirs.body["id"]);
+    let seen = get(&app, &manager, &format!("/api/v1/stock/inventories/{theirs}")).await;
+    assert_eq!((seen.status, &seen.body["decides"]), (StatusCode::OK, &json!(false)));
+    for step in ["cancel", "finish"] {
+        let no = post(
+            &app,
+            &manager,
+            &format!("/api/v1/stock/inventories/{theirs}/{step}"),
+            json!({}),
+        )
+        .await;
+        assert_eq!(no.status, StatusCode::FORBIDDEN, "{step}: {:?}", no.body);
+    }
+    let stop = post(
+        &app,
+        &owner,
+        &format!("/api/v1/stock/inventories/{theirs}/cancel"),
+        pin(PIN),
+    )
+    .await;
+    assert_eq!(stop.status, StatusCode::OK, "{:?}", stop.body);
+    let own = post(&app, &manager, "/api/v1/stock/inventories", start).await;
+    assert_eq!(
+        (own.status, &own.body["decides"]),
+        (StatusCode::OK, &json!(true)),
+        "{:?}",
+        own.body
+    );
+    let own = id(&own.body["id"]);
+    let stop = post(
+        &app,
+        &manager,
+        &format!("/api/v1/stock/inventories/{own}/cancel"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(stop.status, StatusCode::OK, "{:?}", stop.body);
+    t.drop().await;
+}

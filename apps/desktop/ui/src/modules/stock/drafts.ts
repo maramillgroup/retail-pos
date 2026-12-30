@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
-import { api, type DocKind } from "../../api/client";
+import { api, RequestError, type DocKind, type DocumentView } from "../../api/client";
+import { replaceHash } from "../../app/nav";
+import { showNotice } from "../../app/notice";
+import { tr } from "../../i18n";
 import { stockHref } from "./kinds";
 
 /** Черновики, которые уже удаляет кнопка: уход с их экрана не удаляет второй раз (замечание 1011). */
@@ -30,7 +33,7 @@ export function useDropEmptyDraft(session: string, kind: DocKind, id: string, em
       if (deleted.has(id)) return;
       // Со своего же экрана на свой: приёмка → «Загрузить из Excel» и обратно — черновик ещё нужен (замечание 1149).
       if (window.location.hash.startsWith(stockHref(kind, id))) return;
-      const p = api.deleteDocument(session, kind, id).catch(() => undefined);
+      const p = api.dropEmptyDraft(session, kind, id).catch(() => undefined);
       dropping.add(p);
       void p.finally(() => dropping.delete(p));
     },
@@ -59,4 +62,40 @@ export async function openDraftOf(session: string, kind: DocKind, authorId: stri
     if (!d.posted_at && !d.unposted_at) return row.id;
   }
   return null;
+}
+
+const FOLLOW_MS = 5000;
+const mark = (d: DocumentView) => JSON.stringify([d.version, d.status, d.editable, d.others]);
+
+/**
+ * Черновик открыт, и его сейчас не правят: изменённое на других устройствах показывается само (ADR-0137). Документ
+ * удалили там — список с сообщением.
+ */
+export function useFollow(session: string, kind: DocKind, doc: DocumentView | null, quiet: boolean, onChange: (d: DocumentView) => void) {
+  const seen = useRef(doc);
+  seen.current = doc;
+  const change = useRef(onChange);
+  change.current = onChange;
+  const id = doc?.status === "draft" ? doc.id : null;
+  useEffect(() => {
+    if (!id || !quiet) return;
+    let alive = true;
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      api.document(session, id, true).then(
+        (d) => {
+          if (alive && seen.current && mark(d) !== mark(seen.current)) change.current(d);
+        },
+        (e: unknown) => {
+          if (!alive || deleted.has(id) || !(e instanceof RequestError) || e.status !== 404) return;
+          replaceHash(stockHref(kind));
+          showNotice(tr("doc.deleted_elsewhere"));
+        },
+      );
+    }, FOLLOW_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [session, kind, id, quiet]);
 }

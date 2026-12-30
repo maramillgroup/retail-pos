@@ -28,7 +28,7 @@ pub use reviews::{
     confirm as confirm_reviews, list as review_list, of_product as product_reviews, reject as reject_reviews,
 };
 
-use super::drafts::{author, now_micros};
+use super::drafts::{author, here, now_micros};
 use super::{opt, parse_date, record};
 use crate::repo::documents as docs;
 use crate::repo::inventory::{self as r, Count, Doc, Found, ResultRow, Sku};
@@ -72,25 +72,22 @@ fn by_unit(rows: impl IntoIterator<Item = (String, i32)>) -> Vec<QtyByUnit> {
     out
 }
 
-fn sees_review(ctx: &Ctx) -> bool {
-    ctx.granted.has(Permission::StockInventoryPost)
+/// Сверка, расхождения и решения по инвентаризации этого автора (ADR-0137).
+fn decides(ctx: &Ctx, author: Option<Uuid>) -> bool {
+    crate::services::may(ctx, Permission::StockInventoryPost, author)
 }
 
 fn sees_cost(ctx: &Ctx) -> bool {
-    sees_review(ctx) && ctx.granted.has(Permission::StockProductsViewCost)
+    ctx.granted.has(Permission::StockInventoryPost) && ctx.granted.has(Permission::StockProductsViewCost)
 }
 
 /// Документ своего магазина; `lock` — до конца транзакции.
 async fn own(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, lock: bool) -> AppResult<Doc> {
     let store = ctx.device()?.store_id;
-    let d = r::doc(conn, id, lock)
+    r::doc(conn, id, lock)
         .await?
         .filter(|d| d.store_id == store)
-        .ok_or(AppError::NotFound)?;
-    if lock {
-        super::drafts::here(conn, id).await?;
-    }
-    Ok(d)
+        .ok_or(AppError::NotFound)
 }
 
 /// Документ под блокировкой и в нужном статусе.
@@ -99,6 +96,13 @@ async fn in_status(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, status: &str) -
     if d.status != status {
         return Err(AppError::Conflict(i18n::tr("inventory-state-changed").to_owned()));
     }
+    Ok(d)
+}
+
+/// То же для действия по праву проводить инвентаризацию.
+async fn deciding(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, status: &str) -> AppResult<Doc> {
+    let d = in_status(conn, ctx, id, status).await?;
+    crate::services::must(ctx, Permission::StockInventoryPost, d.created_by)?;
     Ok(d)
 }
 
@@ -133,12 +137,12 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
     let open = r::open_counts(&mut tx, &ids).await?;
     let count_ids: Vec<Uuid> = done.iter().map(|c| c.id).collect();
     let qty = r::count_qty(&mut tx, &count_ids).await?;
-    let results = if sees_review(ctx) {
+    let results = if ctx.granted.has(Permission::StockInventoryPost) {
         r::results(&mut tx, &ids).await?
     } else {
         Vec::new()
     };
-    let reviews = if sees_review(ctx) {
+    let reviews = if ctx.granted.has(Permission::StockInventoryPost) {
         r::open_reviews(&mut tx, store, None).await?
     } else {
         Vec::new()
@@ -157,14 +161,15 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
         if !f.location_id.any(|l| places.contains(l)) {
             continue;
         }
-        let reviews_open = reviews.iter().filter(|x| x.document_id == d.id).count();
+        let decides = decides(ctx, d.created_by);
+        let reviews_open = reviews.iter().filter(|x| decides && x.document_id == d.id).count();
         if !f.status.any(|s| *s == d.status || (s == ON_REVIEW && reviews_open > 0)) {
             continue;
         }
         // Отклонённое расхождением не считается: ни в суммах, ни в фильтре.
         let res: Vec<&ResultRow> = results
             .iter()
-            .filter(|x| x.document_id == d.id && !x.rejected)
+            .filter(|x| decides && x.document_id == d.id && !x.rejected)
             .collect();
         let has = |kind: &str| res.iter().any(|x| x.kind == kind);
         let fits = f.diff.any(|kind| match kind.as_str() {
@@ -189,7 +194,8 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
             }
         }
         let sum = |kind: &str| -> Option<i64> {
-            (see_cost && d.status == "posted").then(|| res.iter().filter(|x| x.kind == kind).map(|x| x.cost_diff).sum())
+            (see_cost && decides && d.status == "posted")
+                .then(|| res.iter().filter(|x| x.kind == kind).map(|x| x.cost_diff).sum())
         };
         let places_total = if d.kind == "full" && d.status != "posted" {
             active
@@ -198,6 +204,7 @@ pub async fn list(db: &Db, ctx: &Ctx, f: &InventoryFilter) -> AppResult<Inventor
         };
         rows.push(InventoryRow {
             id: d.id,
+            decides,
             number: d.number,
             kind: d.kind.clone(),
             status: d.status.clone(),
@@ -300,6 +307,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
     }
     let bosses: Vec<Uuid> = released.iter().filter_map(|c| c.released_by).collect();
     let bosses = r::names(conn, &bosses).await?;
+    let decides = decides(ctx, d.created_by);
     let turn = |c: &Count| InventoryTurn {
         name: person(&c.first_name, &c.last_name),
         from: c.started_at.to_rfc3339(),
@@ -309,7 +317,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
             .released_by
             .and_then(|u| bosses.get(&u))
             .map(|(first, last)| person(first, last)),
-        qty: sees_review(ctx).then(|| qty_of(c.id)),
+        qty: decides.then(|| qty_of(c.id)),
     };
     let handovers = spots
         .iter()
@@ -331,7 +339,7 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
         None => None,
     };
     let review = match d.status.as_str() {
-        _ if !sees_review(ctx) => None,
+        _ if !decides => None,
         "review" => Some(review_now(conn, ctx, &d, &spots).await?),
         "posted" => {
             let rows = r::results(conn, &[id]).await?;
@@ -342,12 +350,12 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
         }
         _ => None,
     };
-    let (reviews_open, reviews_due) = if sees_review(ctx) && d.status == "posted" {
+    let (reviews_open, reviews_due) = if decides && d.status == "posted" {
         r::reviews_of(conn, id).await?
     } else {
         (0, None)
     };
-    let writeoffs = if sees_review(ctx) {
+    let writeoffs = if decides {
         r::children(conn, id).await?
     } else {
         Vec::new()
@@ -362,10 +370,12 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Inve
             .filter(|(c, _, _)| done.iter().any(|x| x.id == *c))
             .map(|(_, u, n)| (u.clone(), *n)),
     );
-    let elsewhere = crate::repo::documents::elsewhere(conn, id).await?;
+    let others = links::also_here(conn, id, ctx.device()?.device_id).await?;
     Ok(InventoryView {
         id,
-        elsewhere,
+        decides,
+        elsewhere: None,
+        others,
         number: d.number,
         created_at: d.created_at.to_rfc3339(),
         started_at: done.iter().map(|c| c.started_at).min().map(|t| t.to_rfc3339()),
@@ -803,10 +813,11 @@ async fn confirmed(db: &Db, ctx: &Ctx, c: Option<&Confirmation>) -> AppResult<Co
 }
 
 /// Начать заново отменённый счёт.
-pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart) -> AppResult<InventoryView> {
+pub async fn start(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRestart, anyway: bool) -> AppResult<InventoryView> {
     let by = starting(db, ctx, input.force, input.confirmation.as_ref()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let d = in_status(&mut tx, ctx, id, "draft").await?;
+    let d = deciding(&mut tx, ctx, id, "draft").await?;
+    here(&mut tx, ctx, id, anyway).await?;
     check_running(&mut tx, d.store_id, Some(id), &d.kind).await?;
     let mark = match d.kind.as_str() {
         "full" => check_registers(&mut tx, ctx, d.store_id, input.force, by).await?,
@@ -886,13 +897,15 @@ async fn manual(conn: &mut PgConnection, ctx: &Ctx, id: Uuid, count: &Count, sku
 }
 
 /// «Отменить счёт»: посчитанное стирается, документ — снова черновик.
-pub async fn cancel(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> AppResult<InventoryView> {
+pub async fn cancel(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>, anyway: bool) -> AppResult<InventoryView> {
     let by = confirmed(db, ctx, c).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = own(&mut tx, ctx, id, true).await?;
+    crate::services::must(ctx, Permission::StockInventoryPost, d.created_by)?;
     if !matches!(d.status.as_str(), "counting" | "review") {
         return Err(AppError::Conflict(i18n::tr("inventory-state-changed").to_owned()));
     }
+    here(&mut tx, ctx, id, anyway).await?;
     r::clear(&mut tx, id).await?;
     r::set_status(&mut tx, id, "draft", ctx.user()?).await?;
     note(
@@ -909,9 +922,10 @@ pub async fn cancel(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>) -> A
     Ok(v)
 }
 
-pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
+pub async fn delete(db: &Db, ctx: &Ctx, id: Uuid, anyway: bool) -> AppResult<()> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let d = in_status(&mut tx, ctx, id, "draft").await?;
+    let d = deciding(&mut tx, ctx, id, "draft").await?;
+    here(&mut tx, ctx, id, anyway).await?;
     record(
         &mut tx,
         ctx,
@@ -1045,7 +1059,7 @@ pub async fn place(db: &Db, ctx: &Ctx, id: Uuid, location: Uuid) -> AppResult<In
 pub async fn release(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRelease) -> AppResult<InventoryView> {
     let by = confirmed(db, ctx, input.confirmation.as_ref()).await?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    in_status(&mut tx, ctx, id, "counting").await?;
+    deciding(&mut tx, ctx, id, "counting").await?;
     let count = r::open_counts(&mut tx, &[id])
         .await?
         .into_iter()
@@ -1162,9 +1176,10 @@ pub async fn done(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<InventoryView> {
 }
 
 /// «Завершить счёт → сверка».
-pub async fn finish(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<InventoryView> {
+pub async fn finish(db: &Db, ctx: &Ctx, id: Uuid, anyway: bool) -> AppResult<InventoryView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let d = in_status(&mut tx, ctx, id, "counting").await?;
+    let d = deciding(&mut tx, ctx, id, "counting").await?;
+    here(&mut tx, ctx, id, anyway).await?;
     for o in r::open_counts(&mut tx, &[id]).await? {
         if !r::found(&mut tx, &[o.id]).await?.is_empty() {
             let name = person(&o.first_name, &o.last_name);
@@ -1216,9 +1231,10 @@ pub async fn finish(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<InventoryView> {
 
 /// От сверки — снова к счёту. «Пересчитать выбранные»: места строк — и где нашли, и где числятся — снова «не начато»;
 /// без строк и мест посчитанное остаётся.
-pub async fn recount(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRecount) -> AppResult<InventoryView> {
+pub async fn recount(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRecount, anyway: bool) -> AppResult<InventoryView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    let d = in_status(&mut tx, ctx, id, "review").await?;
+    let d = deciding(&mut tx, ctx, id, "review").await?;
+    here(&mut tx, ctx, id, anyway).await?;
     let data = load(&mut tx, &d).await?;
     let wanted: HashSet<Uuid> = input.skus.iter().copied().collect();
     let mut places: HashSet<Uuid> = data
@@ -1273,7 +1289,7 @@ pub async fn recount(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRecount) -> 
 /// Снять или вернуть зачёт между размерами.
 pub async fn regrade(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryRegrade) -> AppResult<InventoryView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    in_status(&mut tx, ctx, id, "review").await?;
+    deciding(&mut tx, ctx, id, "review").await?;
     r::set_regrade_off(&mut tx, ctx.tenant_id, id, input.sku_from, input.sku_to, input.off).await?;
     let (from, to) = (
         goods_of(&mut tx, input.sku_from).await?,
@@ -1344,6 +1360,7 @@ fn sheet_row(s: &Sku, place: Option<String>, qty: Option<i32>) -> InventorySheet
 pub async fn act(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<Vec<InventorySheetRow>> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = own(&mut tx, ctx, id, false).await?;
+    crate::services::must(ctx, Permission::StockInventoryPost, d.created_by)?;
     let spots = spots(&mut tx, d.store_id).await?;
     let counts = r::latest(&mut tx, &[id]).await?;
     let ids: Vec<Uuid> = counts.iter().map(|c| c.id).collect();

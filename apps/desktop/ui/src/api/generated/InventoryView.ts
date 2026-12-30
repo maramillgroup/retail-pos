@@ -7,15 +7,23 @@ import type { InventoryReview } from "./InventoryReview";
 import type { PersonRef } from "./PersonRef";
 import type { QtyByUnit } from "./QtyByUnit";
 
-export type InventoryView = { id: string, number: number, kind: string, status: string, created_at: string, 
+export type InventoryView = { id: string, 
+/**
+ * Право провести инвентаризацию действует на эту: область «все» или начал сам (ADR-0137).
+ */
+decides: boolean, number: number, kind: string, status: string, created_at: string, 
 /**
  * Начало первого места и «Место готово» последнего.
  */
 started_at: string | null, finished_at: string | null, posted_at: string | null, author: string, 
 /**
- * Начата на другом компьютере — его название (вопрос 129).
+ * Для программ до ADR-0137, всегда пусто: считают с любого устройства.
  */
 elsewhere: string | null, 
+/**
+ * Кто ещё работает с ней на других устройствах: «Татьяна А. («Windows»)».
+ */
+others: Array<string>, 
 /**
  * «Весь склад», «A1–A4», «A1, A2».
  */

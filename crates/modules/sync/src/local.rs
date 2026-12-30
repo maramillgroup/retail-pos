@@ -12,8 +12,8 @@ use axum::{Extension, Json, Router};
 use contracts::Permission;
 use contracts::pos::TakeShiftInput;
 use contracts::sync::{
-    BootstrapInput, FilesInput, HandOver, LocalStatus, OfflineTest, Presence, PresenceInput, Pull, PushFailed,
-    PushInput, PushResult, Snapshot, SyncRow, TakeInput,
+    BootstrapInput, ClaimInput, Claimed, FilesInput, HandOver, LocalStatus, OfflineTest, Presence, PresenceInput, Pull,
+    PushFailed, PushInput, PushResult, Snapshot, SyncRow,
 };
 use module_core::{audit, links};
 use platform::http::{BoxFuture, DEVICE_HEADER};
@@ -23,11 +23,11 @@ use serde_json::Value;
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
-use crate::accounts;
 use crate::central::MAX_ROWS;
 use crate::data::Replace;
 use crate::net::Net;
 use crate::tables;
+use crate::{accounts, once};
 
 /// Строк в одном пакете отправки.
 pub const BATCH: i64 = 500;
@@ -42,8 +42,8 @@ pub trait Upstream: Send + Sync {
     fn push<'a>(&'a self, batch: &'a PushInput) -> BoxFuture<'a, AppResult<PushResult>>;
     /// Чужие изменения после места `after`; `epoch` — номер данных этого компьютера.
     fn pull(&self, after: i64, epoch: Option<Uuid>) -> BoxFuture<'_, AppResult<Pull>>;
-    /// Забрать документ, начатый на другом компьютере.
-    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>>;
+    /// Документ сейчас проведут, отменят или удалят здесь (ADR-0137).
+    fn claim<'a>(&'a self, input: &'a ClaimInput) -> BoxFuture<'a, AppResult<Claimed>>;
     /// Продолжить здесь смену, открытую на другом компьютере.
     fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>>;
     /// У каких файлов на сервере нет содержимого.
@@ -158,6 +158,7 @@ impl HttpUpstream {
                 match e.code.as_str() {
                     "data_restored" => return Err(AppError::DataRestored),
                     "conflict" => return Err(AppError::Conflict(e.message)),
+                    "unsent" => return Err(AppError::Unsent(e.message)),
                     _ => {}
                 }
             }
@@ -196,15 +197,12 @@ impl Upstream for HttpUpstream {
             r.json().await.map_err(|e| AppError::Internal(e.to_string()))
         })
     }
-    fn take(&self, document: Uuid, user: Option<Uuid>) -> BoxFuture<'_, AppResult<()>> {
+    fn claim<'a>(&'a self, input: &'a ClaimInput) -> BoxFuture<'a, AppResult<Claimed>> {
         Box::pin(async move {
-            let body = TakeInput {
-                document_id: document,
-                user_id: user,
-            };
-            self.send(self.client.post(format!("{}/api/v1/sync/take", self.base)).json(&body))
+            let r = self
+                .send(self.client.post(format!("{}/api/v1/sync/claim", self.base)).json(input))
                 .await?;
-            Ok(())
+            r.json().await.map_err(|e| AppError::Internal(e.to_string()))
         })
     }
     fn take_shift<'a>(&'a self, input: &'a HandOver) -> BoxFuture<'a, AppResult<()>> {
@@ -926,9 +924,9 @@ pub async fn settled(conn: &mut PgConnection, store: Uuid, since: chrono::DateTi
 }
 
 #[derive(Clone)]
-struct LocalState {
-    owner: PgPool,
-    net: Net,
+pub(crate) struct LocalState {
+    pub(crate) owner: PgPool,
+    pub(crate) net: Net,
 }
 
 /// Маршруты сервера ПК (`/api/v1/sync/local`): связать базу с сервером учёта, состояние связи, имитация отсутствия
@@ -938,7 +936,6 @@ pub fn routes() -> Routes {
         .post("/bootstrap", Access::Public, bootstrap_route)
         .get("/status", Access::Public, status_route)
         .post("/unlink", Access::Permission(Permission::SettingsCompany), unlink_route)
-        .post("/take", Access::Session, take_route)
         .post(
             "/take-shift",
             Access::Permission(Permission::PosShiftOpenClose),
@@ -959,6 +956,13 @@ pub fn nest_into(app: Router<AppState>, owner: PgPool, net: Net, keys: SessionKe
         .layer(axum::middleware::from_fn_with_state(
             accounts::Accounts::new(owner.clone(), net.clone(), keys),
             accounts::layer,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::new(LocalState {
+                owner: owner.clone(),
+                net: net.clone(),
+            }),
+            once::layer,
         ))
         .layer(Extension(Arc::new(LocalState { owner, net })))
 }
@@ -1009,30 +1013,6 @@ async fn unlink_route(
     }
     module_core::devices::unlink(&s.db, ctx.device()?, Some((who.user_id, who.by))).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// «Продолжить здесь»: сервер передаёт документ, и он сразу приходит сюда.
-async fn take_route(
-    Extension(st): Extension<Arc<LocalState>>,
-    ctx: Ctx,
-    Json(b): Json<TakeInput>,
-) -> AppResult<Json<()>> {
-    let up = upstream_of(&st.owner, &st.net).await?.ok_or(AppError::NotFound)?;
-    take(&st.owner, &up, b.document_id, ctx.user_id).await?;
-    Ok(Json(()))
-}
-
-/// Забрать документ и получить его последние правки.
-pub async fn take(owner: &PgPool, up: &dyn Upstream, document: Uuid, user: Option<Uuid>) -> AppResult<()> {
-    match up.take(document, user).await {
-        Err(AppError::Internal(e)) => {
-            tracing::info!(error = %e, "sync: документ не забрать");
-            return Err(AppError::Conflict(i18n::tr("take-offline").into()));
-        }
-        done => done?,
-    }
-    crate::pull::pull_all(owner, up).await?;
-    Ok(())
 }
 
 /// «Продолжить смену» здесь: PIN-код проверяется на этом компьютере, чья смена — решает сервер.

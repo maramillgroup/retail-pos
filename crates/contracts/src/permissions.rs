@@ -70,11 +70,13 @@ impl PermissionDef {
         i18n::tr(&format!("perm-{}", self.permission.code().replace(['.', '_'], "-")))
     }
 
-    /// У права есть область «свои / все» (ТЗ 5.1): хотя бы у одной роли по матрице — «свои».
+    /// У права есть область «свои / все» (ТЗ 5.1): хотя бы у одной роли по матрице — «свои» либо это право на
+    /// документы склада (ADR-0137).
     pub fn scoped(&self) -> bool {
-        [self.owner, self.manager, self.seller]
-            .iter()
-            .any(|g| matches!(g, Grant::Own))
+        self.permission.by_author()
+            || [self.owner, self.manager, self.seller]
+                .iter()
+                .any(|g| matches!(g, Grant::Own))
     }
 
     pub fn default_for(&self, role: RoleCode) -> Grant {
@@ -187,6 +189,21 @@ impl Permission {
     /// Право задаётся в карточке сотрудника, а не у роли (ADR-0055): в «Ролях и правах» его нет.
     pub fn by_employee(self) -> bool {
         matches!(self, Permission::PosDiscountManual)
+    }
+
+    /// Право на документы склада: роли его дают на все документы или только на свои — те, которые сотрудник начал сам
+    /// (ADR-0137). По умолчанию — на все.
+    pub fn by_author(self) -> bool {
+        use Permission::*;
+        matches!(
+            self,
+            StockReceiptPost
+                | StockWriteoffPost
+                | StockRevalueDraft
+                | StockRevaluePost
+                | StockInventoryPost
+                | StockUnpost
+        )
     }
 
     /// Право действует только у владельца (ADR-0050 п. 6): в других ролях его не показывают и не сохраняют.

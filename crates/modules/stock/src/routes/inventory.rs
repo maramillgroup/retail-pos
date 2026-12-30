@@ -14,6 +14,7 @@ use platform::{Access, AppResult, AppState, Ctx, Routes};
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::services::AnywayQuery;
 use crate::services::inventory as s;
 
 type View = AppResult<Json<InventoryView>>;
@@ -127,33 +128,64 @@ async fn done(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> View
     Ok(Json(s::done(&a.db, &ctx, id).await?))
 }
 
-async fn start(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventoryRestart>) -> View {
-    Ok(Json(s::start(&a.db, &ctx, id, &b).await?))
+async fn start(
+    State(a): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Query(q): Query<AnywayQuery>,
+    Json(b): Json<InventoryRestart>,
+) -> View {
+    Ok(Json(s::start(&a.db, &ctx, id, &b, q.anyway).await?))
 }
 
-async fn cancel(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<PostRequest>) -> View {
-    Ok(Json(s::cancel(&a.db, &ctx, id, b.confirmation.as_ref()).await?))
+async fn cancel(
+    State(a): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Query(q): Query<AnywayQuery>,
+    Json(b): Json<PostRequest>,
+) -> View {
+    Ok(Json(
+        s::cancel(&a.db, &ctx, id, b.confirmation.as_ref(), q.anyway).await?,
+    ))
 }
 
-async fn delete(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> AppResult<Json<()>> {
-    s::delete(&a.db, &ctx, id).await?;
+async fn delete(
+    State(a): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Query(q): Query<AnywayQuery>,
+) -> AppResult<Json<()>> {
+    s::delete(&a.db, &ctx, id, q.anyway).await?;
     Ok(Json(()))
 }
 
-async fn finish(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> View {
-    Ok(Json(s::finish(&a.db, &ctx, id).await?))
+async fn finish(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Query(q): Query<AnywayQuery>) -> View {
+    Ok(Json(s::finish(&a.db, &ctx, id, q.anyway).await?))
 }
 
-async fn recount(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventoryRecount>) -> View {
-    Ok(Json(s::recount(&a.db, &ctx, id, &b).await?))
+async fn recount(
+    State(a): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Query(q): Query<AnywayQuery>,
+    Json(b): Json<InventoryRecount>,
+) -> View {
+    Ok(Json(s::recount(&a.db, &ctx, id, &b, q.anyway).await?))
 }
 
 async fn regrade(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventoryRegrade>) -> View {
     Ok(Json(s::regrade(&a.db, &ctx, id, &b).await?))
 }
 
-async fn post_doc(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<PostRequest>) -> View {
-    Ok(Json(s::post(&a.db, &ctx, id, b.confirmation.as_ref()).await?))
+async fn post_doc(
+    State(a): State<AppState>,
+    ctx: Ctx,
+    Path(id): Path<Uuid>,
+    Query(q): Query<AnywayQuery>,
+    Json(b): Json<PostRequest>,
+) -> View {
+    Ok(Json(s::post(&a.db, &ctx, id, b.confirmation.as_ref(), q.anyway).await?))
 }
 
 async fn reviews(State(a): State<AppState>, ctx: Ctx) -> AppResult<Json<InventoryReviewList>> {

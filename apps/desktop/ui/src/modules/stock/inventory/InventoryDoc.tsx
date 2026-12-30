@@ -39,7 +39,7 @@ import { ReviewStep } from "./ReviewStep";
 import { StartBlocked, useStartBlock } from "./StartBlocked";
 import { StartConfirm } from "./StartConfirm";
 import { inventoryForms, type InventorySheets } from "./forms";
-import { Elsewhere } from "../Elsewhere";
+import { AlsoHere } from "../AlsoHere";
 import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, rowStatus, useUnits } from "./text";
 import { ActionConfirm } from "../../../app/security";
 
@@ -55,10 +55,10 @@ type Window = "counter" | "start" | "cancel" | "post" | "delete";
 
 export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const { session } = env;
-  const decides = can(env, "stock.inventory.post");
-  const seeCost = decides && can(env, "stock.products.view_cost");
   const units = useUnits(session);
   const [doc, setDoc] = useState<InventoryView | null>(null);
+  const decides = doc?.decides ?? false;
+  const seeCost = decides && can(env, "stock.products.view_cost");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [fail, setFail] = useState<string | null>(null);
@@ -188,7 +188,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     void (BADGE.test(badge) ? run("counter", { confirmation: { by: "badge", code: badge } }) : run("scan", { code }));
   };
   // Метка места короче штрихкода: «LA2».
-  useScanner(scan, counting && !doc?.elsewhere && !dialog && !release && !manual && !sheets, undefined, 3, fail ?? note);
+  useScanner(scan, counting && !dialog && !release && !manual && !sheets, undefined, 3, fail ?? note);
 
   const title = doc ? tr("inventory.title", { n: noText(doc.number) }) : tr("common.inventory");
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.inventory"), href: stockHref("inventory") }, { label: title }]);
@@ -207,8 +207,6 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const full = doc.kind === "full";
   const { status, review } = doc;
-  // Начата на другом компьютере — здесь только просмотр (ADR-0063).
-  const away = doc.elsewhere !== null && status !== "posted";
   const open = status === "counting" || status === "review";
   const step = status === "posted" ? "report" : status === "review" ? "review" : "count";
   const left = full && doc.places_done < doc.places_total;
@@ -232,8 +230,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const actions: (MoreItem & { popup?: "dialog" })[] = [
     { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => void share() },
-    ...(decides && open && !away ? [{ icon: "xCircle" as const, label: tr("inventory.cancel"), danger: true, onClick: () => setDialog("cancel") }] : []),
-    ...(decides && status === "draft" && !away ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
+    ...(decides && open ? [{ icon: "xCircle" as const, label: tr("inventory.cancel"), danger: true, onClick: () => setDialog("cancel") }] : []),
+    ...(decides && status === "draft" ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
   ];
   const missing = review?.rows.filter((r) => r.kind === "shortage") ?? [];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
@@ -247,7 +245,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           meta={metaText(doc)}
           actions={
             <DocActions
-              primary={decides && !away && status === "draft" && <ToolButton icon="checkCircle" kind="primary" label={tr("inventory.start")} text={tr("inventory.start")} onClick={() => setDialog("start")} />}
+              primary={decides && status === "draft" && <ToolButton icon="checkCircle" kind="primary" label={tr("inventory.start")} text={tr("inventory.start")} onClick={() => setDialog("start")} />}
               items={actions}
             />
           }
@@ -255,7 +253,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
       }
       banners={
         <>
-          {away && doc.elsewhere && <Elsewhere env={env} id={id} name={doc.elsewhere} mayTake onTaken={load} />}
+          {(open || status === "draft") && <AlsoHere others={doc.others} />}
           {open && (
             <Banner kind={full ? "warn" : "info"}>
               <strong>{tr(full ? "inventory.banner_full_strong" : "inventory.banner_partial_strong")}</strong> {tr(full ? "inventory.banner_full" : "inventory.banner_partial")}
@@ -267,8 +265,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             <StepNav
               current={step}
               items={[
-                { key: "count", label: tr("inventory.step_count"), disabled: away || status === "posted" || (status === "review" && !decides) },
-                { key: "review", label: tr("inventory.review"), disabled: away || status === "posted" || (status === "counting" && (!decides || left || doc.places_done === 0)), hint: left && status === "counting" ? tr("inventory.places_left", { n: doc.places_total - doc.places_done }) : undefined },
+                { key: "count", label: tr("inventory.step_count"), disabled: status === "posted" || (status === "review" && !decides) },
+                { key: "review", label: tr("inventory.review"), disabled: status === "posted" || (status === "counting" && (!decides || left || doc.places_done === 0)), hint: left && status === "counting" ? tr("inventory.places_left", { n: doc.places_total - doc.places_done }) : undefined },
                 { key: "report", label: tr("inventory.report"), disabled: status !== "posted", hint: status === "posted" ? undefined : tr("inventory.after_post") },
               ]}
               onStep={(k) => {
@@ -287,10 +285,10 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               {note}
             </div>
           )}
-          <fieldset className="uk-plain-fieldset" disabled={away}>
+          <>
             {status === "counting" && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
             {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
-          </fieldset>
+          </>
           {status === "posted" && <ReportStep env={env} doc={doc} units={units} onDecided={load} />}
           <Handovers doc={doc} units={units} />
         </>

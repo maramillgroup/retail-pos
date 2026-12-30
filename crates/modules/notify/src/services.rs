@@ -33,6 +33,8 @@ const PROMO_CREATED: &str = "sales.promo.created";
 const PRICE_CONFLICT: &str = "catalog.price.conflict";
 const WENT_NEGATIVE: &str = "stock.balance.negative";
 const SYNC_HELD: &str = "sync.operation.held";
+/// Событие шины: правка документа пришла поздно и не вошла (ADR-0137).
+const DOCUMENT_LATE: &str = "sync.document.late";
 const RESTORED_UNSENT: &str = "sync.restored.unsent";
 
 /// Подписчики шины событий (outbox) модуля.
@@ -86,6 +88,7 @@ async fn on_event(conn: &mut PgConnection, event: &str, payload: &Value) -> AppR
         PRICE_CONFLICT => price_conflict(conn, payload).await,
         WENT_NEGATIVE => went_negative(conn, payload).await,
         SYNC_HELD => sync_held(conn, payload).await,
+        DOCUMENT_LATE => document_late(conn, payload).await,
         RESTORED_UNSENT => restored_unsent(conn, payload).await,
         _ => Ok(()),
     }
@@ -1081,9 +1084,39 @@ async fn went_negative(conn: &mut PgConnection, payload: &Value) -> AppResult<()
     Ok(())
 }
 
+/// «Приёмка № 2-48».
+fn document_name(kind: &str, number: Option<i32>) -> String {
+    let name = match kind {
+        "receipt" => i18n::tr("doc-receipt"),
+        "writeoff" => i18n::tr("doc-writeoff"),
+        "revalue" => i18n::tr("doc-revaluation"),
+        "inventory" => i18n::tr("doc-inventory"),
+        _ => i18n::tr("doc-any"),
+    };
+    number.map_or_else(
+        || name.to_owned(),
+        |n| format!("{name} № {}", contracts::numbering::text(n)),
+    )
+}
+
+/// Что не дошло с компьютера.
+enum Held<'a> {
+    /// Сервер не принял операцию, программа отправит её снова.
+    Operation,
+    /// Записи остались в файле рядом с копиями базы: сколько и в каком.
+    File(i64, &'a str),
+    /// Документ уже провели, отменили или удалили на другом устройстве.
+    Document(&'a Value),
+}
+
 /// Сервер учёта не принял операцию с этого компьютера (ADR-0063) — владельцу, не чаще раза в день.
 async fn sync_held(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
-    held(conn, payload, None).await
+    held(conn, payload, Held::Operation).await
+}
+
+/// Правка, сделанная без связи, пришла после того, как документ закончили на другом устройстве (ADR-0137).
+async fn document_late(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
+    held(conn, payload, Held::Document(payload)).await
 }
 
 /// Магазин восстановили из копии, а компьютер не успел отправить свои изменения: они в файле рядом с копиями базы
@@ -1091,10 +1124,10 @@ async fn sync_held(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
 async fn restored_unsent(conn: &mut PgConnection, payload: &Value) -> AppResult<()> {
     let rows = payload.get("rows").and_then(Value::as_i64).unwrap_or(0);
     let file = payload.get("file").and_then(Value::as_str).unwrap_or_default();
-    held(conn, payload, Some((rows, file))).await
+    held(conn, payload, Held::File(rows, file)).await
 }
 
-async fn held(conn: &mut PgConnection, payload: &Value, unsent: Option<(i64, &str)>) -> AppResult<()> {
+async fn held(conn: &mut PgConnection, payload: &Value, what: Held<'_>) -> AppResult<()> {
     let (Some(device), Some(def)) = (uuid_of(payload, "device_id"), reg::event("system.sync_held")) else {
         return Ok(());
     };
@@ -1108,19 +1141,46 @@ async fn held(conn: &mut PgConnection, payload: &Value, unsent: Option<(i64, &st
     };
     let offset = module_core::settings::tenant_offset(&mut *conn).await?;
     let today = chrono::Utc::now().with_timezone(&offset).date_naive();
-    let (source, title, sub) = match unsent {
-        None => (
+    let mut link = None;
+    let (source, title, sub) = match what {
+        Held::Operation => (
             format!("{}:{device}:{today}", def.code),
             i18n::tr("notify-sync-held").to_owned(),
             i18n::t!("notify-sync-held-text", name = name),
         ),
-        Some((rows, file)) => (
+        Held::File(rows, file) => (
             format!("{}:{device}:{file}", def.code),
             i18n::t!("notify-restored-unsent", rows = rows),
             i18n::t!("notify-restored-unsent-text", name = name, file = file),
         ),
+        Held::Document(about) => {
+            let Some(id) = uuid_of(about, "document_id") else {
+                return Ok(());
+            };
+            let found: Option<(String, Option<i32>, String)> =
+                sqlx::query_as("SELECT doc_type, number, status FROM documents WHERE id = $1")
+                    .bind(id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+            link = found.as_ref().map(|(kind, ..)| (kind.clone(), id));
+            let given = |k: &str| about.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+            let number = || about.get("number")?.as_i64()?.try_into().ok();
+            let (kind, number, status) = found.unwrap_or_else(|| (given("doc_type"), number(), String::new()));
+            let document = document_name(&kind, number);
+            let text = match status.as_str() {
+                "posted" => i18n::t!("notify-document-late-posted", name = name),
+                "" => i18n::t!("notify-document-late-deleted", name = name),
+                _ => i18n::t!("notify-document-late-changed", name = name),
+            };
+            (
+                format!("{}:{device}:{id}:{today}", def.code),
+                i18n::t!("notify-document-late", document = document),
+                text,
+            )
+        }
     };
-    create(conn, tenant, None, def, &source, &title, &sub, "", None).await?;
+    let (entity, entity_id) = link.map_or((String::new(), None), |(kind, id)| (kind, Some(id)));
+    create(conn, tenant, None, def, &source, &title, &sub, &entity, entity_id).await?;
     Ok(())
 }
 

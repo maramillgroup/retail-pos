@@ -17,7 +17,7 @@ use sqlx::{Connection, PgConnection, Row};
 use uuid::Uuid;
 
 use crate::tables::{self, Shape};
-use crate::{data, feed};
+use crate::{data, documents, feed};
 
 /// Не больше строк в одном пакете: пакет применяется одной транзакцией.
 pub const MAX_ROWS: usize = 2000;
@@ -45,12 +45,12 @@ fn lost_parent(e: &AppError) -> bool {
 }
 
 /// Откуда пришёл пакет: для соединения правок (вопрос 128).
-struct Sender {
-    tenant: Uuid,
-    device: Uuid,
+pub(crate) struct Sender {
+    pub(crate) tenant: Uuid,
+    pub(crate) device: Uuid,
     /// На сколько часы сервера впереди часов ПК.
     ahead: TimeDelta,
-    pulled: i64,
+    pub(crate) pulled: i64,
 }
 
 /// На сколько часы ПК отстают. Передача пакета тоже занимает время (до минуты, дольше не ждёт сам ПК): такая разница —
@@ -340,6 +340,14 @@ async fn apply(
                         &changed
                     }
                 };
+                let place = match documents::same_place(conn, r, row).await? {
+                    Some(p) => Some(p),
+                    None => documents::next_attempt(conn, r, row).await?,
+                };
+                if place.is_some() {
+                    back = true;
+                }
+                let row = place.as_ref().unwrap_or(row);
                 let merged = match &r.cols {
                     Some(cols) => merge(conn, from, s, r, row, cols).await?,
                     None => false,
@@ -370,6 +378,41 @@ async fn apply(
             }
             ("delete", _) => tables::delete(conn, &r.tbl, s, &r.pk).await?,
             _ => return Err(AppError::Validation(i18n::tr("sync-bad-row").into())),
+        }
+    }
+    Ok(())
+}
+
+/// Операция опоздала (ADR-0137): документ за это время провели, отменили или удалили на другом устройстве. Компьютер
+/// получит обратно то, что на сервере. В истории его действия остаются с пометкой; выданные номера документов не
+/// повторяются.
+async fn refuse(
+    conn: &mut PgConnection,
+    shapes: &mut HashMap<String, Shape>,
+    from: &Sender,
+    rows: &[&SyncRow],
+) -> AppResult<()> {
+    for r in rows {
+        let t = r.tbl.as_str();
+        if t == "audit_log" || t == "doc_counters" {
+            let mut kept = (*r).clone();
+            if let Some(row) = kept.row.as_mut().filter(|_| t == "audit_log") {
+                let was = row.get("comment").and_then(Value::as_str).filter(|c| !c.is_empty());
+                let mark = i18n::tr("audit-late");
+                row["comment"] = was.map_or_else(|| mark.to_owned(), |c| format!("{c}. {mark}")).into();
+            }
+            apply(conn, shapes, from, &[&kept], true).await?;
+            echo(conn, from, t, &r.pk).await?;
+            continue;
+        }
+        if tables::COUNTED.contains(&t) || !tables::PUSHED.contains(&t) {
+            continue;
+        }
+        if !shapes.contains_key(t) {
+            shapes.insert(t.to_owned(), tables::shape(conn, t).await?);
+        }
+        if let Some(s) = shapes.get(t) {
+            give_back(conn, from, s, r).await?;
         }
     }
     Ok(())
@@ -461,9 +504,22 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
     let mut skus: HashSet<Uuid> = HashSet::new();
     let mut delivered: HashSet<Uuid> = HashSet::new();
     let mut arrived: HashMap<Uuid, i64> = HashMap::new();
+    let mut refused: HashSet<Uuid> = HashSet::new();
+    let mut not_made: HashSet<Uuid> = HashSet::new();
+    let mut changed: HashSet<Uuid> = HashSet::new();
     let mut applied = 0;
     for (id, rows) in operations(&input.rows) {
         let mut part = tx.begin().await?;
+        if let Some(late) = documents::late(&mut part, &from, &rows, &refused, &not_made).await? {
+            sent_by(&mut part, None).await?;
+            refuse(&mut part, &mut shapes, &from, &rows).await?;
+            if refused.insert(late.document) {
+                documents::tell(&mut part, &from, &late).await?;
+            }
+            part.commit().await?;
+            applied += rows.len();
+            continue;
+        }
         // Строки применяются как есть — этому компьютеру они в выдаче не нужны.
         sent_by(&mut part, Some(d.device_id)).await?;
         let mut done = apply(&mut part, &mut shapes, &from, &rows, false).await;
@@ -477,6 +533,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
             Ok(()) => {
                 part.commit().await?;
                 applied += rows.len();
+                changed.extend(documents::changed(&rows));
                 skus.extend(moved_skus(&rows));
                 delivered.extend(rows.iter().filter_map(|r| delivered_batch(&r.tbl, &r.pk)));
                 returned.extend(returned_lines(&rows));
@@ -486,6 +543,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
             }
             Err(e) if !old_pc && tables::is_data_error(&e) => {
                 part.rollback().await?;
+                not_made.extend(documents::new_documents(&rows));
                 let error = tables::error_text(&e);
                 tracing::warn!(device = %d.device_id, tx = id, %error, "sync: операция не принята");
                 failed.push(PushFailed { tx: id, error });
@@ -494,6 +552,7 @@ pub async fn push(db: &Db, ctx: &Ctx, input: &PushInput) -> AppResult<PushResult
         }
     }
     sent_by(&mut tx, None).await?;
+    documents::settle(&mut tx, &from, &changed.into_iter().collect::<Vec<_>>()).await?;
     let delivered: Vec<Uuid> = delivered.into_iter().collect();
     module_stock::services::recount::recount_with(&mut tx, skus.into_iter().collect(), &delivered).await?;
     let returned: Vec<Uuid> = returned.into_iter().collect();
@@ -610,7 +669,7 @@ pub async fn presence(db: &Db, ctx: &Ctx, input: &PresenceInput) -> AppResult<Ve
         .collect())
 }
 
-/// «Продолжить здесь» (вопрос 129): документ переходит к этому компьютеру. Прежний должен быть на связи и передать всё:
+/// «Продолжить здесь» у программ до ADR-0137 (вопрос 129): документ переходит к этому компьютеру. Прежний должен быть на связи и передать всё:
 /// иначе его правки того же документа пришли бы позже. Отвязанный компьютер уже ничего не пришлёт.
 pub async fn take(db: &Db, ctx: &Ctx, document: Uuid, user: Option<Uuid>) -> AppResult<()> {
     let d = ctx.device()?;
@@ -720,12 +779,6 @@ async fn only_phone(db: &Db, ctx: &Ctx) -> AppResult<()> {
     let phone = devices::is_phone(&mut tx, d.device_id).await?;
     tx.commit().await?;
     if phone { Ok(()) } else { Err(AppError::NotFound) }
-}
-
-/// «Продолжить здесь» на телефоне.
-pub async fn take_on_phone(db: &Db, ctx: &Ctx, document: Uuid) -> AppResult<()> {
-    only_phone(db, ctx).await?;
-    take(db, ctx, document, ctx.user_id).await
 }
 
 /// «Продолжить смену» на телефоне: PIN-код проверяет сам сервер учёта.

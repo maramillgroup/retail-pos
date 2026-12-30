@@ -34,11 +34,11 @@ import { noBarcodeText } from "../../../app/scan";
 import { useCrumbs } from "../../../app/crumbs";
 import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
-import { Elsewhere } from "../Elsewhere";
+import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
 import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
-import { deleteDraft, useDropEmptyDraft } from "../drafts";
+import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref, reasonTitle } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
 import { WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
@@ -168,7 +168,6 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [dialog, setDialog] = useState<"post" | "unpost" | "delete" | null>(null);
   /** Почему отменить проведение нельзя — узнаётся при открытии окна (ADR-0017, ADR-0020). */
   const [unpostBlocked, setUnpostBlocked] = useState<string | null>(null);
-  const [unpostElsewhere, setUnpostElsewhere] = useState(false);
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
@@ -188,8 +187,12 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   docRef.current = doc;
   linesRef.current = lines;
 
+  // Каким документ получен: сервер берёт только изменённое здесь, правки с других устройств остаются (ADR-0137).
+  const base = useRef<DocumentInput | null>(null);
+
   const adopt = useCallback((d: DocumentView) => {
     version.current = d.version;
+    base.current = toInput(d, linesFrom(d), d.version);
     setDoc(d);
     setLines(linesFrom(d));
   }, []);
@@ -240,8 +243,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     setSaveState("saving");
     setSaveError(null);
     try {
-      const d = await api.saveDocument(session, "writeoffs", id, toInput(d0, linesRef.current, version.current));
+      const sent = toInput(d0, linesRef.current, version.current);
+      const d = await api.saveDocument(session, "writeoffs", id, { ...sent, base: base.current ?? undefined });
       version.current = d.version;
+      base.current = edits.current === mine ? toInput(d, linesFrom(d), d.version) : sent;
       // Шапку изменили, пока шло сохранение, — остаётся набранное, оно уйдёт следующим.
       setDoc((cur) => (cur && edits.current !== mine ? { ...d, doc_date: cur.doc_date, comment: cur.comment } : d));
       // История — сразу: что добавлено, убрано, изменено (замечание 237).
@@ -301,6 +306,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
 
   const draft = doc?.status === "draft";
   useDropEmptyDraft(env.session, "writeoffs", id, draft && lines.length === 0);
+  useFollow(session, "writeoffs", doc, saveState === "saved" && !panel && !headPanel && !dialog && !share, (d) => {
+    adopt(d);
+    void loadHistory();
+  });
   // Чужой черновик при праве «свои» — только просмотр (замечание 134 к b1.6): решает сервер.
   const editable = draft && can(env, INFO.draft) && doc.editable;
 
@@ -442,7 +451,6 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   };
 
   const askUnpost = async () => {
-    if (doc?.elsewhere) return setUnpostElsewhere(true);
     try {
       const c = await api.unpostCheck(session, id);
       setUnpostBlocked(c.allowed ? null : (c.reason ?? tr("common.cannot_unpost")));
@@ -580,11 +588,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const warnings = (
     <>
           {/* Чужой черновик — сразу сказано, почему только просмотр (замечание 185). */}
-          {/* Начат на другом компьютере: проведённый говорит об этом, только когда его хотят отменить. */}
-          {doc.elsewhere && (draft || unpostElsewhere) && (
-            <Elsewhere env={env} id={id} name={doc.elsewhere} mayTake={can(env, draft ? INFO.draft : "stock.unpost")} onTaken={load} />
-          )}
-          {draft && !editable && !doc.elsewhere && (
+          {draft && <AlsoHere others={doc.others} />}
+          {draft && !editable && (
             <Banner kind="info">
               {tr("common.draft_of")} {doc.author} {tr("common.view_only")} {can(env, INFO.draft) ? tr("common.only_own_drafts") : tr("common.drafts_by_right")}
             </Banner>
@@ -686,7 +691,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         busy={panel !== null}
         totals={totals}
         menu={menu}
-        post={can(env, INFO.post) ? { blocked: postBlocked, onClick: () => setDialog("post") } : null}
+        post={doc.can_post ? { blocked: postBlocked, onClick: () => setDialog("post") } : null}
         history={history}
         after={after}
       />
@@ -719,13 +724,13 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
               primary={
                 <>
                   {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
-                  {can(env, INFO.post) && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
+                  {doc.can_post && <ToolButton icon="checkCircle" kind="primary" label={tr("common.post")} text={tr("common.post")} disabled={Boolean(postBlocked)} title={postBlocked ?? tr("common.post")} onClick={() => setDialog("post")} />}
                 </>
               }
               items={menu}
             />
           ) : (
-            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(can(env, "stock.unpost") ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />

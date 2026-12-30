@@ -5,6 +5,7 @@ import type { Section } from "@desktop/api/generated/Section";
 import { useReconnect } from "@desktop/api/link";
 import { journal } from "@desktop/app/journal";
 import { NOTICE_EVENT } from "@desktop/app/notice";
+import { UnsentAsk } from "@desktop/app/UnsentAsk";
 import { applyLook, prefs } from "@desktop/app/prefs";
 import { ActorContext } from "@desktop/app/security";
 import { scanOpensCard } from "@desktop/app/scan";
@@ -270,6 +271,7 @@ export function Shell({ me, session, covered, onLock, onChange, onUnlink, onMe, 
             </div>
           )}
           <LeaveGuardHost />
+          <UnsentAsk />
           <SaveNoteHost />
           {children}
           {toast && (

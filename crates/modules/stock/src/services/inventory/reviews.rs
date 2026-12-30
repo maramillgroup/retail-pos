@@ -5,6 +5,7 @@ use module_core::audit;
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::Utc;
+use contracts::Permission;
 use contracts::inventory::{DocLink, InventoryBlock, InventoryReviewConfirm, InventoryReviewList, InventoryReviewRow};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -12,7 +13,7 @@ use uuid::Uuid;
 
 use super::calc::Regrade;
 use super::posting::{Short, adjust, write_off};
-use super::{by_sku, confirmed, len32, note, person, sees_cost};
+use super::{by_sku, confirmed, decides, len32, note, person, sees_cost};
 use crate::repo::inventory::{self as r, Review};
 use crate::repo::ledger as reg;
 use crate::services::drafts::now_micros;
@@ -26,7 +27,8 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<InventoryReviewList> {
 }
 
 async fn list_in(conn: &mut PgConnection, ctx: &Ctx, store: Uuid) -> AppResult<InventoryReviewList> {
-    let found = r::open_reviews(&mut *conn, store, None).await?;
+    let mut found = r::open_reviews(&mut *conn, store, None).await?;
+    found.retain(|x| decides(ctx, x.created_by));
     let rows = rows(&mut *conn, ctx, store, found).await?;
     Ok(InventoryReviewList {
         blocked: blocked(conn, store).await?,
@@ -102,12 +104,18 @@ async fn blocked(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<Inven
 }
 
 /// Выбранные строки под блокировкой, по инвентаризациям. Хоть одну уже решили — список показывают заново.
-async fn chosen(conn: &mut PgConnection, store: Uuid, ids: &[Uuid]) -> AppResult<BTreeMap<(i32, Uuid), Vec<Review>>> {
+async fn chosen(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    store: Uuid,
+    ids: &[Uuid],
+) -> AppResult<BTreeMap<(i32, Uuid), Vec<Review>>> {
     r::lock_reviews(&mut *conn, store).await?;
     let mut groups: BTreeMap<(i32, Uuid), Vec<Review>> = BTreeMap::new();
     let mut picked = 0;
     for x in r::open_reviews(conn, store, None).await? {
         if ids.contains(&x.id) {
+            crate::services::must(ctx, Permission::StockInventoryPost, x.created_by)?;
             picked += 1;
             groups.entry((x.number, x.document_id)).or_default().push(x);
         }
@@ -142,7 +150,7 @@ pub async fn reject(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppRe
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     r::lock_store(&mut tx, store).await?;
     let at = now_micros();
-    for ((_, doc), found) in chosen(&mut tx, store, &input.ids).await? {
+    for ((_, doc), found) in chosen(&mut tx, ctx, store, &input.ids).await? {
         let ids: Vec<Uuid> = found.iter().map(|x| x.id).collect();
         r::close_reviews(&mut tx, &ids, "rejected", user, at, None).await?;
         let text = i18n::t!("inventory-audit-reviews-rejected", n = found.len());
@@ -165,7 +173,7 @@ pub async fn confirm(db: &Db, ctx: &Ctx, input: &InventoryReviewConfirm) -> AppR
     if let Some(b) = blocked(&mut tx, store).await? {
         return Err(AppError::Conflict(b.message));
     }
-    let groups = chosen(&mut tx, store, &input.ids).await?;
+    let groups = chosen(&mut tx, ctx, store, &input.ids).await?;
     let skus: Vec<Uuid> = groups.values().flatten().map(|x| x.sku_id).collect();
     let mut left: HashMap<Uuid, i32> = reg::balances(&mut tx, store, &skus)
         .await?
