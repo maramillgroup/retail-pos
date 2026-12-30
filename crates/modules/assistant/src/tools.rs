@@ -11,7 +11,7 @@ use contracts::numbering;
 use contracts::pos::{ReceiptQuery, ShiftQuery};
 use contracts::stock::{
     AttributeInput, DocumentFilter, DocumentInput, DocumentView, ImportApplyInput, ImportRowInput, LineInput,
-    ProductFilter, ProductRow, RevaluePriceInput, SupplierFilter,
+    ProductFilter, ProductRow, RevaluePriceInput, SimilarProduct, SupplierFilter,
 };
 use contracts::{Many, Permission};
 use module_money::services::gross::{Gross, Range, gross};
@@ -146,6 +146,12 @@ impl Found {
     }
 }
 
+/// Может ли сотрудник готовить черновики приёмки через ИИ.
+pub(crate) fn receipts_allowed(ctx: &Ctx, s: &AssistantSettings) -> bool {
+    DEFS.iter()
+        .any(|d| d.name == "create_receipt_draft" && allowed(d, ctx, s))
+}
+
 /// Меняет ли инструмент что-нибудь: черновики создаёт только [`Kind::Draft`].
 pub fn drafts(name: &str) -> bool {
     DEFS.iter().any(|d| d.name == name && d.kind == Kind::Draft)
@@ -193,6 +199,11 @@ pub async fn run(
         "create_writeoff_draft" => writeoff_draft(db, ctx, by, args(input)?, found).await,
         _ => Err(AppError::NotFound),
     };
+    said(name, done)
+}
+
+/// Ответ инструмента или текст ошибки для ИИ; внутренние ошибки — только в журнал сервера.
+pub(crate) fn said(name: &str, done: AppResult<Value>) -> Result<String, String> {
     match done {
         Ok(v) => Ok(v.to_string()),
         Err(e @ (AppError::Validation(_) | AppError::NotFound | AppError::Forbidden | AppError::Conflict(_))) => {
@@ -205,13 +216,13 @@ pub async fn run(
     }
 }
 
-fn args<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, String> {
+pub(crate) fn args<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, String> {
     let input = if input.is_null() { json!({}) } else { input.clone() };
     serde_json::from_value(input).map_err(|e| format!("неверный вход инструмента: {e}"))
 }
 
 /// «24000» или «24000.50» — знак валюты ИИ знает из сведений о магазине.
-fn money(v: i64) -> String {
+pub(crate) fn money(v: i64) -> String {
     let sign = if v < 0 { "-" } else { "" };
     let (whole, part) = (v.unsigned_abs() / 100, v.unsigned_abs() % 100);
     if part == 0 {
@@ -225,7 +236,7 @@ fn price(v: Option<&str>) -> AppResult<Option<i64>> {
     import::amount(v.unwrap_or_default())
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     platform::text::fold(a.trim()) == platform::text::fold(b.trim())
 }
 
@@ -679,7 +690,7 @@ struct ReceiptArgs {
 }
 
 /// Цена продажи нового товара без цены в накладной — закупочная с наценкой.
-async fn sale_price(db: &Db, ctx: &Ctx, cost: &str, markup: Option<i64>) -> AppResult<String> {
+pub(crate) async fn sale_price(db: &Db, ctx: &Ctx, cost: &str, markup: Option<i64>) -> AppResult<String> {
     let (Some(percent), Some(cost)) = (markup, price(Some(cost))?) else {
         return Ok(String::new());
     };
@@ -709,6 +720,110 @@ fn cost_from_price(price: i64, percent: i64) -> Option<i64> {
     };
     let near = round(100)?;
     if near < 100_000 { Some(near) } else { round(10_000) }
+}
+
+/// Карточка, к которой относится строка: названная сотрудником — его артикул в `choice` заменяется на id — или та, у
+/// которой совпали все характеристики.
+pub(crate) fn chosen_card<'a>(row: &mut ImportRowInput, similar: &'a [SimilarProduct]) -> Option<&'a SimilarProduct> {
+    let answer = row.choice.trim();
+    if answer.is_empty() {
+        return similar.iter().find(|p| p.differs.is_empty());
+    }
+    let card = similar.iter().find(|p| same(&p.article, answer))?;
+    row.choice = card.product_id.to_string();
+    Some(card)
+}
+
+/// Примерная закупочная цена строкам без неё — только по просьбе сотрудника; сколько строк посчитано.
+pub(crate) fn estimate_costs(ctx: &Ctx, rows: &mut [ImportRowInput], markup: Option<i64>) -> AppResult<usize> {
+    let Some(percent) = markup.filter(|_| ctx.granted.has(Permission::StockProductsViewCost)) else {
+        return Ok(0);
+    };
+    let mut estimated = 0;
+    for row in rows.iter_mut().filter(|r| r.cost.trim().is_empty()) {
+        // Нечитаемую цену назовёт проверка строк.
+        let Ok(Some(sale)) = price(Some(&row.price)) else {
+            continue;
+        };
+        let cost =
+            cost_from_price(sale, percent).ok_or_else(|| AppError::Validation(i18n::tr("ai-bad-markup").into()))?;
+        row.cost = money(cost);
+        estimated += 1;
+    }
+    Ok(estimated)
+}
+
+/// Шапка приёмки, которую готовит ИИ. `document_id` — дополнить начатый им же черновик.
+#[derive(Default)]
+pub(crate) struct ReceiptHead {
+    pub document_id: Option<Uuid>,
+    pub supplier: Option<String>,
+    pub supplier_doc_no: Option<String>,
+    pub supplier_doc_date: Option<String>,
+    pub comment: Option<String>,
+}
+
+/// Готовые строки — в черновик приёмки: новый или начатый этим же ИИ. Не вышло — нового черновика не остаётся.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn save_receipt(
+    db: &Db,
+    ctx: &Ctx,
+    by: By<'_>,
+    head: ReceiptHead,
+    // Наценка, если по ней посчитана закупочная: о ней — пометка в комментарии.
+    estimated_markup: Option<i64>,
+    mut input: ImportApplyInput,
+    origin: &Origin,
+    found: &mut Found,
+) -> AppResult<DocumentView> {
+    let (id, version, created) = match head.document_id {
+        // Дополнять можно только черновик этого диалога: чужие и набранные вручную Помощник не трогает.
+        Some(id) if found.cards.iter().any(|c| c.id == id) || ours(db, ctx, by, id).await? => {
+            (id, drafts::view(db, ctx, id).await?.version, false)
+        }
+        Some(_) => return Err(AppError::NotFound),
+        None => {
+            let supplier_id = match &head.supplier {
+                Some(n) => supplier(db, ctx, n).await.ok(),
+                None => None,
+            };
+            // Поставщика нет в списке — его название остаётся в комментарии черновика.
+            let unknown = head.supplier.as_ref().filter(|_| supplier_id.is_none());
+            let comment = [
+                by.mark(),
+                unknown.map(|n| i18n::t!("ai-supplier-comment", name = n)),
+                estimated_markup.map(|n| i18n::t!("ai-estimated-cost", percent = n)),
+                head.comment,
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(". ");
+            let doc = DocumentInput {
+                doc_date: today(db, ctx).await?,
+                supplier_id,
+                supplier_doc_no: head.supplier_doc_no,
+                supplier_doc_date: head.supplier_doc_date,
+                comment: Some(comment).filter(|c| !c.is_empty()),
+                ..DocumentInput::default()
+            };
+            let d = drafts::create(db, ctx, DocType::Receipt, &doc).await?;
+            (d.id, d.version, true)
+        }
+    };
+    input.version = version;
+    match import::apply_from(db, ctx, id, &input, origin).await {
+        Ok(d) => {
+            found.card(card("receipt", &d));
+            Ok(d)
+        }
+        Err(e) => {
+            if created {
+                drafts::delete(db, ctx, DocType::Receipt, id, &DeleteQuery::default()).await?;
+            }
+            Err(e)
+        }
+    }
 }
 
 async fn receipt_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: ReceiptArgs, found: &mut Found) -> AppResult<Value> {
@@ -752,15 +867,7 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: ReceiptArgs, found: &m
             .find(|r| r.line == row.line)
             .map(|r| r.similar.as_slice())
             .unwrap_or_default();
-        let card = match row.choice.trim() {
-            "" => similar.iter().find(|p| p.differs.is_empty()),
-            chosen => similar.iter().find(|p| same(&p.article, chosen)),
-        };
-        if let Some(p) = card
-            && !row.choice.trim().is_empty()
-        {
-            row.choice = p.product_id.to_string();
-        }
+        let card = chosen_card(row, similar);
         if !row.price.trim().is_empty() {
             continue;
         }
@@ -789,22 +896,7 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: ReceiptArgs, found: &m
     if !present.is_empty() {
         return Ok(json!({ "created": false, "already_in_store": present }));
     }
-    let mut estimated = 0;
-    if let Some(percent) = a
-        .cost_from_price_markup
-        .filter(|_| ctx.granted.has(Permission::StockProductsViewCost))
-    {
-        for row in rows.iter_mut().filter(|r| r.cost.trim().is_empty()) {
-            // Нечитаемую цену назовёт проверка строк ниже.
-            let Ok(Some(sale)) = price(Some(&row.price)) else {
-                continue;
-            };
-            let cost =
-                cost_from_price(sale, percent).ok_or_else(|| AppError::Validation(i18n::tr("ai-bad-markup").into()))?;
-            row.cost = money(cost);
-            estimated += 1;
-        }
-    }
+    let estimated = estimate_costs(ctx, &mut rows, a.cost_from_price_markup)?;
     let check = import::check(db, ctx, a.document_id, &rows).await?;
     if check.errors > 0 {
         let bad: Vec<Value> = check
@@ -836,45 +928,16 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: ReceiptArgs, found: &m
         }
         return Ok(json!({ "created": false, "ask_employee": ask }));
     }
-    let (id, version, created) = match a.document_id {
-        // Дополнять можно только черновик этого диалога: чужие и набранные вручную Помощник не трогает.
-        Some(id) if found.cards.iter().any(|c| c.id == id) || ours(db, ctx, by, id).await? => {
-            (id, drafts::view(db, ctx, id).await?.version, false)
-        }
-        Some(_) => return Err(AppError::NotFound),
-        None => {
-            let supplier_id = match &a.supplier {
-                Some(n) => supplier(db, ctx, n).await.ok(),
-                None => None,
-            };
-            // Поставщика нет в списке — его название остаётся в комментарии черновика.
-            let unknown = a.supplier.as_ref().filter(|_| supplier_id.is_none());
-            let comment = [
-                by.mark(),
-                unknown.map(|n| i18n::t!("ai-supplier-comment", name = n)),
-                a.cost_from_price_markup
-                    .filter(|_| estimated > 0)
-                    .map(|n| i18n::t!("ai-estimated-cost", percent = n)),
-                a.comment.clone(),
-            ]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(". ");
-            let input = DocumentInput {
-                doc_date: today(db, ctx).await?,
-                supplier_id,
-                supplier_doc_no: a.supplier_doc_no.clone(),
-                supplier_doc_date: a.supplier_doc_date.clone(),
-                comment: Some(comment).filter(|c| !c.is_empty()),
-                ..DocumentInput::default()
-            };
-            let d = drafts::create(db, ctx, DocType::Receipt, &input).await?;
-            (d.id, d.version, true)
-        }
+    let uncertain = doubts.len();
+    let head = ReceiptHead {
+        document_id: a.document_id,
+        supplier: a.supplier,
+        supplier_doc_no: a.supplier_doc_no,
+        supplier_doc_date: a.supplier_doc_date,
+        comment: a.comment,
     };
-    let input = ImportApplyInput {
-        version,
+    let file = ImportApplyInput {
+        version: 0,
         file_name: match by {
             By::Dialog(_) => i18n::tr("ai-photo-file").into(),
             By::Link { service, .. } => service.into(),
@@ -882,17 +945,8 @@ async fn receipt_draft(db: &Db, ctx: &Ctx, by: By<'_>, a: ReceiptArgs, found: &m
         rows,
         columns: vec![],
     };
-    let uncertain = doubts.len();
-    let d = match import::apply_from(db, ctx, id, &input, &Origin::PhotoAi { doubts }).await {
-        Ok(d) => d,
-        Err(e) => {
-            if created {
-                drafts::delete(db, ctx, DocType::Receipt, id, &DeleteQuery::default()).await?;
-            }
-            return Err(e);
-        }
-    };
-    found.card(card("receipt", &d));
+    let markup = a.cost_from_price_markup.filter(|_| estimated > 0);
+    let d = save_receipt(db, ctx, by, head, markup, file, &Origin::PhotoAi { doubts }, found).await?;
     Ok(json!({
         "created": true, "document_id": d.id, "number": d.number.map(numbering::text), "supplier_set": d.supplier_id.is_some(),
         "products": products_in(&d), "qty": d.total_qty, "cost": d.total_cost.map(money),
@@ -925,7 +979,7 @@ async fn ours(db: &Db, ctx: &Ctx, by: By<'_>, document: Uuid) -> AppResult<bool>
         .await?)
 }
 
-fn products_in(d: &DocumentView) -> usize {
+pub(crate) fn products_in(d: &DocumentView) -> usize {
     let mut ids: Vec<Uuid> = d.lines.iter().map(|l| l.product_id).collect();
     ids.sort_unstable();
     ids.dedup();

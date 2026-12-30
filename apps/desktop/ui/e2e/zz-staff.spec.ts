@@ -223,6 +223,12 @@ test("действия в кассе — у каждого сотрудника:
   await expect(page.getByRole("checkbox", { name: "Ручная скидка", exact: true })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: "PIN-код: Ручная скидка" })).toBeVisible();
   await expect(page.getByText("Предел скидки задаётся в карточке сотрудника")).toBeVisible();
+  // Размер, с которого спрашивают код, — здесь же (ADR-0142).
+  await expect(page.getByText("PIN-код: при любой скидке")).toBeVisible();
+  await page.getByRole("button", { name: /^Ручная скидка/ }).click();
+  await page.getByRole("button", { name: /^Запрашивать PIN-код/ }).click();
+  await page.getByRole("option", { name: /^При скидке больше 10/ }).click();
+  await expect(page.getByText(/^PIN-код: при скидке больше 10/)).toBeVisible();
 });
 
 test("личный телефон: QR-код и 6 цифр в карточке, отменённый код не подключает (ADR-0117)", async ({ page }) => {

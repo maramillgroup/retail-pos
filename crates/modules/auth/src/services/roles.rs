@@ -116,6 +116,7 @@ pub async fn detail(db: &Db, ctx: &Ctx, role_id: Uuid) -> AppResult<contracts::a
         notify: NotifyScope::saved(head.notify_roles),
         notify_yours,
         confirm_personal: head.confirm_personal,
+        discount_free_bp: Some(head.discount_free_bp),
     })
 }
 
@@ -250,7 +251,12 @@ pub async fn create_role(
             let own = notify_scope(&mut tx, ctx).await?;
             let copied = NotifyScope::saved(head.notify_roles);
             let notify = if copied.within(&own) { copied } else { own };
-            let confirms = (head.denied, head.confirm_personal, head.discount_pin);
+            let confirms = (
+                head.denied,
+                head.confirm_personal,
+                head.discount_pin,
+                head.discount_free_bp,
+            );
             (
                 head.home_blocks,
                 repo::role_grants_full(&mut tx, src).await?,
@@ -262,7 +268,7 @@ pub async fn create_role(
             Vec::new(),
             Vec::new(),
             NotifyScope::default(),
-            (Vec::new(), false, true),
+            (Vec::new(), false, true, 0),
         ),
     };
     let id = Uuid::now_v7();
@@ -286,8 +292,8 @@ pub async fn create_role(
     if !notify.all {
         repo::set_role_notify(&mut tx, id, Some(&notify.roles)).await?;
     }
-    let (denied, confirm_personal, discount_pin) = confirms;
-    repo::set_role_confirms(&mut tx, id, &denied, confirm_personal, discount_pin).await?;
+    let (denied, confirm_personal, discount_pin, discount_free) = confirms;
+    repo::set_role_confirms(&mut tx, id, &denied, confirm_personal, discount_pin, discount_free).await?;
     audit::record(
         &mut tx,
         audit::Entry {
@@ -314,6 +320,7 @@ struct Confirms {
     denied: Vec<String>,
     personal: bool,
     discount_pin: bool,
+    discount_free: i32,
 }
 
 fn confirms_of(
@@ -335,6 +342,10 @@ fn confirms_of(
         denied.clear();
     }
     let discount = Permission::PosDiscountManual.code();
+    let discount_free = req.discount_free_bp.unwrap_or(head.discount_free_bp);
+    if !(0..=10_000).contains(&discount_free) {
+        return Err(AppError::Validation(i18n::tr("discount-percent-range").into()));
+    }
     Ok(Confirms {
         denied,
         personal: req.confirm_personal.unwrap_or(head.confirm_personal),
@@ -342,6 +353,7 @@ fn confirms_of(
             .pins
             .as_ref()
             .map_or(head.discount_pin, |pins| pins.iter().any(|c| c == discount)),
+        discount_free,
     })
 }
 
@@ -506,6 +518,7 @@ pub async fn save_role(
         &confirms.denied,
         confirms.personal,
         confirms.discount_pin,
+        confirms.discount_free,
     )
     .await?;
     if let Some(n) = notify {
@@ -576,6 +589,7 @@ pub async fn save_role(
                 "pin_off": pin_off,
                 "denied": [head.denied, confirms.denied],
                 "confirm_personal": [head.confirm_personal, confirms.personal],
+                "discount_free_bp": [head.discount_free_bp, confirms.discount_free],
                 "notify": notify.map(|n| [&notify_was, n]),
             })),
             comment: None,

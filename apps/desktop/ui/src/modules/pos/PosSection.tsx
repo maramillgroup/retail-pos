@@ -1969,8 +1969,11 @@ function DiscountDialog({
   const [err, setErr] = useState<string | null>(null);
   /** Цена строки без скидки — для запроса разрешения. */
   const [full, setFull] = useState(0);
+  /** Какой предел нужен для этой скидки — от сервера. */
+  const [need, setNeed] = useState<number | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
-  const [ask, setAsk] = useState(false);
+  /** Окно подтверждения; `over` — сервер ответил, что скидка больше своего предела. */
+  const [ask, setAsk] = useState<"own" | "over" | null>(null);
   // «Дальше» нажали раньше, чем сервер посчитал скидку: окно PIN-кода откроется с ответом (замечание 445).
   const [wait, setWait] = useState(false);
   const parsed = (): CartLineInput | null => {
@@ -1987,6 +1990,7 @@ function DiscountDialog({
   // Сумма скидки — от сервера: и для процента (округление по «Числам»), и для проверки «не больше суммы строки».
   useEffect(() => {
     setAmount(null);
+    setNeed(null);
     setWait(quick.current);
     quick.current = false;
     const p = parsed();
@@ -2012,6 +2016,7 @@ function DiscountDialog({
             return setErr(tr("pos.promo_larger", { name: line.promo_name, sum: formatMoney(line.discount) }));
           }
           setAmount(line?.manual ?? null);
+          setNeed(line?.manual_bp ?? null);
           setFull(line ? line.price * line.qty : 0);
           setErr(null);
         })
@@ -2027,13 +2032,15 @@ function DiscountDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, how]);
-  const pin = useNeedsPin("discount");
-  // PIN-код у роли выключен — скидка применяется сразу.
+  const byRole = useNeedsPin("discount");
+  // Небольшую скидку роль даёт без PIN-кода (ADR-0142); права нет — `discount_free_bp` пуст.
+  const pin = byRole && !(need !== null && need <= (env.me.discount_free_bp ?? -1));
+  // PIN-код у роли выключен или скидка небольшая — применяется сразу.
   const apply = (v: number) => {
-    if (pin) return setAsk(true);
+    if (pin) return setAsk("own");
     void onApply(v, { by: "pin", pin: "", user_id: null }).catch((e: unknown) => {
       // Больше своего предела — разрешает другой сотрудник (ADR-0119).
-      if (e instanceof RequestError && e.code === "confirm_required") return setAsk(true);
+      if (e instanceof RequestError && e.code === "confirm_required") return setAsk("over");
       setErr(errText(env, e, tr("pos.discount_invalid")) ?? null);
     });
   };
@@ -2053,7 +2060,8 @@ function DiscountDialog({
     return (
       <PosActionConfirm
         group="discount"
-        over
+        over={ask === "over"}
+        need={need}
         title={tr("pos.manual_discount")}
         text={tr("pos.discount_confirm", { name, amount: formatMoney(amount) })}
         okLabel={tr("pos.apply")}
@@ -2065,8 +2073,7 @@ function DiscountDialog({
             { label: tr("ask.with_discount"), value: formatMoney(full - amount) },
           ],
           amount,
-          // Доля, а не расчёт скидки: кому из сотрудников её предел позволяет такую разрешить, решает сервер.
-          percent_bp: Math.floor((amount * 10_000) / Math.max(full, 1)),
+          percent_bp: need,
           without: tr("ask.no_discount"),
         }}
         onConfirm={(by) => onApply(amount, by)}
@@ -2453,6 +2460,7 @@ function ReturnDialog({
       <PosActionConfirm
         group="return"
         over={env.me.return_max !== null && sum > env.me.return_max}
+        need={sum}
         title={tr("pos.return_sum", { sum: formatMoney(sum), how }).trim()}
         text={[tr("pos.return_confirm", { check: noText(check.number) }), splitText].filter(Boolean).join(" ")}
         okLabel={tr("pos.do_return")}

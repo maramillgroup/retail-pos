@@ -68,6 +68,25 @@ pub(crate) async fn free_here(conn: &mut sqlx::PgConnection, ctx: &platform::Ctx
     }
 }
 
+/// Какую ручную скидку сотрудник даёт на этом устройстве без PIN-кода, сотые доли процента (ADR-0142); `None` — права нет.
+/// Предел из его карточки проверяется отдельно.
+pub async fn discount_alone_bp(
+    conn: &mut sqlx::PgConnection,
+    ctx: &platform::Ctx,
+    user_id: Uuid,
+) -> AppResult<Option<i32>> {
+    const ANY: i32 = 10_000;
+    let own_device = match ctx.device_id {
+        Some(device) => repo::free_device(&mut *conn, user_id, device).await?,
+        None => false,
+    };
+    match requires_pin(&mut *conn, user_id, Permission::PosDiscountManual).await? {
+        None => Ok(None),
+        Some(true) if !own_device => Ok(Some(repo::discount_free_bp(conn, user_id).await?)),
+        Some(_) => Ok(Some(ANY)),
+    }
+}
+
 /// Сотрудник — владелец магазина (встроенная роль `owner`): то, что ТЗ разрешает только владельцу без отдельного
 /// права, например единица товара (ТЗ 6.3).
 pub async fn is_owner(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<bool> {

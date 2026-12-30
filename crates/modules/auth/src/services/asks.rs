@@ -91,12 +91,8 @@ async fn who_may(
     let mut to = Vec::new();
     for p in people.into_iter().filter(|p| p.id != asked_by && !p.rights.is_empty()) {
         let enough = match permission {
-            Permission::PosReturn => repo::return_max(&mut *conn, p.id)
-                .await?
-                .is_none_or(|max| amount.is_none_or(|a| a <= max)),
-            Permission::PosDiscountManual => repo::discount_max_bp(&mut *conn, p.id)
-                .await?
-                .is_some_and(|max| percent_bp.is_none_or(|a| a <= max)),
+            Permission::PosReturn => p.return_max.is_none_or(|max| amount.is_none_or(|a| a <= max)),
+            Permission::PosDiscountManual => p.discount_max_bp.is_some_and(|max| percent_bp.is_none_or(|a| a <= max)),
             _ => true,
         };
         if enough {

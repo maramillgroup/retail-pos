@@ -475,7 +475,9 @@ async fn ai_reads_and_prepares_drafts_only() {
     let (key, _) = w.link().await;
     let v = w.rpc(&key, "tools/list", json!({})).await.json();
     for t in v["result"]["tools"].as_array().unwrap() {
-        let draft = t["name"].as_str().unwrap().starts_with("create_");
+        let draft = ["create_", "request_table", "receipt_from"]
+            .iter()
+            .any(|p| t["name"].as_str().unwrap().starts_with(p));
         assert_eq!(t["annotations"]["readOnlyHint"], !draft, "{t}");
         assert_eq!(t["inputSchema"]["type"], "object", "{t}");
     }
@@ -603,4 +605,217 @@ async fn store_computer_asks_the_server_about_links() {
     let v = get().await;
     assert_eq!((&v["online"], &v["url"]), (&json!(false), &Value::Null), "{v}");
     pc.drop().await;
+}
+
+const TABLE_HEAD: &str =
+    "Артикул;Заводской артикул;Название;Категория;Тип;Размеры;Закупочная цена;Цена продажи;Подошва";
+
+/// Файл формой, как его отправляют браузер и curl.
+async fn upload(w: &World, url: &str, accept: &str, name: &str, text: &str) -> Raw {
+    let path = url.strip_prefix("https://shop.test").unwrap();
+    let body = format!(
+        "--XX\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n{text}\r\n--XX--\r\n"
+    );
+    let headers = [("content-type", "multipart/form-data; boundary=XX"), ("accept", accept)];
+    send(&w.app, "POST", path, &headers, body).await
+}
+
+impl World {
+    /// Ответ инструмента о таблице и его длина.
+    async fn table(&self, key: &str, name: &str, arguments: Value) -> (Value, usize) {
+        let r = self
+            .rpc(key, "tools/call", json!({ "name": name, "arguments": arguments }))
+            .await;
+        let v = r.json()["result"].clone();
+        assert_eq!(v["isError"], false, "{v}");
+        let text = v["content"][0]["text"].as_str().unwrap();
+        (serde_json::from_str(text).unwrap(), r.text.chars().count())
+    }
+}
+
+/// 442 строки — файлом: ИИ передаёт только ссылку и ответы, черновик собирает сервер, проводит человек.
+#[tokio::test]
+async fn whole_file_becomes_one_draft() {
+    let w = world().await;
+    let (key, _) = w.link().await;
+    let (asked, _) = w.table(&key, "request_table_file", json!({})).await;
+    let (id, url) = (asked["table_id"].clone(), asked["url"].as_str().unwrap().to_owned());
+    let (v, _) = w.table(&key, "receipt_from_table", json!({ "table_id": id })).await;
+    assert_eq!(v["waiting_for_file"], true);
+
+    let path = url.strip_prefix("https://shop.test").unwrap();
+    let page = send(&w.app, "GET", path, &[("accept", "text/html")], String::new()).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.text.contains(r#"type="file""#) && page.text.contains("Claude"),
+        "{}",
+        page.text
+    );
+    // Не тот файл ссылку не расходует.
+    let r = upload(&w, &url, "text/html", "товары.xls", "x").await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.text.contains("Сохраните файл в формате .xlsx") && r.text.contains(r#"type="file""#));
+
+    let mut file = format!("{TABLE_HEAD}\n");
+    for n in 1..=440 {
+        file += &format!(
+            "{};F-{n};Туфли {n};Обувь жен.;Туфли;37, 38×2;10000;21000;кожа\n",
+            9000 + n
+        );
+    }
+    file += "9441;F-441;Туфли 441;Обувь жен.;Туфли;99;10000;21000;\n";
+    file += "9001;F-1;Туфли 1;Обувь жен.;Туфли;39;10000;21000;кожа\n";
+    let r = upload(&w, &url, "*/*", "товары.csv", &file).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert!(r.text.contains("442") && !r.text.contains('<'), "{}", r.text);
+    assert_eq!(upload(&w, &url, "*/*", "ещё.csv", &file).await.status, StatusCode::GONE);
+
+    // Одна и та же ошибка в 442 строках — одной записью, ответ короткий.
+    let (v, size) = w
+        .table(&key, "receipt_from_table", json!({ "table_id": id, "create": true }))
+        .await;
+    assert_eq!(
+        (&v["created"], &v["rows"], &v["unmapped"]),
+        (&json!(false), &json!(442), &json!(["Подошва"]))
+    );
+    assert!(v["errors"].as_array().unwrap().iter().any(|e| e["count"] == 442), "{v}");
+    assert!(size < 6_000, "{size}: {v}");
+
+    let answers = json!({ "table_id": id, "merge_duplicates": true, "columns": [{ "header": "Подошва", "field": "attr" }],
+                          "replace": [{ "field": "category", "from": "Обувь жен.", "to": "Обувь" }] });
+    let (v, _) = w.table(&key, "receipt_from_table", answers).await;
+    assert_eq!(
+        (&v["ready"], &v["rows_with_errors"], &v["merged_duplicates"]),
+        (&json!(440), &json!(1), &json!(1)),
+        "{v}"
+    );
+    assert_eq!(v["errors"][0]["lines"], json!([442]));
+    let go = json!({ "table_id": id, "create": true });
+    let (v, _) = w.table(&key, "receipt_from_table", go.clone()).await;
+    assert_eq!(v["created"], false, "ошибка в строке — не создан: {v}");
+    let fix = json!({ "table_id": id, "create": true, "fix": [{ "line": 442, "field": "sizes", "value": "39" }] });
+    let (v, size) = w.table(&key, "receipt_from_table", fix).await;
+    // 440 строк по 3 пары, строка 442 — 1 и объединённая — ещё 1.
+    assert_eq!(
+        (&v["created"], &v["qty"], &v["sale_amount"]),
+        (&json!(true), &json!(1322), &json!("27762000")),
+        "{v}"
+    );
+    assert_eq!(
+        (&v["document_products"], &v["document_qty"]),
+        (&json!(441), &json!(1322))
+    );
+    assert!(size < 3_000, "{size}: {v}");
+
+    let doc = v["document_id"].as_str().unwrap().to_owned();
+    let d = w.api(&w.app, "GET", &format!("stock/documents/{doc}"), None).await.body;
+    assert_eq!((&d["status"], &d["total_qty"]), (&json!("draft"), &json!(1322)));
+    assert!(d["comment"].as_str().unwrap().contains("Подготовил ИИ: Claude"));
+    assert_eq!(w.count("SELECT count(*) FROM stock_moves").await, 0);
+    assert_eq!(
+        w.count("SELECT count(*) FROM ai_link_tables WHERE file IS NOT NULL")
+            .await,
+        0
+    );
+    // Повтор того же запроса второго черновика не создаёт.
+    let (v, _) = w.table(&key, "receipt_from_table", go).await;
+    assert_eq!((&v["already_created"], &v["document_id"]), (&json!(true), &json!(doc)));
+    assert_eq!(w.count("SELECT count(*) FROM documents").await, 1);
+    // Черновик свой: ИИ может его дополнить, а столбец «Подошва» магазин запомнил.
+    let more = json!({ "text": "Название;Категория;Размеры;Цена продажи;Подошва\nБоты;Обувь;40;5000;ТЭП",
+                       "document_id": doc, "create": true });
+    let (v, _) = w.table(&key, "receipt_from_table", more).await;
+    assert_eq!(
+        v["unmapped"],
+        json!(["Подошва"]),
+        "текст с фото разбирается без памяти магазина"
+    );
+}
+
+/// Таблица с фото — одним текстом; сомнения подсвечены в черновике; товар, который уже есть, молча не прибавляется.
+#[tokio::test]
+async fn photo_table_is_one_text_and_questions_come_together() {
+    let w = world().await;
+    let (key, _) = w.link().await;
+    let text = "Артикул;Заводской артикул;Название;Категория;Размеры;Цена продажи;Проверить\n\
+                8001;Z-1;Туфли;Обувь;36, 37;20000;\n8002;Z-2;Ботинки;Обувь;38;30000;цена размыта";
+    let (v, _) = w
+        .table(
+            &key,
+            "receipt_from_table",
+            json!({ "text": text, "create": true, "cost_from_price_markup": 100 }),
+        )
+        .await;
+    assert_eq!(
+        (&v["created"], &v["lines_to_check"], &v["estimated_costs"]),
+        (&json!(true), &json!(1), &json!(2)),
+        "{v}"
+    );
+    assert_eq!(v["cost"], "35000");
+    let doc = v["document_id"].as_str().unwrap();
+    assert_eq!(
+        w.count("SELECT count(*) FROM documents WHERE source = 'photo_ai'")
+            .await,
+        1
+    );
+    let pin = json!({ "confirmation": { "by": "pin", "pin": PIN } });
+    let path = format!("stock/receipts/{doc}/checked");
+    w.api(&w.app, "POST", &path, Some(json!({}))).await;
+    let r = w
+        .api(&w.app, "POST", &format!("stock/receipts/{doc}/post"), Some(pin))
+        .await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+
+    // Тот же номер и тот же заводской артикул с другим названием.
+    let text = "Артикул;Заводской артикул;Название;Категория;Размеры;Цена продажи\n\
+                8001;Z-1;Туфли;Обувь;36;20000\n;Z-2;Сапоги;Обувь;38;30000";
+    let (v, _) = w
+        .table(&key, "receipt_from_table", json!({ "text": text, "create": true }))
+        .await;
+    assert_eq!(
+        (&v["created"], &v["in_store"]["count"], &v["similar"]["count"]),
+        (&json!(false), &json!(1), &json!(1)),
+        "{v}"
+    );
+    assert_eq!(v["similar"]["examples"][0]["cards"][0]["article"], "8002");
+    let answers = json!({ "table_id": v["table_id"], "in_store": "skip", "similar": "new", "create": true });
+    let (v, _) = w.table(&key, "receipt_from_table", answers).await;
+    assert_eq!(
+        (&v["created"], &v["new_products"], &v["found_products"]),
+        (&json!(true), &json!(1), &json!(0)),
+        "{v}"
+    );
+}
+
+/// Ссылка — только на одну таблицу и только пока действует подключение; чужое подключение таблицу не видит.
+#[tokio::test]
+async fn upload_link_dies_with_the_connection() {
+    let w = world().await;
+    let (key, _) = w.link().await;
+    let (first, _) = w.table(&key, "request_table_file", json!({})).await;
+    let url = first["url"].as_str().unwrap();
+    let forged = format!("{}A", url);
+    assert_eq!(
+        upload(&w, &forged, "*/*", "x.csv", "Артикул\n1").await.status,
+        StatusCode::GONE
+    );
+    assert_eq!(
+        upload(&w, url, "*/*", "x.csv", "").await.status,
+        StatusCode::BAD_REQUEST
+    );
+    let (other, _) = w.link().await;
+    let (_, failed) = w
+        .tool(&other, "receipt_from_table", json!({ "table_id": first["table_id"] }))
+        .await;
+    assert!(failed);
+    w.run("UPDATE ai_links SET revoked_at = now()").await;
+    assert_eq!(
+        upload(&w, url, "*/*", "x.csv", "Артикул\n1").await.status,
+        StatusCode::GONE
+    );
+    let path = url.strip_prefix("https://shop.test").unwrap();
+    assert_eq!(
+        send(&w.app, "GET", path, &[], String::new()).await.status,
+        StatusCode::GONE
+    );
 }
