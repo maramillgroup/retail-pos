@@ -306,6 +306,15 @@ fn role_changes(d: &Value) -> Vec<HistoryChange> {
     for c in was.iter().filter(|c| !now.contains(c)) {
         out.push(line(title(c), Some(t("hist-v-deny")), Some(t("hist-v-ask"))));
     }
+    let free = &d["discount_free_bp"];
+    if free.is_array() && free[0] != free[1] {
+        let size = |v: &Value| v.as_i64().map(percent);
+        out.push(line(
+            t("hist-f-discount-free"),
+            size(&free[0]).as_deref(),
+            size(&free[1]).as_deref(),
+        ));
+    }
     for key in ["home_blocks", "notify"] {
         if d[key].is_array() && d[key][0] != d[key][1] {
             out.push(line(

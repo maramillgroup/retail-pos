@@ -21,4 +21,8 @@ notify_yours: NotifyScope,
 /**
  * Подтверждать и на личных устройствах (ADR-0119).
  */
-confirm_personal: boolean, };
+confirm_personal: boolean, 
+/**
+ * Ручная скидка до этого размера — без PIN-кода, сотые доли процента (ADR-0142).
+ */
+discount_free_bp?: number, };

@@ -1902,6 +1902,7 @@ hist-v-own = Тек өзінікі
 hist-v-allow = Рұқсат берілген
 hist-v-ask = Рұқсатпен
 hist-v-deny = Тыйым салынған
+hist-f-discount-free = PIN-кодсыз жеңілдік, дейін
 hist-v-pin-on = PIN-кодпен
 hist-v-pin-off = PIN-кодсыз
 hist-v-share-by-day = Күн үшін тең

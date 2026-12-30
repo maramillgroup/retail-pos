@@ -59,6 +59,21 @@ pub fn percent_discount(price: Money, qty: i64, percent_bp: i64, step: i64) -> R
     Ok(gross.mul_div_round(percent_bp, PERCENT_100)?.round_to_step(step)?)
 }
 
+/// Наименьший предел в процентах, которому разрешена скидка `discount` на строку: с тем же округлением, что у
+/// [`percent_discount`]. Скидка больше любого предела — 100 %.
+pub fn percent_needed(price: Money, qty: i64, discount: i64, step: i64) -> Result<i64, PricingError> {
+    let (mut low, mut high) = (0, PERCENT_100);
+    while low < high {
+        let mid = (low + high) / 2;
+        if percent_discount(price, qty, mid, step)?.amount() >= discount {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    Ok(low)
+}
+
 /// Несколько скидок на строку не суммируются: применяется наибольшая в ₸ (ТЗ 7.5).
 pub fn best_discount(zero: Money, candidates: &[Money]) -> Money {
     candidates
@@ -102,6 +117,18 @@ mod tests {
 
     fn t(tenge: i64) -> Money {
         Money::new(tenge * 100, Currency::KZT)
+    }
+
+    /// Округление скидки не требует предела больше набранного процента: 10 % от 24 990 ₸ с шагом 100 ₸ — 2 500 ₸.
+    #[test]
+    fn percent_needed_follows_the_rounding_of_the_discount() {
+        assert_eq!(percent_discount(t(24_990), 1, 1000, 10_000), Ok(t(2_500)));
+        assert!(percent_needed(t(24_990), 1, 250_000, 10_000).unwrap() <= 1000);
+        assert_eq!(percent_needed(t(20_000), 1, 200_000, 100), Ok(1000));
+        // Две пары по 10 000 ₸: 5 000 ₸ — четверть строки.
+        assert_eq!(percent_needed(t(10_000), 2, 500_000, 100), Ok(2500));
+        assert_eq!(percent_needed(t(10_000), 1, 0, 100), Ok(0));
+        assert_eq!(percent_needed(t(10_000), 1, 1_000_000, 100), Ok(PERCENT_100));
     }
 
     #[test]

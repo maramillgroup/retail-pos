@@ -13,7 +13,7 @@ use platform::migrate::ModuleMigrations;
 pub use module::MANIFEST;
 pub use repo::{discount_max_bp, return_max};
 pub use services::asks::spend as spend_ask;
-pub use services::authz::{granted, home_blocks, is_owner, needs_pin, role_name};
+pub use services::authz::{discount_alone_bp, granted, home_blocks, is_owner, needs_pin, role_name};
 pub use services::confirm::{
     Confirmer, confirm, confirm_anyone, confirm_by_any, confirm_by_owner, confirm_by_self_or, confirm_or_asked,
 };
