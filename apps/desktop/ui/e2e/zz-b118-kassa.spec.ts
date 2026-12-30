@@ -195,7 +195,9 @@ test("касса: оплаченный заказ не берут второй �
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
   await expect(close.getByLabel("Посчитано в кассе")).toBeFocused();
-  await page.keyboard.type("0");
+  // В кассе бывает остаток прошлой смены магазина (ADR-0141).
+  const due = await close.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1).innerText();
+  await page.keyboard.type(due.replace(/[^\d]/g, ""));
   await expect(close).toContainText("сходится");
   await page.keyboard.press("Enter");
   await expect(close.getByLabel("Оставить на завтра")).toBeFocused();
