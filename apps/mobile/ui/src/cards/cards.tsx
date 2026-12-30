@@ -312,7 +312,6 @@ function Refresh({ run }: { run: () => void }) {
 /** Черновик открывается для правки, проведённый — для просмотра: какой это документ, говорит сервер. */
 function Doc(p: CardProps) {
   const env = useEnv();
-  const { toast } = env;
   const { parent } = p;
   // Документа уже нет: черновик удалили — назад, откуда пришли, а не «не найдено» с «Повторить».
   const [gone, setGone] = useState(false);
@@ -323,10 +322,8 @@ function Doc(p: CardProps) {
     }),
   );
   useEffect(() => {
-    if (!gone) return;
-    toast(tr("m.doc_gone"));
-    goBack(parent);
-  }, [gone, toast, parent]);
+    if (gone) goBack(parent);
+  }, [gone, parent]);
   // Провели — тот же адрес показывает уже проведённый документ.
   const Posted = useCallback(() => <Refresh run={reload} />, [reload]);
   const steps = useMemo(() => ({ Draft: DocStepsScreen, Posted }), [Posted]);

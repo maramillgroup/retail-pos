@@ -307,7 +307,6 @@ export const ru = {
   "m.act_missing": "Действие для этой записи недоступно",
   "m.draft_forms": "черновик|черновика|черновиков",
   "m.deleted": "Удалено",
-  "m.doc_gone": "Документ удалён",
   "m.delete_failed": "Не удалось удалить",
   "m.delete_draft_q": "Удалить черновик?",
   "m.delete_drafts_q": "Удалить {n}?",

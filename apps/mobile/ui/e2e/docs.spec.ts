@@ -72,7 +72,6 @@ test("поиск из нового документа: закрыли — док
     await back.click();
     await expect(page.getByRole("searchbox")).toHaveValue("туфли");
     await back.click();
-    await expect(page.locator(".m-toast")).toContainText("Документ удалён");
     await expect(page.locator(".m-chips [aria-current]"), list).toBeVisible();
     expect(new URL(page.url()).hash).toBe(`#/stock/${list}`);
     await expect(page.locator(".m-failed")).toHaveCount(0);
