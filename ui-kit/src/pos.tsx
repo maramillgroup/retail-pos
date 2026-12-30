@@ -557,7 +557,7 @@ export function PosKey({ label, keyName, tone, onClick }: { label: string; keyNa
 
 /**
  * Где показано окно кассы. `null` — окном, как на компьютере; `page` — страницей со стрелкой «Назад»; `inline` — на месте: в `slot`, а без него — там,
- * где стоит (касса телефона, ADR-0143).
+ * где стоит (касса телефона, ADR-0145).
  */
 export type PosFrame = { kind: "page" } | { kind: "inline"; slot?: HTMLElement | null };
 export const PosFrameContext = createContext<PosFrame | null>(null);

@@ -534,7 +534,7 @@ group("till", "касса: смена, чек, оплата, возврат, з�
   const item = page.locator(".m-pos > .m-scroll .m-item");
   await expect(item).toHaveCount(1);
   await see.look("Касса: чек с товаром");
-  // Раскрывается на месте: скидка на товар, продавец, покупатель с QR-кодом, акция (ADR-0143).
+  // Раскрывается на месте: скидка на товар, продавец, покупатель с QR-кодом, акция (ADR-0145).
   await page.locator(".m-goods__name").click();
   await expect(page.getByRole("region", { name: "Скидка", exact: true })).toBeVisible();
   await see.look("Касса: скидка на товар");

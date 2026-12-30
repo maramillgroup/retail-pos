@@ -331,7 +331,7 @@ const cameraFacts = (page: Page) =>
     return `камера: ${stream}; показ: ${plays}; кадр: ${size}; на экране: ${document.querySelector(".m-cam")?.textContent ?? ""}`;
   });
 
-/** Раздел кассы внизу экрана (ADR-0143). */
+/** Раздел кассы внизу экрана (ADR-0145). */
 export const part = (page: Page, name: "Продажа" | "Возврат" | "Отложенные" | "Чеки" | "Смена") => page.getByRole("navigation", { name: "Разделы кассы" }).getByRole("button", { name, exact: true });
 
 /** Найти товар в кассе и добавить размер, которого хватит на две пары; `one` — последнюю пару: пары для других проверок не тратятся. */

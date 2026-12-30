@@ -37,7 +37,7 @@ test("1144: своя смена на телефоне открывается о�
   await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
   await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
   await fits(page, "пустой чек");
-  // Пять разделов внизу, поиск и штрихкод рядом в шапке (ADR-0143); поле поиска не сжимается (замечание 829).
+  // Пять разделов внизу, поиск и штрихкод рядом в шапке (ADR-0145); поле поиска не сжимается (замечание 829).
   await expect(page.getByRole("navigation", { name: "Разделы кассы" }).getByRole("button")).toHaveText(["Продажа", "Возврат", "Отложенные", "Чеки", "Смена"]);
   await page.getByRole("button", { name: "Поиск", exact: true }).click();
   await expect(page.getByRole("button", { name: "Сканировать", exact: true })).toBeInViewport({ ratio: 1 });

@@ -628,7 +628,7 @@ async fn history_search_return_series_and_late_z() {
     }
     let recent = get(&app, &owner, "/api/v1/pos/checks/search").await;
     assert_eq!(recent.body.as_array().map(Vec::len), Some(1), "{:?}", recent.body);
-    // Касса телефона (ADR-0143): в строке чека — первый товар с размером, в товарах — артикулы; возврат предлагается, пока есть что вернуть.
+    // Касса телефона (ADR-0145): в строке чека — первый товар с размером, в товарах — артикулы; возврат предлагается, пока есть что вернуть.
     let first = recent.body[0]["first"].as_str().unwrap().to_owned();
     let line0 = &sale.body["lines"][0];
     assert!(!line0["article"].as_str().unwrap().is_empty(), "{line0:?}");
