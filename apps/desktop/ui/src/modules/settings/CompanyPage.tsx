@@ -175,16 +175,6 @@ export function CompanyPage({ session, canRoles, onStore }: { session: string; c
             check={taxCheck}
             onSave={(tax_id) => company.put({ tax_id })}
           />
-        </>
-      )}
-    </SettingsGroup>
-  );
-  const bank = (
-    <SettingsGroup title={tr("settings.bank_details")} hint={tr("settings.bank_text")}>
-      {!c || !d ? (
-        <Skeleton />
-      ) : (
-        <>
           {/* Включили — сразу сохраняется основная ставка страны, её можно поменять (замечание 589). */}
           <SettingSwitch
             name={tr("settings.vat_payer")}
@@ -201,6 +191,16 @@ export function CompanyPage({ session, canRoles, onStore }: { session: string; c
               onSave={(v) => details.put({ vat_rate_bp: Math.round((parseNumber(v, vatRules) ?? 0) * 100) })}
             />
           </SettingSwitch>
+        </>
+      )}
+    </SettingsGroup>
+  );
+  const bank = (
+    <SettingsGroup title={tr("settings.bank_details")} hint={tr("settings.bank_text")}>
+      {!d ? (
+        <Skeleton />
+      ) : (
+        <>
           <SettingText name={tr("settings.bank")} value={d.bank_name ?? ""} maxLength={120} onSave={(v) => details.put({ bank_name: v || null })} />
           <SettingText name={tr("settings.iban")} value={d.iban ?? ""} maxLength={42} onSave={(v) => details.put({ iban: v || null })} />
           <SettingText name={tr("settings.bic")} value={d.bic ?? ""} maxLength={11} onSave={(v) => details.put({ bic: v || null })} />
