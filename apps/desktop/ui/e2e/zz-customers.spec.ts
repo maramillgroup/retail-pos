@@ -271,7 +271,7 @@ test("покупатель регистрируется по ссылке, на�
   await docMenu(page, "Удалить по просьбе покупателя");
   const erase = page.getByRole("dialog", { name: "Удалить данные покупателя?" });
   await confirmWith(erase, "4821", "Удалить данные");
-  await expect(page).toHaveURL(/#\/sales\/customers$/);
+  await expect(page).toHaveURL(/#\/partners\/customers$/);
   await search.fill(tail);
   await expect(page.getByRole("link", { name: `${last} Вера` })).toHaveCount(0);
 });

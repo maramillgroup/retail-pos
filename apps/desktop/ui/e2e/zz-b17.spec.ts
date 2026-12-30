@@ -178,7 +178,7 @@ test("§8.6 «нет связи», 141–143, 313: данные остаются
   // Сервер недоступен целиком: и запросы экрана, и проверка связи.
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
   await stockTab(page, "Поставщики");
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Товары", exact: true }).click();
+  await stockTab(page, "Товары");
   // 313: индикатор в верхней полосе, без плашки поверх страницы; короткое уведомление о потере связи.
   const top = page.getByRole("banner", { name: "Верхняя полоса" });
   const dot = top.getByRole("img", { name: /^Нет связи · с \d\d:\d\d$/ });
