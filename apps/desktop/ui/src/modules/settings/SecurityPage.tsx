@@ -19,6 +19,14 @@ const AUTOLOCK: SettingOption[] = [
   ["0", tr("settings.autolock_off")],
 ];
 
+/** Телефон, программу свернули или погас экран (ADR-0139). */
+const PHONE_LOCK: SettingOption[] = [
+  ["0", tr("settings.phone_lock_now")],
+  ["1", tr("settings.phone_lock_minute")],
+  ...[5, 15].map((m): SettingOption => [String(m), tr("settings.after_minutes", { m })]),
+  ["-1", tr("settings.autolock_off")],
+];
+
 /** «попыток / минут паузы» — сервер принимает только эти пары. */
 const PAUSES: SettingOption[] = [
   ["3/5", tr("settings.pin_pause_few", { n: 3, m: 5 })],
@@ -100,6 +108,7 @@ function Protection({ session, own, can, open, onSecurity }: { session: string; 
               ) : (
                 <>
                   <SettingPick name={tr("settings.autolock_after")} value={String(s.autolock_min)} options={AUTOLOCK} onSave={(v) => put({ autolock_min: Number(v) })} />
+                  <SettingPick name={tr("settings.phone_lock")} value={String(s.phone_lock_min)} options={PHONE_LOCK} hint={tr("settings.phone_lock_hint")} onSave={(v) => put({ phone_lock_min: Number(v) })} />
                   <SettingSwitch name={tr("settings.lock_after_shift")} on={s.lock_after_shift} onSave={(lock_after_shift) => put({ lock_after_shift })} />
                 </>
               )}

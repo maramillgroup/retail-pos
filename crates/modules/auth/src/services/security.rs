@@ -11,6 +11,8 @@ const KEY: &str = "security";
 
 /// Минуты автоблокировки; 0 — не блокировать.
 const AUTOLOCK: [i32; 5] = [0, 5, 15, 30, 60];
+/// Минуты до блокировки свёрнутой программы на телефоне; 0 — сразу, −1 — не блокировать.
+const PHONE_LOCK: [i32; 5] = [-1, 0, 1, 5, 15];
 /// Неверных PIN-кодов подряд и пауза после них, минут.
 const PAUSES: [(i16, i64); 3] = [(5, 5), (3, 5), (10, 15)];
 
@@ -74,6 +76,7 @@ pub async fn overview(db: &Db, ctx: &Ctx) -> AppResult<SecurityOverview> {
 fn changed(was: &SecuritySettings, p: &SaveSecuritySettings) -> SecuritySettings {
     SecuritySettings {
         autolock_min: p.autolock_min.unwrap_or(was.autolock_min),
+        phone_lock_min: p.phone_lock_min.unwrap_or(was.phone_lock_min),
         lock_after_shift: p.lock_after_shift.unwrap_or(was.lock_after_shift),
         pin_attempts: p.pin_attempts.unwrap_or(was.pin_attempts),
         pin_pause_min: p.pin_pause_min.unwrap_or(was.pin_pause_min),
@@ -90,7 +93,9 @@ pub async fn save(db: &Db, ctx: &Ctx, p: &SaveSecuritySettings) -> AppResult<Sec
     settings::lock(&mut tx, ctx.tenant_id, KEY).await?;
     let was = load(&mut tx).await?;
     let s = changed(&was, p);
-    let known = AUTOLOCK.contains(&s.autolock_min) && PAUSES.contains(&(s.pin_attempts, s.pin_pause_min));
+    let known = AUTOLOCK.contains(&s.autolock_min)
+        && PHONE_LOCK.contains(&s.phone_lock_min)
+        && PAUSES.contains(&(s.pin_attempts, s.pin_pause_min));
     if !known {
         return Err(AppError::Validation(i18n::tr("security-unknown").into()));
     }

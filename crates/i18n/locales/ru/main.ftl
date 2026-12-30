@@ -427,6 +427,12 @@ supplier-bin-suffix = , БИН { $t }
 supplier-similar = Похожий поставщик уже есть: «{ $name }»{ $bin }. Выберите его или, если это другой поставщик, — «Создать всё равно»
 supplier-in-use = Поставщик есть в приёмках или товарах — удалить нельзя
 
+## core/changes.rs
+
+changes-title = Обновление программы
+changes-version = Версия { $version }
+changes-other-language = Қазақша
+
 ## core/company.rs
 
 store-name-length = Название магазина — от 1 до 120 символов
@@ -2083,6 +2089,9 @@ hist-f-a4-forms = Форма документа
 hist-f-label-fields = Поля этикетки
 hist-f-share-by = Общие продажи
 hist-f-autolock-min = Блокировать через, минут
+hist-f-phone-lock-min = Блокировать на телефоне при сворачивании, минут
+hist-v-phone-lock-min-0 = сразу
+hist-v-phone-lock-min--1 = не блокировать
 hist-f-lock-after-shift = Блокировать после закрытия смены
 hist-f-pin-attempts = Неверных PIN-кодов до паузы
 hist-f-pin-pause-min = Пауза, минут

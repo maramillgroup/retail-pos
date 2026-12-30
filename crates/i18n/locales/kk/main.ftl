@@ -427,6 +427,12 @@ supplier-bin-suffix = , БСН { $t }
 supplier-similar = Ұқсас жеткізуші бұрыннан бар: «{ $name }»{ $bin }. Соны таңдаңыз немесе басқа жеткізуші болса — «Бәрібір құру»
 supplier-in-use = Жеткізуші қабылдауларда немесе тауарларда бар — жоюға болмайды
 
+## core/changes.rs
+
+changes-title = Бағдарламаны жаңарту
+changes-version = { $version } нұсқасы
+changes-other-language = Русский
+
 ## core/company.rs
 
 store-name-length = Дүкен атауы — 1-ден 120 таңбаға дейін
@@ -2059,6 +2065,9 @@ hist-f-a4-forms = Құжат пішіні
 hist-f-label-fields = Заттаңба өрістері
 hist-f-share-by = Ортақ сатылымдар
 hist-f-autolock-min = Бұғаттау уақыты, минут
+hist-f-phone-lock-min = Телефонда жиырғанда бұғаттау, минут
+hist-v-phone-lock-min-0 = бірден
+hist-v-phone-lock-min--1 = бұғаттамау
 hist-f-lock-after-shift = Ауысым жабылғаннан кейін бұғаттау
 hist-f-pin-attempts = Үзіліске дейінгі қате PIN-кодтар
 hist-f-pin-pause-min = Үзіліс, минут

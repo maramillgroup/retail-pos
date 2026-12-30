@@ -1209,6 +1209,9 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-upd__panel p { font-size: var(--text-14); color: var(--ink-2); overflow-wrap: anywhere; }
 .uk-upd__panel .uk-upd__ver { display: flex; flex-direction: column; color: var(--muted); }
 .uk-upd__ver b { color: var(--ink); }
+.uk-upd__new h3 { margin: 0 0 4px; font-size: var(--text-14); font-weight: 700; }
+.uk-upd__new ul { margin: 0; padding: 0 0 0 20px; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: var(--text-14); color: var(--ink-2); overflow-wrap: anywhere; }
+.uk-upd__more { align-self: flex-start; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: var(--text-14); font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .uk-upd__panel .uk-upd__err { color: var(--danger); }
 .uk-upd__panel .uk-progress { width: 100%; margin: 0; }
 @media (max-width: 760px) { .uk-upd__panel { position: fixed; right: 12px; top: calc(var(--topbar-h) + 4px); } }

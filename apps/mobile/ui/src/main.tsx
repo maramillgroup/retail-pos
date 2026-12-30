@@ -5,6 +5,7 @@ import { pinOnPhone } from "@retail/ui-kit";
 import { installJournal } from "@desktop/app/journal";
 import { prefs } from "@desktop/app/prefs";
 import { App } from "./app/App";
+import { watchOwnWindows } from "./app/leave";
 import { installNav } from "./app/nav";
 import { followKeyboard, followTheme, keepPageInPlace, quietFields, quietFocus } from "./app/phone";
 import { listenPushTaps } from "./app/push";
@@ -18,6 +19,7 @@ keepPageInPlace();
 followTheme();
 quietFields();
 quietFocus();
+watchOwnWindows();
 listenPushTaps();
 // ADR-0120: не приживётся — вернуть «system», клавиатуру телефона.
 pinOnPhone("round");

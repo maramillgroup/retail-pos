@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { latinText } from "@retail/ui-kit";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { CoveredContext, latinText } from "@retail/ui-kit";
 import { journal } from "@desktop/app/journal";
 import { useBackLayer } from "../app/nav";
 import { buzz } from "../app/phone";
@@ -21,9 +21,11 @@ export function CodeScanner({ title, many = false, hint, tray, onCode, onClose }
   const handler = useRef(onCode);
   handler.current = onCode;
 
+  // Под блокировкой камера выключена, после входа включается снова.
+  const covered = useContext(CoveredContext);
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    if (!hasCamera() || !video.current) return;
+    if (covered || !hasCamera() || !video.current) return;
     let live = true;
     let camera: Scanner | null = null;
     let last = { code: "", at: 0 };
@@ -67,7 +69,7 @@ export function CodeScanner({ title, many = false, hint, tray, onCode, onClose }
       delete document.documentElement.dataset.camera;
       camera?.stop();
     };
-  }, [many]);
+  }, [many, covered]);
 
   const send = () => {
     // Набрано в русской раскладке — как у сканера: коды программы латиницей (замечание 468).

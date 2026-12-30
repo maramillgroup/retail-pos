@@ -485,6 +485,8 @@ async fn role_chooses_what_to_confirm_and_shop_the_pause() {
     // Пока не меняли — как было: смена без подтверждения, внесение денег с ним.
     let mut set = get(&owner, "auth/security").await.body;
     assert_eq!((&set["autolock_min"], &set["pin_attempts"]), (&json!(30), &json!(5)));
+    // Телефон блокируется сразу, как только программу свернули (ADR-0139).
+    assert_eq!(set["phone_lock_min"], json!(0));
     assert_eq!(get(&seller, "auth/security").await.status, StatusCode::FORBIDDEN);
     let open = post(&owner, "pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(open.status, StatusCode::OK, "{:?}", open.body);
@@ -507,8 +509,22 @@ async fn role_chooses_what_to_confirm_and_shop_the_pause() {
     let saved = post(&owner, "auth/security", json!({ "pin_attempts": 3, "autolock_min": 5 })).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(get(&seller, "auth/me").await.body["security"]["pin_attempts"], 3);
+    // Срок на телефоне — отдельно, остальные правила входа не меняются.
+    let saved = post(&owner, "auth/security", json!({ "phone_lock_min": 5 })).await;
+    assert_eq!(
+        (
+            &saved.body["phone_lock_min"],
+            &saved.body["autolock_min"],
+            &saved.body["pin_attempts"]
+        ),
+        (&json!(5), &json!(5), &json!(3)),
+        "{:?}",
+        saved.body
+    );
+    assert_eq!(get(&seller, "auth/me").await.body["security"]["phone_lock_min"], 5);
     for bad in [
         json!({ "autolock_min": 7 }),
+        json!({ "phone_lock_min": 2 }),
         json!({ "pin_attempts": 4 }),
         // Подтверждения — у роли: прежняя программа получает объяснение (ADR-0119).
         json!({ "confirm": ["shift"] }),

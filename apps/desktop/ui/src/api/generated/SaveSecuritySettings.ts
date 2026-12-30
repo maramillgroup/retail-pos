@@ -3,7 +3,7 @@
 /**
  * Правка «PIN и защиты»: только изменённое, остальное остаётся как на сервере (замечание 563).
  */
-export type SaveSecuritySettings = { autolock_min: number | null, lock_after_shift: boolean | null, pin_attempts: number | null, pin_pause_min: number | null, 
+export type SaveSecuritySettings = { autolock_min: number | null, phone_lock_min: number | null, lock_after_shift: boolean | null, pin_attempts: number | null, pin_pause_min: number | null, 
 /**
  * Действия, у которых подтверждение включают или выключают: код → включено.
  */

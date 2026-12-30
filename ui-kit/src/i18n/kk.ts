@@ -51,6 +51,8 @@ export const kk: Record<KitKey, string> = {
   "kit.update_named": "Бағдарламаны жаңарту: {version}",
   "kit.update_version": "{version} нұсқасы",
   "kit.update_current": "Орнатылғаны — {version}",
+  "kit.update_changes": "Не өзгерді",
+  "kit.update_page": "Жаңарту туралы толығырақ",
   "kit.update_background": "Жүктеу фонда жүреді, жұмысқа кедергі жасамайды.",
   "kit.update_loading": "Жаңартуды жүктеу",
   "kit.update_percent": "{percent} % жүктелді",

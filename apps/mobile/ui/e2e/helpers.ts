@@ -75,6 +75,21 @@ export async function login(page: Page) {
   await expect(bottom(page)).toBeVisible();
 }
 
+/** Программу свернули или погас экран телефона, `back` — и вернулись (ADR-0139). */
+export async function leave(page: Page, back = true) {
+  await page.evaluate((returned) => {
+    const turn = (to: string) => {
+      Object.defineProperty(document, "visibilityState", { value: to, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    turn("hidden");
+    if (!returned) return;
+    turn("visible");
+    Reflect.deleteProperty(document, "visibilityState");
+  }, back);
+}
+export const lockedScreen = (page: Page) => page.getByRole("heading", { name: "Программа заблокирована" });
+
 /** Меню внизу: пять постоянных кнопок (ADR-0127). */
 export const bottom = (page: Page) => page.getByRole("navigation", { name: "Меню" });
 /** Действия документа, карточки и выбранных строк — на месте меню. */
