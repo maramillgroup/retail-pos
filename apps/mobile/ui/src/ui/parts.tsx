@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, NoBreak, PhotoViewer, type IconName } from "@retail/ui-kit";
 import { usePhotos } from "@desktop/modules/stock/receipt/photos";
@@ -244,12 +244,16 @@ export function Loading() {
   );
 }
 
+/** Экран входа: его листы видны и поверх закрытой программы (ADR-0139). */
+export const EntryContext = createContext(false);
+
 /** Лист снизу; закрывается крестиком, нажатием мимо и «Назад» телефона. `hold` — нажатием мимо не закрывается (ввод). */
 export function Sheet({ title, sub, onClose, hold, children }: { title: string; sub?: string; onClose: () => void; hold?: boolean; children: ReactNode }) {
   useBackLayer(onClose);
+  const entry = useContext(EntryContext);
   const id = useId();
   return createPortal(
-    <div className="m-veil" onClick={(e) => e.target === e.currentTarget && !hold && onClose()}>
+    <div className="m-veil" data-entry={entry || undefined} onClick={(e) => e.target === e.currentTarget && !hold && onClose()}>
       <div className="m-sheet" role="dialog" aria-modal="true" aria-labelledby={id}>
         <div className="m-sheet__h">
           <h2 id={id}>

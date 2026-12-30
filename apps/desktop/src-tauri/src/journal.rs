@@ -63,6 +63,17 @@ pub fn log_read(app: AppHandle) -> Result<String, String> {
     Ok(text)
 }
 
+/// Открыть адрес в браузере системы. Адрес собирает программа: окно свой передать не может.
+pub fn open_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = std::process::Command::new("explorer");
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// «Написать в поддержку»: чат WhatsApp поддержки в браузере системы (замечание 31 к b1.2). Номер — только цифры;
 /// открывается только адрес wa.me, другие адреса окно открыть не может.
 #[tauri::command]
@@ -71,13 +82,7 @@ pub fn open_support_chat(phone: String) -> Result<(), String> {
         return Err(i18n::tr("support-bad-number").into());
     }
     let url = format!("https://wa.me/{phone}");
-    #[cfg(target_os = "macos")]
-    let mut cmd = std::process::Command::new("open");
-    #[cfg(target_os = "windows")]
-    let mut cmd = std::process::Command::new("explorer");
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut cmd = std::process::Command::new("xdg-open");
-    cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    open_in_browser(&url)
 }
 
 /// Чек покупателю в WhatsApp (ADR-0038 п. 7): открывается WhatsApp на компьютере с готовым текстом, без платного API.
@@ -90,13 +95,7 @@ pub fn open_whatsapp(phone: String, text: String) -> Result<(), String> {
         return Err(i18n::tr("share-receipt-too-long").into());
     }
     let url = format!("https://wa.me/{phone}?text={}", percent_encode(&text));
-    #[cfg(target_os = "macos")]
-    let mut cmd = std::process::Command::new("open");
-    #[cfg(target_os = "windows")]
-    let mut cmd = std::process::Command::new("explorer");
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut cmd = std::process::Command::new("xdg-open");
-    cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    open_in_browser(&url)
 }
 
 /// Кодирование для адреса: всё, кроме букв, цифр и `-_.~`, — `%XX` по байтам UTF-8.

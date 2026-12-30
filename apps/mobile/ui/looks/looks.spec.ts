@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { actions, add, bottom, docStep, login, newPin, opener, person, readSeed, register, swipe, tile, typePin } from "../e2e/helpers";
+import { actions, add, bottom, docStep, leave, lockedScreen, login, newPin, opener, person, readSeed, register, swipe, tile, typePin } from "../e2e/helpers";
 import { fakeSafeArea, Looker, watchFocus } from "./look";
 
 // Каждый экран, окно и форма телефона — на наборе телефонов и во всех темах. Группы независимы: у каждой свой телефон.
@@ -330,9 +330,8 @@ group("entry", "подключение, вход, меню, главная, по
   await expect(page.locator(".m-entry__who")).toContainText("Выберите");
   await see.look("Смена сотрудника");
   await page.getByRole("button", { name: "Назад" }).click();
-  await page.locator(".m-me").click();
-  await page.getByRole("button", { name: "Заблокировать" }).click();
-  await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
+  await leave(page);
+  await expect(lockedScreen(page)).toBeVisible();
   await expect(page.locator(".m-entry__who")).toContainText("Дарья");
   await see.look("Программа заблокирована");
   await login(page);

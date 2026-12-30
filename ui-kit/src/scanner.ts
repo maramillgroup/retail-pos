@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import { latinText } from "./i18n/layout";
 
 /** Клавиша с цифрой или знаком → что она набирает в английской раскладке. */
@@ -78,12 +78,18 @@ export const sendScan = (code: string): boolean => waiting.some((w) => w.take(co
 /** Код бейджа с камеры — окну, которое ждёт подтверждения: оно открыто последним, экран под ним кода не получает. */
 export const sendBadge = (code: string): boolean => [...waiting].reverse().some((w) => w.take(code));
 
+/** Экран закрыт блокировкой телефона, но не убран (ADR-0139): коды он не берёт — они достаются экрану входа. */
+export const CoveredContext = createContext(false);
+
 /**
  * Слушает сканер на всём окне; поля ввода не перехватываются. `accept` — берёт ли этот обработчик код: если нет, скан не перехватывается и достаётся другим (общий сканер окна
  * уступает сканерам документов, этикеток и окон подтверждения). `minLength` — самый короткий код: метка места «LA2» — 3 знака.
  * `says` — ответ экрана на код, его показывает камера телефона.
  */
 export function useScanner(onScan: (code: string) => void, enabled = true, accept?: (code: string) => boolean, minLength = 3, says: string | null = null) {
+  // Не `enabled`: снова подписавшись, экран встал бы впереди своего же окна подтверждения.
+  const covered = useRef(false);
+  covered.current = useContext(CoveredContext);
   const take = useRef(accept);
   take.current = accept;
   const cb = useRef(onScan);
@@ -94,6 +100,7 @@ export function useScanner(onScan: (code: string) => void, enabled = true, accep
     if (!enabled) return;
     const buf = new ScanBuffer(50, minLength);
     const onKey = (e: KeyboardEvent) => {
+      if (covered.current) return;
       const t = e.target as HTMLElement | null;
       // Набор в поле (поиск, фильтры, панель правки) — не скан (ADR-0027 п. 6).
       // Поле PIN-кода — исключение: курсор в нём стоит сразу, а бейдж подтверждает сканом (ТЗ 4.3).
@@ -117,7 +124,7 @@ export function useScanner(onScan: (code: string) => void, enabled = true, accep
     if (!enabled || take.current) return;
     const id = (own.current = ++lastId);
     const deliver = (code: string) => {
-      if (code.length < minLength) return false;
+      if (covered.current || code.length < minLength) return false;
       cb.current(code);
       return true;
     };

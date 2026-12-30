@@ -7,6 +7,7 @@ import type { PrintSettings } from "./generated/PrintSettings";
 /** «PIN и защита» нового магазина — как `SecuritySettings::default()` на сервере. */
 const SECURITY: Me["security"] = {
   autolock_min: 30,
+  phone_lock_min: 0,
   lock_after_shift: false,
   pin_attempts: 5,
   pin_pause_min: 5,

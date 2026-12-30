@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, closeShift, login, opener, readSeed, register, tile, watch } from "./helpers";
+import { bottom, closeShift, leave, lockedScreen, login, opener, readSeed, register, tile, watch } from "./helpers";
 
 // 1146, ADR-0113: на личном телефоне программа нигде не спрашивает, кто работает.
 let page: Page;
@@ -34,7 +34,7 @@ test("открытие смены и чек — без выбора сотруд
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
 });
 
-test("«На смене» и меню: отмечать некого, вместо «Сменить сотрудника» — «Заблокировать»", async () => {
+test("«На смене» и меню: отмечать некого, «Сменить сотрудника» и «Заблокировать» нет", async () => {
   await page.getByRole("button", { name: "Действия со сменой" }).click();
   const menu = page.getByRole("dialog").last();
   await expect(menu.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
@@ -44,13 +44,14 @@ test("«На смене» и меню: отмечать некого, вмест
   await expect(win("На смене").getByRole("button", { name: "Добавить" })).toHaveCount(0);
   await win("На смене").getByRole("button", { name: "Закрыть" }).click();
   await open("#/home");
-  // Личный телефон: кружка сотрудника на «Главной» нет, «Заблокировать» — в «Моём профиле».
+  // Личный телефон: кружка сотрудника на «Главной» нет.
   await expect(page.locator(".m-me")).toHaveCount(0);
   await tile(page, "Персонал");
   await page.getByRole("navigation", { name: "Персонал" }).getByRole("button", { name: "Мой профиль" }).click();
   await expect(page.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Заблокировать" }).click();
-  await expect(page.getByRole("heading", { name: "Программа заблокирована" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Заблокировать" })).toHaveCount(0);
+  await leave(page);
+  await expect(lockedScreen(page)).toBeVisible();
   await login(page);
 });
 

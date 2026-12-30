@@ -17,7 +17,7 @@ export { PIN_FREE, PIN_LENGTH, PinBox, PinEntry, PinKeys, initPinPad, pinGoesOn,
 export { usePinDone } from "./pin-done";
 export { EmployeeLine, EmployeePick, type Employee } from "./employee-pick";
 export { FormSteps, PasswordField } from "./form-steps";
-export { ScanBuffer, sendBadge, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
+export { CoveredContext, ScanBuffer, sendBadge, sendScan, useScanner, useScanTarget, type ScanTarget } from "./scanner";
 export { latinText, otherLayout } from "./i18n/layout";
 export { SuggestInput } from "./suggest";
 export { ProductResult, ProductSearch } from "./search";
@@ -71,7 +71,7 @@ export { PhotoPicker, PhotoViewer, SizePills, SizeTable, Stepper, type SizeRow }
 export { setAppIcon } from "./app-icon";
 export { BrandMark, LogoEditor, ProfileHead, logoData, prepareLogo } from "./logo";
 export { packCrop, unpackCrop, type LogoCrop } from "./logo-crop";
-export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osNotifyAllowed, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, shareOnPhone, sharePdf, type AskShare, setSupportMenu, setWindowTitle, printNoFile, printPage, saveBytes, saveFile, savePdf, sheetPaper, type OsNotified, type PrintPaper, type PrintResult, type SystemPrinter, copyText, checkUpdate, downloadUpdate, installUpdate, updateState, type AppUpdate } from "./native";
+export { labelPaper, listPrinters, localApi, localRetry, logRead, logWrite, openSupportChat, onPrintFailure, openWhatsApp, osNotify, osNotifyAllowed, osSecretGet, osSecretSet, outputFile, outputSheet, shareBytes, shareOnPhone, sharePdf, type AskShare, setSupportMenu, setWindowTitle, printNoFile, printPage, saveBytes, saveFile, savePdf, sheetPaper, type OsNotified, type PrintPaper, type PrintResult, type SystemPrinter, copyText, checkUpdate, downloadUpdate, installUpdate, openUpdatePage, updateState, type AppUpdate } from "./native";
 export { CountedInput, MoneyInput, PercentInput, QtyInput, QtyStepper, scrollToFirstError } from "./fields";
 export { DEFAULT_NUMBERS, NumberField, NumbersContext, QTY_RULES, moneyRules, numberError, numberField, numberText, parseMoneyField, parseNumber, percentRules, priceDecimals, useNumbers, type NumberRules, type NumberSettings } from "./number";
 export { PickList } from "./picklist";
