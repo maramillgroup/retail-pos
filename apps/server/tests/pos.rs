@@ -1647,7 +1647,11 @@ async fn small_discount_goes_without_the_code() {
     let (sku, _, _) = receipt(&app, &owner).await;
     let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
-    // Продавец — на своём устройстве, со своей сменой.
+    // Продавец — на своём устройстве, с отдельной кассой и своей сменой (ADR-0141).
+    sqlx::query("UPDATE devices SET own_till = true")
+        .execute(&t.owner)
+        .await
+        .unwrap();
     let opened = post(&app, &seller, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
     sqlx::query("UPDATE roles SET discount_free_bp = 1000")
