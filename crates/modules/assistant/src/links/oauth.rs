@@ -372,7 +372,7 @@ pub async fn token(State(st): State<AppState>, Form(t): Form<TokenAsk>) -> AppRe
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response())
 }
 
-fn escape(s: &str) -> String {
+pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -382,7 +382,7 @@ fn escape(s: &str) -> String {
 /// `form-action` не задан: браузер проверяет им и переходы после формы, а куда служба ведёт дальше, мы не знаем.
 const CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
 
-fn html(status: StatusCode, title: &str, body: &str) -> Response {
+pub(super) fn html(status: StatusCode, title: &str, body: &str) -> Response {
     let page = include_str!("page.html")
         .replace("{lang}", i18n::current().code())
         .replace("{title}", &escape(title))

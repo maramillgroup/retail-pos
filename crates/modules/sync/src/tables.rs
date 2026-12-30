@@ -141,6 +141,7 @@ pub const NOT_COPIED: &[&str] = &[
     // Свой ИИ владельца (ADR-0130) подключается к серверу учёта.
     "ai_links",
     "ai_link_drafts",
+    "ai_link_tables",
     // Вход на телефоне по Face ID — только сервер учёта (ADR-0096).
     "face_keys",
     "face_challenges",
