@@ -3086,7 +3086,7 @@ export const ru = {
   "settings.name_other_form": "выбрана форма {form}, проверьте наименование",
   "settings.need_bin": "для ТОО нужен БИН, указан ИИН",
   "settings.need_iin": "для ИП нужен ИИН, указан БИН",
-  "settings.vat_rate_range": "Ставка НДС — от 0 до {max}",
+  "settings.vat_rate_range": "Ставка НДС — от 0 до {max} %",
   "settings.one_time_zone": "UTC+5, единое время Казахстана",
   "settings.vat_payer": "Плательщик НДС",
   "settings.vat_rate": "Ставка НДС, %",
