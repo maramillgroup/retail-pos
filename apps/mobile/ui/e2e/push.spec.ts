@@ -76,9 +76,9 @@ const tap = () =>
     self.dispatchEvent(Object.assign(new Event("notificationclick"), { notification, waitUntil: (p: Promise<unknown>) => void p.catch(() => undefined) }));
   });
 
-test("включается в «Моих устройствах» и остаётся включённым", async () => {
+test("включается в «Моих уведомлениях» и остаётся включённым", async () => {
   await open("#/settings/notify");
-  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои уведомления", { exact: true }) }).click();
   await expect(row()).toBeVisible();
   await expect(row()).not.toBeChecked();
   await fits(page, "«На заблокированном экране»");
@@ -182,7 +182,7 @@ test("программа заблокирована: сначала PIN-код, 
 
 test("выключается", async () => {
   await open("#/settings/notify");
-  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои уведомления", { exact: true }) }).click();
   await expect(row()).toBeChecked();
   const off = page.waitForResponse((r) => r.url().endsWith("/notify/push/off"));
   await row().click();
@@ -208,13 +208,13 @@ test("выключил сам — при входе не включается; �
   await page.reload();
   await typePin(page, readSeed().pin);
   await open("#/settings/notify");
-  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои уведомления", { exact: true }) }).click();
   await expect(row()).not.toBeChecked();
 
   // Отвязали и подключили снова: программа о прежнем выборе не помнит, а разрешение телефона осталось.
   await page.evaluate(() => window.localStorage.removeItem("retail.push"));
   expect(await again()).toContain("push");
   await open("#/settings/notify");
-  await page.locator(".uk-set-entry", { has: page.getByText("Мои устройства", { exact: true }) }).click();
+  await page.locator(".uk-set-entry", { has: page.getByText("Мои уведомления", { exact: true }) }).click();
   await expect(row()).toBeChecked();
 });

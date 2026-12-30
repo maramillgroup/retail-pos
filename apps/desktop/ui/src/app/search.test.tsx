@@ -77,6 +77,10 @@ describe("общий поиск: разделы и настройки — по �
     expect(hrefs("этот компьютер", true)).toEqual([]);
     expect(hrefs("устройства магазина")).toEqual([]);
     expect(row("ндс")?.[0]).toEqual(["Организация", "Плательщик НДС"]);
+    // «Печать» — тремя частями (ADR-0112 п. 10).
+    expect(hrefs("чековый принтер")).toEqual(["#/settings/print"]);
+    expect(hrefs("принтер этикеток")).toEqual(["#/settings/print/labels"]);
+    expect(hrefs("форма по умолчанию")).toEqual(["#/settings/print/docs"]);
     // 1316: средства проверки находятся, только когда они есть на этом компьютере.
     const all = { ...owner, permissions: [...owner.permissions, "settings.security"] };
     const tools = (q: string, tests: boolean) => findPages(pagesOf(all, false, tests), q)[0]?.rows.map((r) => r.href) ?? [];

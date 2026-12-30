@@ -3,7 +3,7 @@ import type { Me, SearchHit, SearchResult } from "../api/client";
 import { tr } from "../i18n";
 import { receiptNo } from "../modules/sales/Receipts";
 import { orderHref, orderNo, statusText, statusTone } from "../modules/sales/orders/model";
-import { securityParts, settingsTabs, type SecurityPart } from "../modules/settings/tabs";
+import { printParts, securityParts, settingsTabs, type PrintPart, type SecurityPart } from "../modules/settings/tabs";
 import { KB_HASH, TICKETS_HASH } from "../modules/assistant/links";
 import { stockTabs } from "../modules/stock/StockSection";
 import { KIND_BY_TYPE, KINDS, stockHref } from "../modules/stock/kinds";
@@ -178,7 +178,8 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.label_printer"), tr("settings.label_paper")],
     [tr("settings.product_labels"), tr("settings.default_kind"), tr("settings.after_receipt"), tr("settings.label_price"), tr("settings.label_shop"), tr("settings.label_fields")],
     [tr("settings.place_marks"), tr("settings.default_mark"), tr("settings.mark_fields")],
-    [tr("settings.a4_docs"), tr("settings.doc_logo"), tr("settings.doc_signature_lines"), tr("settings.margins"), tr("settings.default_form")],
+    [tr("settings.a4_docs"), tr("settings.doc_logo"), tr("settings.doc_signature_lines"), tr("settings.margins")],
+    [tr("settings.default_form"), tr("common.receipt"), tr("settings.inventory"), tr("settings.shift")],
   ],
   sync: [
     [tr("settings.link_state"), tr("settings.unsent"), tr("settings.program_server"), tr("settings.offline_work")],
@@ -198,6 +199,15 @@ const SECURITY_AT: Record<string, SecurityPart> = {
   [tr("settings.devices_of_store")]: "devices",
   [tr("settings.this_computer")]: "devices",
   [tr("settings.test_tools")]: "login",
+};
+
+/** Карточки «Печати» — каждая в своей части (ADR-0112 п. 10). */
+const PRINT_AT: Record<string, PrintPart> = {
+  [tr("settings.label_printer")]: "labels",
+  [tr("settings.product_labels")]: "labels",
+  [tr("settings.place_marks")]: "labels",
+  [tr("settings.a4_docs")]: "docs",
+  [tr("settings.default_form")]: "docs",
 };
 
 /** Как ещё ищут вкладку: «роль», «права», «телеграм». */
@@ -257,7 +267,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">, phone = false, tes
         if (title === tr("settings.this_computer") && phone) return [];
         if (title === tr("settings.test_tools") && !tests) return [];
         // Части нет — нет и права: в поиске карточки не показывать.
-        const part = t.key === "security" ? parts.find((p) => p.key === SECURITY_AT[title]) : t;
+        const part = t.key === "security" ? parts.find((p) => p.key === SECURITY_AT[title]) : t.key === "print" ? printParts().find((p) => p.key === (PRINT_AT[title] ?? "checks")) : t;
         return part ? [{ title, rows, path: `${settings} › ${t.label}`, href: part.href ?? "", icon: "settings" }] : [];
       }),
     ),
