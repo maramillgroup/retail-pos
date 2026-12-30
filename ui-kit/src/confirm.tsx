@@ -20,7 +20,7 @@ export type ConfirmBy = { by: "pin"; pin: string; user_id: string | null } | { b
 export interface ConfirmPeople {
   loading?: boolean;
   /** `rights` — коды прав, которые этот сотрудник может подтвердить; пока не известны — нет. */
-  people: { id: string; label: string; rights?: string[] }[];
+  people: { id: string; label: string; rights?: string[]; name?: string; /** Пределы из карточки сотрудника; `null` — без предела. */ discount_max?: number | null; return_max?: number | null }[];
   me: string;
   refresh: () => void;
 }

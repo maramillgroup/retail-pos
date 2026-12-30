@@ -27,4 +27,8 @@ denied: Array<string>,
 /**
  * Возврат на большую сумму — с разрешением другого сотрудника; `null` — без предела.
  */
-return_max: number | null, };
+return_max: number | null, 
+/**
+ * Ручная скидка до этого размера — без PIN-кода, сотые доли процента (ADR-0142).
+ */
+discount_free_bp?: number, };
