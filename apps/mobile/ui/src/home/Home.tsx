@@ -8,7 +8,7 @@ import { qtyText, stockHref } from "@desktop/modules/stock/kinds";
 import { useEnv, useLoad } from "../app/env";
 import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
-import { Block, Chips, Empty, Failed, Header, IconBtn, Line, Loading, initial } from "../ui/parts";
+import { Block, Chips, Empty, Failed, Header, IconBtn, Kpis, Line, Loading, initial } from "../ui/parts";
 import { Row } from "../ui/Row";
 import { DutyButton, closeTillHref } from "@desktop/modules/duty/DutyButton";
 import { dutyIcon, dutySheet } from "../ui/duty";
@@ -174,15 +174,7 @@ function Numbers({ h, codes, below }: { h: HomeView; codes: string[]; below: boo
           </section>
         )}
         {rest.length > 0 && (
-          <div className="m-kpis">
-            {rest.map((c) => (
-              <div key={c.label} className="m-kpi">
-                {c.label}
-                <b>{c.value}</b>
-                {(c.sub ?? c.change?.text) && <small>{[c.change?.text, c.sub].filter(Boolean).join(" · ")}</small>}
-              </div>
-            ))}
-          </div>
+          <Kpis items={rest.map((c) => ({ label: c.label, value: c.value, sub: [c.change?.text, c.sub].filter(Boolean).join(" · ") }))} />
         )}
       </div>
       {mine && (

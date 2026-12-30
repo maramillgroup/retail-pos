@@ -1,4 +1,4 @@
-import { PrintExport, type LabelSource, type PrintForm } from "@desktop/modules/print/PrintExport";
+import { PrintExport, type LabelSource, type PrintForm, type PrintTable } from "@desktop/modules/print/PrintExport";
 import { useEnv } from "../app/env";
 import { useBackLayer } from "../app/nav";
 import { tr } from "../i18n";
@@ -9,7 +9,7 @@ export interface PrintJob {
   sub?: string;
   rows: RowView[];
   /** Таблица своими столбцами; без неё — название, сведения, отметка и сумма. */
-  table?: { head: string[]; rows: string[][] };
+  table?: PrintTable;
   labels?: LabelSource;
   /** Свои печатные формы списка — после таблицы строк. */
   forms?: PrintForm[];

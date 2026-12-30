@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { PhoneContext, setPageHost, usePageForm } from "@retail/ui-kit";
-import { api, type EmployeeList, type ExpenseList, type ZoneView } from "@desktop/api/client";
+import { api, type EmployeeList, type ExpenseDue, type ExpenseList, type ZoneView } from "@desktop/api/client";
 import { SettingsAccess } from "@desktop/modules/settings/tabs";
 import { ExpensePanel } from "@desktop/modules/money/ExpensePanel";
 import { InviteDialog } from "@desktop/modules/sales/SignupInvite";
@@ -18,12 +18,14 @@ import { useEnv, useLoad } from "./env";
 import { phoneKit } from "./kit";
 import { goBack } from "./nav";
 
+export const dueKey = (d: Pick<ExpenseDue, "plan_id" | "month">) => `${d.plan_id}:${d.month}`;
+
 const FORMS = ["stock/inventory:1", "stock/suppliers:1", "stock/places:1", "stock/places:place", "stock/places:rack", "sales/promos:1", "sales/orders:1", "sales/customers:1", "money/expenses:1", "staff/employees:1"];
 /** Есть ли у телефона форма по этому адресу; нет — ссылка открывает список. */
 export const hasForm = (what: string) => FORMS.includes(what);
 
 /** «+» в списке: форма новой записи — та же, что в программе для компьютера, со всеми полями и проверками. */
-export function NewForm({ what, parent, title }: { what: string; parent: string; title: string }) {
+export function NewForm({ what, parent, title, query }: { what: string; parent: string; title: string; query: URLSearchParams }) {
   const page = usePageForm();
   const close = () => goBack(parent);
   const scan = useScanTool(page?.title ?? title);
@@ -37,7 +39,7 @@ export function NewForm({ what, parent, title }: { what: string; parent: string;
       </Header>
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined}>
         <PhoneContext.Provider value={kit}>
-          <Form what={what} close={close} />
+          <Form what={what} close={close} query={query} />
         </PhoneContext.Provider>
       </div>
       {scan.view}
@@ -45,7 +47,7 @@ export function NewForm({ what, parent, title }: { what: string; parent: string;
   );
 }
 
-function Form({ what, close }: { what: string; close: () => void }): ReactNode {
+function Form({ what, close, query }: { what: string; close: () => void; query: URLSearchParams }): ReactNode {
   const { session, me, onLock, toast } = useEnv();
   const env = { session, me, onLock };
   const saved = (text: string) => () => {
@@ -73,7 +75,7 @@ function Form({ what, close }: { what: string; close: () => void }): ReactNode {
         </SettingsAccess.Provider>
       );
     case "money/expenses:1":
-      return <ExpenseForm close={close} saved={saved(tr("m.expense_added"))} />;
+      return <ExpenseForm due={query.get("due")} close={close} saved={saved(tr("m.expense_added"))} />;
     case "staff/employees:1":
       return <EmployeeForm close={close} />;
     default:
@@ -88,7 +90,8 @@ function PlaceForm({ rack, close, saved }: { rack: boolean; close: () => void; s
   return rack ? <RackPanel session={session} zones={zones} onSaved={saved} onClose={close} /> : <PlacePanel session={session} permissions={me.permissions} zones={zones} row={null} onPrint={() => undefined} onSaved={saved} onClose={close} />;
 }
 
-function ExpenseForm({ close, saved }: { close: () => void; saved: () => void }) {
+/** `due` — из напоминания о ежемесячном расходе: «план:месяц», статья и сумма уже заполнены. */
+function ExpenseForm({ due, close, saved }: { due: string | null; close: () => void; saved: () => void }) {
   const { session, onLock } = useEnv();
   const { data, error, reload } = useLoad<ExpenseList>("expenses", () => api.expenses(session));
   const [categories, setCategories] = useState<ExpenseList["categories"] | null>(null);
@@ -96,7 +99,7 @@ function ExpenseForm({ close, saved }: { close: () => void; saved: () => void })
     if (data) setCategories((c) => c ?? data.categories);
   }, [data]);
   if (!data || !categories) return error ? <Failed text={error} onRetry={reload} /> : <Loading />;
-  return <ExpensePanel session={session} id={null} due={null} categories={categories} onCategories={setCategories} onLock={onLock} onClose={close} onSaved={saved} />;
+  return <ExpensePanel session={session} id={null} due={data.due.find((d) => dueKey(d) === due) ?? null} categories={categories} onCategories={setCategories} onLock={onLock} onClose={close} onSaved={saved} />;
 }
 
 function EmployeeForm({ close }: { close: () => void }) {
