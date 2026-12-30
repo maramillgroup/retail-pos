@@ -175,6 +175,8 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
       if (/Позвонить|WhatsApp|Сканер/.test(act)) continue;
       await actions(page).getByRole("button", { name: act, exact: true }).click();
       await page.waitForTimeout(700);
+      // Карточка товара в документе открывается, когда документ загрузится: до этого осматривать нечего.
+      if (page.url().includes("product=")) await expect(page.locator(".uk-sp-bg").last()).toBeVisible();
       if (page.url() !== card || (await dialogs(page).count())) await see.look(`${name} › ${p} › ${act}`);
       await closeAll(page);
       await open("#/home");
