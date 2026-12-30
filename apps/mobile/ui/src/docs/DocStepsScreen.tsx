@@ -33,7 +33,7 @@ export function DocStepsScreen(d: DocSteps) {
   useEffect(() => {
     if (busy) setOpen(null);
   }, [busy]);
-  const [photos] = usePhotos(d.kind);
+  const photos = usePhotos(d.kind);
   const none = d.rows.length === 0;
   const goods = tr("m.step_goods");
   const names: Record<Step, string> = { head: d.headStep, goods, check: tr("m.step_check") };

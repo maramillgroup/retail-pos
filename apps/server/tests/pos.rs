@@ -628,6 +628,20 @@ async fn history_search_return_series_and_late_z() {
     }
     let recent = get(&app, &owner, "/api/v1/pos/checks/search").await;
     assert_eq!(recent.body.as_array().map(Vec::len), Some(1), "{:?}", recent.body);
+    // Касса телефона (ADR-0145): в строке чека — первый товар с размером, в товарах — артикулы; возврат предлагается, пока есть что вернуть.
+    let first = recent.body[0]["first"].as_str().unwrap().to_owned();
+    let line0 = &sale.body["lines"][0];
+    assert!(!line0["article"].as_str().unwrap().is_empty(), "{line0:?}");
+    assert!(line0.get("factory_article").is_some(), "{line0:?}");
+    assert_eq!(
+        first,
+        format!(
+            "{} · {}",
+            line0["name"].as_str().unwrap(),
+            line0["size_label"].as_str().unwrap()
+        )
+    );
+    assert_eq!(recent.body[0]["returnable"], json!(true));
     // Дата чека — по времени магазина (Алматы), а не UTC: вечером по UTC там уже завтра.
     let today: chrono::NaiveDate =
         sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")
@@ -646,6 +660,16 @@ async fn history_search_return_series_and_late_z() {
     let ret = post(&app, &owner, "/api/v1/pos/returns", json!({ "id": Uuid::now_v7(), "original_check_id": a, "lines": [{ "line_id": line, "qty": 1 }], "reason_id": reason, "reason_text": null, "confirmation": pin(PIN) })).await;
     assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
     assert_eq!(ret.body["number"].as_i64(), Some(1));
+    let after = get(&app, &owner, "/api/v1/pos/checks/search").await;
+    let sold = after
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == json!(a))
+        .unwrap()
+        .clone();
+    assert_eq!(sold["returnable"], json!(false), "{sold:?}");
 
     // 273: история товара — продажа и возврат; «Продано за 30 дней» = 0.
     let card_id: Uuid = sqlx::query_scalar("SELECT product_id FROM skus WHERE id = $1")

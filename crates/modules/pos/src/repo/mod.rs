@@ -476,6 +476,8 @@ pub struct LineRow {
     pub sku_id: Uuid,
     pub product_id: Uuid,
     pub name: String,
+    pub article: String,
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
@@ -490,7 +492,7 @@ pub struct LineRow {
 pub async fn lines(conn: &mut PgConnection, check_id: Uuid) -> AppResult<Vec<LineRow>> {
     Ok(sqlx::query_as!(
         LineRow,
-        r#"SELECT l.id, l.sku_id, k.product_id, p.name, v.label AS "size_label?",
+        r#"SELECT l.id, l.sku_id, k.product_id, p.name, p.article, p.factory_article, v.label AS "size_label?",
                   (SELECT b.code FROM barcodes b WHERE b.sku_id = l.sku_id ORDER BY b.is_primary DESC LIMIT 1) AS barcode,
                   l.qty, l.price, l.discount_amount, l.discount_kind, pr.name AS "promo_name?", l.amount,
                   l.returned_qty
@@ -883,6 +885,8 @@ pub struct SummaryRow {
     pub at: DateTime<Utc>,
     pub status: String,
     pub items: i64,
+    pub first: String,
+    pub returnable: bool,
     pub total: i64,
     pub cashier_first: String,
     pub cashier_last: Option<String>,
@@ -898,6 +902,12 @@ pub async fn shift_checks(conn: &mut PgConnection, shift_id: Uuid, held: bool) -
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
+                  coalesce((SELECT concat_ws(' · ', gp.name, gv.label)
+                            FROM pos_check_lines gl JOIN skus gk ON gk.id = gl.sku_id JOIN products gp ON gp.id = gk.product_id
+                            LEFT JOIN size_values gv ON gv.id = gk.size_value_id
+                            WHERE gl.check_id = c.id ORDER BY gl.line_no LIMIT 1), '') AS "first!",
+                  (c.kind = 'sale' AND c.status <> 'held' AND EXISTS (
+                      SELECT FROM pos_check_lines rl WHERE rl.check_id = c.id AND rl.qty > rl.returned_qty)) AS "returnable!",
                   c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
                   c.share_by IS NOT NULL AS "shared!", su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END
@@ -1086,6 +1096,12 @@ pub async fn search_sales(
         SummaryRow,
         r#"SELECT c.id, c.kind, c.number, c.at, c.status,
                   (SELECT count(*) FROM pos_check_lines l WHERE l.check_id = c.id)::bigint AS "items!",
+                  coalesce((SELECT concat_ws(' · ', gp.name, gv.label)
+                            FROM pos_check_lines gl JOIN skus gk ON gk.id = gl.sku_id JOIN products gp ON gp.id = gk.product_id
+                            LEFT JOIN size_values gv ON gv.id = gk.size_value_id
+                            WHERE gl.check_id = c.id ORDER BY gl.line_no LIMIT 1), '') AS "first!",
+                  (c.kind = 'sale' AND c.status <> 'held' AND EXISTS (
+                      SELECT FROM pos_check_lines rl WHERE rl.check_id = c.id AND rl.qty > rl.returned_qty)) AS "returnable!",
                   c.total, cu.first_name AS cashier_first, cu.last_name AS cashier_last,
                   c.share_by IS NOT NULL AS "shared!", su.first_name AS "seller_first?", su.last_name AS "seller_last?",
                   (SELECT CASE WHEN count(DISTINCT p.method) > 1 THEN 'mixed' ELSE COALESCE(min(p.method), '') END

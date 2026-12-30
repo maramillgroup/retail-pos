@@ -54,7 +54,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
     const { data, error, reload } = useLoad(`${id}?${query.toString()}`, () => load(env, id, query));
     const [tab, setTab] = useState<string | null>(null);
     const m = data && model(data, env, reload, query, () => goBack(parent));
-    const [photos] = usePhotos(m?.photos);
+    const photos = usePhotos(m?.photos);
     const back = () => goBack(parent);
     if (!m)
       return (

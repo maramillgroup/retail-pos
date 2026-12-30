@@ -224,6 +224,9 @@ pub struct CartLineView {
     pub sku_id: Uuid,
     pub product_id: Uuid,
     pub name: String,
+    pub article: String,
+    /// Заводской артикул — когда указан (ADR-0083).
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
@@ -404,6 +407,9 @@ pub struct CheckLineView {
     pub sku_id: Uuid,
     pub product_id: Uuid,
     pub name: String,
+    pub article: String,
+    /// Заводской артикул — когда указан (ADR-0083).
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
@@ -518,6 +524,10 @@ pub struct CheckSummary {
     pub at: String,
     pub status: String,
     pub items: i32,
+    /// Первый товар чека с размером: «Ботильоны замша · 37».
+    pub first: String,
+    /// По чеку продажи ещё есть что вернуть.
+    pub returnable: bool,
     #[ts(type = "number")]
     pub total: i64,
     /// Кто пробил или набрал чек.

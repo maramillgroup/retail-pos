@@ -454,6 +454,7 @@ pub struct SkuInfo {
     pub product_id: Uuid,
     pub name: String,
     pub article: String,
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub unit_code: String,
     pub sale_price: i64,
@@ -464,8 +465,8 @@ pub struct SkuInfo {
 pub async fn sku_infos(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<Vec<SkuInfo>> {
     Ok(sqlx::query_as!(
         SkuInfo,
-        r#"SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS "size_label?", p.unit_code,
-                  p.sale_price, p.location_id, p.draft_doc_id
+        r#"SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, p.factory_article, v.label AS "size_label?",
+                  p.unit_code, p.sale_price, p.location_id, p.draft_doc_id
            FROM skus s
            JOIN products p ON p.id = s.product_id
            LEFT JOIN size_values v ON v.id = s.size_value_id

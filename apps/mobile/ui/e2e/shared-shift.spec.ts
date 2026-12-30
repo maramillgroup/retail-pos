@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeShift, confirmPin, fits, login, opener, register, watch } from "./helpers";
+import { addGoods, closeShift, confirmPin, fits, login, opener, register, watch } from "./helpers";
 
 // ADR-0141: смена одна на магазин, у телефона кассу делают отдельной.
 let first: Page;
@@ -31,8 +31,7 @@ test("смену открыли на одном телефоне — второ�
   await opener(second)("#/pos");
   await expect(shift(second)).toHaveText(await shift(first).innerText());
   await expect(win(second, "Открытие смены")).toHaveCount(0);
-  await second.getByRole("searchbox").fill("замша");
-  await second.locator(".m-sizes button", { has: second.locator("small", { hasText: /^[1-9]/ }) }).first().click();
+  await addGoods(second, "замша");
   await second.getByRole("button", { name: "Оплатить" }).click();
   await second.getByRole("dialog").last().getByRole("radio", { name: "Карта" }).click();
   await second.getByRole("button", { name: "Провести оплату" }).click();
