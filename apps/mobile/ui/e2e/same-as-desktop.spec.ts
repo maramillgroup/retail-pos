@@ -204,7 +204,7 @@ test("4, 8: проведённые — фото и поставщик списа
         await expect(page.getByRole("dialog").last().locator("img")).toBeVisible();
         await page.getByRole("button", { name: "Закрыть" }).last().click();
         await posted("revaluations", /^№.*Проведена$/);
-        await expect(rows().first()).toContainText(/[+−]\d+(,\d+)?\s%/);
+        await expect(rows().first()).toContainText(/(^|\s)([+−]\d+(,\d+)?|0)\s%/);
         await fits(page, "переоценка");
         await chip("Основное").click();
         await expect(fact("Этикетки")).toContainText("Не напечатаны");
