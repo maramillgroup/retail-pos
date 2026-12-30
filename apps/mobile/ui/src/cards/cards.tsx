@@ -302,6 +302,7 @@ const Check = card<CheckView>(
             items={[
               { label: tr("common.seller"), value: dots([c.seller ?? "—", c.shared_with.join(", ")]) },
               { label: tr("sales.cashier"), value: c.cashier },
+              { label: tr("sales.device"), value: c.device },
               { label: tr("sales.customer"), value: c.customer ? (c.customer.name ?? tr("customers.erased")) : "—", onOpen: c.customer?.name && env.can("sales.customers.view") ? () => go(`#/sales/customers/${c.customer?.id}`) : undefined },
               { label: tr("sales.channel"), value: c.order ? tr("sales.online_order_no", { no: orderNo(c.order.number) }) : tr("sales.store"), onOpen: c.order && env.can("sales.orders.manage") ? () => go(`#/sales/orders/${c.order?.id}`) : undefined },
               { label: tr("common.shift"), value: `№ ${noText(c.shift_number)}`, onOpen: env.can("money.cash.view") ? () => go(`#/money/shifts/${c.shift_id}`) : undefined },

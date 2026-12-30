@@ -163,6 +163,7 @@ const SETTINGS: Record<string, Card[]> = {
     [tr("settings.sign_in"), tr("settings.sign_in_how"), tr("settings.owner_password")],
     [tr("settings.protection"), tr("settings.check_pins"), tr("settings.check_money")],
     [tr("settings.devices_of_store"), tr("settings.device_unlink")],
+    [tr("settings.tills"), tr("settings.till_own"), tr("settings.till_shared")],
     [tr("settings.this_computer"), tr("settings.unlink_line")],
     [tr("settings.test_tools"), tr("settings.pin_free")],
   ],
@@ -196,6 +197,7 @@ const SECURITY_AT: Record<string, SecurityPart> = {
   [tr("settings.sign_in")]: "login",
   [tr("settings.protection")]: "overview",
   [tr("settings.devices_of_store")]: "devices",
+  [tr("settings.tills")]: "devices",
   [tr("settings.this_computer")]: "devices",
   [tr("settings.test_tools")]: "login",
 };
@@ -253,7 +255,7 @@ export function pagesOf(me: Pick<Me, "menu" | "permissions">, phone = false, tes
         // «Внешний вид» есть у каждого, а «Запуск программы» в нём — по праву «Компания» (ADR-0112).
         if (title === tr("settings.start") && !can("settings.company")) return [];
         // «Устройства» открыты и по праву «Компания» — ради этого компьютера; у телефона он в «Этом телефоне».
-        if (title === tr("settings.devices_of_store") && !can("settings.devices")) return [];
+        if ((title === tr("settings.devices_of_store") || title === tr("settings.tills")) && !can("settings.devices")) return [];
         if (title === tr("settings.this_computer") && phone) return [];
         if (title === tr("settings.test_tools") && !tests) return [];
         // Части нет — нет и права: в поиске карточки не показывать.

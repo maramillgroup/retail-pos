@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,\n                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum\n           FROM shifts s JOIN users u ON u.id = s.opened_by\n           WHERE s.id = $1",
+  "query": "SELECT s.id, s.device_id, s.number, s.opened_at, u.first_name AS opened_by_first, u.last_name AS opened_by_last,\n                  s.status, s.cash_start, s.cash_counted, s.cash_diff - s.late_cash AS cash_diff, s.late_cash, s.z_sum\n           FROM shifts s JOIN users u ON u.id = s.opened_by\n           WHERE s.id = $1",
   "describe": {
     "columns": [
       {
@@ -10,51 +10,56 @@
       },
       {
         "ordinal": 1,
+        "name": "device_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
         "name": "number",
         "type_info": "Int4"
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "opened_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "opened_by_first",
         "type_info": "Text"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "opened_by_last",
         "type_info": "Text"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "status",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "cash_start",
         "type_info": "Int8"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "cash_counted",
         "type_info": "Int8"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "cash_diff",
         "type_info": "Int8"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "late_cash",
         "type_info": "Int8"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "z_sum",
         "type_info": "Int8"
       }
@@ -69,6 +74,7 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -78,5 +84,5 @@
       true
     ]
   },
-  "hash": "0a7d9696abcd90a400c497545920570857a9b7cc124e7c1f27020cd2d15eebd2"
+  "hash": "f1173bd849a8c7a0f782b05a264e26d28a19ebe73e17df6cbb89a4ea108340b3"
 }

@@ -1705,13 +1705,13 @@ async fn cash_in_till_is_of_this_computer() {
     )
     .await;
     assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
-    // Второй компьютер открыл смену позже.
+    // Второй компьютер, с отдельной кассой, открыл смену позже.
     let mut tx = t.db.tenant_tx(s.tenant_id).await.unwrap();
     sqlx::query(
         "WITH d AS (INSERT INTO devices SELECT (jsonb_populate_record(d, jsonb_build_object(
-                        'id', gen_random_uuid(), 'receipt_series', 'ZZ', 'number', 77))).* FROM devices d LIMIT 1 RETURNING id)
-         INSERT INTO shifts (id, tenant_id, store_id, device_id, number, opened_at, opened_by, cash_start, status)
-         SELECT gen_random_uuid(), tenant_id, store_id, d.id, number + 1, opened_at + interval '1 minute', opened_by, 100, 'open'
+                        'id', gen_random_uuid(), 'receipt_series', 'ZZ', 'number', 77, 'own_till', true))).* FROM devices d LIMIT 1 RETURNING id)
+         INSERT INTO shifts (id, tenant_id, store_id, device_id, number, opened_at, opened_by, cash_start, status, own_till)
+         SELECT gen_random_uuid(), tenant_id, store_id, d.id, number + 1, opened_at + interval '1 minute', opened_by, 100, 'open', true
          FROM shifts, d",
     )
     .execute(&mut *tx)

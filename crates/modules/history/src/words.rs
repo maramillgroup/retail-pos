@@ -239,6 +239,7 @@ fn title_key(r: &Rec) -> String {
             (Some(false), _) => "pin-free-off",
             (_, Some(true)) => "device-unlink",
             _ if act == "create" => "device-create",
+            _ if r.diff.get("own_till").is_some() => "device-till",
             _ => "device-owner",
         },
         "notify_settings" => match r.op.as_str() {

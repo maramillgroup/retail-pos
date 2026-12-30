@@ -245,7 +245,6 @@ pub async fn printed(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<()> {
 #[derive(FromRow)]
 struct ShiftDb {
     id: Uuid,
-    device_id: Uuid,
     number: i32,
     opened_at: DateTime<Utc>,
     closed_at: Option<DateTime<Utc>>,
@@ -275,7 +274,7 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
             .map(|t| t.to_lowercase());
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let all: Vec<ShiftDb> = sqlx::query_as(
-        "SELECT s.id, s.device_id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff - s.late_cash AS cash_diff,
+        "SELECT s.id, s.number, s.opened_at, s.closed_at, s.status, s.z_sum, s.cash_diff - s.late_cash AS cash_diff,
                 coalesce(sum(CASE WHEN c.kind = 'sale' THEN c.total ELSE -c.total END)
                          FILTER (WHERE c.status <> 'held'), 0)::bigint AS revenue,
                 count(c.id) FILTER (WHERE c.status <> 'held' AND c.kind = 'sale') AS checks,
@@ -315,6 +314,10 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
     .fetch_all(&mut *tx)
     .await?;
     let numbers = module_core::settings::numbers(&mut tx).await?;
+    let mine = match ctx.device_id {
+        Some(d) => crate::repo::open_shift(&mut tx, d).await?.map(|s| s.id),
+        None => None,
+    };
     tx.commit().await?;
     let view = |s: &ShiftDb| ShiftRowView {
         id: s.id,
@@ -335,8 +338,8 @@ pub async fn shifts(db: &Db, ctx: &Ctx, q: &ShiftQuery) -> AppResult<ShiftList> 
         discounts: s.discounts,
         profit: see_profit.then_some(s.profit),
     };
-    // Сначала смена этого компьютера: наличные те же, что в «Расходах» (замечание 1008).
-    let here = |s: &&ShiftDb| s.status == "open" && ctx.device_id == Some(s.device_id);
+    // Сначала смена, в которой работает это устройство: наличные те же, что в «Расходах» (замечание 1008).
+    let here = |s: &&ShiftDb| Some(s.id) == mine;
     let current = all
         .iter()
         .find(here)

@@ -2,7 +2,7 @@
 
 use chrono::Utc;
 use contracts::Permission;
-use contracts::api::{DeleteRoleRequest, DeviceOwnerRequest, StoreDevice};
+use contracts::api::{DeleteRoleRequest, DeviceOwnerRequest, DeviceTillRequest, StoreDevice};
 use module_core::{audit, devices};
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
@@ -53,12 +53,13 @@ pub async fn list(db: &Db, ctx: &Ctx) -> AppResult<Vec<StoreDevice>> {
             owner_user_id: d.owner_user_id,
             last_seen_at: d.last_seen_at.map(|t| t.to_rfc3339()),
             shift_open: open.contains(&d.id),
+            own_till: d.own_till,
         })
         .collect())
 }
 
 /// Сделать устройство личным или общим — на сервере учёта, с PIN-кодом или бейджем того, у кого есть право «Устройства».
-/// Открытая смена — на чьё-то имя: сначала её закрывают. Ключ Face ID прежнего владельца удаляется, уведомления на
+/// Открытая смена отдельной кассы — на чьё-то имя: сначала её закрывают; общей смене это не мешает (ADR-0141). Ключ Face ID прежнего владельца удаляется, уведомления на
 /// заблокированный экран ему больше не отправляются (`notify_push_pending`).
 pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerRequest) -> AppResult<()> {
     let by = req.confirmation.as_ref();
@@ -68,7 +69,12 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
         return Err(AppError::ConfirmRequired);
     }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-    if shift_open(&mut tx, device_id).await? {
+    let own_shift: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM shifts WHERE device_id = $1 AND status = 'open' AND own_till)")
+            .bind(device_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if own_shift {
         return Err(AppError::Validation(i18n::tr("device-owner-shift").into()));
     }
     if let Some(user) = req.owner_user_id {
@@ -107,6 +113,35 @@ pub async fn set_owner(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceOwnerReq
         },
     )
     .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Касса на устройстве: отдельная или общая (ADR-0141) — на сервере учёта. Открытая смена остаётся какой была, новая
+/// настройка — со следующей.
+pub async fn set_till(db: &Db, ctx: &Ctx, device_id: Uuid, req: &DeviceTillRequest) -> AppResult<()> {
+    let by = req.confirmation.as_ref();
+    let who = super::confirm::confirm_by_any(db, ctx, Permission::SettingsDevices, by, Utc::now()).await?;
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    let was = devices::set_own_till(&mut tx, device_id, req.own_till, who.user_id).await?;
+    let word = |own: bool| Some(i18n::tr(if own { "device-till-own" } else { "device-till-shared" }).to_owned());
+    if let Some(change) = audit::Change::new("device_till", word(was), word(req.own_till)) {
+        audit::record(
+            &mut tx,
+            audit::Entry {
+                tenant_id: ctx.tenant_id,
+                user_id: Some(who.user_id),
+                device_id: ctx.device_id,
+                entity: "devices",
+                entity_id: device_id,
+                action: audit::Action::Update,
+                confirmed_by: who.by,
+                diff: Some(serde_json::json!({ "own_till": req.own_till, "changes": [change] })),
+                comment: None,
+            },
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(())
 }

@@ -3,6 +3,7 @@ import { ErrorBanner, SettingHint, SettingLine, SettingPick, SectionTabs, Settin
 import { api, isLocalServer, type SecuritySettings } from "../../api/client";
 import { replaceHash } from "../../app/nav";
 import { DevicesPart } from "./DevicesPart";
+import { TillPart } from "./TillPart";
 import { NotifyLink } from "./NotifyLink";
 import { OwnerPassword } from "./OwnerPassword";
 import { SecurityOverviewPart } from "./SecurityOverview";
@@ -54,6 +55,7 @@ export function SecurityPage({ session, company, roles, own, hash, onSecurity, s
       {open("devices") && (
         <>
           {can.includes("settings.devices") && <DevicesPart session={session} />}
+          {can.includes("settings.devices") && <TillPart session={session} />}
           {!phone && <ThisComputer session={session} storeName={storeName} onUnlink={onUnlink} />}
         </>
       )}

@@ -161,6 +161,9 @@ pub struct StoreDevice {
     pub last_seen_at: Option<String>,
     #[serde(default)]
     pub shift_open: bool,
+    /// Отдельная касса: своя смена и свои наличные (ADR-0141); иначе — общая со всем магазином.
+    #[serde(default)]
+    pub own_till: bool,
 }
 
 /// Новый пароль владельца — тем, кто знает прежний (ADR-0109).
@@ -245,6 +248,14 @@ pub struct PhoneConnected {
 #[ts(export)]
 pub struct DeviceOwnerRequest {
     pub owner_user_id: Option<Uuid>,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Касса на устройстве: отдельная или общая с магазином (ADR-0141).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DeviceTillRequest {
+    pub own_till: bool,
     pub confirmation: Option<Confirmation>,
 }
 
