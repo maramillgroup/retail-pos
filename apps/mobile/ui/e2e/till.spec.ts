@@ -354,8 +354,8 @@ test("«Смена»: цифры отчёта на странице, внесе�
     await fits(page, name);
     await w.getByLabel(/^Сумма/).fill(sum);
     await w.getByLabel(/^Причина/).click();
-    // У изъятия сотруднику ещё выбирают, кому: здесь — причина без сотрудника.
-    await page.getByRole("option").nth(name === "Изъятие" ? 1 : 0).click();
+    // Инкассация — без сотрудника и не расход: другие причины изъятия добавили бы строку в «Расходы» и помешали проверке списков.
+    await (name === "Изъятие" ? page.getByRole("option", { name: /инкассация/i }) : page.getByRole("option").first()).click();
     await w.getByRole("button", { name: "Провести" }).click();
     if (await page.getByRole("dialog").count()) await sign();
     await expect(w).toHaveCount(0);
