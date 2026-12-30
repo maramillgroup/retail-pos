@@ -23,6 +23,7 @@ use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+pub(crate) use calc::TillMove;
 pub use posting::post;
 pub use reviews::{
     confirm as confirm_reviews, list as review_list, of_product as product_reviews, reject as reject_reviews,
@@ -455,6 +456,7 @@ async fn load(conn: &mut PgConnection, d: &Doc) -> AppResult<Data> {
             c.finished_at.map(|at| calc::Place {
                 id: c.location_id,
                 code: c.code.clone(),
+                started: c.started_at,
                 at,
             })
         })
@@ -492,12 +494,17 @@ async fn load(conn: &mut PgConnection, d: &Doc) -> AppResult<Data> {
         .collect();
     let book = r::book_at(conn, d.store_id, &moments).await?;
     let off = r::regrade_off(conn, d.id).await?;
+    let till = match places.iter().map(|p| p.started).min() {
+        Some(since) => r::till_moves(conn, d.store_id, since).await?,
+        None => HashMap::new(),
+    };
     let plan = calc::plan(&calc::Input {
         full,
         places: &places,
         items: &items,
         book: &book,
         off: &off,
+        till: &till,
     });
     Ok(Data {
         counts,
@@ -569,7 +576,11 @@ async fn review_now(conn: &mut PgConnection, ctx: &Ctx, d: &Doc, spots: &[Spot])
         .map(|c| (c.sku, c.main, c.target))
         .collect();
     let infos = by_sku(data.skus);
-    Ok(review_view(ctx, &rows, &off, &suggest, &infos, spots))
+    let mut view = review_view(ctx, &rows, &off, &suggest, &infos, spots);
+    for x in &mut view.rows {
+        x.sold = data.plan.sold.contains(&x.sku_id);
+    }
+    Ok(view)
 }
 
 fn review_view(
@@ -656,6 +667,7 @@ fn review_view(
                     pair_size: size(pair),
                     regrade_off: removed.is_some(),
                     rejected: x.rejected,
+                    sold: false,
                 }
             })
             .collect(),
@@ -708,17 +720,24 @@ pub async fn can_start(db: &Db, ctx: &Ctx, kind: &str, except: Option<Uuid>) -> 
     let store = ctx.device()?.store_id;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let found = match blocker(&mut tx, store, except, kind).await? {
-        None if kind == "full" && links::cut_off(&mut tx, store).await? => Some(InventoryBlock {
-            message: i18n::tr("inventory-offline-here").to_owned(),
-            document: None,
-        }),
+        None if kind == "full" && stops_sales(&mut tx).await? && links::cut_off(&mut tx, store).await? => {
+            Some(InventoryBlock {
+                message: i18n::tr("inventory-offline-here").to_owned(),
+                document: None,
+            })
+        }
         found => found,
     };
     tx.commit().await?;
     Ok(found)
 }
 
-/// Полную не начать, пока касса без связи: она не узнает, что продажи остановлены (ADR-0062). Владелец начинает и без
+/// «Продажи при полной инвентаризации» — «остановлены» (ADR-0147). По умолчанию касса продаёт.
+pub(crate) async fn stops_sales(conn: &mut PgConnection) -> AppResult<bool> {
+    Ok(module_core::settings::inventory(conn).await?.stop_sales)
+}
+
+/// Продажи останавливаются — полную не начать, пока касса без связи: она не узнает, что продажи остановлены (ADR-0062). Владелец начинает и без
 /// неё — тогда возвращается отметка для документа. Компьютер в магазине один — связь не нужна.
 async fn check_registers(
     conn: &mut PgConnection,
@@ -727,6 +746,9 @@ async fn check_registers(
     force: bool,
     by: Confirmed,
 ) -> AppResult<Option<String>> {
+    if !stops_sales(conn).await? {
+        return Ok(None);
+    }
     if links::cut_off(conn, store).await? {
         return Err(AppError::Conflict(i18n::tr("inventory-offline-here").to_owned()));
     }
@@ -803,6 +825,11 @@ async fn starting(db: &Db, ctx: &Ctx, force: bool, c: Option<&Confirmation>) -> 
     if !force {
         return Ok(Confirmed::None);
     }
+    by_owner(db, ctx, c).await
+}
+
+/// Обойти кассу без связи может только владелец, со своим бейджем или PIN-кодом (ADR-0062).
+async fn by_owner(db: &Db, ctx: &Ctx, c: Option<&Confirmation>) -> AppResult<Confirmed> {
     module_auth::confirm_by_owner(db, ctx, c, i18n::tr("inventory-force-owner"))
         .await
         .map(|who| who.by)

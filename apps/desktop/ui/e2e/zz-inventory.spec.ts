@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, confirmWith, docMenu, pick, resetViews, scanCode, typePin } from "./helpers";
+import { apiAs, confirmWith, docMenu, pick, pickSetting, resetViews, scanCode, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /**
@@ -76,7 +76,8 @@ async function start(page: Page, kind: "Частичная" | "Полная") {
   await page.getByRole("button", { name: "Новая инвентаризация" }).first().click();
   const d = page.getByRole("dialog", { name: "Новая инвентаризация" });
   await d.getByRole("radio", { name: kind }).click();
-  await expect(d.getByText("Продажи остановятся.")).toHaveCount(kind === "Полная" ? 1 : 0);
+  // По умолчанию касса продаёт и во время полной (ADR-0147).
+  await expect(d.getByText("Продажи остановятся.")).toHaveCount(0);
   await d.getByRole("button", { name: "Начать счёт" }).click();
   await expect(page.getByRole("heading", { name: /^Инвентаризация № \d+$/ })).toBeVisible();
 }
@@ -260,7 +261,7 @@ test("полная: не завершается без всех мест, отм
   await enter(page);
   await openList(page);
   await start(page, "Полная");
-  await expect(page.getByText("Продажи и возвраты в кассе заблокированы до проведения")).toBeVisible();
+  await expect(page.getByText("Касса продаёт. Счёт завершается, когда посчитаны все места.")).toBeVisible();
   await page.getByRole("button", { name: "Сменить ответственного" }).click();
   // Неверный PIN-код — ошибка в окне, окно открыто.
   const who = page.getByRole("dialog", { name: "Ответственный за подсчёт" });
@@ -314,4 +315,70 @@ test("касса без связи (ADR-0062): программа называе
   const call = await apiAs(page, seed.users["Дарья"].badge);
   await call("POST", `/stock/inventories/${id}/cancel`, { confirmation: { by: "pin", pin: "4821", user_id: null } });
   await call("POST", `/stock/inventories/${id}/delete`, {});
+});
+
+test("продажи при полной инвентаризации (ADR-0147): настройка в «Общих» меняет предупреждение", async ({ page }) => {
+  await enter(page);
+  const call = await apiAs(page, seed.users["Дарья"].badge);
+  await page.evaluate(() => {
+    window.location.hash = "#/settings/general";
+  });
+  await pickSetting(page, "Продажи при полной инвентаризации", "Продажи остановлены");
+  await expect(page.getByText("Касса не продаёт и не принимает возвраты, пока инвентаризацию не проведут.")).toBeVisible();
+  try {
+    await openList(page);
+    await page.getByRole("button", { name: "Новая инвентаризация" }).first().click();
+    const d = page.getByRole("dialog", { name: "Новая инвентаризация" });
+    await d.getByRole("radio", { name: "Полная" }).click();
+    await expect(d.getByText("Продажи остановятся.")).toBeVisible();
+  } finally {
+    await call("POST", "/core/settings/inventory", { stop_sales: false });
+  }
+});
+
+test("проданное во время счёта (ADR-0147): отметка в сверке, пересчёт одной кнопкой; касса передала не всё — проводит владелец", async ({ page }) => {
+  await enter(page);
+  const g = await goods(page);
+  await openList(page);
+  await start(page, "Частичная");
+  await expect(page.getByRole("region", { name: "Текущее место" })).toBeVisible();
+  await scanCode(page, g.place.label_code);
+  await addByHand(page, g.name, g.article, "37", 2);
+  await addByHand(page, g.name, g.article, "38", 2);
+  await page.getByRole("button", { name: "Место готово · 4 пары" }).click();
+  // Продажу в эти минуты проверяют серверные тесты, здесь отметку ставит ответ.
+  await page.route(/\/stock\/inventories\/[^/]+\/finish/, async (route) => {
+    const r = await route.fetch();
+    const doc = (await r.json()) as { review: { rows: { sold: boolean }[] } };
+    doc.review.rows.forEach((x) => (x.sold = true));
+    await route.fulfill({ response: r, json: doc });
+  });
+  const finish = page.getByRole("button", { name: "Завершить счёт → сверка" });
+  await finish.click();
+  await expect(page.getByText("Продано во время счёта: 1.")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Расхождения" })).toContainText("Продано во время счёта");
+  await page.getByRole("button", { name: "Продано во время счёта · 1" }).click();
+  await expect(page.getByRole("table", { name: "Расхождения" }).locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: "Пересчитать", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Текущее место" }).getByText("Отсканируйте метку места")).toBeVisible();
+  await scanCode(page, g.place.label_code);
+  await addByHand(page, g.name, g.article, "37", 2);
+  await addByHand(page, g.name, g.article, "38", 3);
+  await page.getByRole("button", { name: "Место готово · 5 пар" }).click();
+  await finish.click();
+  await expect(page.getByText("Расхождений нет")).toBeVisible();
+
+  const sent: boolean[] = [];
+  await page.route(/\/stock\/inventories\/[^/]+\/post/, async (route) => {
+    const { force } = route.request().postDataJSON() as { force?: boolean };
+    sent.push(force ?? false);
+    if (force) return route.continue();
+    await route.fulfill({ status: 409, headers: { "access-control-allow-origin": "*" }, json: { code: "registers_offline", message: "Переданы не все продажи: «Касса у входа»" } });
+  });
+  await page.getByRole("button", { name: "Провести инвентаризацию" }).click();
+  await confirmWith(page.getByRole("dialog", { name: "Провести инвентаризацию" }), "4821", "Подтвердить");
+  await expect(page.getByRole("dialog", { name: "Касса без связи" })).toContainText("«Касса у входа»");
+  await pinOk(page, "Касса без связи", "Провести без этой кассы");
+  await expect(page.getByText(/^Проведена \d\d\.\d\d\.\d{4} в \d\d:\d\d\.$/)).toBeVisible();
+  expect(sent).toEqual([false, true]);
 });

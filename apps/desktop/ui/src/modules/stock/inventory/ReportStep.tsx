@@ -52,6 +52,7 @@ export function ReportStep({ env, doc, units, onDecided }: { env: StockEnv; doc:
                 {tr("inventory.done_writeoff")} <a href={stockHref("writeoffs", w.id)}>{tr("pages.writeoff_doc", { d: ` № ${noText(w.number)}` })}</a>
               </span>
             ))}
+            {doc.reviews_open > 0 && ` ${tr("inventory.done_sold")}`}
           </>
         ) : (
           <>

@@ -155,6 +155,7 @@ const SETTINGS: Record<string, Card[]> = {
   ],
   general: [
     [tr("settings.numbers_rounding"), tr("settings.price_decimals"), tr("settings.percent_decimals"), tr("settings.price_rounding")],
+    [tr("common.inventory"), tr("settings.inventory_sales"), tr("settings.inventory_sell"), tr("settings.inventory_stop")],
     [tr("settings.region"), tr("common.country"), tr("settings.currency"), tr("settings.time_zone"), tr("settings.app_language")],
   ],
   security: [

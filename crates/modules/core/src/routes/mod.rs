@@ -5,8 +5,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use contracts::Permission;
 use contracts::api::{
-    CompanyDetails, CompanyLogo, FileRef, Health, NumberSettings, OutputInput, PrintSettings, ReceiptSettings,
-    SalesSettings, StoreLook, SupportInfo, SupportLogInput, UserPref, UserPrefInput,
+    CompanyDetails, CompanyLogo, FileRef, Health, InventorySettings, NumberSettings, OutputInput, PrintSettings,
+    ReceiptSettings, SalesSettings, StoreLook, SupportInfo, SupportLogInput, UserPref, UserPrefInput,
 };
 use platform::{Access, AppError, AppResult, AppState, Ctx, Routes};
 use uuid::Uuid;
@@ -54,6 +54,13 @@ pub fn routes() -> Routes {
             "/settings/sales",
             Access::Permission(Permission::SettingsCompany),
             save_sales,
+        )
+        // Продажи при полной инвентаризации (ADR-0147): читают окна инвентаризации, меняет право «Компания».
+        .get("/settings/inventory", Access::Session, get_inventory)
+        .post(
+            "/settings/inventory",
+            Access::Permission(Permission::SettingsCompany),
+            save_inventory,
         )
         // Этикетки, метки и документы на А4 (ADR-0049): читает окно печати, меняет право «Компания».
         .get("/settings/print", Access::Session, get_print)
@@ -372,6 +379,42 @@ async fn save_sales(
             confirmed_by: Confirmed::None,
             diff: Some(serde_json::json!({ "event": "sales", "changes": audit::changes(&was, &b)? })),
             comment: Some(i18n::tr("shared-sales-title")),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(b))
+}
+
+async fn get_inventory(State(s): State<AppState>, ctx: Ctx) -> AppResult<Json<InventorySettings>> {
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let v = settings::inventory(&mut tx).await?;
+    tx.commit().await?;
+    Ok(Json(v))
+}
+
+/// От настройки зависит, продаёт ли касса: кто и когда её менял — в журнале действий.
+async fn save_inventory(
+    State(s): State<AppState>,
+    ctx: Ctx,
+    Json(b): Json<InventorySettings>,
+) -> AppResult<Json<InventorySettings>> {
+    let by = ctx.user()?;
+    let mut tx = s.db.tenant_tx(ctx.tenant_id).await?;
+    let was = settings::inventory(&mut tx).await?;
+    settings::save_inventory(&mut tx, ctx.tenant_id, &b, by).await?;
+    audit::record(
+        &mut tx,
+        audit::Entry {
+            tenant_id: ctx.tenant_id,
+            user_id: ctx.user_id,
+            device_id: ctx.device_id,
+            entity: "stores",
+            entity_id: ctx.device()?.store_id,
+            action: Action::Update,
+            confirmed_by: Confirmed::None,
+            diff: Some(serde_json::json!({ "event": "inventory", "changes": audit::changes(&was, &b)? })),
+            comment: Some(i18n::tr("inventory-sales-setting")),
         },
     )
     .await?;

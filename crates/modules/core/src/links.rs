@@ -90,11 +90,15 @@ pub async fn others(conn: &mut PgConnection, store: Uuid, device: Uuid) -> AppRe
     .await?)
 }
 
-/// Номер полной инвентаризации, которая идёт на другом компьютере.
+/// Номер полной инвентаризации, которая идёт на другом компьютере. Он молчит, а здесь её уже провели или отменили —
+/// последнее слово за документом (ADR-0147).
 pub async fn full_elsewhere(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<i32>> {
     Ok(sqlx::query_scalar(
-        "SELECT full_number FROM device_links
+        "SELECT full_number FROM device_links l
          WHERE store_id = $1 AND NOT own AND full_number IS NOT NULL AND seen_at > now() - make_interval(hours => $2)
+           AND NOT EXISTS (SELECT FROM documents x
+                           WHERE x.store_id = l.store_id AND x.doc_type = 'inventory' AND x.number = l.full_number
+                             AND x.status IN ('draft', 'posted'))
          ORDER BY seen_at DESC LIMIT 1",
     )
     .bind(store)
@@ -130,6 +134,22 @@ pub async fn cut_off(conn: &mut PgConnection, store: Uuid) -> AppResult<bool> {
     .bind(SILENT_SECS)
     .bind(GONE_DAYS)
     .fetch_one(conn)
+    .await?)
+}
+
+/// Компьютеры, продажи которых до `since` могли ещё не дойти (ADR-0147): передали не всё или пропали раньше с открытой
+/// сменой.
+pub async fn unsent_registers(conn: &mut PgConnection, store: Uuid, since: DateTime<Utc>) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT l.name FROM device_links l LEFT JOIN devices d ON d.id = l.device_id
+         WHERE l.store_id = $1 AND NOT l.own AND d.revoked_at IS NULL AND l.seen_at > now() - make_interval(days => $3)
+           AND (l.pending > 0 OR l.shift_open AND l.seen_at < $2)
+         ORDER BY l.name",
+    )
+    .bind(store)
+    .bind(since)
+    .bind(GONE_DAYS)
+    .fetch_all(conn)
     .await?)
 }
 

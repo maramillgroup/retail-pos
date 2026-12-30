@@ -20,6 +20,7 @@ const SELLER_PIN: &str = "6048";
 const BOOTS: i64 = 1_200_000;
 const SNEAKERS: i64 = 987_600;
 const INV: &str = "/api/v1/stock/inventories";
+const SETTING: &str = "/api/v1/core/settings/inventory";
 const REVIEWS: &str = "/api/v1/stock/inventory-reviews";
 
 async fn get(app: &Router, auth: &str, path: &str) -> common::Resp {
@@ -133,6 +134,11 @@ impl Shop {
         self.act(path, "done", json!({})).await
     }
 
+    /// «Продажи при полной инвентаризации» — «остановлены» (ADR-0147).
+    async fn stop_sales(&self) {
+        ok(&self.app, &self.owner, SETTING, json!({ "stop_sales": true })).await;
+    }
+
     async fn open_shift(&self) {
         ok(
             &self.app,
@@ -237,11 +243,12 @@ fn rows<'a>(v: &'a Value, kind: &str) -> Vec<&'a Value> {
     list.iter().filter(|x| x["kind"] == kind).collect()
 }
 
-/// Полная: касса остановлена, без непосчитанных мест не завершается; недостача — списанием, излишек — партией,
+/// Полная, продажи остановлены настройкой: касса не продаёт, без непосчитанных мест не завершается; недостача — списанием, излишек — партией,
 /// пересортица — зачётом; остатки, партии и деньги сходятся до тиына.
 #[tokio::test]
 async fn full_fixes_stock_and_stops_register() {
     let x = Shop::new().await;
+    x.stop_sales().await;
     x.open_shift().await;
     let path = x.start("full").await;
 
@@ -862,6 +869,7 @@ async fn recount_replaces_place() {
 #[tokio::test]
 async fn full_stops_returns() {
     let x = Shop::new().await;
+    x.stop_sales().await;
     x.open_shift().await;
     let sale = x.sell(x.boots37).await.body;
     let refs = get(&x.app, &x.owner, "/api/v1/catalog/references").await.body;
@@ -891,5 +899,109 @@ async fn full_stops_returns() {
     x.act(&path, "cancel", pin(PIN)).await;
     ok(&x.app, &x.owner, "/api/v1/pos/returns", ret()).await;
     assert_eq!(x.stock(x.boots37).await, (2, 2 * BOOTS));
+    x.t.drop().await;
+}
+
+/// ADR-0147: по умолчанию касса во время полной продаёт. Проданное, пока считали его место, помечено в сверке, в зачёт
+/// пересортицы не входит и после пересчёта сходится; настоящая недостача списывается.
+#[tokio::test]
+async fn full_sells_and_recounts_what_was_sold() {
+    let x = Shop::new().await;
+    x.open_shift().await;
+    let path = x.start("full").await;
+    let state = get(&x.app, &x.owner, "/api/v1/pos/state").await.body;
+    assert_eq!(state["inventory"], Value::Null, "касса о полной не предупреждает");
+
+    // 37-й отсканировали дважды, и одну из этих пар продали до «Место готово»; одной пары 38-го нет.
+    x.act(&path, "place", json!({ "location_id": x.a1 })).await;
+    for (sku, qty) in [(x.boots37, 2), (x.boots38, 2), (x.sneakers37, 2), (x.sneakers38, 2)] {
+        x.act(&path, "add", json!({ "sku_id": sku, "qty": qty })).await;
+    }
+    let sale = x.sell(x.boots37).await;
+    assert_eq!(sale.status, StatusCode::OK, "{:?}", sale.body);
+    x.act(&path, "done", json!({})).await;
+    x.count(&path, x.a2, &[]).await;
+    let v = x.act(&path, "finish", json!({})).await;
+    assert_eq!(
+        rows(&v, "regrade").len(),
+        0,
+        "проданное не зачитывается: {:?}",
+        v["review"]
+    );
+    let sold = rows(&v, "surplus")[0];
+    assert_eq!((&sold["sku_id"], &sold["sold"]), (&json!(x.boots37), &json!(true)));
+    let short = rows(&v, "shortage")[0];
+    assert_eq!((&short["sku_id"], &short["sold"]), (&json!(x.boots38), &json!(false)));
+
+    // «Пересчитать выбранные»: место A1 заново, теперь без продаж.
+    x.act(&path, "recount", json!({ "skus": [x.boots37], "places": [] }))
+        .await;
+    x.count(
+        &path,
+        x.a1,
+        &[(x.boots37, 1), (x.boots38, 2), (x.sneakers37, 2), (x.sneakers38, 2)],
+    )
+    .await;
+    let v = x.act(&path, "finish", json!({})).await;
+    assert_eq!(v["review"]["rows"].as_array().unwrap().len(), 1, "{:?}", v["review"]);
+    let v = x.act(&path, "post", pin(PIN)).await;
+    assert_eq!((&v["status"], &v["reviews_open"]), (&json!("posted"), &json!(0)));
+    assert_eq!(x.stock(x.boots37).await, (1, BOOTS));
+    assert_eq!(x.stock(x.boots38).await, (2, 2 * BOOTS));
+    x.t.drop().await;
+}
+
+/// ADR-0147: провели, не пересчитав проданное, — ложное расхождение остаток не меняет и ждёт решения «На проверке»,
+/// остальное исправлено сразу.
+#[tokio::test]
+async fn full_leaves_sold_sizes_for_a_decision() {
+    let x = Shop::new().await;
+    x.open_shift().await;
+    let path = x.start("full").await;
+    x.act(&path, "place", json!({ "location_id": x.a1 })).await;
+    // Пару 37-го покупатель примерял: на полке одна, продали сразу после счёта. Пары 38-го кроссовок нет.
+    for (sku, qty) in [(x.boots37, 0), (x.boots38, 3), (x.sneakers37, 1), (x.sneakers38, 1)] {
+        if qty > 0 {
+            x.act(&path, "add", json!({ "sku_id": sku, "qty": qty })).await;
+        }
+    }
+    x.act(&path, "done", json!({})).await;
+    assert_eq!(x.sell(x.sneakers37).await.status, StatusCode::OK);
+    x.count(&path, x.a2, &[]).await;
+    let v = x.act(&path, "finish", json!({})).await;
+    let sold: Vec<&Value> = rows(&v, "shortage").into_iter().filter(|r| r["sold"] == true).collect();
+    assert_eq!((sold.len(), &sold[0]["sku_id"]), (1, &json!(x.sneakers37)));
+
+    let v = x.act(&path, "post", pin(PIN)).await;
+    assert_eq!((&v["status"], &v["reviews_open"]), (&json!("posted"), &json!(1)));
+    assert_eq!(x.stock(x.boots37).await, (0, 0), "не нашли — списано");
+    assert_eq!(x.stock(x.sneakers38).await, (1, SNEAKERS));
+    assert_eq!(x.stock(x.sneakers37).await, (1, SNEAKERS), "продажа учтена один раз");
+    let list = get(&x.app, &x.owner, REVIEWS).await.body;
+    assert_eq!(list["rows"][0]["sku_id"], json!(x.sneakers37));
+    let mut b = pin(PIN);
+    b["ids"] = json!([list["rows"][0]["id"]]);
+    let left = ok(&x.app, &x.owner, &format!("{REVIEWS}/reject"), b).await;
+    assert_eq!(left["count"], 0);
+    assert_eq!(x.stock(x.sneakers37).await, (1, SNEAKERS));
+    x.t.drop().await;
+}
+
+/// ADR-0147: настройку видят все, кто считает, меняет — право «Компания»; действует и на уже начатую.
+#[tokio::test]
+async fn stop_sales_setting_needs_the_company_right() {
+    let x = Shop::new().await;
+    x.open_shift().await;
+    assert_eq!(
+        get(&x.app, &x.seller, SETTING).await.body,
+        json!({ "stop_sales": false })
+    );
+    let no = post(&x.app, &x.seller, SETTING, json!({ "stop_sales": true })).await;
+    assert_eq!(no.status, StatusCode::FORBIDDEN);
+    x.start("full").await;
+    x.stop_sales().await;
+    assert_eq!(x.sell(x.boots37).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    ok(&x.app, &x.owner, SETTING, json!({ "stop_sales": false })).await;
+    assert_eq!(x.sell(x.boots37).await.status, StatusCode::OK);
     x.t.drop().await;
 }

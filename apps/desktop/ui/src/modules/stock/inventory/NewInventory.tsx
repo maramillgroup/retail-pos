@@ -7,6 +7,7 @@ import { errorText, type StockEnv } from "../env";
 import { NoPlaces, useNoPlaces } from "./NoPlaces";
 import { OpenRunning, useStartBlock } from "./StartBlocked";
 import { ForceStart, registersOffline } from "./StartConfirm";
+import { useStopSales } from "./useStopSales";
 
 /** «Новая инвентаризация» (макет Inventory): вид и «Начать счёт» — сразу, без второго окна (замечание 1352). */
 export function NewInventory({ env, onClose }: { env: StockEnv; onClose: () => void }) {
@@ -17,6 +18,7 @@ export function NewInventory({ env, onClose }: { env: StockEnv; onClose: () => v
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
   const block = useStartBlock(session, kind);
+  const stops = useStopSales(session);
   if (noPlaces) return <NoPlaces env={env} onClose={onClose} />;
   const start = async (force: boolean, confirmation: Confirmation | null) => {
     const d = await api.startInventory(session, { kind, force, confirmation });
@@ -38,10 +40,10 @@ export function NewInventory({ env, onClose }: { env: StockEnv; onClose: () => v
     <Dialog title={tr("inventory.new")} onClose={onClose}>
       <div className="uk-inv-kinds" role="radiogroup" aria-label={tr("inventory.kind")}>
         <ChoiceTile title={tr("inventory.partial")} desc={tr("inventory.partial_hint")} selected={kind === "partial"} onClick={() => setKind("partial")} />
-        <ChoiceTile title={tr("inventory.full")} desc={tr("inventory.full_hint")} selected={kind === "full"} onClick={() => setKind("full")} />
+        <ChoiceTile title={tr("inventory.full")} desc={tr(stops ? "inventory.full_hint" : "inventory.full_hint_sell")} selected={kind === "full"} onClick={() => setKind("full")} />
       </div>
       {(block || error) && <Banner kind="error">{block?.message ?? error}</Banner>}
-      {kind === "full" && !block && (
+      {kind === "full" && stops && !block && (
         <Banner kind="warn">
           <strong>{tr("inventory.sales_stop_strong")}</strong> {tr("inventory.sales_stop_note")}
         </Banner>

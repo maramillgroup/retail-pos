@@ -224,7 +224,7 @@ fn title_key(r: &Rec) -> String {
             _ => "employee-update",
         },
         "stores" | "settings" => match event.as_str() {
-            "store" | "look" | "logo" | "sales" | "numbers" | "print" | "receipt" | "labels" => {
+            "store" | "look" | "logo" | "sales" | "inventory" | "numbers" | "print" | "receipt" | "labels" => {
                 return format!("hist-t-set-{event}");
             }
             "details" => "set-details",

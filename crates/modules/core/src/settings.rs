@@ -98,6 +98,24 @@ pub async fn save_sales(
     put(conn, tenant_id, SALES, &v, by).await
 }
 
+/// «Настройки › Общие › Инвентаризация» (ADR-0147); не задано — при полной инвентаризации касса продаёт.
+pub async fn inventory(conn: &mut PgConnection) -> AppResult<contracts::api::InventorySettings> {
+    Ok(get(conn, INVENTORY)
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default())
+}
+
+pub async fn save_inventory(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    s: &contracts::api::InventorySettings,
+    by: Uuid,
+) -> AppResult<()> {
+    let v = serde_json::to_value(s).map_err(|e| platform::AppError::Internal(e.to_string()))?;
+    put(conn, tenant_id, INVENTORY, &v, by).await
+}
+
 /// «Этикетки и метки», «Документы на А4» магазина (ADR-0049); не задано — значения по умолчанию.
 pub async fn print(conn: &mut PgConnection) -> AppResult<contracts::api::PrintSettings> {
     Ok(get(conn, PRINT)
@@ -145,6 +163,7 @@ const A4_FORMS: [(&str, &[&str]); 3] = [
 const PRINT: &str = "print";
 const RECEIPT: &str = "receipt";
 const SALES: &str = "sales";
+const INVENTORY: &str = "inventory";
 const NUMBERS: &str = "numbers";
 
 /// Значение ключа или `None`.

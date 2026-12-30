@@ -37,7 +37,8 @@ import { NoPlaces, useNoPlaces } from "./NoPlaces";
 import { ReportStep } from "./ReportStep";
 import { ReviewStep } from "./ReviewStep";
 import { StartBlocked, useStartBlock } from "./StartBlocked";
-import { StartConfirm } from "./StartConfirm";
+import { ForceStart, StartConfirm, registersOffline } from "./StartConfirm";
+import { useStopSales } from "./useStopSales";
 import { inventoryForms, type InventorySheets } from "./forms";
 import { AlsoHere } from "../AlsoHere";
 import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, rowStatus, useUnits } from "./text";
@@ -64,6 +65,9 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const [fail, setFail] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Window | null>(null);
+  // Касса передала не все продажи: владелец проводит без неё вторым окном.
+  const [unsent, setUnsent] = useState<string | null>(null);
+  const stops = useStopSales(session);
   const [release, setRelease] = useState<InventoryPlace | null>(null);
   const [manual, setManual] = useState(false);
   const [sheets, setSheets] = useState<InventorySheets | null>(null);
@@ -178,6 +182,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     adopt(next);
     setFail(null);
     setDialog(null);
+    setUnsent(null);
     setRelease(null);
     setNote(say ?? (old && countNote(units, old, next)));
     void loadHistory();
@@ -233,7 +238,11 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
     ...(decides && open ? [{ icon: "xCircle" as const, label: tr("inventory.cancel"), danger: true, onClick: () => setDialog("cancel") }] : []),
     ...(decides && status === "draft" ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
   ];
-  const missing = review?.rows.filter((r) => r.kind === "shortage") ?? [];
+  // Проданное во время счёта не списывается: оно ждёт решения «На проверке» (ADR-0147).
+  const missing = review?.rows.filter((r) => r.kind === "shortage" && !r.sold) ?? [];
+  const missingQty = [...new Set(missing.map((r) => r.unit_code))].map((unit_code) => ({ unit_code, qty: missing.filter((r) => r.unit_code === unit_code).reduce((n, r) => n - r.qty_diff, 0) }));
+  const missingCost = missing.reduce((n, r) => n - (r.cost_diff ?? 0), 0);
+  const sold = review?.rows.filter((r) => r.sold).length ?? 0;
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
 
   return (
@@ -255,8 +264,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
         <>
           {(open || status === "draft") && <AlsoHere others={doc.others} />}
           {open && (
-            <Banner kind={full ? "warn" : "info"}>
-              <strong>{tr(full ? "inventory.banner_full_strong" : "inventory.banner_partial_strong")}</strong> {tr(full ? "inventory.banner_full" : "inventory.banner_partial")}
+            <Banner kind={full && stops ? "warn" : "info"}>
+              <strong>{tr(full ? "inventory.banner_full_strong" : "inventory.banner_partial_strong")}</strong> {tr(!full ? "inventory.banner_partial" : stops ? "inventory.banner_full" : "inventory.banner_full_sell")}
             </Banner>
           )}
           {status === "draft" && <Banner kind="info">{tr("inventory.banner_draft")}</Banner>}
@@ -338,6 +347,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           {dialog === "start" && !noPlaces && !block && (
             <StartConfirm
               full={full}
+              stops={stops}
               owner={env.me.is_owner}
               start={(force, by) => confirmStep("start", { force, confirmation: by })}
               onClose={() => setDialog(null)}
@@ -353,7 +363,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               text={
                 full && missing.length > 0 ? (
                   <>
-                    {tr("inventory.missing", { what: [unitsText(units, review.shortage_qty), seeCost && review.shortage ? tr("pages.for_cost", { totalCost: formatMoney(-review.shortage) }) : ""].filter(Boolean).join(" ") })}
+                    {tr("inventory.missing", { what: [unitsText(units, missingQty), seeCost && missingCost ? tr("pages.for_cost", { totalCost: formatMoney(missingCost) }) : ""].filter(Boolean).join(" ") })}
                     <span className="uk-inv-missing" role="list">
                       {missing.map((r) => (
                         <span key={diffKey(r)} role="listitem">
@@ -361,15 +371,33 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
                         </span>
                       ))}
                     </span>
+                    {sold > 0 && ` ${tr("inventory.post_sold", { n: sold })}`}
                   </>
                 ) : (
-                  tr(full ? "inventory.post_all_found" : "inventory.post_note_places")
+                  [tr(!full ? "inventory.post_note_places" : sold ? "inventory.post_rest" : "inventory.post_all_found"), full && sold > 0 && tr("inventory.post_sold", { n: sold })].filter(Boolean).join(" ")
                 )
               }
               okLabel={tr("kit.confirm")}
               danger={false}
-              onConfirm={confirmed("post", tr("inventory.note_posted"))}
+              onConfirm={async (by) => {
+                try {
+                  await confirmed("post", tr("inventory.note_posted"))(by);
+                } catch (e) {
+                  if (!registersOffline(e, env.me.is_owner)) throw e;
+                  setDialog(null);
+                  setUnsent(e.message);
+                }
+              }}
               onClose={() => setDialog(null)}
+            />
+          )}
+          {unsent && (
+            <ForceStart
+              message={unsent}
+              text={tr("inventory.force_post_text")}
+              ok={tr("inventory.force_post")}
+              start={(by) => confirmStep("post", { force: true, confirmation: by }, tr("inventory.note_posted"))}
+              onClose={() => setUnsent(null)}
             />
           )}
           {dialog === "delete" && (

@@ -1597,7 +1597,7 @@ async fn wait_silent(pool: &PgPool, secs: f64) {
         .unwrap();
 }
 
-/// Полная инвентаризация и кассы без связи (ADR-0062): одна касса — связь не нужна; касса с открытой сменой пропала —
+/// Полная инвентаризация и кассы без связи, продажи останавливаются настройкой (ADR-0062): одна касса — связь не нужна; касса с открытой сменой пропала —
 /// полную не начать, частичную можно, владелец начинает с отметкой; касса, узнавшая об остановке, не продаёт и без связи.
 #[tokio::test]
 async fn full_inventory_needs_every_open_register_online() {
@@ -1618,6 +1618,10 @@ async fn full_inventory_needs_every_open_register_online() {
         post(&capp, &auth, "/api/v1/catalog/locations", place).await.status,
         StatusCode::OK
     );
+
+    let stop = json!({ "stop_sales": true });
+    let stop = post(&capp, &auth, "/api/v1/core/settings/inventory", stop).await;
+    assert_eq!(stop.status, StatusCode::OK, "{:?}", stop.body);
 
     // Компьютер один и без связи — полная начинается.
     let a = Pc::new(&capp, o.user_id, &first).await;
@@ -1690,6 +1694,113 @@ async fn full_inventory_needs_every_open_register_online() {
     b.meet().await;
     let ok = b.start("full", false).await;
     assert_eq!(ok.status, StatusCode::OK, "{:?}", ok.body);
+
+    central.drop().await;
+    a.db.drop().await;
+    b.db.drop().await;
+}
+
+/// Полная, когда касса продаёт (ADR-0147): без связи начинается, а проводится, когда касса передала продажи, — или
+/// владельцем с отметкой. Две полные, начатые без связи, обмен не останавливают, остатки исправляет одна.
+#[tokio::test]
+async fn full_inventory_waits_for_offline_sales() {
+    const INV: &str = "/api/v1/stock/inventories";
+    let central = TestDb::new().await;
+    let s = seed::demo(&central.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = s.users.iter().find(|u| u.role == RoleCode::Owner).unwrap();
+    let capp = central.app();
+    let (first, auth) = sign_in(&capp, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let zone = json!({ "letter": "A", "name": "Зал" });
+    let zone = post(&capp, &auth, "/api/v1/catalog/locations/zones", zone).await;
+    let place = json!({ "zone_id": zone.body["id"], "rack": 1, "shelf": null, "description": null });
+    let place = post(&capp, &auth, "/api/v1/catalog/locations", place).await.body["id"].clone();
+    let goods = receipt(&capp, &auth, "Ботильоны", "BT-1", 3).await;
+    let sku = goods.body["lines"][0]["sku_id"].clone();
+    let a = Pc::new(&capp, o.user_id, &first).await;
+    let b = second_pc(&capp, o.user_id).await;
+    let shift = post(&b.app, &b.auth, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(shift.status, StatusCode::OK, "{:?}", shift.body);
+    sell(&b, &sku, 1).await;
+    b.meet().await;
+    a.meet().await;
+
+    // Касса пропала — полная начинается без вопросов; эта касса продаёт дальше.
+    b.up.online.store(false, Ordering::SeqCst);
+    wait_silent(&central.owner, 60.0).await;
+    wait_silent(&b.db.owner, 60.0).await;
+    a.meet().await;
+    let full = a.start("full", false).await;
+    assert_eq!(full.status, StatusCode::OK, "{:?}", full.body);
+    let doc = format!("{INV}/{}", id(&full.body["id"]));
+    sell(&b, &sku, 1).await;
+    let step = async |doc: &str, what: &str, body: Value| {
+        let r = post(&a.app, &a.auth, &format!("{doc}/{what}"), body).await;
+        assert_eq!(r.status, StatusCode::OK, "{what}: {:?}", r.body);
+        r.body
+    };
+    step(&doc, "place", json!({ "location_id": place })).await;
+    step(&doc, "add", json!({ "sku_id": sku, "qty": 1 })).await;
+    step(&doc, "done", json!({})).await;
+    let v = step(&doc, "finish", json!({})).await;
+    assert_eq!(
+        v["review"]["rows"][0]["kind"], "shortage",
+        "продажа ещё не пришла: {:?}",
+        v["review"]
+    );
+    let refused = post(&a.app, &a.auth, &format!("{doc}/post"), confirm()).await;
+    assert_eq!(
+        (refused.status, &refused.body["code"]),
+        (StatusCode::CONFLICT, &json!("registers_offline")),
+        "{:?}",
+        refused.body
+    );
+    assert!(refused.body["message"].as_str().unwrap().contains("Windows"));
+
+    // Та же касса без связи начала свою полную.
+    let second = b.start("full", false).await;
+    assert_eq!(second.status, StatusCode::OK, "{:?}", second.body);
+    let second = format!("{INV}/{}", id(&second.body["id"]));
+
+    // Связь вернулась: продажа дошла, недостачи нет; вторая полная не даёт провести первую, пока её не отменят.
+    b.up.online.store(true, Ordering::SeqCst);
+    b.meet().await;
+    a.meet().await;
+    let v = read(&a, &doc).await;
+    assert_eq!(v["review"]["rows"], json!([]), "{:?}", v["review"]);
+    let two = post(&a.app, &a.auth, &format!("{doc}/post"), confirm()).await;
+    assert_eq!(
+        (two.status, &two.body["code"]),
+        (StatusCode::CONFLICT, &json!("conflict"))
+    );
+    let cancel = post(&b.app, &b.auth, &format!("{second}/cancel"), confirm()).await;
+    assert_eq!(cancel.status, StatusCode::OK, "{:?}", cancel.body);
+    b.meet().await;
+    a.meet().await;
+    step(&doc, "post", confirm()).await;
+    assert_eq!(on_hand(&a.db.owner, &sku).await.0, 1);
+
+    // Касса сломалась насовсем: владелец проводит без неё, в документе — отметка.
+    let full = a.start("full", false).await;
+    assert_eq!(full.status, StatusCode::OK, "{:?}", full.body);
+    let doc = format!("{INV}/{}", id(&full.body["id"]));
+    step(&doc, "place", json!({ "location_id": place })).await;
+    step(&doc, "add", json!({ "sku_id": sku, "qty": 1 })).await;
+    step(&doc, "done", json!({})).await;
+    step(&doc, "finish", json!({})).await;
+    wait_silent(&a.db.owner, 20.0).await;
+    let refused = post(&a.app, &a.auth, &format!("{doc}/post"), confirm()).await;
+    assert_eq!(refused.body["code"], "registers_offline", "{:?}", refused.body);
+    let mut force = confirm();
+    force["force"] = json!(true);
+    step(&doc, "post", force).await;
+    let mark: Option<String> = sqlx::query_scalar(
+        "SELECT comment FROM audit_log WHERE entity_id = $1::uuid AND action = 'post' AND comment IS NOT NULL",
+    )
+    .bind(doc.rsplit('/').next().unwrap())
+    .fetch_one(&a.db.owner)
+    .await
+    .unwrap();
+    assert!(mark.unwrap().contains("Windows"));
 
     central.drop().await;
     a.db.drop().await;

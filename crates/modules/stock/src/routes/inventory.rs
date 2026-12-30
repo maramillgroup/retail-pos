@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use contracts::Permission;
 use contracts::inventory::{
-    InventoryAdd, InventoryBlock, InventoryFilter, InventoryFound, InventoryList, InventoryPlaceInput,
+    InventoryAdd, InventoryBlock, InventoryFilter, InventoryFound, InventoryList, InventoryPlaceInput, InventoryPost,
     InventoryRecount, InventoryRegrade, InventoryRelease, InventoryRestart, InventoryReviewConfirm,
     InventoryReviewList, InventoryScan, InventorySheetRow, InventorySku, InventoryStart, InventoryView,
 };
@@ -183,9 +183,9 @@ async fn post_doc(
     ctx: Ctx,
     Path(id): Path<Uuid>,
     Query(q): Query<AnywayQuery>,
-    Json(b): Json<PostRequest>,
+    Json(b): Json<InventoryPost>,
 ) -> View {
-    Ok(Json(s::post(&a.db, &ctx, id, b.confirmation.as_ref(), q.anyway).await?))
+    Ok(Json(s::post(&a.db, &ctx, id, &b, q.anyway).await?))
 }
 
 async fn reviews(State(a): State<AppState>, ctx: Ctx) -> AppResult<Json<InventoryReviewList>> {
