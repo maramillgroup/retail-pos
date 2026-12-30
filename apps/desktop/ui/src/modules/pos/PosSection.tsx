@@ -419,6 +419,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   /** «День рождения» — только кнопкой; проверяет и считает сервер. */
   const [birthday, setBirthday] = useState(false);
   const [checkId, setCheckId] = useState<string>(() => crypto.randomUUID());
+  /** Чек продолжен из «Отложенных»: на другом устройстве его тоже могли продолжить (ADR-0141). */
+  const [resumed, setResumed] = useState(false);
   const [seller, setSeller] = useState<string>("");
   /** Продавца поставила программа (на смене он был один), а не человек (замечание 807). */
   const autoSeller = useRef(false);
@@ -459,6 +461,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     if (lines.length > 0 || !pos.held.some((h) => h.id === checkId)) return;
     const id = checkId;
     setCheckId(crypto.randomUUID());
+    setResumed(false);
     void api
       .deleteHeld(env.session, id)
       .then(() => api.posStateNow(env.session))
@@ -557,6 +560,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     typed_at: null,
     birthday,
     order_id: order?.id ?? null,
+    resumed,
   });
   // Вид чека загружен до оплаты: печать не ждёт сервер.
   const [look] = useReceiptLook(env.session);
@@ -574,7 +578,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   // Программу могут закрыть в любой момент — набранное хранится на компьютере (вопрос 118, ADR-0061).
   useEffect(() => {
     keepDraft(env.me.user_id, draft.current);
-  }, [lines, seller, customer, checkId, birthday, order, env.me.user_id]);
+  }, [lines, seller, customer, checkId, resumed, birthday, order, env.me.user_id]);
 
   // Наличная часть «Смешанной» — больше нуля и меньше суммы чека; ошибка у поля и уходит, как только сумма верна
   // (замечание 382).
@@ -766,6 +770,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     setPart("");
     setPartAsked(false);
     setCheckId(crypto.randomUUID());
+    setResumed(false);
   };
   const refresh = async () => setPos(await api.posStateNow(env.session));
   /** Чек, про который неизвестно, проведён ли он: на оплату не пришёл ответ (замечание 1101). */
@@ -825,6 +830,8 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
   // не ждёт перезахода в кассу.
   const stopped = pos.inventory;
   const shiftId = pos.shift?.id;
+  const others = (p: PosState) => [...p.staff.map((x) => x.user_id), ...p.held.map((x) => x.id)].join();
+  const seen = others(pos);
   // Идёт закрытие смены: итог «Смена № N закрыта» остаётся до «Готово» — за ним блокировка (ADR-0068), опрос экран не меняет.
   const closing = useRef(false);
   closing.current = modal?.kind === "close";
@@ -836,12 +843,13 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
           if (closing.current) return;
           // Смену продолжили на другом компьютере — касса здесь закрывается (ADR-0082).
           // Программу не закрывали с вечера — утром касса просит закрыть вчерашнюю смену (ADR-0129).
-          if (p.inventory !== stopped || p.shift?.id !== shiftId || p.shift?.overdue) setPos(p);
+          // В общей смене на другом устройстве отметились, отложили или продолжили чек (ADR-0141).
+          if (p.inventory !== stopped || p.shift?.id !== shiftId || p.shift?.overdue || others(p) !== seen) setPos(p);
         })
         .catch(() => undefined);
     }, 15_000);
     return () => window.clearInterval(t);
-  }, [env.session, stopped, shiftId, setPos]);
+  }, [env.session, stopped, shiftId, seen, setPos]);
 
   // F2 сразу после «+»: чек ещё считается — оплата откроется с новым расчётом, а не со старыми суммой и остатком.
   const fresh = quote !== null && quote.lines.length === lines.length && lines.every((l, i) => quote.lines[i].sku_id === l.sku_id && quote.lines[i].qty === l.qty && quote.lines[i].manual === l.discount) && (quote.birthday?.applied ?? false) === (birthday && (quote.birthday?.available ?? false));
@@ -917,6 +925,13 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
           setUnsure(checkId);
           throw new RequestError(0, "unsure", tr("pos.payment_unsure"));
         }
+        // Чек продолжили на другом устройстве: набранное остаётся, продать ли его ещё раз — решает сотрудник.
+        if (resumed && e instanceof RequestError && e.code === "conflict") {
+          setResumed(false);
+          setCheckId(crypto.randomUUID());
+        }
+        // Смену закрыли на другом устройстве (ADR-0141): чек уйдёт в «Отложенные» и дождётся новой.
+        if (e instanceof RequestError && e.code === "no_shift") void refresh().catch(() => undefined);
         throw e;
       })
       .finally(() => (paying.current = undefined));
@@ -966,7 +981,7 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
     const staff = (onShift ? pos : await join())?.staff;
     if (!staff) return false;
     try {
-      const c = await api.posCheck(env.session, s.id);
+      const c = await api.resumeHeld(env.session, s.id);
       const kept = await heldCustomer(c);
       if (!(await hold())) return false;
       // Акции считаются заново, ручная скидка и продавец — как отложили; продавец уже не на смене — выбрать заново (замечание 435).
@@ -979,14 +994,25 @@ export function useSale({ env, pos, setPos, refused }: SaleProps) {
       if (c.order?.paid) setPay("card");
       setNoStock("");
       setCheckId(c.id);
+      setResumed(true);
       setModal(null);
       setToast(tr("pos.held_opened"));
+      // Чек с другого устройства теперь под новым id.
+      if (c.id !== s.id) void refresh().catch(() => undefined);
       return true;
     } catch (e) {
+      void refresh().catch(() => undefined);
       setNotice({ kind: "error", text: errText(env, e, tr("pos.held_open_failed")) ?? "" });
       return false;
     }
   };
+
+  /** «Отложенные» — и с других устройств: список обновляется, когда его открывают. */
+  const heldOpen = modal?.kind === "held";
+  useEffect(() => {
+    if (heldOpen) void refresh().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldOpen]);
 
   // Клавиши кассы (ADR-0041); при открытом окне — только Esc и Enter окна.
   const keys = useRef<(e: globalThis.KeyboardEvent) => void>(() => undefined);
@@ -2328,6 +2354,7 @@ function CheckDialog({
               ...(c.seller ? [c.shared ? c.seller : tr("pos.seller_named", { p: c.seller })] : []),
               ...(c.customer ? [tr("pos.customer_named", { name: c.customer.name ?? tr("customers.erased") })] : []),
               tr("pos.cashier_named", { cashier: c.cashier }),
+              tr("pos.device_named", { device: c.device }),
               ...(c.return_reason ? [tr("pos.reason_named", { returnReason: c.return_reason })] : []),
             ]}
           />
@@ -2799,20 +2826,24 @@ function CloseDialog({
   const [sign, setSign] = useState(false);
   const countedT = counted.trim() ? parseMoneyField(counted, rules) : null;
   const zT = zSum.trim() ? parseMoneyField(zSum, rules) : null;
+  // Пока считают, на другом устройстве продают (ADR-0141): итоги обновляются сами.
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let live = true;
-    const t = window.setTimeout(() => {
-      api
+    const ask = (quiet: boolean) =>
+      void api
         .shiftReport(env.session, { counted: countedT, z_sum: zT })
         .then((r) => live && setRep(r))
-        .catch((e: unknown) => live && setErrs({ form: errText(env, e, tr("pos.shift_totals_failed")) ?? "" }));
-    }, 150);
+        .catch((e: unknown) => live && !quiet && setErrs({ form: errText(env, e, tr("pos.shift_totals_failed")) ?? "" }));
+    const t = window.setTimeout(() => ask(false), 150);
+    const every = window.setInterval(() => ask(true), 5_000);
     return () => {
       live = false;
       window.clearTimeout(t);
+      window.clearInterval(every);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [countedT, zT]);
+  }, [countedT, zT, again]);
   const diffReasons = reasons.filter((r) => r.operation === "cash_diff");
   const other = diffReasons.find((r) => r.id === reason)?.name === REASON_OTHER;
   const diff = countedT !== null ? (rep?.cash_diff ?? null) : null;
@@ -2846,16 +2877,27 @@ function CloseDialog({
   const send = async (by: Confirmation | null) => {
     const off = diff !== null && diff !== 0;
     onClosed(
-      await api.closeShift(env.session, {
-        cash_counted: countedT ?? 0,
-        cash_next: nextT ?? 0,
-        diff_reason_id: off ? reason || null : null,
-        diff_comment: off && other ? reasonText.trim() : null,
-        z_sum: zT,
-        z_number: zNo.trim() || null,
-        drop_held: drop,
-        confirmation: by,
-      }),
+      await api
+        .closeShift(env.session, {
+          cash_counted: countedT ?? 0,
+          expected: rep?.cash_expected ?? null,
+          cash_next: nextT ?? 0,
+          diff_reason_id: off ? reason || null : null,
+          diff_comment: off && other ? reasonText.trim() : null,
+          z_sum: zT,
+          z_number: zNo.trim() || null,
+          drop_held: drop,
+          confirmation: by,
+        })
+        .catch((e: unknown) => {
+          // Продали на другом устройстве — в окне уже новые итоги.
+          if (e instanceof RequestError && e.code === "conflict") {
+            setSign(false);
+            setErrs({ form: e.message });
+          }
+          setAgain((n) => n + 1);
+          throw e;
+        }),
     );
   };
   // Расхождение ещё считает сервер — смена закроется, когда оно известно: причину спросят до закрытия.

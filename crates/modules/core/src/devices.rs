@@ -170,12 +170,29 @@ pub async fn set_owner(conn: &mut PgConnection, device_id: Uuid, owner: Option<U
     .ok_or(AppError::NotFound)
 }
 
+/// Касса на устройстве: отдельная или общая с магазином (ADR-0141). Возвращает, какой была; отвязанного — нет.
+pub async fn set_own_till(conn: &mut PgConnection, device_id: Uuid, own: bool, by: Uuid) -> AppResult<bool> {
+    sqlx::query_scalar(
+        "UPDATE devices d SET own_till = $2, updated_at = now(), updated_by = $3, version = d.version + 1
+         FROM (SELECT id, own_till FROM devices WHERE id = $1 AND revoked_at IS NULL FOR UPDATE) was
+         WHERE d.id = was.id RETURNING was.own_till",
+    )
+    .bind(device_id)
+    .bind(own)
+    .bind(by)
+    .fetch_optional(conn)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
 #[derive(sqlx::FromRow)]
 pub struct Device {
     pub id: Uuid,
     pub name: String,
     pub platform: String,
     pub owner_user_id: Option<Uuid>,
+    /// Отдельная касса (ADR-0141).
+    pub own_till: bool,
     /// Есть только на сервере учёта: на компьютере — время начальной копии.
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -183,7 +200,7 @@ pub struct Device {
 /// Действующие устройства магазина, сначала подключённые раньше.
 pub async fn active(conn: &mut PgConnection, store_id: Uuid) -> AppResult<Vec<Device>> {
     Ok(sqlx::query_as(
-        "SELECT id, name, platform, owner_user_id,
+        "SELECT id, name, platform, owner_user_id, own_till,
                 CASE WHEN current_setting('retail.node', true) IS DISTINCT FROM 'local' THEN last_seen_at END AS last_seen_at
          FROM devices WHERE store_id = $1 AND revoked_at IS NULL
          ORDER BY created_at, id",

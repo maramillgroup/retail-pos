@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiAs, closeShift, confirmWith, menuCloseShift, openTill, pick, receiveShoe, rolePin, typePin } from "./helpers";
+import { countCash, apiAs, closeShift, confirmWith, menuCloseShift, openTill, pick, receiveShoe, rolePin, typePin } from "./helpers";
 import { readSeed } from "./seed";
 
 /** Замечания 616–637 к настройкам, ролям и кассе: то, что видно только в работе экранов. Остальное — тесты сервера. */
@@ -148,7 +148,7 @@ test("635, 620: продавцу о Z-отчёте — без «Финансы �
   await openShift(page);
   await menuCloseShift(page);
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
-  await close.getByLabel("Посчитано в кассе").fill("0");
+  await countCash(close);
   // 635: продавцу не предлагают раздел, которого он не видит; Z-отчёт раскрывает «Добавить».
   await expect(close.getByText(/Финансы › Касса/)).toHaveCount(0);
   await expect(close.getByLabel("Номер")).toHaveCount(0);

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.cash_next FROM devices me JOIN shifts s ON s.store_id = me.store_id JOIN devices d ON d.id = s.device_id\n           WHERE me.id = $1 AND s.status = 'closed' AND (s.device_id = $1 OR NOT me.own_till)\n             AND (s.own_till OR NOT me.own_till)\n             AND (NOT s.own_till OR NOT EXISTS (SELECT 1 FROM shift_moves m\n                                                WHERE m.from_device_id = s.device_id AND m.at > s.closed_at))\n           ORDER BY s.own_till, NOT me.own_till AND d.platform IN ('android', 'ios'), s.device_id = $1 DESC, s.closed_at DESC\n           LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cash_next",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c60f7b9ca9a048bacfdd9bf077ad7f2775429ff074d98ea6db26f0db02755f7a"
+}

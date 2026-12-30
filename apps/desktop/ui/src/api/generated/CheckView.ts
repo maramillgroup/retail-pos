@@ -10,7 +10,11 @@ export type CheckView = { id: string, kind: string, number: number | null, at: s
 /**
  * Смена чека — ссылка из карточки чека (замечание 368).
  */
-shift_id: string, shift_number: number, cashier: string, seller: string | null, 
+shift_id: string, shift_number: number, 
+/**
+ * Устройство, на котором продали (ADR-0141).
+ */
+device: string, cashier: string, seller: string | null, 
 /**
  * Продавец — для продолжения отложенного чека (замечание 435).
  */

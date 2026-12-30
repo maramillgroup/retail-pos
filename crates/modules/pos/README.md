@@ -8,7 +8,7 @@ ADR-0038). Склад — через публичный API `module-stock` (`ser
 
 | Таблица | Что хранит |
 | --- | --- |
-| `shifts` | смены кассы: наличные на начало, должно быть, посчитано, расхождение с причиной, размен на завтра, Z-отчёт внешней кассы; `device_id` — кто ведёт смену сейчас, `late_cash` — чеки, пришедшие после закрытия (ADR-0082) |
+| `shifts` | смены кассы: наличные на начало, должно быть, посчитано, расхождение с причиной, размен на завтра, Z-отчёт внешней кассы; `own_till` — смена отдельной кассы, иначе общая магазина (ADR-0141); `device_id` — на каком устройстве открыта, `late_cash` — чеки, пришедшие после закрытия (ADR-0082) |
 | `shift_moves` | смену продолжили на другом компьютере: кто, когда, откуда и куда, наличные по программе и пересчитанные; пишет только сервер учёта |
 | `shift_staff` | кто на смене в кассе; одна открытая запись на сотрудника |
 | `duty_marks` | кто на смене вне кассы: отметка до её открытия и у тех, кто не продаёт (ADR-0128); представление `work_marks` — все отметки, источник табеля |
@@ -26,6 +26,7 @@ ADR-0038). Склад — через публичный API `module-stock` (`ser
 | `GET /state`, `POST /quote`, `POST /approvals`, `POST /checks`, `GET /checks`, `GET /checks/{id}`, `POST /checks/{id}/delete-held`, `POST /staff`, `POST /staff/{user}/end` | `pos.sell` |
 | `POST /staff/{user}/end` — другого сотрудника: подтверждает тот, у кого есть право (ADR-0098) | `pos.shift.staff_end` (PIN) |
 | `GET /duty`, `POST /duty`, `POST /duty/{user}/end` — «На смене», все сотрудники магазина (ADR-0128) | вход в программу; закончить за другого — `pos.shift.staff_end` |
+| `POST /checks/{id}/resume` — продолжить отложенный чек: ещё не оплачен и не удалён на другом устройстве (ADR-0141) | `pos.sell` |
 | `POST /shifts/open`, `GET /shifts/current/report`, `POST /shifts/current/close` | `pos.shift.open_close` |
 | `POST /returns` | `pos.return` (PIN) |
 | `GET /cash-ops/payees` | `pos.cash_in_out` |

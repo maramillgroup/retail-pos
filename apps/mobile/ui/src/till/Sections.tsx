@@ -138,6 +138,11 @@ export function ChecksSection({ q, ...p }: Part & { q: string }) {
 export function HeldSection({ photos, onResumed, ...p }: Part & { photos: boolean; onResumed: () => void }) {
   const { env, s } = p;
   const [open, setOpen] = useState<CheckSummary | null>(null);
+  // Отложенные и с других устройств (ADR-0141): список обновляется, когда его открывают.
+  useEffect(() => {
+    void s.refresh().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const resume = (h: CheckSummary) => {
     setOpen(null);
     // Не открылся — причина видна здесь же, у отложенных.

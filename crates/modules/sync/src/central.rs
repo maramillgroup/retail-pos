@@ -275,6 +275,27 @@ async fn made_before(conn: &mut PgConnection, s: &Shape, r: &SyncRow, row: &Valu
     Ok(now.get("created_at") != row.get("created_at"))
 }
 
+/// Отложенный чек удалили или продолжили на этом компьютере, а его уже оплатили на другом устройстве (ADR-0141):
+/// проданное остаётся.
+async fn sold_elsewhere(conn: &mut PgConnection, from: &Sender, r: &SyncRow) -> AppResult<bool> {
+    let sql = match r.tbl.as_str() {
+        "pos_checks" => {
+            "SELECT EXISTS (SELECT FROM pos_checks c
+                            WHERE c.id = ($1->>'id')::uuid AND c.status <> 'held' AND c.device_id <> $2)"
+        }
+        "pos_check_lines" => {
+            "SELECT EXISTS (SELECT FROM pos_check_lines l JOIN pos_checks c ON c.id = l.check_id
+                            WHERE l.id = ($1->>'id')::uuid AND c.status <> 'held' AND c.device_id <> $2)"
+        }
+        _ => return Ok(false),
+    };
+    Ok(sqlx::query_scalar(sql)
+        .bind(&r.pk)
+        .bind(from.device)
+        .fetch_one(conn)
+        .await?)
+}
+
 /// Применить строки одной операции. `lost_refs` — строки, где часть ссылок может вести к уже удалённому.
 async fn apply(
     conn: &mut PgConnection,
@@ -328,18 +349,19 @@ async fn apply(
                 }
                 let row = relabelled.as_ref().unwrap_or(row);
                 let changed;
-                let row = match handover::incoming(conn, from.device, &r.tbl, row, r.cols.as_deref()).await? {
-                    Incoming::Apply => row,
-                    Incoming::Skip => {
-                        echo(conn, from, &r.tbl, &r.pk).await?;
-                        continue;
-                    }
-                    Incoming::Changed(to) => {
-                        changed = to;
-                        back = true;
-                        &changed
-                    }
-                };
+                let row =
+                    match handover::incoming(conn, from.device, from.pulled, &r.tbl, row, r.cols.as_deref()).await? {
+                        Incoming::Apply => row,
+                        Incoming::Skip => {
+                            echo(conn, from, &r.tbl, &r.pk).await?;
+                            continue;
+                        }
+                        Incoming::Changed(to) => {
+                            changed = to;
+                            back = true;
+                            &changed
+                        }
+                    };
                 let place = match documents::same_place(conn, r, row).await? {
                     Some(p) => Some(p),
                     None => documents::next_attempt(conn, r, row).await?,
@@ -376,6 +398,7 @@ async fn apply(
             ("delete", _) if r.tbl == "audit_log" => {
                 return Err(AppError::Validation(i18n::tr("sync-bad-row").into()));
             }
+            ("delete", _) if sold_elsewhere(conn, from, r).await? => give_back(conn, from, s, r).await?,
             ("delete", _) => tables::delete(conn, &r.tbl, s, &r.pk).await?,
             _ => return Err(AppError::Validation(i18n::tr("sync-bad-row").into())),
         }

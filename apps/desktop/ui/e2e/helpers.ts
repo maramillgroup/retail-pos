@@ -274,6 +274,15 @@ export async function openMore(scope: Page | Locator) {
   await scope.getByRole("button", { name: /^Ещё поля/ }).click();
 }
 
+/** Посчитано ровно столько, сколько должно быть: в кассе бывает остаток прошлой смены магазина (ADR-0141). Возвращает введённое. */
+export async function countCash(close: Locator): Promise<string> {
+  const due = close.locator(".uk-rmk__row", { hasText: "Должно быть" }).locator("span").nth(1);
+  const field = close.getByLabel("Посчитано в кассе");
+  await field.fill((await due.innerText()).replace(/[^\d,]/g, ""));
+  await expect(close).toContainText("сходится");
+  return field.inputValue();
+}
+
 /** «Закрыть смену» в окне закрытия (ADR-0126); отложенные чеки удаляются. Возвращает номер закрытой смены. */
 export async function finishShift(page: Page): Promise<string> {
   const close = page.getByRole("dialog", { name: "Закрытие смены" });
