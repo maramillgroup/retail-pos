@@ -16,8 +16,10 @@ async function enter(page: Page) {
 }
 
 async function stockTab(page: Page, tab: string) {
-  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+  // «Поставщики» — в «Контрагентах» (ADR-0143).
+  const [section, tabs] = tab === "Поставщики" ? ["Контрагенты", "Разделы контрагентов"] : ["Склад", "Разделы склада"];
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: section }).click();
+  await page.getByRole("navigation", { name: tabs }).getByRole("link", { name: tab, exact: true }).click();
 }
 
 test("37, 315: узкое окно — после нажатия на значок меню наведение снова открывает меню, и оно на экране", async ({ page }) => {

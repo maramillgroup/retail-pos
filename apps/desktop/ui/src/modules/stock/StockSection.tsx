@@ -8,7 +8,6 @@ import { WriteoffDoc } from "./writeoff/WriteoffDoc";
 import { RevalueDoc } from "./revalue/RevalueDoc";
 import { ReceiptDoc } from "./receipt/ReceiptDoc";
 import { ImportExcel } from "./receipt/ImportExcel";
-import { Suppliers } from "./suppliers/Suppliers";
 import { Places } from "./places/Places";
 import { Inventory } from "./inventory/Inventory";
 import { InventoryDoc } from "./inventory/InventoryDoc";
@@ -28,10 +27,9 @@ export function stockTabs(env: Pick<StockEnv, "me">): (SectionTab & { href: stri
     ...(doc("receipts") ? [{ key: "receipts", label: KINDS.receipts.tab, href: stockHref("receipts") }] : []),
     ...(doc("writeoffs") ? [{ key: "writeoffs", label: KINDS.writeoffs.tab, href: stockHref("writeoffs") }] : []),
     ...(can(env, "stock.inventory.count") || can(env, "stock.inventory.post") ? [{ key: "inventory", label: tr("common.inventory"), href: stockHref("inventory") }] : []),
-    // Справочники — и тем, кто принимает товар, и тем, кто их ведёт (ADR-0081).
+    // Места — и тем, кто принимает товар, и тем, кто их ведёт (ADR-0081). Поставщики — в «Контрагентах» (ADR-0143).
     ...(doc("receipts") || can(env, "stock.places.manage") ? [{ key: "places", label: tr("common.storage_places"), href: stockHref("places") }] : []),
     ...(doc("revaluations") ? [{ key: "revaluations", label: KINDS.revaluations.tab, href: stockHref("revaluations") }] : []),
-    ...(doc("receipts") || can(env, "stock.suppliers.manage") ? [{ key: "suppliers", label: tr("common.suppliers"), href: stockHref("suppliers") }] : []),
   ];
   return tabs.length ? [...tabs, historyTab("stock")] : tabs;
 }
@@ -53,7 +51,6 @@ export function StockSection(env: StockEnv) {
   const open = tabs.some((t) => t.key === route.tab && t.href) ? route.tab : null;
   const names: Record<StockTab, string> = {
     products: tr("common.goods"),
-    suppliers: tr("common.suppliers"),
     places: tr("common.storage_places"),
     inventory: tr("common.inventory"),
     receipts: KINDS.receipts.tab,
@@ -78,8 +75,6 @@ export function StockSection(env: StockEnv) {
         <EmptyState text={tr("common.closed_for_role")} />
       ) : open === "history" ? (
         <History session={env.session} part="stock" title={tr("kit.stock")} storeName={env.me.store_name} onLock={env.onLock} />
-      ) : open === "suppliers" ? (
-        <Suppliers env={env} />
       ) : open === "places" ? (
         <Places env={env} />
       ) : open === "inventory" && route.id ? (

@@ -18,18 +18,18 @@ async function enter(page: Page, who = "Дарья С. — Владелец", pi
 }
 
 const TAB_KEYS: Record<string, string> = {
-  Товары: "products",
-  Приёмка: "receipts",
-  Списание: "writeoffs",
-  Переоценка: "revaluations",
-  "Места хранения": "places",
-  Поставщики: "suppliers",
+  Товары: "stock/products",
+  Приёмка: "stock/receipts",
+  Списание: "stock/writeoffs",
+  Переоценка: "stock/revaluations",
+  "Места хранения": "stock/places",
+  Поставщики: "partners/suppliers",
 };
 
 /** Вкладка склада по адресу: на узком окне часть вкладок — за краем ленты. */
 async function stockTab(page: Page, tab: string) {
   await page.evaluate((key) => {
-    window.location.hash = `#/stock/${key}`;
+    window.location.hash = `#/${key}`;
   }, TAB_KEYS[tab]);
 }
 
@@ -180,7 +180,7 @@ test("192–195: без связи — последние данные спис�
   }
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
   for (const tab of ["Приёмка", "Списание", "Места хранения", "Поставщики"]) {
-    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+    await stockTab(page, tab);
     await expect(page.getByRole("banner", { name: "Верхняя полоса" }).getByText(/^Нет связи · с \d\d:\d\d$/)).toBeVisible();
     await expect(page.getByRole("table", { name: caption[tab] }), tab).toBeVisible();
     // Одна общая отметка в верхней полосе, без второй красной в списке (193).
@@ -314,9 +314,9 @@ test("164, 165, 188, 191: на 1330 / 960 / 760 / 640 главные столб�
       }
     }
     // Вкладки склада (165, ADR-0036 п. 8): открытая видна целиком, у края со скрытыми вкладками — стрелка.
-    await stockTab(page, "Поставщики");
+    await stockTab(page, "Места хранения");
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    await expect(tabs.getByRole("link", { name: "Поставщики", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "Места хранения", exact: true })).toHaveAttribute("aria-current", "page");
     const check = () => tabs.evaluate((nav) => {
       const strip = nav.querySelector(".uk-stabs__strip");
       const cur = nav.querySelector('[aria-current="page"]');

@@ -27,6 +27,7 @@ import { PrintExport } from "../../print/PrintExport";
 import { stockHref } from "../../stock/kinds";
 import { OrderPanel } from "./OrderPanel";
 import { STEPS, allPicked, contactName, contactPhone, deliveryText, eventText, isActive, orderForms, orderFromText, orderNo, paymentText, pickedText, statusText, statusTone } from "./model";
+import { partnersHref } from "../../partners/links";
 
 const OTHER = tr("kit.other");
 
@@ -194,7 +195,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
         </>
       }
       fields={[
-        [tr("sales.customer"), d.customer_id && permissions.includes("sales.customers.view") ? <a className="uk-inv-link" href={`#/sales/customers/${d.customer_id}`}>{contactName(o)}</a> : contactName(o)],
+        [tr("sales.customer"), d.customer_id && permissions.includes("sales.customers.view") ? <a className="uk-inv-link" href={partnersHref("customers", d.customer_id)}>{contactName(o)}</a> : contactName(o)],
         [tr("suppliers.phone"), contactPhone(o)],
         [tr("orders.delivery"), [deliveryText(o.delivery), d.address].filter(Boolean).join(" · ")],
         [tr("common.comment"), o.comment ?? "—"],

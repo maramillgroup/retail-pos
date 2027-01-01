@@ -1,4 +1,5 @@
 import type { AiSource } from "../../api/client";
+import { partnersHref } from "../partners/links";
 
 export const CHAT_HASH = "#/assistant";
 export const KB_HASH = "#/assistant/kb";
@@ -37,8 +38,9 @@ export function sourceHref(s: AiSource): string | null {
     case "receipts":
     case "writeoffs":
     case "revaluations":
-    case "suppliers":
       return `#/stock/${s.kind}`;
+    case "suppliers":
+      return partnersHref("suppliers");
     default:
       return null;
   }

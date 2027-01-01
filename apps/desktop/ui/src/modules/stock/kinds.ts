@@ -19,7 +19,7 @@ export function namesCell(items: string[]): string {
 }
 
 /** Вкладки раздела «Склад» (ТЗ 9.4). */
-export type StockTab = DocKind | "products" | "suppliers" | "places" | "inventory" | "history";
+export type StockTab = DocKind | "products" | "places" | "inventory" | "history";
 
 export interface KindInfo {
   kind: DocKind;
@@ -106,7 +106,7 @@ export function stockRoute(hash: string): StockRoute {
   // Параметры после «?» (например, `#/stock/receipts?supplier=…`) — для фильтров списка, не для вкладки.
   const parts = hash.replace(/^#\/?/, "").split("?")[0].split("/");
   // «Склад» без вкладки — «Товары», первая вкладка раздела (макет SectionTabs).
-  const tab = (["products", "receipts", "writeoffs", "revaluations", "suppliers", "places", "inventory", "history"] as const).find((t) => t === parts[1]) ?? "products";
+  const tab = (["products", "receipts", "writeoffs", "revaluations", "places", "inventory", "history"] as const).find((t) => t === parts[1]) ?? "products";
   return { tab, id: parts[2] || null, sub: parts[3] || undefined };
 }
 

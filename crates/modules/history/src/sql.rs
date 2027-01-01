@@ -23,7 +23,6 @@ const fn sec(code: &'static str, part: &'static str, rights: &'static [Permissio
 pub const SECTIONS: [Section; 26] = [
     sec("checks", "sales", &[SalesReceiptsView]),
     sec("promos", "sales", &[SalesPromosManage]),
-    sec("customers", "sales", &[SalesCustomersView]),
     sec("orders", "sales", &[SalesOrdersManage]),
     sec("products", "stock", &[StockProductsView]),
     sec("receipts", "stock", &[StockReceiptDraft, StockReceiptPost]),
@@ -35,9 +34,10 @@ pub const SECTIONS: [Section; 26] = [
         "stock",
         &[StockPlacesManage, StockReceiptDraft, StockReceiptPost],
     ),
+    sec("customers", "partners", &[SalesCustomersView]),
     sec(
         "suppliers",
-        "stock",
+        "partners",
         &[StockSuppliersManage, StockReceiptDraft, StockReceiptPost],
     ),
     sec("cash", "money", &[MoneyCashView]),
@@ -77,7 +77,7 @@ pub fn ops(part: &str) -> &'static [(&'static str, &'static [&'static str])] {
         "sales" => &[
             ("sales", &["sale", "refund", "removed", "hold", "ask"]),
             ("docs", &["create", "update", "delete", "cancel"]),
-            ("files-pd", &["view_pd", "print", "export"]),
+            ("files", &["print", "export"]),
         ],
         "stock" => &[
             (
@@ -87,6 +87,10 @@ pub fn ops(part: &str) -> &'static [(&'static str, &'static [&'static str])] {
             ("posting", &["post", "unpost"]),
             ("count", &["count", "place", "manual", "regrade", "resp", "review"]),
             ("files", &["print", "export"]),
+        ],
+        "partners" => &[
+            ("docs", &["create", "update", "delete"]),
+            ("files-pd", &["view_pd", "print", "export"]),
         ],
         "money" => &[
             ("shift", &["open", "close", "zreport", "move"]),
@@ -128,7 +132,7 @@ const SEC: &str = "CASE
     WHEN a.entity IN ('shift_staff', 'payroll_closings') THEN 'pay'
     WHEN a.entity = 'users' THEN CASE WHEN x.event IN ('scheme', 'scheme_delete', 'timesheet', 'advance', 'payout', 'bonus',
         'deduction', 'pay_cancel') THEN 'pay' ELSE 'employees' END
-    WHEN a.entity = 'stores' THEN CASE WHEN x.event = 'look' THEN 'look' WHEN x.event = 'sales' THEN 'custset'
+    WHEN a.entity = 'stores' THEN CASE WHEN x.event = 'look' THEN 'look' WHEN x.event = 'sales' THEN 'general'
         WHEN a.diff ? 'security' THEN 'security' ELSE 'company' END
     WHEN a.entity = 'customer_settings' THEN 'custset'
     WHEN a.entity = 'settings' THEN CASE WHEN a.diff ? 'ai' THEN 'assistant'

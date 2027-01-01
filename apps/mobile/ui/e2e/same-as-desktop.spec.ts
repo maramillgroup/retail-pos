@@ -262,7 +262,7 @@ test("6: заказ — «Не хватает» в списке", async () => {
 });
 
 test("11, 12: поставщик — приёмки; покупатель — согласие и скидка", async () => {
-  await open("#/stock/suppliers");
+  await open("#/partners/suppliers");
   await rows().first().click();
   await chip("Закупки").click();
   await expect(fact("Последняя приёмка")).toContainText(/\d\d\.\d\d\.\d{4}/);
@@ -271,7 +271,7 @@ test("11, 12: поставщик — приёмки; покупатель — с
   await fits(page, "приёмки поставщика");
   await rows().first().click();
   await expect.poll(hashOf).toMatch(/^#\/stock\/receipts\//);
-  await open("#/sales/customers");
+  await open("#/partners/customers");
   await rows().first().click();
   await expect(fact("Скидка ко дню рождения")).toBeVisible();
   await chip("Регистрация и согласие").click();

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { movedHash } from "@desktop/modules/partners/links";
 
 /**
  * Переходы: адрес экрана — тот же `#/…`, что у программы для компьютера, поэтому ссылки из уведомлений, поиска и
@@ -17,11 +18,14 @@ const numberOf = (): number | null => (window.history.state as { n?: number } | 
 
 /** До остальных обработчиков адреса: лист закрывается, а экран под ним остаётся. */
 export function installNav() {
+  window.history.replaceState({ n: 0 }, "", movedHash(window.location.hash) ?? undefined);
   current = window.location.hash;
-  window.history.replaceState({ n: 0 }, "");
   window.addEventListener(
     "hashchange",
     (e) => {
+      // Прежний адрес покупателей и поставщиков — экран «Контрагентов» (ADR-0143).
+      const moved = movedHash(window.location.hash);
+      if (moved) window.history.replaceState(window.history.state, "", moved);
       const n = numberOf();
       const top = layers.at(-1);
       // Камера из списка — сама и экран, и окно: её крестик ведёт «Назад», и удерживать его нельзя (замечание 902).

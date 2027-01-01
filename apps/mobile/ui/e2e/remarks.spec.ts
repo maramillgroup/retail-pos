@@ -62,14 +62,14 @@ test("1102, 1106: «Добавить товар» — количество и н
 });
 
 test("1105, 1125: сообщение называет то, что добавили; телефон поставщика виден целиком", async () => {
-  await open("#/stock/suppliers?new=1");
+  await open("#/partners/suppliers?new=1");
   // Android и iPhone проверяются на одной базе, а второй поставщик с тем же названием не добавится.
   const name = `Пробный поставщик ${Date.now() % 100000}`;
   await page.getByLabel("Название").first().fill(`ТОО «${name} с длинным названием»`);
   await page.getByLabel("Телефон").first().fill("7011234567");
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Поставщик добавлен")).toBeVisible();
-  await open("#/stock/suppliers");
+  await open("#/partners/suppliers");
   const sub = page.locator(".m-row", { hasText: name }).locator(".m-row__b > span").first();
   await expect(sub).toContainText("+7 701 123 45 67");
   expect(await sub.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);

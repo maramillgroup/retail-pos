@@ -51,6 +51,7 @@ describe("общий поиск: разделы и настройки — по �
   const owner: Pick<Me, "menu" | "permissions"> = {
     menu: [
       { section: "stock", title: "Склад" },
+      { section: "partners", title: "Контрагенты" },
       { section: "settings", title: "Настройки" },
     ],
     permissions: ["stock.products.view", "stock.receipt.draft", "settings.company", "settings.roles"],
@@ -60,6 +61,9 @@ describe("общий поиск: разделы и настройки — по �
   it("раздел, вкладка, карточка настроек", () => {
     expect(titles(owner, "склад")).toEqual(["Склад"]);
     expect(titles(owner, "постав")).toEqual(["Поставщики"]);
+    // ADR-0143: раздел — по названию, поставщики — по новому адресу.
+    expect(findPages(pagesOf(owner), "контрагенты")[0]?.rows.map((r) => r.href)).toEqual(["#/partners", "#/settings/customers"]);
+    expect(findPages(pagesOf(owner), "постав")[0]?.rows[0].href).toBe("#/partners/suppliers");
     expect(titles(owner, "принтер")).toEqual(["Принтер этикеток", "Чековый принтер", "Печать"]);
     expect(titles(owner, "настройки роли")).toEqual(["Роли и права"]);
     expect(titles(owner, "п")).toEqual([]);
@@ -69,10 +73,10 @@ describe("общий поиск: разделы и настройки — по �
     expect(row("часы работы")).toEqual([["Магазин", "Часы работы"]]);
     // «Запуск программы» — во «Внешнем виде» (ADR-0112).
     expect(findPages(pagesOf(owner), "запуск программы")[0]?.rows.map((r) => r.href)).toEqual(["#/settings/look"]);
-    // Числа — в «Общих», продажи — с покупателями, отвязка — в «Устройствах»; на телефоне «Этого компьютера» нет.
+    // Числа и продажи — в «Общих», отвязка — в «Устройствах»; на телефоне «Этого компьютера» нет.
     const hrefs = (q: string, phone = false) => findPages(pagesOf(owner, phone), q)[0]?.rows.map((r) => r.href) ?? [];
     expect(hrefs("числа и округление")[0]).toBe("#/settings/general");
-    expect(hrefs("продажи сотрудников")).toEqual(["#/settings/customers"]);
+    expect(hrefs("продажи сотрудников")).toEqual(["#/settings/general"]);
     expect(hrefs("этот компьютер")).toEqual(["#/settings/security/devices"]);
     expect(hrefs("этот компьютер", true)).toEqual([]);
     expect(hrefs("устройства магазина")).toEqual([]);
@@ -181,18 +185,18 @@ describe("список, открытый из общего поиска", () => 
   });
 
   it("карточка строки из адреса открывается один раз", () => {
-    window.history.replaceState(null, "", "#/stock/suppliers?q=1&id=b");
+    window.history.replaceState(null, "", "#/partners/suppliers?q=1&id=b");
     const open = vi.fn();
     const { rerender } = renderHook(({ rows }: { rows?: string[] }) => useLinkedRow(rows, (r) => r, open), { initialProps: {} as { rows?: string[] } });
     expect(open).not.toHaveBeenCalled();
     rerender({ rows: ["a", "b"] });
     rerender({ rows: ["b"] });
     expect(open.mock.calls).toEqual([["b"]]);
-    expect(window.location.hash).toBe("#/stock/suppliers?q=1");
+    expect(window.location.hash).toBe("#/partners/suppliers?q=1");
   });
 
   it("556: карточка, открытая в списке, возвращается с «Назад»; закрытая — нет", () => {
-    window.history.replaceState({ retailNav: 3 }, "", "#/stock/suppliers");
+    window.history.replaceState({ retailNav: 3 }, "", "#/partners/suppliers");
     const open = vi.fn();
     type P = { id: string | null; rows?: string[] };
     const mount = () => renderHook(({ id, rows }: P) => useKeptCard("suppliers", id, rows, (r) => r, open), { initialProps: { id: null } as P });

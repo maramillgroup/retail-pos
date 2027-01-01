@@ -2,6 +2,7 @@ import type { Me } from "@desktop/api/client";
 import type { Section } from "@desktop/api/generated/Section";
 import { KB_HASH, TICKETS_HASH } from "@desktop/modules/assistant/links";
 import { historyTab, type HistoryPart } from "@desktop/modules/history/model";
+import { partnersTabs } from "@desktop/modules/partners/PartnersSection";
 import { settingsTabs } from "@desktop/modules/settings/tabs";
 import { stockTabs } from "@desktop/modules/stock/StockSection";
 import { tr } from "../i18n";
@@ -28,9 +29,10 @@ export function tabsOf(me: Me, section: Section): TabItem[] {
       return withHistory([
         ["checks", tr("sales.checks"), "#/sales/checks", can("sales.receipts.view")],
         ["promos", tr("sales.promos"), "#/sales/promos", can("sales.promos.manage")],
-        ["customers", tr("common.customers"), "#/sales/customers", can("sales.customers.view")],
         ["orders", tr("sales.online_orders"), "#/sales/orders", can("sales.orders.manage")],
       ], "sales");
+    case "partners":
+      return partnersTabs(me);
     case "money":
       return withHistory([
         ["cash", tr("kit.till"), "#/money/cash", can("money.cash.view")],

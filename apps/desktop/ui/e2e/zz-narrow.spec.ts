@@ -43,8 +43,8 @@ test("890 px: поиск виден, «Фильтры», ⚙ и «Поделит
   await expect(tabs.getByRole("button", { name: "Вкладки левее" })).toHaveCount(0);
   await tabs.getByRole("button", { name: "Вкладки правее" }).click();
   await expect(tabs.getByRole("button", { name: "Вкладки левее" })).toBeVisible();
-  await tabs.getByRole("link", { name: "Поставщики", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Где вы" })).toContainText("Поставщики");
+  await tabs.getByRole("link", { name: "История", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Где вы" })).toContainText("История");
   // Текущая часть пути — словом, а не одной буквой (замечание 29 к b1.3).
   const last = page.getByRole("navigation", { name: "Где вы" }).locator('[aria-current="page"]');
   expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);

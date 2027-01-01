@@ -17,8 +17,10 @@ async function enter(page: Page) {
 }
 
 async function stockTab(page: Page, tab: string) {
-  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: tab, exact: true }).click();
+  // «Поставщики» — в «Контрагентах» (ADR-0143).
+  const [section, tabs] = tab === "Поставщики" ? ["Контрагенты", "Разделы контрагентов"] : ["Склад", "Разделы склада"];
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: section }).click();
+  await page.getByRole("navigation", { name: tabs }).getByRole("link", { name: tab, exact: true }).click();
 }
 
 const found = (page: Page) => page.getByRole("status").filter({ hasText: /^(Найдено|Всего):/ });
@@ -175,8 +177,8 @@ test("§8.6 «нет связи», 141–143, 313: данные остаются
   await expect(table).toBeVisible();
   // Сервер недоступен целиком: и запросы экрана, и проверка связи.
   await page.route("**/api/v1/**", (r) => r.abort("internetdisconnected"));
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики", exact: true }).click();
-  await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Товары", exact: true }).click();
+  await stockTab(page, "Поставщики");
+  await stockTab(page, "Товары");
   // 313: индикатор в верхней полосе, без плашки поверх страницы; короткое уведомление о потере связи.
   const top = page.getByRole("banner", { name: "Верхняя полоса" });
   const dot = top.getByRole("img", { name: /^Нет связи · с \d\d:\d\d$/ });

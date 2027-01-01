@@ -38,9 +38,9 @@ describe("покупатели (ADR-0066)", () => {
 
   it("общий поиск: находка ведёт в карточку, раздел — только с правом", () => {
     const hit = { kind: "customer", id: "c1", name: "Серикова Айжан", notes: ["+77012345678"], number: null, at: null, amount: null, qty: null, sizes: [], places: [], sku_id: null, status: null };
-    expect(hitRow(hit)).toMatchObject({ title: "Серикова Айжан", sub: "+7 701 234 56 78", href: "#/sales/customers/c1" });
-    const menu = [{ section: "sales", title: "Продажи" }] as Parameters<typeof pagesOf>[0]["menu"];
-    const has = (permissions: string[]) => pagesOf({ menu, permissions }).some((p) => p.href === "#/sales/customers");
+    expect(hitRow(hit)).toMatchObject({ title: "Серикова Айжан", sub: "+7 701 234 56 78", href: "#/partners/customers/c1" });
+    const menu = [{ section: "partners", title: "Контрагенты" }] as Parameters<typeof pagesOf>[0]["menu"];
+    const has = (permissions: string[]) => pagesOf({ menu, permissions }).some((p) => p.href === "#/partners/customers");
     expect(has(["sales.customers.view"])).toBe(true);
     expect(has(["sales.receipts.view"])).toBe(false);
   });

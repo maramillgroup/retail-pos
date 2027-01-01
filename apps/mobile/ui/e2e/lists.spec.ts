@@ -16,7 +16,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 
 test("карточки: первая строка каждого списка открывается, все вкладки без ошибок, «Назад» возвращает в список", async () => {
-  for (const list of ["stock/products", "stock/receipts", "stock/writeoffs", "stock/revaluations", "stock/suppliers", "sales/customers", "staff/employees"]) {
+  for (const list of ["stock/products", "stock/receipts", "stock/writeoffs", "stock/revaluations", "partners/suppliers", "partners/customers", "staff/employees"]) {
     await open(`#/${list}`);
     const row = page.locator(".m-rows .m-row").first();
     await expect(row, list).toBeVisible();
@@ -69,7 +69,7 @@ test("«История» раздела: строка открывает кар�
 
 test("«+»: форма новой записи открывается и закрывается", async () => {
   for (const [at, title] of [
-    ["stock/suppliers?new=1", "Новый поставщик"],
+    ["partners/suppliers?new=1", "Новый поставщик"],
     ["stock/places?new=place", "Новое место"],
     ["stock/places?new=rack", "Новый стеллаж"],
     ["sales/promos?new=1", "Новая акция"],
@@ -153,12 +153,21 @@ test("1418: документ, этикетки и Excel уходят файло�
   expect(book.head.slice(0, 2)).toBe("PK");
 });
 
-test("люди: вправо — «Позвонить», влево — WhatsApp", async () => {
+test("ADR-0143: прежние адреса покупателей и поставщиков открывают «Контрагентов»", async () => {
   await open("#/stock/suppliers");
+  await expect(page).toHaveURL(/#\/partners\/suppliers$/);
+  await expect(page.locator(".m-rows .m-row").first()).toBeVisible();
+  await open("#/sales/customers");
+  await expect(page).toHaveURL(/#\/partners\/customers$/);
+  await expect(page.getByRole("navigation", { name: "Контрагенты", exact: true }).getByRole("button")).toHaveText(["Покупатели", "Поставщики", "История"]);
+});
+
+test("люди: вправо — «Позвонить», влево — WhatsApp", async () => {
+  await open("#/partners/suppliers");
   await swipe(page, page.locator(".m-rows .m-row").first(), 90);
   await expect(side("left").getByRole("button")).toHaveText(["Позвонить"]);
   await open("#/home");
-  await open("#/sales/customers");
+  await open("#/partners/customers");
   await swipe(page, page.locator(".m-rows .m-row").first(), -90);
   await expect(side("right").getByRole("button")).toHaveText(["WhatsApp"]);
 });
@@ -425,7 +434,7 @@ test("вид списков: поля и фото строки выбирают 
 });
 
 test("«Изменить» в карточке: сразу поля, «Назад» и «Сохранить» возвращают к карточке", async () => {
-  for (const list of ["staff/employees", "stock/suppliers", "sales/customers"]) {
+  for (const list of ["staff/employees", "partners/suppliers", "partners/customers"]) {
     await open(`#/${list}`);
     await page.locator(".m-rows .m-row").last().click();
     const edit = actions(page).getByRole("button", { name: "Изменить" });
@@ -518,7 +527,7 @@ test("длинный список рисуется порциями, «Наза�
 
 test("клавиатура телефона сама не открывается: курсор — только по касанию поля (замечание 950)", async () => {
   const typing = () => page.evaluate(() => document.activeElement?.matches("input, textarea") ?? false);
-  for (const hash of ["stock/suppliers?new=1", "stock/places?new=place", "sales/orders?new=1", "staff/employees?new=1"]) {
+  for (const hash of ["partners/suppliers?new=1", "stock/places?new=place", "sales/orders?new=1", "staff/employees?new=1"]) {
     await open(`#/${hash}`);
     await expect(page.locator(".m-desk input").first(), hash).toBeVisible();
     await page.waitForTimeout(300);
@@ -539,8 +548,8 @@ test("карточка и документ: все действия внизу �
     ["stock/receipts", ["Поделиться", "Отменить"]],
     ["stock/writeoffs", ["Поделиться", "Отменить"]],
     ["stock/revaluations", ["Поделиться", "Отменить"]],
-    ["stock/suppliers", ["Позвонить", "WhatsApp", "Изменить", "Удалить"]],
-    ["sales/customers", ["Позвонить", "WhatsApp", "Поделиться", "Изменить", "Удалить"]],
+    ["partners/suppliers", ["Позвонить", "WhatsApp", "Изменить", "Удалить"]],
+    ["partners/customers", ["Позвонить", "WhatsApp", "Поделиться", "Изменить", "Удалить"]],
   ] as const) {
     await open(`#/${list}`);
     const rows = page.locator(".m-rows .m-row");
@@ -565,7 +574,7 @@ test("«Поделиться»: кнопки на месте, даже когд�
 });
 
 test("окна отсчитываются от экрана и в прежних Safari: область экрана не меняет их отсчёт (замечания 960, 962)", async () => {
-  await open("#/stock/suppliers?new=1");
+  await open("#/partners/suppliers?new=1");
   const kinds = await page.evaluate(() => [".m-desk", "#root", ".m-app"].map((s) => getComputedStyle(document.querySelector(s) ?? document.body).containerType));
   expect(kinds).toEqual(["normal", "normal", "inline-size"]);
 });

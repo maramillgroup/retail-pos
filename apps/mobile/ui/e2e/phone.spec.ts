@@ -27,9 +27,9 @@ test("меню внизу и плитки: у владельца все разд
   const boxes = await bottom(page).getByRole("button").evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.left + r.width / 2]));
   expect(Math.max(...boxes.map((b) => b[0] ?? 0)) - Math.min(...boxes.map((b) => b[0] ?? 0))).toBeLessThan(1);
   expect(Math.abs((boxes[2]?.[1] ?? 0) - (page.viewportSize()?.width ?? 0) / 2)).toBeLessThan(1);
-  await expect(page.getByRole("navigation", { name: "Разделы" }).getByRole("button")).toHaveText(["Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Настройки"]);
+  await expect(page.getByRole("navigation", { name: "Разделы" }).getByRole("button")).toHaveText(["Продажи", "Склад", "Контрагенты", "Финансы", "Аналитика", "Персонал", "Настройки"]);
   await fits(page, "меню");
-  for (const section of ["Продажи", "Склад", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки"]) {
+  for (const section of ["Продажи", "Склад", "Контрагенты", "Финансы", "Аналитика", "Персонал", "Помощник", "Настройки"]) {
     if (section === "Помощник") await bottom(page).getByRole("button", { name: section }).click();
     else await tile(page, section);
     await expect(bottom(page), section).toBeVisible();

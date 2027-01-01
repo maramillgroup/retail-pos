@@ -15,9 +15,9 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => page.close());
 
-const LISTS = ["stock/products", "stock/receipts", "stock/writeoffs", "stock/repricing", "stock/inventory", "stock/places", "stock/suppliers", "sales/checks", "sales/customers", "sales/orders", "sales/promos", "money/cash", "money/expenses", "staff/employees", "staff/timesheet", "notifications"];
+const LISTS = ["stock/products", "stock/receipts", "stock/writeoffs", "stock/repricing", "stock/inventory", "stock/places", "partners/suppliers", "sales/checks", "partners/customers", "sales/orders", "sales/promos", "money/cash", "money/expenses", "staff/employees", "staff/timesheet", "notifications"];
 const PAGES = ["home", "money/profit", "analytics/overview", "analytics/goods", "analytics/stock", "analytics/sizes", "analytics/sellers", "settings", "settings/roles", "settings/look", "settings/notify", "settings/phone", "assistant"];
-const FORMS = ["sales/orders", "sales/promos", "sales/customers", "money/expenses", "staff/employees", "stock/places", "stock/suppliers"];
+const FORMS = ["sales/orders", "sales/promos", "partners/customers", "money/expenses", "staff/employees", "stock/places", "partners/suppliers"];
 
 for (const at of PAGES)
   test(`экран ${at}`, async () => {
