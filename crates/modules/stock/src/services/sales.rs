@@ -105,9 +105,12 @@ pub async fn free(conn: &mut PgConnection, store: Uuid, skus: &[Uuid], order: Op
     Ok(out)
 }
 
-/// Номер полной инвентаризации, которая сейчас идёт — здесь или на другом компьютере (ADR-0062): до её проведения касса
-/// не продаёт (ТЗ §7.1).
+/// Номер полной инвентаризации, которая сейчас идёт — здесь или на другом компьютере (ADR-0062) — и до проведения
+/// останавливает кассу. Пусто и тогда, когда касса по настройке магазина продаёт во время счёта (ADR-0147).
 pub async fn inventory_running(conn: &mut PgConnection, store: Uuid) -> AppResult<Option<i32>> {
+    if !crate::services::inventory::stops_sales(conn).await? {
+        return Ok(None);
+    }
     let here = crate::repo::inventory::running(conn, store, None)
         .await?
         .into_iter()

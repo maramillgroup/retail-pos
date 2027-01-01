@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, ColumnsMenu, DataTable, DocSection, Pill, SectionBar, StatusPill, StepFoot, type Column } from "@retail/ui-kit";
+import { Banner, Button, ColumnsMenu, DataTable, DocSection, Pill, SectionBar, StatusPill, StepFoot, type Column } from "@retail/ui-kit";
 import type { InventoryDiff, InventoryReview, InventoryView } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { can, productRows, type StockEnv } from "../env";
@@ -33,10 +33,12 @@ export function ReviewStep({ env, doc, review, run, onRecount, onPost }: { env: 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { rows, moved, suggest } = review;
   const chosen = rows.filter((r) => selected.has(diffKey(r)));
-  const shown = rows.filter((r) => filter === "all" || r.kind === filter);
+  const sold = rows.filter((r) => r.sold);
+  const shown = rows.filter((r) => filter === "all" || (filter === "sold" ? r.sold : r.kind === filter));
 
   const hint = (r: InventoryDiff) => {
     const size = r.size_label ?? "—";
+    if (r.sold) return tr("inventory.sold_during");
     if (r.kind === "regrade") return r.qty_diff < 0 ? tr("inventory.hint_box", { size, pair: r.pair_size ?? "—" }) : tr("inventory.hint_above");
     return r.regrade_off ? tr("inventory.hint_off", { pair: r.pair_size ?? "—" }) : null;
   };
@@ -66,6 +68,18 @@ export function ReviewStep({ env, doc, review, run, onRecount, onPost }: { env: 
 
   return (
     <>
+      {sold.length > 0 && (
+        <Banner
+          kind="info"
+          action={
+            <Button variant="text" onClick={() => onRecount({ skus: [...new Set(sold.map((r) => r.sku_id))], places: [] }, tr("inventory.note_recount"))}>
+              {tr("inventory.recount_sold")}
+            </Button>
+          }
+        >
+          <strong>{tr("inventory.sold_strong", { n: sold.length })}</strong> {tr(doc.kind === "full" ? "inventory.sold_text" : "inventory.sold_text_partial")}
+        </Banner>
+      )}
       <DocSection
         title={tr("inventory.diffs_count", { n: rows.length })}
         label={tr("inventory.diffs")}
@@ -92,6 +106,11 @@ export function ReviewStep({ env, doc, review, run, onRecount, onPost }: { env: 
                   {k === "surplus" ? tr("inventory.surplus") : DIFF_TEXT[k]} · {rows.filter((r) => r.kind === k).length}
                 </Pill>
               ))}
+              {sold.length > 0 && (
+                <Pill selected={filter === "sold"} onClick={() => setFilter("sold")}>
+                  {tr("inventory.sold_during")} · {sold.length}
+                </Pill>
+              )}
             </SectionBar>
             {shown.length === 0 ? (
               <div className="uk-ds__empty">{tr("kit.nothing_found")}</div>

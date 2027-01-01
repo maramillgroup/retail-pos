@@ -4,17 +4,17 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
-use contracts::api::Confirmation;
-use contracts::inventory::InventoryView;
+use contracts::inventory::{InventoryPost, InventoryView};
 use domain::stock::{BatchId, Ledger, ReceiptLine, Source, StockError};
 use domain::{Currency, Money};
 use module_core::audit::{Action, Confirmed};
+use module_core::links;
 use platform::{AppError, AppResult, Ctx, Db};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::calc::Regrade;
-use super::{Data, confirmed, deciding, load, result_rows, view_in};
+use super::{Data, by_owner, confirmed, deciding, load, result_rows, stops_sales, view_in};
 use crate::repo::documents as docs;
 use crate::repo::inventory::{self as r, Doc, ResultRow};
 use crate::repo::ledger as reg;
@@ -424,8 +424,49 @@ pub(super) async fn adjust(
     Ok(out)
 }
 
-pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>, anyway: bool) -> AppResult<InventoryView> {
-    let by = confirmed(db, ctx, c).await?;
+/// Полную проводят, когда кассы передали продажи за время счёта (ADR-0147): иначе проданное без связи станет недостачей и
+/// спишется ещё раз. Связь не вернуть — владелец проводит без этой кассы, отметка остаётся в документе. Продажи были
+/// остановлены — передавать нечего.
+async fn sales_arrived(conn: &mut PgConnection, d: &Doc, data: &Data, force: bool) -> AppResult<Option<String>> {
+    let started = data.counts.iter().map(|c| c.started_at).min();
+    if let Some((number, posted)) = r::other_full(conn, d.store_id, d.id, started).await? {
+        let n = contracts::numbering::text(number);
+        return Err(AppError::Conflict(if posted {
+            i18n::t!("inventory-full-already", n = n)
+        } else {
+            i18n::t!("inventory-full-second", n = n)
+        }));
+    }
+    if stops_sales(conn).await? {
+        return Ok(None);
+    }
+    if links::cut_off(conn, d.store_id).await? {
+        return Err(AppError::Conflict(i18n::tr("inventory-post-offline").to_owned()));
+    }
+    let Some(counted) = data.counts.iter().filter_map(|c| c.finished_at).max() else {
+        return Ok(None);
+    };
+    let names = links::unsent_registers(conn, d.store_id, counted).await?;
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let names: Vec<String> = names.into_iter().map(|n| format!("«{n}»")).collect();
+    let names = names.join(", ");
+    if force {
+        return Ok(Some(i18n::t!("inventory-audit-posted-without", names = names)));
+    }
+    Err(AppError::RegistersOffline(i18n::t!(
+        "inventory-sales-unsent",
+        names = names
+    )))
+}
+
+pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryPost, anyway: bool) -> AppResult<InventoryView> {
+    let c = input.confirmation.as_ref();
+    let by = match input.force {
+        true => by_owner(db, ctx, c).await?,
+        false => confirmed(db, ctx, c).await?,
+    };
     let user = ctx.user()?;
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let store = ctx.device()?.store_id;
@@ -433,6 +474,10 @@ pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>, anyway
     let d = deciding(&mut tx, ctx, id, "review").await?;
     here(&mut tx, ctx, id, anyway).await?;
     let data = load(&mut tx, &d).await?;
+    let mark = match d.kind.as_str() {
+        "full" => sales_arrived(&mut tx, &d, &data, input.force).await?,
+        _ => None,
+    };
     let at = now_micros();
     r::lock_reviews(&mut tx, store).await?;
     let rows = if d.kind == "full" {
@@ -455,7 +500,7 @@ pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>, anyway
         Action::Post,
         by,
         serde_json::json!({ "title": i18n::t!("inventory-title", n = contracts::numbering::text(d.number)), "doc_type": "inventory" }),
-        None,
+        mark.as_deref(),
     )
     .await?;
     let about = serde_json::json!({ "doc_id": id, "doc_type": "inventory", "number": d.number, "store_id": d.store_id,
@@ -466,7 +511,8 @@ pub async fn post(db: &Db, ctx: &Ctx, id: Uuid, c: Option<&Confirmation>, anyway
     Ok(v)
 }
 
-/// Полная: остатки становятся посчитанными, открытые строки «На проверке» закрываются.
+/// Полная: остатки становятся посчитанными, открытые строки «На проверке» закрываются. Размеры, проданные во время
+/// счёта и не пересчитанные, не списываются и не приходуются: их расхождения ждут решения «На проверке» (ADR-0147).
 async fn post_full(
     conn: &mut PgConnection,
     ctx: &Ctx,
@@ -481,25 +527,72 @@ async fn post_full(
     let short: Vec<Short> = plan
         .shortages
         .iter()
+        .filter(|(sku, _)| !plan.sold.contains(sku))
         .map(|(sku, qty)| Short {
             sku: *sku,
             qty: *qty,
             location: main.get(sku).copied().flatten(),
         })
         .collect();
+    let waiting = match plan.sold.is_empty() {
+        true => Costs::default(),
+        false => simulate(&mut *conn, ctx, d, data).await?,
+    };
+    let extra: Vec<(Uuid, i32)> = plan
+        .surpluses
+        .iter()
+        .filter(|(sku, _)| !plan.sold.contains(sku))
+        .copied()
+        .collect();
     let writeoff = write_off(&mut *conn, ctx, d, &short, by, at).await?;
-    let surplus = adjust(&mut *conn, ctx, d, &plan.surpluses, &plan.regrades, &found, at).await?;
+    let surplus = adjust(&mut *conn, ctx, d, &extra, &plan.regrades, &found, at).await?;
     let open: Vec<Uuid> = r::open_reviews(&mut *conn, d.store_id, None)
         .await?
         .iter()
         .map(|x| x.id)
         .collect();
-    r::close_reviews(conn, &open, "full", ctx.user()?, at, Some(d.id)).await?;
-    let costs = Costs {
+    r::close_reviews(&mut *conn, &open, "full", ctx.user()?, at, Some(d.id)).await?;
+    let mut costs = Costs {
         shortage: writeoff.map(|w| w.costs).unwrap_or_default(),
         surplus,
     };
-    Ok(result_rows(d.id, data, &costs))
+    let sold = |m: HashMap<Uuid, i64>| m.into_iter().filter(|(sku, _)| plan.sold.contains(sku));
+    costs.shortage.extend(sold(waiting.shortage));
+    costs.surplus.extend(sold(waiting.surplus));
+    let rows = result_rows(d.id, data, &costs);
+    let wait = rows
+        .iter()
+        .filter(|x| x.kind != "moved" && plan.sold.contains(&x.sku_id));
+    insert_reviews(conn, ctx, d, data, wait, at).await?;
+    Ok(rows)
+}
+
+/// Расхождения ждут решения «На проверке» — с тем, кто считал их место.
+async fn insert_reviews(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    d: &Doc,
+    data: &Data,
+    rows: impl Iterator<Item = &ResultRow>,
+    at: DateTime<Utc>,
+) -> AppResult<()> {
+    let due = at + Duration::days(REVIEW_DAYS);
+    let last = data.counts.iter().max_by_key(|c| c.finished_at).map(|c| c.counted_by);
+    for x in rows {
+        let place = x.location_fact.or(x.location_book);
+        let who = data
+            .counts
+            .iter()
+            .find(|c| Some(c.location_id) == place)
+            .map(|c| c.counted_by)
+            .or(last);
+        let mut row = x.clone();
+        if row.kind == "regrade" {
+            row.qty_diff = -row.qty_diff;
+        }
+        r::insert_review(&mut *conn, ctx.tenant_id, d.store_id, &row, who, at, due).await?;
+    }
+    Ok(())
 }
 
 /// Частичная: остатки прежние, расхождения ждут решения в «На проверке». Прежние строки посчитанных размеров
@@ -533,25 +626,10 @@ async fn post_partial(
     let by = ctx.user()?;
     r::close_reviews(&mut *conn, &again, "recount", by, at, Some(d.id)).await?;
     r::close_reviews(&mut *conn, &gone, "found", by, at, Some(d.id)).await?;
-    let due = at + Duration::days(REVIEW_DAYS);
-    let last = data.counts.iter().max_by_key(|c| c.finished_at).map(|c| c.counted_by);
     // Пересортица — одна строка: недостающий размер и его пара.
-    for x in rows
+    let wait = rows
         .iter()
-        .filter(|x| x.kind != "moved" && (x.kind != "regrade" || x.qty_diff < 0))
-    {
-        let place = x.location_fact.or(x.location_book);
-        let who = data
-            .counts
-            .iter()
-            .find(|c| Some(c.location_id) == place)
-            .map(|c| c.counted_by)
-            .or(last);
-        let mut row = x.clone();
-        if row.kind == "regrade" {
-            row.qty_diff = -row.qty_diff;
-        }
-        r::insert_review(&mut *conn, ctx.tenant_id, d.store_id, &row, who, at, due).await?;
-    }
+        .filter(|x| x.kind != "moved" && (x.kind != "regrade" || x.qty_diff < 0));
+    insert_reviews(conn, ctx, d, data, wait, at).await?;
     Ok(rows)
 }

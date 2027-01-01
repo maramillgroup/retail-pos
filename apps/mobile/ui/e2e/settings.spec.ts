@@ -52,9 +52,9 @@ test("вкладка — список страниц, внутри только 
     await back();
     await expect(entries()).toHaveCount(4);
   }
-  // «Общие» — числа и регион; «Продажи сотрудников» — там же (ADR-0143).
+  // «Общие» — числа, продажи сотрудников (ADR-0143), инвентаризация (ADR-0147) и регион.
   await open("#/settings/general");
-  await expect(entries()).toHaveText(["Числа и округление", "Продажи сотрудников", "Регион и язык"]);
+  await expect(entries()).toHaveText(["Числа и округление", "Продажи сотрудников", "Инвентаризация", "Регион и язык"]);
   await open("#/settings/company");
 });
 

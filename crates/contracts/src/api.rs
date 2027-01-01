@@ -552,6 +552,16 @@ pub struct SalesSettings {
     pub share_by: Option<String>,
 }
 
+/// «Настройки › Общие › Инвентаризация» (ADR-0147).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventorySettings {
+    /// Полная инвентаризация останавливает продажи и возвраты до проведения. Иначе касса продаёт, а проданное во время
+    /// счёта уходит на пересчёт.
+    #[serde(default)]
+    pub stop_sales: bool,
+}
+
 /// «Настройки › Печать › Чек» (ТЗ §10.3, ADR-0039 п. 2; замечание 376): общие для магазина — текст внизу чека,
 /// размер текста, логотип. Лента и принтер — настройка компьютера кассы.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

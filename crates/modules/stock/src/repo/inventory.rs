@@ -8,6 +8,8 @@ use platform::AppResult;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
+use crate::services::inventory::TillMove;
+
 /// Действующий счёт каждого места документов `$1`.
 const LATEST: &str = "SELECT x.* FROM (
         SELECT DISTINCT ON (c.document_id, c.location_id) c.* FROM inventory_counts c
@@ -535,6 +537,48 @@ pub async fn book_at(
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().collect())
+}
+
+/// Продажи и возвраты кассы после `since` — по размерам.
+pub async fn till_moves(
+    conn: &mut PgConnection,
+    store: Uuid,
+    since: DateTime<Utc>,
+) -> AppResult<HashMap<Uuid, Vec<TillMove>>> {
+    let rows: Vec<(Uuid, DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT sku_id, at, qty < 0 FROM stock_moves
+         WHERE store_id = $1 AND at > $2 AND source_type IN ('pos_sale', 'pos_return')",
+    )
+    .bind(store)
+    .bind(since)
+    .fetch_all(conn)
+    .await?;
+    let mut out: HashMap<Uuid, Vec<TillMove>> = HashMap::new();
+    for (sku, at, sale) in rows {
+        out.entry(sku).or_default().push(TillMove { at, sale });
+    }
+    Ok(out)
+}
+
+/// Другая полная магазина: идёт сейчас или проведена (`true`) после начала этого счёта. Без связи две полные могли
+/// начать на разных устройствах, а остатки исправляет одна.
+pub async fn other_full(
+    conn: &mut PgConnection,
+    store: Uuid,
+    doc: Uuid,
+    since: Option<DateTime<Utc>>,
+) -> AppResult<Option<(i32, bool)>> {
+    Ok(sqlx::query_as(
+        "SELECT COALESCE(number, 0), status = 'posted' FROM documents
+         WHERE store_id = $1 AND id <> $2 AND doc_type = 'inventory' AND inventory_kind = 'full'
+           AND (status IN ('counting', 'review') OR status = 'posted' AND posted_at > $3)
+         ORDER BY status = 'posted' DESC, number LIMIT 1",
+    )
+    .bind(store)
+    .bind(doc)
+    .bind(since)
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub async fn regrade_off(conn: &mut PgConnection, doc: Uuid) -> AppResult<HashSet<(Uuid, Uuid)>> {

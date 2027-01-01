@@ -243,6 +243,9 @@ pub struct InventoryDiff {
     pub regrade_off: bool,
     /// Строку «На проверке» отклонили: сосчитано так, но остаток прежний (ADR-0085).
     pub rejected: bool,
+    /// Размер продали или вернули во время счёта: его пересчитывают, иначе при проведении он уйдёт «На проверку»
+    /// (ADR-0147). Только при сверке.
+    pub sold: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -274,6 +277,15 @@ pub struct InventoryStart {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct InventoryRestart {
+    #[serde(default)]
+    pub force: bool,
+    pub confirmation: Option<Confirmation>,
+}
+
+/// Провести. `force` — владелец проводит полную, хотя касса передала не все продажи: отметка остаётся в документе.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryPost {
     #[serde(default)]
     pub force: bool,
     pub confirmation: Option<Confirmation>,

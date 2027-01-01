@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 /// Посчитанное место: `at` — «Место готово».
@@ -11,7 +11,36 @@ use uuid::Uuid;
 pub struct Place {
     pub id: Uuid,
     pub code: String,
+    pub started: DateTime<Utc>,
     pub at: DateTime<Utc>,
+}
+
+/// Продажа или возврат размера в кассе.
+#[derive(Clone, Copy, Debug)]
+pub struct TillMove {
+    pub at: DateTime<Utc>,
+    pub sale: bool,
+}
+
+/// Пару, которую примеряли, когда считали её место, на полке не нашли, а продали уже после «Место готово».
+const TRY_ON_MINUTES: i64 = 30;
+
+/// Расхождение могла дать касса (ADR-0147): размер продали или вернули, пока считали места, где он лежит, — или
+/// недостающую пару продали сразу после счёта. Где проданная пара была в момент сканирования, неизвестно.
+fn sold_during(item: &Item, diff: i32, places: &[Place], moves: &[TillMove]) -> bool {
+    let counted = || {
+        places
+            .iter()
+            .filter(|p| item.found.iter().any(|(f, _)| *f == p.id) || Some(p.id) == item.main)
+    };
+    let (Some(from), Some(to)) = (counted().map(|p| p.started).min(), counted().map(|p| p.at).max()) else {
+        return false;
+    };
+    let after = to + Duration::minutes(TRY_ON_MINUTES);
+    diff != 0
+        && moves
+            .iter()
+            .any(|m| m.at > from && (m.at <= to || diff < 0 && m.sale && m.at <= after))
 }
 
 /// Размер, который попадает в сверку.
@@ -78,6 +107,9 @@ pub struct Plan {
     pub regrades: Vec<Regrade>,
     /// Зачёты, которые сняли при сверке: их можно вернуть.
     pub regrades_off: Vec<Regrade>,
+    /// Размеры, проданные во время счёта: их расхождение не исправляется, а пересчитывается (ADR-0147). В зачёт
+    /// пересортицы не входят.
+    pub sold: HashSet<Uuid>,
     /// Размер, прежнее место, новое место.
     pub moved: Vec<(Uuid, Option<Uuid>, Uuid)>,
 }
@@ -89,6 +121,8 @@ pub struct Input<'a> {
     /// Остаток на момент сравнения.
     pub book: &'a HashMap<Uuid, i32>,
     pub off: &'a HashSet<(Uuid, Uuid)>,
+    /// Продажи и возвраты с начала счёта.
+    pub till: &'a HashMap<Uuid, Vec<TillMove>>,
 }
 
 pub fn plan(input: &Input<'_>) -> Plan {
@@ -114,6 +148,10 @@ pub fn plan(input: &Input<'_>) -> Plan {
             if d != 0 {
                 diffs.push((i, d));
             }
+            let moves = input.till.get(&i.sku).map_or(&[][..], Vec::as_slice);
+            if sold_during(i, d, input.places, moves) {
+                out.sold.insert(i.sku);
+            }
         }
         out.checked.push(Checked {
             sku: i.sku,
@@ -124,10 +162,11 @@ pub fn plan(input: &Input<'_>) -> Plan {
             suggest: suggest && i.main.is_some(),
         });
     }
+    let (sold, mut diffs): (Vec<_>, Vec<_>) = diffs.into_iter().partition(|(i, _)| out.sold.contains(&i.sku));
     out.regrades = offset(&mut diffs, |a, b| !input.off.contains(&(a, b)));
     // Что зачлось бы, если вернуть снятые зачёты, — только подсказка для сверки.
     out.regrades_off = offset(&mut diffs.clone(), |a, b| input.off.contains(&(a, b)));
-    for (i, d) in diffs {
+    for (i, d) in diffs.into_iter().chain(sold) {
         match d {
             0 => {}
             d if d < 0 => out.shortages.push((i.sku, -d)),
@@ -218,6 +257,7 @@ mod tests {
         Place {
             id: id(n),
             code: code.into(),
+            started: DateTime::from_timestamp((minute - 5) * 60, 0).unwrap_or_default(),
             at: DateTime::from_timestamp(minute * 60, 0).unwrap_or_default(),
         }
     }
@@ -242,6 +282,7 @@ mod tests {
             items,
             book: &book,
             off: &off,
+            till: &HashMap::new(),
         })
     }
 
@@ -331,6 +372,7 @@ mod tests {
             items: &items,
             book: &book,
             off: &HashSet::new(),
+            till: &HashMap::new(),
         });
         assert_eq!(p.shortages, [(id(11), 1)]);
     }
@@ -344,5 +386,59 @@ mod tests {
             "A1, A2, B1"
         );
         assert_eq!(t(&[]), "");
+    }
+
+    /// Продажа во время счёта места, между счётом двух мест размера и сразу после счёта — пересчёт; до счёта, спустя
+    /// время или без расхождения — нет.
+    #[test]
+    fn sold_during_the_count_is_recounted() {
+        // A1 считали с 5-й по 10-ю минуту, A2 — с 35-й по 40-ю.
+        let places = [place(1, "A1", 10), place(2, "A2", 40)];
+        let run = |i: Item, book: i32, minute: i64, sale: bool| {
+            let at = DateTime::from_timestamp(minute * 60, 0).unwrap_or_default();
+            let sku = i.sku;
+            plan(&Input {
+                full: true,
+                places: &places,
+                items: &[i],
+                book: &HashMap::from([(sku, book)]),
+                off: &HashSet::new(),
+                till: &HashMap::from([(sku, vec![TillMove { at, sale }])]),
+            })
+            .sold
+            .len()
+        };
+        let on_a1 = |qty: i32| item(11, 0, Some(1), 3, &[(1, qty)]);
+        assert_eq!(run(on_a1(3), 2, 7, true), 1, "отсканировали, потом продали");
+        assert_eq!(run(on_a1(2), 2, 7, true), 0, "сошлось");
+        assert_eq!(run(on_a1(1), 2, 3, true), 0, "продали до счёта");
+        assert_eq!(run(on_a1(1), 2, 20, true), 1, "примеряли во время счёта");
+        assert_eq!(run(on_a1(1), 2, 60, true), 0, "продали намного позже");
+        assert_eq!(
+            run(on_a1(3), 2, 20, true),
+            0,
+            "лишнюю пару продажа после счёта не объясняет"
+        );
+        assert_eq!(run(on_a1(1), 2, 20, false), 0, "вернули после счёта");
+        let both = item(11, 0, Some(1), 3, &[(1, 1), (2, 1)]);
+        assert_eq!(run(both, 3, 25, true), 1, "второе место ещё не считали");
+    }
+
+    #[test]
+    fn sold_size_is_not_offset() {
+        let p = [place(1, "A1", 10)];
+        let items = [item(37, 37, Some(1), 2, &[(1, 1)]), item(38, 38, Some(1), 0, &[(1, 1)])];
+        let at = DateTime::from_timestamp(7 * 60, 0).unwrap_or_default();
+        let r = plan(&Input {
+            full: true,
+            places: &p,
+            items: &items,
+            book: &HashMap::from([(id(37), 2)]),
+            off: &HashSet::new(),
+            till: &HashMap::from([(id(37), vec![TillMove { at, sale: true }])]),
+        });
+        assert!(r.regrades.is_empty());
+        assert_eq!((r.shortages, r.surpluses), (vec![(id(37), 1)], vec![(id(38), 1)]));
+        assert_eq!(r.sold, HashSet::from([id(37)]));
     }
 }
