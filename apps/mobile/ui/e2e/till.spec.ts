@@ -160,7 +160,7 @@ test("смешанная оплата: способ и наличная част
   await win(/^Чек № .+ проведён$/).getByRole("button", { name: "Готово" }).click();
 });
 
-test("скидка: сдвиг вправо раскрывает её под товаром, готовый процент — сразу PIN-код; набранная и не применённая не теряется", async () => {
+test("скидка: сдвиг вправо раскрывает её под товаром, готовый процент применяется сразу, PIN-код — перед оплатой; набранная и не применённая не теряется", async () => {
   await add();
   await expect.poll(due).toBeGreaterThan(0);
   const full = await due();
@@ -176,10 +176,18 @@ test("скидка: сдвиг вправо раскрывает её под т�
   await expect(page.getByRole("alert").first()).toBeVisible();
   await expect(win(/^Оплата/)).toHaveCount(0);
   await inline("Скидка").getByRole("button", { name: "10 %" }).click();
-  await sign();
   await expect(inline("Скидка")).toHaveCount(0);
   await expect.poll(due).toBe(full * 0.9);
-  await expect(goods().first()).toContainText("Скидка");
+  await expect(goods().first()).toContainText("Скидка ждёт подтверждения");
+  await fits(page, "скидка ждёт подтверждения");
+  await page.getByRole("button", { name: /^Оплатить/ }).click();
+  await expect(win("Ручная скидка")).toBeVisible();
+  await fits(page, "подтверждение скидок");
+  await sign();
+  await expect(win(/^Оплата/)).toBeVisible();
+  await page.goBack();
+  await expect(win(/^Оплата/)).toHaveCount(0);
+  await expect(goods().first()).not.toContainText("ждёт подтверждения");
   // «Назад» телефона сворачивает раскрытое, а не уходит из кассы.
   await page.getByRole("button", { name: /^Акция или скидка/ }).click();
   await expect(page.getByRole("button", { name: /^Акция или скидка/ })).toHaveAttribute("aria-expanded", "true");
