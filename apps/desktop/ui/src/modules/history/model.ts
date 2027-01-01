@@ -3,9 +3,10 @@ import type { HistoryCard, HistoryLink, HistoryOptions, HistoryQuery, HistoryRow
 import type { FilterDef } from "../../app/filters";
 import { tr, trForms } from "../../i18n";
 import { stockHref } from "../stock/kinds";
+import { partnersHref } from "../partners/links";
 
 /** «История» раздела (ADR-0135): отбор, подписи и состав карточки — одни на компьютере и на телефоне. */
-export type HistoryPart = "sales" | "stock" | "money" | "staff" | "settings";
+export type HistoryPart = "sales" | "stock" | "partners" | "money" | "staff" | "settings";
 
 /** Вкладка «История» — последняя в разделе. */
 export const historyTab = (part: HistoryPart) => ({ key: "history" as const, label: tr("common.history"), href: `#/${part}/history` });
@@ -84,14 +85,14 @@ export const relatedSub = (r: HistoryRow) => `${formatDateTime(r.at)}, ${userTex
 const OPENS: Record<string, (id: string) => string> = {
   check: (id) => `#/sales/checks/${id}`,
   promo: (id) => `#/sales/promos/${id}`,
-  customer: (id) => `#/sales/customers/${id}`,
+  customer: (id) => partnersHref("customers", id),
   order: (id) => `#/sales/orders/${id}`,
   product: (id) => stockHref("products", id),
   receipt: (id) => stockHref("receipts", id),
   writeoff: (id) => stockHref("writeoffs", id),
   revalue: (id) => stockHref("revaluations", id),
   inventory: (id) => stockHref("inventory", id),
-  supplier: (id) => `#/stock/suppliers?id=${id}`,
+  supplier: (id) => `${partnersHref("suppliers")}?id=${id}`,
   shift: (id) => `#/money/shifts/${id}`,
   expense: (id) => `#/money/expenses?id=${id}`,
   employee: (id) => `#/staff/employees/${id}`,
@@ -102,8 +103,9 @@ export const linkHref = (l: HistoryLink | null) => (l && OPENS[l.kind]?.(l.id)) 
 
 /** Подразделы «Истории» по адресу экрана: к чему относится печать или выгрузка. */
 const SECTION_OF: Record<string, Record<string, string>> = {
-  sales: { "": "checks", checks: "checks", promos: "promos", customers: "customers", orders: "orders" },
-  stock: { "": "products", products: "products", receipts: "receipts", writeoffs: "writeoffs", revaluations: "revalue", inventory: "inventory", places: "places", suppliers: "suppliers" },
+  sales: { "": "checks", checks: "checks", promos: "promos", orders: "orders" },
+  stock: { "": "products", products: "products", receipts: "receipts", writeoffs: "writeoffs", revaluations: "revalue", inventory: "inventory", places: "places" },
+  partners: { customers: "customers", suppliers: "suppliers" },
   money: { "": "cash", cash: "cash", shifts: "cash", expenses: "expenses", profit: "profit" },
   staff: { "": "employees", employees: "employees", timesheet: "pay" },
   settings: { print: "print", roles: "roles", customers: "custset", company: "company" },

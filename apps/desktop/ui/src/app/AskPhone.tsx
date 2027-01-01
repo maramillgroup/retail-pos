@@ -115,7 +115,7 @@ export function AskWait({ about, first, onAgain, onAllowed, onClose }: { about: 
           ? [tr("ask.waiting"), tr("ask.sent_to", { at: hhmm(view.asked_at), names: view.to.join(", ") })]
           : [tr("ask.nobody"), tr("ask.waited")];
   return (
-    <PosModal title={tr(refused ? "ask.refused" : "ask.title")} width={480} onClose={onClose}>
+    <PosModal alone title={tr(refused ? "ask.refused" : "ask.title")} width={480} onClose={onClose}>
       <PosRow label={about.title} value={about.amount === null ? "" : formatMoney(about.amount)} strong />
       <div role="status">
         <PosNote>
@@ -137,8 +137,8 @@ export function AskWait({ about, first, onAgain, onAllowed, onClose }: { about: 
         )
       ) : (
         <>
-          <PosButton kind="go" onClick={onClose}>
-            {about.without ?? tr(waiting ? "ask.cancel" : "kit.close")}
+          <PosButton kind="go" onClick={about.without?.run ?? onClose}>
+            {about.without?.label ?? tr(waiting ? "ask.cancel" : "kit.close")}
           </PosButton>
           {waiting && about.without && (
             <PosButton kind="soft" onClick={onClose}>

@@ -123,7 +123,7 @@ test("логотип: загрузка, сдвиг и масштаб, запус
   await expect(page.locator(".uk-a4__hd img").first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".uk-a4__hd img")).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Продажи" }).click();
+  await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Контрагенты" }).click();
   await page.getByRole("link", { name: "Покупатели", exact: true }).click();
   await page.getByRole("button", { name: "Пригласить покупателя" }).click();
   await page.getByRole("menuitem", { name: "Пригласить по QR-коду" }).click();

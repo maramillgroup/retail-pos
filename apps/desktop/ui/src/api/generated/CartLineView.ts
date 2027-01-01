@@ -3,7 +3,11 @@
 /**
  * Строка корзины после расчёта сервера.
  */
-export type CartLineView = { sku_id: string, product_id: string, name: string, size_label: string | null, barcode: string | null, qty: number, price: number, discount: number, 
+export type CartLineView = { sku_id: string, product_id: string, name: string, article: string, 
+/**
+ * Заводской артикул — когда указан (ADR-0083).
+ */
+factory_article: string | null, size_label: string | null, barcode: string | null, qty: number, price: number, discount: number, 
 /**
  * Откуда скидка: `promo`, `birthday`, `manual`; без скидки — пусто.
  */
@@ -28,6 +32,10 @@ manual: number,
  * Предел скидки, с которым она разрешена, сотые доли процента: касса сравнивает его с пределами сотрудников.
  */
 manual_bp: number, 
+/**
+ * Ручная скидка строки ждёт подтверждения: его спрашивают один раз на весь чек, перед оплатой (ADR-0142).
+ */
+confirm: boolean, 
 /**
  * Товар оплаченного заказа: деньги уже получены, ручная скидка не действует (замечание 552).
  */

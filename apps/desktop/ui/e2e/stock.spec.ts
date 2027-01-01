@@ -32,7 +32,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
   test("приёмка: новый товар из формы, размеры диапазоном, итоги от сервера", async () => {
     await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
     const tabs = page.getByRole("navigation", { name: "Разделы склада" });
-    await expect(tabs.getByRole("link")).toHaveText(["Товары", "Приёмка", "Списание", "Инвентаризация", "Места хранения", "Переоценка", "Поставщики", "История"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Товары", "Приёмка", "Списание", "Инвентаризация", "Места хранения", "Переоценка", "История"]);
     // «Склад» открывается на «Товарах» (ADR-0026); товаров ещё нет — «Товаров пока нет», без «+» (товар создаётся в приёмке).
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Товары");
     await expect(page.getByText("Товаров пока нет — они появятся после первой приёмки")).toBeVisible();
@@ -45,8 +45,9 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await shots(page, "06-receipts-empty");
 
     // Поставщики (ADR-0016): пусто → новый поставщик → карточка → фильтры; затем он выбирается в приёмке.
-    await tabs.getByRole("link", { name: "Поставщики" }).click();
-    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Поставщики");
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Контрагенты" }).click();
+    await page.getByRole("navigation", { name: "Разделы контрагентов" }).getByRole("link", { name: "Поставщики" }).click();
+    await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Контрагенты›Поставщики");
     await expect(page.getByText("Поставщиков пока нет")).toBeVisible();
     await shots(page, "05a-suppliers-empty");
     // БИН — разные: одинаковый БИН сервер считает тем же поставщиком (замечание 14).
@@ -108,6 +109,7 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await shots(page, "05c-suppliers");
 
     // Места хранения (ADR-0016): пусто → стеллаж с новой зоной → новое место с описанием.
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Склад" }).click();
     await tabs.getByRole("link", { name: "Места хранения" }).click();
     await expect(page.getByRole("navigation", { name: "Где вы" })).toHaveText("Склад›Места хранения");
     await expect(page.getByText("Мест пока нет")).toBeVisible();
@@ -270,8 +272,8 @@ test.describe.serial("склад: приёмка, этикетки, списан
     await cancel.getByRole("button", { name: "Отмена" }).click();
 
     // Сводка поставщика после проведения (ADR-0016): 1 приёмка, закуп за год 60 000 ₸, дата приёмки.
-    await page.getByRole("navigation", { name: "Где вы" }).getByRole("link", { name: "Склад" }).click();
-    await page.getByRole("navigation", { name: "Разделы склада" }).getByRole("link", { name: "Поставщики" }).click();
+    await page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Контрагенты" }).click();
+    await page.getByRole("navigation", { name: "Разделы контрагентов" }).getByRole("link", { name: "Поставщики" }).click();
     const row = page.getByRole("table", { name: "Поставщики" }).getByRole("row", { name: /Обувь Опт/ });
     await expect(row).toContainText("+7 701 111 22 33");
     await expect(row).toContainText("60 000 ₸");

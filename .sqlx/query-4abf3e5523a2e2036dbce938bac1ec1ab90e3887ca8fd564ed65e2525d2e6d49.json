@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, v.label AS \"size_label?\", p.unit_code,\n                  p.sale_price, p.location_id, p.draft_doc_id\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE s.id = ANY($1)",
+  "query": "SELECT s.id AS sku_id, p.id AS product_id, p.name, p.article, p.factory_article, v.label AS \"size_label?\",\n                  p.unit_code, p.sale_price, p.location_id, p.draft_doc_id\n           FROM skus s\n           JOIN products p ON p.id = s.product_id\n           LEFT JOIN size_values v ON v.id = s.size_value_id\n           WHERE s.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -25,26 +25,31 @@
       },
       {
         "ordinal": 4,
-        "name": "size_label?",
+        "name": "factory_article",
         "type_info": "Text"
       },
       {
         "ordinal": 5,
-        "name": "unit_code",
+        "name": "size_label?",
         "type_info": "Text"
       },
       {
         "ordinal": 6,
+        "name": "unit_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
         "name": "sale_price",
         "type_info": "Int8"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "location_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "draft_doc_id",
         "type_info": "Uuid"
       }
@@ -62,9 +67,10 @@
       true,
       false,
       false,
+      false,
       true,
       true
     ]
   },
-  "hash": "9c29809a3cbb0e4c623421778ac65df5bfaec7bcba56ad3653f240199cb4dd1e"
+  "hash": "4abf3e5523a2e2036dbce938bac1ec1ab90e3887ca8fd564ed65e2525d2e6d49"
 }

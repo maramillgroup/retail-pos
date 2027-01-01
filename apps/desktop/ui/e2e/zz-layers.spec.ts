@@ -153,7 +153,7 @@ test.describe.serial("слои и нажатия", () => {
 
   test("20: после Esc и закрытия меню первый щелчок срабатывает (Chromium и WebKit)", async () => {
     await page.evaluate(() => {
-      window.location.hash = "#/stock/suppliers";
+      window.location.hash = "#/partners/suppliers";
     });
     await expect(page.getByRole("table", { name: "Поставщики" })).toBeVisible();
     // Страницу поставщика закрыли Esc — первый же щелчок по «Фильтры» открывает фильтры.

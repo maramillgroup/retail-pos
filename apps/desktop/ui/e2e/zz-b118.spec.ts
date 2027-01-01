@@ -154,7 +154,7 @@ test("Excel: похожий товар ждёт выбора; карточка �
 test("правка страницей: при прокрутке поля уходят под шапку «Отмена · Сохранить» и над ней не видны", async ({ page }) => {
   const call = await enter(page);
   await call("POST", "/catalog/suppliers", { name: `Шапка ${Date.now()}` });
-  await go(page, "#/stock/suppliers");
+  await go(page, "#/partners/suppliers");
   await page.getByRole("table", { name: "Поставщики" }).locator("tbody tr.uk-row").first().click();
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
   const head = page.locator(".uk-page .uk-sp__head").first();

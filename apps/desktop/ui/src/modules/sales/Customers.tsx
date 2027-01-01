@@ -27,10 +27,11 @@ import { PrintExport, listForm } from "../print/PrintExport";
 import { InviteDialog } from "./SignupInvite";
 import { customerFilters, customerQuery, NO_CUSTOMER_FILTERS, type CustomerFilters } from "./customerFilters";
 import { CUSTOMER_FORMS, birthdayText, customerName, customersCount, sizesText } from "./customerModel";
+import { partnersHref } from "../partners/links";
 
 const LIST = "sales.customers";
 const BIRTHDAYS: [string, string, string] = trForms("customers.birthday_forms");
-/** «Продажи › Покупатели» (макет Customers, ADR-0066). Добавить покупателя сотрудник не может: он регистрируется сам. */
+/** «Контрагенты › Покупатели» (макет Customers, ADR-0066). Добавить покупателя сотрудник не может: он регистрируется сам. */
 export function Customers({ session, storeName, canSettings, onLock }: { session: string; storeName: string; canSettings: boolean; onLock: (reason: string | null) => void }) {
   const link = useLink();
   const today = todayIso();
@@ -190,7 +191,7 @@ export function Customers({ session, storeName, canSettings, onLock }: { session
         columns={columns}
         rows={pageRows}
         rowKey={(c) => c.id}
-        rowHref={(c) => `#/sales/customers/${c.id}`}
+        rowHref={(c) => partnersHref("customers", c.id)}
         rowLabel={customerName}
         sort={sort}
         onSortChange={(n) => {

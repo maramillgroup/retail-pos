@@ -148,7 +148,7 @@ test("553, 554, 556: поля приёмки в ряд, шапка правки 
 
   // 554: прокрутили — над шапкой и у её углов нет полей формы.
   await page.setViewportSize({ width: 1280, height: 420 });
-  await go(page, "#/stock/suppliers");
+  await go(page, "#/partners/suppliers");
   await page.getByRole("table", { name: "Поставщики" }).locator("tbody tr.uk-row").first().click();
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
   const form = page.locator(".uk-page > .uk-sp");
@@ -167,7 +167,7 @@ test("553, 554, 556: поля приёмки в ряд, шапка правки 
   // 556.
   await page.setViewportSize({ width: 1440, height: 900 });
   await go(page, "#/stock/receipts");
-  await go(page, "#/stock/suppliers");
+  await go(page, "#/partners/suppliers");
   const table = page.getByRole("table", { name: "Поставщики" });
   const name = (await table.locator("tbody tr").first().locator("td").nth(1).innerText()).trim();
   await table.locator("tbody tr").first().locator("td").nth(1).click();

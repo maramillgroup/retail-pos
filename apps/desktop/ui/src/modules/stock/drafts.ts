@@ -19,6 +19,9 @@ export async function deleteDraft(session: string, kind: DocKind, id: string): P
   }
 }
 
+/** Экраны телефона поверх документа: общий поиск и сканер. Закрыли их — снова документ. */
+const OVER = /^#\/(search|scan)(\?|$)/;
+
 /**
  * Пустой черновик (без строк) удаляется сам, когда с него уходят (ADR-0031 п. 6) — одинаково для всех документов:
  * «Переоценить», «+ Новый…», ушли не добавив товар — пустые черновики не копятся в списке.
@@ -33,9 +36,20 @@ export function useDropEmptyDraft(session: string, kind: DocKind, id: string, em
       if (deleted.has(id)) return;
       // Со своего же экрана на свой: приёмка → «Загрузить из Excel» и обратно — черновик ещё нужен (замечание 1149).
       if (window.location.hash.startsWith(stockHref(kind, id))) return;
-      const p = api.dropEmptyDraft(session, kind, id).catch(() => undefined);
-      dropping.add(p);
-      void p.finally(() => dropping.delete(p));
+      const drop = () => {
+        const p = api.dropEmptyDraft(session, kind, id).catch(() => undefined);
+        dropping.add(p);
+        void p.finally(() => dropping.delete(p));
+      };
+      if (!OVER.test(window.location.hash)) return drop();
+      // Открыли поиск: решает следующий экран. Вернулись в документ — черновик ещё нужен.
+      const next = () => {
+        if (OVER.test(window.location.hash)) return;
+        window.removeEventListener("hashchange", next, true);
+        if (!window.location.hash.startsWith(stockHref(kind, id))) drop();
+      };
+      // `true` — раньше экрана, который откроется: список должен дождаться удаления.
+      window.addEventListener("hashchange", next, true);
     },
     [session, kind, id],
   );

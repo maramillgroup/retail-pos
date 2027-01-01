@@ -2,7 +2,8 @@ import { numberText } from "./number";
 import { useBackdropClose } from "./backdrop";
 import { Icon, type IconName } from "./icons";
 import { Skeleton } from "./components";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { Code128 } from "./barcode";
 import { ConfirmDialog, type ConfirmBy } from "./confirm";
 import { DateField } from "./period";
@@ -342,6 +343,8 @@ export interface PosLine {
   disc: string;
   /** Откуда скидка: «акция «Осень»» — под названием. */
   promo?: string;
+  /** Скидка поставлена, её подтвердят перед оплатой. */
+  waits?: string;
   sum: string;
   /** Скидку на товар дать нельзя — почему (товар оплаченного заказа); кнопка «Скидка» неактивна. */
   noDisc?: string;
@@ -406,6 +409,7 @@ export function PosLines({
                   <b>{l.name}</b>
                   <small>{l.code}</small>
                   {l.promo && <span className="uk-rmk__promo">{l.promo}</span>}
+                  {l.waits && <span className="uk-rmk__waits">{l.waits}</span>}
                   {l.short && <span className="uk-rmk__short">{l.short}</span>}
                   {!l.short && <span className="uk-rmk__narrow">{l.stockText}</span>}
                   <span className="uk-rmk__disc-n">{disc(l)}</span>
@@ -555,6 +559,13 @@ export function PosKey({ label, keyName, tone, onClick }: { label: string; keyNa
 }
 
 /**
+ * Где показано окно кассы. `null` — окном, как на компьютере; `page` — страницей со стрелкой «Назад»; `inline` — на месте: в `slot`, а без него — там,
+ * где стоит (касса телефона, ADR-0145).
+ */
+export type PosFrame = { kind: "page" } | { kind: "inline"; slot?: HTMLElement | null };
+export const PosFrameContext = createContext<PosFrame | null>(null);
+
+/**
  * Окно кассы (макет RMK): затемнение, окно по центру (замечание 390), скругление 16 px, отступ 20×24, заголовок 20 px, «×» 44 px; Esc —
  * закрыть. `width` по макету — 520 / 560 / 640 / 900; `center` — крупнее (открытие смены, 28 px отступ).
  */
@@ -569,6 +580,7 @@ export function PosModal({
   view,
   noScan = true,
   typed,
+  alone,
 }: {
   title: string;
   width?: 480 | 520 | 560 | 640 | 900;
@@ -588,9 +600,14 @@ export function PosModal({
   noScan?: boolean;
   /** В первом поле набирают: на телефоне найденное — сразу под ним, над клавиатурой. */
   typed?: boolean;
+  /** Всегда окном: его ждут поверх любого экрана («Нужно разрешение»). */
+  alone?: boolean;
 }) {
   const id = useId();
   useRoom();
+  const around = useContext(PosFrameContext);
+  const frame = alone ? null : around;
+  const kind = frame?.kind;
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -607,18 +624,21 @@ export function PosModal({
       el.tabIndex = -1;
       el.addEventListener("blur", () => el.removeAttribute("tabindex"), { once: true });
     }
-    (field ?? go ?? el)?.focus();
+    // Страница и раскрытое на месте не открывают клавиатуру телефона сами.
+    if (!kind) (field ?? go ?? el)?.focus();
+    else if (kind === "page") el?.querySelector<HTMLElement>(".uk-rmk__modal-head button")?.focus({ preventScroll: true });
     // Esc закрывает только верхнее окно (окно PIN поверх окна кассы).
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || !close.current) return;
       const all = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
-      if (all[all.length - 1] === box.current) close.current();
+      if (kind === "inline" ? all.length === 0 : all[all.length - 1] === box.current) close.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      prev?.focus();
+      if (!kind) prev?.focus();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Окно не помещается по высоте — плотный вид (`data-tight`): закреплённые внизу кнопки не закрывают остальное, сколько
   // бы строк в нём ни было и какой бы ни был размер текста (замечание 1051).
@@ -636,19 +656,37 @@ export function PosModal({
     return () => watch.disconnect();
   }, [center]);
   useScanner(() => undefined, noScan);
-  const backdrop = useBackdropClose(view ? onClose : undefined);
+  const backdrop = useBackdropClose(view && !frame ? onClose : undefined);
+  const closeBtn = onClose && !aside && kind !== "page" && (
+    <button type="button" className="uk-rmk__close" aria-label={tr("kit.close")} onClick={onClose}>
+      <Icon name="close" size={20} strokeWidth={2} />
+    </button>
+  );
+  if (frame?.kind === "inline") {
+    const body = (
+      <section ref={box} className="uk-rmk__inline" aria-labelledby={id}>
+        <div className="uk-rmk__modal-head">
+          <h2 id={id}>{title}</h2>
+          {closeBtn}
+        </div>
+        {children}
+      </section>
+    );
+    return frame.slot === undefined ? body : frame.slot && createPortal(body, frame.slot);
+  }
   return (
-    <div className="uk-rmk__scrim" {...backdrop}>
+    <div className="uk-rmk__scrim" data-page={kind === "page" || undefined} {...backdrop}>
       <div ref={box} className="uk-rmk__modal" data-w={width} data-center={center ? "true" : undefined} data-typed={typed || undefined} role="dialog" aria-modal="true" aria-labelledby={id}>
         <div className="uk-rmk__modal-head">
+          {kind === "page" && onClose && (
+            <button type="button" className="uk-rmk__close" aria-label={tr("kit.back")} onClick={onClose}>
+              <Icon name="back" size={24} strokeWidth={2} />
+            </button>
+          )}
           {head}
           <h2 id={id}>{title}</h2>
           {aside}
-          {onClose && !aside && (
-            <button type="button" className="uk-rmk__close" aria-label={tr("kit.close")} onClick={onClose}>
-              <Icon name="close" size={20} strokeWidth={2} />
-            </button>
-          )}
+          {closeBtn}
         </div>
         {children}
       </div>

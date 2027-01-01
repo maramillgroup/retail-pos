@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, closeShift, leave, lockedScreen, login, opener, readSeed, register, tile, watch } from "./helpers";
+import { addGoods, bottom, closeShift, leave, lockedScreen, login, opener, part, readSeed, register, tile, watch } from "./helpers";
 
 // 1146, ADR-0113: на личном телефоне программа нигде не спрашивает, кто работает.
 let page: Page;
@@ -22,10 +22,9 @@ test("открытие смены и чек — без выбора сотруд
   await expect(win("Открытие смены").getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
   await win("Открытие смены").getByRole("button", { name: "Открыть смену" }).click();
   await expect(page.locator(".m-till").getByText(/^Смена № [^·]+$/)).toBeVisible();
-  await page.getByRole("searchbox").fill("кож");
-  await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^[1-9]/ }) }).first().click();
+  await addGoods(page, "кож", true);
   await expect(page.locator(".m-item")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /^Продавец/ })).toHaveCount(0);
+  await expect(page.getByText("Продавец", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Оплатить" }).click();
   await page.getByRole("dialog").last().getByRole("radio", { name: "Карта" }).click();
   const sent = page.waitForRequest((r) => r.url().endsWith("/pos/checks") && r.method() === "POST");
@@ -35,14 +34,14 @@ test("открытие смены и чек — без выбора сотруд
 });
 
 test("«На смене» и меню: отмечать некого, «Сменить сотрудника» и «Заблокировать» нет", async () => {
-  await page.getByRole("button", { name: "Действия со сменой" }).click();
-  const menu = page.getByRole("dialog").last();
-  await expect(menu.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
-  await menu.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await part(page, "Смена").click();
+  await expect(page.getByText("В кассе по программе", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Сменить сотрудника" })).toHaveCount(0);
   await page.getByRole("button", { name: "На смене: 1" }).click();
-  await expect(win("На смене").getByRole("button", { name: /^Закончить: / })).toBeVisible();
-  await expect(win("На смене").getByRole("button", { name: "Добавить" })).toHaveCount(0);
-  await win("На смене").getByRole("button", { name: "Закрыть" }).click();
+  const duty = page.getByRole("region", { name: "На смене", exact: true });
+  await expect(duty.getByRole("button", { name: /^Закончить: / })).toBeVisible();
+  await expect(duty.getByRole("button", { name: "Добавить" })).toHaveCount(0);
+  await duty.getByRole("button", { name: "Закрыть" }).click();
   await open("#/home");
   // Личный телефон: кружка сотрудника на «Главной» нет.
   await expect(page.locator(".m-me")).toHaveCount(0);

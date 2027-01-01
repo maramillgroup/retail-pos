@@ -17,7 +17,7 @@ import { useEnv, type Env } from "./env";
 import { phoneKit } from "./kit";
 
 /** Чьё действие выполнить: ключ — раздел списка, как в `LISTS`. */
-export type ActScreen = "stock/products" | "stock/receipts" | "stock/writeoffs" | "stock/revaluations" | "stock/inventory" | "sales/promos" | "sales/customers" | "sales/orders" | "money/cash" | "staff/employees";
+export type ActScreen = "stock/products" | "stock/receipts" | "stock/writeoffs" | "stock/revaluations" | "stock/inventory" | "sales/promos" | "partners/customers" | "sales/orders" | "money/cash" | "staff/employees";
 
 /** Действие записи прямо из списка или карточки: окно, проверки и PIN-код — с её экрана из программы для компьютера. */
 export const act = (env: Env, screen: ActScreen, id: string, icon: IconName, onDone?: () => void) =>
@@ -112,7 +112,7 @@ function screenOf({ session, me, onLock }: Env, screen: ActScreen, id: string): 
       return <InventoryDoc env={env} id={id} />;
     case "sales/promos":
       return <PromoScreen env={env} id={id} />;
-    case "sales/customers":
+    case "partners/customers":
       return <CustomerScreen {...own} />;
     case "sales/orders":
       return <OrderScreen {...own} />;

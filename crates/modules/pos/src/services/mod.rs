@@ -150,6 +150,8 @@ fn summary(c: r::SummaryRow) -> CheckSummary {
         at: c.at.to_rfc3339(),
         status: c.status,
         items: i32::try_from(c.items).unwrap_or(i32::MAX),
+        first: c.first,
+        returnable: c.returnable,
         total: c.total,
         cashier: name(Some(c.cashier_first), c.cashier_last),
         seller,
@@ -589,6 +591,8 @@ async fn price(
                 sku_id: l.sku_id,
                 product_id: info.map(|i| i.product_id).unwrap_or_default(),
                 name: info.map(|i| i.name.clone()).unwrap_or_default(),
+                article: info.map(|i| i.article.clone()).unwrap_or_default(),
+                factory_article: info.and_then(|i| i.factory_article.clone()),
                 size_label: info.and_then(|i| i.size_label.clone()),
                 barcode: None,
                 qty: l.qty,
@@ -602,6 +606,7 @@ async fn price(
                 reserved: free.map_or(0, |f| f.reserved),
                 manual: asked.manual,
                 manual_bp: i32::try_from(*needed).unwrap_or(i32::MAX),
+                confirm: false,
                 // Цена дня заказа есть только у товара заказа.
                 prepaid: a.price.is_some() && order.as_ref().is_some_and(|o| o.paid),
             }
@@ -670,7 +675,21 @@ pub async fn quote(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &QuoteInput
         birthday: input.birthday,
         order_id: input.order_id,
     };
-    let mut q = price(&mut tx, ctx, discounts, cur, &input.lines, buyer).await?.view;
+    let priced = price(&mut tx, ctx, discounts, cur, &input.lines, buyer).await?;
+    let known = match input.check_id {
+        Some(id) => r::approvals(&mut tx, id).await?,
+        None => Vec::new(),
+    };
+    let waiting: Vec<Uuid> = signed_discounts(&mut tx, ctx, &known, &priced.by_hand(), cur)
+        .await?
+        .pending
+        .iter()
+        .map(|l| l.sku_id)
+        .collect();
+    let mut q = priced.view;
+    for l in &mut q.lines {
+        l.confirm = waiting.contains(&l.sku_id);
+    }
     tx.commit().await?;
     // Окно оплаты: сдача с полученного и остаток картой — тоже сервер (ADR-0038 п. 9).
     let cash = input.cash_part.unwrap_or(q.total);
@@ -816,6 +835,66 @@ async fn small_enough(conn: &mut PgConnection, ctx: &Ctx, user_id: Uuid, lines: 
     Ok(free.is_some_and(|free| lines.iter().all(|l| l.manual_bp <= free)))
 }
 
+/// Что с подтверждением ручных скидок чека.
+struct SignedDiscounts<'a> {
+    /// Скидки, которые ещё никто не подтвердил, а сам вошедший дать не может.
+    pending: Vec<&'a CartLineView>,
+    /// Кто отвечает за остальные: подтвердивший, а без кода — вошедший.
+    by: Option<Confirmer>,
+    /// Подтверждение было, но товара в чеке стало меньше.
+    again: bool,
+}
+
+/// Ручную скидку ставят сразу, а подтверждают один раз на чек, перед оплатой (ADR-0142). Готова та строка, которую уже
+/// подтвердил сотрудник с достаточным пределом, и та, что роль разрешает вошедшему без кода.
+async fn signed_discounts<'a>(
+    conn: &mut PgConnection,
+    ctx: &Ctx,
+    known: &[r::ApprovalRow],
+    lines: &[&'a CartLineView],
+    cur: Currency,
+) -> AppResult<SignedDiscounts<'a>> {
+    let mut out = SignedDiscounts {
+        pending: Vec::new(),
+        by: None,
+        again: false,
+    };
+    if lines.is_empty() {
+        return Ok(out);
+    }
+    let me = ctx.user()?;
+    let mine = discount_limits(&mut *conn, me, lines, cur).await?;
+    for (l, my_max) in lines.iter().zip(mine) {
+        let was = known.iter().find(|a| a.kind == DISCOUNT && a.sku_id == l.sku_id);
+        if let Some(a) = was.filter(|a| l.discount <= a.discount) {
+            // Пар стало меньше — та же сумма может превысить предел подтвердившего.
+            let limits = discount_limits(&mut *conn, a.approved_by, &[*l], cur).await?;
+            let by = confirmed(a);
+            // Дана без кода — размер, до которого его не спрашивают, действует и для оставшихся пар.
+            let free = by != Confirmed::None || small_enough(&mut *conn, ctx, a.approved_by, &[*l]).await?;
+            if free && limits.iter().all(|max| l.discount <= *max) {
+                if out.by.as_ref().is_none_or(|b| b.by == Confirmed::None) {
+                    out.by = Some(Confirmer {
+                        by,
+                        user_id: a.approved_by,
+                    });
+                }
+                continue;
+            }
+            out.again = true;
+        }
+        if l.discount <= my_max && small_enough(&mut *conn, ctx, me, &[*l]).await? {
+            out.by.get_or_insert(Confirmer {
+                by: Confirmed::None,
+                user_id: me,
+            });
+            continue;
+        }
+        out.pending.push(*l);
+    }
+    Ok(out)
+}
+
 const DISCOUNT: &str = "discount";
 const NO_STOCK: &str = "no_stock";
 
@@ -902,6 +981,15 @@ pub async fn approve(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &ApproveI
     Ok(())
 }
 
+/// Подтверждение в магазине выключено — в истории чека его и нет (замечание 1029).
+fn confirmed(a: &r::ApprovalRow) -> Confirmed {
+    match a.confirmed_by.as_str() {
+        "badge" => Confirmed::Badge,
+        "none" => Confirmed::None,
+        _ => Confirmed::Pin,
+    }
+}
+
 /// Кто подтвердил заранее, если подтверждены все товары (`matches` — подходит ли запись товару).
 fn approved_by<T>(
     approvals: &[r::ApprovalRow],
@@ -913,12 +1001,7 @@ fn approved_by<T>(
         .map(|i| approvals.iter().find(|a| matches(i, a)))
         .collect::<Option<_>>()?;
     found.first().map(|a| Confirmer {
-        // Подтверждение в магазине выключено — в истории чека его и нет (замечание 1029).
-        by: match a.confirmed_by.as_str() {
-            "badge" => Confirmed::Badge,
-            "none" => Confirmed::None,
-            _ => Confirmed::Pin,
-        },
+        by: confirmed(a),
         user_id: a.approved_by,
     })
 }
@@ -1093,44 +1176,26 @@ pub async fn create_check(db: &Db, ctx: &Ctx, discounts: &Discounts, input: &Che
     let discounted = priced.by_hand();
     if !input.hold && !(discounted.is_empty() && q.shortages.is_empty()) {
         let known = r::approvals(&mut tx, input.id).await?;
-        // Пар стало меньше — та же сумма может превысить предел подтвердившего: тогда скидку задают ещё раз.
-        let mut allowed: Vec<(Uuid, Uuid)> = Vec::new();
-        for a in known.iter().filter(|a| a.kind == DISCOUNT) {
-            let line: Vec<&CartLineView> = discounted.iter().copied().filter(|l| l.sku_id == a.sku_id).collect();
-            let limits = discount_limits(&mut tx, a.approved_by, &line, cur).await?;
-            // Дана без кода — размер, до которого его не спрашивают, действует и для оставшихся пар.
-            let alone =
-                a.confirmed_by != Confirmed::None.as_str() || small_enough(&mut tx, ctx, a.approved_by, &line).await?;
-            if alone && line.iter().zip(&limits).all(|(l, max)| l.discount <= *max) {
-                allowed.push((a.approved_by, a.sku_id));
-            }
-        }
+        let signed = signed_discounts(&mut tx, ctx, &known, &discounted, cur).await?;
         tx.commit().await?;
-        if !discounted.is_empty() {
-            discounted_by = approved_by(&known, &discounted, |l, a| {
-                a.kind == DISCOUNT
-                    && a.sku_id == l.sku_id
-                    && l.discount <= a.discount
-                    && allowed.contains(&(a.approved_by, a.sku_id))
-            });
-            if discounted_by.is_none() {
-                let by = input.discount_confirmation.as_ref();
-                let over = known.iter().any(|a| {
-                    a.kind == DISCOUNT
-                        && discounted.iter().any(|l| l.sku_id == a.sku_id)
-                        && !allowed.contains(&(a.approved_by, a.sku_id))
-                });
-                let who = confirm_opt(db, ctx, Permission::PosDiscountManual, by, now)
-                    .await
-                    .map_err(|e| match e {
-                        AppError::ConfirmRequired if over => AppError::Validation(i18n::tr("discount-again").into()),
-                        other => other,
-                    })?;
-                let mut tx = db.tenant_tx(ctx.tenant_id).await?;
-                check_discount_limit(&mut tx, &who, &discounted, cur).await?;
-                tx.commit().await?;
-                discounted_by = Some(who);
-            }
+        discounted_by = signed.by;
+        if !signed.pending.is_empty() {
+            let who = confirm_opt(
+                db,
+                ctx,
+                Permission::PosDiscountManual,
+                input.discount_confirmation.as_ref(),
+                now,
+            )
+            .await
+            .map_err(|e| match e {
+                AppError::ConfirmRequired if signed.again => AppError::Validation(i18n::tr("discount-again").into()),
+                other => other,
+            })?;
+            let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+            check_discount_limit(&mut tx, &who, &signed.pending, cur).await?;
+            tx.commit().await?;
+            discounted_by = Some(who);
         }
         if !q.shortages.is_empty() {
             approved = approved_by(&known, &q.shortages, |s, a| {
@@ -1461,6 +1526,8 @@ async fn view_in(conn: &mut PgConnection, ctx: &Ctx, id: Uuid) -> AppResult<Chec
                 sku_id: l.sku_id,
                 product_id: l.product_id,
                 name: l.name,
+                article: l.article,
+                factory_article: l.factory_article,
                 size_label: l.size_label,
                 barcode: l.barcode,
                 qty: l.qty,

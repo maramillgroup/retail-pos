@@ -28,12 +28,16 @@ export const SETTINGS_AREAS: [SettingsArea, string][] = [
   ["system", tr("kit.system")],
 ];
 
+/** Группы «Ролей и прав»: ещё «Контрагенты», уведомлений у них нет (ADR-0143). */
+export type RoleArea = SettingsArea | "partners";
+const ROLE_AREAS: [RoleArea, string][] = [...SETTINGS_AREAS.slice(0, 2), ["partners", tr("kit.partners")], ...SETTINGS_AREAS.slice(2)];
+
 /** Группа, в которой показывается раздел уведомлений. */
 export const notifyArea = (section: string): SettingsArea => (section === "pos" || section === "orders" ? "sales" : section === "stock" || section === "staff" ? section : "system");
 
 /** Группы разделов — той же лентой с прокруткой влево и вправо, что и остальные вкладки. */
-export function AreaTabs({ label, value, onChange }: { label: string; value: SettingsArea; onChange: (a: SettingsArea) => void }) {
-  return <SectionTabs sub label={label} current={value} tabs={SETTINGS_AREAS.map(([key, title]) => ({ key, label: title }))} onSelect={(key) => onChange(key as SettingsArea)} />;
+export function AreaTabs({ label, value, onChange }: { label: string; value: RoleArea; onChange: (a: RoleArea) => void }) {
+  return <SectionTabs sub label={label} current={value} tabs={ROLE_AREAS.map(([key, title]) => ({ key, label: title }))} onSelect={(key) => onChange(key as RoleArea)} />;
 }
 
 /** Карточка типа: заголовок с цветной отметкой, пояснение и события. */

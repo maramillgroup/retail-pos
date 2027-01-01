@@ -38,7 +38,7 @@ const LISTS: [string, string][] = [
   ["#/stock/writeoffs", "Списания"],
   ["#/stock/revaluations", "Переоценки"],
   ["#/stock/products", "Товары"],
-  ["#/stock/suppliers", "Поставщики"],
+  ["#/partners/suppliers", "Поставщики"],
   ["#/sales/checks", "Чеки"],
   ["#/money/shifts", "Смены"],
   ["#/staff", "Сотрудники"],
@@ -69,7 +69,7 @@ test("805: при тексте 115 % в списках те же столбцы,
 
 test("801: «Изменения не сохранены» — «Продолжить правку» и «Не сохранять»", async ({ page }) => {
   await enter(page);
-  await go(page, "#/stock/suppliers");
+  await go(page, "#/partners/suppliers");
   await page.getByRole("table", { name: "Поставщики" }).getByRole("row").nth(1).click();
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
   const field = page.getByLabel("Контактное лицо");

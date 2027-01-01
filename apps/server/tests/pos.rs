@@ -628,6 +628,20 @@ async fn history_search_return_series_and_late_z() {
     }
     let recent = get(&app, &owner, "/api/v1/pos/checks/search").await;
     assert_eq!(recent.body.as_array().map(Vec::len), Some(1), "{:?}", recent.body);
+    // Касса телефона (ADR-0145): в строке чека — первый товар с размером, в товарах — артикулы; возврат предлагается, пока есть что вернуть.
+    let first = recent.body[0]["first"].as_str().unwrap().to_owned();
+    let line0 = &sale.body["lines"][0];
+    assert!(!line0["article"].as_str().unwrap().is_empty(), "{line0:?}");
+    assert!(line0.get("factory_article").is_some(), "{line0:?}");
+    assert_eq!(
+        first,
+        format!(
+            "{} · {}",
+            line0["name"].as_str().unwrap(),
+            line0["size_label"].as_str().unwrap()
+        )
+    );
+    assert_eq!(recent.body[0]["returnable"], json!(true));
     // Дата чека — по времени магазина (Алматы), а не UTC: вечером по UTC там уже завтра.
     let today: chrono::NaiveDate =
         sqlx::query_scalar("SELECT (now() AT TIME ZONE timezone)::date FROM tenants WHERE id = $1")
@@ -646,6 +660,16 @@ async fn history_search_return_series_and_late_z() {
     let ret = post(&app, &owner, "/api/v1/pos/returns", json!({ "id": Uuid::now_v7(), "original_check_id": a, "lines": [{ "line_id": line, "qty": 1 }], "reason_id": reason, "reason_text": null, "confirmation": pin(PIN) })).await;
     assert_eq!(ret.status, StatusCode::OK, "{:?}", ret.body);
     assert_eq!(ret.body["number"].as_i64(), Some(1));
+    let after = get(&app, &owner, "/api/v1/pos/checks/search").await;
+    let sold = after
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == json!(a))
+        .unwrap()
+        .clone();
+    assert_eq!(sold["returnable"], json!(false), "{sold:?}");
 
     // 273: история товара — продажа и возврат; «Продано за 30 дней» = 0.
     let card_id: Uuid = sqlx::query_scalar("SELECT product_id FROM skus WHERE id = $1")
@@ -1294,7 +1318,7 @@ async fn discount_limit_of_the_employee_who_confirms() {
         fewer.body["message"]
             .as_str()
             .unwrap()
-            .contains("Задайте скидку ещё раз"),
+            .contains("Подтвердите скидку ещё раз"),
         "{:?}",
         fewer.body
     );
@@ -1687,6 +1711,71 @@ async fn small_discount_goes_without_the_code() {
     let refused = sell(two, 480_000).await;
     assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", refused.body);
     let paid = sell(check, 240_000).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    t.drop().await;
+}
+
+/// ADR-0142: скидки ставятся сразу, код — один на все скидки чека, перед оплатой; без него сервер чек не проводит.
+#[tokio::test]
+async fn one_code_confirms_all_discounts_of_the_check() {
+    let t = TestDb::new().await;
+    let app = t.app();
+    let s = seed::demo(&t.db, "Демо", EMAIL, PASSWORD).await.unwrap();
+    let o = user(&s, RoleCode::Owner);
+    let (_, owner) = sign_in(&app, EMAIL, PASSWORD, o.user_id, &o.temporary_pin, PIN).await;
+    let (one, two, _) = receipt(&app, &owner).await;
+    let opened = post(&app, &owner, "/api/v1/pos/shifts/open", json!({ "cash_start": 0 })).await;
+    assert_eq!(opened.status, StatusCode::OK, "{:?}", opened.body);
+
+    let check = Uuid::now_v7();
+    let cart = |a: i64, b: i64| json!([{ "sku_id": one, "qty": 1, "discount": a }, { "sku_id": two, "qty": 1, "discount": b }]);
+    let waits = async |lines: Value| {
+        let q = post(
+            &app,
+            &owner,
+            "/api/v1/pos/quote",
+            json!({ "check_id": check, "lines": lines }),
+        )
+        .await;
+        assert_eq!(q.status, StatusCode::OK, "{:?}", q.body);
+        [0, 1].map(|i| q.body["lines"][i]["confirm"].as_bool().unwrap())
+    };
+    let sell = async |lines: Value, off: i64| {
+        let body = json!({ "id": check, "lines": lines,
+            "payments": [{ "method": "card", "amount": 4_800_000 - off, "cash_given": null }] });
+        post(&app, &owner, "/api/v1/pos/checks", body).await
+    };
+    assert_eq!(waits(cart(0, 0)).await, [false, false]);
+    assert_eq!(waits(cart(240_000, 480_000)).await, [true, true]);
+    let refused = sell(cart(240_000, 480_000), 720_000).await;
+    assert_eq!(refused.body["code"], "confirm_required", "{:?}", refused.body);
+
+    let ok = post(
+        &app,
+        &owner,
+        "/api/v1/pos/approvals",
+        json!({ "check_id": check, "kind": "discount", "lines": cart(240_000, 480_000), "confirmation": pin(PIN) }),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::NO_CONTENT, "{:?}", ok.body);
+    assert_eq!(waits(cart(240_000, 480_000)).await, [false, false]);
+    // Одну скидку увеличили после подтверждения — ждёт только она; уменьшили — подтверждение прежнее.
+    assert_eq!(waits(cart(250_000, 480_000)).await, [true, false]);
+    assert_eq!(waits(cart(100_000, 480_000)).await, [false, false]);
+    let refused = sell(cart(250_000, 480_000), 730_000).await;
+    assert_eq!(refused.status, StatusCode::PRECONDITION_REQUIRED, "{:?}", refused.body);
+
+    // До размера, заданного роли, код не нужен и подтверждать заранее нечего.
+    sqlx::query("UPDATE roles SET discount_free_bp = 1000")
+        .execute(&t.owner)
+        .await
+        .unwrap();
+    let small = Uuid::now_v7();
+    let body = json!({ "id": small, "lines": [{ "sku_id": one, "qty": 1, "discount": 240_000 }],
+        "payments": [{ "method": "card", "amount": 2_160_000, "cash_given": null }] });
+    let paid = post(&app, &owner, "/api/v1/pos/checks", body).await;
+    assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
+    let paid = sell(cart(240_000, 480_000), 720_000).await;
     assert_eq!(paid.status, StatusCode::OK, "{:?}", paid.body);
     t.drop().await;
 }

@@ -215,6 +215,9 @@ pub struct QuoteInput {
     /// Заказ онлайн, который выдают этим чеком (ADR-0072).
     #[serde(default)]
     pub order_id: Option<Uuid>,
+    /// Какой чек набирают: по нему сервер находит уже подтверждённые скидки.
+    #[serde(default)]
+    pub check_id: Option<Uuid>,
 }
 
 /// Строка корзины после расчёта сервера.
@@ -224,6 +227,9 @@ pub struct CartLineView {
     pub sku_id: Uuid,
     pub product_id: Uuid,
     pub name: String,
+    pub article: String,
+    /// Заводской артикул — когда указан (ADR-0083).
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
@@ -248,6 +254,9 @@ pub struct CartLineView {
     /// Предел скидки, с которым она разрешена, сотые доли процента: касса сравнивает его с пределами сотрудников.
     #[serde(default)]
     pub manual_bp: i32,
+    /// Ручная скидка строки ждёт подтверждения: его спрашивают один раз на весь чек, перед оплатой (ADR-0142).
+    #[serde(default)]
+    pub confirm: bool,
     /// Товар оплаченного заказа: деньги уже получены, ручная скидка не действует (замечание 552).
     pub prepaid: bool,
 }
@@ -404,6 +413,9 @@ pub struct CheckLineView {
     pub sku_id: Uuid,
     pub product_id: Uuid,
     pub name: String,
+    pub article: String,
+    /// Заводской артикул — когда указан (ADR-0083).
+    pub factory_article: Option<String>,
     pub size_label: Option<String>,
     pub barcode: Option<String>,
     pub qty: i32,
@@ -518,6 +530,10 @@ pub struct CheckSummary {
     pub at: String,
     pub status: String,
     pub items: i32,
+    /// Первый товар чека с размером: «Ботильоны замша · 37».
+    pub first: String,
+    /// По чеку продажи ещё есть что вернуть.
+    pub returnable: bool,
     #[ts(type = "number")]
     pub total: i64,
     /// Кто пробил или набрал чек.

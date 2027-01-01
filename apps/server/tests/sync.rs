@@ -2010,6 +2010,10 @@ async fn delivery_of_two_computers_is_counted_once() {
         "{passed}"
     );
 
+    // В первые дни месяца прошлый месяц закрывается на самом деле: запись о закрытии тоже передаётся.
+    a.meet().await;
+    pull::pull_all(&a.db.owner, &a.up).await.unwrap();
+
     // Передал всё, но после конца месяца на связь не выходил.
     let store: Uuid = sqlx::query_scalar("SELECT store_id FROM device_links WHERE own")
         .fetch_one(&a.db.owner)

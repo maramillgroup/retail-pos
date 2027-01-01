@@ -120,7 +120,7 @@ function Embedded(p: ScreenProps & { section: Section }) {
       title={titleOf(env.me, p.section)}
       onBack={edit ? card : inside ? (p.section === "stock" ? () => confirmLeave(back) : back) : home}
       chips={!inside && tabs.length > 1 ? <Chips label={titleOf(env.me, p.section)} items={tabs} current={tab?.key ?? ""} onPick={(k) => goRoot(tabs.find((t) => t.key === k)?.href ?? "#/")} /> : null}
-      onSearch={() => go("#/search")}
+      onSearch={() => confirmLeave(() => go("#/search"))}
     />
   );
 }

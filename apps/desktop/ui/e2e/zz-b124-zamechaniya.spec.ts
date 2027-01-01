@@ -85,7 +85,8 @@ test("1312, 1313, 1357: «Сохранено» светлое, вверху и �
   const sw = main.getByRole("checkbox", { name: "Копия чека для магазина при возврате" });
   await expect(sw).toBeVisible();
   await sw.click();
-  const toast = page.locator(".uk-toast");
+  // Другое сообщение (связь пропала и вернулась) встаёт внизу и сюда не относится.
+  const toast = page.locator(".uk-toast", { hasText: "Сохранено" });
   await expect(toast).toBeVisible();
   const over = await toast.evaluate((el) => el.getBoundingClientRect().bottom - (document.querySelector(".uk-frame__main .uk-set-group") as Element).getBoundingClientRect().top);
   expect(over).toBeLessThanOrEqual(0);

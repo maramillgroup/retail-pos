@@ -75,7 +75,9 @@ test("продажа — на «Главной», в «Аналитике» и �
     await expect(page.getByRole("table", { name: "Лидеры продаж за сегодня" })).toContainText(item.name);
     await expect(page.getByRole("list", { name: "Выручка по часам" })).toBeVisible();
     await page.getByRole("radio", { name: "Месяц" }).click();
-    await expect(page.getByRole("list", { name: "Выручка по дням" })).toBeVisible();
+    // 1-го числа в месяце один день — график остаётся по часам.
+    await expect(page.getByRole("radio", { name: "Месяц" })).toBeChecked();
+    await expect(page.getByRole("list", { name: new Date().getDate() === 1 ? "Выручка по часам" : "Выручка по дням" })).toBeVisible();
     const revenue = tiyn(await card(page, "Показатели", "Выручка").innerText());
     const gross = tiyn(await card(page, "Показатели", "Валовая прибыль").innerText());
     expect(revenue).toBeGreaterThanOrEqual(item.price);

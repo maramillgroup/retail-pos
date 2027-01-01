@@ -9,6 +9,7 @@ import { ASSISTANT_SETTINGS_HASH, AssistantSettingsPage } from "@desktop/modules
 import { MoneySection } from "@desktop/modules/money/MoneySection";
 import { NOTIFY_SETTINGS_HASH } from "@desktop/modules/notify/notify";
 import { NotifySettingsPage } from "@desktop/modules/notify/NotifySettingsPage";
+import { PartnersSection } from "@desktop/modules/partners/PartnersSection";
 import { SalesSection } from "@desktop/modules/sales/SalesSection";
 import { LOOK_HASH, LookPage } from "@desktop/modules/settings/LookPage";
 import { SettingsSection } from "@desktop/modules/settings/SettingsSection";
@@ -130,6 +131,8 @@ function Body({ hash, section, session, me, onLock, onNumbers, onMe, onUnlink }:
       return <StockSection session={session} me={me} onLock={onLock} />;
     case "sales":
       return <SalesSection session={session} me={me} hash={hash} onLock={onLock} />;
+    case "partners":
+      return <PartnersSection session={session} me={me} hash={hash} onLock={onLock} />;
     case "money":
       return <MoneySection session={session} storeName={me.store_name} hash={hash} permissions={me.permissions} onLock={onLock} />;
     case "staff":

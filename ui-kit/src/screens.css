@@ -1031,6 +1031,7 @@ input, textarea, [contenteditable="true"], .uk-table td, .uk-a4, .uk-xl { -webki
 .uk-rmk__label, .uk-rmk__field label { font-size: var(--text-13); font-weight: 600; color: var(--muted); }
 .uk-rmk__row { display: flex; justify-content: space-between; gap: 8px; font-size: var(--rmk-text-15); color: var(--ink-2); }
 .uk-rmk__promo { color: var(--accent-soft-ink); font-size: var(--text-13); font-weight: 600; }
+.uk-rmk__waits { color: var(--ink-2); font-size: var(--text-13); }
 .uk-rmk__promorow { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--accent-soft-ink); font-size: var(--text-14); }
 .uk-rmk__promorow > span { display: inline-flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .uk-rmk__promorow > span:last-child { flex: 0 0 auto; white-space: nowrap; }

@@ -312,7 +312,18 @@ function Refresh({ run }: { run: () => void }) {
 /** Черновик открывается для правки, проведённый — для просмотра: какой это документ, говорит сервер. */
 function Doc(p: CardProps) {
   const env = useEnv();
-  const { data, error, reload } = useLoad(p.id, () => api.document(env.session, p.id));
+  const { parent } = p;
+  // Документа уже нет: черновик удалили — назад, откуда пришли, а не «не найдено» с «Повторить».
+  const [gone, setGone] = useState(false);
+  const { data, error, reload } = useLoad(p.id, () =>
+    api.document(env.session, p.id).catch((e: unknown) => {
+      if (e instanceof RequestError && e.status === 404) setGone(true);
+      throw e;
+    }),
+  );
+  useEffect(() => {
+    if (gone) goBack(parent);
+  }, [gone, parent]);
   // Провели — тот же адрес показывает уже проведённый документ.
   const Posted = useCallback(() => <Refresh run={reload} />, [reload]);
   const steps = useMemo(() => ({ Draft: DocStepsScreen, Posted }), [Posted]);
@@ -320,7 +331,7 @@ function Doc(p: CardProps) {
   return (
     <>
       <Header title="" onBack={() => goBack(p.parent)} />
-      {error ? <Failed text={error} onRetry={reload} /> : <Loading />}
+      <div className="m-scroll">{error && !gone ? <Failed text={error} onRetry={reload} /> : <Loading />}</div>
     </>
   );
 }
@@ -368,7 +379,7 @@ const Check = card<CheckView>(
               { label: tr("common.seller"), value: dots([c.seller ?? "—", c.shared_with.join(", ")]) },
               { label: tr("sales.cashier"), value: c.cashier },
               { label: tr("sales.device"), value: c.device },
-              { label: tr("sales.customer"), value: c.customer ? (c.customer.name ?? tr("customers.erased")) : "—", onOpen: c.customer?.name && env.can("sales.customers.view") ? () => go(`#/sales/customers/${c.customer?.id}`) : undefined },
+              { label: tr("sales.customer"), value: c.customer ? (c.customer.name ?? tr("customers.erased")) : "—", onOpen: c.customer?.name && env.can("sales.customers.view") ? () => go(`#/partners/customers/${c.customer?.id}`) : undefined },
               { label: tr("sales.channel"), value: c.order ? tr("sales.online_order_no", { no: orderNo(c.order.number) }) : tr("sales.store"), onOpen: c.order && env.can("sales.orders.manage") ? () => go(`#/sales/orders/${c.order?.id}`) : undefined },
               { label: tr("common.shift"), value: `№ ${noText(c.shift_number)}`, onOpen: env.can("money.cash.view") ? () => go(`#/money/shifts/${c.shift_id}`) : undefined },
               { label: tr("sales.fiscal_check"), value: c.fiscal_number ?? "—" },
@@ -543,11 +554,11 @@ const Customer = card<CustomerView>(
           ),
         },
       ],
-      share: "sales/customers",
+      share: "partners/customers",
       edit: env.can("sales.customers.edit"),
       actions: [
         ...(c.phone ? [call(c.phone), write(c.phone, env)] : []),
-        ...(env.can("sales.customers.delete") ? [{ icon: "trash" as const, label: tr("customers.erase"), danger: true, onClick: () => act(env, "sales/customers", c.id, "trash", gone) }] : []),
+        ...(env.can("sales.customers.delete") ? [{ icon: "trash" as const, label: tr("customers.erase"), danger: true, onClick: () => act(env, "partners/customers", c.id, "trash", gone) }] : []),
       ],
     };
   },
@@ -714,10 +725,10 @@ export const CARDS: Record<string, ComponentType<CardProps> | undefined> = {
   "stock/receipts": Doc,
   "stock/writeoffs": Doc,
   "stock/revaluations": Doc,
-  "stock/suppliers": Supplier,
+  "partners/suppliers": Supplier,
   "stock/places": Place,
   "sales/checks": Check,
-  "sales/customers": Customer,
+  "partners/customers": Customer,
   "money/cash": Shift,
   "money/expenses": Expense,
   "staff/timesheet": Payroll,

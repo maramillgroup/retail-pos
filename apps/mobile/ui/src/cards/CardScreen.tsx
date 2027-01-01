@@ -46,7 +46,7 @@ export interface CardProps {
  * Описание карточки даёт `model`, вид у всех один.
  */
 /** Эти записи компьютер открывает адресом `#/stock/receipts/<номер>`, остальные — `?id=`. */
-const BY_PATH = /^#\/(stock\/(products|receipts|writeoffs|revaluations)|sales\/customers|money\/shifts)$/;
+const BY_PATH = /^#\/(stock\/(products|receipts|writeoffs|revaluations)|partners\/customers|money\/shifts)$/;
 
 export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => Promise<T>, model: (data: T, env: Env, reload: () => void, query: URLSearchParams, gone: () => void) => CardModel) {
   return function Card({ id, parent, query }: CardProps) {
@@ -54,13 +54,13 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
     const { data, error, reload } = useLoad(`${id}?${query.toString()}`, () => load(env, id, query));
     const [tab, setTab] = useState<string | null>(null);
     const m = data && model(data, env, reload, query, () => goBack(parent));
-    const [photos] = usePhotos(m?.photos);
+    const photos = usePhotos(m?.photos);
     const back = () => goBack(parent);
     if (!m)
       return (
         <>
           <Header title="" onBack={back} />
-          {error ? <Failed text={error} onRetry={reload} /> : <Loading />}
+          <div className="m-scroll">{error ? <Failed text={error} onRetry={reload} /> : <Loading />}</div>
         </>
       );
     const current = m.sections.find((s) => s.key === tab) ?? m.sections[0];

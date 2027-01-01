@@ -1,12 +1,14 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Icon, formatMoney, formatPercentBp, plural, type IconName } from "@retail/ui-kit";
 import { api, type HomeView } from "@desktop/api/client";
+import type { Section } from "@desktop/api/generated/Section";
 import { bars, change, chartTitle, eventRow, grossText, homeEmptyText, homeParts, salesCards, type HomePeriod } from "@desktop/modules/analytics/text";
 import { prefs } from "@desktop/app/prefs";
 import { hhmm } from "@desktop/modules/pos/time";
 import { qtyText, stockHref } from "@desktop/modules/stock/kinds";
 import { useEnv, useLoad } from "../app/env";
 import { go } from "../app/nav";
+import { tabsOf } from "../app/sections";
 import { tr, trForms } from "../i18n";
 import { Block, Chips, Empty, Failed, Header, IconBtn, Kpis, Line, Loading, initial } from "../ui/parts";
 import { Row } from "../ui/Row";
@@ -56,7 +58,7 @@ function Tiles() {
   return (
     <nav className="m-tiles" aria-label={tr("m.sections")}>
       {tiles.map((t) => (
-        <button key={t.key} type="button" onClick={() => go(`#/${t.key}`)}>
+        <button key={t.key} type="button" onClick={() => go(tabsOf(me, t.key as Section)[0]?.href ?? `#/${t.key}`)}>
           <Icon name={t.key as IconName} size={28} />
           {t.title}
         </button>

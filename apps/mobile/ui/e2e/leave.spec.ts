@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { bottom, closeShift, fakeCamera, fits, leave, lockedScreen, login, opener, person, register, typePin, watch, readSeed } from "./helpers";
+import { addGoods, bottom, closeShift, fakeCamera, fits, leave, lockedScreen, login, opener, part, person, readSeed, register, typePin, watch } from "./helpers";
 
 // Блокировка, когда программу свернули или погас экран телефона (ADR-0139).
 test.describe.configure({ mode: "serial" });
@@ -42,8 +42,7 @@ test("касса: чек и открытое окно ждут под экран
   const start = page.getByRole("dialog", { name: "Открытие смены" });
   await expect(start.getByRole("button", { name: "Открыть смену" })).toBeVisible();
   await start.getByRole("button", { name: "Открыть смену" }).click();
-  await page.getByRole("searchbox").fill("кож");
-  await page.locator(".m-sizes button", { has: page.locator("small", { hasText: /^([2-9]|\d\d)$/ }) }).first().click();
+  await addGoods(page);
   await expect(cart()).toHaveCount(1);
   await page.getByRole("button", { name: "Оплатить" }).click();
   const pay = page.getByRole("dialog", { name: /^Оплата наличными/ });
@@ -66,7 +65,7 @@ test("касса: чек и открытое окно ждут под экран
   await typePin(page, readSeed().pin);
   await expect(lockedScreen(page)).toHaveCount(0);
   await expect(pay.getByLabel("Получено от покупателя")).toHaveValue(/99\s?000/);
-  await pay.getByRole("button", { name: "Закрыть" }).click();
+  await pay.getByRole("button", { name: "Назад" }).click();
   await expect(cart()).toHaveCount(1);
 });
 
@@ -105,7 +104,7 @@ test("вошёл другой сотрудник — чужого экрана �
   await page.reload();
   await login(page);
   await open("#/pos");
-  await expect(page.getByRole("button", { name: "Отложенные · 1" })).toBeVisible();
+  await expect(part(page, "Отложенные").locator(".m-badge")).toHaveText("1");
   await expect(cart()).toHaveCount(0);
 });
 
@@ -136,9 +135,10 @@ test("срок из «Настроек»: «Не блокировать» — с
   await login(page);
   // Смена закрывается только без отложенных чеков.
   await open("#/pos");
-  await page.getByRole("button", { name: "Отложенные · 1" }).click();
-  await page.getByRole("dialog", { name: /^Отложенные/ }).getByRole("button", { name: "Продолжить" }).click();
-  await page.locator(".m-item").getByRole("button", { name: "Убрать" }).click();
+  await part(page, "Отложенные").click();
+  await page.locator(".m-chk").click();
+  await page.getByRole("dialog", { name: "Отложенный чек" }).getByRole("button", { name: "Продолжить" }).click();
+  await page.locator(".m-qty").getByRole("button", { name: "Удалить" }).click();
   await expect(cart()).toHaveCount(0);
   await closeShift(page);
 });
