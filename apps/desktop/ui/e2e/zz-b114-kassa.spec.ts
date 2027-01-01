@@ -73,7 +73,7 @@ const heldKey = (page: Page) => page.getByRole("button", { name: /^Отложе�
 const seller = (page: Page) => page.getByRole("button", { name: "Продавец", exact: true });
 const total = async (page: Page) => (await page.getByRole("status", { name: /^Итого: / }).getAttribute("aria-label")) ?? "";
 
-test("424, 435: неверный PIN-код скидку не применяет; отложенный чек хранит скидку и продавца, оплата — без PIN-кода", async ({ page }) => {
+test("424, 435: скидка ставится сразу, неверный PIN-код к оплате не пускает; отложенный чек хранит скидку, продавца и подтверждение", async ({ page }) => {
   await enter(page);
   await openShift(page);
   await addFound(page);
@@ -82,20 +82,30 @@ test("424, 435: неверный PIN-код скидку не применяет
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
   await disc.getByLabel("Скидка на строку").fill("500");
   await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
-  await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+  await disc.getByRole("button", { name: "Применить" }).click();
+  await expect(disc).toHaveCount(0);
+  await expect.poll(() => total(page)).not.toBe(before);
+  const discounted = await total(page);
+  // PIN-код — один на чек, перед оплатой (ADR-0142); до неё — только пометка.
+  await expect(lines(page).first()).toContainText("Скидка ждёт подтверждения");
+  await expect(page.getByText("Скидку нужно подтвердить перед оплатой")).toBeVisible();
+  await pick(page, "Продавец", /^Татьяна/);
+  await page.keyboard.press("F2");
   const ask = page.getByRole("dialog", { name: "Ручная скидка" });
   // Скидку делает сам владелец: спрашивать разрешения не у кого и незачем (ADR-0142).
   await expect(ask).toContainText("Выполняет: Дарья");
   await expect(ask.getByRole("button", { name: "Отправить запрос на телефон" })).toHaveCount(0);
-  await confirmWith(ask, "0000", "Применить");
+  await confirmWith(ask, "0000", "Подтвердить");
   await expect(ask.getByRole("alert")).toContainText("Неверный PIN-код");
-  expect(await total(page)).toBe(before);
-  await confirmWith(ask, "4821", "Применить");
+  await confirmWith(ask, "4821", "Подтвердить");
   await expect(ask).toHaveCount(0);
-  await expect.poll(() => total(page)).not.toBe(before);
-  const discounted = await total(page);
+  // Оплату закрыли: скидка уже подтверждена, второй раз код не спросят.
+  const opened = page.getByRole("dialog", { name: /^(Оплата|Нет на складе)/ });
+  await expect(opened).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opened).toHaveCount(0);
+  await expect(page.getByText("Скидку нужно подтвердить перед оплатой")).toHaveCount(0);
 
-  await pick(page, "Продавец", /^Татьяна/);
   await heldKey(page).click();
   const dlg = page.getByRole("dialog", { name: "Отложенные чеки" });
   await dlg.getByRole("button", { name: /^Отложить текущий чек/ }).click();
@@ -126,7 +136,7 @@ test("424, 435: неверный PIN-код скидку не применяет
   await closeShift(page);
 });
 
-test("444, 445: окно с вводом щелчок мимо не закрывает, Esc закрывает; «Дальше» сразу после суммы открывает PIN-код", async ({ page }) => {
+test("444, 445: окно с вводом щелчок мимо не закрывает, Esc закрывает; «Применить» сразу после суммы применяет скидку", async ({ page }) => {
   await enter(page);
   await openShift(page);
   await addFound(page);
@@ -140,7 +150,7 @@ test("444, 445: окно с вводом щелчок мимо не закрыв
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
   const sum = disc.getByLabel("Скидка на строку");
-  // Расчёт сервера идёт полсекунды: «Дальше» нажата раньше ответа.
+  // Расчёт сервера идёт полсекунды: «Применить» нажато раньше ответа.
   await page.route("**/pos/quote", async (route) => {
     await new Promise((r) => setTimeout(r, 500));
     await route.continue();
@@ -149,10 +159,14 @@ test("444, 445: окно с вводом щелчок мимо не закрыв
   await page.mouse.click(8, 300);
   await expect(sum).toHaveValue("500");
   await sum.fill("600");
-  await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+  await disc.getByRole("button", { name: "Применить" }).click();
+  await expect(disc).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Изменить скидку: / })).toContainText("600");
+  await page.unroute("**/pos/quote");
+  await pick(page, "Продавец", /^Дарья/);
+  await page.keyboard.press("F2");
   const ask = page.getByRole("dialog", { name: "Ручная скидка" });
   await expect(ask).toContainText("600");
-  await page.unroute("**/pos/quote");
 
   await ask.getByLabel("PIN-код").fill("48");
   await page.mouse.click(8, 300);
@@ -485,10 +499,8 @@ test("425, 426, 427: скидку можно изменить и убрать; �
   const apply = async (sum: string) => {
     await disc.getByLabel("Скидка на строку").fill(sum);
     await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText(sum);
-    await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
-    const ask = page.getByRole("dialog", { name: "Ручная скидка" });
-    await confirmWith(ask, "4821", "Применить");
-    await expect(ask).toHaveCount(0);
+    await disc.getByRole("button", { name: "Применить" }).click();
+    await expect(disc).toHaveCount(0);
   };
   await apply("500");
   const change = table.getByRole("button", { name: /^Изменить скидку: / });

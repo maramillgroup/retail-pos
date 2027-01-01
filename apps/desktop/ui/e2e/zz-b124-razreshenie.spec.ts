@@ -6,13 +6,15 @@ import { readSeed } from "./seed";
 const seed = readSeed();
 const total = (page: Page) => page.getByRole("status", { name: /^Итого: / }).getAttribute("aria-label");
 
-/** Скидка на строку: у продавца — с разрешением. */
+/** Скидка ставится сразу, а разрешение продавцу нужно перед оплатой (ADR-0142). */
 async function ask(page: Page) {
-  await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
+  await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^(Скидка$|Изменить скидку: )/ }).click();
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
   await disc.getByLabel("Скидка на строку").fill("500");
   await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
-  await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+  await disc.getByRole("button", { name: "Применить" }).click();
+  await expect(page.getByText("Скидку нужно подтвердить перед оплатой")).toBeVisible();
+  await page.keyboard.press("F2");
   await expect(page.getByRole("dialog", { name: "Ручная скидка" })).toContainText("Могут разрешить: Дарья");
   await page.getByRole("dialog", { name: "Ручная скидка" }).getByRole("button", { name: "Отправить запрос на телефон" }).click();
   const wait = page.getByRole("dialog", { name: "Нужно разрешение" });
@@ -20,7 +22,7 @@ async function ask(page: Page) {
   return wait;
 }
 
-test("скидка: запрос отменяют, отклоняют и разрешают — применяется только разрешённая", async ({ page }) => {
+test("скидка: запрос отменяют, отклоняют и разрешают — к оплате ведёт только разрешённая", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("E-mail владельца").fill(seed.email);
   await page.getByLabel("Пароль").fill(seed.password);
@@ -49,13 +51,14 @@ test("скидка: запрос отменяют, отклоняют и раз�
   await expect(page.getByRole("status", { name: /^Итого: / })).not.toHaveAttribute("aria-label", /^Итого: 0\s₸$/);
   const before = await total(page);
 
-  // Окно закрыли — ответить уже нельзя, скидки нет.
+  // Окно закрыли — ответить уже нельзя, оплаты нет.
   let wait = await ask(page);
   await wait.getByRole("button", { name: "Отменить запрос" }).click();
   await expect(wait).toHaveCount(0);
   const first = await last(1);
   await expect.poll(async () => (await boss<{ status: string }>("GET", `/auth/asks/${first}`)).status).toBe("cancelled");
-  expect(await total(page)).toBe(before);
+  const pay = page.getByRole("dialog", { name: /^Оплата/ });
+  await expect(pay).toHaveCount(0);
 
   wait = await ask(page);
   await boss("POST", `/auth/asks/${await last(2)}/answer`, { allow: false, confirmation: null });
@@ -63,12 +66,19 @@ test("скидка: запрос отменяют, отклоняют и раз�
   await expect(no).toContainText("Не разрешает: Дарья");
   await no.getByRole("button", { name: "Продать без скидки" }).click();
   await expect(no).toHaveCount(0);
+  // Без скидки — сразу к оплате, с полной суммой.
+  await expect(pay).toBeVisible();
   expect(await total(page)).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(pay).toHaveCount(0);
 
   wait = await ask(page);
   await boss("POST", `/auth/asks/${await last(3)}/answer`, { allow: true, confirmation: { by: "badge", code: seed.users["Дарья"].badge } });
   await expect(wait).toHaveCount(0);
-  await expect.poll(() => total(page)).not.toBe(before);
+  await expect(pay).toBeVisible();
+  expect(await total(page)).not.toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(pay).toHaveCount(0);
 
   // Набранный чек убираем, смену закрываем: дальше она нужна другим сценариям.
   await page.getByRole("button", { name: /^Отложенные · \d+ F4$/ }).click();

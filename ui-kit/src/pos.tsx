@@ -343,6 +343,8 @@ export interface PosLine {
   disc: string;
   /** Откуда скидка: «акция «Осень»» — под названием. */
   promo?: string;
+  /** Скидка поставлена, её подтвердят перед оплатой. */
+  waits?: string;
   sum: string;
   /** Скидку на товар дать нельзя — почему (товар оплаченного заказа); кнопка «Скидка» неактивна. */
   noDisc?: string;
@@ -407,6 +409,7 @@ export function PosLines({
                   <b>{l.name}</b>
                   <small>{l.code}</small>
                   {l.promo && <span className="uk-rmk__promo">{l.promo}</span>}
+                  {l.waits && <span className="uk-rmk__waits">{l.waits}</span>}
                   {l.short && <span className="uk-rmk__short">{l.short}</span>}
                   {!l.short && <span className="uk-rmk__narrow">{l.stockText}</span>}
                   <span className="uk-rmk__disc-n">{disc(l)}</span>

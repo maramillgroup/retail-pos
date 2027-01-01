@@ -994,8 +994,8 @@ export const api = {
   duty: (session: string) => request<DutyState>("GET", "/pos/duty", { session, fresh: true }),
   addDuty: (session: string, confirmation: Confirmation | null) => request<DutyState>("POST", "/pos/duty", { session }, { confirmation }),
   endDuty: (session: string, userId: string, confirmation: Confirmation | null) => request<DutyState>("POST", `/pos/duty/${userId}/end`, { session }, { confirmation }),
-  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean; order_id?: string | null } = {}) =>
-    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false, order_id: pay.order_id ?? null }),
+  quote: (session: string, lines: CartLineInput[], pay: { cash_given?: number | null; cash_part?: number | null; customer_id?: string | null; birthday?: boolean; order_id?: string | null; check_id?: string | null } = {}) =>
+    request<QuoteView>("POST", "/pos/quote", { session }, { lines, cash_given: pay.cash_given ?? null, cash_part: pay.cash_part ?? null, customer_id: pay.customer_id ?? null, birthday: pay.birthday ?? false, order_id: pay.order_id ?? null, check_id: pay.check_id ?? null }),
   /** Акции (ТЗ §9.3; ADR-0065); продажи по акциям — касса. */
   promos: (session: string) => request<PromoRow[]>("GET", "/sales/promos", { session }),
   promo: (session: string, id: string) => request<PromoView>("GET", `/sales/promos/${id}`, { session }),

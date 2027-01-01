@@ -383,7 +383,7 @@ function Cart({ env: posEnv, pos, s, photos, setSlot, customerOpen, setCustomerO
                   sum={l.sum}
                   open={open}
                   onOpen={mayDisc ? disc : undefined}
-                  facts={[l.qty > 1 && `${l.qty} × ${l.price}`, l.short ? <em data-tone="bad">{l.short}</em> : l.stockText, l.disc && <em>{[l.promo ?? tr("kit.discount"), l.disc].join(" ")}</em>]}
+                  facts={[l.qty > 1 && `${l.qty} × ${l.price}`, l.short ? <em data-tone="bad">{l.short}</em> : l.stockText, l.disc && <em>{[l.promo ?? tr("kit.discount"), l.disc].join(" ")}</em>, l.waits]}
                   aside={<Stepper label={l.name} value={l.qty} first={l.qty < 2} less={() => less(l.key, l.qty)} more={() => more(l.key)} />}
                 />
               </Swipe>
@@ -401,6 +401,7 @@ function Cart({ env: posEnv, pos, s, photos, setSlot, customerOpen, setCustomerO
         <span>{count}</span>
         {quote && quote.discount_total > 0 && <span>{`${tr("kit.discount")} ${discount}`}</span>}
       </p>
+      {s.waiting.length > 0 && <p className="m-note m-pad16">{tr("pos.discount_sign_later")}</p>}
       {!pos.shared_sales && !env.me.own_device && (
         <section ref={seller} className="m-block m-gap m-pick">
           <label htmlFor="pos-seller">{tr("common.seller")}</label>
