@@ -47,6 +47,37 @@ const post = async (pin = true) => {
   await expect(page.locator(".m-price")).toContainText(/Проведен[ао]/);
 };
 
+test("поиск из нового документа: закрыли — документ на месте; ушли в найденное — пустой черновик удалён, «Назад» ведёт в список", async () => {
+  const lens = page.locator(".m-head").getByRole("button", { name: "Поиск", exact: true });
+  const back = page.locator(".m-head").getByRole("button", { name: "Назад" });
+  for (const [list, name] of [
+    ["receipts", "Новая приёмка"],
+    ["writeoffs", "Новое списание"],
+    ["revaluations", "Новая переоценка"],
+  ] as const) {
+    await create(list, name);
+    const doc = page.url();
+    for (const q of ["", "туфли"]) {
+      await lens.click();
+      await page.getByRole("searchbox").fill(q);
+      if (q) await expect(page.locator(".m-row").first()).toBeVisible();
+      await back.click();
+      await expect(step("Товары"), list).toBeVisible();
+      expect(page.url()).toBe(doc);
+    }
+    await lens.click();
+    await page.getByRole("searchbox").fill("туфли");
+    await page.locator(".m-row").first().click();
+    await expect(page.locator(".m-price")).toBeVisible();
+    await back.click();
+    await expect(page.getByRole("searchbox")).toHaveValue("туфли");
+    await back.click();
+    await expect(page.locator(".m-chips [aria-current]"), list).toBeVisible();
+    expect(new URL(page.url()).hash).toBe(`#/stock/${list}`);
+    await expect(page.locator(".m-failed")).toHaveCount(0);
+  }
+});
+
 test("приёмка по шагам: накладная, товар со сканера, повторный скан — ещё одна пара, убрать и вернуть, проведение", async () => {
   await create("receipts", "Новая приёмка");
   await expect(step("Накладная")).toHaveAttribute("aria-current", "step");
