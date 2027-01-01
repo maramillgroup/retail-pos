@@ -21,4 +21,8 @@ birthday: boolean,
 /**
  * Заказ онлайн, который выдают этим чеком (ADR-0072).
  */
-order_id: string | null, };
+order_id: string | null, 
+/**
+ * Какой чек набирают: по нему сервер находит уже подтверждённые скидки.
+ */
+check_id: string | null, };

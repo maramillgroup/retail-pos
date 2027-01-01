@@ -224,20 +224,20 @@ test("касса по макету RMK, кассовый размер (ADR-0041)
   await expect(page.getByRole("dialog", { name: "Отложенные чеки" })).toHaveCount(0);
   await expect(scan).toBeFocused();
 
-  // 278: ручная скидка процентом — сумму считает сервер; PIN — окно кассы.
+  // 278: ручная скидка процентом — сумму считает сервер; PIN-код — перед оплатой (ADR-0142).
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
   await disc.getByRole("radio", { name: "Процентом, %" }).click();
   await disc.getByLabel("Скидка на строку, %").fill("10");
   await expect(disc.locator(".uk-rmk__row", { hasText: "Скидка на строку" })).toContainText("₸");
-  await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
-  await confirmPin(page, "Ручная скидка", "Применить");
+  await disc.getByRole("button", { name: "Применить" }).click();
   await expect(page.getByRole("table", { name: "Чек" }).locator('td[data-c="ds"]', { hasText: /^−/ }).first()).toBeVisible();
 
   // 279: нет на складе — «на складе N, в чеке M», текст не повторяет заголовок; 388: в строке — «В чеке 3, в наличии 2».
   const more = page.getByRole("table", { name: "Чек" }).getByRole("button", { name: /^Больше: / });
   for (let i = 0; i < 30 && !(await page.getByRole("table", { name: "Чек" }).getByText(/в наличии \d+$/).first().isVisible()); i++) await more.click();
   await page.keyboard.press("F2");
+  await confirmPin(page, "Ручная скидка", "Подтвердить");
   const noStock = page.getByRole("dialog", { name: "Нет на складе" });
   await expect(noStock).toContainText(/на складе \d+, в чеке \d+/);
   expect(await noStock.locator(".uk-cf__text").innerText()).not.toMatch(/^Нет на складе/);
@@ -378,11 +378,11 @@ test("касса b1.9: возврат по поиску чека (275), ошиб
   await page.setViewportSize({ width: 1440, height: 900 });
   // Раскладку меняет обработчик `resize` (`useRoom`): до него видна «Скидка» узкого окна, она тут же скроется.
   await expect(page.getByRole("table", { name: "Чек" }).getByRole("columnheader", { name: "Скидка" })).toBeVisible();
-  // 277: скидка больше суммы строки — ошибка у поля до PIN.
+  // 277: скидка больше суммы строки — ошибка у поля.
   await page.getByRole("table", { name: "Чек" }).getByRole("button", { name: "Скидка" }).click();
   const disc = page.getByRole("dialog", { name: /^Скидка · / });
   await disc.getByLabel("Скидка на строку").fill("999999");
-  await disc.getByRole("button", { name: "Дальше — PIN-код" }).click();
+  await disc.getByRole("button", { name: "Применить" }).click();
   await expect(disc.getByRole("alert")).toContainText("Скидка");
   await expect(page.getByLabel("PIN-код")).toHaveCount(0);
   // 269: ошибка уходит, как только поле исправляют.

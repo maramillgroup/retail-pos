@@ -6,15 +6,16 @@ export const SECTION_PLAN: Record<Section, string> = {
   pos: tr("app.soon_pos"),
   home: tr("app.soon_home"),
   sales: tr("app.soon_sales"),
-  money: tr("app.soon_money"),
   stock: tr("app.soon_stock"),
+  partners: tr("app.soon_partners"),
+  money: tr("app.soon_money"),
   analytics: tr("app.soon_analytics"),
   staff: tr("app.soon_staff"),
   assistant: tr("app.soon_assistant"),
   settings: tr("app.soon_settings"),
 };
 
-export const ALL_SECTIONS: Section[] = ["pos", "home", "sales", "stock", "money", "analytics", "staff", "assistant", "settings"];
+export const ALL_SECTIONS: Section[] = ["pos", "home", "sales", "stock", "partners", "money", "analytics", "staff", "assistant", "settings"];
 
 /** Раздел из адреса `#/stock`, `#/pos?order=…`; недоступный роли раздел не открывается (П7). */
 export function sectionFromHash(hash: string, allowed: readonly Section[]): Section | null {

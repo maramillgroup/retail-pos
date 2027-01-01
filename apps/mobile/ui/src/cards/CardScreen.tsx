@@ -46,7 +46,7 @@ export interface CardProps {
  * Описание карточки даёт `model`, вид у всех один.
  */
 /** Эти записи компьютер открывает адресом `#/stock/receipts/<номер>`, остальные — `?id=`. */
-const BY_PATH = /^#\/(stock\/(products|receipts|writeoffs|revaluations)|sales\/customers|money\/shifts)$/;
+const BY_PATH = /^#\/(stock\/(products|receipts|writeoffs|revaluations)|partners\/customers|money\/shifts)$/;
 
 export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => Promise<T>, model: (data: T, env: Env, reload: () => void, query: URLSearchParams, gone: () => void) => CardModel) {
   return function Card({ id, parent, query }: CardProps) {

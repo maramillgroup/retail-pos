@@ -16,7 +16,7 @@ import {
   Toast,
   useLeaveGuard,
   type ConfirmBy,
-  type SettingsArea,
+  type RoleArea,
   SettingsScreen,
   EmptyState,
   Segmented,
@@ -44,6 +44,7 @@ const MENU: string[] = [
   tr("kit.home"),
   tr("common.sales"),
   tr("kit.stock"),
+  tr("common.partners"),
   tr("common.money"),
   tr("settings.analytics"),
   tr("kit.staff"),
@@ -63,10 +64,14 @@ const PARTS: Record<string, [string, string[]][]> = {
   ],
   sales: [
     [tr("settings.checks_and_orders"), ["sales.receipts.view", "sales.orders.manage"]],
-    [tr("settings.customers_and_promos"), ["sales.customers.view", "sales.customers.edit", "sales.customers.delete", "sales.customers.edit_birthdate", "sales.promos.manage"]],
+    [tr("sales.promos"), ["sales.promos.manage"]],
+  ],
+  partners: [
+    [tr("common.customers"), ["sales.customers.view", "sales.customers.edit", "sales.customers.delete", "sales.customers.edit_birthdate"]],
+    [tr("common.suppliers"), ["stock.suppliers.manage"]],
   ],
   stock: [
-    [tr("common.goods"), ["stock.products.view", "stock.products.view_cost", "stock.products.edit", "stock.labels.print", "stock.places.manage", "stock.suppliers.manage"]],
+    [tr("common.goods"), ["stock.products.view", "stock.products.view_cost", "stock.products.edit", "stock.labels.print", "stock.places.manage"]],
     [
       tr("kit.operations"),
       ["stock.receipt.draft", "stock.receipt.post", "stock.writeoff.draft", "stock.writeoff.post", "stock.revalue.draft", "stock.revalue.post", "stock.inventory.count", "stock.inventory.post", "stock.unpost"],
@@ -78,9 +83,9 @@ const PARTS: Record<string, [string, string[]][]> = {
   ],
 };
 
-/** Разделы программы — теми же четырьмя группами, что и в уведомлениях (ADR-0086 п. 8); незнакомый раздел — в «Системе». */
-const AREA_OF: Record<string, SettingsArea> = { pos: "sales", sales: "sales", stock: "stock", money: "staff", analytics: "staff", staff: "staff", self: "staff" };
-const areaOf = (items: RoleDetail["permissions"]): SettingsArea => AREA_OF[sectionCode(items)] ?? "system";
+/** Разделы программы — теми же группами, что и в уведомлениях (ADR-0086 п. 8), и «Контрагенты» (ADR-0143); незнакомый раздел — в «Системе». */
+const AREA_OF: Record<string, RoleArea> = { pos: "sales", sales: "sales", stock: "stock", partners: "partners", money: "staff", analytics: "staff", staff: "staff", self: "staff" };
+const areaOf = (items: RoleDetail["permissions"]): RoleArea => AREA_OF[sectionCode(items)] ?? "system";
 
 /** Право с большой буквы — как в макете. */
 export function capital(t: string): string {
@@ -89,7 +94,9 @@ export function capital(t: string): string {
 
 /** Раздел прав по коду: «stock.receipt.post» — «stock»; название раздела приходит на языке программы. */
 function sectionCode(items: RoleDetail["permissions"]): string {
-  return items[0]?.code.split(".")[0] ?? "";
+  const code = items[0]?.code ?? "";
+  // Права «Контрагентов» сохранили прежние коды (ADR-0143).
+  return code.startsWith("sales.customers.") || code === "stock.suppliers.manage" ? "partners" : code.split(".")[0];
 }
 
 /** Подзаголовки раздела: права по `PARTS`, остальные — карточкой с названием раздела. */
@@ -230,7 +237,7 @@ export function rightChanges(perms: Right[], on: Set<string>, own: Set<string>, 
 export const opensNothing = (perms: Right[], on: Set<string>): boolean => perms.some((p) => p.opens !== undefined) && !perms.some((p) => p.opens && on.has(p.code));
 
 /**
- * Настройки › Роли и права (ТЗ 5.1, 9.9; ADR-0035, 0081, 0086): роль — списком со счётом прав, разделы программы — четырьмя
+ * Настройки › Роли и права (ТЗ 5.1, 9.9; ADR-0035, 0081, 0086): роль — списком со счётом прав, разделы программы —
  * группами, права — переключателями в карточках; у прав с областью — «только свои / всех
  * сотрудников». Изменили — внизу «Отменить · Сохранить роль» (с PIN-кодом): права сразу действуют у всех с этой ролью.
  * Права проверяет сервер при каждом запросе.
@@ -248,7 +255,7 @@ export function RolesPage({ session, onLock, owner, canCompany = false }: { sess
   const [blocks, setBlocks] = useState<Set<string>>(new Set());
   const [notify, setNotify] = useState<NotifyScope>({ all: true, roles: [] });
   /** Открытая группа разделов, не сбрасывается при смене роли. */
-  const [tab, setTab] = useState<SettingsArea>("sales");
+  const [tab, setTab] = useState<RoleArea>("sales");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);

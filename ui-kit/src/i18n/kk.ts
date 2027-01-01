@@ -63,6 +63,7 @@ export const kk: Record<KitKey, string> = {
   "kit.notifications": "Хабарламалар",
   "kit.home": "Басты бет",
   "kit.stock": "Қойма",
+  "kit.partners": "Контрагенттер",
   "kit.staff": "Персонал",
   "kit.operations": "Операциялар",
   "kit.of": "/",

@@ -12,6 +12,7 @@ import { CONFIRM_TEXT, shortDateTime } from "../stock/receipt/ReceiptDoc";
 import { receiptNo } from "./Receipts";
 import { orderHref, orderNo } from "./orders/model";
 import { tr, trForms } from "../../i18n";
+import { partnersHref } from "../partners/links";
 
 const PAY_TEXT: Record<string, string> = { cash: tr("common.cash"), card: tr("common.card") };
 const EVENTS: Record<string, string> = { sale: tr("common.sale"), return: tr("common.return"), copy: tr("pos.print_copy"), fiscal: tr("sales.fiscal_check") };
@@ -65,7 +66,7 @@ export function ReceiptScreen({ session, storeName, id, permissions, onLock }: {
     { key: "note", hideBelow: 600, title: tr("common.comment"), render: (e) => e.comment ?? "—" },
   ];
   // Данные удалены по просьбе покупателя — карточки больше нет, ссылки тоже.
-  const buyer = !c.customer ? "—" : c.customer.name === null ? tr("customers.erased") : can("sales.customers.view") ? <a href={`#/sales/customers/${c.customer.id}`}>{c.customer.name}</a> : c.customer.name;
+  const buyer = !c.customer ? "—" : c.customer.name === null ? tr("customers.erased") : can("sales.customers.view") ? <a href={partnersHref("customers", c.customer.id)}>{c.customer.name}</a> : c.customer.name;
   const order = c.order && tr("sales.online_order_no", { no: orderNo(c.order.number) });
   const channel = !c.order ? tr("sales.store") : can("sales.orders.manage") ? <a href={orderHref(c.order.id)}>{order}</a> : order;
   const shift = tr("common.shift_no", { shift: noText(c.shift_number) });

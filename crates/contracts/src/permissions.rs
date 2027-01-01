@@ -1,5 +1,6 @@
 //! Коды прав и матрица прав по умолчанию (ТЗ 5.1, 5.2).
-//! Код права — `раздел.объект.действие`; префикс — раздел меню, а не код модуля.
+//! Код права — `раздел.объект.действие`; префикс — раздел меню, а не код модуля. Права «Контрагентов» сохранили прежние
+//! коды `sales.customers.*` и `stock.suppliers.manage` (ADR-0143): их хранят роли магазинов.
 
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +59,9 @@ pub struct PermissionDef {
 impl PermissionDef {
     /// Раздел меню на языке сотрудника — по префиксу кода.
     pub fn section(&self) -> &'static str {
+        if self.permission.of_partners() {
+            return i18n::tr("section-partners");
+        }
         match self.permission.code().split('.').next().unwrap_or("") {
             "ai" => i18n::tr("section-assistant"),
             "self" => i18n::tr("section-personal"),
@@ -133,10 +137,6 @@ permissions! {
     PosCustomerFind = "pos.customer.find", Allow, Allow, Allow;
     SalesReceiptsView = "sales.receipts.view", Allow, Allow, Own;
     SalesPromosManage = "sales.promos.manage", AllowPin, AllowPin, Deny;
-    SalesCustomersView = "sales.customers.view", Allow, Allow, Deny;
-    SalesCustomersEdit = "sales.customers.edit", Allow, Allow, Deny;
-    SalesCustomersDelete = "sales.customers.delete", AllowPin, Deny, Deny;
-    SalesCustomersEditBirthdate = "sales.customers.edit_birthdate", AllowPin, Deny, Deny;
     SalesOrdersManage = "sales.orders.manage", Allow, Allow, Allow;
     StockProductsView = "stock.products.view", Allow, Allow, Allow;
     StockProductsViewCost = "stock.products.view_cost", Allow, Allow, Deny;
@@ -151,8 +151,13 @@ permissions! {
     StockRevaluePost = "stock.revalue.post", AllowPin, AllowPin, Deny;
     StockUnpost = "stock.unpost", AllowPin, Deny, Deny;
     StockPlacesManage = "stock.places.manage", Allow, Allow, Deny;
-    StockSuppliersManage = "stock.suppliers.manage", Allow, Allow, Deny;
     StockLabelsPrint = "stock.labels.print", Allow, Allow, Allow;
+    // «Контрагенты»: покупатели и поставщики (ADR-0143).
+    SalesCustomersView = "sales.customers.view", Allow, Allow, Deny;
+    SalesCustomersEdit = "sales.customers.edit", Allow, Allow, Deny;
+    SalesCustomersDelete = "sales.customers.delete", AllowPin, Deny, Deny;
+    SalesCustomersEditBirthdate = "sales.customers.edit_birthdate", AllowPin, Deny, Deny;
+    StockSuppliersManage = "stock.suppliers.manage", Allow, Allow, Deny;
     MoneyCashView = "money.cash.view", Allow, Allow, Deny;
     MoneyExpensesManage = "money.expenses.manage", Allow, Allow, Deny;
     MoneyProfitView = "money.profit.view", Allow, Deny, Deny;
@@ -186,6 +191,19 @@ permissions! {
 }
 
 impl Permission {
+    /// Право раздела «Контрагенты» (ADR-0143).
+    fn of_partners(self) -> bool {
+        use Permission::*;
+        matches!(
+            self,
+            SalesCustomersView
+                | SalesCustomersEdit
+                | SalesCustomersDelete
+                | SalesCustomersEditBirthdate
+                | StockSuppliersManage
+        )
+    }
+
     /// Право задаётся в карточке сотрудника, а не у роли (ADR-0055): в «Ролях и правах» его нет.
     pub fn by_employee(self) -> bool {
         matches!(self, Permission::PosDiscountManual)
@@ -316,6 +334,10 @@ mod tests {
             assert!(d.section() != "—" && d.title() != "—", "{}", d.permission.code());
         }
         assert_eq!(Permission::SelfPinChange.def().section(), "Личное");
+        for p in [Permission::SalesCustomersView, Permission::StockSuppliersManage] {
+            assert_eq!(p.def().section(), "Контрагенты");
+        }
+        assert_eq!(Permission::SalesPromosManage.def().section(), "Продажи");
     }
 
     #[test]
@@ -363,7 +385,10 @@ mod tests {
     fn required_right_is_in_the_same_section() {
         for d in MATRIX {
             if let Some(need) = d.permission.requires() {
-                assert_eq!(need.def().section(), d.section(), "{}", d.permission.code());
+                // Карточка поставщика — это его приёмки и остаток: без товаров её не показать.
+                if d.permission != Permission::StockSuppliersManage {
+                    assert_eq!(need.def().section(), d.section(), "{}", d.permission.code());
+                }
                 assert_eq!(need.requires(), None);
             }
         }

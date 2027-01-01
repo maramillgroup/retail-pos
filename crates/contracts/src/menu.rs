@@ -13,6 +13,7 @@ pub enum Section {
     Home,
     Sales,
     Stock,
+    Partners,
     Money,
     Analytics,
     Staff,
@@ -21,12 +22,13 @@ pub enum Section {
 }
 
 impl Section {
-    /// Порядок меню (ТЗ 8.1): Касса, Главная, Продажи, Склад, Деньги, Аналитика, Персонал, Помощник, Настройки.
-    pub const ORDER: [Section; 9] = [
+    /// Порядок меню (ТЗ 8.1): Касса, Главная, Продажи, Склад, Контрагенты, Финансы, Аналитика, Персонал, Помощник, Настройки.
+    pub const ORDER: [Section; 10] = [
         Section::Pos,
         Section::Home,
         Section::Sales,
         Section::Stock,
+        Section::Partners,
         Section::Money,
         Section::Analytics,
         Section::Staff,
@@ -40,6 +42,7 @@ impl Section {
             Section::Home => i18n::tr("section-home"),
             Section::Sales => i18n::tr("section-sales"),
             Section::Stock => i18n::tr("section-stock"),
+            Section::Partners => i18n::tr("section-partners"),
             Section::Money => i18n::tr("section-money"),
             Section::Analytics => i18n::tr("section-analytics"),
             Section::Staff => i18n::tr("section-staff"),
@@ -55,13 +58,15 @@ impl Section {
         match self {
             Section::Pos => &[PosSell],
             Section::Home => &[HomeView],
-            Section::Sales => &[
-                SalesReceiptsView,
-                SalesPromosManage,
-                SalesCustomersView,
-                SalesOrdersManage,
-            ],
+            Section::Sales => &[SalesReceiptsView, SalesPromosManage, SalesOrdersManage],
             Section::Stock => &[StockProductsView, StockInventoryCount],
+            // Поставщиков видят и те, кто принимает товар, — как в «Складе» до ADR-0143.
+            Section::Partners => &[
+                SalesCustomersView,
+                StockSuppliersManage,
+                StockReceiptDraft,
+                StockReceiptPost,
+            ],
             Section::Money => &[MoneyCashView, MoneyExpensesManage, MoneyProfitView],
             Section::Analytics => &[AnalyticsView],
             Section::Staff => &[StaffView, StaffTimesheetView],
@@ -120,6 +125,7 @@ mod tests {
                 Section::Home,
                 Section::Sales,
                 Section::Stock,
+                Section::Partners,
                 Section::Staff,
                 Section::Assistant
             ]
@@ -136,6 +142,11 @@ mod tests {
         assert_eq!(
             visible_sections(&[Permission::StockInventoryCount]),
             vec![Section::Stock]
+        );
+        // Покупатели — раздел «Контрагенты», «Продажи» ради них не открываются (ADR-0143).
+        assert_eq!(
+            visible_sections(&[Permission::SalesCustomersView]),
+            vec![Section::Partners]
         );
     }
 

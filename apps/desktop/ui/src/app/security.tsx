@@ -1,5 +1,5 @@
 import { Fragment, createContext, useContext, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { ConfirmDialog, ConfirmPeopleContext, NoBreak, PosConfirm, formatMoney, formatPercentBp, type ConfirmPeople } from "@retail/ui-kit";
+import { Button, ConfirmDialog, ConfirmPeopleContext, NoBreak, PosConfirm, formatMoney, formatPercentBp, type ConfirmPeople } from "@retail/ui-kit";
 import type { AskInput, AskView, Me } from "../api/client";
 import { tr } from "../i18n";
 import { AskSend, AskWait } from "./AskPhone";
@@ -65,7 +65,7 @@ export function ActionConfirm({ group, ...rest }: { group: ConfirmGroup } & Omit
 }
 
 /** Что просят разрешить с телефона: сумма, строки для того, кто отвечает, и чем закончить без разрешения. */
-export type AskAbout = Pick<AskInput, "lines" | "amount" | "percent_bp"> & { session: string; title: string; without?: string };
+export type AskAbout = Pick<AskInput, "lines" | "amount" | "percent_bp"> & { session: string; title: string; without?: { label: string; run: () => void } };
 
 type Person = ConfirmPeople["people"][number];
 
@@ -129,7 +129,16 @@ export function PosActionConfirm({
       pin={pin || foreign}
       skip={foreign && others && staff ? staff.people.filter((p) => !others.includes(p)).map((p) => p.id) : undefined}
       blocked={nobody ? tr("ask.nobody_may") : undefined}
-      below={ask && foreign && !nobody && <AskSend about={ask} right={right} onSent={setSent} />}
+      below={
+        foreign && ask && (<>
+          {!nobody && <AskSend about={ask} right={right} onSent={setSent} />}
+          {ask.without && (
+            <Button variant="secondary" size="lg" block onClick={ask.without.run}>
+              {ask.without.label}
+            </Button>
+          )}
+        </>)
+      }
     />
   );
 }

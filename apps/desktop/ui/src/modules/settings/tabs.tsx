@@ -20,7 +20,7 @@ export function settingsTabs(can: string[], phone = false): SectionTab[] {
   return [
     ...(company ? [{ key: "company", label: tr("settings.company"), href: "#/settings/company" }] : []),
     ...(company ? [{ key: "general", label: tr("settings.general"), href: "#/settings/general" }] : []),
-    ...(company ? [{ key: "customers", label: tr("settings.sales_and_customers"), href: "#/settings/customers" }] : []),
+    ...(company ? [{ key: "customers", label: tr("common.partners"), href: "#/settings/customers" }] : []),
     ...(can.includes("settings.roles") ? [{ key: "roles", label: tr("settings.roles_and_rights"), href: "#/settings/roles" }] : []),
     // «Конфиденциальность и безопасность» — сразу после «Ролей и прав», перед «Печатью» (замечание 350).
     ...(securityParts(can, phone).length ? [{ key: "security", label: tr("settings.security_section"), href: "#/settings/security" }] : []),
