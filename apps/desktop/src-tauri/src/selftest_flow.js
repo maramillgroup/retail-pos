@@ -132,6 +132,59 @@
 
   async function run() {
     await login();
+    // ВРЕМЕННО [ЗАМЕР-a4]: сколько миллиметров помещается на страницу печати macOS.
+    log(`[ЗАМЕР] zoom ${getComputedStyle(document.body).zoom} scale ${document.documentElement.dataset.scale} окно ${innerWidth}×${innerHeight} dpr ${devicePixelRatio} ${navigator.userAgent}`);
+    let no = 0;
+    const probe = async (what, pageCss, build) => {
+      const keep = [...document.adoptedStyleSheets];
+      if (pageCss) {
+        const r = new CSSStyleSheet();
+        r.replaceSync(pageCss);
+        document.adoptedStyleSheets = [...keep, r];
+      }
+      const area = document.createElement("div");
+      area.className = "uk-print-area uk-print-area--sheet";
+      build(area);
+      document.body.appendChild(area);
+      no += 1;
+      const res = await window.__TAURI_INTERNALS__.invoke("print_page", { paper: { widthMm: 210, heightMm: 297, marginsMm: [20, 20, 20, 20] }, printer: null });
+      log(`[ЗАМЕР] print-${no}.pdf ${what}: ${res}`);
+      await wait(2500);
+      area.remove();
+      document.adoptedStyleSheets = keep;
+    };
+    const ruler = (area) => {
+      for (let i = 1; i <= 100; i += 1) {
+        const d = document.createElement("div");
+        d.style.height = "5mm";
+        d.style.lineHeight = "5mm";
+        d.textContent = `R${i * 5}`;
+        area.appendChild(d);
+      }
+    };
+    const sheetOf = (min, css = {}) => (area) => {
+      for (const n of [1, 2]) {
+        const d = document.createElement("div");
+        d.className = "uk-a4 uk-a4--page";
+        d.style.minHeight = min;
+        Object.assign(d.style, css);
+        d.innerHTML = `<h3>Лист ${n}</h3><div class="uk-a4__foot"><span>Низ ${n}</span><span>x</span></div>`;
+        area.appendChild(d);
+      }
+    };
+    const AT = "@page { size: A4 portrait; margin: 20mm; }";
+    await probe("линейка без @page", null, ruler);
+    await probe("линейка с @page", AT, ruler);
+    await probe("линейка, @page только size", "@page { size: A4 portrait; }", ruler);
+    await probe("линейка, @page только margin", "@page { margin: 20mm; }", ruler);
+    await probe("лист 256 без @page", null, sheetOf("256mm"));
+    await probe("лист 256 с @page", AT, sheetOf("256mm"));
+    await probe("лист 254 с @page", AT, sheetOf("254mm"));
+    await probe("лист 250 с @page", AT, sheetOf("250mm"));
+    await probe("лист 240 с @page", AT, sheetOf("240mm"));
+    await probe("лист 256 block с @page", AT, sheetOf("256mm", { display: "block" }));
+    log("ГОТОВО");
+    return;
     window.__retailPrints = [];
     await printLabels("Классика", "термолента 58 × 40", "print-1.pdf");
     await printLabels("Компактная", "термолента 40 × 30", "print-2.pdf");
