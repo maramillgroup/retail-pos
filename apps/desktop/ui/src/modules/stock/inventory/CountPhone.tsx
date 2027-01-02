@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionRow, Banner, Button, ConfirmDialog, CountStepper, FormPanel, FormTabs, PickAll, PickHead, ProgressBar, usePhone, useRowPick, type MoreItem, type PhoneGoods } from "@retail/ui-kit";
+import { ActionRow, Banner, Button, ConfirmDialog, CountStepper, EmptyPart, FormPanel, FormTabs, PickAll, PickHead, ProgressBar, usePhone, useRowPick, type MoreItem, type PhoneGoods } from "@retail/ui-kit";
 import { api, type InventoryFound, type InventoryLine, type InventoryPlace, type InventoryView } from "../../../api/client";
 import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
@@ -163,19 +163,14 @@ export function CountPhone({
           {tr("inventory.go_on", { place: current.location_code })}
         </ActionRow>
       )}
-      {counter && !current && !pick.on && !(full && left === 0) && (
-        <>
-          {phone?.scan && (
-            <ActionRow icon="barcode" onClick={phone.scan}>
-              {tr("inventory.scan_place")}
-            </ActionRow>
-          )}
-          {!full && (
-            <ActionRow icon="plusBold" onClick={() => setChoosing(true)}>
-              {tr("inventory.pick_from_list")}
-            </ActionRow>
-          )}
-        </>
+      {counter && !current && doc.places.length === 0 && (
+        <EmptyPart
+          title={tr("inventory.no_places_yet")}
+          text={tr("inventory.no_places_hint")}
+          icon={phone?.scan ? "barcode" : "plusBold"}
+          action={tr(phone?.scan ? "inventory.scan_place" : "inventory.pick_from_list")}
+          onClick={phone?.scan ?? (() => setChoosing(true))}
+        />
       )}
       {counter && !pick.on && (
         <p className="uk-inv-who">
@@ -204,6 +199,7 @@ export function CountPhone({
         <Bar
           items={[
             ...scan,
+            ...(counter && !current && !full ? [{ icon: "plusBold" as const, label: tr("inventory.pick_from_list"), onClick: () => setChoosing(true) }] : []),
             ...tools,
             ...(finishes ? [{ icon: "forward" as const, label: tr("inventory.finish"), main: "next" as const, disabled: doc.places_done === 0 || (full && left > 0), title: full && left > 0 ? tr("inventory.places_left", { n: left }) : tr("inventory.count_first"), onClick: onFinish }] : []),
           ]}
@@ -300,7 +296,7 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
           {messages}
           {undo && (
             <div className="uk-undo" role="status">
-              <span>{tr("stock.deleted_label")}</span>
+              <span>{tr("stock.dropped")}</span>
               <Button
                 variant="text"
                 onClick={() => {

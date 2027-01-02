@@ -289,7 +289,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
     <>
       {undo && (
         <div className="uk-undo" role="status">
-          <span>{tr("stock.deleted_label")}</span>
+          <span>{tr("stock.dropped")}</span>
           <Button
             variant="text"
             onClick={() => {

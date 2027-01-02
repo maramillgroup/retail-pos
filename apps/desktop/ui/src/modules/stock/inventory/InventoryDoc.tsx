@@ -313,7 +313,10 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           )}
           <>
             {status === "counting" && phone && early && (
-              <EmptyPart title={tr("inventory.not_finished")} text={tr(left ? "inventory.places_left" : "inventory.count_first", { n: doc.places_total - doc.places_done })} icon="barcode" action={tr("inventory.to_count")} onClick={() => setEarly(false)} />
+              <>
+                <phone.Bar items={actions} />
+                <EmptyPart title={tr("inventory.not_finished")} text={tr(left ? "inventory.places_left" : "inventory.count_first", { n: doc.places_total - doc.places_done })} icon="barcode" action={tr("inventory.to_count")} onClick={() => setEarly(false)} />
+              </>
             )}
             {status === "counting" && phone && !early && (
               <CountPhone
