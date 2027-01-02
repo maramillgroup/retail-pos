@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
-import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PanelValue, PhotoPicker, PhotoViewer, PickList, PillRow, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { useEffect, useRef, useState } from "react";
+import { Banner, Button, Checkbox, ConfirmDialog, CountedInput, DateField, FormPanel, Icon, IconButton, MoneyInput, PanelRow, PanelSection, PanelTable, PanelValue, PhotoPicker, PhotoViewer, PickList, PillRow, dateError, dmy, formatDateTime, formatMoney, moneyRules, numberError, numberField, parseDmy, parseMoneyField, todayIso, useNumbers, usePhone, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type ExpenseCategory, type ExpenseDue, type ExpenseEvent, type ExpenseInput, type ExpenseReceipt, type ExpenseView } from "../../api/client";
 import { useNeedsPin } from "../../app/security";
 import { tr } from "../../i18n";
 import { noText } from "../../app/docNumber";
 import { compress, usePhotos } from "../stock/receipt/photos";
-import { METHODS, methodText } from "./methods";
+import { METHODS, METHODS_SHORT, methodText } from "./methods";
 import { monthChoices, monthTitle } from "./months";
 
 interface Form {
@@ -105,6 +105,8 @@ function ExpenseForm({
   const [ask, setAsk] = useState<"save" | "delete" | null>(null);
   const [setup, setSetup] = useState(false);
   const [viewer, setViewer] = useState(false);
+  const phone = usePhone();
+  const photoInput = useRef<HTMLInputElement>(null);
   const photos = usePhotos(session, form.photo ? [form.photo] : []);
   const failed = (e: unknown) => {
     if (e instanceof RequestError && e.status === 401) return onLock(null);
@@ -201,8 +203,65 @@ function ExpenseForm({
     }
   };
 
+  const categoryField = (
+    <PanelRow label={tr("money.category")} required error={errors.category}>
+      {(fid) => (
+        <>
+          <PickList
+            id={fid}
+            label={tr("money.category")}
+            value={form.category}
+            invalid={Boolean(errors.category)}
+            disabled={view}
+            options={categories.filter((c) => !c.is_system && (!c.hidden || c.id === form.category)).map((c) => [c.id, c.name])}
+            onChange={(v) => set({ category: v })}
+          />
+          {!view && (
+            <IconButton label={tr("money.setup_categories")} aria-expanded={setup} data-no-dirty="" onClick={() => setSetup(!setup)}>
+              <Icon name="gear" size={18} />
+            </IconButton>
+          )}
+        </>
+      )}
+    </PanelRow>
+  );
+  const sumField = (
+    <PanelRow label={tr("kit.sum")} required error={errors.amount}>
+      {(fid) => <MoneyInput id={fid} value={form.amount} readOnly={view} showError={false} placeholder={phone ? "0" : undefined} aria-invalid={Boolean(errors.amount) || undefined} onChange={(v) => set({ amount: v })} />}
+    </PanelRow>
+  );
+  const dateFields = (
+    <>
+      <PanelRow label={tr("common.date")} required error={errors.date}>
+        {(fid) => (view ? <input id={fid} value={form.date} readOnly /> : <DateField id={fid} label={tr("common.date")} value={form.date} max={today} invalid={Boolean(errors.date)} onChange={(v) => set({ date: v })} />)}
+      </PanelRow>
+      <PanelRow label={tr("money.for_month")} hint={tr("money.for_month_hint")}>
+        {(fid) => <PickList id={fid} label={tr("money.for_month")} value={month} options={months} disabled={view} onChange={(v) => set({ month: v })} />}
+      </PanelRow>
+    </>
+  );
+  const methodField = (
+    <PanelRow label={tr("money.paid_from")} required error={errors.method} hint={form.method === "cash" && !saved?.after_shift ? tr("money.cash_hint") : null}>
+      {() => (
+        <PillRow label={tr("money.paid_from")} value={form.method} options={phone ? METHODS_SHORT : METHODS} disabled={view} onChange={(v) => set({ method: v })} />
+      )}
+    </PanelRow>
+  );
+  const setupList = setup && (
+    <Categories
+      session={session}
+      list={categories}
+      onList={onCategories}
+      onAdded={(c) => {
+        set({ category: c });
+        setSetup(false);
+      }}
+    />
+  );
+
   return (
     <FormPanel
+      doc
       place="page"
       onEdit={locked ? undefined : () => setEditing(true)}
       onCancel={id && editing ? onView : undefined}
@@ -210,6 +269,7 @@ function ExpenseForm({
       subtitle={saved ? [saved.row.author, dmy(saved.row.date)].filter(Boolean).join(" · ") : undefined}
       onClose={onClose}
       error={error}
+      dockStart={view ? undefined : [{ icon: "photo", label: tr("kit.add_photo"), disabled: busy || Boolean(form.photo), onClick: () => photoInput.current?.click() }]}
       readOnly={view}
       primary={{ label: tr("kit.save"), onClick: submit, disabled: busy, checksAll: true }}
       remove={saved && !view ? { label: tr("common.delete"), onClick: () => setAsk("delete") } : undefined}
@@ -228,51 +288,24 @@ function ExpenseForm({
         </>
       ) : (
         <>
-          <PanelRow label={tr("money.category")} required error={errors.category}>
-            {(fid) => (
-              <>
-                <PickList
-                  id={fid}
-                  label={tr("money.category")}
-                  value={form.category}
-                  invalid={Boolean(errors.category)}
-                  disabled={view}
-                  options={categories.filter((c) => !c.is_system && (!c.hidden || c.id === form.category)).map((c) => [c.id, c.name])}
-                  onChange={(v) => set({ category: v })}
-                />
-                {!view && (
-                  <IconButton label={tr("money.setup_categories")} aria-expanded={setup} data-no-dirty="" onClick={() => setSetup(!setup)}>
-                    <Icon name="gear" size={18} />
-                  </IconButton>
-                )}
-              </>
-            )}
-          </PanelRow>
-          {setup && (
-            <Categories
-              session={session}
-              list={categories}
-              onList={onCategories}
-              onAdded={(c) => {
-                set({ category: c });
-                setSetup(false);
-              }}
-            />
+          {phone ? (
+            // Телефон: сначала то, что написано в чеке, — сколько, за что и чем платили (ADR-0149).
+            <>
+              <div className="uk-bigsum">{sumField}</div>
+              {categoryField}
+              {setupList}
+              {methodField}
+              {dateFields}
+            </>
+          ) : (
+            <>
+              {categoryField}
+              {setupList}
+              {sumField}
+              {dateFields}
+              {methodField}
+            </>
           )}
-          <PanelRow label={tr("kit.sum")} required error={errors.amount}>
-            {(fid) => <MoneyInput id={fid} value={form.amount} readOnly={view} showError={false} aria-invalid={Boolean(errors.amount) || undefined} onChange={(v) => set({ amount: v })} />}
-          </PanelRow>
-          <PanelRow label={tr("common.date")} required error={errors.date}>
-            {(fid) => (view ? <input id={fid} value={form.date} readOnly /> : <DateField id={fid} label={tr("common.date")} value={form.date} max={today} invalid={Boolean(errors.date)} onChange={(v) => set({ date: v })} />)}
-          </PanelRow>
-          <PanelRow label={tr("money.for_month")} hint={tr("money.for_month_hint")}>
-            {(fid) => <PickList id={fid} label={tr("money.for_month")} value={month} options={months} disabled={view} onChange={(v) => set({ month: v })} />}
-          </PanelRow>
-          <PanelRow label={tr("money.paid_from")} required error={errors.method} hint={form.method === "cash" && !saved?.after_shift ? tr("money.cash_hint") : null}>
-            {() => (
-              <PillRow label={tr("money.paid_from")} value={form.method} options={METHODS} disabled={view} onChange={(v) => set({ method: v })} />
-            )}
-          </PanelRow>
           {delivery && (
             <PanelRow label={tr("money.to_receipt")} hint={tr("money.to_receipt_hint")}>
               {(fid) => (
@@ -299,6 +332,7 @@ function ExpenseForm({
       )}
       {(!view || form.photo) && (
         <PhotoPicker
+          input={photoInput}
           urls={photos}
           max={1}
           busy={busy}

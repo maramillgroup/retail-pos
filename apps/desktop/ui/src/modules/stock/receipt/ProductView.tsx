@@ -96,7 +96,7 @@ export function ProductView({
     : [];
 
   return (
-    <FormPanel readOnly title={tr("receipt.line_title")} subtitle={card?.name} onClose={onClose} tools={card && !card.is_draft && onEdit && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={onEdit} />}>
+    <FormPanel doc readOnly title={tr("receipt.line_title")} subtitle={card?.name} onClose={onClose} tools={card && !card.is_draft && onEdit && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={onEdit} />}>
       {error && (
         <span className="uk-cf__error" role="alert">
           {error}

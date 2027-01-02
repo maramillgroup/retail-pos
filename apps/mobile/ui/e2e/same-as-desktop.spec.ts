@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { actions, add, docStep, fits, login, opener, register, watch } from "./helpers";
+import { actions, add, closeGoods, docStep, fits, leftTop, login, opener, register, watch } from "./helpers";
 
 /** Телефон показывает то же, что компьютер: сверка от 30.12.2026, пункты 1–20. */
 test.describe.configure({ mode: "serial" });
@@ -67,7 +67,7 @@ test("1, 14: «Расходы» — показатели и напоминани
       await due.getByRole("button", { name: "Внести" }).click();
       await expect(page.getByLabel("Сумма", { exact: false }).first()).toHaveValue(/150\s000/);
       await fits(page, "расход из напоминания");
-      await page.getByRole("button", { name: "Назад" }).click();
+      await leftTop(page).click();
       await due.getByRole("button", { name: "Пропустить" }).click();
       await expect(due).toHaveCount(0);
       expect(skipped).toMatchObject({ plan_id: "0192f7a0-0000-7000-8000-000000000001" });
@@ -152,8 +152,7 @@ test("2: событие «Продажа» открывает чек", async () 
 test("3: «+ Новая приёмка» — всегда новый документ, начатый черновик остаётся", async () => {
   await open("#/stock/receipts");
   await add(page, "Новая приёмка");
-  await page.getByLabel("Комментарий").fill("первая");
-  await docStep(page, "Товары").click();
+  await closeGoods(page);
   await actions(page).getByRole("button", { name: "Сканер" }).click();
   await page.getByLabel("Штрихкод", { exact: true }).fill("2000000000015");
   await page.keyboard.press("Enter");
@@ -167,15 +166,16 @@ test("3: «+ Новая приёмка» — всегда новый докум�
   const first = hashOf();
   await open("#/stock/receipts");
   await add(page, "Новая приёмка");
-  await expect(page.locator('.m-steps [aria-current="step"]')).toContainText("Накладная");
+  await closeGoods(page);
   expect(hashOf()).not.toBe(first);
-  await expect(page.getByLabel("Комментарий")).toHaveValue("");
+  await expect(page.locator(".m-steps .m-row")).toHaveCount(0);
   // Ушли, не добавив товар, — пустой черновик удалился, первый на месте.
   await open("#/stock/receipts");
   await open(first);
   await expect(page.locator(".m-steps .m-row")).toHaveCount(1);
-  await actions(page).getByRole("button", { name: "Удалить" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "Удалить" }).click();
+  await docStep(page, "Данные").click();
+  await actions(page).getByRole("button", { name: /^Удалить/ }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: /^Удалить/ }).click();
   await expect.poll(hashOf).toBe("#/stock/receipts");
 });
 

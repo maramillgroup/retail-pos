@@ -549,7 +549,7 @@ export type {
 };
 
 /** Шаги инвентаризации: счёт, сверка, проведение. */
-export type InventoryStep = "counter" | "place" | "release" | "scan" | "add" | "remove" | "undo" | "done" | "finish" | "recount" | "regrade" | "start" | "cancel" | "post";
+export type InventoryStep = "counter" | "place" | "clear" | "release" | "scan" | "add" | "remove" | "undo" | "done" | "finish" | "recount" | "regrade" | "start" | "cancel" | "post";
 
 /** Вид складского документа и его путь в API. */
 export type DocKind = "receipts" | "writeoffs" | "revaluations";

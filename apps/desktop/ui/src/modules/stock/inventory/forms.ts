@@ -4,7 +4,7 @@ import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
 import type { PrintForm } from "../../print/PrintExport";
 import type { Units } from "../kinds";
-import { STATUS_TEXT, diffText, metaText, signedMoney, signedQty } from "./text";
+import { STATUS_TEXT, diffKey, diffText, metaText, signedMoney, signedQty } from "./text";
 
 /** Листы, которые собирает сервер: «Лист счёта» и, с правом сверки, «Инвентаризационная опись». */
 export interface InventorySheets {
@@ -12,11 +12,24 @@ export interface InventorySheets {
   act: InventorySheetRow[] | null;
 }
 
+/** Часть документа: названия отмеченных мест или отмеченные расхождения. */
+export type InventoryPart = { places: string[] } | { diffs: string[] };
+
 /**
  * Печатные формы инвентаризации (макет InventoryDoc, ТЗ §10): отчёт, лист счёта — без числящегося количества, опись и
  * сличительная ведомость ИНВ-18. До проведения на них отметка статуса.
  */
-export function inventoryForms(units: Units, doc: InventoryView, sheets: InventorySheets, seeCost: boolean): PrintForm[] {
+export function inventoryForms(units: Units, doc: InventoryView, sheets: InventorySheets, seeCost: boolean, part: InventoryPart | null = null): PrintForm[] {
+  if (part) {
+    if ("diffs" in part) {
+      // Суммы недостач и излишков сервер считает по всему документу — под частью строк их нет.
+      const rows = (doc.review?.rows ?? []).filter((r) => part.diffs.includes(diffKey(r)));
+      const all = doc.review ? inventoryForms(units, { ...doc, review: { ...doc.review, rows } }, sheets, seeCost) : [];
+      return all.filter((f) => f.key === "report").map((f) => ({ ...f, table: { ...f.table, summary: undefined } }));
+    }
+    const at = <R extends { place: string }>(rows: R[]) => rows.filter((r) => part.places.includes(r.place));
+    return inventoryForms(units, doc, { sheet: at(sheets.sheet), act: sheets.act && at(sheets.act) }, seeCost).filter((f) => f.key === "sheet" || f.key === "act");
+  }
   const heading = tr("inventory.title", { n: noText(doc.number) });
   const subtitle = metaText(doc, true);
   const mark = doc.status === "posted" ? undefined : STATUS_TEXT[doc.status];

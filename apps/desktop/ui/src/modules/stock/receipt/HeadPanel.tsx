@@ -194,6 +194,7 @@ export function HeadPanel({
   if (live) return <PanelFields label={tr("receipt.head_title")}>{fields}</PanelFields>;
   return (
     <FormPanel
+      doc
       place="inline"
       title={title}
       subtitle={tr("receipt.head_title")}

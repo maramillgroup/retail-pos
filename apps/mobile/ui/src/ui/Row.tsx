@@ -169,7 +169,8 @@ export function Swipe({ left = [], right = [], onTap, onHold, children, label, c
   );
 }
 
-export function RowBody({ row, select, compact }: { row: RowView; select?: boolean; compact?: boolean }) {
+/** `both` — отметка и фото рядом: товар узнают по фото, когда выбирают несколько. */
+export function RowBody({ row, select, compact, both }: { row: RowView; select?: boolean; compact?: boolean; both?: boolean }) {
   const photos = useContext(PhotosShown);
   return (
     <>
@@ -177,7 +178,8 @@ export function RowBody({ row, select, compact }: { row: RowView; select?: boole
         <span className="m-check" data-on={select || undefined}>
           {select && <Icon name="readAll" size={16} />}
         </span>
-      ) : compact ? null : row.photo !== undefined ? (
+      ) : null}
+      {select !== undefined && !both ? null : compact ? null : row.photo !== undefined ? (
         photos && <Photo id={row.photo} icon="stock" />
       ) : row.person ? (
         <span className="m-ava">{initial(row.title)}</span>

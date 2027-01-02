@@ -110,7 +110,7 @@ input.uk-check, input[type="checkbox"][data-switch] {
   --k: var(--knob);
   width: 46px; height: 28px; border: 0; border-radius: var(--radius-pill); background: var(--line-strong) radial-gradient(circle at 14px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px;
 }
-input.uk-check:checked { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 32px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; }
+input.uk-check:checked, input[type="checkbox"][data-switch]:checked { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 32px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; }
 input.uk-check:indeterminate { --k: var(--on-accent); background: var(--accent) radial-gradient(circle at 23px 14px, var(--k) 10.5px, transparent 11px) no-repeat 0 0 / 46px 28px; opacity: .7; }
 input.uk-check:disabled { opacity: .45; }
 .uk-promo-goods input.uk-check, .uk-ord-pick input.uk-check { width: 22px; height: 22px; border: 1.5px solid var(--line-strong); border-radius: 50%; background: var(--surface) no-repeat center / 14px 14px; }

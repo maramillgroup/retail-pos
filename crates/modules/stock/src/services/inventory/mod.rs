@@ -1072,10 +1072,66 @@ async fn open_place(conn: &mut PgConnection, ctx: &Ctx, d: &Doc, location: Uuid)
     step(conn, ctx, d.id, Confirmed::None, detail).await
 }
 
-pub async fn place(db: &Db, ctx: &Ctx, id: Uuid, location: Uuid) -> AppResult<InventoryView> {
+/// `keep` — «Исправить» посчитанное: новый счёт начинается с прежнего. Прежний действует, пока новый не закончен.
+pub async fn place(db: &Db, ctx: &Ctx, id: Uuid, location: Uuid, keep: bool) -> AppResult<InventoryView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = in_status(&mut tx, ctx, id, "counting").await?;
     open_place(&mut tx, ctx, &d, location).await?;
+    if keep {
+        let count = need_current(&mut tx, ctx, id).await?;
+        let last = r::latest(&mut tx, &[id])
+            .await?
+            .into_iter()
+            .find(|c| c.location_id == location);
+        // Своё начатое место с товаром уже исправляют — второй раз прежний счёт не добавляется.
+        if let Some(last) = last
+            && r::found(&mut tx, &[count.id]).await?.is_empty()
+        {
+            r::copy_scans(&mut tx, last.id, count.id).await?;
+        }
+    }
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// «Очистить» места: посчитанное не учитывается, место снова «не начато». Место, которое считает другой сотрудник,
+/// очистить нельзя — его освобождают (`release`).
+pub async fn clear_places(db: &Db, ctx: &Ctx, id: Uuid, places: &[Uuid]) -> AppResult<InventoryView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    in_status(&mut tx, ctx, id, "counting").await?;
+    let who = need_counter(&mut tx, ctx, id).await?;
+    let mut codes: Vec<String> = Vec::new();
+    for o in r::open_counts(&mut tx, &[id]).await? {
+        if !places.contains(&o.location_id) {
+            continue;
+        }
+        if o.counted_by != who.user_id {
+            let name = person(&o.first_name, &o.last_name);
+            return Err(AppError::Conflict(i18n::t!(
+                "inventory-place-busy",
+                place = o.code,
+                name = name
+            )));
+        }
+        r::delete_count(&mut tx, o.id).await?;
+        codes.push(o.code);
+    }
+    let done: Vec<Count> = r::latest(&mut tx, &[id])
+        .await?
+        .into_iter()
+        .filter(|c| places.contains(&c.location_id))
+        .collect();
+    let voided: Vec<Uuid> = done.iter().map(|c| c.id).collect();
+    r::void_counts(&mut tx, &voided).await?;
+    codes.extend(done.into_iter().map(|c| c.code));
+    codes.sort();
+    codes.dedup();
+    if !codes.is_empty() {
+        let text = i18n::t!("inventory-audit-recount", places = codes.join(", "));
+        let detail = serde_json::json!({ "event": "recount" });
+        note(&mut tx, ctx, id, Confirmed::None, &text, detail).await?;
+    }
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)
@@ -1162,12 +1218,20 @@ pub async fn add(db: &Db, ctx: &Ctx, id: Uuid, input: &InventoryAdd) -> AppResul
     Ok(v)
 }
 
-pub async fn remove(db: &Db, ctx: &Ctx, id: Uuid, sku: Uuid) -> AppResult<InventoryView> {
+/// Убрать размер с места: `qty` штук или весь.
+pub async fn remove(db: &Db, ctx: &Ctx, id: Uuid, sku: Uuid, qty: Option<i32>) -> AppResult<InventoryView> {
+    if qty.is_some_and(|n| n <= 0) {
+        return Err(AppError::Validation(i18n::tr("qty-above-zero").to_owned()));
+    }
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     in_status(&mut tx, ctx, id, "counting").await?;
     let count = need_current(&mut tx, ctx, id).await?;
     let was = on_place(&mut tx, count.id, sku).await?;
     r::remove_sku(&mut tx, count.id, sku).await?;
+    let left = qty.map_or(0, |n| was.saturating_sub(n));
+    if left > 0 {
+        r::insert_scan(&mut tx, ctx.tenant_id, count.id, sku, left, true, now_micros()).await?;
+    }
     if was > 0 {
         manual(&mut tx, ctx, id, &count, sku, was).await?;
     }
@@ -1188,11 +1252,38 @@ pub async fn undo(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<InventoryView> {
     Ok(v)
 }
 
+/// Посчитанное место открыли исправить и ничего не поменяли: прежний счёт остаётся со своим временем, иначе
+/// старое количество сравнилось бы с нынешним остатком.
+async fn corrected_same(conn: &mut PgConnection, id: Uuid, count: &Count) -> AppResult<bool> {
+    let last = r::latest(conn, &[id])
+        .await?
+        .into_iter()
+        .find(|c| c.location_id == count.location_id);
+    let Some(last) = last.filter(|c| c.started_at == count.started_at) else {
+        return Ok(false);
+    };
+    let found = r::found(conn, &[last.id, count.id]).await?;
+    let of = |count: Uuid| -> HashMap<Uuid, i32> {
+        found
+            .iter()
+            .filter(|f| f.count_id == count)
+            .map(|f| (f.sku_id, f.qty))
+            .collect()
+    };
+    Ok(of(last.id) == of(count.id))
+}
+
 /// «Место готово»: с этого момента берётся остаток для сравнения.
 pub async fn done(db: &Db, ctx: &Ctx, id: Uuid) -> AppResult<InventoryView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     in_status(&mut tx, ctx, id, "counting").await?;
     let count = need_current(&mut tx, ctx, id).await?;
+    if corrected_same(&mut tx, id, &count).await? {
+        r::delete_count(&mut tx, count.id).await?;
+        let v = view_in(&mut tx, ctx, id).await?;
+        tx.commit().await?;
+        return Ok(v);
+    }
     r::finish_count(&mut tx, count.id, now_micros()).await?;
     let qty: i32 = r::found(&mut tx, &[count.id]).await?.iter().map(|f| f.qty).sum();
     let detail = serde_json::json!({ "event": "place_done", "place": count.code, "qty": qty });

@@ -7,4 +7,11 @@ export const METHODS: [string, string][] = [
   ["bank", tr("money.method_bank")],
 ];
 
+/** Коротко — для переключателя на телефоне. */
+export const METHODS_SHORT: [string, string][] = [
+  ["cash", tr("pos.name")],
+  ["own", tr("money.method_own_short")],
+  ["bank", tr("money.method_bank_short")],
+];
+
 export const methodText = (m: string | null) => METHODS.find(([k]) => k === m)?.[1] ?? "—";

@@ -295,6 +295,17 @@ pub struct InventoryPost {
 #[ts(export)]
 pub struct InventoryPlaceInput {
     pub location_id: Uuid,
+    /// «Исправить» посчитанное место: новый счёт начинается с того, что на нём уже посчитано.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub keep: bool,
+}
+
+/// «Очистить»: посчитанное на этих местах не учитывается, места снова «не начато».
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InventoryClear {
+    pub places: Vec<Uuid>,
 }
 
 /// Освободить место: `user_id` — кто его считает, как видно в окне. Пока окно открыто, он мог закончить.
@@ -325,6 +336,10 @@ pub struct InventoryAdd {
 #[ts(export)]
 pub struct InventorySku {
     pub sku_id: Uuid,
+    /// Сколько убрать; без него — весь размер.
+    #[serde(default)]
+    #[ts(optional)]
+    pub qty: Option<i32>,
 }
 
 /// Вернуться от сверки к счёту. `skus` — «Пересчитать выбранные»: места, где их посчитали, и основные считаются

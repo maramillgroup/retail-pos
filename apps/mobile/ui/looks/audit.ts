@@ -216,7 +216,7 @@ export function audit(opts: { bottom: number; top: number; keyboard: boolean }):
   };
   // Липкая полоса, выпавший список: то, что под ними, закрыто нарочно.
   const above = (e: Element, other: Element) => {
-    for (let a: Element | null = e; a && !a.contains(other); a = a.parentElement) if (["sticky", "fixed"].includes(css(a).position) || a.matches('[role="listbox"], [role="menu"], .uk-pick__pop, .uk-rowlink')) return true;
+    for (let a: Element | null = e; a && !a.contains(other); a = a.parentElement) if (["sticky", "fixed"].includes(css(a).position) || a.matches('[role="listbox"], [role="menu"], .uk-pick__pop, .uk-rowlink, .uk-psum__link')) return true;
     return false;
   };
   const covered = new Set<Element>();
@@ -225,7 +225,8 @@ export function audit(opts: { bottom: number; top: number; keyboard: boolean }):
     if (!q || css(e).pointerEvents === "none" || covered.has(e)) continue;
     const hit = seen(e, q.left + Math.min(q.width / 2, 30), q.top + q.height / 2);
     if (!hit || hit === e || e.contains(hit) || hit.contains(e)) continue;
-    if (above(hit, e) || hit.closest("label")?.contains(e)) continue;
+    // Круглая «Касса» приподнята над меню: строку под ней прокручивают.
+    if (hit.closest("[data-till]") || above(hit, e) || hit.closest("label")?.contains(e)) continue;
     covered.add(e);
     add(`надпись закрыта элементом ${name(hit)}`, e, 0);
   }

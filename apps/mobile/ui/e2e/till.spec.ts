@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { addGoods, catchShare, closeShift, confirmPin, fakeCamera, fits, login, opener, part, register, swipe, watch, readable, sharedFile } from "./helpers";
+import { addGoods, catchShare, closeShift, confirmPin, fakeCamera, fits, login, opener, part, readable, register, SEND, sharedFile, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -324,7 +324,7 @@ test("1418: чек возврата из списка — «Поделиться
   await expect(tape).toContainText("копия");
   await tape.scrollIntoViewIfNeeded();
   const seen = await tape.screenshot();
-  await w.getByRole("button", { name: "Продолжить" }).click();
+  await w.getByRole("button", { name: SEND }).click();
   // Лента 80 мм, чек на ней — 72 мм: по 4 мм с краёв.
   const file = await sharedFile(page, seen, 0.05);
   expect(file).toMatchObject({ head: "%PDF", pages: 1 });
@@ -337,7 +337,7 @@ test("1418: чек возврата из списка — «Поделиться
   // Телефон не открыл меню: нажатие уже не действует — «Файл готов» и второе нажатие.
   await catchShare(page, true);
   w = await shareFirst();
-  await w.getByRole("button", { name: "Продолжить" }).click();
+  await w.getByRole("button", { name: SEND }).click();
   const ready = win(/^Файл готов/);
   await expect(ready).toBeVisible();
   await fits(page, "файл готов");

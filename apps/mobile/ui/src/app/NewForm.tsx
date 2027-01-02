@@ -17,6 +17,7 @@ import { Failed, Header, Loading } from "../ui/parts";
 import { useEnv, useLoad } from "./env";
 import { phoneKit } from "./kit";
 import { goBack } from "./nav";
+import { HeadSlot } from "../ui/Bar";
 
 export const dueKey = (d: Pick<ExpenseDue, "plan_id" | "month">) => `${d.plan_id}:${d.month}`;
 
@@ -30,16 +31,18 @@ export function NewForm({ what, parent, title, query }: { what: string; parent: 
   const close = () => goBack(parent);
   const scan = useScanTool(page?.title ?? title);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const kit = useMemo(() => phoneKit(slot), [slot]);
+  const kit = useMemo(() => phoneKit(slot, undefined, scan.open), [slot, scan.open]);
   return (
     <>
-      <Header title={page?.title ?? title} onBack={page ? page.exit : close}>
+      <Header title={page?.title ?? title} sub={page?.sub} close={page?.doc === "edit" ? tr("kit.close") : undefined} onBack={page ? page.exit : close}>
         <div ref={setSlot} className="m-head__slot" />
-        {scan.button}
+        {!page?.doc && scan.button}
       </Header>
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined}>
         <PhoneContext.Provider value={kit}>
-          <Form what={what} close={close} query={query} />
+          <HeadSlot.Provider value={slot}>
+            <Form what={what} close={close} query={query} />
+          </HeadSlot.Provider>
         </PhoneContext.Provider>
       </div>
       {scan.view}
@@ -65,7 +68,7 @@ function Form({ what, close, query }: { what: string; close: () => void; query: 
     case "stock/places:rack":
       return <PlaceForm rack={what.endsWith("rack")} close={close} saved={saved(tr(what.endsWith("rack") ? "m.rack_added" : "m.place_added"))} />;
     case "sales/promos:1":
-      return <PromoPanel env={env} promo={null} onClose={close} onSaved={(p) => open(`#/sales/promos/${p.promo.id}`)} />;
+      return <PromoPanel env={env} promo={null} onClose={close} onSaved={(p, labels) => open(`#/sales/promos/${p.promo.id}${labels ? "?labels=1" : ""}`)} />;
     case "sales/orders:1":
       return <OrderPanel session={session} view={null} onLock={onLock} onSaved={(v) => open(`#/sales/orders/${v.order.id}`)} onClose={close} />;
     case "partners/customers:1":

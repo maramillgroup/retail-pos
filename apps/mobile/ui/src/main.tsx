@@ -11,6 +11,7 @@ import { followKeyboard, followTheme, keepPageInPlace, quietFields, quietFocus }
 import { listenPushTaps } from "./app/push";
 import { ShareReady } from "./ui/ShareReady";
 import "./style.css";
+import "./docs.css";
 
 installJournal(__APP_VERSION__);
 installNav();

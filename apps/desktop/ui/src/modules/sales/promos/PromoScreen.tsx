@@ -17,6 +17,7 @@ import {
   plural,
   todayIso,
   type Column,
+  usePhone,
 } from "@retail/ui-kit";
 import { RequestError, api, type PromoEvent, type PromoGoods, type PromoSalesView, type PromoView } from "../../../api/client";
 import { ActionConfirm } from "../../../app/security";
@@ -65,6 +66,7 @@ export function PromoScreen({ env, id }: { env: StockEnv; id: string }) {
   const [sales, setSales] = useState<PromoSalesView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const phone = usePhone();
   const [open, setOpen] = useState<"edit" | "finish" | null>(null);
   // Сразу после «Запустить акцию» с галочкой — окно печати на этикетках.
   const [share, setShare] = useState<"form" | "labels" | null>(() => (hashParam(window.location.hash, "labels") ? "labels" : null));
@@ -146,10 +148,11 @@ export function PromoScreen({ env, id }: { env: StockEnv; id: string }) {
           meta={meta}
           actions={
             <DocActions
+              doc
               primary={live && <ToolButton icon="pencil" label={tr("common.edit")} text={tr("common.edit")} popup="dialog" onClick={() => setOpen("edit")} />}
               items={[
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") },
-                ...(live ? [{ icon: "undo" as const, label: tr("promos.finish"), text: tr("promos.finish"), short: tr("promos.finish_short"), popup: "dialog" as const, onClick: () => setOpen("finish") }] : []),
+                ...(live ? [{ icon: "undo" as const, label: tr("promos.finish"), text: tr("promos.finish"), short: tr("promos.finish_short"), danger: phone !== null, popup: "dialog" as const, onClick: () => setOpen("finish") }] : []),
               ]}
             />
           }

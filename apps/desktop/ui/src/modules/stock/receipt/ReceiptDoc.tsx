@@ -15,6 +15,7 @@ import {
   LineDoubt,
   ErrorBanner,
   formatMoney,
+  numberField,
   formatPercentBp,
   Icon,
   plural,
@@ -54,7 +55,7 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
-import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
+import { byKey, countGoods, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
 import { HeadPanel, type Head } from "./HeadPanel";
@@ -212,6 +213,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const [fresh, setFresh] = useState(false);
   // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
   const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
+  /** Отмеченные товары: печать и отправка — только по ним; `null` — весь документ. */
+  const [only, setOnly] = useState<string[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   // Окружение раздела пересоздаётся при каждой перерисовке — загрузка зависит только от сессии и документа.
@@ -580,7 +583,8 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const savedText =
     saveState === "saved" && (lines.length > 0 || doc.version > 1) ? tr("common.saved_at", { updatedAt: hhmm(doc.updated_at) }) : saveState === "dirty" || saveState === "saving" ? tr("common.saving_now") : undefined;
   const noLines = lines.length === 0;
-  const sheetLines = lines.map((l) => [
+  const inSheet = only ? lines.filter((l) => only.includes(l.product_id)) : lines;
+  const sheetLines = inSheet.map((l) => [
     tr("common.price_article", { salePrice: l.name, article: l.article }),
     l.size_label ?? "—",
     String(l.qty),
@@ -598,22 +602,25 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   // «Итого»: количество, сумма в ценах продажи (под «Ценой продажи») и сумма закупа (замечание 19 к b1.3).
   // Суммы и наценка — от сервера (ТЗ §12.2; замечание 227).
   const saleTotal = doc.total_sale;
+  const sheetCost = only ? inSheet.reduce<number | null>((a, l) => (a === null || l.amount === null ? null : a + l.amount), 0) : doc.total_cost;
+  const sheetQty = String(only ? inSheet.reduce((a, l) => a + l.qty, 0) : doc.total_qty);
   const sheetTotal = seeCost
-    ? [tr("kit.total"), "", String(doc.total_qty), "", "", "", doc.total_cost === null ? "—" : formatMoney(doc.total_cost)]
-    : [tr("kit.total"), "", String(doc.total_qty), "", formatMoney(saleTotal)];
+    ? [tr("kit.total"), "", sheetQty, "", "", "", sheetCost === null ? "—" : formatMoney(sheetCost)]
+    : [tr("kit.total"), "", sheetQty, "", only ? "" : formatMoney(saleTotal)];
   // «В ценах продажи» и наценка — строкой под таблицей, а не в узком столбце (замечание 59 к b1.6).
   const sheetSummary = [tr("receipt.sale_total", { saleTotal: formatMoney(saleTotal) }), doc.markup_bp !== null ? tr("receipt.markup_value", { markupBp: formatPercentBp(doc.markup_bp) }) : ""].filter(Boolean).join(" · ");
-  const sheetTable = { head: sheetHead, rows: sheetLines, total: sheetTotal, summary: sheetSummary };
+  const sheetTable = { head: sheetHead, rows: sheetLines, total: sheetTotal, summary: only ? undefined : sheetSummary };
   // З-1 — приход по закупочной стоимости: без цены продажи и наценки (замечание 538).
   const salePriceAt = sheetHead.indexOf(tr("common.sale_price"));
   const noSale = (row: string[]) => row.filter((_, i) => i !== salePriceAt);
   const orderTable = { head: noSale(sheetHead), rows: sheetLines.map(noSale), total: noSale(sheetTotal) };
   const fileNo = `${noText(doc.number) || tr("receipt.new_m")} ${dmy(doc.doc_date)}`;
+  const sheetSub = only ? [dmy(head.doc_date), countGoods(only.length)].join(" · ") : subtitle;
   const sheetMark = draft ? tr("kit.draft") : undefined;
   const menu: DocMenuItem[] = [
                 // Загрузка из Excel в открытый черновик (ADR-0028 п. 7; замечание 68 к b1.6).
                 ...(editable ? [{ icon: "file" as const, label: tr("receipt.load_from_excel"), href: `${stockHref("receipts", id)}/excel` }] : []),
-                { icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
+                { icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("stock.share_empty") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
               ];
   const totals = [
           { label: tr("kit.quantity"), value: String(doc.total_qty) },
@@ -729,16 +736,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           session={session}
           storeName={env.me.store_name}
           title={title}
-          subtitle={subtitle}
+          subtitle={sheetSub}
           forms={[
-            { key: "form", title: tr("common.receipt"), desc: tr("receipt.our_form"), name: tr("common.receipt"), heading: title, subtitle, table: sheetTable, fileName: tr("receipt.file", { doc: fileNo }), mark: sheetMark, sign: true },
+            { key: "form", title: tr("common.receipt"), desc: tr("receipt.our_form"), name: tr("common.receipt"), heading: title, subtitle: sheetSub, table: sheetTable, fileName: tr("receipt.file", { doc: fileNo }), mark: sheetMark, sign: true },
             {
               key: "order",
               title: tr("print.receipt_order"),
               desc: tr("print.receipt_order_desc"),
               name: tr("print.receipt_order"),
               heading: `${tr("print.receipt_order")} · ${title}`,
-              subtitle,
+              subtitle: sheetSub,
               table: orderTable,
               fileName: tr("print.receipt_order_file", { doc: fileNo }),
               official: tr("print.receipt_order_law"),
@@ -746,13 +753,16 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               sign: true,
             },
           ]}
-          parts={docParts(histHead, histRows, lines)}
+          parts={docParts(histHead, histRows, inSheet)}
           labels={!draft && can(env, "stock.labels.print") ? { kind: "goods", byDoc: true, load: () => labelsOfDocs(session, [id]) } : undefined}
           initial={share === "form" ? undefined : "labels"}
           auto={share === "auto"}
           onError={setNote}
           onPrinted={() => void loadHistory()}
-          onClose={() => setShare(null)}
+          onClose={() => {
+            setShare(null);
+            setOnly(null);
+          }}
         />
       )}
     </>
@@ -763,28 +773,38 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       <Steps.Draft
         editable={editable}
         kind="receipts"
-        headStep={tr("receipt.step_invoice")}
         head={editable && refs ? <HeadPanel live session={session} title={title} head={head} suppliers={suppliers} canCreateSupplier={can(env, "stock.suppliers.manage")} onSupplierCreated={supplierCreated} onSave={saveHead} /> : null}
         summary={subtitle}
+        total={noLines ? "" : [qtyText(doc.qty_units), formatMoney(doc.total_cost ?? doc.total_sale)].filter(Boolean).join(", ")}
         saved={editable ? savedText : undefined}
         banners={warnings}
         note={note}
         undo={undoRm.bar}
         rows={byKey(lines, (l) => l.product_id).map((ls) => {
           const l = ls[0];
+          const qty = ls.reduce((a, x) => a + x.qty, 0);
+          const sum = ls.some((x) => x.amount === null) ? null : ls.reduce((a, x) => a + (x.amount ?? 0), 0);
+          const noCost = l.cost_unknown || l.unit_cost === null;
           return {
             key: l.product_id,
             title: l.name,
             photo: l.photo,
             sizes: sizesText(ls),
-            sub: [l.article, seeCost && (l.cost_unknown || l.unit_cost === null ? tr("common.cost_not_set") : tr("receipt.step_cost", { cost: formatMoney(l.unit_cost) }))].filter(Boolean).join(" · "),
-            value: formatMoney(l.sale_price),
+            sub: l.article,
+            // Сумма закупа и из чего она; без права видеть закупку — цена продажи.
+            value: !seeCost || noCost ? formatMoney(l.sale_price) : sum === null ? "…" : formatMoney(sum),
+            tag: !seeCost ? `${qty}` : noCost ? tr("common.cost_not_set") : `${qty} × ${numberField((l.unit_cost ?? 0) / 100)}`,
             warn: ls.map((x) => x.doubt).filter(Boolean).join("; ") || undefined,
             onOpen: () => setPanel({ kind: "edit", productId: l.product_id, lines: ls }),
             onRemove: editable ? () => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name) : undefined,
           };
         })}
-        onAdd={() => setPanel({ kind: "add" })}
+        onAdd={(find) => setPanel({ kind: "add", find })}
+        onShareMany={(keys) => {
+          setOnly(keys);
+          setShare("form");
+        }}
+        onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(x.product_id)), countGoods(keys.length))}
         onCode={(code) => void scanToLines(code)}
         busy={panel !== null}
         totals={totals}
@@ -825,6 +845,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
             <DocActions
+              doc
               primary={
                 <>
                   {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
@@ -844,7 +865,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               items={menu}
             />
           ) : (
-            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions doc items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />

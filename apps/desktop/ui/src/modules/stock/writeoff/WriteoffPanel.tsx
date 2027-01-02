@@ -16,12 +16,16 @@ import {
   ProductSearch,
   Pill,
   scrollToFirstError,
+  usePhone,
 } from "@retail/ui-kit";
-import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
+import { api, type ProductCard, type ProductRow, type ReasonView, type StockProduct } from "../../../api/client";
 import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS, reasonTitle } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
+import { GoodsPick, LeavePicked, pickTools, stockOf as stockByRow, useGoods } from "../GoodsPick";
+import { sizedOf, type SizedGoods } from "../SizesMany";
+import { WriteoffMany } from "./WriteoffMany";
 import { exactGoods, goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";
 import { REASON_INVENTORY, REASON_OTHER, WRITEOFF_ORDER, WRITEOFF_WITH_PHOTO } from "../../../i18n/data";
@@ -36,6 +40,12 @@ import { REASON_INVENTORY, REASON_OTHER, WRITEOFF_ORDER, WRITEOFF_WITH_PHOTO } f
 const FORMS: [string, string, string] = trForms("common.pair_forms");
 const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
 
+/** Порядок ТЗ 7.6; свои причины магазина — после; «Другое» — последней (ADR-0019 п. 2). */
+export function writeoffReasons(reasons: ReasonView[]): ReasonView[] {
+  const rank = (n: string) => (n === REASON_OTHER ? 99 : WRITEOFF_ORDER.indexOf(n) >= 0 ? WRITEOFF_ORDER.indexOf(n) : 50);
+  return reasons.filter((r) => r.operation === "writeoff" && r.name !== REASON_INVENTORY).sort((a, b) => rank(a.name) - rank(b.name));
+}
+
 /** Группа строк документа: один товар с одной причиной (ADR-0019 п. 3). */
 export interface Group {
   product_id: string;
@@ -47,10 +57,12 @@ export interface Group {
   photo_file_ids: string[];
   /** Количество по размерам. */
   qty: Record<string, number>;
+  /** Названия размеров: строка видна целиком, пока сервер сохраняет. */
+  sizes?: Record<string, string | null>;
 }
 
 export type WriteoffPanelMode =
-  | { kind: "add"; scan?: { product: StockProduct; skuId: string } }
+  | { kind: "add"; scan?: { product: StockProduct; skuId: string }; find?: boolean }
   | { kind: "edit"; group: Group }
   /** Проведённое списание — только просмотр (макет WriteoffDone 04-row-panel). */
   | { kind: "view"; group: Group };
@@ -64,7 +76,9 @@ export function WriteoffPanel({
   reasons,
   mode,
   scanned,
+  noteOf,
   onSave,
+  onSaveMany,
   onRemove,
   onClose,
 }: {
@@ -73,12 +87,16 @@ export function WriteoffPanel({
   mode: WriteoffPanelMode;
   /** Скан, пока панель открыта (или код с Enter в поле поиска). */
   scanned?: { code: string; seq: number } | null;
+  /** «В документе: 2» у товара в списке выбора. */
+  noteOf?: (productId: string) => string | undefined;
   onSave: (old: Group | null, next: Group) => void;
+  onSaveMany: (groups: Group[]) => void;
   onRemove: (g: Group) => void;
   onClose: () => void;
 }) {
   const edit = mode.kind === "edit" || mode.kind === "view" ? mode.group : null;
   const view = mode.kind === "view";
+  const phone = usePhone();
   const [viewer, setViewer] = useState<number | null>(null);
   const [product, setProduct] = useState<StockProduct | null>(mode.kind === "add" ? (mode.scan?.product ?? null) : null);
   const [card, setCard] = useState<ProductCard | null>(null);
@@ -93,15 +111,13 @@ export function WriteoffPanel({
   const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sizeView, setSizeView] = useState(() => prefs.listView("writeoff.sizes") ?? { order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
+  const SIZES = phone ? "writeoff.sizes.phone" : "writeoff.sizes";
+  const HIDDEN = phone ? ["barcode", "ntin"] : ["ntin"];
+  const [sizeView, setSizeView] = useState(() => prefs.listView(SIZES) ?? { order: SIZE_COLS, hidden: HIDDEN, perPage: 50 });
   const photos = usePhotos(session, photoIds);
   const [cardPhoto] = usePhotos(session, card?.photo_ids.slice(0, 1) ?? []);
 
-  const choices = useMemo(() => {
-    // Порядок ТЗ 7.6; свои причины магазина — после; «Другое» — последней (ADR-0019 п. 2).
-    const rank = (n: string) => (n === REASON_OTHER ? 99 : WRITEOFF_ORDER.indexOf(n) >= 0 ? WRITEOFF_ORDER.indexOf(n) : 50);
-    return reasons.filter((r) => r.operation === "writeoff" && r.name !== REASON_INVENTORY).sort((a, b) => rank(a.name) - rank(b.name));
-  }, [reasons]);
+  const choices = useMemo(() => writeoffReasons(reasons), [reasons]);
   const isOther = choices.find((r) => r.id === reason)?.name === REASON_OTHER;
   const withPhoto = WRITEOFF_WITH_PHOTO.includes((choices.find((r) => r.id === reason)?.name ?? "").toLowerCase()) || photoIds.length > 0;
 
@@ -166,12 +182,21 @@ export function WriteoffPanel({
     } catch {
       return setError(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
     }
+    // Отмечают несколько — скан отмечает ещё один; размеры уже задают — встаёт к ним.
+    if (picking && !many && picked.size > 0) {
+      if (!goods.goods?.some((g) => g.product_id === b.product_id)) return setError(tr("common.nothing_in_stock"));
+      return setPicked((ids) => new Set([...ids, b.product_id]));
+    }
     if (product && b.product_id !== product.product_id) return setError(tr("common.other_product_scanned"));
     let p = product;
     if (!p) {
       const c = await api.product(session, b.product_id);
       p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
       if (!p) return setError(tr("writeoff.zero_stock_named", { c: c.name }));
+      if (many) {
+        if ((p.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0) <= 0) return setError(tr("writeoff.zero_stock_named", { c: c.name }));
+        return setAdded({ product: p, skuId: b.sku_id });
+      }
       setProduct(p);
     }
     const left = p.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
@@ -192,6 +217,46 @@ export function WriteoffPanel({
     // Только на новый скан.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanned?.seq]);
+
+  // Телефон: товар выбирают из списка того, что есть в наличии.
+  const [find, setFind] = useState(mode.kind === "add" && mode.find === true);
+  const goods = useGoods(session, phone !== null && mode.kind === "add" && !product);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [many, setMany] = useState<SizedGoods[] | null>(null);
+  const [added, setAdded] = useState<{ product: StockProduct; skuId: string } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const back = () => {
+    setProduct(null);
+    setCard(null);
+    setQty({});
+    setError(null);
+    setQtyErr(null);
+  };
+  const take = async (g: ProductRow) => {
+    setError(null);
+    try {
+      const p = await stockByRow(session, g);
+      if (p) setProduct(p);
+      else setError(tr("common.nothing_in_stock"));
+    } catch {
+      setError(tr("common.load_one_failed"));
+    }
+  };
+
+  const further = async () => {
+    setLeaving(false);
+    setError(null);
+    const rows = (goods.goods ?? []).filter((g) => picked.has(g.product_id));
+    if (rows.length === 1) return take(rows[0]);
+    try {
+      const found = await sizedOf(session, rows);
+      if (found.length) setMany(found);
+      else setError(tr("common.nothing_in_stock"));
+    } catch {
+      setError(tr("common.load_one_failed"));
+    }
+  };
 
   const total = Object.values(qty).reduce((a, b) => a + b, 0);
   const stockOf = (skuId: string) => product?.skus.find((s) => s.sku_id === skuId)?.qty ?? 0;
@@ -235,6 +300,7 @@ export function WriteoffPanel({
       comment: comment.trim() || null,
       photo_file_ids: photoIds,
       qty: Object.fromEntries(Object.entries(qty).filter(([, v]) => v > 0)),
+      sizes: Object.fromEntries(product.skus.map((k) => [k.sku_id, k.size_label])),
     });
   };
 
@@ -270,19 +336,55 @@ export function WriteoffPanel({
   });
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
-  const title = view || edit ? tr("writeoff.line_title") : tr("common.add_product");
-  const subtitle = edit ? edit.name : product ? product.name : tr("common.panel_hint");
+  const picking = phone !== null && !product && !edit;
+  const title = picking ? tr("stock.pick_products") : view || edit ? tr("writeoff.line_title") : tr("common.add_product");
+  const subtitle = edit ? edit.name : product ? product.name : phone ? (picked.size ? tr("promos.picked", { count: picked.size }) : undefined) : tr("common.panel_hint");
 
+  if (many)
+    return (
+      <WriteoffMany
+        choices={choices}
+        items={many}
+        added={added}
+        error={error}
+        count={many.length}
+        onSave={(reason_id, reason_text, items) =>
+          onSaveMany(
+            items.map((x) => ({
+              product_id: x.product.product_id,
+              name: x.product.name,
+              article: x.product.article,
+              reason_id,
+              reason_text,
+              comment: null,
+              photo_file_ids: [],
+              qty: Object.fromEntries(Object.entries(x.qty).filter(([, n]) => n > 0)),
+              sizes: Object.fromEntries(x.product.skus.map((k) => [k.sku_id, k.size_label])),
+            })),
+          )
+        }
+        onClose={() => {
+          setMany(null);
+          setAdded(null);
+          setError(null);
+        }}
+      />
+    );
   return (
     <FormPanel
+      doc
+      step={mode.kind === "add" && !mode.scan && product !== null}
       readOnly={view}
       title={title}
       subtitle={subtitle}
       onClose={onClose}
       // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
       remove={!view && edit ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(edit) } : undefined}
-      total={view ? undefined : `${total} ${plural(total, FORMS)}`}
-      primary={{
+      dockStart={picking ? pickTools(phone, find, setFind) : phone && !view ? [{ icon: "photo", label: tr("kit.add_photo"), disabled: uploading || photoIds.length >= 4, onClick: () => photoInput.current?.click() }] : undefined}
+      // Телефон: «Назад» из товара — к списку, а не сразу в документ.
+      onCancel={picking && picked.size > 0 ? () => setLeaving(true) : phone && mode.kind === "add" && !mode.scan && product ? back : undefined}
+      total={view || picking ? undefined : `${total} ${plural(total, FORMS)}`}
+      primary={picking ? (picked.size ? { label: tr("stock.next"), next: true, onClick: () => void further() } : undefined) : {
         // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
         label: badQty.size > 0 || total === 0 ? (edit ? tr("kit.save") : tr("writeoff.add")) : edit ? tr("common.save_total", { total, forms: plural(total, FORMS) }) : tr("writeoff.add_total", { total }),
         disabled: uploading,
@@ -290,7 +392,12 @@ export function WriteoffPanel({
       }}
       error={error}
     >
-      {!product && !edit ? (
+      {picking ? (
+        <>
+          <GoodsPick list={goods} find={find} picked={picked} noteOf={noteOf && ((g) => noteOf(g.product_id))} onPicked={setPicked} onPick={(g) => void take(g)} />
+          {leaving && <LeavePicked onAdd={() => void further()} onDrop={onClose} onStay={() => setLeaving(false)} />}
+        </>
+      ) : !product && !edit ? (
         <PanelSection title={tr("common.find_product")}>
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}
           <ProductSearch
@@ -378,11 +485,11 @@ export function WriteoffPanel({
                 onChange={(n) => {
                   const v = { ...sizeView, order: n.order, hidden: n.hidden };
                   setSizeView(v);
-                  prefs.saveListView("writeoff.sizes", v);
+                  prefs.saveListView(SIZES, v);
                 }}
                 onReset={() => {
-                  setSizeView({ order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
-                  prefs.saveListView("writeoff.sizes", null);
+                  setSizeView({ order: SIZE_COLS, hidden: HIDDEN, perPage: 50 });
+                  prefs.saveListView(SIZES, null);
                 }}
               />
             }
@@ -439,11 +546,12 @@ export function WriteoffPanel({
               </PanelRow>
             )}
             {/* Фото брака — при причинах «Брак» и «Порча» (замечание 86 к b1.6); проведённое без фото — блока нет. */}
-            {(view ? photos.length > 0 : withPhoto) && (
+            {(view ? photos.length > 0 : (withPhoto || phone !== null)) && (
             <PhotoPicker
               urls={photos}
               busy={uploading}
               caption={tr("writeoff.damage_photo_word")}
+              input={photoInput}
               onAdd={view ? undefined : (f) => void addPhoto(f)}
               onRemove={view ? undefined : (i) => setPhotoIds((p) => p.filter((_, k) => k !== i))}
               onOpen={setViewer}

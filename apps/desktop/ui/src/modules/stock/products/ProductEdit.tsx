@@ -15,6 +15,7 @@ import {
   Icon,
   Button,
   Skeleton,
+  usePhone,
 } from "@retail/ui-kit";
 import { api, type ProductScreen, type References, type Suggestions, type ZoneView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../env";
@@ -76,6 +77,7 @@ function ProductEdit({
   const [uploading, setUploading] = useState(false);
   const [place, setPlace] = useState(c.location_code ?? "");
   // Место — своё у каждого размера (ADR-0036 п. 7); общее «Место» ставит его всем размерам.
+  const phone = usePhone();
   const [sizePlaces, setSizePlaces] = useState<Record<string, string | null>>(() => Object.fromEntries(data.sizes.map((z) => [z.sku_id, z.location_id])));
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
@@ -269,6 +271,7 @@ function ProductEdit({
 
   return (
     <FormPanel
+      doc
       title={tr("common.edit_product")}
       subtitle={tr("common.price_article", { salePrice: c.name, article: c.article })}
       onClose={onClose}
@@ -399,8 +402,8 @@ function ProductEdit({
               </label>
               {scale.values.some((v) => v.label.includes(",")) && (
                 <label>
-                  <input type="checkbox" checked={range.half} onChange={(e) => setRange({ ...range, half: e.target.checked })} />
-                  {tr("common.half_sizes")}
+                  <input type="checkbox" data-switch={phone ? "" : undefined} checked={range.half} onChange={(e) => setRange({ ...range, half: e.target.checked })} />
+                  {tr(phone ? "receipt.halves" : "common.half_sizes")}
                 </label>
               )}
             </div>
@@ -408,13 +411,14 @@ function ProductEdit({
         )}
         <PanelTable
           caption={tr("products.sizes")}
-          columns={[{ title: tr("kit.size"), kind: "pill" }, { title: tr("kit.barcode"), kind: "code" }, { title: tr("kit.in_stock_col") }, { title: tr("common.place") }]}
+          columns={[{ title: tr("kit.size"), kind: "pill" }, ...(phone ? [] : [{ title: tr("kit.barcode"), kind: "code" as const }]), { title: tr("kit.in_stock_col") }, { title: tr("common.place") }]}
           rows={rows.map((r) => ({
             key: r.key,
             cells: [
               // Размер — таблеткой, как во всех таблицах размеров (замечание 91 к b1.6).
               <SizePills key="s" sizes={[{ label: r.label }]} />,
-              r.barcode ?? <span key="b" className="uk-prod-muted">{tr("common.auto_created")}</span>,
+              // На телефоне штрихкод размера — в карточке товара: здесь ему нет места.
+              ...(phone ? [] : [r.barcode ?? <span key="b" className="uk-prod-muted">{tr("common.auto_created")}</span>]),
               <span key="q">
                 {r.qty} {plural(r.qty, forms)}
                 {r.kept && <span className="uk-prod-kept"> {tr("products.size_locked")}</span>}
@@ -478,7 +482,7 @@ export function ProductCorrect({ env, refs, id, onSaved, onClose }: { env: Stock
   }, [session, id]);
   if (data) return <ProductEdit env={env} refs={refs} data={data} onSaved={onSaved} onClose={onClose} />;
   return (
-    <FormPanel readOnly title={tr("common.edit_product")} onClose={onClose} error={error}>
+    <FormPanel doc readOnly title={tr("common.edit_product")} onClose={onClose} error={error}>
       {!error && <Skeleton />}
     </FormPanel>
   );

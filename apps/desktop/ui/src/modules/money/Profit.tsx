@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PeriodPick, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, monthOf, signedPercentBp, todayIso, usePhone, type Column } from "@retail/ui-kit";
+import { ActionRow, Banner, Button, DataTable, FilterField, FilterPanel, FoundLine, KpiCards, ListScreen, PeriodPick, PickList, filtersDiffer, fold, formatMoney, formatPercentBp, monthOf, signedPercentBp, todayIso, usePhone, type Column } from "@retail/ui-kit";
 import { api, RequestError, type ProfitReport } from "../../api/client";
 import { ActionConfirm } from "../../app/security";
 import { useLink } from "../../api/link";
@@ -116,7 +116,29 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
               ]}
             />
             {partial && <Banner kind="info">{tr("money.profit_partial")}</Banner>}
-            {canClose && report.can_close && (
+            {phone && canClose && report.can_close && (
+              <div className="uk-monthend">
+                <h2>{tr("money.before_close", { month: monthTitle(report.can_close) })}</h2>
+                {report.close_payroll !== null && (
+                  <a href={`#/staff/timesheet?month=${report.can_close}`}>
+                    <span>{payrollNote(report.close_payroll, monthTitle(report.can_close))}</span>
+                    <b>{tr("money.open_payroll")}</b>
+                  </a>
+                )}
+                <ActionRow icon="check" disabled={link.offline} onClick={() => setAsk("close")}>
+                  {tr("money.close_month")}
+                </ActionRow>
+              </div>
+            )}
+            {phone && canClose && report.can_reopen && one === report.can_reopen && (
+              <div className="uk-monthend">
+                <h2>{tr("money.is_closed", { month: monthTitle(report.can_reopen) })}</h2>
+                <ActionRow icon="undo" disabled={link.offline} onClick={() => setAsk("reopen")}>
+                  {tr("money.reopen_month")}
+                </ActionRow>
+              </div>
+            )}
+            {!phone && canClose && report.can_close && (
               <Banner
                 kind="info"
                 action={
@@ -128,7 +150,7 @@ export function Profit({ session, storeName, canClose, onLock }: { session: stri
                 {tr("money.can_close", { month: monthTitle(report.can_close) })}
               </Banner>
             )}
-            {canClose && report.can_reopen && one === report.can_reopen && (
+            {!phone && canClose && report.can_reopen && one === report.can_reopen && (
               <Banner
                 kind="info"
                 action={

@@ -18,13 +18,24 @@ import { StaffSection } from "@desktop/modules/staff/StaffSection";
 import { StockSection } from "@desktop/modules/stock/StockSection";
 import { tr } from "../i18n";
 import { useScanTool } from "../scan/ScanTool";
+import { HeadSlot } from "../ui/Bar";
 import { Chips, Header, IconBtn } from "../ui/parts";
 import { useEnv } from "./env";
 import { phoneKit } from "./kit";
-import { go, goBack, parseRoute } from "./nav";
+import { go, goBack, parseRoute, useBackLayer } from "./nav";
 
-/** Место в шапке для значков открытого документа: пока оно занято, лупы нет. */
-export const HeadSlot = createContext<HTMLElement | null>(null);
+/** Шапка открытого черновика: строка под названием, а пока выбирают строки — «Выбрано: 2» и крестик (ADR-0149). */
+export interface HeadText {
+  sub: string;
+  title?: string;
+  onClose?: () => void;
+  /** Черновик или правка: вместо стрелки — крестик. */
+  edits?: boolean;
+}
+export const HeadSub = createContext<(head: HeadText | null) => void>(() => undefined);
+
+/** Документы: у них своя шапка — крестик или стрелка, название, галочка. */
+const DOCS = /^#\/(stock\/(receipts|writeoffs|revaluations|inventory)|sales\/(orders|promos))\b/;
 
 /**
  * Экран программы для компьютера внутри телефона — для того, чего у телефона своего ещё нет (настройки, правка
@@ -37,6 +48,9 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   // Документ или форма открыты страницей поверх списка — «Назад» возвращает к списку.
   const page = usePageForm();
   const name = page?.title ?? (inside ? crumbs?.at(-1)?.label : undefined) ?? title;
+  const [sub, setSub] = useState<HeadText | null>(null);
+  // В документе лупа и сканер — внизу и только там, где ищут товар (ADR-0149).
+  const inDoc = page ? page.doc !== undefined : sub !== null || (inside && DOCS.test(hash));
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const scan = useScanTool(name);
   const [item, setItem] = useState<string | null>(null);
@@ -60,8 +74,10 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
               },
             }
           : undefined,
+        scan.open,
+        (text, pick) => setSub(text === null ? null : { sub: text, ...pick }),
       ),
-    [slot, edit, toast],
+    [slot, edit, toast, scan.open],
   );
   const was = useRef(false);
   useEffect(() => {
@@ -70,11 +86,16 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   }, [edit, page]);
   return (
     <>
-      <Header title={pager?.open ?? (pager?.item ? item : null) ?? name} onBack={page ? page.exit : onBack}>
-        <div ref={setSlot} className="m-head__slot" hidden={page !== null} />
-        {scan.button}
-        <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
+      <Header title={(!page && sub?.title) || (pager?.open ?? (pager?.item ? item : null) ?? name)} sub={page ? page.sub : sub?.sub} close={!page && sub?.onClose ? tr("common.clear_selection") : (page ? page.doc === "edit" : sub?.edits) ? tr("kit.close") : undefined} onBack={page ? page.exit : (sub?.onClose ?? onBack)}>
+        <div ref={setSlot} className="m-head__slot" hidden={page ? !page.doc : sub?.onClose !== undefined} />
+        {!inDoc && (
+          <>
+            {scan.button}
+            <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
+          </>
+        )}
       </Header>
+      {sub?.onClose && !page && <BackLayer onClose={sub.onClose} />}
       {!page && chips}
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page || edit ? "" : undefined} data-tabs={chips || pager ? "own" : undefined} data-page={pager?.open ? "" : undefined}>
         <CrumbsProvider set={set}>
@@ -82,9 +103,11 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
             <SettingsPages.Provider value={pager}>
               <PhoneContext.Provider value={kit}>
               <HeadSlot.Provider value={slot}>
+              <HeadSub.Provider value={setSub}>
                 <CardTabsView.Provider value={CardChips}>
                 <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
                 </CardTabsView.Provider>
+              </HeadSub.Provider>
               </HeadSlot.Provider>
               </PhoneContext.Provider>
             </SettingsPages.Provider>
@@ -94,6 +117,12 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
       {scan.view}
     </>
   );
+}
+
+/** «Назад» телефона сначала заканчивает выбор строк. */
+function BackLayer({ onClose }: { onClose: () => void }) {
+  useBackLayer(onClose);
+  return null;
 }
 
 const CardChips = ({ sections, current, onPick }: CardTabsBar) => (

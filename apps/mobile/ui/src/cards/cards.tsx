@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from "react";
 import { Banner, dmy, formatDateTime, formatMoney, formatPercentBp, formatPhone, plural, signedPercentBp, type MoreItem } from "@retail/ui-kit";
-import { RequestError, api, type CheckView, type CustomerView, type DocumentSummary, type DocumentView, type ExpenseView, type LineView, type PlaceGoods, type PlaceRow, type ProductEvent, type ProductScreen, type PromoPrice, type ShiftDetail, type SupplierRow, type ZoneView } from "@desktop/api/client";
+import { RequestError, api, type CheckView, type CustomerView, type DocumentSummary, type DocumentView, type ExpenseView, type LineView, type PlaceGoods, type PlaceRow, type ProductEvent, type ProductScreen, type PromoPrice, type ReasonView, type ShiftDetail, type SupplierRow, type ZoneView } from "@desktop/api/client";
 import { mayStart } from "@desktop/app/security";
 import { noText } from "@desktop/app/docNumber";
 import { monthTitle } from "@desktop/modules/money/months";
@@ -14,7 +14,7 @@ import { DIFF_TEXT, sizePair } from "@desktop/modules/stock/inventory/text";
 import { eventComment, eventHref, qtySigned } from "@desktop/modules/stock/products/ProductCard";
 import { ProductCorrect } from "@desktop/modules/stock/products/ProductEdit";
 import { DocStepsView, sizesText as docSizes } from "@desktop/modules/stock/docSteps";
-import { GENDERS, KINDS, KIND_BY_TYPE, SEASONS, freeOf, namesCell, qtyText, unitsText } from "@desktop/modules/stock/kinds";
+import { GENDERS, KINDS, KIND_BY_TYPE, SEASONS, freeOf, namesCell, qtyText, reasonTitle, unitsText } from "@desktop/modules/stock/kinds";
 import { DocStepsScreen } from "../docs/DocStepsScreen";
 import { historyRow } from "../docs/history";
 import { ACTION_TEXT, CONFIRM_TEXT } from "@desktop/modules/stock/receipt/ReceiptDoc";
@@ -25,7 +25,7 @@ import { tr, trForms } from "../i18n";
 import { removeExpense, removePlace, removeSupplier, say, writeTo } from "../lists/actions";
 import { PrintRows } from "../lists/PrintRows";
 import { Block, Facts, Failed, Header, Line, Loading, Shots, Tag } from "../ui/parts";
-import { Rows, cap, dots, facts, named, pairs } from "./rows";
+import { Rows, cap, dots, facts, factsTable, named, pairs } from "./rows";
 import { Operation } from "../history/history";
 import { Payroll } from "../staff/payroll";
 import { CheckPrint } from "./CheckPrint";
@@ -214,13 +214,19 @@ function ProductHistory({ d }: { d: ProductScreen }) {
 const several = (lines: LineView[], of: (l: LineView) => string | null) => [...new Set(lines.map(of).filter(Boolean))].join(", ");
 
 /* Проведённые приёмка, списание и переоценка; черновик открывается для правки. */
-const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api.history>> }>(
+const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api.history>>; reasons: ReasonView[] }>(
   async (env, id) => {
     const [d, history] = await Promise.all([api.document(env.session, id), api.history(env.session, id)]);
-    return { d, history };
+    const reasons = d.lines.some((l) => l.reason_id) ? (await api.references(env.session)).reasons : [];
+    return { d, history, reasons };
   },
-  ({ d, history }, env, reload) => {
+  ({ d, history, reasons }, env, reload) => {
     const kind = KIND_BY_TYPE[d.doc_type] ?? "receipts";
+    const seeCost = kind === "receipts" && env.can("stock.products.view_cost");
+    const reasonOf = (l: LineView) => {
+      const found = reasons.find((r) => r.id === l.reason_id);
+      return l.reason_text ?? (found ? reasonTitle(found.name) : null);
+    };
     const info = KINDS[kind];
     // Строка — товар: размеры одного товара собраны вместе, как в списке.
     const goods = [...new Set(d.lines.map((l) => l.product_id))].map((id) => d.lines.filter((l) => l.product_id === id));
@@ -235,9 +241,9 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
           key: l.product_id,
           row: {
             title: l.name,
-            sub: dots([lines.some((x) => x.size_label) && docSizes(lines), l.article, kind === "receipts" && env.can("stock.products.view_cost") && (l.cost_unknown || l.unit_cost === null ? tr("common.cost_not_set") : tr("receipt.step_cost", { cost: formatMoney(l.unit_cost) })), kind === "receipts" && env.can("stock.products.view_cost") && qty > 1 && amount !== null && tr("common.for_total", { totalCost: formatMoney(amount) }), kind === "revaluations" && l.change_bp !== null && signedPercentBp(l.change_bp), kind === "revaluations" && amount !== null && formatMoney(amount, true), l.reason_text, kind === "writeoffs" && several(lines, (x) => x.supplier_name), several(lines, (x) => x.location_code) && `${tr("common.place")} ${several(lines, (x) => x.location_code)}`]),
-            // Приёмка: цена продажи и закупка — те же, что в черновике (замечание 1406).
-            value: l.new_price !== null ? `${formatMoney(l.sale_price)} → ${formatMoney(l.new_price)}` : kind === "receipts" ? formatMoney(l.sale_price) : amount !== null ? formatMoney(amount) : undefined,
+            sub: dots([lines.some((x) => x.size_label) && docSizes(lines), l.article, seeCost && (l.cost_unknown || l.unit_cost === null ? tr("common.cost_not_set") : tr("receipt.step_cost", { cost: formatMoney(l.unit_cost) })), seeCost && !l.cost_unknown && tr("m.sold_at", { price: formatMoney(l.sale_price) }), kind === "revaluations" && l.change_bp !== null && signedPercentBp(l.change_bp), kind === "revaluations" && amount !== null && formatMoney(amount, true), several(lines, reasonOf), kind === "writeoffs" && several(lines, (x) => x.supplier_name), several(lines, (x) => x.location_code) && `${tr("common.place")} ${several(lines, (x) => x.location_code)}`]),
+            // Приёмка: сумма закупа и закупка — те же, что в черновике (замечание 1406); цена продажи — рядом.
+            value: l.new_price !== null ? `${formatMoney(l.sale_price)} → ${formatMoney(l.new_price)}` : kind === "receipts" && (!seeCost || l.cost_unknown || amount === null) ? formatMoney(l.sale_price) : amount !== null ? formatMoney(amount) : undefined,
             tag: { text: qtyText(env.units, qty, l.unit_code), tone: "mute" as const },
             photo: l.product_photo_id,
           },
@@ -246,6 +252,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
       ];
     });
     return {
+      doc: true,
       kind: info.title,
       share: `stock/${kind}`,
       actions: d.can_unpost ? [{ icon: "xCircle", label: tr("common.unpost"), danger: true, onClick: () => act(env, `stock/${kind}`, d.id, "xCircle", reload) }] : [],
@@ -677,7 +684,18 @@ const Place = card<{ row: PlaceRow; goods: PlaceGoods[] }>(
 /* Расход */
 const Expense = card<ExpenseView>(
   (env, id) => api.expense(env.session, id),
-  ({ row: e, locked, history }, env, _, __, gone) => ({
+  ({ row: e, locked, history }, env, _, __, gone) => {
+    const items = facts([
+              [tr("money.paid_from"), e.method && methodText(e.method)],
+              [tr("m.month"), monthTitle(e.month)],
+              [tr("common.receipt"), e.receipt && `№ ${noText(e.receipt.number)}`],
+              [tr("pages.author"), e.author],
+              [tr("common.comment"), e.comment],
+              [tr("m.locked"), locked],
+            ]);
+    return {
+    share: (close) => <PrintRows job={{ title: e.category, sub: tr("m.expense"), rows: [], table: factsTable([{ label: tr("kit.sum"), value: formatMoney(-e.amount) }, { label: tr("common.date"), value: dmy(e.date) }, ...items]) }} onClose={close} />,
+    doc: true,
     kind: tr("m.expense"),
     // Списание и изъятие правят там, где они созданы.
     edit: (e.source === "manual" || e.source === "payroll") && (locked ?? true),
@@ -696,14 +714,7 @@ const Expense = card<ExpenseView>(
         body: (
           <>
           <Facts
-            items={facts([
-              [tr("money.paid_from"), e.method && methodText(e.method)],
-              [tr("m.month"), monthTitle(e.month)],
-              [tr("common.receipt"), e.receipt && `№ ${noText(e.receipt.number)}`],
-              [tr("pages.author"), e.author],
-              [tr("common.comment"), e.comment],
-              [tr("m.locked"), locked],
-            ])}
+            items={items}
           />
           {e.photo_id && <span className="m-label m-gap">{tr("money.receipt_photo")}</span>}
           <Shots ids={e.photo_id ? [e.photo_id] : []} title={tr("money.receipt_photo")} />
@@ -712,7 +723,8 @@ const Expense = card<ExpenseView>(
       },
       { key: "history", title: tr("common.history"), bare: true, body: <Rows empty={tr("m.empty_list")} rows={history.map((h, i) => ({ key: `${h.at}${i}`, row: { title: ACTION_TEXT[h.action] ?? h.action, sub: dots([formatDateTime(h.at), h.author]) } }))} /> },
     ],
-  }),
+  };
+  },
 );
 
 export const CARDS: Record<string, ComponentType<CardProps> | undefined> = {

@@ -472,6 +472,12 @@ export interface MoreItem {
   text?: string;
   /** Подпись внизу экрана телефона, одно короткое слово: «Отменить», «Удалить». Нет — `text` или `label`. */
   short?: string;
+  /** Телефон, документ: завершает экран или ведёт дальше — галочкой в шапке (ADR-0149). */
+  main?: boolean;
+  /** Кнопка включена: открыт поиск, идёт выбор строк. */
+  on?: boolean;
+  /** Сколько мест ещё не заполнено. */
+  badge?: number;
 }
 
 /**
@@ -547,12 +553,12 @@ export function MoreMenu({ label = tr("kit.more_menu"), items, badge, children }
  * Действия шапки документа и карточки (§8.5 в редакции заказчика, замечание 61 к b1.6): на широком окне — значки,
  * на узком главное действие («Провести», «Изменить») остаётся, остальное — в «⋯» со значком и текстом.
  */
-export function DocActions({ primary, items }: { primary?: ReactNode; items: (MoreItem & { popup?: "dialog" | "menu" })[] }) {
+export function DocActions({ doc, primary, items }: { /** Документ: на телефоне главное — галочкой в шапке (ADR-0149). */ doc?: boolean; primary?: ReactNode; items: (MoreItem & { popup?: "dialog" | "menu" })[] }) {
   const narrow = useNarrow(900);
   const shown = items.filter(Boolean);
   const phone = usePhone();
-  // «Изменить» главной кнопкой — тем же действием внизу (замечание 1126); «Выдать» — зелёной галочкой в шапке.
-  const main = phone && isValidElement<{ icon?: IconName; label: string; onClick?: () => void; href?: string }>(primary) ? primary.props : null;
+  // «Изменить» главной кнопкой — тем же действием внизу (замечание 1126).
+  const main = phone && isValidElement<{ icon?: IconName; label: string; onClick?: () => void; href?: string; disabled?: boolean; title?: string }>(primary) ? primary.props : null;
   const all: MoreItem[] = main?.icon === "pencil" ? [{ icon: "pencil", label: main.label, onClick: main.onClick }, ...shown] : shown;
   const act = phone?.act;
   useEffect(() => {
@@ -565,14 +571,19 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
   });
   if (phone) {
     if (act) return null;
-    const go = main?.icon === "pos" ? main : all.find((it) => it.icon === "pos");
-    const run = go && (() => (go.href ? (window.location.hash = go.href.replace(/^.*#/, "")) : go.onClick?.()));
-    const items = go ? all.filter((it) => it.icon !== "pos") : all;
+    if (!doc)
+      return (
+        <>
+          {main?.icon !== "pencil" && primary}
+          {all.length > 0 && <phone.Bar items={[...all.filter((i) => !i.danger), ...all.filter((i) => i.danger)]} />}
+        </>
+      );
+    const step: MoreItem[] = main && main.icon !== "pencil" ? [{ icon: main.icon === "pos" ? "pos" : "check", label: main.label, onClick: main.onClick, href: main.href, disabled: main.disabled, title: main.title, main: true }] : [];
+    const bar = [...all, ...step];
     return (
       <>
-        {main?.icon !== "pencil" && main?.icon !== "pos" && primary}
-        {go && run && phone.slot && createPortal(<phone.Tool icon="check" label={go.label} ok onClick={run} />, phone.slot)}
-        {items.length > 0 && <phone.Bar items={[...items.filter((i) => !i.danger), ...items.filter((i) => i.danger)]} />}
+        {!main && primary}
+        {bar.length > 0 && <phone.Bar doc items={bar} />}
       </>
     );
   }

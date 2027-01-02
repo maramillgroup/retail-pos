@@ -4,9 +4,10 @@ import { ConfirmDialog } from "./confirm";
 import { scrollToFirstError } from "./fields";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { useLeaveGuard } from "./leave";
 import { openPageForm, pageHost } from "./page-form";
+import type { MoreItem } from "./list";
 import { usePhone } from "./phone";
 import { tr } from "./i18n";
 
@@ -46,12 +47,24 @@ export function SidePanel({
   error,
   place = "side",
   onCancel,
+  asks = true,
+  saved,
   below,
+  dock,
+  step,
   children,
 }: {
+  /** Телефон: шаг внутри документа — «Назад» стрелкой, а не крестиком (ADR-0149). */
+  step?: boolean;
+  /** Телефон: действия внизу значками, завершающее — галочкой в шапке (ADR-0149). Нет — форма с кнопками, как на компьютере. */
+  dock?: PanelDockItem[];
   place?: PanelPlace;
   /** «Отмена» и Esc: вернуться к просмотру той же страницы. Без него — закрыть, как «Назад». */
   onCancel?: () => void;
+  /** `false` — «Назад» ведёт на шаг внутри формы, и набранное остаётся: вопроса нет. */
+  asks?: boolean;
+  /** Каждое нажатие сервер сохраняет сразу («−» и «+» счёта места): при выходе терять нечего. */
+  saved?: boolean;
   /** На странице под полями: показатели и таблица («Приёмки» поставщика). */
   below?: ReactNode;
   /**
@@ -80,16 +93,16 @@ export function SidePanel({
   // щелчок мимо и «Отмена» спрашивают одинаково во всех панелях. `dirty` — если форма знает точнее.
   const [touched, setTouched] = useState(false);
   // Только просмотр (без «Отмены») — менять нечего: закрывается без вопроса, даже после щелчка по фото.
-  const changed = cancel && (Boolean(dirty) || touched);
+  const changed = cancel && !saved && (Boolean(dirty) || touched);
   const self = useRef<HTMLElement>(null);
   const leave = useRef(onClose);
   const go = useCallback(
     (to: () => void) => {
       leave.current = to;
-      if (changed) setAsking(true);
+      if (changed && asks) setAsking(true);
       else to();
     },
-    [changed],
+    [changed, asks],
   );
   const tryClose = useCallback(() => go(onCancel ?? onClose), [go, onCancel, onClose]);
   const page = place === "page";
@@ -104,8 +117,15 @@ export function SidePanel({
     return () => void requestAnimationFrame(() => (host.scrollTop = top));
   }, [page]);
   const exit = useRef<() => void>(() => undefined);
-  exit.current = () => go(onClose);
-  useEffect(() => (page ? openPageForm({ title, exit: () => exit.current() }) : undefined), [page, title]);
+  const phone = usePhone();
+    const Dock = phone?.Bar;
+  const docked = Dock !== undefined && dock !== undefined;
+  exit.current = () => go(docked && onCancel ? onCancel : onClose);
+  // Крестик закрывает то, что заполняют; с шага и просмотра возвращаются стрелкой.
+  const closes = cancel && !step;
+  const pageSub = docked && typeof subtitle === "string" ? subtitle : undefined;
+  const [head, setHead] = useState<HTMLElement | null>(null);
+  useEffect(() => (page ? openPageForm({ title, sub: pageSub, doc: docked ? (closes ? "edit" : "view") : undefined, exit: () => exit.current() }) : undefined), [page, title, pageSub, docked, closes]);
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
   // (замечание 20 к b1.2).
   useEffect(() => {
@@ -146,6 +166,17 @@ export function SidePanel({
       {footer}
     </span>
   );
+  // Та же остановка на неверном числе, что у кнопки с текстом.
+  const guard = (d: PanelDockItem): MoreItem => ({
+    ...d,
+    onClick: () => {
+      const body = self.current?.querySelector(".uk-sp__body");
+      if (d.main && d.icon !== "forward" && !d.checksAll && body?.querySelector('[aria-invalid="true"]')) return scrollToFirstError(body);
+      d.onClick?.();
+    },
+  });
+  // Крестик или стрелка слева, галочка справа — как у страниц.
+  const back = docked && !flat;
   const message = error !== undefined && (
     <div className="uk-sp__msg" role={error ? "alert" : undefined}>
       {error ?? ""}
@@ -156,6 +187,7 @@ export function SidePanel({
       <section
         ref={self}
         className="uk-sp"
+        data-dock={docked || undefined}
         role={flat ? "region" : "dialog"}
         aria-modal={flat ? undefined : true}
         aria-labelledby={flat && subtitle ? `${id} ${id}-sub` : id}
@@ -170,15 +202,20 @@ export function SidePanel({
         }}
       >
         <PanelCloseContext.Provider value={tryClose}>
-        <header className="uk-sp__head">
+        <header ref={setHead} className="uk-sp__head">
+          {back && (
+            <button type="button" className="uk-sp__back" aria-label={tr(closes ? "kit.close" : "kit.back")} onClick={tryClose}>
+              <Icon name={closes ? "close" : "back"} size={24} />
+            </button>
+          )}
           <div className="uk-sp__titles">
-            <h2 id={id} className="uk-sp__title">
+            <h2 id={id} className="uk-sp__title" data-long={title.length > 16 || undefined}>
               {title}
             </h2>
             {subtitle && <span className="uk-sp__sub" id={`${id}-sub`}>{subtitle}</span>}
           </div>
           {tools && <div className="uk-sp__tools">{tools}</div>}
-          {flat ? (
+          {docked && (flat || back) ? null : flat ? (
             actions
           ) : (
             <button type="button" className="uk-sp__close" aria-label={tr("kit.close")} onClick={tryClose}>
@@ -191,8 +228,8 @@ export function SidePanel({
         {asking && (
           <ConfirmDialog
             title={tr("kit.changes_unsaved")}
-            text={tr(flat ? "kit.changes_lost" : "kit.close_panel_question")}
-            okLabel={tr(flat ? "kit.do_not_save" : "kit.close_unsaved")}
+            text={tr(flat || docked ? "kit.changes_lost" : "kit.close_panel_question")}
+            okLabel={tr(flat || docked ? "kit.do_not_save" : "kit.close_unsaved")}
             noLabel={tr("kit.keep_editing")}
             pin={false}
             onConfirm={async () => {
@@ -205,7 +242,8 @@ export function SidePanel({
         <div className="uk-sp__body">{children}</div>
         {!flat && message}
         {below}
-        {(flat ? footerStart : footer || footerStart) && (
+        {docked && dock.length > 0 && <Dock doc items={dock.map(guard)} inline={!flat} head={flat ? undefined : head} form />}
+        {!docked && (flat ? footerStart : footer || footerStart) && (
           <footer className="uk-sp__foot">
             <span className="uk-sp__foot-start">{footerStart}</span>
             {!flat && actions}
@@ -384,6 +422,9 @@ export function MoreFields({ names, filled, children }: { names: string; filled:
   );
 }
 
+/** Действие внизу формы телефона. */
+export type PanelDockItem = MoreItem & { checksAll?: boolean };
+
 /** Кнопка внизу панели: основная — зелёная, опасная — «Убрать из документа», обычная — серая. */
 export interface PanelAction {
   label: ReactNode;
@@ -397,6 +438,10 @@ export interface PanelAction {
   kind?: "danger" | "secondary";
   /** Форма сама проверяет все поля и показывает все ошибки — без остановки на первом неверном числе. */
   checksAll?: boolean;
+  /** Телефон: значок круглой кнопки внизу; нет — галочка, «Добавить» или корзина по виду кнопки. */
+  icon?: IconName;
+  /** Телефон: не завершает, а ведёт дальше — стрелка. */
+  next?: boolean;
 }
 
 /**
@@ -412,6 +457,8 @@ export function FormPanel({
   note,
   readOnly,
   onEdit,
+  doc,
+  dockStart = [],
   ...rest
 }: Omit<Parameters<typeof SidePanel>[0], "footer" | "footerStart" | "cancel"> & {
   /** Основное действие: «Сохранить», «Добавить в приход · 5». */
@@ -428,10 +475,15 @@ export function FormPanel({
   readOnly?: boolean;
   /** Просмотр страницы: «Изменить» с карандашом открывает поля на том же месте (ADR-0088). */
   onEdit?: () => void;
+  /** Форма документа или товара в нём: на телефоне — крестик и галочка вверху, действия значками внизу (ADR-0149). */
+  doc?: boolean;
+  /** Телефон: «Найти», «Сканер», «Фото» внизу. */
+  dockStart?: MoreItem[];
 }) {
   const flat = rest.place === "page" || rest.place === "inline";
   // «Изменить» в карточке телефона: поля открываются сразу, а «Отмена» и «Сохранить» возвращают к карточке (ADR-0127).
-  const act = usePhone()?.act;
+  const phone = usePhone();
+  const act = phone?.act;
   const direct = act?.icon === "pencil";
   useEffect(() => {
     if (!act || !direct) return;
@@ -453,9 +505,30 @@ export function FormPanel({
     );
     return a.tip ? <span data-tip={a.tip}>{b}</span> : b;
   };
+  const tool = (a: PanelAction, icon: IconName, more: Partial<PanelDockItem>): PanelDockItem => ({
+    icon: a.icon ?? icon,
+    label: a.ariaLabel ?? (typeof a.label === "string" ? a.label : ""),
+    onClick: a.onClick,
+    disabled: a.disabled,
+    title: a.tip,
+    checksAll: a.checksAll,
+    ...more,
+  });
+  const edits = readOnly && onEdit;
+  const dock: PanelDockItem[] = [
+    ...dockStart,
+    ...(secondary && (!readOnly || onEdit) ? [tool(secondary, "plusBold", {})] : []),
+    ...(remove ? [tool(remove, "trash", { danger: remove.kind !== "secondary" })] : []),
+    ...(edits ? [{ icon: "pencil" as const, label: tr("kit.edit"), onClick: onEdit }] : []),
+    ...(primary && !readOnly ? [tool(primary, primary.next ? "forward" : "check", { main: true })] : []),
+  ];
+  // Телефон: итог — в шапке под названием, отдельной строки внизу нет.
+  const sub = phone && doc && total !== undefined && !/^0\D/.test(total) ? total : rest.subtitle;
   return (
     <SidePanel
       {...rest}
+      subtitle={sub}
+      dock={doc ? dock : undefined}
       onCancel={direct ? undefined : rest.onCancel}
       cancel={!readOnly}
       footerStart={
@@ -468,6 +541,16 @@ export function FormPanel({
         ) : note ? (
           <span className="uk-sp__note">{note}</span>
         ) : undefined
+      }
+      below={
+        phone && doc && note ? (
+          <>
+            {rest.below}
+            <p className="uk-sp__note uk-sp__note--below">{note}</p>
+          </>
+        ) : (
+          rest.below
+        )
       }
       footer={
         readOnly ? (

@@ -36,12 +36,13 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
-import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
+import { byKey, countGoods, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref, reasonTitle } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
-import { WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
+import { WriteoffMany } from "./WriteoffMany";
+import { WriteoffPanel, groupKey, writeoffReasons, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
 import { PrintExport } from "../../print/PrintExport";
 import { docParts } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
@@ -171,6 +172,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
+  /** Отмеченные товары: печать и отправка — только по ним; `null` — весь документ. */
+  const [only, setOnly] = useState<string[] | null>(null);
+  /** Телефон: причина сразу нескольким отмеченным товарам. */
+  const [changing, setChanging] = useState<{ keys: string[]; done: () => void } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   // Поля шапки открыты «Изменить»; у нового документа без товаров они открыты сразу (ADR-0088).
   const [headPanel, setHeadPanel] = useState(false);
@@ -406,7 +411,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             product_id: next.product_id,
             name: next.name,
             article: next.article,
-            size_label: prev?.size_label ?? null,
+            size_label: prev?.size_label ?? next.sizes?.[sku] ?? null,
             photo: prev?.photo ?? null,
             qty: n,
             reason_id: next.reason_id,
@@ -562,7 +567,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const postBlocked = noLines ? tr("common.add_one_product") : short.length ? tr("writeoff.fix_qty") : null;
 
   const sheetHead = [tr("kit.product"), tr("kit.size"), tr("kit.quantity"), tr("common.place"), tr("common.supplier"), tr("kit.reason"), tr("common.photo"), ...(seeCost ? [tr("writeoff.cost")] : [])];
-  const sheetLines = lines.map((l) => [
+  const inSheet = only ? lines.filter((l) => only.includes(groupKey(l))) : lines;
+  const sheetSub = only ? `${dmy(doc.doc_date)} · ${countGoods(only.length)}` : metaText;
+  const sheetCost = inSheet.reduce((a, l) => a + (l.amount ?? 0), 0);
+  const sheetLines = inSheet.map((l) => [
     tr("common.price_article", { salePrice: l.name, article: l.article }),
     l.size_label ?? "—",
     String(l.qty),
@@ -572,14 +580,14 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     l.photo_file_ids.length ? tr("common.photo_count", { photoCount: l.photo_file_ids.length }) : "—",
     ...(seeCost ? [l.amount === null ? "—" : `−${formatMoney(l.amount)}`] : []),
   ]);
-  const sheetTotal = [tr("kit.total"), "", String(totalQty), "", "", "", "", ...(seeCost ? [totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0)] : [])];
+  const sheetTotal = [tr("kit.total"), "", String(inSheet.reduce((a, l) => a + l.qty, 0)), "", "", "", "", ...(seeCost ? [sheetCost ? `−${formatMoney(sheetCost)}` : formatMoney(0)] : [])];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
   const saveHead = (h: DocHead) => {
     setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
     touch();
   };
-  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
+  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("stock.share_empty") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
   const totals = [
           { label: tr("kit.quantity"), value: String(totalQty) },
           // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
@@ -620,10 +628,35 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
     </>
   );
+  const inDoc = (productId: string) => {
+    const n = lines.filter((l) => l.product_id === productId).reduce((a, l) => a + l.qty, 0);
+    return n ? tr("stock.in_doc", { n }) : undefined;
+  };
   const after = (
     <>
+      {changing && (
+        <WriteoffMany
+          choices={writeoffReasons(reasons)}
+          count={changing.keys.length}
+          onSave={(reason_id, reason_text) => {
+            const groups = byKey(lines, groupKey).filter((ls) => changing.keys.includes(groupKey(ls[0]))).map((ls) => groupOf(ls[0]));
+            // Строка с этой причиной уже есть — к ней прибавляются остальные, сама она не меняется.
+            for (const g of groups) {
+              const next = { ...g, reason_id, reason_text };
+              if (groupKey(next) !== groupKey(g)) setGroup(g, next);
+            }
+            setNote(tr("stock.changed_goods", { goods: countGoods(groups.length) }));
+            changing.done();
+            setChanging(null);
+          }}
+          onClose={() => setChanging(null)}
+        />
+      )}
 {panel && (
-        <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
+        <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} noteOf={inDoc} onSave={setGroup} onSaveMany={(groups) => {
+          for (const g of groups) setGroup(null, g);
+          setNote(tr("stock.added_goods", { goods: countGoods(groups.length) }));
+        }} onRemove={removeGroup} onClose={() => setPanel(null)} />
       )}
       {dialog === "unpost" && (
         <ActionConfirm group="unpost"
@@ -648,13 +681,16 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           session={session}
           storeName={env.me.store_name}
           title={title}
-          subtitle={metaText}
+          subtitle={sheetSub}
           forms={[
-            { key: "form", title: tr("writeoff.act"), name: tr("writeoff.act"), heading: `${tr("writeoff.act")} · ${title}`, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(lines.map(reasonLabel))].join(", ") }) },
+            { key: "form", title: tr("writeoff.act"), name: tr("writeoff.act"), heading: `${tr("writeoff.act")} · ${title}`, subtitle: sheetSub, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(inSheet.map(reasonLabel))].join(", ") }) },
           ]}
-          parts={docParts(histHead, histRows, lines)}
+          parts={docParts(histHead, histRows, inSheet)}
           onError={setNote}
-          onClose={() => setShare(false)}
+          onClose={() => {
+            setShare(false);
+            setOnly(null);
+          }}
         />
       )}
     </>
@@ -665,9 +701,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       <Steps.Draft
         editable={editable}
         kind="writeoffs"
-        headStep={tr("common.date")}
         head={editable ? <DocHeadPanel live title={title} head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }} onSave={saveHead} /> : null}
         summary={metaText}
+        total={noLines ? "" : [`${totalQty} ${plural(totalQty, FORMS)}`, ...totals.slice(1).map((t) => t.value)].join(", ")}
         saved={editable ? savedText : undefined}
         banners={warnings}
         note={note}
@@ -679,14 +715,21 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             title: l.name,
             photo: l.photo,
             sizes: sizesText(ls),
-            sub: [l.article, l.reason_id ? reasonLabel(l) : tr("revalue.no_reason")].join(" · "),
+            sub: l.article,
+            tag: l.reason_id ? reasonLabel(l) : tr("revalue.no_reason"),
             value: !seeCost ? "" : ls.some((x) => x.amount === null) ? "…" : `−${formatMoney(ls.reduce((a, x) => a + (x.amount ?? 0), 0))}`,
             warn: ls.some((x) => shortSku.has(x.sku_id)) ? tr("writeoff.not_enough_label") : undefined,
             onOpen: () => setPanel({ kind: editable ? "edit" : "view", group: groupOf(l) }),
             onRemove: editable ? () => undoRm.remove(lines, lines.filter((x) => groupKey(x) !== groupKey(l)), l.name) : undefined,
           };
         })}
-        onAdd={() => setPanel({ kind: "add" })}
+        onAdd={(find) => setPanel({ kind: "add", find })}
+        onShareMany={(keys) => {
+          setOnly(keys);
+          setShare(true);
+        }}
+        onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(groupKey(x))), countGoods(keys.length))}
+        group={{ icon: "pencil", label: tr("kit.reason"), run: (keys, done) => setChanging({ keys, done }) }}
         onCode={onCode}
         busy={panel !== null}
         totals={totals}
@@ -721,6 +764,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
             <DocActions
+              doc
               primary={
                 <>
                   {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
@@ -730,7 +774,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
               items={menu}
             />
           ) : (
-            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions doc items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare(true) }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />

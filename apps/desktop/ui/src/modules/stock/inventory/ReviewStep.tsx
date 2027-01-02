@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { Banner, Button, ColumnsMenu, DataTable, DocSection, Pill, SectionBar, StatusPill, StepFoot, type Column } from "@retail/ui-kit";
+import { Banner, Button, ColumnsMenu, DataTable, DocSection, Pill, SectionBar, StatusPill, StepFoot, usePhone, type Column, type MoreItem } from "@retail/ui-kit";
 import type { InventoryDiff, InventoryReview, InventoryView } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { can, productRows, type StockEnv } from "../env";
 import { useStoredView } from "../receipt/ReceiptDoc";
 import type { RunStep } from "./CountStep";
+import { ReviewPhone } from "./ReviewPhone";
 import { DIFF_PILL, DIFF_TEXT, diffKey, diffText, goodsName, signedMoney, signedQty } from "./text";
 
 const KINDS = ["shortage", "surplus", "regrade"];
@@ -28,7 +29,8 @@ export function diffColumns(env: StockEnv, posted: boolean, what?: (r: Inventory
 }
 
 /** «Сверка» (макет InventoryDoc): расхождения, перемещения и «посчитайте основное место»; проведение — отсюда же. */
-export function ReviewStep({ env, doc, review, run, onRecount, onPost }: { env: StockEnv; doc: InventoryView; review: InventoryReview; run: RunStep; onRecount: (body: { skus: string[]; places: string[] }, say?: string) => void; onPost: () => void }) {
+export function ReviewStep({ env, doc, review, tools, onShare, run, onRecount, onPost }: { tools: MoreItem[]; /** Телефон: «Поделиться» отмеченными расхождениями. */ onShare: (diffs: string[]) => void; env: StockEnv; doc: InventoryView; review: InventoryReview; run: RunStep; onRecount: (body: { skus: string[]; places: string[] }, say?: string) => void; onPost: () => void }) {
+  const phone = usePhone();
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { rows, moved, suggest } = review;
@@ -64,6 +66,7 @@ export function ReviewStep({ env, doc, review, run, onRecount, onPost }: { env: 
     );
   });
   const [view, setView] = useStoredView("inventory.review", columns);
+  if (phone) return <ReviewPhone env={env} doc={doc} review={review} tools={tools} onShare={onShare} run={run} hint={hint} onRecount={onRecount} onPost={onPost} />;
   const mainPlaces = [...new Map(suggest.flatMap((s) => (s.from_id && s.from ? [[s.from_id, s.from] as const] : []))).entries()];
 
   return (

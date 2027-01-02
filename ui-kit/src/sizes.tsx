@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useBackdropClose } from "./backdrop";
 import { QtyInput } from "./fields";
 import { useReorder } from "./reorder";
@@ -169,6 +169,7 @@ export function PhotoPicker({
   caption,
   onOpen,
   onMove,
+  input: outer,
 }: {
   /** Адреса для показа; `null` — фото ещё грузится. */
   urls: (string | null)[];
@@ -182,8 +183,11 @@ export function PhotoPicker({
   onOpen?: (index: number) => void;
   /** Порядок перетаскиванием (макет Product 05-edit): фото `from` встаёт на место `to`; первое — главное. */
   onMove?: (from: number, to: number) => void;
+  /** Выбор файла снаружи: кнопка «Фото» внизу экрана телефона. */
+  input?: RefObject<HTMLInputElement>;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLInputElement>(null);
+  const input = outer ?? own;
   const reorder = useReorder((from, to) => onMove?.(Number(from), Number(to)));
   const row = caption !== undefined;
   return (

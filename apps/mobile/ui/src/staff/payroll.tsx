@@ -203,7 +203,7 @@ export const Payroll = card<{ sheet: Timesheet; r: TimesheetRow }>(
                 <Facts items={facts([[tr("pay.accrued"), formatMoney(r.accrued)], [tr("pay.paid"), formatMoney(r.paid)], [tr("pay.due"), formatMoney(r.due)], [tr("pay.shifts_col"), String(r.shifts)], [tr("staff.hours"), hoursText(r.minutes)], [tr("pay.scheme"), schemeText(r.scheme)]])} />
               </Block>
               <h2 className="m-group">{tr("m.pay_made_of")}</h2>
-              <Rows rows={lines} empty={tr("pay.slip_empty")} />
+              <Rows rows={lines} empty={tr(r.entries.length ? "m.no_accruals" : "pay.slip_empty")} />
             </>
           ),
         },

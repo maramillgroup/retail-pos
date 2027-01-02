@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actions, add, bottom, catchShare, confirmPin, docStep, fits, login, opener, register, sharedFile, swipe, watch } from "./helpers";
+import { actions, add, bottom, catchShare, confirmPin, finish, fits, leftTop, login, opener, pickGoods, register, SEND, sharedFile, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -32,7 +32,8 @@ test("карточки: первая строка каждого списка о
         await fits(page, `${list}: вкладка`);
       }
     await fits(page, list);
-    await page.getByRole("button", { name: "Назад" }).click();
+    // У черновика вместо стрелки — крестик (ADR-0149).
+    await leftTop(page).click();
     await expect(page.locator(".m-rows .m-row").first(), list).toBeVisible();
     expect.soft(errors.splice(0), list).toEqual([]);
   }
@@ -73,13 +74,14 @@ test("«+»: форма новой записи открывается и зак
     ["stock/places?new=place", "Новое место"],
     ["stock/places?new=rack", "Новый стеллаж"],
     ["sales/promos?new=1", "Новая акция"],
-    ["sales/orders?new=1", "Новый заказ"],
+    ["sales/orders?new=1", "Выберите товары"],
     ["money/expenses?new=1", "Новый расход"],
     ["staff/employees?new=1", "Новый сотрудник"],
   ] as const) {
     await open(`#/${at}`);
     await expect(page.locator(".m-head h1"), at).toHaveText(title);
-    await expect(page.locator(".m-desk").getByRole("textbox").first(), at).toBeVisible();
+    // Заказ начинают с товаров: вместо полей — список (ADR-0149).
+    await expect(page.locator(".m-desk").locator("input, textarea, .m-row").first(), at).toBeVisible();
     await fits(page, at);
     // Название — один раз, в шапке (замечание 835).
     const twice = page.locator(".uk-page > .uk-sp > .uk-sp__head .uk-sp__title");
@@ -97,7 +99,7 @@ test("расход: месяц — словом", async () => {
     await open("#/money/expenses?new=1");
     await page.getByLabel(/^Статья/).first().click();
     await page.getByRole("option").first().click();
-    await page.getByRole("radio", { name: "Банковский счёт" }).click();
+    await page.getByRole("radio", { name: "Банк" }).click();
     await page.getByLabel(/^Сумма/).first().fill("5000");
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.locator(".uk-page")).toHaveCount(0);
@@ -108,7 +110,7 @@ test("расход: месяц — словом", async () => {
 });
 
 const side = (at: "left" | "right") => page.locator(`.m-swipe__side[data-at=${at}]:not([hidden])`);
-const preview = () => page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Продолжить" }) });
+const preview = () => page.getByRole("dialog").filter({ has: page.getByRole("button", { name: SEND }) });
 const shut = () => preview().getByRole("button", { name: "Закрыть" }).click();
 
 test("сдвиг вправо — «Поделиться»: окно с видом, список на месте", async () => {
@@ -136,7 +138,7 @@ test("1418: документ, этикетки и Excel уходят файло�
     await side("left").getByRole("button", { name: "Поделиться" }).click();
     if (form) await preview().getByRole("radio", { name: form }).check();
     if (excel) await preview().getByRole("radio", { name: "Excel" }).click();
-    await preview().getByRole("button", { name: "Продолжить" }).click();
+    await preview().getByRole("button", { name: SEND }).click();
     const file = await sharedFile(page);
     await expect(preview()).toHaveCount(0);
     return file;
@@ -243,13 +245,10 @@ test("удержание — выбрать несколько: «Поделит
 test("несколько черновиков удаляются с вопросом", async () => {
   await open("#/stock/revaluations");
   await add(page, "Новая переоценка");
-  await docStep(page, "Товары").click();
-  await actions(page).getByRole("button", { name: "Добавить товар" }).click();
-  await page.getByRole("combobox").first().fill("туфли");
-  await page.getByRole("option").first().click();
+  await pickGoods(page, "туфли");
   await page.getByLabel("Новая цена").fill("19990");
-  await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
-  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
+  await page.getByRole("radio", { name: "Конец сезона" }).click();
+  await finish(page).click();
   await expect(page.getByText("Сохранено")).toBeVisible();
   await open("#/stock/revaluations");
   const drafts = page.locator(".m-rows .m-row", { hasText: "Черновик" });
@@ -529,7 +528,7 @@ test("клавиатура телефона сама не открывается
   const typing = () => page.evaluate(() => document.activeElement?.matches("input, textarea") ?? false);
   for (const hash of ["partners/suppliers?new=1", "stock/places?new=place", "sales/orders?new=1", "staff/employees?new=1"]) {
     await open(`#/${hash}`);
-    await expect(page.locator(".m-desk input").first(), hash).toBeVisible();
+    await expect(page.locator(".m-desk").locator("input, .m-row").first(), hash).toBeVisible();
     await page.waitForTimeout(300);
     expect(await typing(), hash).toBe(false);
   }
@@ -565,7 +564,7 @@ test("«Поделиться»: кнопки на месте, даже когд�
   await open("#/analytics/sellers");
   await page.setViewportSize({ width: 360, height: 420 });
   await page.getByRole("button", { name: /Поделиться/ }).first().click();
-  const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Продолжить" });
+  const print = page.locator(".uk-sh__foot").getByRole("button", { name: SEND });
   await expect(print).toBeInViewport({ ratio: 1 });
   await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
   await expect(print).toBeInViewport({ ratio: 1 });

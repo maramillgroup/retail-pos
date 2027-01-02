@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { CountedInput, FormPanel, MoneyInput, PanelRow, PickList, PillRow, Segmented, formatMoney, moneyRules, numberError, numberField, parseMoneyField, useNumbers, type ConfirmBy } from "@retail/ui-kit";
+import { CountedInput, FormPanel, MoneyInput, PanelRow, PickList, PillRow, Segmented, formatMoney, moneyRules, numberError, numberField, parseMoneyField, useNumbers, usePhone, type ConfirmBy } from "@retail/ui-kit";
 import { api, RequestError, type TimesheetRow } from "../../api/client";
 import { ActionConfirm } from "../../app/security";
 import { tr } from "../../i18n";
-import { METHODS } from "../money/methods";
+import { METHODS, METHODS_SHORT } from "../money/methods";
 import { monthChoices, monthTitle, shiftMonth } from "../money/months";
 import { payDefaults } from "./payModel";
 
@@ -25,6 +25,7 @@ export function PayPanel({ session, rows, user, month, current, me, onSaved, onC
     const d = payDefaults(r ?? { carry: 0, due: 0 }, month, shiftMonth(month, -1));
     return { month: d.month, amount: d.amount ? numberField(d.amount / 100) : "" };
   };
+  const phone = usePhone();
   const [id] = useState(() => crypto.randomUUID());
   const [kind, setKind] = useState<Kind>("pay");
   const [who, setWho] = useState(user);
@@ -66,7 +67,9 @@ export function PayPanel({ session, rows, user, month, current, me, onSaved, onC
   };
   return (
     <FormPanel
-      place="window"
+      doc
+      // Телефон: во весь экран, как остальные формы (ADR-0149).
+      place={phone ? "side" : "window"}
       title={KINDS.find(([k]) => k === kind)?.[1] ?? ""}
       subtitle={row && tr("pay.due_is", { sum: formatMoney(row.due) })}
       onClose={onClose}
@@ -103,13 +106,13 @@ export function PayPanel({ session, rows, user, month, current, me, onSaved, onC
         )}
       </PanelRow>
       <PanelRow label={tr("kit.sum")} required error={errs.amount}>
-        {(fid) => <MoneyInput id={fid} value={f.amount} showError={false} aria-invalid={Boolean(errs.amount) || undefined} onChange={(v) => set({ amount: v })} />}
+        {(fid) => <MoneyInput id={fid} value={f.amount} placeholder={phone ? "0" : undefined} showError={false} aria-invalid={Boolean(errs.amount) || undefined} onChange={(v) => set({ amount: v })} />}
       </PanelRow>
       <PanelRow label={tr("money.for_month")}>{(fid) => <PickList id={fid} label={tr("money.for_month")} value={f.month} options={months} onChange={(v) => set({ month: v })} />}</PanelRow>
       {pay && (
         <PanelRow label={tr("money.paid_from")} required error={errs.method} hint={tr("pay.expense_hint")}>
           {() => (
-          <PillRow label={tr("money.paid_from")} value={f.method} options={METHODS} onChange={(v) => set({ method: v })} />
+          <PillRow label={tr("money.paid_from")} value={f.method} options={phone ? METHODS_SHORT : METHODS} onChange={(v) => set({ method: v })} />
         )}
         </PanelRow>
       )}

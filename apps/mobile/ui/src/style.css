@@ -71,7 +71,7 @@ body {
 .m-app:has(.m-bar) {
   --sab: 0px;
 }
-.m-app:has(.m-desk[data-covered]) {
+.m-app:has(.m-desk[data-covered]):not(:has(.m-foot > [data-form])) {
   --sab: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
 }
 .m-bar {
@@ -88,8 +88,8 @@ body {
 }
 /* У экрана свои действия, на нём страница с полями или открыта клавиатура — меню программы не показано. */
 .m-foot:not(:empty) ~ .m-bar,
-.m-app:has(.m-desk[data-covered]) .m-bar,
-:root[data-osk] .m-app .m-bar {
+.m-app:has(.m-desk[data-covered]) .m-bar:not([data-form]),
+:root[data-osk] .m-app .m-bar:not([data-form]) {
   display: none;
 }
 .m-app .m-bar button {
@@ -145,8 +145,12 @@ body {
   font-weight: 700;
 }
 .m-app .m-bar [data-till] i {
-  background: var(--rmk);
-  color: var(--on-rmk);
+  width: 50px;
+  height: 50px;
+  margin-top: -21px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .m-app .m-bar [data-bad] {
   color: var(--danger);
@@ -199,56 +203,12 @@ body {
     font-size: 12.5px;
   }
 }
-/* Шаги черновика */
-.m-stepper {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  padding: 4px 12px 12px;
-  background: var(--ground);
-}
-.m-app .m-stepper button {
-  min-height: 56px;
-  margin: 0;
-  padding: 6px 4px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--surface);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.25;
-  text-align: center;
-  cursor: pointer;
-}
-.m-stepper small {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.m-stepper small svg {
-  color: var(--ok);
-}
-.m-app .m-stepper [aria-current] {
+.m-app .m-ib[data-ok] {
+  width: 44px;
+  height: 44px;
+  margin: 0 4px;
   background: var(--accent);
   color: var(--on-accent);
-}
-.m-stepper [aria-current] :is(small, small svg) {
-  color: inherit;
-}
-.m-app .m-ib[data-ok] {
-  width: 46px;
-  height: 46px;
-  margin-left: 4px;
-  background: var(--ok);
-  color: var(--surface);
 }
 .m-empty[data-bad],
 .m-empty[data-bad] p {
@@ -2452,10 +2412,6 @@ body {
 .m-desk .uk-page > .uk-sp > :is(.uk-sp__body, .uk-sp__foot) {
   padding: 14px;
   border-radius: 0;
-}
-/* В документе по шагам сканер — свой, и только на шаге «Товары» */
-.m-app:has(.m-steps) .m-head__slot ~ .m-ib:not(:last-child) {
-  display: none;
 }
 .uk-prow:has(> .uk-prow__act) {
   padding-right: 60px;

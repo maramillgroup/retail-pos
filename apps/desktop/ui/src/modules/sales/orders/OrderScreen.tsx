@@ -16,6 +16,7 @@ import {
   formatDateTime,
   formatMoney,
   openWhatsApp,
+  usePhone,
   useScanner,
   type Column,
 } from "@retail/ui-kit";
@@ -24,6 +25,7 @@ import { useCrumbs } from "../../../app/crumbs";
 import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
 import { PrintExport } from "../../print/PrintExport";
+import { sizesText } from "../../stock/docSteps";
 import { stockHref } from "../../stock/kinds";
 import { OrderPanel } from "./OrderPanel";
 import { STEPS, allPicked, contactName, contactPhone, deliveryText, eventText, isActive, orderForms, orderFromText, orderNo, paymentText, pickedText, statusText, statusTone } from "./model";
@@ -40,6 +42,9 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const phone = usePhone();
+  const Goods = phone?.Goods;
+  const [dropping, setDropping] = useState<OrderLineView | null>(null);
   const [open, setOpen] = useState<"edit" | "cancel" | "share" | null>(null);
   const [reasons, setReasons] = useState<ReasonView[]>([]);
   const [busy, setBusy] = useState(false);
@@ -137,12 +142,18 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
             checked={l.picked >= l.qty}
             mixed={l.picked > 0 && l.picked < l.qty}
             disabled={!live || busy}
-            onChange={() => void run(() => api.pickOrder(session, id, { code: null, line_id: l.id, picked: l.picked >= l.qty ? 0 : l.qty }))}
+            onChange={() => void pickLine(l)}
           />
         </span>
       ),
     },
   ];
+  const pickLine = (l: OrderLineView) => run(() => api.pickOrder(session, id, { code: null, line_id: l.id, picked: l.picked >= l.qty ? 0 : l.qty }));
+  const dropLine = async (l: OrderLineView) => {
+    const lines = d.lines.filter((x) => x.id !== l.id).map((x) => ({ sku_id: x.sku_id, qty: x.qty }));
+    setD(await api.updateOrder(session, id, { id, channel: o.channel, contact_name: o.contact_name ?? "", contact_phone: o.contact_phone ?? "", delivery: o.delivery, address: d.address, comment: o.comment, paid: o.paid, lines, version: d.version }));
+    setDropping(null);
+  };
   const to = (status: string) => () => void run(() => api.setOrderStatus(session, id, { status }), statusText(status));
   const canSell = permissions.includes("pos.sell");
   const primary = !live ? null : o.status === "new" ? (
@@ -171,14 +182,17 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
           meta={[orderFromText(o.channel), at, d.author, paid].filter(Boolean).join(" · ")}
           actions={
             <DocActions
+              doc
               primary={primary}
               items={[
                 ...(live ? [{ icon: "pencil" as const, label: tr("common.edit"), text: tr("common.edit"), popup: "dialog" as const, onClick: () => setOpen("edit") }] : []),
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setOpen("share") },
-                ...(live && o.status !== "assembled" && canSell ? [{ icon: "pos" as const, label: tr("orders.issue"), href: `#/pos?order=${id}` }] : []),
+                // Телефон: при сборке — сканер, у собранного «Выдать» — и галочкой вверху, и с подписью внизу.
+                ...(phone?.scan && live && o.status === "assembling" && !ready ? [{ icon: "barcode" as const, label: tr("stock.scan"), onClick: phone.scan }] : []),
+                ...(live && (phone ? o.status !== "assembling" || ready : o.status !== "assembled") && canSell ? [{ icon: "pos" as const, label: tr("orders.issue"), short: tr("orders.issue_short"), href: `#/pos?order=${id}` }] : []),
                 ...(live ? [{ icon: "money" as const, label: tr(o.paid ? "orders.unmark_paid" : "orders.mark_paid"), onClick: () => void run(() => api.setOrderPaid(session, id, { paid: !o.paid })) }] : []),
                 ...(o.contact_phone ? [{ icon: "whatsapp" as const, label: tr("orders.write_whatsapp"), onClick: () => void openWhatsApp((o.contact_phone ?? "").replace(/\D/g, ""), tr("orders.whatsapp_text", { store: storeName, no: orderNo(o.number), status: statusText(o.status).toLowerCase(), total: formatMoney(o.total) })) }] : []),
-                ...(live ? [{ icon: "trash" as const, label: tr("orders.cancel"), short: tr("common.revert"), danger: true, popup: "dialog" as const, onClick: () => void askCancel() }] : []),
+                ...(live ? [{ icon: "xCircle" as const, label: tr("orders.cancel"), short: tr("common.revert"), danger: true, popup: "dialog" as const, onClick: () => void askCancel() }] : []),
               ]}
             />
           }
@@ -249,6 +263,7 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
               onClose={() => setOpen(null)}
             />
           )}
+          {dropping && <ConfirmDialog title={tr("orders.drop_line_q", { goods: dropping.name })} text={tr("orders.drop_line_text")} okLabel={tr("orders.drop_line")} pin={false} onConfirm={() => dropLine(dropping)} onClose={() => setDropping(null)} />}
           {toast && <Toast message={toast} onDone={() => setToast(null)} />}
           {open === "share" && <PrintExport session={session} storeName={storeName} title={title} subtitle={at} forms={orderForms(d, at, formatMoney)} onError={setNotice} onClose={() => setOpen(null)} />}
         </>
@@ -256,7 +271,31 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
     >
       <DocSection title={tr("common.goods")} label={tr("common.goods")} tools={<span className="uk-text-soft" role="status">{pickedText(d.lines)}</span>}>
         {live && !ready && <p className="uk-ds__text">{tr("orders.scan_hint")}</p>}
-        <DataTable caption={tr("orders.goods_in_order")} columns={goods} rows={d.lines} rowKey={(l) => l.id} rowHref={(l) => stockHref("products", l.product_id)} rowLabel={(l) => l.name} />
+        {Goods ? (
+          <Goods
+            label={tr("orders.goods_in_order")}
+            rows={d.lines.map((l) => {
+              const done = l.picked >= l.qty;
+              const can = live && !busy;
+              return {
+                key: l.id,
+                title: l.name,
+                sub: [sizesText([{ size_label: l.size, qty: l.qty }]), l.place && tr("inventory.place_lower", { place: l.place }), l.article].filter(Boolean).join(" · "),
+                value: formatMoney(l.amount),
+                photo: l.photo_file_id,
+                tag: l.have !== null && l.have < l.qty ? tr("orders.have_only", { count: l.have }) : done ? tr("orders.picked") : l.picked > 0 ? tr("orders.picked_of", { picked: l.picked, qty: l.qty }) : undefined,
+                tone: l.have !== null && l.have < l.qty ? "bad" : done ? "ok" : "warn",
+                left: can ? [{ key: "pick", label: tr(done ? "orders.unpick" : "orders.picked"), icon: done ? "undo" : "readAll", tone: "main", run: () => void pickLine(l) }] : [],
+                right: can && d.lines.length > 1 ? [{ key: "drop", label: tr("orders.drop_line"), icon: "trash", tone: "bad", run: () => setDropping(l) }] : [],
+                picked: live ? done : undefined,
+                onCheck: can ? () => void pickLine(l) : undefined,
+                onClick: () => (window.location.hash = stockHref("products", l.product_id)),
+              };
+            })}
+          />
+        ) : (
+          <DataTable caption={tr("orders.goods_in_order")} columns={goods} rows={d.lines} rowKey={(l) => l.id} rowHref={(l) => stockHref("products", l.product_id)} rowLabel={(l) => l.name} />
+        )}
       </DocSection>
       <DocSection title={tr("common.history")} label={tr("common.history")}>
         <DataTable

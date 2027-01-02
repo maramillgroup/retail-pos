@@ -7,6 +7,10 @@ import { useSyncExternalStore } from "react";
  */
 export interface PageForm {
   title: string;
+  /** Строкой под названием: итог формы («8 пар»). */
+  sub?: string;
+  /** Страница документа на телефоне: `edit` — заполняют, в шапке крестик и галочка; `view` — смотрят, стрелка «Назад» (ADR-0149). */
+  doc?: "edit" | "view";
   /** Уйти со страницы: при несохранённых изменениях — с вопросом. */
   exit: () => void;
 }

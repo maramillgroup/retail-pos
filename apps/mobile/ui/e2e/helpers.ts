@@ -95,6 +95,31 @@ export const bottom = (page: Page) => page.getByRole("navigation", { name: "Ме
 /** Действия документа, карточки и выбранных строк — на месте меню. */
 export const actions = (page: Page) => page.getByRole("group", { name: "Действия" });
 
+/** Названия действий внизу по порядку (ADR-0149). */
+export const actionNames = (page: Page) => actions(page).last().getByRole("button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+/** Кнопка окна «Поделиться»: у Excel печати нет. */
+export const SEND = /^(Напечатать, сохранить, отправить|Сохранить или отправить)$/;
+/** Галочка в шапке верхней страницы документа: «К данным», «Провести», «Добавить», «Сохранить» (ADR-0149). */
+export const finish = (page: Page) => page.locator(".m-finish button").last();
+/** Крестик или стрелка верхней страницы документа. */
+export const leftTop = (page: Page) => page.locator(".m-head > .m-ib:first-child, .uk-sp__back").last();
+/** Закрыть «Добавить товар»: новый документ открывает его сам. */
+export async function closeGoods(page: Page) {
+  await expect(page.locator(".uk-sp")).toBeVisible();
+  await leftTop(page).click();
+  await expect(page.locator(".uk-sp")).toHaveCount(0);
+}
+/** Списание и переоценка: найти товар в «Выберите товары» и открыть его размеры или цену. */
+export async function pickGoods(page: Page, q: string) {
+  await page.getByRole("button", { name: "Найти товар" }).last().click();
+  await page.locator(".uk-gp__q").fill(q);
+  await page.locator(".uk-sp .m-row").first().click();
+  // Списание открывает размеры нажатием на строку, переоценка отмечает товар и ждёт галочки.
+  const next = finish(page).and(page.getByRole("button", { name: "Далее", exact: true }));
+  await expect(next.or(page.locator(".uk-sp:not(:has(.uk-gp))")).first()).toBeVisible();
+  if (await next.count()) await next.click();
+}
+
 /** «+» списка: один способ — сразу форма, несколько — лист с выбором. */
 export async function add(page: Page, name: string) {
   const one = page.locator(".m-head").getByRole("button", { name, exact: true });
@@ -104,8 +129,8 @@ export async function add(page: Page, name: string) {
   await many.click();
   await page.getByRole("dialog", { name: "Добавить" }).getByRole("button", { name, exact: true }).click();
 }
-/** Шаг документа: «Шаг 2 Товары». */
-export const docStep = (page: Page, name: string) => page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name: new RegExp(`${name}$`) });
+/** Вкладка документа: «Товары 3» или «Данные» (ADR-0149). */
+export const docStep = (page: Page, name: string) => page.getByRole("navigation", { name: "Разделы документа" }).getByRole("button", { name: new RegExp(`^${name}`) });
 /** Раздел — плиткой на «Главной». */
 export async function tile(page: Page, name: string) {
   await page.evaluate(() => (window.location.hash = "#/home"));

@@ -29,6 +29,8 @@ export interface CardModel {
   edit?: boolean | string;
   /** «Поделиться»: окно экрана компьютера или своё. */
   share?: ActScreen | ((close: () => void) => ReactNode);
+  /** Документ, а не карточка. */
+  doc?: boolean;
   /** В разделе товаров есть фото — их можно убрать в «Виде списков». */
   photos?: PhotoList;
 }
@@ -42,7 +44,7 @@ export interface CardProps {
 }
 
 /**
- * Карточка или проведённый документ: вкладки по разделам, вверху лупа, все действия — внизу экрана (ADR-0127).
+ * Карточка или проведённый документ: вкладки по разделам, вверху лупа, все действия — внизу экрана (ADR-0127). У документа лупы нет, у действий свои места (ADR-0149).
  * Описание карточки даёт `model`, вид у всех один.
  */
 /** Эти записи компьютер открывает адресом `#/stock/receipts/<номер>`, остальные — `?id=`. */
@@ -77,7 +79,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
     return (
       <>
         <Header title={m.title} sub={m.kind} onBack={back}>
-          <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
+          {!m.doc && <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />}
         </Header>
         {m.sections.length > 1 && <Chips label={m.title} items={m.sections.map((s) => ({ key: s.key, label: s.title }))} current={current?.key ?? ""} onPick={setTab} />}
         <div className="m-scroll">
@@ -85,7 +87,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
           {current === m.sections[0] && m.top}
           <PhotosShown.Provider value={photos}>{current && (current.bare ? current.body : <Block label={current.title}>{current.body}</Block>)}</PhotosShown.Provider>
         </div>
-        {items.length > 0 && <Bar items={items} />}
+        {items.length > 0 && <Bar doc={m.doc} items={items} />}
       </>
     );
   };

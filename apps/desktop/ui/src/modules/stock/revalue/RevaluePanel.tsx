@@ -26,12 +26,15 @@ import {
   MoneyInput,
   PercentInput,
   Pill,
+  usePhone,
 } from "@retail/ui-kit";
-import { api, type ProductCard, type ReasonView, type StockProduct } from "../../../api/client";
+import { api, type ProductCard, type ProductRow, type ReasonView, type StockProduct } from "../../../api/client";
 import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS, reasonTitle } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
+import { GoodsPick, LeavePicked, pickTools, stockOf, useGoods } from "../GoodsPick";
+import { GroupPrice } from "./GroupPrice";
 import { exactGoods, goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";
 import { DEFECT_WORD, REVALUE_ORDER } from "../../../i18n/data";
@@ -60,8 +63,14 @@ export interface RevalueGroup {
   qty: Record<string, number>;
 }
 
+/** Причины переоценки: порядок ТЗ, свои причины магазина — после. */
+export function revalueReasons(reasons: ReasonView[]): ReasonView[] {
+  const rank = (n: string) => (REVALUE_ORDER.indexOf(n) >= 0 ? REVALUE_ORDER.indexOf(n) : 50);
+  return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
+}
+
 export type RevaluePanelMode =
-  | { kind: "add"; scan?: { product: StockProduct } }
+  | { kind: "add"; scan?: { product: StockProduct }; find?: boolean }
   | { kind: "edit"; group: RevalueGroup }
   /** Проведённая переоценка — только просмотр (макет RevalueDone 04-row-panel). */
   | { kind: "view"; group: RevalueGroup };
@@ -90,7 +99,9 @@ export function RevaluePanel({
   mode,
   scanned,
   seeCost,
+  inDoc,
   onSave,
+  onSaveMany,
   onRemove,
   onClose,
 }: {
@@ -101,12 +112,16 @@ export function RevaluePanel({
   scanned?: { code: string; seq: number } | null;
   /** Право «видеть себестоимость» — «закупочная» и предупреждение. */
   seeCost: boolean;
+  /** Товары, которые уже в документе. */
+  inDoc: string[];
   onSave: (old: RevalueGroup | null, next: RevalueGroup) => void;
+  onSaveMany: (groups: RevalueGroup[]) => void;
   onRemove: (g: RevalueGroup) => void;
   onClose: () => void;
 }) {
   const edit = mode.kind === "edit" || mode.kind === "view" ? mode.group : null;
   const view = mode.kind === "view";
+  const phone = usePhone();
   const [viewer, setViewer] = useState<number | null>(null);
   const [product, setProduct] = useState<StockProduct | null>(mode.kind === "add" ? (mode.scan?.product ?? null) : null);
   const [card, setCard] = useState<ProductCard | null>(null);
@@ -120,14 +135,13 @@ export function RevaluePanel({
   const [photoIds, setPhotoIds] = useState<string[]>(edit?.photo_file_ids ?? []);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sizeView, setSizeView] = useState(() => prefs.listView("revalue.sizes") ?? { order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
+  const SIZES = phone ? "revalue.sizes.phone" : "revalue.sizes";
+  const HIDDEN = phone ? ["barcode", "ntin"] : ["ntin"];
+  const [sizeView, setSizeView] = useState(() => prefs.listView(SIZES) ?? { order: SIZE_COLS, hidden: HIDDEN, perPage: 50 });
   const photos = usePhotos(session, photoIds);
   const [cardPhoto] = usePhotos(session, card?.photo_ids.slice(0, 1) ?? []);
 
-  const choices = useMemo(() => {
-    const rank = (n: string) => (REVALUE_ORDER.indexOf(n) >= 0 ? REVALUE_ORDER.indexOf(n) : 50);
-    return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
-  }, [reasons]);
+  const choices = useMemo(() => revalueReasons(reasons), [reasons]);
   const defect = choices.find((r) => r.id === reason)?.name.toLowerCase().includes(DEFECT_WORD) ?? false;
 
   // Товар: остатки по размерам и «закупочная» — из поиска по складу, карточка — для сводки и характеристик.
@@ -246,6 +260,13 @@ export function RevaluePanel({
       if (b.product_id !== product.product_id) setError(tr("common.other_product_scanned"));
       return;
     }
+    // Отмечают несколько — скан отмечает ещё один, и на странице общей цены тоже.
+    if (picking && picked.size > 0) {
+      const row = goods.goods?.find((g) => g.product_id === b.product_id);
+      if (!row) return setError(tr("common.nothing_in_stock"));
+      setPicked((ids) => new Set([...ids, row.product_id]));
+      return setMany((rows) => (rows && !rows.includes(row) ? [...rows, row] : rows));
+    }
     const c = await api.product(session, b.product_id);
     const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
     if (!p || p.skus.every((s) => s.qty <= 0)) return setError(tr("revalue.zero_stock", { c: c.name }));
@@ -274,6 +295,35 @@ export function RevaluePanel({
   const priceNote = numberError(price, mr) ?? priceErr;
   const below = priceNote === null && seeCost && cost !== null && newPrice !== null && newPrice > 0 && newPrice < cost;
   const bp = parseBp(pct);
+
+  // Телефон: отмечают один или несколько товаров. Один — своя цена, несколько — процент и причина на всех.
+  const picking = phone !== null && !product && !edit;
+  const [find, setFind] = useState(mode.kind === "add" && mode.find === true);
+  const goods = useGoods(session, picking);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [leaving, setLeaving] = useState(false);
+  const [many, setMany] = useState<ProductRow[] | null>(null);
+  const back = () => {
+    setProduct(null);
+    setCard(null);
+    setPrice("");
+    setPct("");
+    setTyping(null);
+    setError(null);
+  };
+  const further = async () => {
+    setLeaving(false);
+    setError(null);
+    const rows = (goods.goods ?? []).filter((g) => picked.has(g.product_id));
+    if (rows.length !== 1) return setMany(rows);
+    try {
+      const p = await stockOf(session, rows[0]);
+      if (p) setProduct(p);
+      else setError(tr("common.nothing_in_stock"));
+    } catch {
+      setError(tr("common.load_one_failed"));
+    }
+  };
 
   const addPhoto = async (f: File) => {
     setUploading(true);
@@ -330,19 +380,25 @@ export function RevaluePanel({
   }));
   const shown = (k: string) => !sizeView.hidden.includes(k);
 
-  const title = view || edit ? tr("revalue.line_title") : tr("common.add_product");
-  const subtitle = edit ? edit.name : product ? product.name : tr("common.panel_hint");
+  const title = picking ? tr("stock.pick_products") : view || edit ? tr("revalue.line_title") : tr("common.add_product");
+  const subtitle = edit ? edit.name : product ? product.name : phone ? (picked.size ? tr("promos.picked", { count: picked.size }) : undefined) : tr("common.panel_hint");
+  if (many) return <GroupPrice step session={session} goods={many} reasons={choices} onSave={onSaveMany} onClose={() => setMany(null)} />;
 
   return (
     <FormPanel
+      doc
+      step={mode.kind === "add" && !mode.scan && product !== null}
       readOnly={view}
       title={title}
       subtitle={subtitle}
       onClose={onClose}
       // «Итого: 2 пары»; без новой цены добавлять нечего — кнопка неактивна (замечания 52, 80 к b1.6).
       remove={!view && edit ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(edit) } : undefined}
-      total={view ? undefined : `${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}
-      primary={{
+      dockStart={picking ? pickTools(phone, find, setFind) : undefined}
+      // Телефон: «Назад» из товара — к списку.
+      onCancel={picking && picked.size > 0 ? () => setLeaving(true) : phone && mode.kind === "add" && !mode.scan && product ? back : undefined}
+      total={view || picking ? undefined : `${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}
+      primary={picking ? (picked.size ? { label: tr("stock.next"), next: true, onClick: () => void further() } : undefined) : {
         // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
         label: !product || total === 0 ? (edit ? tr("kit.save") : tr("revalue.add")) : edit ? tr("common.save_total", { total, forms: plural(total, FORMS) }) : tr("revalue.add_total", { total }),
         disabled: uploading,
@@ -350,7 +406,12 @@ export function RevaluePanel({
       }}
       error={error}
     >
-      {!product && !edit ? (
+      {picking ? (
+        <>
+          <GoodsPick list={goods} find={find} picked={picked} off={inDoc} offTag={tr("revalue.already_in")} onPicked={setPicked} />
+          {leaving && <LeavePicked onAdd={() => void further()} onDrop={onClose} onStay={() => setLeaving(false)} />}
+        </>
+      ) : !product && !edit ? (
         <PanelSection title={tr("common.find_product")}>
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}
           <ProductSearch
@@ -435,11 +496,11 @@ export function RevaluePanel({
                 onChange={(n) => {
                   const v = { ...sizeView, order: n.order, hidden: n.hidden };
                   setSizeView(v);
-                  prefs.saveListView("revalue.sizes", v);
+                  prefs.saveListView(SIZES, v);
                 }}
                 onReset={() => {
-                  setSizeView({ order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
-                  prefs.saveListView("revalue.sizes", null);
+                  setSizeView({ order: SIZE_COLS, hidden: HIDDEN, perPage: 50 });
+                  prefs.saveListView(SIZES, null);
                 }}
               />
             }
