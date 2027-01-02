@@ -26,7 +26,7 @@ import { useListState } from "../../../app/listState";
 import { useFilters } from "../../../app/filters";
 import { useListColumns, type ListColumn } from "../../../app/listColumns";
 import { can, errorText, type StockEnv } from "../env";
-import { KINDS, docNo, numSuffix, hashParam, itemNames, namesCell, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
+import { KINDS, docNo, numSuffix, hashParam, namesCell, stockHref, type Units, unitsText, docQtyText, docListTotals } from "../kinds";
 import { listTotals, useServerTotals } from "../totals";
 import { chatHref } from "../../assistant/links";
 import { labelsOfDocs } from "../../print/model";
@@ -147,8 +147,8 @@ export function ReceiptList({ env }: { env: StockEnv }) {
         title: tr("common.goods"),
         wrap: true,
         minWidth: 180,
-        // На экране коротко, полный перечень — в подсказке, печати и Excel.
-        text: (d) => itemNames(d.items).join(", ") || "—",
+        // Коротко и на экране, и в печати, и в Excel: товары — в самой приёмке (замечание владельца 02.01.2027).
+        text: (d) => namesCell(d.items),
         render: (d) => <span title={d.items.join("\n")}>{namesCell(d.items)}</span>,
       },
       { key: "qty", title: tr("kit.quantity"), sortValue: (d) => d.total_qty, text: (d) => docQtyText(units, d), cell: (d) => d.total_qty },

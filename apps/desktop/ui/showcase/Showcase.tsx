@@ -25,7 +25,7 @@ import {
   SectionTabs,
   ExcelSheet,
   PrintExportDialog,
-  ShareSheet,
+  SheetPages,
   Sidebar,
   SidePanel,
   StatusPill,
@@ -256,14 +256,12 @@ function ReceiptList() {
             c.file === "xlsx" ? (
               <ExcelSheet sheets={[tableSheet({ name: "Приёмки", title: "Приёмки · Ноябрь 2026", header: LIST_HEAD, rows: listRows })]} />
             ) : (
-              <ShareSheet
+              <SheetPages
+                preview
+                docs={[{ title: "Приёмки", subtitle: "Весь список · 6 приёмок · Ноябрь 2026", head: LIST_HEAD, rows: listRows }]}
                 settings={sheetSettings(LIST_HEAD.length)}
                 storeName={STORE}
                 storeLine="ИИН/БИН ____________ · г. [ГОРОД]"
-                title="Приёмки"
-                subtitle="Весь список · 6 приёмок · Ноябрь 2026"
-                head={LIST_HEAD}
-                rows={listRows}
                 date="24.11.2026"
               />
             )
@@ -360,14 +358,12 @@ function DocShare({ title, subtitle, lines, onClose }: { title: string; subtitle
         c.file === "xlsx" ? (
           <ExcelSheet sheets={[tableSheet({ name: "Приёмка", title, header: LINE_HEAD, rows })]} />
         ) : (
-          <ShareSheet
+          <SheetPages
+            preview
+            docs={[{ title: title, subtitle: subtitle, head: LINE_HEAD, rows: rows, signatures: true }]}
             settings={{ ...sheetSettings(LINE_HEAD.length), signatures: true }}
             storeName={STORE}
             storeLine="ИИН/БИН ____________ · г. [ГОРОД]"
-            title={title}
-            subtitle={subtitle}
-            head={LINE_HEAD}
-            rows={rows}
             date="24.11.2026"
           />
         )

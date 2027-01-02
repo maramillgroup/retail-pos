@@ -57,6 +57,10 @@ for p in prints:
           "в PDF: " + ", ".join(f"{a} × {b} мм" for a, b in sizes))
     if p["printer"] == "sheet":
         check(f"{title} — есть страницы, нет пустых", bool(pages) and all(pg.get("ink", 0) > 0 for pg in pages), f"страниц: {len(pages)}")
+        if p.get("pages"):
+            check(f"{title} — на бумаге столько же", len(pages) == p["pages"] and p["pages"] > 1, f"в PDF страниц: {len(pages)}")
+            last = re.sub(r"\s+", " ", pages[-1]["text"]) if pages else ""
+            check(f"{title} — номер последней страницы", f"Страница {p['pages']} из {p['pages']}" in last, last[-60:])
         m0 = pages[0].get("margin_mm", {}) if pages else {}
         check(f"{title} — поля слева и сверху около 20 мм", 18 <= m0.get("left", 0) <= 26 and 18 <= m0.get("top", 0) <= 26,
               f"от края до текста: слева {m0.get('left', 0):.1f} мм, сверху {m0.get('top', 0):.1f} мм")
