@@ -673,8 +673,10 @@ export function SheetPages({ docs, settings, storeName, storeLogo, storeLine, da
   return (
     <>
       {ready.pages.map((p, i) => {
+        // Ширина листа на бумаге — точно в мм: без неё macOS печатает на 6,7 % крупнее, на страницу входит 240 мм
+        // вместо 257, и после каждого листа идёт лишняя страница (замер в «Печать и файлы на macOS»).
         const sheet = (
-          <div key={i} className={cls} style={preview ? { width: `${w}mm`, minHeight: `${h}mm`, padding: `${mt}mm ${mr}mm ${mb + 1}mm ${ml}mm` } : { minHeight: `${high}mm` }}>
+          <div key={i} className={cls} style={preview ? { width: `${w}mm`, minHeight: `${h}mm`, padding: `${mt}mm ${mr}mm ${mb + 1}mm ${ml}mm` } : { width: `${w - ml - mr}mm`, minHeight: `${high}mm` }}>
             {p.spans.map((s) => (
               <PieceView key={s.piece} piece={pieces[p.doc][s.piece]} from={s.from} to={s.to} widths={ready.widths.get(`${p.doc}:${s.piece}`)} />
             ))}

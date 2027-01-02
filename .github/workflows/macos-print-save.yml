@@ -103,10 +103,6 @@ jobs:
           mkdir -p out/pages out/files
           for f in out/pdf/*.pdf; do [ -e "$f" ] && "$RUNNER_TEMP/pdfcheck" "$f" out/pages > "out/$(basename "${f%.pdf}").json"; done
           cp ~/Documents/*.xlsx ~/Documents/*.pdf out/files/ 2>/dev/null || true
-          python3 -c 'import json,glob
-          for f in sorted(glob.glob("out/print-*.json")):
-              for p in json.load(open(f))["pages"]: t=" ".join(p["text"].split()); print("ZAMER", f, p["page"], p["height_mm"], p.get("margin_mm"), t[:40], "…", t[-40:])'
-          exit 1
           python3 -m pip install --quiet --break-system-packages openpyxl
           python3 infra/ci/check_print_save.py out out/app.log "$HOME/Documents"
 
