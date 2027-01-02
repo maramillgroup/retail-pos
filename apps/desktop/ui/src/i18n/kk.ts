@@ -3184,7 +3184,6 @@ export const kk: Record<StringKey, string> = {
   "settings.skip_silent_hint": "Компьютер жіберіп үлгермегені онда бөлек файлда қалады және бағдарламаға қайтпайды",
   "settings.restore_question": "Деректерді көшірмеден қалпына келтіру керек пе?",
   "settings.restore_question_text": "Дүкен деректері {at} кезіндегідей болады. Барлық қызметкер қайта кіруі керек.",
-  "print.page_of": "{page}-бет, барлығы {pages}",
   "writeoff.act_text": "Комиссия тауарды қарап, оның есептен шығарылуы тиіс екені туралы осы актіні жасады. Себебі: {reasons}.",
   "settings.return_copy": "Қайтару кезінде дүкенге чек көшірмесі",
   "settings.return_copy_hint": "Екі таспа: сатып алушыға және дүкенге",

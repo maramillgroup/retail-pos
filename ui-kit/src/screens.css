@@ -444,6 +444,17 @@ select.uk-cf__input { appearance: none; padding-right: var(--space-10); backgrou
 /* Лист A4 и лист Excel в предварительном просмотре — цвета бумаги, не темы. */
 .uk-a4 { width: 100%; max-width: 560px; aspect-ratio: 1 / 1.414; flex: 0 0 auto; box-sizing: border-box; background: var(--paper); box-shadow: var(--shadow-paper); padding: 28px 32px; font-family: var(--font); font-size: var(--paper-text-9); font-variant-numeric: var(--print-digits); color: var(--paper-ink); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .uk-a4--land { max-width: 680px; aspect-ratio: 1.414 / 1; }
+/* Страница документа (SheetPages): одна и та же в просмотре, на бумаге и в PDF — размеры настоящие, в пунктах и миллиметрах.
+   В просмотре лист уменьшен целиком, поэтому строки переносятся там же, где на бумаге. */
+.uk-a4--page { --paper-text-8: var(--print-table); --paper-text-9: var(--print-text); --paper-text-13: var(--print-title); max-width: none; aspect-ratio: auto; overflow: visible; padding: 0; line-height: normal; letter-spacing: normal; text-align: left; }
+.uk-a4-view { --sheet-scale: 0.70556; flex: 0 0 auto; width: 560px; height: calc(297mm * var(--sheet-scale)); overflow: hidden; background: var(--paper); box-shadow: var(--shadow-paper); }
+.uk-a4-view--land { --sheet-scale: 0.60579; width: 680px; height: calc(210mm * var(--sheet-scale)); }
+.uk-a4-view > * { transform: scale(var(--sheet-scale)); transform-origin: 0 0; }
+.uk-a4-view > .uk-a4 { box-shadow: none; }
+.uk-sh__more { flex: 0 0 100%; height: 1px; }
+.uk-a4__foot { margin-top: auto; padding-top: 8px; display: flex; justify-content: space-between; gap: 16px; color: var(--paper-muted); font-size: var(--paper-text-8); }
+.uk-a4__date + .uk-a4__foot { margin-top: 0; }
+.uk-a4__foot span:last-child { white-space: nowrap; }
 .uk-a4__hd { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--paper-ink); }
 .uk-a4__logo { width: 3.3em; height: 3.3em; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
 .uk-a4 h3 { margin: 8px 0 0; font-size: var(--paper-text-13); }

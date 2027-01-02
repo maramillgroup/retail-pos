@@ -146,6 +146,17 @@
     await wait(7000);
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await wait(1000);
+    // Длинный документ: страниц в PDF столько же, сколько в просмотре (ADR-0148).
+    await stock("Товары");
+    const long = await printDialog();
+    const pages = await until(() => long.querySelectorAll(".uk-a4-view").length, "страницы списка товаров");
+    const wide = (await until(() => hint(long, "Ориентация"), "строка «Ориентация»")).includes("альбомная");
+    window.__retailPrints.push({ file: "print-5.pdf", kind: wide ? "альбомный" : "книжный", printer: "sheet", total: 0, pages, line: `список товаров, A4, страниц в просмотре ${pages}` });
+    log(`печать: print-5.pdf — список товаров, страниц ${pages}`);
+    await confirm("Печать", long);
+    await wait(7000);
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await wait(1000);
     log(`ожидание печати: ${JSON.stringify(window.__retailPrints)}`);
 
     // Шаблон приёмки: «+» → «Новая приёмка из Excel» → «Скачать шаблон»; окно «Сохранить как» — кнопку жмёт mouse.swift.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChoiceTile,
   ConfirmDialog,
@@ -6,7 +6,7 @@ import {
   PaperGrid,
   PrintExportDialog,
   Segmented,
-  ShareSheet,
+  SheetPages,
   Stepper,
   XLSX_MIME,
   buildXlsxBook,
@@ -26,6 +26,7 @@ import {
   type PrintChoice,
   type PrintFormOption,
   type PrintPartOption,
+  type SheetDoc,
   type SheetSettings,
   type XlsxSheet,
 } from "@retail/ui-kit";
@@ -38,7 +39,7 @@ import { placeOf } from "../history/model";
 import { tr, trForms } from "../../i18n";
 import { usePhotos } from "../stock/receipt/photos";
 import { BadgeView, LabelView, PlaceLabelView } from "../stock/labels/LabelView";
-import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, printedOn, sheetFor, type LabelKindKey, type PlaceKindKey } from "../stock/labels/kinds";
+import { LABEL_KINDS, PLACE_KINDS, fieldsOf, fitsPaper, kindOf, paperTitle, priceMode, printedOn, sheetFor, type LabelKindKey, type PlaceKindKey, type SheetFormat } from "../stock/labels/kinds";
 import { DEFAULT_PRINT, labelCount, labelKey, labelQty, labelRows, safeFileName, sentText, type LabelDoc } from "./model";
 
 /**
@@ -133,7 +134,9 @@ const isPoster = (f: Form): f is PosterForm => "poster" in f;
 
 const LABELS = "labels";
 const NO_PARTS: PrintPart[] = [];
-const PREVIEW_MAX = 12;
+/** Сколько этикеток и листов наклеек в просмотре сразу. */
+const LABELS_STEP = 24;
+const LABEL_SHEETS_STEP = 3;
 const CONFIRM_FROM = 200;
 /** На образце до подтверждения — штрихкод-заглушка: настоящий код ещё не создан. */
 const SAMPLE_CODE = "0000000000";
@@ -141,8 +144,42 @@ const FORMS: [string, string, string] = trForms("labels.label_forms");
 const COLUMNS: [string, string, string] = trForms("print.column_forms");
 const PAGE_MARGIN: Record<string, string> = { normal: "20mm", narrow: "10mm", binding: "20mm 10mm 20mm 30mm" };
 
-/** «Страница 1 из 3» внизу листа — где система печати это умеет (Windows); macOS такое правило пропускает. */
-const pageNumbers = () => `@page { @bottom-right { content: ${tr("print.page_of", { page: '" counter(page) "', pages: '" counter(pages) "' }).replace(/^|$/g, '"')}; font-size: 9pt; } }`;
+/**
+ * Размер листа и поля для окна печати Windows и браузера. Не тегом `<style>`: в окне программы он не действует
+ * (замечание 822), и альбомный лист печатался бы на книжной странице.
+ */
+function PageRule({ css }: { css: string }) {
+  useLayoutEffect(() => {
+    const rule = typeof CSSStyleSheet === "function" && "replaceSync" in CSSStyleSheet.prototype && "adoptedStyleSheets" in document ? new CSSStyleSheet() : null;
+    if (!rule) return;
+    rule.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, rule];
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== rule);
+    };
+  }, [css]);
+  return null;
+}
+
+/** Образцы в просмотре — все, но порциями: следующие добавляются, когда до них долистали. */
+function Portions({ items, step }: { items: ReactNode[]; step: number }) {
+  const [shown, setShown] = useState(step);
+  const end = useRef<HTMLSpanElement>(null);
+  const more = shown < items.length;
+  useEffect(() => {
+    const el = end.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setShown((n) => n + step), { rootMargin: "50%" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, step, more]);
+  return (
+    <>
+      {items.slice(0, shown)}
+      {more && <span ref={end} className="uk-sh__more" />}
+    </>
+  );
+}
 
 /** Форма списка: таблица как на экране или выбранные строки. */
 export function listForm(f: { title: string; subtitle: string; selected: boolean; table: PrintTable; fileName: string; name?: string }): PrintForm {
@@ -258,16 +295,31 @@ export function PrintExport({
   const chosen = useMemo(() => labelQty(docs ?? [], each, own), [docs, each, own]);
   const total = labels?.kind === "badges" ? labels.people.length : labels?.kind === "places" ? labels.places.length : labelCount(chosen);
 
-  const labelNodes = (frame: boolean, max?: number): ReactNode[] => {
+  const labelNodes = (frame: boolean): ReactNode[] => {
     if (labels?.kind === "badges") {
       if (issued) return issued.map((b) => <BadgeView key={b.user_id} badge={b} frame={frame} />);
-      return labels.people.slice(0, max).map((p) => <BadgeView key={p.id} badge={{ shop: storeName, name: p.name, position: p.position, code: SAMPLE_CODE }} frame={frame} />);
+      return labels.people.map((p) => <BadgeView key={p.id} badge={{ shop: storeName, name: p.name, position: p.position, code: SAMPLE_CODE }} frame={frame} />);
     }
     if (labels?.kind === "places") {
-      return (max ? labels.places.slice(0, max) : labels.places).map((p) => <PlaceLabelView key={p.id} place={p} kind={placeKind} desc={set.place_desc} barcode={set.place_barcode} frame={frame} />);
+      return labels.places.map((p) => <PlaceLabelView key={p.id} place={p} kind={placeKind} desc={set.place_desc} barcode={set.place_barcode} frame={frame} />);
     }
-    const rows: LabelItem[] = labelRows(chosen, max);
+    const rows: LabelItem[] = labelRows(chosen);
     return rows.map((r, i) => <LabelView key={i} item={r} kind={kind} fields={fields} mode={mode} storeName={storeName} frame={frame} />);
+  };
+
+  /** Листы наклеек A4: у каждого — свой отступ сверху, иначе со второго листа этикетки сползают с наклеек. */
+  const labelSheets = (s: SheetFormat): ReactNode[] => {
+    const all = labelNodes(false);
+    const per = s.cols * s.rows;
+    return Array.from({ length: Math.ceil(all.length / per) }, (_, n) => (
+      <PaperGrid key={n} className="uk-lbls-sheet" cols={s.cols} w={s.w} h={s.h} top={s.top}>
+        {all.slice(n * per, (n + 1) * per).map((x, i) => (
+          <span key={i} className="uk-lbls-sheet__cell">
+            {x}
+          </span>
+        ))}
+      </PaperGrid>
+    ));
   };
 
   const options: PrintFormOption[] = forms.map((f) => ({ key: f.key, title: f.title, desc: f.desc, kind: isTape(f) || isPoster(f) ? "tape" : "sheet" }));
@@ -293,44 +345,27 @@ export function PrintExport({
   const storeLine = [company?.legal_name ?? "", company?.tax_id ? tr("print.tax_id", { taxId: company.tax_id }) : "", [company?.city, company?.address].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const today = dmy(todayIso());
 
-  const sheets = (f: PrintForm, c: PrintChoice, max?: number) => {
+  const sheets = (f: PrintForm, c: PrintChoice, preview: boolean) => {
     const s = look(f, c);
     const add = partsOf(c);
-    const page = { storeName, storeLogo: prefs.storeLogo()?.data, storeLine, date: today };
-    const photosOf = (p: PrintPart) => (max ? p.photos?.slice(0, max) : p.photos)?.flatMap((x) => (urlOf(x.id) ? [{ src: urlOf(x.id) ?? "", caption: x.caption }] : []));
+    const photosOf = (p: PrintPart) => p.photos?.flatMap((x) => (urlOf(x.id) ? [{ src: urlOf(x.id) ?? "", caption: x.caption }] : []));
     const separate = card ? add.filter((p) => p.photos) : add;
-    return (
-      <>
-        <ShareSheet
-          {...page}
-          settings={s}
-          title={f.heading}
-          subtitle={f.subtitle}
-          head={f.table.head}
-          rows={f.table.rows}
-          total={f.table.total}
-          summary={f.table.summary}
-          official={f.official}
-          mark={f.mark}
-          act={f.act}
-          stamp={f.stamp}
-          extra={card ? add.flatMap((p) => (p.table ? [{ title: p.title, head: p.table.head, rows: p.table.rows }] : [])) : undefined}
-        />
-        {separate.map((p) => (
-          <ShareSheet
-            key={p.key}
-            {...page}
-            settings={{ ...s, signatures: false }}
-            title={`${p.title} · ${f.heading}`}
-            subtitle={f.subtitle}
-            head={p.table?.head ?? []}
-            rows={p.table?.rows ?? []}
-            total={p.table?.total}
-            photos={photosOf(p)}
-          />
-        ))}
-      </>
-    );
+    const main: SheetDoc = {
+      title: f.heading,
+      subtitle: f.subtitle,
+      head: f.table.head,
+      rows: f.table.rows,
+      total: f.table.total,
+      summary: f.table.summary,
+      official: f.official,
+      mark: f.mark,
+      act: f.act,
+      stamp: f.stamp,
+      signatures: s.signatures,
+      extra: card ? add.flatMap((p) => (p.table ? [{ title: p.title, head: p.table.head, rows: p.table.rows }] : [])) : undefined,
+    };
+    const rest = separate.map((p): SheetDoc => ({ title: `${p.title} · ${f.heading}`, subtitle: f.subtitle, head: p.table?.head ?? [], rows: p.table?.rows ?? [], total: p.table?.total, photos: photosOf(p) }));
+    return <SheetPages docs={[main, ...rest]} settings={s} storeName={storeName} storeLogo={prefs.storeLogo()?.data} storeLine={storeLine} date={today} preview={preview} />;
   };
 
   // Книга: каждая часть — отдельным листом; фото — картинками в первом столбце.
@@ -471,26 +506,15 @@ export function PrintExport({
       const s = look(f, job);
       return (
         <PrintArea className="uk-print-area--sheet">
-          <style>{`@page { size: A4 ${s.orientation}; margin: ${PAGE_MARGIN[s.margins] ?? PAGE_MARGIN.normal}; }`}</style>
-          <style>{pageNumbers()}</style>
-          {sheets(f, job)}
+          <PageRule css={`@page { size: A4 ${s.orientation}; margin: ${PAGE_MARGIN[s.margins] ?? PAGE_MARGIN.normal}; }`} />
+          {sheets(f, job, false)}
         </PrintArea>
       );
     }
     return (
       <PrintArea className={sheet ? "uk-print-area--a4" : "uk-print-area--thermal"} vars={!sheet && job.output === "print" ? { "--label-shift": `${prefs.labelShift()}mm` } : undefined}>
         <style>{sheet ? "@page { size: A4; margin: 0; }" : `@page { size: ${size.w}mm ${size.h}mm; margin: 0; }`}</style>
-        {sheet ? (
-          <PaperGrid className="uk-lbls-sheet" cols={sheet.cols} w={sheet.w} h={sheet.h} top={sheet.top}>
-            {labelNodes(false).map((n, i) => (
-              <span key={i} className="uk-lbls-sheet__cell">
-                {n}
-              </span>
-            ))}
-          </PaperGrid>
-        ) : (
-          labelNodes(false)
-        )}
+        {sheet ? labelSheets(sheet) : labelNodes(false)}
       </PrintArea>
     );
   }
@@ -601,9 +625,23 @@ export function PrintExport({
         disabled={(c) => settings === null || (c.form === LABELS ? total === 0 || !sizeFits || Object.values(badQty).some(Boolean) : photosPending(c))}
         preview={(c) => {
           if (c.form === LABELS) {
+            if (labels?.kind === "goods" && !docs) return <span className="uk-sh__hint">{tr("print.labels_loading")}</span>;
+            if (sheet && sizeFits) {
+              return (
+                <Portions
+                  key={size.key}
+                  step={LABEL_SHEETS_STEP}
+                  items={labelSheets(sheet).map((x, i) => (
+                    <div key={i} className="uk-a4-view">
+                      {x}
+                    </div>
+                  ))}
+                />
+              );
+            }
             return (
               <div className="uk-lbls__zoom uk-sh__labels">
-                {labels?.kind === "goods" && !docs ? <span className="uk-sh__hint">{tr("print.labels_loading")}</span> : labelNodes(true, PREVIEW_MAX)}
+                <Portions key={size.key} step={LABELS_STEP} items={labelNodes(true)} />
               </div>
             );
           }
@@ -611,7 +649,7 @@ export function PrintExport({
           if (!f) return null;
           if (isTape(f)) return f.tape;
           if (isPoster(f)) return f.poster;
-          return c.output !== "print" && c.file === "xlsx" ? <ExcelSheet sheets={book(f, c)} /> : sheets(f, c, PREVIEW_MAX);
+          return c.output !== "print" && c.file === "xlsx" ? <ExcelSheet sheets={book(f, c)} /> : sheets(f, c, true);
         }}
         onDone={(c) => (c.form === LABELS && (badges || total > CONFIRM_FROM) ? setAsking(c) : start(c))}
         onClose={onClose}

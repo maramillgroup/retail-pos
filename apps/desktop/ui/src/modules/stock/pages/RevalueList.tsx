@@ -144,8 +144,8 @@ export function RevalueList({ env }: { env: StockEnv }) {
         title: tr("common.goods"),
         wrap: true,
         minWidth: 220,
-        // В печати и Excel — все товары, не только первые три.
-        text: (d) => d.items.join(" · ") || "—",
+        // В печати и Excel — как на экране: первые три и «и ещё N» (замечание владельца 02.01.2027).
+        text: (d) => itemsCell(d.items).join(" · ") || "—",
         render: (d) =>
           d.items.length ? (
             <span className="uk-wo-items">

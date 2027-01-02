@@ -116,6 +116,10 @@ section.uk-card > .uk-section-title { padding: var(--space-3) var(--space-4); }
   .uk-print-area--thermal .uk-lbl:last-child { break-after: auto; }
 }
 
+@media print {
+  .uk-lbls-sheet + .uk-lbls-sheet { break-before: page; }
+}
+
 /* Список: загрузка (ТЗ 8.6) — строки-заглушки в карточке таблицы. */
 
 /* Печать листа «Поделиться» (макет ReceiptList, 05-share): лист без тени, поля задаёт @page. */
