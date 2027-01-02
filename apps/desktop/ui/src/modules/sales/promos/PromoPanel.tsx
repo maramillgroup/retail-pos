@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { QuickPercents,
+import {
   Button,
   Checkbox,
   CountedInput,
   DateField,
+  EmptyPart,
   FormPanel,
   FormTabs,
   MoneyInput,
@@ -12,6 +13,7 @@ import { QuickPercents,
   PanelSection,
   PanelValue,
   PickList,
+  QuickPercents,
   Skeleton,
   dateError,
   dmy,
@@ -264,6 +266,7 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
     setPicked(ids);
     setErrs((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== "goods")));
   };
+  const termsMissing = Object.keys(check()).some((k) => k !== "goods");
   const toGoods = () => {
     const e = Object.fromEntries(Object.entries(check()).filter(([k]) => k !== "goods"));
     setErrs(e);
@@ -347,8 +350,8 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
       dirty={dirty}
       error={error}
       note={preview?.margin_bp != null ? tr("promos.margin_about", { margin: percentText(Math.round(preview.margin_bp / 100) * 100) }) : undefined}
-      dockStart={tabs && tab === "goods" && !f.all ? pickTools(phone, find, setFind) : undefined}
-      primary={tabs && tab === "terms" && !promo ? { label: tr("common.goods"), next: true, checksAll: true, onClick: toGoods } : { label: promo ? tr("kit.save") : tr("promos.launch"), disabled: busy, checksAll: true, onClick: () => void save() }}
+      dockStart={tabs && tab === "goods" && !f.all && !termsMissing ? pickTools(phone, find, setFind) : undefined}
+      primary={tabs && tab === "goods" && termsMissing ? undefined : tabs && tab === "terms" && !promo ? { label: tr("common.goods"), next: true, checksAll: true, onClick: toGoods } : { label: promo ? tr("kit.save") : tr("promos.launch"), disabled: busy, checksAll: true, onClick: () => void save() }}
     >
       {tabs && (
         <FormTabs
@@ -361,7 +364,9 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
           onChange={setTab}
         />
       )}
-      {phone && tabs && tab === "goods" ? (
+      {phone && tabs && tab === "goods" && termsMissing ? (
+        <EmptyPart title={tr("promos.terms_missing")} text={tr("promos.terms_missing_hint")} icon="pencil" action={tr("promos.to_terms")} onClick={() => (toGoods(), setTab("terms"))} />
+      ) : phone && tabs && tab === "goods" ? (
         <>
           {errs.goods && (
             <p className="uk-sp__err uk-sp__err--block" role="alert" data-field-error="">
@@ -371,7 +376,7 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
           <PanelRow label={tr("promos.whole_store")} hint={f.all ? tr("promos.all_hint") : null}>
             {(id) => <Checkbox id={id} label={tr("promos.whole_store")} checked={f.all} onChange={() => set({ all: !f.all })} />}
           </PanelRow>
-          {!f.all && <GoodsPick list={{ goods: stocked, failed: false, retry: () => undefined }} find={find} picked={picked} onPicked={pickAll} />}
+          {!f.all && <GoodsPick list={{ goods: stocked, failed: false, retry: () => undefined }} find={find} picked={picked} noteOf={(g) => (order.has(g.product_id) ? tr("promos.already_in") : undefined)} onPicked={pickAll} />}
         </>
       ) : (
         <>

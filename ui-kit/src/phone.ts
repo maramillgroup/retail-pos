@@ -29,9 +29,9 @@ export interface PhoneKit {
     form?: boolean;
   }>;
   /** Строки товаров для выбора — те же, что в списках телефона. */
-  Goods: ComponentType<{ rows: PhoneGoods[] }>;
-  /** Поиск и сканер экрана стоят внизу: строка под названием вместо значков шапки; `null` — вернуть шапку. */
-  sub?: (text: string | null) => void;
+  Goods: ComponentType<{ rows: PhoneGoods[]; label?: string }>;
+  /** Поиск и сканер экрана стоят внизу: строка под названием вместо значков шапки; `null` — вернуть шапку. `pick` — идёт выбор строк: «Выбрано: 2» и крестик. */
+  sub?: (text: string | null, pick?: { title: string; onClose: () => void }) => void;
   /** Открыть камеру для экрана, который ждёт код сканера (`useScanner`). */
   scan?: () => void;
   /** Экран открыт ради одного действия: сам он не показан, показано только окно или форма действия. `started` — уже открыто. */
@@ -48,11 +48,32 @@ export interface PhoneGoods {
   value: string;
   photo: string | null;
   tag?: string;
+  tone?: "ok" | "warn" | "bad" | "info" | "mute";
+  /** Вместо фото — значок: место хранения. */
+  icon?: IconName;
+  /** Сдвиг вправо — обычное действие, влево — убрать (ADR-0149). */
+  left?: PhoneSwipe[];
+  right?: PhoneSwipe[];
+  onHold?: () => void;
+  /** Отметка отдельной кнопкой слева: нажатие на саму строку открывает её. */
+  onCheck?: () => void;
+  /** Вместо нажатия на строку — своё управление справа: «−», число, «+». */
+  control?: ReactNode;
+  /** Только что добавлен. */
+  fresh?: boolean;
   /** Отмечен ли; нет — строка открывает товар. */
   picked?: boolean;
   /** Выбрать нельзя: уже в документе. */
   off?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
+}
+
+export interface PhoneSwipe {
+  key: string;
+  label: string;
+  icon: IconName;
+  tone?: "main" | "bad";
+  run: () => void;
 }
 
 export const PhoneContext = createContext<PhoneKit | null>(null);

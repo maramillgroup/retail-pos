@@ -1072,10 +1072,66 @@ async fn open_place(conn: &mut PgConnection, ctx: &Ctx, d: &Doc, location: Uuid)
     step(conn, ctx, d.id, Confirmed::None, detail).await
 }
 
-pub async fn place(db: &Db, ctx: &Ctx, id: Uuid, location: Uuid) -> AppResult<InventoryView> {
+/// `keep` — «Исправить» посчитанное: новый счёт начинается с прежнего. Прежний действует, пока новый не закончен.
+pub async fn place(db: &Db, ctx: &Ctx, id: Uuid, location: Uuid, keep: bool) -> AppResult<InventoryView> {
     let mut tx = db.tenant_tx(ctx.tenant_id).await?;
     let d = in_status(&mut tx, ctx, id, "counting").await?;
     open_place(&mut tx, ctx, &d, location).await?;
+    if keep {
+        let count = need_current(&mut tx, ctx, id).await?;
+        let last = r::latest(&mut tx, &[id])
+            .await?
+            .into_iter()
+            .find(|c| c.location_id == location);
+        // Своё начатое место с товаром уже исправляют — второй раз прежний счёт не добавляется.
+        if let Some(last) = last
+            && r::found(&mut tx, &[count.id]).await?.is_empty()
+        {
+            r::copy_scans(&mut tx, last.id, count.id).await?;
+        }
+    }
+    let v = view_in(&mut tx, ctx, id).await?;
+    tx.commit().await?;
+    Ok(v)
+}
+
+/// «Очистить» места: посчитанное не учитывается, место снова «не начато». Место, которое считает другой сотрудник,
+/// очистить нельзя — его освобождают (`release`).
+pub async fn clear_places(db: &Db, ctx: &Ctx, id: Uuid, places: &[Uuid]) -> AppResult<InventoryView> {
+    let mut tx = db.tenant_tx(ctx.tenant_id).await?;
+    in_status(&mut tx, ctx, id, "counting").await?;
+    let who = need_counter(&mut tx, ctx, id).await?;
+    let mut codes: Vec<String> = Vec::new();
+    for o in r::open_counts(&mut tx, &[id]).await? {
+        if !places.contains(&o.location_id) {
+            continue;
+        }
+        if o.counted_by != who.user_id {
+            let name = person(&o.first_name, &o.last_name);
+            return Err(AppError::Conflict(i18n::t!(
+                "inventory-place-busy",
+                place = o.code,
+                name = name
+            )));
+        }
+        r::delete_count(&mut tx, o.id).await?;
+        codes.push(o.code);
+    }
+    let done: Vec<Count> = r::latest(&mut tx, &[id])
+        .await?
+        .into_iter()
+        .filter(|c| places.contains(&c.location_id))
+        .collect();
+    let voided: Vec<Uuid> = done.iter().map(|c| c.id).collect();
+    r::void_counts(&mut tx, &voided).await?;
+    codes.extend(done.into_iter().map(|c| c.code));
+    codes.sort();
+    codes.dedup();
+    if !codes.is_empty() {
+        let text = i18n::t!("inventory-audit-recount", places = codes.join(", "));
+        let detail = serde_json::json!({ "event": "recount" });
+        note(&mut tx, ctx, id, Confirmed::None, &text, detail).await?;
+    }
     let v = view_in(&mut tx, ctx, id).await?;
     tx.commit().await?;
     Ok(v)

@@ -13,6 +13,8 @@ export interface PrintJob {
   labels?: LabelSource;
   /** Свои печатные формы списка — после таблицы строк. */
   forms?: PrintForm[];
+  /** Список целиком, а не отмеченные строки. */
+  whole?: boolean;
 }
 
 /** Печать и отправка файлом: то же окно форм и этикеток, что в программе для компьютера. */
@@ -21,7 +23,7 @@ export function PrintRows({ job, onClose }: { job: PrintJob; onClose: () => void
   useBackLayer(onClose);
   const table: PrintForm = {
     key: "table",
-    title: tr("print.table_selected"),
+    title: tr(job.whole ? "print.table_screen" : job.table ? "print.table_selected" : "m.main_data"),
     name: job.title,
     heading: job.title,
     subtitle: job.sub ?? env.me.store_name,

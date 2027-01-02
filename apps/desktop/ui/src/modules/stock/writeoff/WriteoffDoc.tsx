@@ -41,7 +41,8 @@ import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref, reasonTitle } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
-import { WriteoffPanel, groupKey, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
+import { WriteoffMany } from "./WriteoffMany";
+import { WriteoffPanel, groupKey, writeoffReasons, type Group, type WriteoffPanelMode } from "./WriteoffPanel";
 import { PrintExport } from "../../print/PrintExport";
 import { docParts } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
@@ -171,6 +172,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
+  /** Телефон: причина сразу нескольким отмеченным товарам. */
+  const [changing, setChanging] = useState<{ keys: string[]; done: () => void } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   // Поля шапки открыты «Изменить»; у нового документа без товаров они открыты сразу (ADR-0088).
   const [headPanel, setHeadPanel] = useState(false);
@@ -579,7 +582,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
     touch();
   };
-  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
+  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("stock.share_empty") : undefined, onClick: () => setShare(true) }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
   const totals = [
           { label: tr("kit.quantity"), value: String(totalQty) },
           // Пока сервер не посчитал новые строки — «…», а не неполная сумма.
@@ -620,10 +623,31 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       )}
     </>
   );
+  const inDoc = (productId: string) => {
+    const n = lines.filter((l) => l.product_id === productId).reduce((a, l) => a + l.qty, 0);
+    return n ? tr("stock.in_doc", { n }) : undefined;
+  };
   const after = (
     <>
+      {changing && (
+        <WriteoffMany
+          choices={writeoffReasons(reasons)}
+          count={changing.keys.length}
+          onSave={(reason_id, reason_text) => {
+            const groups = byKey(lines, groupKey).filter((ls) => changing.keys.includes(groupKey(ls[0]))).map((ls) => groupOf(ls[0]));
+            for (const g of groups) setGroup(g, { ...g, reason_id, reason_text });
+            setNote(tr("stock.changed_goods", { goods: countGoods(groups.length) }));
+            changing.done();
+            setChanging(null);
+          }}
+          onClose={() => setChanging(null)}
+        />
+      )}
 {panel && (
-        <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} onSave={setGroup} onRemove={removeGroup} onClose={() => setPanel(null)} />
+        <WriteoffPanel session={session} reasons={reasons} mode={panel} scanned={scanned} noteOf={inDoc} onSave={setGroup} onSaveMany={(groups) => {
+          for (const g of groups) setGroup(null, g);
+          setNote(tr("stock.added_goods", { goods: countGoods(groups.length) }));
+        }} onRemove={removeGroup} onClose={() => setPanel(null)} />
       )}
       {dialog === "unpost" && (
         <ActionConfirm group="unpost"
@@ -689,6 +713,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
         })}
         onAdd={(find) => setPanel({ kind: "add", find })}
         onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(groupKey(x))), countGoods(keys.length))}
+        group={{ icon: "pencil", label: tr("kit.reason"), run: (keys, done) => setChanging({ keys, done }) }}
         onCode={onCode}
         busy={panel !== null}
         totals={totals}

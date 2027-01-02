@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { PickAll, Button, PickList, Skeleton, fold, formatMoney, plural, usePhone, type MoreItem, type PhoneKit } from "@retail/ui-kit";
+import { ConfirmDialog, PickAll, Button, PickList, Skeleton, fold, formatMoney, plural, usePhone, type MoreItem, type PhoneKit } from "@retail/ui-kit";
 import { api, type ProductRow, type StockProduct } from "../../api/client";
 import { tr, trForms } from "../../i18n";
-import { countGoods, countPairs } from "./docSteps";
+import { countGoods, sizesText } from "./docSteps";
 import { SEASONS } from "./kinds";
 
 /** Сколько строк показано сразу; остальные — кнопкой или поиском. */
@@ -42,9 +42,15 @@ export const pickTools = (phone: PhoneKit | null, find: boolean, setFind: (on: b
 
 const values = (goods: ProductRow[] | null, pick: (g: ProductRow) => string | null) => [...new Set((goods ?? []).map(pick).filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b, "ru"));
 
+/** Вышли из выбора, а товары отмечены: добавить их или нет. */
+export const LeavePicked = ({ onAdd, onDrop, onStay }: { onAdd: () => void; onDrop: () => void; onStay: () => void }) => (
+  <ConfirmDialog title={tr("stock.add_picked_q")} okLabel={tr("kit.add_parts")} danger={false} pin={false} other={{ label: tr("stock.dont_add"), onClick: onDrop }} onConfirm={async () => onAdd()} onClose={onStay} />
+);
+
 /**
  * Телефон: выбор товара в документ списком того, что есть в наличии (ADR-0149). `picked` — отмечают несколько, сверху
- * отбор по типу, сезону, поставщику и дням без продаж.
+ * отбор по типу, сезону, поставщику и дням без продаж; вместе с `onPick` отмечают кружком слева, а нажатие на строку,
+ * пока ничего не отмечено, открывает размеры одного товара. Отмеченное при новом отборе и поиске остаётся.
  */
 export function GoodsPick({
   list: { goods, failed, retry },
@@ -52,6 +58,7 @@ export function GoodsPick({
   picked,
   off = [],
   offTag,
+  noteOf,
   onPick,
   onPicked,
 }: {
@@ -62,6 +69,8 @@ export function GoodsPick({
   /** Уже в документе: видны, но не выбираются. */
   off?: string[];
   offTag?: string;
+  /** «В документе: 3» — у товара, который в документе уже есть. */
+  noteOf?: (g: ProductRow) => string | undefined;
   onPick?: (g: ProductRow) => void;
   onPicked?: (ids: Set<string>) => void;
 }) {
@@ -78,13 +87,12 @@ export function GoodsPick({
   useEffect(() => setShown(PORTION), [q, type, season, supplier, idle]);
   const types = useMemo(() => values(goods, (g) => g.product_type), [goods]);
   const suppliers = useMemo(() => values(goods, (g) => g.supplier), [goods]);
+  /** Товар берут целиком: размеры не спрашивают. */
+  const entire = picked !== undefined && !onPick;
   const words = fold(q.trim()).split(/\s+/).filter(Boolean);
   const found = (goods ?? []).filter(
     (g) =>
-      (!type || g.product_type === type) &&
-      (!season || g.season === season) &&
-      (!supplier || g.supplier === supplier) &&
-      (!idle || (g.idle_days ?? 0) >= Number(idle)) &&
+      (words.length > 0 || ((!type || g.product_type === type) && (!season || g.season === season) && (!supplier || g.supplier === supplier) && (!idle || (g.idle_days ?? 0) >= Number(idle)))) &&
       words.every((w) => fold([g.name, g.article, g.factory_article, g.brand].filter(Boolean).join(" ")).includes(w)),
   );
   if (!Goods) return null;
@@ -117,7 +125,7 @@ export function GoodsPick({
   return (
     <div className="uk-gp" data-no-dirty>
       {find && <input type="search" className="uk-gp__q" aria-label={tr("common.find_product")} placeholder={tr("common.search_placeholder")} value={q} autoFocus onChange={(e) => setQ(e.target.value)} />}
-      {picked && (
+      {entire && !find && (
         <div className="uk-gp__filters">
           {filter(tr("common.type"), type, tr("stock.any"), types.map((v) => [v, v]), setType)}
           {filter(tr("common.season"), season, tr("stock.any"), SEASONS, setSeason)}
@@ -125,7 +133,7 @@ export function GoodsPick({
           {filter(tr("stock.idle"), idle, tr("stock.any_idle"), IDLE.map((d) => [String(d), tr("stock.idle_from", { days: `${d} ${plural(d, trForms("common.day_forms"))}` })]), setIdle)}
         </div>
       )}
-      {picked && free.length > 0 && (
+      {entire && free.length > 0 && (
         <PickAll on={whole} label={tr(whole ? "stock.pick_none" : "stock.pick_all")} count={countGoods(free.length)} onClick={() => toggle(free.map((g) => g.product_id), !whole)} />
       )}
       {found.length === 0 && <p className="uk-gp__none">{tr("kit.nothing_found")}</p>}
@@ -137,13 +145,14 @@ export function GoodsPick({
             key: g.product_id,
             title: g.name,
             // Несколько — важен остаток и сколько лежит; один — его размеры и артикул.
-            sub: picked ? [countPairs(g.qty), g.idle_days ? tr("promos.idle_for", { days: g.idle_days, forms: plural(g.idle_days, trForms("common.day_forms")) }) : ""].filter(Boolean).join(" · ") : [sizes.join(", "), g.factory_article ?? g.article].filter(Boolean).join(" · "),
+            sub: entire ? [sizesText(g.sizes.filter((s) => s.qty > 0).map((s) => ({ size_label: s.label, qty: s.qty }))), g.idle_days ? tr("promos.idle_for", { days: g.idle_days, forms: plural(g.idle_days, trForms("common.day_forms")) }) : ""].filter(Boolean).join(" · ") : [sizes.join(", "), g.factory_article ?? g.article].filter(Boolean).join(" · "),
             value: formatMoney(g.price),
             photo: g.photo_file_id,
-            tag: taken ? offTag : undefined,
+            tag: taken ? offTag : noteOf?.(g),
             off: taken,
             picked: picked && (taken || picked.has(g.product_id)),
-            onClick: () => (picked ? toggle([g.product_id], !picked.has(g.product_id)) : onPick?.(g)),
+            onCheck: picked && onPick ? () => toggle([g.product_id], !picked.has(g.product_id)) : undefined,
+            onClick: () => (picked && (entire || picked.size > 0) ? toggle([g.product_id], !picked.has(g.product_id)) : onPick?.(g)),
           };
         })}
       />

@@ -36,12 +36,13 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
-import { byKey, countGoods, countPairs, DocStepsView, type DocMenuItem } from "../docSteps";
+import { byKey, countGoods, DocStepsView, type DocMenuItem, sizesText } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, reasonTitle, stockHref } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, LineProduct, hhmm, historyNote, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
-import { RevaluePanel, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
+import { GroupPrice } from "./GroupPrice";
+import { RevaluePanel, revalueReasons, bpText, type RevalueGroup, type RevaluePanelMode } from "./RevaluePanel";
 import { PrintExport } from "../../print/PrintExport";
 import { docParts, labelsOfDocs } from "../../print/model";
 import { tr, trForms } from "../../../i18n";
@@ -147,6 +148,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unpostNotes, setUnpostNotes] = useState<string[]>([]);
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<RevaluePanelMode | null>(null);
+  /** Телефон: новая цена сразу нескольким отмеченным товарам. */
+  const [repricing, setRepricing] = useState<{ keys: string[]; done: () => void } | null>(null);
   // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
   const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -513,7 +516,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     setDoc({ ...doc, doc_date: h.doc_date, comment: h.comment || null });
     touch();
   };
-  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
+  const menu: DocMenuItem[] = [{ icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("stock.share_empty") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : [])];
   const totals = [
           { label: tr("kit.quantity"), value: String(totalQty) },
           // Итоги — расчёт сервера; пока черновик не сохранён — «…».
@@ -553,6 +556,25 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   );
   const after = (
     <>
+      {repricing && (
+        <GroupPrice
+          session={session}
+          goods={byKey(lines, (l) => l.product_id)
+            .filter((ls) => repricing.keys.includes(ls[0].product_id))
+            .map(([l, ...more]) => ({ product_id: l.product_id, name: l.name, article: l.article, price: l.sale_price, photo_file_id: l.photo, sizes: [l, ...more].map((x) => ({ sku_id: x.sku_id, qty: x.qty })) }))}
+          reasons={revalueReasons(reasons)}
+          onSave={(groups) => {
+            for (const g of groups) {
+              const old = groupOf(g.product_id);
+              setGroup(old, { ...g, comment: old?.comment ?? null, photo_file_ids: old?.photo_file_ids ?? [] });
+            }
+            setNote(tr("revalue.prices_set", { goods: countGoods(groups.length) }));
+            repricing.done();
+            setRepricing(null);
+          }}
+          onClose={() => setRepricing(null)}
+        />
+      )}
 {panel && (
         <RevaluePanel
           session={session}
@@ -644,7 +666,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             key: l.product_id,
             title: l.name,
             photo: l.photo,
-            sizes: countPairs(ls.reduce((a, x) => a + x.qty, 0)),
+            sizes: sizesText(ls),
             sub: tr("revalue.was_price", { price: formatMoney(l.sale_price) }),
             value: formatMoney(l.new_price),
             tag: reasonOf(l) || tr("revalue.no_reason"),
@@ -654,6 +676,7 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
         })}
         onAdd={(find) => setPanel({ kind: "add", find })}
         onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(x.product_id)), countGoods(keys.length))}
+        group={{ icon: "percent", label: tr("revalue.new_price"), run: (keys, done) => setRepricing({ keys, done }) }}
         onCode={onCode}
         busy={panel !== null}
         totals={totals}

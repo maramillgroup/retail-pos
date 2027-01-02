@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionRow, Banner, Button, CountStepper, FormPanel, FormTabs, ProgressBar, StateRows, StatusPill, usePhone, type MoreItem } from "@retail/ui-kit";
+import { ActionRow, Banner, Button, ConfirmDialog, CountStepper, FormPanel, FormTabs, PickAll, PickHead, ProgressBar, usePhone, useRowPick, type MoreItem, type PhoneGoods } from "@retail/ui-kit";
 import { api, type InventoryFound, type InventoryLine, type InventoryPlace, type InventoryView } from "../../../api/client";
 import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
+import { countGoods } from "../docSteps";
 import { errorText, type StockEnv } from "../env";
 import { unitsText, type Units } from "../kinds";
 import type { RunStep } from "./CountStep";
 import { PlacePicker } from "./PlacePicker";
-import { goodsName } from "./text";
+import { STATUS_TEXT, goodsName, placesCount } from "./text";
 
-const PLACE_PILL: Record<string, ["ok" | "info" | "warn" | "mute", string]> = {
+const PLACE_TAG: Record<string, [NonNullable<PhoneGoods["tone"]>, string]> = {
   done: ["ok", tr("inventory.pill_done")],
   current: ["info", tr("inventory.pill_current")],
   todo: ["mute", tr("inventory.pill_todo")],
@@ -28,6 +29,19 @@ export function InventoryTabs({ step, onStep }: { step: "count" | "review"; onSt
       onChange={(s) => s !== step && onStep(s)}
     />
   );
+}
+
+/** Идёт выбор строк: шапка телефона — «Выбрано: 2» и крестик, внизу — действия с отмеченным. */
+export function usePickTitle(on: string[] | null, sub: string, stop: () => void) {
+  const head = usePhone()?.sub;
+  const n = on?.length ?? null;
+  const end = useRef(stop);
+  end.current = stop;
+  useEffect(() => {
+    if (!head || n === null) return;
+    head("", { title: tr("kit.selected_count", { selected: n }), onClose: () => end.current() });
+    return () => head(sub);
+  }, [head, n, sub]);
 }
 
 /**
@@ -63,6 +77,7 @@ export function CountPhone({
   const phone = usePhone();
   const [inPlace, setInPlace] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [clearing, setClearing] = useState<string[] | null>(null);
   const { counter, current } = doc;
   const full = doc.kind === "full";
   const left = doc.places_total - doc.places_done;
@@ -75,16 +90,35 @@ export function CountPhone({
     setChoosing(false);
   }, [at]);
 
+  // Открыли посчитанное место: его счёт можно исправить. Ничего не поменяли — место остаётся посчитанным.
+  const kept = useRef<{ place: string; lines: string } | null>(null);
+  const sameLines = (c: InventoryView["current"]) => JSON.stringify((c?.lines ?? []).map((l) => [l.sku_id, l.qty]).sort());
+  useEffect(() => {
+    if (current && kept.current?.place === current.location_id && !kept.current.lines) kept.current.lines = sameLines(current);
+  }, [current]);
   const tap = (p: InventoryPlace) => {
     if (p.state === "current") return () => setInPlace(true);
     if (p.state === "busy") return finishes ? () => onRelease(p) : undefined;
-    return counter ? () => void run("place", { location_id: p.location_id }) : onCounter;
+    if (!counter) return onCounter;
+    return () => {
+      const keep = p.state === "done";
+      kept.current = keep ? { place: p.location_id, lines: "" } : null;
+      void run("place", { location_id: p.location_id, keep }, keep ? "" : undefined);
+    };
   };
+  const leavePlace = () => {
+    setInPlace(false);
+    if (current && kept.current?.place === current.location_id && kept.current.lines === sameLines(current)) void run("done", {}, "");
+  };
+  // Очистить можно то, что посчитано или начато здесь; чужое начатое место сначала освобождают.
+  const own = doc.places.filter((p) => counter && (p.state === "done" || p.state === "current")).map((p) => p.location_id);
+  const pick = useRowPick(own);
+  usePickTitle(pick.on, [STATUS_TEXT[doc.status], tr(full ? "inventory.full" : "inventory.partial").toLowerCase()].join(" · "), pick.stop);
   const scan: MoreItem[] = phone?.scan ? [{ icon: "barcode", label: tr("stock.scan"), onClick: phone.scan }] : [];
   const Bar = phone?.Bar;
   return (
     <>
-      {full && (
+      {full && !pick.on && (
         <div className="uk-inv-progress">
           <p>
             <span>{tr("inventory.places_done")}</span>
@@ -93,32 +127,43 @@ export function CountPhone({
           <ProgressBar label={tr("inventory.places")} value={doc.places_done} max={doc.places_total} />
         </div>
       )}
-      {doc.places.length > 0 && (
-        <StateRows
+      {pick.on ? <PickAll on={pick.all} label={tr(pick.all ? "stock.pick_none" : "stock.pick_all")} count={String(own.length)} onClick={pick.toggleAll} /> : own.length > 0 && <PickHead text={placesCount(doc.places.length)} onPick={() => pick.start()} />}
+      {phone && doc.places.length > 0 && (
+        <phone.Goods
           label={tr("inventory.places")}
           rows={doc.places.map((p) => {
-            const [kind, text] = PLACE_PILL[p.state] ?? ["warn", tr("inventory.tile_busy", { name: p.by ?? "" })];
+            const [tone, tag] = PLACE_TAG[p.state] ?? ["warn", tr("inventory.tile_busy", { name: p.by ?? "" })];
+            const mine = own.includes(p.location_id);
             return {
               key: p.location_id,
               title: tr("inventory.place_named", { place: p.code }),
-              value: unitsText(units, p.qty) || (p.state === "done" ? tr("inventory.empty_place") : ""),
-              state: <StatusPill kind={kind}>{text}</StatusPill>,
-              onClick: tap(p),
-            };
+              sub: unitsText(units, p.qty) || (p.state === "done" ? tr("inventory.empty_place") : ""),
+              value: "",
+              photo: null,
+              icon: "stock",
+              tag,
+              tone,
+              off: pick.on !== null && !mine,
+              picked: pick.on ? pick.has(p.location_id) : undefined,
+              left: mine ? [{ key: "pick", label: tr("kit.choose_rows"), icon: "readAll", tone: "main", run: () => pick.start(p.location_id) }] : [],
+              right: mine ? [{ key: "clear", label: tr("inventory.clear"), icon: "trash", tone: "bad", run: () => setClearing([p.location_id]) }] : [],
+              onHold: mine ? () => pick.start(p.location_id) : undefined,
+              onClick: pick.on ? () => pick.toggle(p.location_id) : tap(p),
+            } satisfies PhoneGoods;
           })}
         />
       )}
-      {!counter && (
+      {!counter && !pick.on && (
         <ActionRow icon="user" onClick={onCounter}>
           {tr("inventory.set_counter")}
         </ActionRow>
       )}
-      {counter && current && (
+      {counter && current && !pick.on && (
         <ActionRow icon="barcode" onClick={() => setInPlace(true)}>
           {tr("inventory.go_on", { place: current.location_code })}
         </ActionRow>
       )}
-      {counter && !current && !(full && left === 0) && (
+      {counter && !current && !pick.on && !(full && left === 0) && (
         <>
           {phone?.scan && (
             <ActionRow icon="barcode" onClick={phone.scan}>
@@ -126,13 +171,13 @@ export function CountPhone({
             </ActionRow>
           )}
           {!full && (
-          <ActionRow icon="plusBold" onClick={() => setChoosing(true)}>
+            <ActionRow icon="plusBold" onClick={() => setChoosing(true)}>
               {tr("inventory.pick_from_list")}
             </ActionRow>
           )}
         </>
       )}
-      {counter && (
+      {counter && !pick.on && (
         <p className="uk-inv-who">
           {tr("inventory.guide_counts", { name: counter.name })}
           <Button variant="text" onClick={onCounter}>
@@ -140,7 +185,22 @@ export function CountPhone({
           </Button>
         </p>
       )}
-      {Bar && (
+      {Bar && pick.on && <Bar items={[{ icon: "trash", label: tr("inventory.clear"), danger: true, disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => setClearing(pick.on) }]} />}
+      {clearing && (
+        <ConfirmDialog
+          title={clearing.length === 1 ? tr("inventory.clear_one", { place: doc.places.find((p) => p.location_id === clearing[0])?.code ?? "" }) : tr("inventory.clear_many", { places: placesCount(clearing.length) })}
+          text={tr("inventory.clear_text")}
+          okLabel={tr("inventory.clear")}
+          pin={false}
+          onConfirm={async () => {
+            await run("clear", { places: clearing }, tr("inventory.cleared"));
+            setClearing(null);
+            pick.stop();
+          }}
+          onClose={() => setClearing(null)}
+        />
+      )}
+      {Bar && !pick.on && (
         <Bar
           items={[
             ...scan,
@@ -159,17 +219,19 @@ export function CountPhone({
           onClose={() => setChoosing(false)}
         />
       )}
-      {inPlace && current && <PlacePage env={env} place={current} units={units} messages={messages} scan={scan} run={run} onClose={() => setInPlace(false)} />}
+      {inPlace && current && <PlacePage env={env} place={current} units={units} messages={messages} scan={scan} run={run} onClear={() => setClearing([current.location_id])} onClose={leavePlace} />}
     </>
   );
 }
 
-function PlacePage({ env, place, units, messages, scan, run, onClose }: { env: StockEnv; place: NonNullable<InventoryView["current"]>; units: Units; messages: ReactNode; scan: MoreItem[]; run: RunStep; onClose: () => void }) {
+function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }: { env: StockEnv; place: NonNullable<InventoryView["current"]>; units: Units; messages: ReactNode; scan: MoreItem[]; run: RunStep; onClear: () => void; onClose: () => void }) {
   const Goods = usePhone()?.Goods;
   const [find, setFind] = useState(false);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<InventoryFound[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [undo, setUndo] = useState<InventoryLine[] | null>(null);
+  const pick = useRowPick(place.lines.map((l) => l.sku_id));
   const qty = unitsText(units, place.qty);
   useEffect(() => {
     const text = q.trim();
@@ -187,68 +249,93 @@ function PlacePage({ env, place, units, messages, scan, run, onClose }: { env: S
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `env` — новый объект при каждой отрисовке
   }, [q, env.session]);
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 10_000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
   const close = () => {
     setFind(false);
     setQ("");
   };
-  const add = (sku_id: string, n: number) => void run("add", { sku_id, qty: n });
-  const less = (l: InventoryLine) => {
-    void run("remove", { sku_id: l.sku_id }, l.qty > 1 ? "" : tr("inventory.note_removed", { goods: goodsName(l) }));
-    if (l.qty > 1) void run("add", { sku_id: l.sku_id, qty: l.qty - 1 }, "");
+  const add = (sku_id: string, n: number) => void run("add", { sku_id, qty: n }, "");
+  const drop = (keys: string[]) => {
+    const lines = place.lines.filter((l) => keys.includes(l.sku_id));
+    setUndo(lines);
+    pick.stop();
+    for (const l of lines) void run("remove", { sku_id: l.sku_id }, "");
   };
-  const dock: MoreItem[] = [
-    { icon: "search", label: tr("stock.find_goods"), on: find, onClick: () => (find ? close() : setFind(true)) },
-    ...scan,
-    ...(place.lines.length > 0 && !find ? [{ icon: "undo" as const, label: tr("inventory.undo"), onClick: () => void run("undo", {}, tr("inventory.note_undone")) }] : []),
-  ];
+  const less = (l: InventoryLine) => {
+    if (l.qty === 1) return drop([l.sku_id]);
+    void run("remove", { sku_id: l.sku_id }, "");
+    add(l.sku_id, l.qty - 1);
+  };
+  const here = (sku: string) => place.lines.find((l) => l.sku_id === sku)?.qty ?? 0;
+  const dock: MoreItem[] = pick.on
+    ? [{ icon: "trash", label: tr("common.delete"), danger: true, disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => drop(pick.on ?? []) }]
+    : [
+        { icon: "search", label: tr("stock.find_goods"), on: find, onClick: () => (find ? close() : setFind(true)) },
+        ...scan,
+        ...(place.lines.length > 0 && !find ? [{ icon: "trash" as const, label: tr("inventory.clear_place"), danger: true, onClick: onClear }] : []),
+      ];
   return (
     <FormPanel
       place="page"
-      title={tr("inventory.place_named", { place: place.location_code })}
-      subtitle={qty || tr("inventory.nothing_yet")}
-      onClose={find ? close : onClose}
+      title={pick.on ? tr("kit.selected_count", { selected: pick.on.length }) : tr("inventory.place_named", { place: place.location_code })}
+      subtitle={pick.on ? undefined : qty || tr("inventory.nothing_yet")}
+      onClose={onClose}
+      onCancel={pick.on ? pick.stop : find ? close : undefined}
       error={error}
       dockStart={dock}
-      primary={find ? undefined : { label: place.lines.length ? tr("inventory.place_done", { qty }) : tr("inventory.place_empty"), onClick: () => void run("done") }}
+      primary={pick.on ? undefined : find ? { label: tr("common.done"), onClick: close } : { label: place.lines.length ? tr("inventory.place_done", { qty }) : tr("inventory.place_empty"), onClick: () => void run("done") }}
     >
       {find ? (
         <div className="uk-gp" data-no-dirty>
           <input type="search" className="uk-gp__q" aria-label={tr("inventory.find_no_barcode")} placeholder={tr("common.search_placeholder")} value={q} autoFocus onChange={(e) => setQ(e.target.value)} />
           {found?.length === 0 && <p className="uk-gp__none">{tr("kit.nothing_found")}</p>}
-          {Goods && found && (
-            <Goods
-              rows={found.map((p) => ({
-                key: p.sku_id,
-                title: goodsName(p),
-                sub: p.article,
-                value: "",
-                photo: null,
-                onClick: () => {
-                  close();
-                  add(p.sku_id, 1);
-                },
-              }))}
-            />
-          )}
+          {Goods && found && <Goods rows={found.map((p) => ({ key: p.sku_id, title: goodsName(p), sub: p.article, value: "", photo: null, tag: here(p.sku_id) ? tr("inventory.here_n", { n: here(p.sku_id) }) : undefined, tone: "ok", onClick: () => add(p.sku_id, 1) }))} />}
         </div>
       ) : (
         <>
           {messages}
+          {undo && (
+            <div className="uk-undo" role="status">
+              <span>{tr("stock.deleted_label")}</span>
+              <Button
+                variant="text"
+                onClick={() => {
+                  for (const l of undo) add(l.sku_id, l.qty);
+                  setUndo(null);
+                }}
+              >
+                {tr("common.revert")}
+              </Button>
+            </div>
+          )}
           {place.also_in !== null && <Banner kind="warn">{tr("inventory.also_counted", { place: place.location_code, n: noText(place.also_in) })}</Banner>}
-          {place.lines.length === 0 ? (
+          {place.lines.length === 0 || !Goods ? (
             <p className="uk-gp__none">{tr("inventory.scan_here")}</p>
           ) : (
-            <ul className="uk-inv-lines" aria-label={tr("inventory.place_goods", { place: place.location_code })}>
-              {place.lines.map((l) => (
-                <li key={l.sku_id} data-on={l.sku_id === place.last_sku || undefined}>
-                  <span>
-                    <b>{goodsName(l)}</b>
-                    <small>{[l.article, l.manual && tr("pages.manual")].filter(Boolean).join(" · ")}</small>
-                  </span>
-                  <CountStepper label={goodsName(l)} qty={l.qty} removeLabel={tr("inventory.remove_line", { goods: goodsName(l) })} onLess={() => less(l)} onMore={() => add(l.sku_id, 1)} />
-                </li>
-              ))}
-            </ul>
+            <>
+              {pick.on ? <PickAll on={pick.all} label={tr(pick.all ? "stock.pick_none" : "stock.pick_all")} count={String(place.lines.length)} onClick={pick.toggleAll} /> : <PickHead text={countGoods(place.lines.length)} onPick={() => pick.start()} />}
+              <Goods
+                label={tr("inventory.place_goods", { place: place.location_code })}
+                rows={place.lines.map((l) => ({
+                  key: l.sku_id,
+                  title: goodsName(l),
+                  sub: [l.article, l.manual && tr("pages.manual")].filter(Boolean).join(" · "),
+                  value: "",
+                  photo: null,
+                  fresh: l.sku_id === place.last_sku,
+                  picked: pick.on ? pick.has(l.sku_id) : undefined,
+                  left: [{ key: "pick", label: tr("kit.choose_rows"), icon: "readAll", tone: "main", run: () => pick.start(l.sku_id) }],
+                  right: [{ key: "drop", label: tr("common.delete"), icon: "trash", tone: "bad", run: () => drop([l.sku_id]) }],
+                  onHold: () => pick.start(l.sku_id),
+                  onClick: pick.on ? () => pick.toggle(l.sku_id) : undefined,
+                  control: pick.on ? undefined : <CountStepper label={goodsName(l)} qty={l.qty} removeLabel={tr("inventory.remove_line", { goods: goodsName(l) })} onLess={() => less(l)} onMore={() => add(l.sku_id, 1)} />,
+                }))}
+              />
+            </>
           )}
         </>
       )}

@@ -1,15 +1,25 @@
 import { useState } from "react";
-import { QuickPercents, FormPanel, NumberField, PanelRow, PanelSection, Pill, PillRow, formatMoney, numberError, parseNumber, percentRules, scrollToFirstError, useNumbers, usePhone } from "@retail/ui-kit";
-import { api, type ProductRow, type ReasonView } from "../../../api/client";
+import { QuickPercents, FormPanel, NumberField, PanelRow, PanelSection, PillRow, formatMoney, numberError, parseNumber, percentRules, scrollToFirstError, useNumbers, usePhone } from "@retail/ui-kit";
+import { api, type ReasonView } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { countGoods } from "../docSteps";
-import { reasonTitle } from "../kinds";
+import { ReasonChoice } from "../ReasonChoice";
 import type { RevalueGroup } from "./RevaluePanel";
 
 const QUICK = [10, 20, 30, 40, 50];
 
+/** Товар, которому меняют цену: из списка магазина или строка документа. */
+export interface PricedGoods {
+  product_id: string;
+  name: string;
+  article: string;
+  price: number;
+  photo_file_id: string | null;
+  sizes: { sku_id: string; qty: number }[];
+}
+
 /** Телефон: одна скидка или надбавка и одна причина на все выбранные товары (ADR-0149); цены считает сервер. */
-export function GroupPrice({ session, goods, reasons, onSave, onClose }: { session: string; goods: ProductRow[]; reasons: ReasonView[]; onSave: (groups: RevalueGroup[]) => void; onClose: () => void }) {
+export function GroupPrice({ session, goods, reasons, onSave, onClose }: { session: string; goods: PricedGoods[]; reasons: ReasonView[]; onSave: (groups: RevalueGroup[]) => void; onClose: () => void }) {
   const Goods = usePhone()?.Goods;
   const rules = { ...percentRules(useNumbers()), signed: false, min: 0 };
   const [way, setWay] = useState<"down" | "up">("down");
@@ -89,30 +99,17 @@ export function GroupPrice({ session, goods, reasons, onSave, onClose }: { sessi
           }}
         />
       </PanelSection>
-      <PanelSection title={tr("kit.reason")}>
-        <div className="uk-wo-reasons" role="radiogroup" aria-label={tr("kit.reason")} data-field-error={errs.reason ? "" : undefined}>
-          {reasons.map((r) => (
-            <Pill
-              radio
-              key={r.id}
-              selected={reason === r.id}
-              onClick={() => {
-                setReason(r.id);
-                setErrs((e) => ({ ...e, reason: undefined }));
-              }}
-            >
-              {reasonTitle(r.name)}
-            </Pill>
-          ))}
-        </div>
-        {errs.reason && (
-          <span className="uk-sp__err uk-sp__err--block" role="alert">
-            {errs.reason}
-          </span>
-        )}
-      </PanelSection>
+      <ReasonChoice
+        choices={reasons}
+        value={reason}
+        error={errs.reason}
+        onChange={(id) => {
+          setReason(id);
+          setErrs((e) => ({ ...e, reason: undefined }));
+        }}
+      />
       <PanelSection title={tr("common.goods")}>
-        {Goods && <Goods rows={goods.map((g) => ({ key: g.product_id, title: g.name, sub: g.article, value: formatMoney(g.price), photo: g.photo_file_id, onClick: () => undefined }))} />}
+        {Goods && <Goods rows={goods.map((g) => ({ key: g.product_id, title: g.name, sub: g.article, value: formatMoney(g.price), photo: g.photo_file_id }))} />}
       </PanelSection>
     </FormPanel>
   );

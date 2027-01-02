@@ -395,6 +395,21 @@ pub async fn clear(conn: &mut PgConnection, doc: Uuid) -> AppResult<()> {
     Ok(())
 }
 
+/// Посчитанное прежним счётом — в новый.
+pub async fn copy_scans(conn: &mut PgConnection, from: Uuid, to: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO inventory_scans (id, tenant_id, count_id, sku_id, qty, manual, scanned_at)
+         SELECT gen_random_uuid(), tenant_id, $2, sku_id, qty, manual,
+                (SELECT started_at FROM inventory_counts WHERE id = $2)
+         FROM inventory_scans WHERE count_id = $1",
+    )
+    .bind(from)
+    .bind(to)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn insert_scan(
     conn: &mut PgConnection,
     tenant: Uuid,

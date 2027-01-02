@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Banner,
+  EmptyPart,
   ColumnsMenu,
   ConfirmDialog,
   DataTable,
@@ -72,6 +73,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unsent, setUnsent] = useState<string | null>(null);
   const stops = useStopSales(session);
   const [release, setRelease] = useState<InventoryPlace | null>(null);
+  /** Телефон: «Сверка», пока счёт не завершён. */
+  const [early, setEarly] = useState(false);
   const [manual, setManual] = useState(false);
   const [sheets, setSheets] = useState<InventorySheets | null>(null);
   const envRef = useRef(env);
@@ -283,7 +286,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           )}
           {status === "draft" && <Banner kind="info">{tr("inventory.banner_draft")}</Banner>}
           {fail && <Banner kind="error">{fail}</Banner>}
-          {open && phone && decides && <InventoryTabs step={step === "review" ? "review" : "count"} onStep={(s) => (s === "count" ? recount({ skus: [], places: [] }, tr("inventory.note_back")) : canReview ? finish() : setNote(tr(left ? "inventory.places_left" : "inventory.count_first", { n: doc.places_total - doc.places_done })))} />}
+          {open && phone && decides && <InventoryTabs step={step === "review" || early ? "review" : "count"} onStep={(s) => (early ? setEarly(false) : s === "count" ? recount({ skus: [], places: [] }, tr("inventory.note_back")) : canReview ? finish() : setEarly(true))} />}
           {status !== "draft" && !phone && (
             <StepNav
               current={step}
@@ -309,7 +312,10 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             </div>
           )}
           <>
-            {status === "counting" && phone && (
+            {status === "counting" && phone && early && (
+              <EmptyPart title={tr("inventory.not_finished")} text={tr(left ? "inventory.places_left" : "inventory.count_first", { n: doc.places_total - doc.places_done })} icon="barcode" action={tr("inventory.to_count")} onClick={() => setEarly(false)} />
+            )}
+            {status === "counting" && phone && !early && (
               <CountPhone
                 env={env}
                 doc={doc}

@@ -3,9 +3,13 @@ import { createPortal } from "react-dom";
 import { Icon, type IconName, type MoreItem, type PhoneKit } from "@retail/ui-kit";
 import { useEnv } from "../app/env";
 import { tr } from "../i18n";
+import { IconBtn } from "./parts";
 
 /** Место внизу экрана для действий документа, карточки и выбранных строк: пока оно занято, меню программы не показано. */
 export const FootSlot = createContext<HTMLElement | null>(null);
+
+/** Место в шапке экрана для «Поделиться»: всегда вверху справа (ADR-0149). */
+export const HeadSlot = createContext<HTMLElement | null>(null);
 
 /** Подпись под значком: при крупном шрифте телефона уменьшается до ширины кнопки, а не обрезается. */
 function Label({ text }: { text: string }) {
@@ -40,28 +44,32 @@ export function BarButton({ icon, name, label, badge, current, onClick, ...rest 
   );
 }
 
-/** Слева — чем работают, справа — красное и то, что завершает или ведёт дальше (ADR-0149). */
-const place = (items: MoreItem[]) => {
-  // «Поделиться» — главное у проведённого: других завершающих действий у него нет.
-  const main = items.find((i) => i.main) ?? items.find((i) => i.icon === "share");
-  const rest = items.filter((i) => i !== main);
-  return [...rest.filter((i) => !i.danger), ...rest.filter((i) => i.danger), ...(main ? [{ ...main, main: main.main ?? ("next" as const) }] : [])];
+/** Пять постоянных мест: найти, сканер, добавить (фото, изменить), красное, дальше или готово (ADR-0149). */
+const spot = (i: MoreItem) => (i.main ? 5 : i.danger ? 4 : i.icon === "search" ? 1 : i.icon === "barcode" ? 2 : ["plusBold", "photo", "pencil"].includes(i.icon) ? 3 : 0);
+
+/** У карточки действий больше, чем мест, — тогда подряд: слева обычные, справа красное и главное. */
+const place = (items: MoreItem[]): { items: MoreItem[]; spots: number[] | null } => {
+  const spots = items.map(spot);
+  if (!spots.includes(0) && new Set(spots).size === spots.length) return { items, spots };
+  return { items: [...items.filter((i) => !i.main && !i.danger), ...items.filter((i) => i.danger && !i.main), ...items.filter((i) => i.main)], spots: null };
 };
 
 /** Действия внизу: круглые значки без подписей, все сразу; недоступное — бледное, причина — по нажатию. */
 export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
   const { toast } = useEnv();
   const slot = useContext(FootSlot);
+  const head = useContext(HeadSlot);
   const run = (it: MoreItem) => {
     if (it.disabled) return it.title && toast(it.title);
     if (it.href?.includes("#")) window.location.hash = it.href.replace(/^.*#/, "");
     else if (it.href) window.open(it.href);
     else it.onClick?.();
   };
-  const all = place(items);
+  const share = head && !inline ? items.find((i) => i.icon === "share") : undefined;
+  const { items: all, spots } = place(items.filter((i) => i !== share));
   const side = all.findIndex((i) => i.danger || i.main);
   const bar = (
-    <div className="m-bar" data-dock="" data-inline={inline || !slot || undefined} data-form={form || undefined} role="group" aria-label={tr("m.actions")}>
+    <div className="m-bar" data-dock="" data-inline={inline || !slot || undefined} data-form={form || undefined} data-spots={spots ? "" : undefined} role="group" aria-label={tr("m.actions")}>
       {all.map((it, i) => (
         <button
           key={it.label}
@@ -72,7 +80,8 @@ export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
           data-bad={it.danger || undefined}
           data-main={it.main}
           data-add={it.icon === "plusBold" || undefined}
-          data-side={i === side || undefined}
+          data-side={(!spots && i === side) || undefined}
+          style={spots ? { gridColumn: spots[i] } : undefined}
           onClick={() => run(it)}
         >
           <i>
@@ -83,7 +92,18 @@ export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
       ))}
     </div>
   );
-  return inline || !slot ? bar : createPortal(bar, slot);
+  return (
+    <>
+      {share && head &&
+        createPortal(
+          <span data-share>
+            <IconBtn icon="share" label={tr("kit.share")} onClick={() => run(share)} />
+          </span>,
+          head,
+        )}
+      {all.length > 0 && (inline || !slot ? bar : createPortal(bar, slot))}
+    </>
+  );
 };
 
 export function Foot({ children }: { children: ReactNode }) {

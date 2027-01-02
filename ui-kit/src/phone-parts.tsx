@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { tr } from "./i18n";
 import { Icon, type IconName } from "./icons";
 
@@ -28,6 +28,21 @@ export function ActionRow({ icon, big, disabled, onClick, children }: { icon: Ic
   );
 }
 
+/** Часть документа, для которой ещё нет данных: что не сделано, что сделать и кнопка туда (ADR-0149). */
+export function EmptyPart({ title, text, icon, action, onClick }: { title: string; text: string; icon: IconName; action: string; onClick?: () => void }) {
+  return (
+    <div className="uk-empty-part">
+      <b>{title}</b>
+      <p>{text}</p>
+      {onClick && (
+        <ActionRow big icon={icon} onClick={onClick}>
+          {action}
+        </ActionRow>
+      )}
+    </div>
+  );
+}
+
 /** Частые проценты круглыми кнопками под полем. */
 export function QuickPercents({ value, items, onPick }: { value: string; items: readonly number[]; onPick: (v: string) => void }) {
   return (
@@ -41,6 +56,40 @@ export function QuickPercents({ value, items, onPick }: { value: string; items: 
   );
 }
 
+/** Над списком: сколько строк и «Выбрать» — начать выбор нескольких (ADR-0149). */
+export function PickHead({ text, onPick }: { text: string; onPick: () => void }) {
+  return (
+    <p className="uk-pickhead">
+      <span>{text}</span>
+      <button type="button" onClick={onPick}>
+        {tr("kit.choose_rows")}
+      </button>
+    </p>
+  );
+}
+
+/** Выбор нескольких строк: `null` — не идёт. Отмеченное, которого больше нет, не считается. */
+export function useRowPick(keys: string[]) {
+  const [set, setSet] = useState<Set<string> | null>(null);
+  const on = set && keys.filter((k) => set.has(k));
+  const all = on !== null && keys.length > 0 && on.length === keys.length;
+  return {
+    /** Отмеченные строки по порядку списка. */
+    on,
+    all,
+    has: (k: string) => on?.includes(k) ?? false,
+    start: (k?: string) => setSet(new Set(k === undefined ? [] : [k])),
+    toggle: (k: string) =>
+      setSet((s) => {
+        const next = new Set(s);
+        if (!next.delete(k)) next.add(k);
+        return next;
+      }),
+    toggleAll: () => setSet((s) => (all ? new Set([...(s ?? [])].filter((k) => !keys.includes(k))) : new Set([...(s ?? []), ...keys]))),
+    stop: () => setSet(null),
+  };
+}
+
 /** «Выбрать все» над списком товаров. */
 export function PickAll({ on, label, count, onClick }: { on: boolean; label: string; count: string; onClick: () => void }) {
   return (
@@ -48,34 +97,6 @@ export function PickAll({ on, label, count, onClick }: { on: boolean; label: str
       <span>{label}</span>
       <small>{count}</small>
     </button>
-  );
-}
-
-export interface StateRow {
-  key: string;
-  title: string;
-  value?: ReactNode;
-  sub?: string;
-  /** Состояние справа: `StatusPill`. */
-  state: ReactNode;
-  onClick?: () => void;
-}
-
-/** Строки с состоянием: места инвентаризации и расхождения. */
-export function StateRows({ label, rows }: { label: string; rows: StateRow[] }) {
-  return (
-    <ul className="uk-inv-places" aria-label={label}>
-      {rows.map((r) => (
-        <li key={r.key}>
-          <button type="button" disabled={!r.onClick} onClick={r.onClick}>
-            <b>{r.title}</b>
-            <span>{r.value}</span>
-            <small>{r.sub}</small>
-            <em>{r.state}</em>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 

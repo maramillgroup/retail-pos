@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { ActionRow, FormPanel, StateRows, StatusPill, usePhone, type MoreItem } from "@retail/ui-kit";
+import { ActionRow, FormPanel, PickAll, PickHead, usePhone, useRowPick, type MoreItem } from "@retail/ui-kit";
 import type { InventoryDiff, InventoryReview, InventoryView } from "../../../api/client";
 import { tr } from "../../../i18n";
 import { can, type StockEnv } from "../env";
+import { usePickTitle } from "./CountPhone";
 import type { RunStep } from "./CountStep";
-import { DIFF_PILL, DIFF_TEXT, diffKey, goodsName, signedMoney, signedQty } from "./text";
+import { DIFF_PILL, DIFF_TEXT, STATUS_TEXT, diffKey, goodsName, signedMoney, signedQty } from "./text";
 
 const KINDS = ["shortage", "surplus", "regrade"];
 const kindName = (k: string) => (k === "surplus" ? tr("inventory.surplus") : (DIFF_TEXT[k] ?? k));
@@ -14,11 +15,17 @@ export function ReviewPhone({ env, doc, review, tools, run, hint, onRecount, onP
   const phone = usePhone();
   const [filter, setFilter] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  if (!phone) return null;
-  const { Bar, Choice } = phone;
   const { rows, moved, suggest } = review;
   const sold = rows.filter((r) => r.sold);
   const shown = rows.filter((r) => !filter || (filter === "sold" ? r.sold : r.kind === filter));
+  const pick = useRowPick(shown.map(diffKey));
+  usePickTitle(pick.on, [STATUS_TEXT[doc.status], tr(doc.kind === "full" ? "inventory.full" : "inventory.partial").toLowerCase()].join(" · "), pick.stop);
+  if (!phone) return null;
+  const { Bar, Choice, Goods } = phone;
+  const again = (list: InventoryDiff[]) => {
+    pick.stop();
+    onRecount({ skus: [...new Set(list.map((r) => r.sku_id))], places: [] }, tr("inventory.note_recount"));
+  };
   const row = rows.find((r) => diffKey(r) === open);
   const main = [...new Map(suggest.flatMap((s) => (s.from_id && s.from ? [[s.from_id, s.from] as const] : []))).entries()];
   const action = (icon: "undo" | "barcode" | "check", text: string, onClick: () => void) => (
@@ -41,16 +48,26 @@ export function ReviewPhone({ env, doc, review, tools, run, hint, onRecount, onP
       ) : (
         <>
           <Choice label={tr("inventory.show")} value={filter} options={options} empty={tr("inventory.show_all", { n: rows.length })} onChange={setFilter} />
-          <StateRows
+          {pick.on ? <PickAll on={pick.all} label={tr(pick.all ? "stock.pick_none" : "stock.pick_all")} count={String(shown.length)} onClick={pick.toggleAll} /> : <PickHead text={tr("inventory.diffs_n", { n: shown.length })} onPick={() => pick.start()} />}
+          <Goods
             label={tr("inventory.diffs")}
-            rows={shown.map((r) => ({
-              key: diffKey(r),
-              title: goodsName(r),
-              value: <strong>{signedQty(r.qty_diff)}</strong>,
-              sub: [tr("inventory.was_is", { book: r.qty_book, fact: r.qty_fact }), r.place_code && tr("inventory.place_lower", { place: r.place_code })].filter(Boolean).join(" · "),
-              state: <StatusPill kind={r.sold ? "info" : (DIFF_PILL[r.kind] ?? "mute")}>{r.sold ? tr("inventory.sold_short") : (DIFF_TEXT[r.kind] ?? r.kind)}</StatusPill>,
-              onClick: () => setOpen(diffKey(r)),
-            }))}
+            rows={shown.map((r) => {
+              const key = diffKey(r);
+              return {
+                key,
+                title: goodsName(r),
+                sub: [tr("inventory.was_is", { book: r.qty_book, fact: r.qty_fact }), r.place_code && tr("inventory.place_lower", { place: r.place_code })].filter(Boolean).join(" · "),
+                value: signedQty(r.qty_diff),
+                photo: null,
+                tag: r.sold ? tr("inventory.sold_short") : (DIFF_TEXT[r.kind] ?? r.kind),
+                tone: r.sold ? "info" : (DIFF_PILL[r.kind] ?? "mute"),
+                picked: pick.on ? pick.has(key) : undefined,
+                left: [{ key: "pick", label: tr("kit.choose_rows"), icon: "readAll", tone: "main", run: () => pick.start(key) }],
+                right: [{ key: "again", label: tr("inventory.recount_sold"), icon: "undo", tone: "bad", run: () => again([r]) }],
+                onHold: () => pick.start(key),
+                onClick: () => (pick.on ? pick.toggle(key) : setOpen(key)),
+              };
+            })}
           />
         </>
       )}
@@ -78,7 +95,7 @@ export function ReviewPhone({ env, doc, review, tools, run, hint, onRecount, onP
         </div>
       )}
       <p className="uk-inv-note">{doc.kind === "full" ? tr("inventory.post_note_full") : rows.length ? tr("inventory.post_note_partial") : tr("inventory.post_note_places")}</p>
-      <Bar items={[...tools, { icon: "check", label: tr("inventory.post"), main: "ok", onClick: onPost }]} />
+      {pick.on ? <Bar items={[{ icon: "undo", label: tr("inventory.recount_selected"), main: "next", disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => again(shown.filter((r) => pick.has(diffKey(r)))) }]} /> : <Bar items={[...tools, { icon: "check", label: tr("inventory.post"), main: "ok", onClick: onPost }]} />}
       {row && (
         <DiffPage
           row={row}

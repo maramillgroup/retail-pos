@@ -33,7 +33,7 @@ import { noBarcodeText } from "../../../app/scan";
 import { prefs } from "../../../app/prefs";
 import { GENDERS, SEASONS, reasonTitle } from "../kinds";
 import { compress, usePhotos } from "../receipt/photos";
-import { GoodsPick, pickTools, stockOf, useGoods } from "../GoodsPick";
+import { GoodsPick, LeavePicked, pickTools, stockOf, useGoods } from "../GoodsPick";
 import { GroupPrice } from "./GroupPrice";
 import { exactGoods, goodsArticles } from "../goods";
 import { tr, trForms } from "../../../i18n";
@@ -61,6 +61,12 @@ export interface RevalueGroup {
   photo_file_ids: string[];
   /** Размеры с остатком: sku → количество (остаток). */
   qty: Record<string, number>;
+}
+
+/** Причины переоценки: порядок ТЗ, свои причины магазина — после. */
+export function revalueReasons(reasons: ReasonView[]): ReasonView[] {
+  const rank = (n: string) => (REVALUE_ORDER.indexOf(n) >= 0 ? REVALUE_ORDER.indexOf(n) : 50);
+  return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
 }
 
 export type RevaluePanelMode =
@@ -135,10 +141,7 @@ export function RevaluePanel({
   const photos = usePhotos(session, photoIds);
   const [cardPhoto] = usePhotos(session, card?.photo_ids.slice(0, 1) ?? []);
 
-  const choices = useMemo(() => {
-    const rank = (n: string) => (REVALUE_ORDER.indexOf(n) >= 0 ? REVALUE_ORDER.indexOf(n) : 50);
-    return reasons.filter((r) => r.operation === "revalue").sort((a, b) => rank(a.name) - rank(b.name));
-  }, [reasons]);
+  const choices = useMemo(() => revalueReasons(reasons), [reasons]);
   const defect = choices.find((r) => r.id === reason)?.name.toLowerCase().includes(DEFECT_WORD) ?? false;
 
   // Товар: остатки по размерам и «закупочная» — из поиска по складу, карточка — для сводки и характеристик.
@@ -291,6 +294,7 @@ export function RevaluePanel({
   const [find, setFind] = useState(mode.kind === "add" && mode.find === true);
   const goods = useGoods(session, picking);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [leaving, setLeaving] = useState(false);
   const [many, setMany] = useState<ProductRow[] | null>(null);
   const back = () => {
     setProduct(null);
@@ -301,6 +305,7 @@ export function RevaluePanel({
     setError(null);
   };
   const further = async () => {
+    setLeaving(false);
     setError(null);
     const rows = (goods.goods ?? []).filter((g) => picked.has(g.product_id));
     if (rows.length !== 1) return setMany(rows);
@@ -382,9 +387,9 @@ export function RevaluePanel({
       remove={!view && edit ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(edit) } : undefined}
       dockStart={picking ? pickTools(phone, find, setFind) : undefined}
       // Телефон: «Назад» из товара — к списку.
-      onCancel={phone && mode.kind === "add" && !mode.scan && product ? back : undefined}
+      onCancel={picking && picked.size > 0 ? () => setLeaving(true) : phone && mode.kind === "add" && !mode.scan && product ? back : undefined}
       total={view || picking ? undefined : `${product ? total : 0} ${plural(product ? total : 0, FORMS)}`}
-      primary={picking ? { label: tr("stock.next"), next: true, disabled: picked.size === 0, tip: picked.size ? undefined : tr("stock.pick_first"), checksAll: true, onClick: () => void further() } : {
+      primary={picking ? (picked.size ? { label: tr("stock.next"), next: true, onClick: () => void further() } : undefined) : {
         // Как в приходе: кнопка не гаснет, без количества — без «· 0»; нажатие показывает, чего не хватает (замечание 239).
         label: !product || total === 0 ? (edit ? tr("kit.save") : tr("revalue.add")) : edit ? tr("common.save_total", { total, forms: plural(total, FORMS) }) : tr("revalue.add_total", { total }),
         disabled: uploading,
@@ -393,7 +398,10 @@ export function RevaluePanel({
       error={error}
     >
       {picking ? (
-        <GoodsPick list={goods} find={find} picked={picked} off={inDoc} offTag={tr("revalue.already_in")} onPicked={setPicked} />
+        <>
+          <GoodsPick list={goods} find={find} picked={picked} off={inDoc} offTag={tr("revalue.already_in")} onPicked={setPicked} />
+          {leaving && <LeavePicked onAdd={() => void further()} onDrop={onClose} onStay={() => setLeaving(false)} />}
+        </>
       ) : !product && !edit ? (
         <PanelSection title={tr("common.find_product")}>
           {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе. */}

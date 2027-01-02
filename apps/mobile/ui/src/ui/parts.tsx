@@ -18,7 +18,7 @@ export function IconBtn({ icon, label, onClick, accent, ok, badge, disabled }: {
 }
 
 /** Шапка экрана: «Назад», название, значки действий. */
-export function Header({ title, sub, onBack, children }: { title: string; sub?: string; onBack?: () => void; children?: ReactNode }) {
+export function Header({ title, sub, onBack, close, children }: { title: string; sub?: string; onBack?: () => void; /** Вместо стрелки — крестик: идёт выбор строк, `close` — его название. */ close?: string; children?: ReactNode }) {
   // Самое длинное слово помещается целиком: сколько бы значков ни стояло справа и какой бы крупный шрифт ни был в телефоне.
   const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -50,7 +50,7 @@ export function Header({ title, sub, onBack, children }: { title: string; sub?: 
   }, [title]);
   return (
     <header className="m-head">
-      {onBack ? <IconBtn icon="back" label={tr("kit.back")} onClick={onBack} /> : null}
+      {onBack ? <IconBtn icon={close ? "close" : "back"} label={close ?? tr("kit.back")} onClick={onBack} /> : null}
       <h1 data-long={title.length > 18 || undefined}>
         <span ref={text}>{title}</span>
         {sub && <small>{sub}</small>}

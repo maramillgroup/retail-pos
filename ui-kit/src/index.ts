@@ -141,4 +141,4 @@ export { NOTIFY_CATEGORIES, NOTIFY_TYPES, NotifyChips, NotifyField, AreaTabs, SE
 export { ChatAnswer, ChatDay, ChatDoc, ChatFeed, ChatFoot, ChatFrame, ChatHello, ChatRate, ChatSources, ChatUser, Composer, FileTiles, KbArticle, KbList, RemovableNote, RichText, TicketMessage, type ChatFile, type ChatRow } from "./assistant";
 export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";
 export { NoBreak } from "./nobreak";
-export { ActionRow, CountStepper, FormTabs, PickAll, QuickPercents, StateRows, type StateRow } from "./phone-parts";
+export { ActionRow, CountStepper, EmptyPart, FormTabs, PickAll, PickHead, QuickPercents, useRowPick } from "./phone-parts";

@@ -270,7 +270,7 @@ export function PrintExportDialog({
                 onDone(choice);
               }}
             >
-              {phone ? tr("kit.continue") : OUTPUTS.find((o) => o.value === output)?.label}
+              {phone ? tr(choice.output !== "print" && choice.file === "xlsx" ? "kit.send_file" : "kit.send_or_print") : OUTPUTS.find((o) => o.value === output)?.label}
             </Button>
           </footer>
         </div>

@@ -63,7 +63,6 @@ export function Notifications({ onRead }: { onRead: () => void }) {
             }),
         },
       ],
-      act: () => null,
       empty: tr("m.no_news"),
     }),
     [onRead],

@@ -42,7 +42,7 @@ export interface CardProps {
 }
 
 /**
- * Карточка или проведённый документ: вкладки по разделам, вверху лупа, все действия — внизу экрана (ADR-0127).
+ * Карточка или проведённый документ: вкладки по разделам, «Поделиться» — вверху справа, остальные действия — внизу экрана (ADR-0149).
  * Описание карточки даёт `model`, вид у всех один.
  */
 /** Эти записи компьютер открывает адресом `#/stock/receipts/<номер>`, остальные — `?id=`. */
@@ -70,14 +70,17 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
     const editHref = `${BY_PATH.test(own) ? `${own}/${id}?` : `${parent}${parent.includes("?") ? "&" : "?"}id=${id}&`}full=1&edit=1`;
     const items: MoreItem[] = [
       ...(m.actions ?? []).filter((a) => !a.danger),
-      ...(share ? [{ icon: "share" as const, label: tr("kit.share"), onClick: () => (typeof share === "string" ? act(env, share, id, "share", reload) : env.show(share)) }] : []),
       ...(m.edit ? [{ icon: "pencil" as const, label: tr("kit.edit"), disabled: m.edit !== true, title: m.edit === true ? undefined : m.edit, onClick: () => go(editHref) }] : []),
       ...(m.actions ?? []).filter((a) => a.danger),
     ];
     return (
       <>
         <Header title={m.title} sub={m.kind} onBack={back}>
-          <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
+          {share ? (
+            <IconBtn icon="share" label={tr("kit.share")} onClick={() => (typeof share === "string" ? act(env, share, id, "share", reload) : env.show(share))} />
+          ) : (
+            <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
+          )}
         </Header>
         {m.sections.length > 1 && <Chips label={m.title} items={m.sections.map((s) => ({ key: s.key, label: s.title }))} current={current?.key ?? ""} onPick={setTab} />}
         <div className="m-scroll">

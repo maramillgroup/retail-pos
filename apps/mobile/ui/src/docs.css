@@ -9,6 +9,17 @@
   gap: 4px;
   padding: 0 10px env(safe-area-inset-bottom);
 }
+.m-bar[data-dock][data-spots] {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  justify-items: center;
+}
+.m-bar.m-bar[data-dock][data-spots] button {
+  grid-row: 1;
+}
+.m-head__slot [data-share] {
+  display: contents;
+}
 .m-bar[data-dock][data-inline] {
   flex: none;
   padding-bottom: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
@@ -108,7 +119,7 @@
   color: var(--muted);
   font-weight: 500;
 }
-:is(.m-addrow, .uk-addrow):is(button) {
+.uk-addrow:is(button) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -123,7 +134,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-:is(.m-addrow, .m-addbig, .uk-addrow) i {
+.uk-addrow i {
   flex: none;
   width: 44px;
   height: 44px;
@@ -132,37 +143,91 @@
   display: grid;
   place-items: center;
 }
-.m-app .m-addbig {
+
+/* Часть документа без данных: что не сделано, что сделать и кнопка туда */
+.uk-empty-part {
   display: grid;
   justify-items: center;
-  gap: 12px;
-  width: 100%;
+  gap: 6px;
+  padding: min(12vh, 96px) 24px 24px;
+  text-align: center;
+}
+.uk-empty-part > b {
+  font-size: 20px;
+}
+.uk-empty-part > p {
+  max-width: 320px;
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 16px;
+}
+.uk-empty-part .uk-addrow.uk-addrow {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: auto;
+  padding: 0;
+  font-size: 16.5px;
+}
+.uk-empty-part .uk-addrow i {
+  width: 72px;
+  height: 72px;
+}
+
+/* Над списком: сколько строк и «Выбрать» */
+.uk-pickhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
   margin: 0;
-  padding: min(14vh, 110px) 24px 24px;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.uk-pickhead.uk-pickhead button {
+  min-height: 44px;
+  margin: 0 -14px 0 0;
+  padding: 0 14px;
   border: 0;
   background: none;
   color: var(--accent-ink);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
-.m-addbig i {
-  width: 84px;
-  height: 84px;
-}
-.m-addbig span {
+
+/* Отметка отдельной кнопкой слева: нажатие на строку открывает товар */
+.m-ckrow {
   display: grid;
-  gap: 8px;
-  color: var(--ink);
-  font-size: 20px;
+  grid-template-columns: 52px minmax(0, 1fr);
+  background: var(--surface);
 }
-.m-addbig small {
-  color: var(--muted);
-  font-size: 16px;
-  font-weight: 400;
+.m-ck.m-ck {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: inset 0 -1px 0 var(--line-soft);
+  cursor: pointer;
 }
-.m-addbig [data-bad] b {
-  color: var(--danger);
+.m-ck .m-check {
+  margin: 0;
+}
+.m-ckrow .m-row.m-row {
+  padding-left: 0;
+}
+.m-ckrow[data-on],
+.m-ckrow[data-on] .m-row.m-row {
+  background: var(--row-selected);
+}
+[data-fresh] .m-row.m-row {
+  background: var(--accent-soft);
+}
+.m-row > .uk-stepper {
+  flex: none;
 }
 
 /* Форма во весь экран */
@@ -500,7 +565,7 @@
   font-size: 19px;
   font-weight: 650;
 }
-.uk-sp[data-dock] .uk-stepper__btn {
+:is(.uk-sp[data-dock], .m-rows) .uk-stepper__btn {
   width: 44px;
   height: 44px;
   border: 1.5px solid var(--line-strong);
@@ -1021,68 +1086,6 @@
   width: 100%;
   margin: 0 0 8px;
 }
-:is(.uk-inv-places, .uk-inv-lines) {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  background: var(--surface);
-}
-.uk-inv-places button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  align-items: center;
-  width: 100%;
-  min-height: 64px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-}
-.uk-inv-places button b {
-  overflow-wrap: anywhere;
-}
-.uk-inv-places button > span {
-  justify-self: end;
-}
-.uk-inv-places em {
-  justify-self: end;
-  font-style: normal;
-}
-.uk-inv-places small,
-.uk-inv-lines small {
-  color: var(--muted);
-  font-size: 13.5px;
-}
-.uk-inv-lines li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 68px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
-}
-.uk-inv-lines li[data-on] {
-  background: var(--accent-soft);
-}
-.uk-inv-lines li > span:first-child {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.uk-inv-lines .uk-stepper {
-  flex: none;
-}
-.uk-inv-lines .uk-stepper__btn {
-  display: grid;
-  place-items: center;
-}
 .m-desk .uk-inv-who {
   margin: 12px 14px;
   color: var(--muted);
@@ -1186,4 +1189,7 @@
 }
 .m-desk > .uk-ftabs {
   box-shadow: 0 0 0 14px var(--ground);
+}
+[data-share] {
+  display: contents;
 }

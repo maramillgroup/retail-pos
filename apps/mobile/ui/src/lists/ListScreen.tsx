@@ -65,8 +65,8 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   name?: string;
   /** Сведения в строке — столбцы компьютера; какие показывать, выбирают в «Виде списков». */
   fields?: FieldDef<R>[];
-  /** Экран, чьё окно «Поделиться» открывается сдвигом вправо; `null` — черновик, делиться нечем. */
-  act?: (r: R) => ActScreen | null;
+  /** Экран, чьё окно «Поделиться» открывается сдвигом вправо. */
+  act?: (r: R) => ActScreen;
   /** «Поделиться» своим окном. */
   share?: (r: R, env: Env) => void;
   /** Человек: сдвиг вправо — «Позвонить», влево — WhatsApp. */
@@ -216,12 +216,14 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     },
     [def, asked],
   );
-  const rows = useMemo(() => {
-    if (!data) return [];
-    const list = found(data, state.f);
-    const by = sorterOf(def, state.sort, env) ?? def.sorts?.find((s) => s.key === state.sort)?.by;
-    return by ? [...list].sort(by) : list;
-  }, [data, def, found, state, env]);
+  const ordered = useCallback(
+    (list: R[]) => {
+      const by = sorterOf(def, state.sort, env) ?? def.sorts?.find((s) => s.key === state.sort)?.by;
+      return by ? [...list].sort(by) : list;
+    },
+    [def, state.sort, env],
+  );
+  const rows = useMemo(() => (data ? ordered(found(data, state.f)) : []), [data, found, ordered, state.f]);
 
   // Строки — порциями: у магазина их тысячи, а слабый телефон рисует все сразу больше десяти секунд.
   const [shown, setShown] = useState(back?.shown ?? PORTION);
@@ -316,21 +318,38 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
   const pickedSum = useServerTotals(chosen.map(def.id), async () => (await def.picked?.(chosen, env, state.f, server)) ?? "");
   const isDraft = (r: R) => def.draft?.(r, env) ?? false;
   /** Несколько строк — таблицей списка: столбцы те же, что в «Виде списков»; у товаров и мест — ещё этикетки. */
-  const shareRows = async (list: R[]) => {
+  const shareRows = async (list: R[], selected = true) => {
     const own = def.print?.(list, env);
     try {
       const sums = own?.forms ? undefined : await def.sums?.(list, env, state.f, server);
-      setJob({ title, rows: [], table: own?.forms ? undefined : tableOf(def, list, env, def.name ?? tr("common.name"), sums), ...own });
+      setJob({ title, rows: [], table: own?.forms ? undefined : tableOf(def, list, env, def.name ?? tr("common.name"), sums), ...own, whole: !selected });
     } catch (e) {
       const text = failText(env, e, tr("m.load_failed"));
       if (text) env.toast(text);
     }
   };
+  /** Список целиком, с текущим поиском и фильтрами: недостающие порции догружаются. */
+  const shareAll = async () => {
+    if (!data || !rows.length) return env.toast(tr("kit.nothing_found"));
+    let all: NonNullable<D> = data;
+    try {
+      while (def.more && def.rows(all).length < (def.total?.(all) ?? 0)) {
+        const next: D = await def.more(env, state.f, server, all);
+        if (!next) break;
+        if (def.rows(next).length === def.rows(all).length) break;
+        all = next;
+      }
+    } catch (e) {
+      const text = failText(env, e, tr("m.load_failed"));
+      return text ? env.toast(text) : undefined;
+    }
+    await shareRows(all === data ? rows : ordered(found(all, state.f)), false);
+  };
+  const canShare = Boolean(def.fields ?? def.print);
   const right = (r: R): SwipeAction[] => {
     if (def.person) return def.person(r, env).right;
-    if (isDraft(r)) return [];
+    if (!canShare) return [];
     const screen = def.act?.(r);
-    if (def.act && !screen) return [];
     return [{ key: "share", label: tr("kit.share"), icon: "share", tone: "main", run: () => (def.share ? def.share(r, env) : screen ? act(env, screen, def.id(r), "share") : void shareRows([r])) }];
   };
   const left = (r: R): SwipeAction[] => {
@@ -369,6 +388,9 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
             <span>{tr("m.selected", { n: chosen.length })}</span>
             {pickedSum && <small>{pickedSum}</small>}
           </h1>
+          <span data-share>
+            <IconBtn icon="share" label={tr("kit.share")} onClick={() => (chosen.length ? void shareRows(chosen) : env.toast(tr("m.pick_rows")))} />
+          </span>
         </header>
       ) : search ? (
         <header className="m-head">
@@ -391,6 +413,11 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
           <IconBtn icon="search" label={tr("kit.search")} onClick={() => setSearch(true)} />
           {def.filter && <IconBtn icon="filter" label={tr("kit.filters")} badge={bar.chips.length} onClick={bar.toolbar.onToggleFilters} />}
           {def.tools?.(env, reload).map((t) => <IconBtn key={t.key} icon={t.icon} label={t.label} onClick={t.run} />)}
+          {canShare && (
+            <span data-share>
+              <IconBtn icon="share" label={tr("kit.share")} onClick={() => void shareAll()} />
+            </span>
+          )}
           {plus.length > 0 && <IconBtn icon="plusBold" label={plus.length > 1 ? tr("m.add") : plus[0].label} accent onClick={() => (plus.length === 1 ? plus[0].run() : setPanel("plus"))} />}
         </Header>
       )}
@@ -466,7 +493,6 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
       {picked && (
         <Bar
           items={[
-            { icon: "share", label: tr("kit.share"), disabled: !chosen.length || chosen.every(isDraft), title: tr(chosen.length ? "m.draft_no_share" : "m.pick_rows"), onClick: () => void shareRows(chosen) },
             { icon: "readAll", label: tr("m.select_all"), onClick: () => setPicked(new Set(rows.map(def.id))) },
             ...(def.drop ? [{ icon: "trash" as const, label: tr("common.delete"), danger: true, disabled: !chosen.length || !chosen.every(isDraft), title: tr(chosen.length ? "m.only_drafts" : "m.pick_rows"), onClick: () => setDropping(chosen) }] : []),
           ]}

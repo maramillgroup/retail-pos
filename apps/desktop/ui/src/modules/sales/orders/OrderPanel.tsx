@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionRow,
+import {
+  Button,
   Checkbox,
   CountedInput,
   FormPanel,
@@ -9,19 +10,21 @@ import { ActionRow,
   PanelRow,
   PanelSection,
   PickList,
-  ProductSummary,
-  SizeTable,
   PillRow,
   ProductResult,
   ProductSearch,
   QtyStepper,
   formatMoney,
   formatPhone,
+  EmptyPart,
   FormTabs,
+  PickAll,
+  PickHead,
   phoneError,
   phoneText,
   scrollToFirstError,
   usePhone,
+  useRowPick,
   useScanner,
   type MoreItem,
 } from "@retail/ui-kit";
@@ -29,8 +32,9 @@ import { api, RequestError, type OrderQuote, type OrderView, type ProductRow, ty
 import { noBarcodeText } from "../../../app/scan";
 import { exactGoods, goodsArticles } from "../../stock/goods";
 import { tr } from "../../../i18n";
-import { countPairs } from "../../stock/docSteps";
-import { GoodsPick, pickTools, stockOf, useGoods } from "../../stock/GoodsPick";
+import { countGoods, countPairs, sizesText } from "../../stock/docSteps";
+import { GoodsPick, LeavePicked, pickTools, useGoods } from "../../stock/GoodsPick";
+import { SizesMany, countOf, sizedOf, type SizedGoods } from "../../stock/SizesMany";
 import { freeOf } from "../../stock/kinds";
 import { CHANNELS, DELIVERIES, orderNo } from "./model";
 
@@ -68,7 +72,11 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
   const [tab, setTab] = useState<"goods" | "data">("goods");
   const [adding, setAdding] = useState(!view);
   const [find, setFind] = useState(false);
-  const [sized, setSized] = useState<{ product: StockProduct; qty: Record<string, number> } | null>(null);
+  const [sized, setSized] = useState<SizedGoods[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [leaving, setLeaving] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [badQty, setBadQty] = useState<string[]>([]);
   const lock = useRef(onLock);
   lock.current = onLock;
   const fail = (e: unknown, fallback: string) => {
@@ -165,32 +173,64 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
   const picking = phone !== null && adding && !sized;
   const list = useGoods(session, phone !== null);
   const freeFor = (x: StockSku) => Math.max(0, freeOf(x) + (initial.lines.find((l) => l.sku_id === x.sku_id)?.qty ?? 0));
-  const take = async (g: ProductRow) => {
+  const inOrder = Object.fromEntries(f.lines.map((l) => [l.sku_id, l.qty]));
+  const open = async (find: () => Promise<SizedGoods[]>) => {
+    setLeaving(false);
     setError(null);
     try {
-      const product = await stockOf(session, g);
-      if (!product) return setError(tr("common.nothing_in_stock"));
-      if (!product.skus.some((x) => freeFor(x) > 0)) return setError(tr("orders.nothing_free"));
-      setSized({ product, qty: Object.fromEntries(f.lines.map((l) => [l.sku_id, l.qty])) });
+      const found = await find();
+      const free = found.filter((x) => x.product.skus.some((s) => freeFor(s) > 0 || (x.qty[s.sku_id] ?? 0) > 0));
+      if (free.length === 0) return setError(tr(found.length ? "orders.nothing_free" : "common.nothing_in_stock"));
+      setTried(false);
+      setBadQty([]);
+      setSized(free);
     } catch (e) {
       fail(e, tr("orders.goods_failed"));
     }
   };
+  const take = (goods: ProductRow[]) => open(() => sizedOf(session, goods, inOrder));
+  const further = () => take((list.goods ?? []).filter((g) => picked.has(g.product_id)));
+  const openLine = (l: Line) =>
+    open(async () => {
+      const product = (await api.searchProducts(session, l.article)).find((p) => p.skus.some((x) => x.sku_id === l.sku_id));
+      return product ? [{ product, qty: Object.fromEntries(product.skus.map((x) => [x.sku_id, inOrder[x.sku_id] ?? 0])) }] : [];
+    });
   const putSizes = () => {
     if (!sized) return;
-    const own = new Set(sized.product.skus.map((x) => x.sku_id));
-    const next = sized.product.skus.filter((x) => (sized.qty[x.sku_id] ?? 0) > 0).map((x): Line => ({ sku_id: x.sku_id, name: sized.product.name, article: sized.product.article, size: x.size_label, qty: sized.qty[x.sku_id] ?? 0 }));
-    if (next.length === 0) return setError(tr("writeoff.qty_one_size"));
+    setTried(true);
+    if (badQty.length || sized.some((x) => countOf(x) === 0)) return scrollToFirstError();
+    const own = new Set(sized.flatMap((x) => x.product.skus.map((s) => s.sku_id)));
+    const next = sized.flatMap(({ product, qty }) => product.skus.filter((x) => qty[x.sku_id] > 0).map((x): Line => ({ sku_id: x.sku_id, name: product.name, article: product.article, size: x.size_label, qty: qty[x.sku_id] })));
     setLines((ls) => [...ls.filter((l) => !own.has(l.sku_id)), ...next]);
     setSized(null);
+    setPicked(new Set());
     setAdding(false);
   };
   const leaveStep = () => {
     setError(null);
     if (sized) return setSized(null);
+    if (picked.size > 0) return setLeaving(true);
     setAdding(false);
   };
+  const pick = useRowPick(f.lines.map((l) => l.sku_id));
+  const choosing = phone !== null && tab === "goods" && pick.on !== null;
+  const [undo, setUndo] = useState<Line[] | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 10_000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
+  const drop = (keys: string[]) => {
+    setUndo(f.lines);
+    setLines((ls) => ls.filter((l) => !keys.includes(l.sku_id)));
+    pick.stop();
+  };
+  const inOrderNote = (g: ProductRow) => {
+    const n = f.lines.filter((l) => l.article === g.article).reduce((a, l) => a + l.qty, 0);
+    return n ? tr("stock.in_doc", { n }) : undefined;
+  };
   const openList = () => {
+    setTab("goods");
     setFind(false);
     setAdding(true);
   };
@@ -244,30 +284,82 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
       {view && changed && <p className="uk-card-flds__note">{tr("orders.reprice_note")}</p>}
     </>
   );
+  const Goods = phone?.Goods;
+  const phoneLines = Goods && (
+    <>
+      {undo && (
+        <div className="uk-undo" role="status">
+          <span>{tr("stock.deleted_label")}</span>
+          <Button
+            variant="text"
+            onClick={() => {
+              setLines(() => undo);
+              setUndo(null);
+            }}
+          >
+            {tr("common.revert")}
+          </Button>
+        </div>
+      )}
+      {f.lines.length === 0 ? (
+        <EmptyPart title={tr("orders.first_goods")} text={tr("orders.first_goods_hint")} icon="plusBold" action={tr("common.add_product")} onClick={openList} />
+      ) : (
+        <>
+          {pick.on ? <PickAll on={pick.all} label={tr(pick.all ? "stock.pick_none" : "stock.pick_all")} count={String(f.lines.length)} onClick={pick.toggleAll} /> : <PickHead text={countGoods(f.lines.length)} onPick={() => pick.start()} />}
+          <Goods
+            label={tr("orders.goods_in_order")}
+            rows={f.lines.map((l) => {
+              const q = quote?.lines.find((x) => x.sku_id === l.sku_id);
+              const short = q && q.free < l.qty;
+              return {
+                key: l.sku_id,
+                title: l.name,
+                sub: [sizesText([{ size_label: l.size, qty: l.qty }]), l.article].join(" · "),
+                value: q ? formatMoney(q.amount) : "…",
+                photo: list.goods?.find((g) => g.article === l.article)?.photo_file_id ?? null,
+                tag: short ? tr("orders.free_only", { count: q.free }) : q?.discount ? `−${formatMoney(q.discount)}` : undefined,
+                tone: short ? "bad" : undefined,
+                picked: pick.on ? pick.has(l.sku_id) : undefined,
+                left: [{ key: "pick", label: tr("kit.choose_rows"), icon: "readAll", tone: "main", run: () => pick.start(l.sku_id) }],
+                right: [{ key: "drop", label: tr("common.delete"), icon: "trash", tone: "bad", run: () => drop([l.sku_id]) }],
+                onHold: () => pick.start(l.sku_id),
+                onClick: () => (pick.on ? pick.toggle(l.sku_id) : void openLine(l)),
+              };
+            })}
+          />
+        </>
+      )}
+      {view && changed && <p className="uk-card-flds__note">{tr("orders.reprice_note")}</p>}
+    </>
+  );
   const createStep = { label: view ? tr("kit.save") : tr("orders.create"), disabled: busy, onClick: () => void save() };
 
   return (
     <FormPanel
       place="page"
-      title={picking ? tr("stock.pick_product") : sized ? tr("common.add_product") : view ? tr("orders.edit") : tr("orders.new")}
-      subtitle={view ? tr("orders.order_no", { no: orderNo(view.order.number) }) : undefined}
+      title={picking ? tr("stock.pick_products") : sized ? tr("kit.sizes_and_qty") : choosing ? tr("kit.selected_count", { selected: pick.on?.length ?? 0 }) : view ? tr("orders.edit") : tr("orders.new")}
+      subtitle={picking ? (picked.size ? tr("promos.picked", { count: picked.size }) : undefined) : sized ? countGoods(sized.length) : choosing ? undefined : view ? tr("orders.order_no", { no: orderNo(view.order.number) }) : undefined}
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(initial)}
-      total={quote && f.lines.length ? formatMoney(quote.total) : undefined}
-      onCancel={picking || sized ? leaveStep : undefined}
-      dockStart={picking || (phone && !sized && tab === "goods") ? [...tools, ...(picking ? [] : [{ icon: "plusBold" as const, label: tr("common.add_product"), onClick: openList }])] : undefined}
+      total={sized ? countPairs(sized.reduce((a, x) => a + countOf(x), 0)) : !picking && !choosing && quote && f.lines.length ? formatMoney(quote.total) : undefined}
+      onCancel={picking || sized ? leaveStep : choosing ? pick.stop : undefined}
+      dockStart={choosing ? [{ icon: "trash", label: tr("common.delete"), danger: true, disabled: !pick.on?.length, title: tr("stock.pick_first"), onClick: () => drop(pick.on ?? []) }] : picking || (phone && !sized && tab === "goods") ? [...tools, ...(picking ? [] : [{ icon: "plusBold" as const, label: tr("common.add_product"), onClick: openList }])] : undefined}
       primary={
-        picking
+        choosing || (phone && tab === "data" && !f.lines.length && !picking && !sized)
           ? undefined
-          : sized
-            ? { label: tr("kit.add_parts"), onClick: putSizes }
-            : phone && tab === "goods"
-              ? { label: tr("orders.data"), next: true, disabled: f.lines.length === 0, tip: tr("orders.add_goods"), onClick: () => setTab("data") }
-              : createStep
+          : picking
+            ? picked.size
+              ? { label: tr("stock.next"), next: true, onClick: () => void further() }
+              : undefined
+            : sized
+              ? { label: tr("kit.add_parts"), checksAll: true, onClick: putSizes }
+              : phone && tab === "goods"
+                ? { label: tr("orders.data"), next: true, onClick: () => setTab("data") }
+                : createStep
       }
       error={error}
     >
-      {phone && !picking && !sized && (
+      {phone && !picking && !sized && !choosing && (
         <FormTabs
           label={tr("stock.form_parts")}
           value={tab}
@@ -278,30 +370,21 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
           onChange={setTab}
         />
       )}
-      {picking && <GoodsPick list={list} find={find} onPick={(g) => void take(g)} />}
-      {sized && (
-        <>
-          <ProductSummary name={sized.product.name} meta={[goodsArticles(sized.product), formatMoney(sized.product.sale_price)].join(" · ")} />
-          <PanelSection title={tr("kit.sizes_and_qty")}>
-            <SizeTable
-              rows={sized.product.skus
-                .map((x) => ({ x, max: freeFor(x) }))
-                .filter(({ x, max }) => max > 0 || (sized.qty[x.sku_id] ?? 0) > 0)
-                .map(({ x, max }) => ({ key: x.sku_id, size: x.size_label ?? "—", stock: countPairs(max), barcode: null, qty: sized.qty[x.sku_id] ?? 0, max, onQty: (v) => setSized({ ...sized, qty: { ...sized.qty, [x.sku_id]: v } }) }))}
-              qtyHead={tr("orders.in_order")}
-              showBarcode={false}
-            />
-          </PanelSection>
-        </>
+      {picking && <GoodsPick list={list} find={find} picked={picked} noteOf={inOrderNote} onPicked={setPicked} onPick={(g) => void take([g])} />}
+      {leaving && (
+        <LeavePicked
+          onAdd={() => void further()}
+          onDrop={() => {
+            setPicked(new Set());
+            setLeaving(false);
+            setAdding(false);
+          }}
+          onStay={() => setLeaving(false)}
+        />
       )}
-      {phone && !picking && !sized && tab === "goods" && (
-        <>
-          {linesList}
-          <ActionRow icon="plusBold" big={!f.lines.length} onClick={openList}>
-            {tr("common.add_product")}
-          </ActionRow>
-        </>
-      )}
+      {sized && <SizesMany items={sized} room={freeFor} qtyHead={tr("orders.in_order")} missing={tried} onChange={setSized} onInvalid={(sku, on) => setBadQty((b) => (on === b.includes(sku) ? b : on ? [...b, sku] : b.filter((k) => k !== sku)))} />}
+      {phone && !picking && !sized && tab === "goods" && phoneLines}
+      {phone && !picking && !sized && tab === "data" && !f.lines.length && <EmptyPart title={tr("stock.goods_missing")} text={tr("orders.goods_missing_hint")} icon="plusBold" action={tr("common.add_product")} onClick={openList} />}
       {!phone && (
         <PanelSection title={tr("common.goods")}>
           <ProductSearch
@@ -335,7 +418,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
           {linesList}
         </PanelSection>
       )}
-      {(!phone || (!picking && !sized && tab === "data")) && (
+      {(!phone || (!picking && !sized && tab === "data" && f.lines.length > 0)) && (
         <PanelSection title={tr("sales.customer")}>
           {phone ? phoneField : nameField}
           {phone ? nameField : phoneField}

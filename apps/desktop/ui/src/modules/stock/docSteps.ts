@@ -1,5 +1,5 @@
 import { createContext, type ComponentType, type ReactNode } from "react";
-import { plural, type MoreItem } from "@retail/ui-kit";
+import { plural, type IconName, type MoreItem } from "@retail/ui-kit";
 import type { HistoryEntry } from "../../api/client";
 import { trForms } from "../../i18n";
 
@@ -28,6 +28,8 @@ export interface DocSteps {
   onAdd: (find?: boolean) => void;
   /** Убрать отмеченные товары; «Вернуть» — как у одного. */
   onRemoveMany: (keys: string[]) => void;
+  /** Общее действие с отмеченными: причина, новая цена; `done` — сделано, выбор закончен. */
+  group?: { icon: IconName; label: string; run: (keys: string[], done: () => void) => void };
   /** Отсканированный код — те же правила, что у сканера компьютера. */
   onCode: (code: string) => void;
   /** Открыта панель товара: камера больше не нужна. */
@@ -63,8 +65,8 @@ export const DocStepsView = createContext<{ Draft: ComponentType<DocSteps>; Post
 export const countGoods = (n: number) => `${n} ${plural(n, trForms("common.product_forms"))}`;
 export const countPairs = (n: number) => `${n} ${plural(n, trForms("common.pair_forms"))}`;
 
-/** «36, 37 × 2, 38» — размеры товара с количеством. */
-export const sizesText = (lines: { size_label: string | null; qty: number }[]): string => lines.map((l) => (l.qty === 1 ? (l.size_label ?? "—") : `${l.size_label ?? "—"} × ${l.qty}`)).join(", ");
+/** «36, 37×2, 38» — размеры товара с количеством. */
+export const sizesText = (lines: { size_label: string | null; qty: number }[]): string => lines.map((l) => (l.qty === 1 ? (l.size_label ?? "—") : `${l.size_label ?? "—"}×${l.qty}`)).join(", ");
 
 /** Строки документа по товарам, в порядке добавления. */
 export function byKey<L>(lines: L[], key: (l: L) => string): L[][] {

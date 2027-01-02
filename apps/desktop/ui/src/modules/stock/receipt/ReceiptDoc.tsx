@@ -614,7 +614,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
   const menu: DocMenuItem[] = [
                 // Загрузка из Excel в открытый черновик (ADR-0028 п. 7; замечание 68 к b1.6).
                 ...(editable ? [{ icon: "file" as const, label: tr("receipt.load_from_excel"), href: `${stockHref("receipts", id)}/excel` }] : []),
-                { icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("common.add_one_product") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
+                { icon: "share", label: tr("kit.share_all"), popup: "dialog", disabled: lines.length === 0, title: lines.length === 0 ? tr("stock.share_empty") : undefined, onClick: () => setShare("form") }, ...(editable ? [{ icon: "trash" as const, label: tr("common.delete_draft"), danger: true, onClick: () => setDialog("delete") }] : []),
               ];
   const totals = [
           { label: tr("kit.quantity"), value: String(doc.total_qty) },

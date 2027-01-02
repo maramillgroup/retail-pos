@@ -865,6 +865,37 @@ async fn recount_replaces_place() {
     x.t.drop().await;
 }
 
+/// «Исправить» начинает с посчитанного, «Очистить» возвращает место в «не посчитано»; чужое начатое место не очистить.
+#[tokio::test]
+async fn counted_place_is_corrected_and_cleared() {
+    let x = Shop::new().await;
+    let p = x.start("partial").await;
+    x.count(&p, x.a1, &[(x.boots37, 2), (x.boots38, 1)]).await;
+    let keep = json!({ "location_id": x.a1, "keep": true });
+    let v = x.act(&p, "place", keep.clone()).await;
+    assert_eq!(v["current"]["lines"].as_array().map(Vec::len), Some(2));
+    // Открыли ещё раз — посчитанное не удваивается.
+    let v = x.act(&p, "place", keep).await;
+    assert_eq!(v["current"]["qty"][0]["qty"], json!(3));
+    x.act(&p, "add", json!({ "sku_id": x.boots38, "qty": 1 })).await;
+    let v = x.act(&p, "done", json!({})).await;
+    assert_eq!(v["places"][0]["qty"][0]["qty"], json!(4));
+
+    let v = x.act(&p, "clear", json!({ "places": [x.a1] })).await;
+    assert_eq!(v["places_done"], json!(0));
+    // Очистили место, которое считают сами: прежний счёт тоже не возвращается.
+    x.count(&p, x.a1, &[(x.boots37, 2)]).await;
+    x.act(&p, "place", json!({ "location_id": x.a1 })).await;
+    let v = x.act(&p, "clear", json!({ "places": [x.a1] })).await;
+    assert_eq!((&v["places_done"], &v["current"]), (&json!(0), &Value::Null));
+
+    ok(&x.app, &x.seller, &format!("{p}/counter"), pin(SELLER_PIN)).await;
+    ok(&x.app, &x.seller, &format!("{p}/place"), json!({ "location_id": x.a1 })).await;
+    let r = post(&x.app, &x.owner, &format!("{p}/clear"), json!({ "places": [x.a1] })).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
+    x.t.drop().await;
+}
+
 /// Полная останавливает и возвраты; отменили счёт — возврат проходит.
 #[tokio::test]
 async fn full_stops_returns() {
