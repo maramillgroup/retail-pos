@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { actions, addGoods, closeShift, confirmPin, docStep, login, opener, part, pickGoods, pickPerson, readSeed, register, tile, watch } from "./helpers";
+import { actions, addGoods, closeGoods, closeShift, confirmPin, docStep, login, opener, part, pickGoods, pickPerson, readSeed, register, tile, watch } from "./helpers";
 
 // Замечания проверки b1.21 на телефонах (1102–1136).
 test.describe.configure({ mode: "serial" });
@@ -48,7 +48,6 @@ test("1102, 1106: «Добавить товар» — количество и н
     await open(`#/stock/${list}`);
     await page.getByRole("button", { name, exact: true }).click();
     await pickGoods(page, "туфли");
-    await actions(page).getByRole("button", { name: "Далее" }).click();
     await expect(page.locator(box)).toBeVisible();
     await inside(box);
     if (list === "writeoffs") {
@@ -189,6 +188,7 @@ test("1119: «Новая инвентаризация» — лист снизу,
 test("1139: связь прервалась и вернулась — документ остаётся на своём шаге", async () => {
   await open("#/stock/writeoffs");
   await page.getByRole("button", { name: "Новое списание" }).click();
+  await closeGoods(page);
   await docStep(page, "Товары").click();
   await page.evaluate(() => {
     const w = window as unknown as { back: number };
@@ -215,9 +215,10 @@ test("1139: связь прервалась и вернулась — докум
 test("1140: набирали в поле и сразу нажали кнопку — пришедшее уведомление не перехватывает нажатие", async () => {
   await page.reload();
   await login(page);
-  await open("#/stock/writeoffs");
+  await open("#/stock/receipts");
   const news = page.waitForRequest((r) => /notifications\?.*news=true/.test(r.url()));
-  await page.getByRole("button", { name: "Новое списание" }).click();
+  await page.locator(".m-row", { hasText: "Босоножки" }).first().click();
+  await docStep(page, "Данные").click();
   const { authorization } = await (await news).allHeaders();
   const comment = page.getByRole("textbox", { name: "Комментарий" });
   await comment.fill("с телефона");
@@ -235,12 +236,9 @@ test("1140: набирали в поле и сразу нажали кнопку
   if (!size || !at) throw new Error("кнопки нет на экране");
   await page.setViewportSize({ width: size.width, height: Math.round(at.y + at.height / 2 + 160) });
   await next.click();
-  await expect(page.getByText("Товаров пока нет")).toBeVisible();
+  await expect(page.locator(".m-steps .m-row").first()).toBeVisible();
   await expect(toast).toBeVisible();
   await page.setViewportSize(size);
-  const dropped = page.waitForResponse((r) => r.url().includes("/delete"));
-  await open("#/stock/writeoffs");
-  await dropped;
 });
 
 test("1150: причина своими словами, потом круглые цифры — клавиатура телефона закрывается", async () => {

@@ -95,22 +95,29 @@ export const bottom = (page: Page) => page.getByRole("navigation", { name: "Ме
 /** Действия документа, карточки и выбранных строк — на месте меню. */
 export const actions = (page: Page) => page.getByRole("group", { name: "Действия" });
 
-/** Названия действий внизу по порядку: у значков нет подписей (ADR-0149). */
-export const actionNames = (page: Page) => actions(page).getByRole("button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+/** Названия действий внизу по порядку (ADR-0149). */
+export const actionNames = (page: Page) => actions(page).last().getByRole("button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
 /** Кнопка окна «Поделиться»: у Excel печати нет. */
 export const SEND = /^(Напечатать, сохранить, отправить|Сохранить или отправить)$/;
+/** Галочка в шапке верхней страницы документа: «К данным», «Провести», «Добавить», «Сохранить» (ADR-0149). */
+export const finish = (page: Page) => page.locator(".m-finish button").last();
+/** Крестик или стрелка верхней страницы документа. */
+export const leftTop = (page: Page) => page.locator(".m-head > .m-ib:first-child, .uk-sp__back").last();
 /** Закрыть «Добавить товар»: новый документ открывает его сам. */
 export async function closeGoods(page: Page) {
   await expect(page.locator(".uk-sp")).toBeVisible();
-  await page.locator(".m-head, .uk-sp__head").getByRole("button", { name: "Назад" }).last().click();
+  await leftTop(page).click();
   await expect(page.locator(".uk-sp")).toHaveCount(0);
 }
-/** Списание и переоценка: отметить товар в «Выберите товары» по поиску и открыть размеры или цену. */
+/** Списание и переоценка: найти товар в «Выберите товары» и открыть его размеры или цену. */
 export async function pickGoods(page: Page, q: string) {
-  // Страница выбора закрывает документ вместе с его шапкой: нужна верхняя лупа.
-  await page.locator(".m-head, .uk-sp__head").getByRole("button", { name: "Найти товар" }).last().click();
+  await page.getByRole("button", { name: "Найти товар" }).last().click();
   await page.locator(".uk-gp__q").fill(q);
   await page.locator(".uk-sp .m-row").first().click();
+  // Списание открывает размеры нажатием на строку, переоценка отмечает товар и ждёт галочки.
+  const next = finish(page).and(page.getByRole("button", { name: "Далее", exact: true }));
+  await expect(next.or(page.locator(".uk-sp:not(:has(.uk-gp))")).first()).toBeVisible();
+  if (await next.count()) await next.click();
 }
 
 /** «+» списка: один способ — сразу форма, несколько — лист с выбором. */

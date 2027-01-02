@@ -96,9 +96,9 @@ test("касса: метка места — не товар, товары с м�
   await closeShift(page);
 });
 
-test("новый заказ: камера из шапки, название товара в строке не сжато", async () => {
+test("новый заказ: камера внизу, название товара в строке не сжато", async () => {
   await open("#/sales/orders?new=1");
-  await page.getByRole("button", { name: "Сканер", exact: true }).last().click();
+  await page.getByRole("button", { name: "Сканировать", exact: true }).last().click();
   const cam = page.locator(".m-cam");
   for (const [code, says] of [
     ["2000000000015", `${GOODS}, чёрные, 36 × 1`],
@@ -110,8 +110,8 @@ test("новый заказ: камера из шапки, название то
     await expect(cam, code).toContainText(says);
   }
   await cam.getByRole("button", { name: "Готово", exact: true }).click();
-  const name = page.locator(".uk-ord-lines b");
-  await expect(name).toHaveText(`${GOODS}, чёрные, 36`);
+  const name = page.locator(".uk-page .m-row b").first();
+  await expect(name).toHaveText(`${GOODS}, чёрные`);
   expect((await name.boundingBox())?.height).toBeLessThan(30);
   await fits(page, "новый заказ");
 });

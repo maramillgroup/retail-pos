@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { actions, add, closeGoods, docStep, fits, login, opener, register, watch } from "./helpers";
+import { actions, add, closeGoods, docStep, fits, leftTop, login, opener, register, watch } from "./helpers";
 
 /** Телефон показывает то же, что компьютер: сверка от 30.12.2026, пункты 1–20. */
 test.describe.configure({ mode: "serial" });
@@ -67,7 +67,7 @@ test("1, 14: «Расходы» — показатели и напоминани
       await due.getByRole("button", { name: "Внести" }).click();
       await expect(page.getByLabel("Сумма", { exact: false }).first()).toHaveValue(/150\s000/);
       await fits(page, "расход из напоминания");
-      await page.getByRole("button", { name: "Назад" }).click();
+      await leftTop(page).click();
       await due.getByRole("button", { name: "Пропустить" }).click();
       await expect(due).toHaveCount(0);
       expect(skipped).toMatchObject({ plan_id: "0192f7a0-0000-7000-8000-000000000001" });

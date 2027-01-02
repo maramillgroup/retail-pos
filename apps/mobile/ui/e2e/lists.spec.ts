@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actionNames, actions, add, bottom, catchShare, confirmPin, fits, login, opener, pickGoods, register, SEND, sharedFile, swipe, watch } from "./helpers";
+import { actions, add, bottom, catchShare, confirmPin, finish, fits, leftTop, login, opener, pickGoods, register, SEND, sharedFile, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -32,7 +32,8 @@ test("карточки: первая строка каждого списка о
         await fits(page, `${list}: вкладка`);
       }
     await fits(page, list);
-    await page.getByRole("button", { name: "Назад" }).click();
+    // У черновика вместо стрелки — крестик (ADR-0149).
+    await leftTop(page).click();
     await expect(page.locator(".m-rows .m-row").first(), list).toBeVisible();
     expect.soft(errors.splice(0), list).toEqual([]);
   }
@@ -79,7 +80,7 @@ test("«+»: форма новой записи открывается и зак
   ] as const) {
     await open(`#/${at}`);
     await expect(page.locator(".m-head h1"), at).toHaveText(title);
-    // Заказ начинают с товаров: вместо полей — список.
+    // Заказ начинают с товаров: вместо полей — список (ADR-0149).
     await expect(page.locator(".m-desk").locator("input, textarea, .m-row").first(), at).toBeVisible();
     await fits(page, at);
     // Название — один раз, в шапке (замечание 835).
@@ -98,7 +99,7 @@ test("расход: месяц — словом", async () => {
     await open("#/money/expenses?new=1");
     await page.getByLabel(/^Статья/).first().click();
     await page.getByRole("option").first().click();
-    await page.getByRole("radio", { name: "Банковский счёт" }).click();
+    await page.getByRole("radio", { name: "Банк" }).click();
     await page.getByLabel(/^Сумма/).first().fill("5000");
     await page.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.locator(".uk-page")).toHaveCount(0);
@@ -115,8 +116,8 @@ const shut = () => preview().getByRole("button", { name: "Закрыть" }).cli
 test("сдвиг вправо — «Поделиться»: окно с видом, список на месте", async () => {
   for (const [list, title] of [["stock/products", ""], ["stock/receipts", "Приёмка №"], ["stock/writeoffs", "Списание №"]] as const) {
     await open(`#/${list}`);
-    // И черновик тоже (ADR-0149).
-    const row = page.locator(".m-rows .m-row").first();
+    // Черновиком не делятся: у него этого действия нет.
+    const row = (list === "stock/products" ? page.locator(".m-rows .m-row") : page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ })).first();
     await swipe(page, row, 90);
     await side("left").getByRole("button", { name: "Поделиться" }).click();
     await expect(preview(), list).toContainText(title);
@@ -232,7 +233,7 @@ test("удержание — выбрать несколько: «Поделит
   await expect(actions(page).getByRole("button", { name: "Удалить" })).toHaveAttribute("aria-disabled", "true");
   await actions(page).getByRole("button", { name: "Удалить" }).click({ force: true });
   await expect(page.locator(".m-toast")).toContainText(/чернов/);
-  await page.getByRole("button", { name: /^Выбрать все/ }).click();
+  await actions(page).getByRole("button", { name: "Выбрать все" }).click();
   await expect(page.locator('.m-row[aria-pressed="true"]')).toHaveCount(await rows.count());
   await actions(page).getByRole("button", { name: "Поделиться" }).click();
   await expect(preview()).toBeVisible();
@@ -245,10 +246,9 @@ test("несколько черновиков удаляются с вопрос
   await open("#/stock/revaluations");
   await add(page, "Новая переоценка");
   await pickGoods(page, "туфли");
-  await actions(page).getByRole("button", { name: "Далее" }).click();
   await page.getByLabel("Новая цена").fill("19990");
   await page.getByRole("radio", { name: "Конец сезона" }).click();
-  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
+  await finish(page).click();
   await expect(page.getByText("Сохранено")).toBeVisible();
   await open("#/stock/revaluations");
   const drafts = page.locator(".m-rows .m-row", { hasText: "Черновик" });
@@ -528,7 +528,7 @@ test("клавиатура телефона сама не открывается
   const typing = () => page.evaluate(() => document.activeElement?.matches("input, textarea") ?? false);
   for (const hash of ["partners/suppliers?new=1", "stock/places?new=place", "sales/orders?new=1", "staff/employees?new=1"]) {
     await open(`#/${hash}`);
-    await expect(page.locator(".m-desk input").first(), hash).toBeVisible();
+    await expect(page.locator(".m-desk").locator("input, .m-row").first(), hash).toBeVisible();
     await page.waitForTimeout(300);
     expect(await typing(), hash).toBe(false);
   }
@@ -543,17 +543,17 @@ test("клавиатура телефона сама не открывается
 
 test("карточка и документ: все действия внизу сразу, красное — последним", async () => {
   for (const [list, names] of [
-    ["stock/products", ["Поделиться", "Переоценить"]],
-    ["stock/receipts", ["Поделиться", "Отменить проведение"]],
-    ["stock/writeoffs", ["Поделиться", "Отменить проведение"]],
-    ["stock/revaluations", ["Поделиться", "Отменить проведение"]],
-    ["partners/suppliers", ["Поделиться", "Позвонить", "WhatsApp", "Изменить", "Удалить"]],
-    ["partners/customers", ["Поделиться", "Позвонить", "WhatsApp", "Изменить", "Удалить"]],
+    ["stock/products", ["Переоценить", "Поделиться"]],
+    ["stock/receipts", ["Поделиться", "Отменить"]],
+    ["stock/writeoffs", ["Поделиться", "Отменить"]],
+    ["stock/revaluations", ["Поделиться", "Отменить"]],
+    ["partners/suppliers", ["Позвонить", "WhatsApp", "Изменить", "Удалить"]],
+    ["partners/customers", ["Позвонить", "WhatsApp", "Поделиться", "Изменить", "Удалить"]],
   ] as const) {
     await open(`#/${list}`);
     const rows = page.locator(".m-rows .m-row");
     await (list.startsWith("stock/") && !/products|suppliers/.test(list) ? rows.filter({ hasText: /Проведен[ао]/ }) : rows).last().click();
-    await expect.poll(() => actionNames(page), list).toEqual([...names]);
+    await expect(actions(page).getByRole("button"), list).toHaveText([...names]);
     await expect(bottom(page)).toBeHidden();
     await fits(page, `${list}: действия`);
   }

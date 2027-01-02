@@ -861,6 +861,10 @@ export function ProductPanel({
         {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
         {/* Ошибки штрихкодов — в той же строке: место под неё есть, цена и место ниже не сдвигаются (замечание 406). */}
         {rows.length > 0 ? <SizeTable rows={rows} note={[badQty.size > 0 || sizes.some((z) => z.qty > 999) ? "" : errs.sizes, ...codeErrs].filter(Boolean).join(" ")} showStock={!sizeView.hidden.includes("stock") && !(phone && editable)} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
+        {/* Телефон: столбца с кодами нет, а код, с которым создают товар, должен быть виден. */}
+        {phone && sizeView.hidden.includes("barcode") && sizes.filter((z) => z.factory).map((z) => (
+          <span key={z.size_value_id ?? z.label} className="uk-sp__note uk-sp__note--below">{`${tr("receipt.factory_barcode_size", { s: z.label })}: ${z.factory}`}</span>
+        ))}
         {phone && rows.length > 1 && (
           <ActionRow
             icon="plusBold"
