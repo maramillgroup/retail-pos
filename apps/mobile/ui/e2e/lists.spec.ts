@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { actions, add, bottom, catchShare, confirmPin, docStep, fits, login, opener, register, sharedFile, swipe, watch } from "./helpers";
+import { actionNames, actions, add, bottom, catchShare, confirmPin, fits, login, opener, pickGoods, register, SEND, sharedFile, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -108,14 +108,14 @@ test("расход: месяц — словом", async () => {
 });
 
 const side = (at: "left" | "right") => page.locator(`.m-swipe__side[data-at=${at}]:not([hidden])`);
-const preview = () => page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Продолжить" }) });
+const preview = () => page.getByRole("dialog").filter({ has: page.getByRole("button", { name: SEND }) });
 const shut = () => preview().getByRole("button", { name: "Закрыть" }).click();
 
 test("сдвиг вправо — «Поделиться»: окно с видом, список на месте", async () => {
   for (const [list, title] of [["stock/products", ""], ["stock/receipts", "Приёмка №"], ["stock/writeoffs", "Списание №"]] as const) {
     await open(`#/${list}`);
-    // Черновиком не делятся: у него этого действия нет.
-    const row = (list === "stock/products" ? page.locator(".m-rows .m-row") : page.locator(".m-rows .m-row", { hasText: /Проведен[ао]/ })).first();
+    // И черновик тоже (ADR-0149).
+    const row = page.locator(".m-rows .m-row").first();
     await swipe(page, row, 90);
     await side("left").getByRole("button", { name: "Поделиться" }).click();
     await expect(preview(), list).toContainText(title);
@@ -136,7 +136,7 @@ test("1418: документ, этикетки и Excel уходят файло�
     await side("left").getByRole("button", { name: "Поделиться" }).click();
     if (form) await preview().getByRole("radio", { name: form }).check();
     if (excel) await preview().getByRole("radio", { name: "Excel" }).click();
-    await preview().getByRole("button", { name: "Продолжить" }).click();
+    await preview().getByRole("button", { name: SEND }).click();
     const file = await sharedFile(page);
     await expect(preview()).toHaveCount(0);
     return file;
@@ -231,7 +231,7 @@ test("удержание — выбрать несколько: «Поделит
   await expect(actions(page).getByRole("button", { name: "Удалить" })).toHaveAttribute("aria-disabled", "true");
   await actions(page).getByRole("button", { name: "Удалить" }).click({ force: true });
   await expect(page.locator(".m-toast")).toContainText(/чернов/);
-  await actions(page).getByRole("button", { name: "Выбрать все" }).click();
+  await page.getByRole("button", { name: /^Выбрать все/ }).click();
   await expect(page.locator('.m-row[aria-pressed="true"]')).toHaveCount(await rows.count());
   await actions(page).getByRole("button", { name: "Поделиться" }).click();
   await expect(preview()).toBeVisible();
@@ -243,12 +243,10 @@ test("удержание — выбрать несколько: «Поделит
 test("несколько черновиков удаляются с вопросом", async () => {
   await open("#/stock/revaluations");
   await add(page, "Новая переоценка");
-  await docStep(page, "Товары").click();
-  await actions(page).getByRole("button", { name: "Добавить товар" }).click();
-  await page.getByRole("combobox").first().fill("туфли");
-  await page.getByRole("option").first().click();
+  await pickGoods(page, "туфли");
+  await actions(page).getByRole("button", { name: "Далее" }).click();
   await page.getByLabel("Новая цена").fill("19990");
-  await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
+  await page.getByRole("radio", { name: "Конец сезона" }).click();
   await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
   await expect(page.getByText("Сохранено")).toBeVisible();
   await open("#/stock/revaluations");
@@ -544,17 +542,17 @@ test("клавиатура телефона сама не открывается
 
 test("карточка и документ: все действия внизу сразу, красное — последним", async () => {
   for (const [list, names] of [
-    ["stock/products", ["Переоценить", "Поделиться"]],
-    ["stock/receipts", ["Поделиться", "Отменить"]],
-    ["stock/writeoffs", ["Поделиться", "Отменить"]],
-    ["stock/revaluations", ["Поделиться", "Отменить"]],
-    ["partners/suppliers", ["Позвонить", "WhatsApp", "Изменить", "Удалить"]],
-    ["partners/customers", ["Позвонить", "WhatsApp", "Поделиться", "Изменить", "Удалить"]],
+    ["stock/products", ["Поделиться", "Переоценить"]],
+    ["stock/receipts", ["Поделиться", "Отменить проведение"]],
+    ["stock/writeoffs", ["Поделиться", "Отменить проведение"]],
+    ["stock/revaluations", ["Поделиться", "Отменить проведение"]],
+    ["partners/suppliers", ["Поделиться", "Позвонить", "WhatsApp", "Изменить", "Удалить"]],
+    ["partners/customers", ["Поделиться", "Позвонить", "WhatsApp", "Изменить", "Удалить"]],
   ] as const) {
     await open(`#/${list}`);
     const rows = page.locator(".m-rows .m-row");
     await (list.startsWith("stock/") && !/products|suppliers/.test(list) ? rows.filter({ hasText: /Проведен[ао]/ }) : rows).last().click();
-    await expect(actions(page).getByRole("button"), list).toHaveText([...names]);
+    await expect.poll(() => actionNames(page), list).toEqual([...names]);
     await expect(bottom(page)).toBeHidden();
     await fits(page, `${list}: действия`);
   }
@@ -565,7 +563,7 @@ test("«Поделиться»: кнопки на месте, даже когд�
   await open("#/analytics/sellers");
   await page.setViewportSize({ width: 360, height: 420 });
   await page.getByRole("button", { name: /Поделиться/ }).first().click();
-  const print = page.locator(".uk-sh__foot").getByRole("button", { name: "Продолжить" });
+  const print = page.locator(".uk-sh__foot").getByRole("button", { name: SEND });
   await expect(print).toBeInViewport({ ratio: 1 });
   await page.locator(".uk-sh").evaluate((e) => (e.scrollTop = e.scrollHeight));
   await expect(print).toBeInViewport({ ratio: 1 });

@@ -98,7 +98,7 @@ test("касса: метка места — не товар, товары с м�
 
 test("новый заказ: камера из шапки, название товара в строке не сжато", async () => {
   await open("#/sales/orders?new=1");
-  await page.getByRole("button", { name: "Сканировать", exact: true }).click();
+  await page.getByRole("button", { name: "Сканер", exact: true }).last().click();
   const cam = page.locator(".m-cam");
   for (const [code, says] of [
     ["2000000000015", `${GOODS}, чёрные, 36 × 1`],

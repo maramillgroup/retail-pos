@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { actions, addGoods, closeShift, confirmPin, docStep, login, opener, part, pickPerson, readSeed, register, tile, watch } from "./helpers";
+import { actions, addGoods, closeShift, confirmPin, docStep, login, opener, part, pickGoods, pickPerson, readSeed, register, tile, watch } from "./helpers";
 
 // Замечания проверки b1.21 на телефонах (1102–1136).
 test.describe.configure({ mode: "serial" });
@@ -47,10 +47,8 @@ test("1102, 1106: «Добавить товар» — количество и н
   ] as const) {
     await open(`#/stock/${list}`);
     await page.getByRole("button", { name, exact: true }).click();
-    await docStep(page, "Товары").click();
-    await actions(page).getByRole("button", { name: "Добавить товар" }).click();
-    await page.getByRole("combobox").first().fill("туфли");
-    await page.getByRole("option").first().click();
+    await pickGoods(page, "туфли");
+    await actions(page).getByRole("button", { name: "Далее" }).click();
     await expect(page.locator(box)).toBeVisible();
     await inside(box);
     if (list === "writeoffs") {

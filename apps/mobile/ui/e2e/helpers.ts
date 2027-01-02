@@ -95,6 +95,23 @@ export const bottom = (page: Page) => page.getByRole("navigation", { name: "Ме
 /** Действия документа, карточки и выбранных строк — на месте меню. */
 export const actions = (page: Page) => page.getByRole("group", { name: "Действия" });
 
+/** Названия действий внизу по порядку: у значков нет подписей (ADR-0149). */
+export const actionNames = (page: Page) => actions(page).getByRole("button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+/** Кнопка окна «Поделиться»: у Excel печати нет. */
+export const SEND = /^(Напечатать, сохранить, отправить|Сохранить или отправить)$/;
+/** Закрыть «Добавить товар»: новый документ открывает его сам. */
+export async function closeGoods(page: Page) {
+  await expect(page.locator(".uk-sp")).toBeVisible();
+  await page.locator(".m-head, .uk-sp__head").getByRole("button", { name: "Назад" }).last().click();
+  await expect(page.locator(".uk-sp")).toHaveCount(0);
+}
+/** Списание и переоценка: отметить товар в «Выберите товары» по поиску и открыть размеры или цену. */
+export async function pickGoods(page: Page, q: string) {
+  await page.locator(".m-head").getByRole("button", { name: "Найти товар" }).click();
+  await page.locator(".uk-gp__q").fill(q);
+  await page.locator(".uk-sp .m-row").first().click();
+}
+
 /** «+» списка: один способ — сразу форма, несколько — лист с выбором. */
 export async function add(page: Page, name: string) {
   const one = page.locator(".m-head").getByRole("button", { name, exact: true });

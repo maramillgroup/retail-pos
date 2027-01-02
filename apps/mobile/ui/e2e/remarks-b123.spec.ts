@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { actions, add, addGoods, closeShift, confirmPin, docStep, fits, login, opener, pickPerson, readSeed, register, watch } from "./helpers";
+import { actions, add, addGoods, closeGoods, closeShift, confirmPin, docStep, fits, login, opener, pickPerson, readSeed, register, watch } from "./helpers";
 
 // Замечания проверки b1.23 на телефонах (1402–1417).
 test.describe.configure({ mode: "serial" });
@@ -96,7 +96,7 @@ test("1409, 1408, 1403: открытие смены с крестиком, ша�
 test("1405, 1406: скан товара в приёмке — сразу размеры; строка в черновике и проведённой одинаковая", async () => {
   await open("#/stock/receipts");
   await add(page, "Новая приёмка");
-  await docStep(page, "Товары").click();
+  await closeGoods(page);
   await page.getByRole("button", { name: /^(Сканер|Сканировать)$/ }).click();
   await page.getByLabel(/^Код|Введите код|штрихкод/i).last().fill("2000000000015");
   await page.keyboard.press("Enter");
@@ -109,7 +109,7 @@ test("1405, 1406: скан товара в приёмке — сразу раз�
   const row = page.locator(".m-steps .m-row").first();
   await expect(row).toBeVisible();
   const draft = (await row.innerText()).replace(/\s+/g, " ");
-  await docStep(page, "Проверка").click();
+  await docStep(page, "Данные").click();
   await page.getByRole("button", { name: "Провести", exact: true }).click();
   const anyway = page.getByRole("button", { name: "Провести всё равно" });
   if (await anyway.count()) await anyway.click();

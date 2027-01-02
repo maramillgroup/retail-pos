@@ -21,8 +21,9 @@ let page: Page;
 let errors: string[];
 let open: (hash: string) => Promise<void>;
 
-/** Удалить открытый черновик: «+» открывает начатую приёмку, а нужна пустая. */
+/** Удалить открытый черновик. */
 async function drop() {
+  await docStep(page, "Данные").click();
   await actions(page).getByRole("button", { name: /Удалить/ }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: /Удалить/ }).click();
   await expect(page.locator(".m-steps")).toHaveCount(0);
@@ -34,23 +35,13 @@ test.beforeAll(async ({ browser }) => {
   open = opener(page);
   await register(page, "Телефон для Excel");
   await login(page);
-  await open("#/stock/receipts");
-  await add(page, "Новая приёмка");
-  // Новая пустая открывается на «Накладной», начатая — на «Товарах».
-  const step = page.locator('.m-steps [aria-current="step"]');
-  await expect(step).toHaveText(/Накладная|Товары/);
-  if ((await step.innerText()).includes("Товары")) await drop();
 });
 test.afterEach(() => expect(errors.splice(0)).toEqual([]));
 
-/** Пустая приёмка → «Добавить» → «Загрузить из Excel». */
+/** «+» → «Новая приёмка из Excel». */
 async function toExcel() {
   await open("#/stock/receipts");
-  await add(page, "Новая приёмка");
-  await expect(page.locator(".m-steps")).toBeVisible();
-  await docStep(page, "Товары").click();
-  await actions(page).getByRole("button", { name: "Добавить" }).click();
-  await page.getByRole("dialog").getByText("Загрузить из Excel").click();
+  await add(page, "Новая приёмка из Excel");
   await expect(page.getByText("Скачайте шаблон")).toBeVisible();
 }
 /** Файл выбран, столбцы сопоставлены, строки проверены. */
@@ -72,7 +63,7 @@ async function loaded(tag: string) {
   await expect(page.locator(".m-steps .m-row").first()).toContainText(`Туфли ${tag} 1`);
 }
 
-test("пустая приёмка → «Загрузить из Excel» → 442 строки → проведение", async () => {
+test("новая приёмка → «Загрузить из Excel» → 442 строки → проведение", async () => {
   await toExcel();
   await choose("XL");
   await fits(page, "строки файла");
@@ -91,7 +82,7 @@ test("пустая приёмка → «Загрузить из Excel» → 442 
   expect(sent).toBe(1);
   await page.unroute("**/import");
 
-  await docStep(page, "Проверка").click();
+  await docStep(page, "Данные").click();
   await page.getByRole("button", { name: "Провести", exact: true }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: "Подтвердить", exact: true }).click();
   await expect(page.locator(".m-price")).toContainText("Проведена", { timeout: 60_000 });

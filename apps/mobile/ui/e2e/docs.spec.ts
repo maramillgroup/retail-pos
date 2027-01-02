@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { actions, add, confirmPin, docStep, explain, fakeCamera, fits, login, opener, register, swipe, watch } from "./helpers";
+import { actionNames, actions, add, closeGoods, confirmPin, docStep, explain, fakeCamera, fits, login, opener, register, swipe, watch } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -25,31 +25,24 @@ const scan = async (code: string) => {
   await page.getByRole("button", { name: /^(Сканер|Сканировать)$/ }).click();
   await fakeCamera(page, code, true);
 };
-/** Новый документ. «+» открывает свой пустой или начатый черновик: начатый — из демо-данных — удаляется. */
+/** Новый документ сразу открывает «Добавить товар» — закрываем: проверка начинается с пустого документа. */
 const create = async (list: string, name: string) => {
   await open(`#/stock/${list}`);
   await add(page, name);
-  await expect(step("Товары")).toBeVisible();
-  if ((await step("Товары").getAttribute("aria-current")) === "step") {
-    await actions(page).getByRole("button", { name: /Удалить/ }).click();
-    await page.getByRole("dialog").last().getByRole("button", { name: /Удалить/ }).click();
-    await expect(page.locator(".m-steps")).toHaveCount(0);
-    await add(page, name);
-  }
+  await closeGoods(page);
+  await expect(step("Товары")).toHaveAttribute("aria-current", "step");
 };
 /** Подтверждение проведения: PIN-код (у приёмки его нет, ADR-0119), проведённый документ открывается карточкой. */
 const post = async (pin = true) => {
-  await step("Проверка").click();
-  await fits(page, "проверка");
+  await step("Данные").click();
+  await fits(page, "данные");
   await page.getByRole("button", { name: "Провести", exact: true }).click();
   if (pin) await confirmPin(page);
   else await page.getByRole("dialog").last().getByRole("button", { name: "Подтвердить", exact: true }).click();
   await expect(page.locator(".m-price")).toContainText(/Проведен[ао]/);
 };
 
-test("поиск из нового документа: закрыли — документ на месте; ушли в найденное — пустой черновик удалён, «Назад» ведёт в список", async () => {
-  const lens = page.locator(".m-head").getByRole("button", { name: "Поиск", exact: true });
-  const back = page.locator(".m-head").getByRole("button", { name: "Назад" });
+test("лупа нового документа: ничего не добавили — пустой черновик удалён, «Назад» ведёт в список", async () => {
   for (const [list, name] of [
     ["receipts", "Новая приёмка"],
     ["writeoffs", "Новое списание"],
@@ -57,89 +50,99 @@ test("поиск из нового документа: закрыли — док
   ] as const) {
     await create(list, name);
     const doc = page.url();
-    for (const q of ["", "туфли"]) {
-      await lens.click();
-      await page.getByRole("searchbox").fill(q);
-      if (q) await expect(page.locator(".m-row").first()).toBeVisible();
-      await back.click();
-      await expect(step("Товары"), list).toBeVisible();
-      expect(page.url()).toBe(doc);
-    }
+    const lens = page.locator(".m-head").getByRole("button", { name: "Найти товар" });
     await lens.click();
-    await page.getByRole("searchbox").fill("туфли");
-    await page.locator(".m-row").first().click();
-    await expect(page.locator(".m-price")).toBeVisible();
-    await back.click();
-    await expect(page.getByRole("searchbox")).toHaveValue("туфли");
-    await back.click();
+    // В поле поиска справа — штрихкод (ADR-0149).
+    await expect(page.getByRole("button", { name: /^Сканировать/ }).last(), list).toBeVisible();
+    if (list === "receipts") await page.getByRole("dialog").getByRole("button", { name: "Закрыть" }).click();
+    else {
+      await page.locator(".uk-gp__q").fill("туфли");
+      await expect(page.locator(".uk-sp .m-row").first()).toContainText("Туфли");
+    }
+    await closeGoods(page);
+    expect(page.url()).toBe(doc);
+    await page.locator(".m-head").getByRole("button", { name: "Назад" }).click();
     await expect(page.locator(".m-chips [aria-current]"), list).toBeVisible();
     expect(new URL(page.url()).hash).toBe(`#/stock/${list}`);
     await expect(page.locator(".m-failed")).toHaveCount(0);
   }
 });
 
-test("приёмка по шагам: накладная, товар со сканера, повторный скан — ещё одна пара, убрать и вернуть, проведение", async () => {
+test("приёмка: товар со сканера, повторный скан — ещё одна пара, убрать и вернуть, данные, проведение", async () => {
   await create("receipts", "Новая приёмка");
-  await expect(step("Накладная")).toHaveAttribute("aria-current", "step");
-  await fits(page, "накладная");
-  // Товар добавляют только на шаге «Товары» (замечание 843).
-  const adds = actions(page).locator("button:not([aria-disabled])").filter({ hasText: /Добавить|Сканер/ });
-  await expect(actions(page).getByRole("button")).toHaveText(["Сканер", "Добавить", "Удалить"]);
-  await expect(adds).toHaveCount(0);
-  await page.getByLabel("Комментарий").fill("с телефона");
-  await step("Товары").click();
-  await expect(adds).toHaveCount(2);
   await expect(page.getByText("Товаров пока нет")).toBeVisible();
-  // Без товаров на «Проверку» не пускает и говорит, что сделать.
-  await step("Проверка").click();
-  await expect(page.getByText("Добавьте хотя бы один товар").first()).toBeVisible();
-  await expect(step("Товары")).toHaveAttribute("aria-current", "step");
+  expect(await actionNames(page)).toEqual(["Поделиться", "Сканер", "Добавить товар", "К данным"]);
+  // Без товаров данные не заполняют: сначала товар.
+  await step("Данные").click();
+  await expect(page.getByText("Товары не добавлены")).toBeVisible();
+  await step("Товары").click();
 
   await scan("2000000000015");
-  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).last().click();
   await expect(rows()).toHaveCount(1);
   await fits(page, "товары");
   await scan("2000000000015");
   await expect(page.locator(".m-cam")).toContainText("в приёмке 2");
   // Крестик в документе и на шаге «Товары» закрывает камеру (замечание 902).
   await page.locator(".m-cam").getByRole("button", { name: "Закрыть" }).click();
-  await expect(rows()).toContainText("× 2");
+  await expect(rows()).toContainText("36×2");
 
   await swipe(page, rows().first(), -200);
-  await page.locator(".m-swipe__side").getByRole("button", { name: "Убрать" }).click();
+  await page.locator(".m-swipe__side").getByRole("button", { name: "Удалить" }).click();
   await expect(rows()).toHaveCount(0);
   await page.getByRole("button", { name: "Отменить", exact: true }).click();
   await expect(rows()).toHaveCount(1);
   await expect(page.getByText("Сохранено")).toBeVisible();
 
-  await step("Проверка").click();
-  await expect(adds).toHaveCount(0);
+  await step("Данные").click();
+  expect(await actionNames(page)).toEqual(["Поделиться", "Удалить черновик", "Провести"]);
+  await expect(page.locator(".m-head").getByRole("button", { name: /Найти|Поиск/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "История" })).toBeVisible();
-  await step("Накладная").click();
+  await page.getByLabel("Комментарий").fill("с телефона");
+  await step("Товары").click();
+  await step("Данные").click();
   await expect(page.getByLabel("Комментарий")).toHaveValue("с телефона");
   await post(false);
 });
 
-test("списание по шагам: товар со сканера, причина, проведение", async () => {
+test("списание: выбор нескольких — «Поделиться» только отмеченным, удалить с вопросом, вернуть; проведение", async () => {
   await create("writeoffs", "Новое списание");
-  await step("Товары").click();
-  await scan("2000000000015");
-  await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
-  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
+  for (const code of ["2000000000015", "2000000000053"]) {
+    await scan(code);
+    await page.getByRole("radio", { name: "Брак" }).click();
+    await page.getByRole("button", { name: /^Добавить( ·|$)/ }).last().click();
+  }
+  await expect(rows()).toHaveCount(2);
+  const name = (await rows().first().locator("strong").first().innerText()).trim();
+  const other = (await rows().nth(1).locator("strong").first().innerText()).trim();
+  await expect(page.getByText("Сохранено")).toBeVisible();
+  await swipe(page, rows().first(), 200);
+  await page.locator(".m-swipe__side").getByRole("button", { name: "Выбрать" }).click();
+  await expect(page.getByRole("heading", { name: "Выбрано: 1" })).toBeVisible();
+  expect(await actionNames(page)).toEqual(["Поделиться", "Удалить: 1", "Причина"]);
+  await fits(page, "выбор товаров");
+  await actions(page).getByRole("button", { name: "Поделиться" }).click();
+  const share = page.getByRole("dialog", { name: "Поделиться" });
+  await expect(share.locator("table").first()).toContainText(name);
+  await expect(share.locator("table").first()).not.toContainText(other);
+  await share.getByRole("button", { name: "Закрыть" }).click();
+  await actions(page).getByRole("button", { name: /^Удалить/ }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Удалить" }).click();
   await expect(rows()).toHaveCount(1);
+  await page.getByRole("button", { name: "Отменить", exact: true }).click();
+  await expect(rows()).toHaveCount(2);
+  await expect(page.getByText("Сохранено")).toBeVisible();
   await post();
 });
 
-test("переоценка по шагам: новая цена, действия внизу, проведение", async () => {
+test("переоценка: новая цена, действия внизу, проведение", async () => {
   await create("revaluations", "Новая переоценка");
-  await step("Товары").click();
   await scan("2000000000015");
   await page.getByLabel("Новая цена").fill("31990");
-  await page.locator(".uk-wo-reasons").getByRole("radio").first().click();
-  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).click();
+  await page.getByRole("radio", { name: "Конец сезона" }).click();
+  await page.getByRole("button", { name: /^Добавить( ·|$)/ }).last().click();
   await expect(rows()).toHaveCount(1);
   await expect(rows()).toContainText("31 990");
-  await expect(actions(page).getByRole("button", { name: /Удалить/ })).toBeVisible();
   await post();
   // Переоценка закупку не меняет: такой строки у неё нет (замечание 832).
   await expect(page.getByText("Сумма закупа")).toHaveCount(0);
@@ -164,8 +167,7 @@ test("инвентаризация: камера вместо сканера с�
   await page.getByRole("button", { name: /^Создать места/ }).click();
   await expect(page.getByRole("button", { name: /^Создать места/ })).toHaveCount(0);
   await open("#/stock/inventory?new=1");
-  await page.getByRole("radio", { name: /Частичная/ }).click();
-  await page.getByRole("button", { name: "Начать счёт", exact: true }).click();
+  await page.getByRole("button", { name: /^Частичная/ }).click();
   // Начало счёта — сразу, без PIN-кода и второго окна (ADR-0119, замечание 1352).
   const place = page.getByRole("button", { name: "Выбрать место из списка" });
   await expect(place.or(page.getByRole("button", { name: /^Ввести PIN.код$/ })).first()).toBeVisible();
