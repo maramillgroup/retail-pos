@@ -1195,14 +1195,16 @@ export function ProductPanel({
       title={title}
       subtitle={subtitle}
       onClose={onClose}
-      tools={found && onEditCard && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={() => onEditCard(found.card.id)} />}
+      tools={!phone && found && onEditCard && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={() => onEditCard(found.card.id)} />}
       dockStart={
         phone && editable
           ? [
               ...(mode.kind === "add" ? [{ icon: "search" as const, label: tr("stock.find_goods"), onClick: () => setFind(true) }, ...(kit.scan ? [{ icon: "barcode" as const, label: tr("stock.scan"), onClick: kit.scan }] : [])] : []),
               { icon: "photo", label: tr("kit.add_photo"), disabled: uploading || photoIds.length >= 4, onClick: () => photoInput.current?.click() },
             ]
-          : undefined
+          : phone && found && onEditCard
+            ? [{ icon: "pencil", label: tr("kit.edit"), onClick: () => onEditCard(found.card.id) }]
+            : undefined
       }
       // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
       remove={mode.kind === "edit" ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(mode.productId) } : undefined}

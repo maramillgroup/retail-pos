@@ -524,7 +524,7 @@ const orderList: ListDef<OrderRow[], OrderRow, OrderFilters> = {
   ],
   picked: (rows) => formatMoney(add(rows, (o) => o.total)),
   act: () => "sales/orders",
-  left: (o, env, reload) => (orders.isActive(o.status) ? [undo(env, "sales/orders", o.id, "trash", reload)] : []),
+  left: (o, env, reload) => (orders.isActive(o.status) ? [undo(env, "sales/orders", o.id, "xCircle", reload)] : []),
   href: (o) => `#/sales/orders/${o.id}`,
   filter: { none: NO_ORDER_FILTERS, forms: trForms("orders.forms"), fields: orderFilters },
   sorts: [byDate, { key: "sum", label: tr("m.sum_down"), by: (a, b) => b.total - a.total }],

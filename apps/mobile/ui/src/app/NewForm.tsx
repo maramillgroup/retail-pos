@@ -68,7 +68,7 @@ function Form({ what, close, query }: { what: string; close: () => void; query: 
     case "stock/places:rack":
       return <PlaceForm rack={what.endsWith("rack")} close={close} saved={saved(tr(what.endsWith("rack") ? "m.rack_added" : "m.place_added"))} />;
     case "sales/promos:1":
-      return <PromoPanel env={env} promo={null} onClose={close} onSaved={(p) => open(`#/sales/promos/${p.promo.id}`)} />;
+      return <PromoPanel env={env} promo={null} onClose={close} onSaved={(p, labels) => open(`#/sales/promos/${p.promo.id}${labels ? "?labels=1" : ""}`)} />;
     case "sales/orders:1":
       return <OrderPanel session={session} view={null} onLock={onLock} onSaved={(v) => open(`#/sales/orders/${v.order.id}`)} onClose={close} />;
     case "partners/customers:1":

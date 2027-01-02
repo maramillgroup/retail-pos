@@ -228,8 +228,8 @@ export function SidePanel({
         {asking && (
           <ConfirmDialog
             title={tr("kit.changes_unsaved")}
-            text={tr(flat ? "kit.changes_lost" : "kit.close_panel_question")}
-            okLabel={tr(flat ? "kit.do_not_save" : "kit.close_unsaved")}
+            text={tr(flat || docked ? "kit.changes_lost" : "kit.close_panel_question")}
+            okLabel={tr(flat || docked ? "kit.do_not_save" : "kit.close_unsaved")}
             noLabel={tr("kit.keep_editing")}
             pin={false}
             onConfirm={async () => {

@@ -232,7 +232,12 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
   const [found, setFound] = useState<InventoryFound[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [undo, setUndo] = useState<InventoryLine[] | null>(null);
-  const pick = useRowPick(place.lines.map((l) => l.sku_id));
+  // «−» и «+» не двигают строки под пальцем: новый размер встаёт первым, остальные — на своих местах.
+  const order = useRef<string[]>([]);
+  const fresh = place.lines.map((l) => l.sku_id).filter((id) => !order.current.includes(id));
+  if (fresh.length) order.current = [...fresh, ...order.current];
+  const lines = [...place.lines].sort((a, b) => order.current.indexOf(a.sku_id) - order.current.indexOf(b.sku_id));
+  const pick = useRowPick(lines.map((l) => l.sku_id));
   const qty = unitsText(units, place.qty);
   useEffect(() => {
     const text = q.trim();
@@ -325,7 +330,7 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
               {pick.on ? <PickAll on={pick.all} label={tr(pick.all ? "stock.pick_none" : "stock.pick_all")} count={String(place.lines.length)} onClick={pick.toggleAll} /> : <PickHead text={countGoods(place.lines.length)} onPick={() => pick.start()} />}
               <Goods
                 label={tr("inventory.place_goods", { place: place.location_code })}
-                rows={place.lines.map((l) => ({
+                rows={lines.map((l) => ({
                   key: l.sku_id,
                   title: goodsName(l),
                   sub: [l.article, l.manual && tr("pages.manual")].filter(Boolean).join(" · "),

@@ -42,7 +42,8 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const Goods = usePhone()?.Goods;
+  const phone = usePhone();
+  const Goods = phone?.Goods;
   const [dropping, setDropping] = useState<OrderLineView | null>(null);
   const [open, setOpen] = useState<"edit" | "cancel" | "share" | null>(null);
   const [reasons, setReasons] = useState<ReasonView[]>([]);
@@ -186,10 +187,12 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
               items={[
                 ...(live ? [{ icon: "pencil" as const, label: tr("common.edit"), text: tr("common.edit"), popup: "dialog" as const, onClick: () => setOpen("edit") }] : []),
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setOpen("share") },
-                ...(live && o.status !== "assembled" && canSell ? [{ icon: "pos" as const, label: tr("orders.issue"), short: tr("orders.issue_short"), href: `#/pos?order=${id}` }] : []),
+                // Телефон: при сборке — сканер, у собранного «Выдать» — и галочкой вверху, и с подписью внизу.
+                ...(phone?.scan && live && o.status === "assembling" && !ready ? [{ icon: "barcode" as const, label: tr("stock.scan"), onClick: phone.scan }] : []),
+                ...(live && (phone ? o.status !== "assembling" || ready : o.status !== "assembled") && canSell ? [{ icon: "pos" as const, label: tr("orders.issue"), short: tr("orders.issue_short"), href: `#/pos?order=${id}` }] : []),
                 ...(live ? [{ icon: "money" as const, label: tr(o.paid ? "orders.unmark_paid" : "orders.mark_paid"), onClick: () => void run(() => api.setOrderPaid(session, id, { paid: !o.paid })) }] : []),
                 ...(o.contact_phone ? [{ icon: "whatsapp" as const, label: tr("orders.write_whatsapp"), onClick: () => void openWhatsApp((o.contact_phone ?? "").replace(/\D/g, ""), tr("orders.whatsapp_text", { store: storeName, no: orderNo(o.number), status: statusText(o.status).toLowerCase(), total: formatMoney(o.total) })) }] : []),
-                ...(live ? [{ icon: "trash" as const, label: tr("orders.cancel"), short: tr("common.revert"), danger: true, popup: "dialog" as const, onClick: () => void askCancel() }] : []),
+                ...(live ? [{ icon: "xCircle" as const, label: tr("orders.cancel"), short: tr("common.revert"), danger: true, popup: "dialog" as const, onClick: () => void askCancel() }] : []),
               ]}
             />
           }

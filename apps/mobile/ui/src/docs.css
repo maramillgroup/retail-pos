@@ -1138,3 +1138,21 @@
 .m-steps .uk-page--fields .uk-sp__with-act > .uk-btn--text {
   padding-inline: 14px;
 }
+/* Галочка формы стоит вне .m-app: рамка браузера убрана, цвет темы — тот же. */
+.m-finish .m-ib[data-ok] {
+  width: 44px;
+  height: 44px;
+  margin: 0 4px;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+/* Строки при прокрутке не видны над вкладками. */
+.uk-sp[data-dock] .uk-ftabs {
+  box-shadow: 0 0 0 14px var(--ground);
+}
+.uk-page .uk-sp[data-dock] > .uk-sp__note--below,
+.uk-sp[data-dock] > .uk-sp__body > .uk-sp__note {
+  padding: 8px 14px;
+}

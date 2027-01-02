@@ -136,7 +136,7 @@ export function DocStepsScreen(d: DocSteps) {
         </div>
         {tab === "goods" ? (
           none ? (
-            empty(tr("m.no_goods"), tr("m.no_goods_hint"))
+            empty(tr("m.no_goods"), tr(d.kind === "receipts" ? "m.no_goods_hint" : "m.no_goods_stock"))
           ) : (
             <>
               {picked ? <PickAll on={pick.all} label={tr(pick.all ? "stock.pick_none" : "stock.pick_all")} count={String(d.rows.length)} onClick={pick.toggleAll} /> : editable && <PickHead text={countGoods(d.rows.length)} onPick={() => pick.start()} />}
