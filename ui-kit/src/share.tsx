@@ -1,7 +1,8 @@
 import { Button } from "./components";
 import { rememberShareAnchor } from "./native";
 import { useBackdropClose } from "./backdrop";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 import { usePhone } from "./phone";
 import { formatDateTime } from "./format";
@@ -146,6 +147,7 @@ export function PrintExportDialog({
   }, []);
   // Предпросмотр на узком окне: лист уменьшается под ширину области, а не обрезается (замечание 122 к b1.6).
   const prevRef = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState(0);
   const [prevZoom, setPrevZoom] = useState(1);
   const fitRef = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
@@ -248,10 +250,10 @@ export function PrintExportDialog({
           </div>
         </div>
         <div className="uk-sh__right">
-          <span className="uk-sh__prev-title">{tr("kit.preview")}</span>
+          <span className="uk-sh__prev-title">{pages > 1 ? tr("kit.preview_pages", { pages }) : tr("kit.preview")}</span>
           {/* Лист вписывается в ширину окна целиком — уменьшается, а не обрезается (замечание 122 к b1.6). */}
           <div className="uk-sh__prev" role="group" aria-label={tr("kit.preview")} ref={prevRef} style={prevZoom < 1 ? ({ zoom: prevZoom } as CSSProperties) : undefined}>
-            {preview(choice)}
+            <PageCount.Provider value={setPages}>{preview(choice)}</PageCount.Provider>
           </div>
           <footer className="uk-sh__foot">
             {!phone && (
@@ -338,41 +340,12 @@ export function ExcelSheet({ sheets }: { sheets: XlsxSheet[] }) {
   );
 }
 
-/**
- * Лист A4 предварительного просмотра (макет): шапка с логотипом и реквизитами, заголовок, подзаголовок,
- * таблица, строки подписей, дата внизу.
- */
-export function ShareSheet({
-  settings,
-  storeName,
-  storeLogo,
-  storeLine,
-  title,
-  subtitle,
-  head,
-  rows,
-  date,
-  extra,
-  official,
-  photos,
-  total,
-  mark,
-  summary,
-  stamp,
-  act,
-}: {
-  settings: SheetSettings;
-  storeName: string;
-  /** Логотип магазина (ADR-0089); нет — только название, без заглушки (замечание 19 к b1.3). */
-  storeLogo?: string | null;
-  /** «ИИН/БИН ____________ · г. [ГОРОД]». */
-  storeLine: string;
+/** Лист A4 из окна «Печать и экспорт»: шапка с логотипом и реквизитами, заголовок, таблица или фото, подписи. */
+export interface SheetDoc {
   title: string;
   subtitle: string;
   head: string[];
   rows: string[][];
-  /** Дата внизу листа. */
-  date: string;
   /** Утверждённая форма: строка справа над заголовком — «Приложение к приказу … · Форма З-1». */
   official?: string;
   /** Страница «Фото товаров»: снимки с подписями вместо таблицы. */
@@ -389,126 +362,344 @@ export function ShareSheet({
   act?: string;
   /** Печать списка: «… · напечатано 18.12.2026, 13:12» под заголовком вместо даты внизу (замечание 120 к b1.6). */
   stamp?: boolean;
-}) {
-  const page = useRef<HTMLDivElement>(null);
-  const [padding, setPadding] = useState<string | undefined>(undefined);
-  useLayoutEffect(() => {
-    const el = page.current;
-    if (!el) return;
-    // Поля листа в масштабе просмотра: миллиметры × (ширина листа на экране / ширина листа в мм).
-    const k = el.offsetWidth / (settings.orientation === "landscape" ? 297 : 210);
-    setPadding(MARGIN_MM[settings.margins].map((m) => `${Math.round(m * k)}px`).join(" "));
-  }, [settings.margins, settings.orientation]);
-  return (
-    <div ref={page} className={`uk-a4${settings.orientation === "landscape" ? " uk-a4--land" : ""}`} style={padding ? { padding } : undefined}>
-      {settings.logo && (
+  /** Строки подписей. */
+  signatures?: boolean;
+}
+
+/** Сколько страниц в просмотре — в заголовок «Предварительный просмотр»: видно, что листов много, ещё до прокрутки. */
+const PageCount = createContext<(pages: number) => void>(() => undefined);
+
+/** Кусок листа, который между страницами не режется. Таблица режется по строкам, фото — по рядам. */
+type Piece = { node: ReactNode; glue?: boolean } | { table: string[][]; head: string[]; total?: string[]; plain?: boolean; glue?: boolean } | { photos: { src: string; caption: string }[] };
+
+const PHOTOS_IN_ROW = 3;
+
+function piecesOf(d: SheetDoc, s: SheetSettings, store: { name: string; logo?: string | null; line: string }, date: string): Piece[] {
+  const out: Piece[] = [];
+  if (s.logo) {
+    out.push({
+      node: (
         <div className="uk-a4__hd">
-          {storeLogo && <img className="uk-a4__logo" src={storeLogo} alt="" />}
+          {store.logo && <img className="uk-a4__logo" src={store.logo} alt="" />}
           <span>
-            <b>{storeName}</b>
+            <b>{store.name}</b>
             <br />
-            {storeLine}
+            {store.line}
           </span>
         </div>
-      )}
-      {official && <div className="uk-a4__official">{official}</div>}
-      {act && (
+      ),
+    });
+  }
+  if (d.official) out.push({ node: <div className="uk-a4__official">{d.official}</div>, glue: true });
+  if (d.act) {
+    out.push({
+      node: (
         <div className="uk-a4__approve">
           <b>{tr("kit.approve")}</b>
           <span>{tr("kit.approve_sign")}</span>
           <span>{tr("kit.approve_date")}</span>
         </div>
-      )}
+      ),
+      glue: true,
+    });
+  }
+  out.push({
+    node: (
       <h3>
-        {title}
-        {mark && <span className="uk-a4__mark">{mark}</span>}
+        {d.title}
+        {d.mark && <span className="uk-a4__mark">{d.mark}</span>}
       </h3>
-      <div className="uk-a4__sub">{stamp ? tr("kit.printed_at", { subtitle, toISOString: formatDateTime(new Date().toISOString()) }) : subtitle}</div>
-      {act && <p className="uk-a4__act">{act}</p>}
-      {photos ? (
-        <div className="uk-a4__photos">
-          {photos.map((p, i) => (
-            <figure key={i}>
-              <img src={p.src} alt="" />
-              <figcaption>{p.caption}</figcaption>
-            </figure>
+    ),
+    glue: true,
+  });
+  out.push({ node: <div className="uk-a4__sub">{d.stamp ? tr("kit.printed_at", { subtitle: d.subtitle, toISOString: formatDateTime(new Date().toISOString()) }) : d.subtitle}</div>, glue: true });
+  if (d.act) out.push({ node: <p className="uk-a4__act">{d.act}</p>, glue: true });
+  if (d.photos) {
+    if (d.photos.length > 0) out.push({ photos: d.photos });
+  } else if (d.rows.length > 0) {
+    out.push({ table: d.rows, head: d.head, total: d.total, glue: true });
+    if (d.summary) out.push({ node: <p className="uk-a4__summary">{d.summary}</p>, glue: true });
+  } else out.push({ node: <p className="uk-a4__sub">{tr("kit.no_rows")}</p>, glue: true });
+  for (const t of d.extra ?? []) {
+    out.push({ node: <h4 className="uk-a4__h4">{t.title}</h4> });
+    out.push({ table: t.rows, head: t.head, plain: true, glue: true });
+  }
+  if (d.signatures) {
+    out.push({
+      node: (
+        <div className="uk-a4__sign">
+          {(d.act ? (["kit.commission_head", "kit.commission_member", "kit.commission_member"] as const) : (["kit.handed_over", "kit.accepted"] as const)).map((k, i) => (
+            <span key={i}>{tr(k)}</span>
           ))}
         </div>
-      ) : rows.length > 0 ? (
-        <table>
-          <tbody>
-            <tr>
-              {head.map((h, j) => (
-                <th key={j} data-align={alignOfTitle(h)} data-nowrap={NOWRAP_TITLE.test(h) || undefined}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-            {/* Числа и суммы — вправо, статус — по центру, как в списках (§8.4; замечание 3 к b1.4). */}
-            {rows.map((r, i) => (
-              <tr key={i}>
-                {r.map((v, j) => (
-                  <td key={j} data-align={alignOfTitle(head[j] ?? "")} data-nowrap={NOWRAP_TITLE.test(head[j] ?? "") || undefined}>
-                    {v}
-                  </td>
-                ))}
-              </tr>
+      ),
+      glue: true,
+    });
+  }
+  // Дата и время печати — видно на бумаге (замечание 99 к b1.6).
+  if (!d.stamp) {
+    out.push({
+      node: (
+        <div className="uk-a4__date">
+          {tr("kit.print_date")} {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}
+        </div>
+      ),
+      glue: true,
+    });
+  }
+  return out;
+}
+
+/** Какие куски на странице: целый кусок, строки таблицы `from`–`to` (шапка — на каждой странице) или фото. */
+interface Span {
+  piece: number;
+  from: number;
+  to: number;
+}
+
+/** Место куска в сплошном листе: строка таблицы, ряд фото или кусок целиком. */
+export interface SheetUnit {
+  piece: number;
+  /** Строка таблицы или первое фото ряда; `next` — следующая. */
+  at: number;
+  next: number;
+  top: number;
+  bottom: number;
+  /** Высота шапки таблицы: повторяется, если страница начинается с середины таблицы. */
+  head: number;
+  /** Не отрывается от предыдущего: «Итого», подписи, дата, первая строка после заголовка. */
+  glue: boolean;
+}
+
+/**
+ * Страницы листа: сколько помещается в `page` (px). Кусок выше страницы остаётся на своей странице один — её печать
+ * системы продолжит на следующем листе.
+ */
+export function sheetPages(units: SheetUnit[], page: number): SheetUnit[][] {
+  const out: SheetUnit[][] = [];
+  for (let a = 0; a < units.length; ) {
+    const top = units[a].top - (units[a].at > 0 ? units[a].head : 0);
+    let b = a + 1;
+    while (b < units.length && units[b].bottom - top <= page) b++;
+    if (b < units.length) {
+      let cut = b;
+      while (cut > a && units[cut].glue) cut--;
+      if (cut > a) b = cut;
+    }
+    out.push(units.slice(a, b));
+    a = b;
+  }
+  return out;
+}
+
+const spansOf = (units: SheetUnit[]): Span[] => {
+  const out: Span[] = [];
+  for (const u of units) {
+    const last = out[out.length - 1];
+    if (last?.piece === u.piece) last.to = u.next;
+    else out.push({ piece: u.piece, from: u.at, to: u.next });
+  }
+  return out;
+};
+
+const wholeOf = (p: Piece): number => ("table" in p ? p.table.length + (p.total ? 1 : 0) : "photos" in p ? p.photos.length : 1);
+
+function PieceView({ piece, from, to, widths }: { piece: Piece; from: number; to: number; widths?: number[] }) {
+  if ("node" in piece) return <>{piece.node}</>;
+  if ("photos" in piece) {
+    return (
+      <div className="uk-a4__photos">
+        {piece.photos.slice(from, to).map((p, i) => (
+          <figure key={i}>
+            <img src={p.src} alt="" />
+            <figcaption>{p.caption}</figcaption>
+          </figure>
+        ))}
+      </div>
+    );
+  }
+  // Числа и суммы — вправо, статус — по центру, как в списках (§8.4; замечание 3 к b1.4).
+  const align = (j: number) => (piece.plain ? undefined : alignOfTitle(piece.head[j] ?? ""));
+  const nowrap = (j: number) => (!piece.plain && NOWRAP_TITLE.test(piece.head[j] ?? "")) || undefined;
+  return (
+    <table style={widths ? { tableLayout: "fixed" } : undefined}>
+      <thead>
+        <tr>
+          {piece.head.map((h, j) => (
+            <th key={j} data-align={align(j)} data-nowrap={nowrap(j)} style={widths ? { width: `${widths[j]}%` } : undefined}>
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {piece.table.slice(from, to).map((r, i) => (
+          <tr key={from + i}>
+            {r.map((v, j) => (
+              <td key={j} data-align={align(j)} data-nowrap={nowrap(j)}>
+                {v}
+              </td>
             ))}
-            {total && (
-              <tr className="uk-a4__total">
-                {total.map((v, j) => (
-                  <td key={j} data-align={alignOfTitle(head[j] ?? "")}>
-                    {v}
-                  </td>
-                ))}
-              </tr>
+          </tr>
+        ))}
+        {piece.total && to > piece.table.length && (
+          <tr className="uk-a4__total">
+            {piece.total.map((v, j) => (
+              <td key={j} data-align={align(j)}>
+                {v}
+              </td>
+            ))}
+          </tr>
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+const PX_MM = 96 / 25.4;
+/** Низ страницы — номер и название документа, мм. */
+const FOOT_MM = 7;
+/** Запас, мм: система печати округляет страницу вниз и может перенести строку текста иначе. */
+const SPARE_MM = 4;
+
+interface Layout {
+  /** Для какого содержимого посчитано. */
+  sig: string;
+  /** `tall` — высота содержимого, px, если кусок выше страницы. */
+  pages: { doc: number; spans: Span[]; tall?: number }[];
+  /** Ширина столбцов каждой таблицы, %: одна на всех страницах. */
+  widths: Map<string, number[]>;
+}
+
+/** Измерить сплошной лист в настоящем размере бумаги: закрепить столбцы, затем снять места строк. */
+function measure(box: HTMLElement, docs: Piece[][], page: number): Omit<Layout, "sig"> {
+  const widths: Layout["widths"] = new Map();
+  const pages: Layout["pages"] = [];
+  docs.forEach((pieces, d) => {
+    const sheet = box.children[d];
+    const units: SheetUnit[] = [];
+    pieces.forEach((_, n) => {
+      const el = sheet?.children[n];
+      if (!(el instanceof HTMLTableElement)) return;
+      const whole = el.getBoundingClientRect().width;
+      const ths = [...el.querySelectorAll<HTMLElement>("th")];
+      if (!whole) return;
+      const w = ths.map((t) => (t.getBoundingClientRect().width / whole) * 100);
+      widths.set(`${d}:${n}`, w);
+      el.style.tableLayout = "fixed";
+      ths.forEach((t, j) => (t.style.width = `${w[j]}%`));
+    });
+    pieces.forEach((p, n) => {
+      const el = sheet?.children[n];
+      if (!el) return;
+      const glue = !("photos" in p) && p.glue === true;
+      const add = (at: number, next: number, r: { top: number; bottom: number }, head: number, glued: boolean) => units.push({ piece: n, at, next, top: r.top, bottom: r.bottom, head, glue: glued });
+      if ("table" in p) {
+        const head = el.querySelector("thead")?.getBoundingClientRect();
+        const rows = [...el.querySelectorAll("tbody > tr")];
+        if (rows.length === 0) add(0, wholeOf(p), el.getBoundingClientRect(), 0, glue);
+        rows.forEach((tr, i) => {
+          const r = tr.getBoundingClientRect();
+          add(i, i + 1, i === 0 && head ? { top: head.top, bottom: r.bottom } : r, head?.height ?? 0, i === 0 ? glue : i === p.table.length);
+        });
+      } else if ("photos" in p) {
+        const figures = [...el.children];
+        for (let i = 0; i < figures.length; i += PHOTOS_IN_ROW) {
+          const row = figures.slice(i, i + PHOTOS_IN_ROW).map((f) => f.getBoundingClientRect());
+          add(i, i + row.length, { top: row[0].top, bottom: Math.max(...row.map((r) => r.bottom)) }, 0, i === 0);
+        }
+      } else add(0, 1, el.getBoundingClientRect(), 0, glue);
+    });
+    for (const p of sheetPages(units, page)) {
+      const tall = p[p.length - 1].bottom - p[0].top;
+      pages.push({ doc: d, spans: spansOf(p), tall: tall > page ? tall : undefined });
+    }
+  });
+  return { pages, widths };
+}
+
+/**
+ * Документ страницами A4 — одна разбивка для предварительного просмотра, печати и PDF: сколько листов в просмотре,
+ * столько и на бумаге. Строка таблицы не режется, шапка таблицы повторяется, внизу — «Страница 2 из 47».
+ * `preview` — листы с полями, уменьшенные под окно; иначе — только содержимое, поля задаёт бумага печати.
+ */
+export function SheetPages({ docs, settings, storeName, storeLogo, storeLine, date, preview = false }: {
+  docs: SheetDoc[];
+  settings: SheetSettings;
+  storeName: string;
+  /** Логотип магазина (ADR-0089); нет — только название, без заглушки (замечание 19 к b1.3). */
+  storeLogo?: string | null;
+  /** «ИИН/БИН ____________ · г. [ГОРОД]». */
+  storeLine: string;
+  /** Дата внизу листа. */
+  date: string;
+  preview?: boolean;
+}) {
+  const land = settings.orientation === "landscape";
+  const [w, h] = land ? [297, 210] : [210, 297];
+  const [mt, mr, mb, ml] = MARGIN_MM[settings.margins];
+  const high = h - mt - mb - 1;
+  const pieces = docs.map((d) => piecesOf(d, settings, { name: storeName, logo: storeLogo, line: storeLine }, date));
+  const sig = JSON.stringify([docs, settings, storeName, Boolean(storeLogo), storeLine]);
+  const [layout, setLayout] = useState<(Layout & { docs: SheetDoc[]; pieces: Piece[][] }) | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const ready = layout?.sig === sig ? layout : null;
+  // До показа: окно сразу рисует готовые страницы, а печать не уходит раньше них.
+  useLayoutEffect(() => {
+    if (!ready && box.current) setLayout({ sig, docs, pieces, ...measure(box.current, pieces, (high - FOOT_MM - SPARE_MM) * PX_MM) });
+  });
+  // Пока считается новая раскладка, остаются прежние листы: убрать их — просмотр прыгнул бы в начало.
+  const shown = ready ? { ...ready, docs, pieces } : layout;
+  const all = shown?.pages.length ?? 0;
+  const count = useContext(PageCount);
+  useEffect(() => {
+    count(all);
+    return () => count(0);
+  }, [count, all]);
+  const cls = `uk-a4 uk-a4--page${land ? " uk-a4--land" : ""}`;
+  // Не внутри `body`: там действует масштаб экрана, и миллиметры были бы не миллиметрами.
+  const measuring =
+    !ready &&
+    createPortal(
+      <div ref={box} className="uk-paper-file uk-print-area--sheet" aria-hidden="true" style={{ width: `${w - ml - mr}mm` }}>
+        {pieces.map((ps, d) => (
+          <div key={d} className={cls}>
+            {ps.map((p, n) => (
+              <PieceView key={n} piece={p} from={0} to={wholeOf(p)} />
+            ))}
+          </div>
+        ))}
+      </div>,
+      document.documentElement,
+    );
+  return (
+    <>
+      {measuring}
+      {shown?.pages.map((p, i) => {
+        // Ширина листа на бумаге — точно в мм: без неё macOS печатает на 6,7 % крупнее, на страницу входит 240 мм
+        // вместо 257, и после каждого листа идёт лишняя страница (замер в «Печать и файлы на macOS»).
+        const sheet = (
+          <div key={i} className={cls} style={preview ? { width: `${w}mm`, minHeight: `${h}mm`, padding: `${mt}mm ${mr}mm ${mb + 1}mm ${ml}mm` } : { width: `${w - ml - mr}mm`, minHeight: `${high}mm` }}>
+            {p.spans.map((s) => (
+              <PieceView key={s.piece} piece={shown.pieces[p.doc][s.piece]} from={s.from} to={s.to} widths={shown.widths.get(`${p.doc}:${s.piece}`)} />
+            ))}
+            {all > 1 && (
+              <div className="uk-a4__foot">
+                <span>{shown.docs[p.doc].title}</span>
+                <span>{tr("kit.page_of", { page: i + 1, pages: all })}</span>
+              </div>
             )}
-          </tbody>
-        </table>
-      ) : (
-        <p className="uk-a4__sub">{tr("kit.no_rows")}</p>
-      )}
-      {summary && rows.length > 0 && <p className="uk-a4__summary">{summary}</p>}
-      {extra?.map((t) => (
-        <div key={t.title}>
-          <h4 className="uk-a4__h4">{t.title}</h4>
-          <table>
-            <tbody>
-              <tr>
-                {t.head.map((h, j) => (
-                  <th key={j}>{h}</th>
-                ))}
-              </tr>
-              {t.rows.map((r, i) => (
-                <tr key={i}>
-                  {r.map((v, j) => (
-                    <td key={j}>{v}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
-      {settings.signatures && (
-        <div className="uk-a4__sign">
-          {act ? (
-            <>
-              <span>{tr("kit.commission_head")}</span>
-              <span>{tr("kit.commission_member")}</span>
-              <span>{tr("kit.commission_member")}</span>
-            </>
-          ) : (
-            <>
-              <span>{tr("kit.handed_over")}</span>
-              <span>{tr("kit.accepted")}</span>
-            </>
-          )}
-        </div>
-      )}
-      {/* Дата и время печати — видно на бумаге (замечание 99 к b1.6). */}
-      <div className="uk-a4__date" hidden={stamp}>{tr("kit.print_date")} {date === dmyNow() ? formatDateTime(new Date().toISOString()) : date}</div>
-    </div>
+          </div>
+        );
+        return preview ? (
+          <div key={i} className={`uk-a4-view${land ? " uk-a4-view--land" : ""}`} style={p.tall ? { height: `calc((${p.tall}px + ${h - high + FOOT_MM + SPARE_MM}mm) * var(--sheet-scale))` } : undefined}>
+            {sheet}
+          </div>
+        ) : (
+          sheet
+        );
+      })}
+    </>
   );
 }
 

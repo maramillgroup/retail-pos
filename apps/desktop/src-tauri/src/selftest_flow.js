@@ -66,8 +66,8 @@
         "Дарья в списке",
       )
     ).click();
+    // Четвёртая цифра входит сама (ADR-0118).
     for (const d of P.pin) await press(d);
-    await press("Войти");
     await until(() => document.querySelector('nav[aria-label="Главное меню"]'), "главное меню");
     // Меню уже на экране, но каркас окна ещё не подключил свои обработчики: его первое действие ставит адрес
     // «#/home» и затирает переход, нажатый в эти миллисекунды. Человек так быстро не нажмёт — ждём этот адрес.
@@ -80,6 +80,8 @@
   async function labelPaper(paper) {
     const name = "Размер этикеток в принтере";
     window.location.hash = "#/settings/print";
+    // Вкладка «Этикетки» — внутри «Печати», рядом с «Чеками» и «Документами».
+    await press("Этикетки");
     const line = await until(() => [...document.querySelectorAll("button.uk-nset-ev__name")].find((b) => text(b).startsWith(name)), `строка «${name}»`);
     if (line.getAttribute("aria-expanded") !== "true") line.click();
     const option = await until(
@@ -106,7 +108,7 @@
     // Этикетки по проведённой приёмке.
     await stock("Приёмка");
     const posted = await until(
-      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведён") && r.querySelector("a.uk-rowlink")),
+      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведена") && r.querySelector("a.uk-rowlink")),
       "проведённая приёмка в списке",
     );
     posted.querySelector("a.uk-rowlink").click();
@@ -143,6 +145,17 @@
     window.__retailPrints.push({ file: "print-4.pdf", kind: land ? "альбомный" : "книжный", printer: "sheet", total: 0, line: `список приёмок, A4 ${land ? "альбомный" : "книжный"}, поля 20 мм` });
     log(`печать: print-4.pdf — список приёмок, ${look}`);
     await confirm("Печать", sheet);
+    await wait(7000);
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await wait(1000);
+    // Длинный документ: страниц в PDF столько же, сколько в просмотре (ADR-0148).
+    await stock("Товары");
+    const long = await printDialog();
+    const pages = await until(() => long.querySelectorAll(".uk-a4-view").length, "страницы списка товаров");
+    const wide = (await until(() => hint(long, "Ориентация"), "строка «Ориентация»")).includes("альбомная");
+    window.__retailPrints.push({ file: "print-5.pdf", kind: wide ? "альбомный" : "книжный", printer: "sheet", total: 0, pages, line: `список товаров, A4, страниц в просмотре ${pages}` });
+    log(`печать: print-5.pdf — список товаров, страниц ${pages}`);
+    await confirm("Печать", long);
     await wait(7000);
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     await wait(1000);

@@ -4,7 +4,7 @@ import { setPinFree } from "./pin";
 import { PickList } from "./picklist";
 import { ColumnsMenu, FilterChips, FilterPanel, FoundLine, ListToolbar, PlusButton } from "./list";
 import { DataTable, flexTableMin, type Column } from "./table";
-import { ExcelSheet, PrintExportDialog, ShareSheet, sheetOrientation, type PrintChoice } from "./share";
+import { ExcelSheet, PrintExportDialog, SheetPages, sheetOrientation, type PrintChoice } from "./share";
 import { TopBar } from "./frame";
 import { NotifyBanner, NotifyLevel, NotifyRow, type NotifyItem } from "./notify";
 import { buildXlsx, buildXlsxBook, cellText, tableSheet } from "./xlsx";
@@ -420,14 +420,12 @@ describe("окно «Печать и экспорт» (ADR-0049)", () => {
     c.file === "xlsx" ? (
       <ExcelSheet sheets={book} />
     ) : (
-      <ShareSheet
+      <SheetPages
+        preview
+        docs={[{ title: "Приёмки", subtitle: "Весь список", head: ["№"], rows: [["№ 13"]], signatures: true }]}
         settings={{ orientation: "portrait", margins: "normal", logo: true, signatures: true }}
         storeName="Магазин"
         storeLine="г. Астана"
-        title="Приёмки"
-        subtitle="Весь список"
-        head={["№"]}
-        rows={[["№ 13"]]}
         date="24.11.2026"
       />
     );
