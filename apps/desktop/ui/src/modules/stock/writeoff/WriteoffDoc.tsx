@@ -409,7 +409,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             product_id: next.product_id,
             name: next.name,
             article: next.article,
-            size_label: prev?.size_label ?? null,
+            size_label: prev?.size_label ?? next.sizes?.[sku] ?? null,
             photo: prev?.photo ?? null,
             qty: n,
             reason_id: next.reason_id,

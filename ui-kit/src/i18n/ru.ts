@@ -153,6 +153,8 @@ export const ru = {
   "kit.choose": "Выберите…",
   "kit.send_file": "Сохранить или отправить",
   "kit.send_or_print": "Напечатать, сохранить, отправить",
+  "kit.find_hint": "Артикул, название",
+  "kit.scan_barcode": "Сканировать штрихкод",
   "kit.choose_rows": "Выбрать",
   "kit.own_words": "Своими словами",
   "kit.pin_free": "Проверка без PIN-кодов: вводить код не нужно",

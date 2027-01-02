@@ -28,6 +28,20 @@ export function ActionRow({ icon, big, disabled, onClick, children }: { icon: Ic
   );
 }
 
+/** Поле поиска: справа штрихкод — камера вместо сканера (ADR-0149). */
+export function FindField({ label, value, onChange, onScan }: { label: string; value: string; onChange: (v: string) => void; onScan?: () => void }) {
+  return (
+    <div className="uk-gp__find">
+      <input type="search" className="uk-gp__q" aria-label={label} placeholder={tr("kit.find_hint")} value={value} autoFocus onChange={(e) => onChange(e.target.value)} />
+      {onScan && (
+        <button type="button" aria-label={tr("kit.scan_barcode")} onClick={onScan}>
+          <Icon name="barcode" size={24} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Часть документа, для которой ещё нет данных: что не сделано, что сделать и кнопка туда (ADR-0149). */
 export function EmptyPart({ title, text, icon, action, onClick }: { title: string; text: string; icon: IconName; action: string; onClick?: () => void }) {
   return (

@@ -57,6 +57,8 @@ export interface Group {
   photo_file_ids: string[];
   /** Количество по размерам. */
   qty: Record<string, number>;
+  /** Названия размеров: строка видна целиком, пока сервер сохраняет. */
+  sizes?: Record<string, string | null>;
 }
 
 export type WriteoffPanelMode =
@@ -288,6 +290,7 @@ export function WriteoffPanel({
       comment: comment.trim() || null,
       photo_file_ids: photoIds,
       qty: Object.fromEntries(Object.entries(qty).filter(([, v]) => v > 0)),
+      sizes: Object.fromEntries(product.skus.map((k) => [k.sku_id, k.size_label])),
     });
   };
 
@@ -344,6 +347,7 @@ export function WriteoffPanel({
               comment: null,
               photo_file_ids: [],
               qty: Object.fromEntries(Object.entries(x.qty).filter(([, n]) => n > 0)),
+              sizes: Object.fromEntries(x.product.skus.map((k) => [k.sku_id, k.size_label])),
             })),
           )
         }

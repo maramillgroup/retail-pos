@@ -9,6 +9,8 @@ export interface PageForm {
   title: string;
   /** Строкой под названием: итог формы («8 пар»). */
   sub?: string;
+  /** «Найти» — в шапке телефона, на том же месте, что и в списках (ADR-0149). */
+  find?: { label: string; on: boolean; onClick: () => void };
   /** Уйти со страницы: при несохранённых изменениях — с вопросом. */
   exit: () => void;
 }

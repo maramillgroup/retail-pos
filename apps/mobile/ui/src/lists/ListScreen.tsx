@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog, Icon, PhoneContext, filtersDiffer, fold, otherLayout, plural, type IconName } from "@retail/ui-kit";
-import { CHANGED_EVENT } from "@desktop/api/client";
+import { CHANGED_EVENT, RequestError } from "@desktop/api/client";
+import { noBarcodeText } from "@desktop/app/scan";
 import { prefs } from "@desktop/app/prefs";
 import { useFilters, type FilterDef } from "@desktop/app/filters";
 import { useServerTotals } from "@desktop/modules/stock/totals";
@@ -11,6 +12,7 @@ import { go } from "../app/nav";
 import { PhotosShown, usePhotos, type PhotoList } from "../app/photos";
 import { phonePrefs } from "../app/phone";
 import { tr, trForms } from "../i18n";
+import { CodeScanner } from "../scan/CodeScanner";
 import { Bar } from "../ui/Bar";
 import { FilterChoice } from "../ui/Filters";
 import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, type ActionItem } from "../ui/parts";
@@ -57,6 +59,8 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   onTap?: (r: R, env: Env, reload: () => void) => boolean;
   filter?: ListFilter<D, F>;
   sorts?: SortDef<R>[];
+  /** Штрихкод в поле поиска: что искать по отсканированному коду; нет — кнопки штрихкода в поле нет (ADR-0149). */
+  scan?: (code: string, env: Env) => string | Promise<string>;
   /** Поиск на телефоне по загруженным строкам: у этого списка на сервере поиска нет. */
   match?: (r: R, q: string) => boolean;
   /** Фильтры на телефоне: сервер отдаёт этот список целиком. */
@@ -149,6 +153,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
   const [q, setQ] = useState(back?.q ?? q0);
   const [asked, setAsked] = useState(q.trim());
   const [search, setSearch] = useState(q !== "");
+  const [camera, setCamera] = useState(false);
   const [panel, setPanel] = useState<"plus" | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   /** Черновики, об удалении которых спрашивает окно. */
@@ -376,6 +381,17 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     LEFT.set(def.key, { top: box.current?.scrollTop ?? 0, shown, q });
     go(href);
   };
+  const scanned = async (code: string) => {
+    setCamera(false);
+    try {
+      const text = (await def.scan?.(code, env)) ?? "";
+      setQ(text);
+      setAsked(text);
+    } catch (e) {
+      const text = e instanceof RequestError && e.status === 404 ? noBarcodeText(code, tr("app.barcode_not_found_check_label", { code })) : failText(env, e, tr("app.find_by_barcode_failed"));
+      if (text) env.toast(text);
+    }
+  };
   const plus = def.plus?.(env) ?? [];
   let group = "";
 
@@ -397,6 +413,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
           <label className="m-search">
             <Icon name="search" size={20} />
             <input type="search" autoFocus data-keyboard aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            {def.scan && <IconBtn icon="barcode" label={tr("kit.scan_barcode")} onClick={() => setCamera(true)} />}
           </label>
           <IconBtn
             icon="close"
@@ -489,6 +506,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
       </div>
 
       {bar.panel}
+      {camera && <CodeScanner title={title} onCode={scanned} onClose={() => setCamera(false)} />}
       {panel === "plus" && <ActionSheet title={tr("m.add")} actions={plus} onClose={() => setPanel((p) => (p === "plus" ? null : p))} />}
       {picked && (
         <Bar

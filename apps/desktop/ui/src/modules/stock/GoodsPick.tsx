@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ConfirmDialog, PickAll, Button, PickList, Skeleton, fold, formatMoney, plural, usePhone, type MoreItem, type PhoneKit } from "@retail/ui-kit";
+import { ConfirmDialog, FindField, PickAll, Button, PickList, Skeleton, fold, formatMoney, plural, usePhone, type MoreItem, type PhoneKit } from "@retail/ui-kit";
 import { api, type ProductRow, type StockProduct } from "../../api/client";
 import { tr, trForms } from "../../i18n";
 import { countGoods, sizesText } from "./docSteps";
@@ -74,7 +74,8 @@ export function GoodsPick({
   onPick?: (g: ProductRow) => void;
   onPicked?: (ids: Set<string>) => void;
 }) {
-  const Goods = usePhone()?.Goods;
+  const phone = usePhone();
+  const Goods = phone?.Goods;
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [season, setSeason] = useState("");
@@ -124,7 +125,7 @@ export function GoodsPick({
   );
   return (
     <div className="uk-gp" data-no-dirty>
-      {find && <input type="search" className="uk-gp__q" aria-label={tr("common.find_product")} placeholder={tr("common.search_placeholder")} value={q} autoFocus onChange={(e) => setQ(e.target.value)} />}
+      {find && <FindField label={tr("common.find_product")} value={q} onChange={setQ} onScan={phone?.scan} />}
       {entire && !find && (
         <div className="uk-gp__filters">
           {filter(tr("common.type"), type, tr("stock.any"), types.map((v) => [v, v]), setType)}

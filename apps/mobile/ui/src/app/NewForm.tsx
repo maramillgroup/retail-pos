@@ -37,8 +37,9 @@ export function NewForm({ what, parent, title, query }: { what: string; parent: 
     <>
       <Header title={page?.title ?? title} sub={page?.sub} onBack={page ? page.exit : close}>
         <div ref={setSlot} className="m-head__slot" />
+        {page?.find && <IconBtn icon="search" label={page.find.label} onClick={page.find.onClick} />}
         {!page && scan.button}
-        {unsaved && <IconBtn icon="share" label={tr("kit.share")} onClick={() => toast(unsaved)} />}
+        {unsaved && (page?.title ?? title) === title && <IconBtn icon="share" label={tr("kit.share")} onClick={() => toast(unsaved)} />}
       </Header>
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined}>
         <PhoneContext.Provider value={kit}>

@@ -1288,6 +1288,16 @@ export function ProductPanel({
         <Sheet title={tr("common.find_product")} onClose={() => setFind(false)}>
           <div className="uk-gp__sheet">
             {searchField}
+            {kit.scan && (
+              <kit.Tool
+                icon="barcode"
+                label={tr("stock.scan")}
+                onClick={() => {
+                  setFind(false);
+                  kit.scan?.();
+                }}
+              />
+            )}
           </div>
         </Sheet>
       )}

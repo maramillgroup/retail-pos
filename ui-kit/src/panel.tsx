@@ -111,7 +111,16 @@ export function SidePanel({
   const phone = usePhone();
   const pageSub = phone && typeof subtitle === "string" ? subtitle : undefined;
   exit.current = () => go(phone && onCancel ? onCancel : onClose);
-  useEffect(() => (page ? openPageForm({ title, sub: pageSub, exit: () => exit.current() }) : undefined), [page, title, pageSub]);
+  // Лупа — вверху, на том же месте, что в списках; остальные действия — внизу (ADR-0149).
+  const find = phone ? dock?.find((d) => d.icon === "search") : undefined;
+  const seek = useRef<() => void>(() => undefined);
+  seek.current = () => find?.onClick?.();
+  const findLabel = find?.label;
+  const findOn = Boolean(find?.on);
+  useEffect(
+    () => (page ? openPageForm({ title, sub: pageSub, find: findLabel === undefined ? undefined : { label: findLabel, on: findOn, onClick: () => seek.current() }, exit: () => exit.current() }) : undefined),
+    [page, title, pageSub, findLabel, findOn],
+  );
   // Закрыли панель — фокус туда, где был до неё: иначе в окне Mac первый щелчок после Esc уходил «в никуда»
   // (замечание 20 к b1.2).
   useEffect(() => {
@@ -202,6 +211,7 @@ export function SidePanel({
             {subtitle && <span className="uk-sp__sub" id={`${id}-sub`}>{subtitle}</span>}
           </div>
           {tools && <div className="uk-sp__tools">{tools}</div>}
+          {phone && !page && find && <phone.Tool icon="search" label={find.label} onClick={() => seek.current()} />}
           {docked && (flat || back) ? null : flat ? (
             actions
           ) : (
@@ -229,7 +239,7 @@ export function SidePanel({
         <div className="uk-sp__body">{children}</div>
         {!flat && message}
         {below}
-        {docked && dock.length > 0 && <Dock items={dock.map(guard)} inline={!flat} form />}
+        {docked && dock.some((d) => d !== find) && <Dock items={dock.filter((d) => d !== find).map(guard)} inline={!flat} form />}
         {!docked && (flat ? footerStart : footer || footerStart) && (
           <footer className="uk-sp__foot">
             <span className="uk-sp__foot-start">{footerStart}</span>

@@ -673,6 +673,21 @@
   white-space: nowrap;
   cursor: pointer;
 }
+@media (max-width: 359px) {
+  .uk-sp[data-dock] .uk-gp__quick button {
+    width: 50px;
+    height: 50px;
+    font-size: 14px;
+  }
+  .m-head h1 small {
+    font-size: 12px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+}
+.m-head__slot [data-share] > * {
+  order: 9;
+}
 .uk-gp__quick [aria-pressed="true"] {
   border: 2px solid var(--accent-ink);
   background: var(--accent-soft);
@@ -752,7 +767,38 @@
   text-align: center;
 }
 .uk-gp__sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   padding-bottom: 12px;
+}
+.uk-gp__find {
+  position: relative;
+}
+.uk-gp__find > button {
+  position: absolute;
+  top: 5px;
+  right: 18px;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.uk-gp__find:has(> button) .uk-gp__q {
+  padding-right: 56px;
+}
+.uk-gp__q::-webkit-search-cancel-button {
+  display: none;
+}
+.m-search > .m-ib {
+  margin-right: -12px;
+  color: var(--ink);
 }
 
 /* Окна подтверждения: круглые кнопки с подписью под ними */

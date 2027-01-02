@@ -80,13 +80,14 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   return (
     <>
       <Header title={(!page && sub?.title) || (pager?.open ?? (pager?.item ? item : null) ?? name)} sub={page ? page.sub : sub?.sub} close={!page && sub?.onClose ? tr("common.clear_selection") : undefined} onBack={page ? page.exit : (sub?.onClose ?? onBack)}>
-        <div ref={setSlot} className="m-head__slot" hidden={page !== null || sub?.onClose !== undefined} />
+        {page?.find && <IconBtn icon="search" label={page.find.label} onClick={page.find.onClick} />}
         {sub === null && !page && (
           <>
             {scan.button}
             <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
           </>
         )}
+        <div ref={setSlot} className="m-head__slot" hidden={page !== null || sub?.onClose !== undefined} />
       </Header>
       {sub?.onClose && !page && <BackLayer onClose={sub.onClose} />}
       {!page && chips}

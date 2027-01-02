@@ -8,7 +8,7 @@ import { IconBtn } from "./parts";
 /** Место внизу экрана для действий документа, карточки и выбранных строк: пока оно занято, меню программы не показано. */
 export const FootSlot = createContext<HTMLElement | null>(null);
 
-/** Место в шапке экрана для «Поделиться»: всегда вверху справа (ADR-0149). */
+/** Место в шапке экрана для лупы и «Поделиться»: всегда вверху справа (ADR-0149). */
 export const HeadSlot = createContext<HTMLElement | null>(null);
 
 /** Подпись под значком: при крупном шрифте телефона уменьшается до ширины кнопки, а не обрезается. */
@@ -65,8 +65,9 @@ export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
     else if (it.href) window.open(it.href);
     else it.onClick?.();
   };
-  const share = head && !inline ? items.find((i) => i.icon === "share") : undefined;
-  const { items: all, spots } = place(items.filter((i) => i !== share));
+  // Лупа и «Поделиться» — вверху справа, в этом порядке, как в списках.
+  const top = head && !inline ? ["search", "share"].flatMap((icon) => items.filter((i) => i.icon === icon)) : [];
+  const { items: all, spots } = place(items.filter((i) => !top.includes(i)));
   const side = all.findIndex((i) => i.danger || i.main);
   const bar = (
     <div className="m-bar" data-dock="" data-inline={inline || !slot || undefined} data-form={form || undefined} data-spots={spots ? "" : undefined} role="group" aria-label={tr("m.actions")}>
@@ -94,10 +95,13 @@ export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
   );
   return (
     <>
-      {share && head &&
+      {top.length > 0 &&
+        head &&
         createPortal(
           <span data-share>
-            <IconBtn icon="share" label={tr("kit.share")} onClick={() => run(share)} />
+            {top.map((i) => (
+              <IconBtn key={i.icon} icon={i.icon} label={i.icon === "share" ? tr("kit.share") : i.label} onClick={() => run(i)} />
+            ))}
           </span>,
           head,
         )}

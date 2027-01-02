@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionRow, Banner, Button, ConfirmDialog, CountStepper, EmptyPart, FormPanel, FormTabs, PickAll, PickHead, ProgressBar, usePhone, useRowPick, type MoreItem, type PhoneGoods } from "@retail/ui-kit";
+import { ActionRow, Banner, Button, ConfirmDialog, CountStepper, EmptyPart, FindField, FormPanel, FormTabs, PickAll, PickHead, ProgressBar, usePhone, useRowPick, type MoreItem, type PhoneGoods } from "@retail/ui-kit";
 import { api, type InventoryFound, type InventoryLine, type InventoryPlace, type InventoryView } from "../../../api/client";
 import { noText } from "../../../app/docNumber";
 import { tr } from "../../../i18n";
@@ -221,7 +221,8 @@ export function CountPhone({
 }
 
 function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }: { env: StockEnv; place: NonNullable<InventoryView["current"]>; units: Units; messages: ReactNode; scan: MoreItem[]; run: RunStep; onClear: () => void; onClose: () => void }) {
-  const Goods = usePhone()?.Goods;
+  const phone = usePhone();
+  const Goods = phone?.Goods;
   const [find, setFind] = useState(false);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<InventoryFound[] | null>(null);
@@ -287,7 +288,7 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
     >
       {find ? (
         <div className="uk-gp" data-no-dirty>
-          <input type="search" className="uk-gp__q" aria-label={tr("inventory.find_no_barcode")} placeholder={tr("common.search_placeholder")} value={q} autoFocus onChange={(e) => setQ(e.target.value)} />
+          <FindField label={tr("inventory.find_no_barcode")} value={q} onChange={setQ} onScan={phone?.scan} />
           {found?.length === 0 && <p className="uk-gp__none">{tr("kit.nothing_found")}</p>}
           {Goods && found && <Goods rows={found.map((p) => ({ key: p.sku_id, title: goodsName(p), sub: p.article, value: "", photo: null, tag: here(p.sku_id) ? tr("inventory.here_n", { n: here(p.sku_id) }) : undefined, tone: "ok", onClick: () => add(p.sku_id, 1) }))} />}
         </div>

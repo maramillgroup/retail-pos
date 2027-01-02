@@ -152,6 +152,8 @@ export const kk: Record<KitKey, string> = {
   "kit.choose": "Таңдаңыз…",
   "kit.send_file": "Сақтау немесе жіберу",
   "kit.send_or_print": "Басып шығару, сақтау, жіберу",
+  "kit.find_hint": "Артикул, атауы",
+  "kit.scan_barcode": "Штрихкодты сканерлеу",
   "kit.choose_rows": "Таңдау",
   "kit.own_words": "Өз сөзіңізбен",
   "kit.pin_free": "PIN-кодсыз тексеру: код енгізу қажет емес",

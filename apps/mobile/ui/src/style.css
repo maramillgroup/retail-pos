@@ -2016,7 +2016,7 @@ ol.m-steps li {
   display: flex;
   align-items: center;
 }
-.m-head__slot:not(:empty) ~ .m-ib:last-child {
+.m-ib:has(+ .m-head__slot:not(:empty)) {
   display: none;
 }
 
