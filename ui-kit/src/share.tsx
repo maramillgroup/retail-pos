@@ -641,23 +641,26 @@ export function SheetPages({ docs, settings, storeName, storeLogo, storeLine, da
   const high = h - mt - mb - 1;
   const pieces = docs.map((d) => piecesOf(d, settings, { name: storeName, logo: storeLogo, line: storeLine }, date));
   const sig = JSON.stringify([docs, settings, storeName, Boolean(storeLogo), storeLine]);
-  const [layout, setLayout] = useState<Layout | null>(null);
+  const [layout, setLayout] = useState<(Layout & { docs: SheetDoc[]; pieces: Piece[][] }) | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const ready = layout?.sig === sig ? layout : null;
   // До показа: окно сразу рисует готовые страницы, а печать не уходит раньше них.
   useLayoutEffect(() => {
-    if (!ready && box.current) setLayout({ sig, ...measure(box.current, pieces, (high - FOOT_MM - SPARE_MM) * PX_MM) });
+    if (!ready && box.current) setLayout({ sig, docs, pieces, ...measure(box.current, pieces, (high - FOOT_MM - SPARE_MM) * PX_MM) });
   });
-  const all = ready?.pages.length ?? 0;
+  // Пока считается новая раскладка, остаются прежние листы: убрать их — просмотр прыгнул бы в начало.
+  const shown = ready ? { ...ready, docs, pieces } : layout;
+  const all = shown?.pages.length ?? 0;
   const count = useContext(PageCount);
   useEffect(() => {
     count(all);
     return () => count(0);
   }, [count, all]);
   const cls = `uk-a4 uk-a4--page${land ? " uk-a4--land" : ""}`;
-  if (!ready) {
-    // Не внутри `body`: там действует масштаб экрана, и миллиметры были бы не миллиметрами.
-    return createPortal(
+  // Не внутри `body`: там действует масштаб экрана, и миллиметры были бы не миллиметрами.
+  const measuring =
+    !ready &&
+    createPortal(
       <div ref={box} className="uk-paper-file uk-print-area--sheet" aria-hidden="true" style={{ width: `${w - ml - mr}mm` }}>
         {pieces.map((ps, d) => (
           <div key={d} className={cls}>
@@ -669,20 +672,20 @@ export function SheetPages({ docs, settings, storeName, storeLogo, storeLine, da
       </div>,
       document.documentElement,
     );
-  }
   return (
     <>
-      {ready.pages.map((p, i) => {
+      {measuring}
+      {shown?.pages.map((p, i) => {
         // Ширина листа на бумаге — точно в мм: без неё macOS печатает на 6,7 % крупнее, на страницу входит 240 мм
         // вместо 257, и после каждого листа идёт лишняя страница (замер в «Печать и файлы на macOS»).
         const sheet = (
           <div key={i} className={cls} style={preview ? { width: `${w}mm`, minHeight: `${h}mm`, padding: `${mt}mm ${mr}mm ${mb + 1}mm ${ml}mm` } : { width: `${w - ml - mr}mm`, minHeight: `${high}mm` }}>
             {p.spans.map((s) => (
-              <PieceView key={s.piece} piece={pieces[p.doc][s.piece]} from={s.from} to={s.to} widths={ready.widths.get(`${p.doc}:${s.piece}`)} />
+              <PieceView key={s.piece} piece={shown.pieces[p.doc][s.piece]} from={s.from} to={s.to} widths={shown.widths.get(`${p.doc}:${s.piece}`)} />
             ))}
             {all > 1 && (
               <div className="uk-a4__foot">
-                <span>{docs[p.doc].title}</span>
+                <span>{shown.docs[p.doc].title}</span>
                 <span>{tr("kit.page_of", { page: i + 1, pages: all })}</span>
               </div>
             )}
