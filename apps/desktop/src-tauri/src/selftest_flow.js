@@ -66,8 +66,8 @@
         "Дарья в списке",
       )
     ).click();
+    // Четвёртая цифра входит сама (ADR-0118).
     for (const d of P.pin) await press(d);
-    await press("Войти");
     await until(() => document.querySelector('nav[aria-label="Главное меню"]'), "главное меню");
     // Меню уже на экране, но каркас окна ещё не подключил свои обработчики: его первое действие ставит адрес
     // «#/home» и затирает переход, нажатый в эти миллисекунды. Человек так быстро не нажмёт — ждём этот адрес.
@@ -80,6 +80,8 @@
   async function labelPaper(paper) {
     const name = "Размер этикеток в принтере";
     window.location.hash = "#/settings/print";
+    // Вкладка «Этикетки» — внутри «Печати», рядом с «Чеками» и «Документами».
+    await press("Этикетки");
     const line = await until(() => [...document.querySelectorAll("button.uk-nset-ev__name")].find((b) => text(b).startsWith(name)), `строка «${name}»`);
     if (line.getAttribute("aria-expanded") !== "true") line.click();
     const option = await until(
@@ -106,7 +108,7 @@
     // Этикетки по проведённой приёмке.
     await stock("Приёмка");
     const posted = await until(
-      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведён") && r.querySelector("a.uk-rowlink")),
+      () => [...document.querySelectorAll("tbody tr")].find((r) => text(r).includes("Проведена") && r.querySelector("a.uk-rowlink")),
       "проведённая приёмка в списке",
     );
     posted.querySelector("a.uk-rowlink").click();
