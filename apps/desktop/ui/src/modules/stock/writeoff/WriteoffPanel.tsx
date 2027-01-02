@@ -182,12 +182,21 @@ export function WriteoffPanel({
     } catch {
       return setError(noBarcodeText(code, tr("common.barcode_not_found_search", { q: code })));
     }
+    // Отмечают несколько — скан отмечает ещё один; размеры уже задают — встаёт к ним.
+    if (picking && !many && picked.size > 0) {
+      if (!goods.goods?.some((g) => g.product_id === b.product_id)) return setError(tr("common.nothing_in_stock"));
+      return setPicked((ids) => new Set([...ids, b.product_id]));
+    }
     if (product && b.product_id !== product.product_id) return setError(tr("common.other_product_scanned"));
     let p = product;
     if (!p) {
       const c = await api.product(session, b.product_id);
       p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
       if (!p) return setError(tr("writeoff.zero_stock_named", { c: c.name }));
+      if (many) {
+        if ((p.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0) <= 0) return setError(tr("writeoff.zero_stock_named", { c: c.name }));
+        return setAdded({ product: p, skuId: b.sku_id });
+      }
       setProduct(p);
     }
     const left = p.skus.find((s) => s.sku_id === b.sku_id)?.qty ?? 0;
@@ -214,6 +223,7 @@ export function WriteoffPanel({
   const goods = useGoods(session, phone !== null && mode.kind === "add" && !product);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [many, setMany] = useState<SizedGoods[] | null>(null);
+  const [added, setAdded] = useState<{ product: StockProduct; skuId: string } | null>(null);
   const [leaving, setLeaving] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const back = () => {
@@ -335,6 +345,8 @@ export function WriteoffPanel({
       <WriteoffMany
         choices={choices}
         items={many}
+        added={added}
+        error={error}
         count={many.length}
         onSave={(reason_id, reason_text, items) =>
           onSaveMany(
@@ -351,7 +363,11 @@ export function WriteoffPanel({
             })),
           )
         }
-        onClose={() => setMany(null)}
+        onClose={() => {
+          setMany(null);
+          setAdded(null);
+          setError(null);
+        }}
       />
     );
   return (

@@ -640,7 +640,11 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           count={changing.keys.length}
           onSave={(reason_id, reason_text) => {
             const groups = byKey(lines, groupKey).filter((ls) => changing.keys.includes(groupKey(ls[0]))).map((ls) => groupOf(ls[0]));
-            for (const g of groups) setGroup(g, { ...g, reason_id, reason_text });
+            // Строка с этой причиной уже есть — к ней прибавляются остальные, сама она не меняется.
+            for (const g of groups) {
+              const next = { ...g, reason_id, reason_text };
+              if (groupKey(next) !== groupKey(g)) setGroup(g, next);
+            }
             setNote(tr("stock.changed_goods", { goods: countGoods(groups.length) }));
             changing.done();
             setChanging(null);

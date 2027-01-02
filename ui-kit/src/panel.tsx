@@ -47,6 +47,8 @@ export function SidePanel({
   error,
   place = "side",
   onCancel,
+  asks = true,
+  saved,
   below,
   dock,
   step,
@@ -59,6 +61,10 @@ export function SidePanel({
   place?: PanelPlace;
   /** «Отмена» и Esc: вернуться к просмотру той же страницы. Без него — закрыть, как «Назад». */
   onCancel?: () => void;
+  /** `false` — «Назад» ведёт на шаг внутри формы, и набранное остаётся: вопроса нет. */
+  asks?: boolean;
+  /** Каждое нажатие сервер сохраняет сразу («−» и «+» счёта места): при выходе терять нечего. */
+  saved?: boolean;
   /** На странице под полями: показатели и таблица («Приёмки» поставщика). */
   below?: ReactNode;
   /**
@@ -87,16 +93,16 @@ export function SidePanel({
   // щелчок мимо и «Отмена» спрашивают одинаково во всех панелях. `dirty` — если форма знает точнее.
   const [touched, setTouched] = useState(false);
   // Только просмотр (без «Отмены») — менять нечего: закрывается без вопроса, даже после щелчка по фото.
-  const changed = cancel && (Boolean(dirty) || touched);
+  const changed = cancel && !saved && (Boolean(dirty) || touched);
   const self = useRef<HTMLElement>(null);
   const leave = useRef(onClose);
   const go = useCallback(
     (to: () => void) => {
       leave.current = to;
-      if (changed) setAsking(true);
+      if (changed && asks) setAsking(true);
       else to();
     },
-    [changed],
+    [changed, asks],
   );
   const tryClose = useCallback(() => go(onCancel ?? onClose), [go, onCancel, onClose]);
   const page = place === "page";

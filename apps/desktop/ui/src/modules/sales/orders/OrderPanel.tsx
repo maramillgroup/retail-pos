@@ -34,7 +34,7 @@ import { exactGoods, goodsArticles } from "../../stock/goods";
 import { tr } from "../../../i18n";
 import { countGoods, countPairs, sizesText } from "../../stock/docSteps";
 import { GoodsPick, LeavePicked, pickTools, useGoods } from "../../stock/GoodsPick";
-import { SizesMany, countOf, sizedOf, type SizedGoods } from "../../stock/SizesMany";
+import { SizesMany, countOf, scannedInto, sizedOf, type SizedGoods } from "../../stock/SizesMany";
 import { freeOf } from "../../stock/kinds";
 import { CHANNELS, DELIVERIES, orderNo } from "./model";
 
@@ -73,10 +73,13 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
   const [adding, setAdding] = useState(!view);
   const [find, setFind] = useState(false);
   const [sized, setSized] = useState<SizedGoods[] | null>(null);
+  /** На странице размеров уже что-то набрали. */
+  const [sizedNew, setSizedNew] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState(false);
   const [tried, setTried] = useState(false);
   const [badQty, setBadQty] = useState<string[]>([]);
+  const phone = usePhone();
   const lock = useRef(onLock);
   lock.current = onLock;
   const fail = (e: unknown, fallback: string) => {
@@ -105,10 +108,20 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
       const b = await api.barcode(session, code);
       const p = (await api.searchProducts(session, code)).find((x) => x.skus.some((s) => s.sku_id === b.sku_id));
       const s = p?.skus.find((x) => x.sku_id === b.sku_id);
-      if (p && s) {
+      if (p && s && sized) {
+        // Размеры уже задают — товар встаёт к ним.
+        if (freeFor(s) <= 0) return setError(tr("orders.nothing_free"));
+        setError(null);
+        setSizedNew(true);
+        setSized((xs) => xs && scannedInto(xs, p, s.sku_id, freeFor(s)));
+      } else if (p && picking && picked.size > 0) {
+        // Отмечают несколько — скан отмечает ещё один.
+        if (!list.goods?.some((g) => g.product_id === p.product_id)) return setError(tr("orders.nothing_free"));
+        setError(null);
+        setPicked((ids) => new Set([...ids, p.product_id]));
+      } else if (p && s) {
         add(p, s);
         setAdding(false);
-        setSized(null);
         setScanned(s.sku_id);
       } else setError(tr("common.nothing_in_stock"));
     } catch (e) {
@@ -117,7 +130,8 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
     }
   };
   const last = f.lines.find((l) => l.sku_id === scanned);
-  useScanner((code) => void scan(code), true, undefined, 3, error ?? (last ? `${[last.name, last.size].filter(Boolean).join(", ")} × ${last.qty}` : null));
+  const marked = phone !== null && adding && !sized && picked.size > 0 ? tr("promos.picked", { count: picked.size }) : null;
+  useScanner((code) => void scan(code), true, undefined, 3, error ?? marked ?? (last ? `${[last.name, last.size].filter(Boolean).join(", ")} × ${last.qty}` : null));
 
   const body = JSON.stringify(f.lines.map((l) => ({ sku_id: l.sku_id, qty: l.qty })));
   useEffect(() => {
@@ -169,7 +183,6 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
   };
 
   // Телефон (ADR-0149): сначала товары — выбор, размеры, — потом покупатель и «Создать».
-  const phone = usePhone();
   const picking = phone !== null && adding && !sized;
   const list = useGoods(session, phone !== null);
   const freeFor = (x: StockSku) => Math.max(0, freeOf(x) + (initial.lines.find((l) => l.sku_id === x.sku_id)?.qty ?? 0));
@@ -183,6 +196,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
       if (free.length === 0) return setError(tr(found.length ? "orders.nothing_free" : "common.nothing_in_stock"));
       setTried(false);
       setBadQty([]);
+      setSizedNew(false);
       setSized(free);
     } catch (e) {
       fail(e, tr("orders.goods_failed"));
@@ -214,14 +228,14 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
   };
   const pick = useRowPick(f.lines.map((l) => l.sku_id));
   const choosing = phone !== null && tab === "goods" && pick.on !== null;
-  const [undo, setUndo] = useState<Line[] | null>(null);
+  const [undo, setUndo] = useState<{ line: Line; at: number }[] | null>(null);
   useEffect(() => {
     if (!undo) return;
     const t = window.setTimeout(() => setUndo(null), 10_000);
     return () => window.clearTimeout(t);
   }, [undo]);
   const drop = (keys: string[]) => {
-    setUndo(f.lines);
+    setUndo(f.lines.flatMap((line, at) => (keys.includes(line.sku_id) ? [{ line, at }] : [])));
     setLines((ls) => ls.filter((l) => !keys.includes(l.sku_id)));
     pick.stop();
   };
@@ -293,7 +307,16 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
           <Button
             variant="text"
             onClick={() => {
-              setLines(() => undo);
+              // Удалённое — на своё место; добавленное за это время остаётся.
+              setLines((ls) => {
+                const next = [...ls];
+                for (const { line, at } of undo) {
+                  const i = next.findIndex((l) => l.sku_id === line.sku_id);
+                  if (i >= 0) next[i] = { ...next[i], qty: next[i].qty + line.qty };
+                  else next.splice(at, 0, line);
+                }
+                return next;
+              });
               setUndo(null);
             }}
           >
@@ -344,6 +367,7 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(initial)}
       total={sized ? countPairs(sized.reduce((a, x) => a + countOf(x), 0)) : !picking && !choosing && quote && f.lines.length ? formatMoney(quote.total) : undefined}
+      asks={sized ? sizedNew : !picking && !choosing}
       onCancel={picking || sized ? leaveStep : choosing ? pick.stop : undefined}
       dockStart={choosing ? [{ icon: "trash", label: tr("common.delete"), danger: true, disabled: !pick.on?.length, title: tr("stock.pick_first"), onClick: () => drop(pick.on ?? []) }] : picking || (phone && !sized && tab === "goods") ? [...tools, ...(picking ? [] : [{ icon: "plusBold" as const, label: tr("common.add_product"), onClick: openList }])] : undefined}
       primary={
@@ -384,7 +408,10 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
           onStay={() => setLeaving(false)}
         />
       )}
-      {sized && <SizesMany items={sized} room={freeFor} qtyHead={tr("orders.in_order")} missing={tried} onChange={setSized} onInvalid={(sku, on) => setBadQty((b) => (on === b.includes(sku) ? b : on ? [...b, sku] : b.filter((k) => k !== sku)))} />}
+      {sized && <SizesMany items={sized} room={freeFor} qtyHead={tr("orders.in_order")} missing={tried} onChange={(xs) => {
+            setSizedNew(true);
+            setSized(xs);
+          }} onInvalid={(sku, on) => setBadQty((b) => (on === b.includes(sku) ? b : on ? [...b, sku] : b.filter((k) => k !== sku)))} />}
       {phone && !picking && !sized && tab === "goods" && phoneLines}
       {phone && !picking && !sized && tab === "data" && !f.lines.length && <EmptyPart title={tr("stock.goods_missing")} text={tr("orders.goods_missing_hint")} icon="plusBold" action={tr("common.add_product")} onClick={openList} />}
       {!phone && (

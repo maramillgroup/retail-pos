@@ -267,7 +267,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   return (
     <DocumentScreen
       header={
-        !(phone && open) && <DocHeader
+        // Действие из списка («Поделиться», «Отменить») выполняет шапка — ей нужно быть и тогда, когда экран не виден.
+        !(phone && open && !phone.act) && <DocHeader
           title={title}
           status={<StatusPill kind={doc.reviews_open ? "warn" : (STATUS_PILL[status] ?? "info")}>{doc.reviews_open ? rowStatus(doc) : (STATUS_TEXT[status] ?? status)}</StatusPill>}
           meta={metaText(doc)}

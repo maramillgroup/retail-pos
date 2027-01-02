@@ -122,7 +122,7 @@ async fn add_goods(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Js
 }
 
 async fn remove(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>, Json(b): Json<InventorySku>) -> View {
-    Ok(Json(s::remove(&a.db, &ctx, id, b.sku_id).await?))
+    Ok(Json(s::remove(&a.db, &ctx, id, b.sku_id, b.qty).await?))
 }
 
 async fn undo(State(a): State<AppState>, ctx: Ctx, Path(id): Path<Uuid>) -> View {

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { actions, add, bottom, docStep, leave, lockedScreen, login, newPin, opener, person, readSeed, register, swipe, tile, typePin } from "../e2e/helpers";
+import { actions, add, bottom, docStep, finish, leave, leftTop, lockedScreen, login, newPin, opener, person, pickGoods, readSeed, register, swipe, tile, typePin } from "../e2e/helpers";
 import { fakeSafeArea, Looker, watchFocus } from "./look";
 
 // Каждый экран, окно и форма телефона — на наборе телефонов и во всех темах. Группы независимы: у каждой свой телефон.
@@ -107,7 +107,7 @@ const seenFields = new Set<string>();
 /** Значки шапки: каждый открывает окно, лист или форму. */
 async function tools(at0: { page: Page; see: Looker }, screen: string) {
   const { page, see } = at0;
-  const names = await page.locator(".m-head__tools button:not(:disabled)").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") ?? ""));
+  const names = await page.locator(".m-head__tools button:not(:disabled)").and(page.locator(":not(.m-finish > *)")).evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") ?? ""));
   const at = page.url();
   for (const name of names) {
     if (!name || /Сканировать|Поиск|Уведомления/.test(name)) continue;
@@ -179,6 +179,8 @@ async function section(at: Parameters<Step>[0], name: string, hash: string, page
       if (page.url().includes("product=")) await expect(page.locator(".uk-sp-bg").last()).toBeVisible();
       if (page.url() !== card || (await dialogs(page).count())) await see.look(`${name} › ${p} › ${act}`);
       await closeAll(page);
+      // Документ закрывает свои страницы шагом назад: пусть закончит до перехода.
+      await page.waitForTimeout(400);
       await open("#/home");
       await open(new URL(card).hash);
       await page.waitForTimeout(200);
@@ -437,43 +439,53 @@ group("docs", "документы по шагам: приёмка, списан�
       await closeAll(page);
     }
     await add(page, name);
-    const steps = page.getByRole("navigation", { name: "Шаги документа" });
-    await expect(steps).toBeVisible();
-    await page.waitForTimeout(300);
-    const take = page.getByRole("button", { name: "Продолжить здесь" });
-    if (await take.count()) {
-      await see.look(`${name}: начат на другом устройстве`);
-      await take.click();
-      await page.waitForTimeout(300);
-      if (await dialogs(page).count()) await page.getByRole("dialog").last().getByRole("button", { name: "Продолжить здесь" }).click();
-      await expect(take).toHaveCount(0);
-    }
-    for (const s of await steps.getByRole("button").evaluateAll((all) => all.map((e) => e.lastChild?.textContent ?? ""))) {
-      await docStep(page, s).click();
-      await form(at, `${name}: ${s}`);
-    }
-    await docStep(page, "Товары").click();
-    await actions(page).getByRole("button", { name: "Добавить товар" }).click();
-    if (list === "receipts") {
-      await see.look(`${name}: чем добавить`);
-      await page.getByRole("dialog", { name: "Добавить" }).getByRole("button", { name: "Добавить товар" }).click();
-    }
+    // Новый документ открывает «Добавить товар» (ADR-0149).
+    await expect(page.locator(".uk-sp")).toBeVisible();
     await form(at, `${name}: добавить товар`);
-    // Товар выбран: таблица размеров, цены (замечания 1102, 1106).
-    const find = page.locator(".uk-sp input[type=search], .uk-sp__find-row input").first();
-    if (await find.count()) {
-      await find.fill("туфли");
-      const hit = page.getByRole("option").first();
-      await hit.waitFor();
-      await hit.click();
+    if (list !== "receipts") {
+      // Отмечены два товара: размеры или цена всем сразу.
+      const goods = page.locator(list === "writeoffs" ? ".uk-sp .m-ck" : ".uk-sp .m-row");
+      for (const i of [0, 1]) await goods.nth(i).click();
+      await see.look(`${name}: отмечены товары`);
+      await finish(page).click();
+      await form(at, `${name}: несколько товаров`);
+      await leftTop(page).click();
+      // Вернулись к выбору: отметки прежние, снимаем и открываем один товар.
+      for (const i of [0, 1]) await goods.nth(i).click();
+      await pickGoods(page, "туфли");
       await expect(page.locator(".uk-szt, .uk-rv-price").first()).toBeVisible();
       await form(at, `${name}: товар выбран`);
     }
-    await closeAll(page);
+    for (let i = 0; i < 4 && (await page.locator(".uk-sp").count()); i++) {
+      await leftTop(page).click();
+      await page.waitForTimeout(200);
+      // Отмеченное не потеряно: «Добавить выбранные товары?».
+      const drop = page.getByRole("button", { name: "Не добавлять" });
+      if (await drop.count()) await drop.click();
+    }
+    const steps = page.getByRole("navigation", { name: "Разделы документа" });
+    await expect(steps).toBeVisible();
+    for (const s of ["Данные", "Товары"]) {
+      await docStep(page, s).click();
+      await form(at, `${name}: ${s}`);
+    }
+    // Черновик с товарами: строки, выбор нескольких, данные.
+    await open(`#/stock/${list}`);
+    const filled = page.locator(".m-rows .m-row", { hasText: "Черновик" }).filter({ hasText: /пар/ });
+    if (await filled.count()) {
+      await filled.first().click();
+      await expect(page.locator(".m-steps .m-row").first()).toBeVisible();
+      await see.look(`${name}: черновик с товарами`);
+      await hold(page, page.locator(".m-steps .m-row").first());
+      await see.look(`${name}: выбор товаров`);
+      await leftTop(page).click();
+      await docStep(page, "Данные").click();
+      await see.look(`${name}: данные черновика`);
+    }
     if (list !== "receipts") continue;
     // Загрузка из Excel: файл, столбцы, строки, итог с кнопкой (замечание 1149).
-    await actions(page).getByRole("button", { name: "Добавить товар" }).click();
-    await page.getByRole("dialog").getByText("Загрузить из Excel").click();
+    await open(`#/stock/${list}`);
+    await add(page, "Новая приёмка из Excel");
     await expect(page.getByText("Скачайте шаблон")).toBeVisible();
     await see.look(`${name}: из Excel`);
     const csv = ["Название;Категория;Группа;Размеры;Цена продажи", "Туфли из файла;Обувь;Проверка;36, 37×2;20000", "Туфли без цены;Обувь;Проверка;38;"].join("\n");
@@ -489,6 +501,20 @@ group("docs", "документы по шагам: приёмка, списан�
     await see.look(`${name}: строки не добавились`);
     await page.unroute("**/import");
   }
+});
+
+group("order", "новый заказ: товары, размеры, данные", async (at) => {
+  const { page, see, open } = at;
+  await open("#/sales/orders?new=1");
+  await page.locator(".uk-sp .m-ck").first().click();
+  await see.look("Новый заказ: отмечен товар");
+  await finish(page).click();
+  await form(at, "Новый заказ: размеры");
+  await page.locator(".uk-stepper__btn").nth(1).click();
+  await finish(page).click();
+  await form(at, "Новый заказ: товары");
+  await page.locator(".uk-ftabs button").nth(1).click();
+  await form(at, "Новый заказ: данные");
 });
 
 group("rows", "вид списков: поля строки, все поля сразу, выбор черновиков", async ({ page, see, open }) => {

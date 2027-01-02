@@ -188,3 +188,44 @@ test("инвентаризация: камера вместо сканера с�
   await actions(page).getByRole("button", { name: "Отменить счёт" }).click();
   await sign();
 });
+
+test("пустая приёмка: «Загрузить из Excel» видно сразу, пока товаров нет", async () => {
+  await create("receipts", "Новая приёмка");
+  await expect(page.getByRole("button", { name: "Загрузить из Excel" })).toBeVisible();
+  await step("Данные").click();
+  await expect(page.getByRole("button", { name: "Загрузить из Excel" })).toBeVisible();
+});
+
+test("«Переоценить» в карточке открывает цену этого товара, а не выбор", async () => {
+  await open("#/stock/products");
+  const row = page.locator(".m-rows .m-row").filter({ hasText: /\d пар/ }).first();
+  await row.click();
+  await expect(page.locator(".m-price")).toBeVisible();
+  await actions(page).getByRole("button", { name: "Переоценить" }).click();
+  await expect(page.locator(".uk-sp").getByLabel("Новая цена", { exact: true })).toBeVisible();
+  await expect(page.locator(".uk-gp")).toHaveCount(0);
+});
+
+test("заказ: «Отменить» у удалённого возвращает его и не трогает добавленное после", async () => {
+  await open("#/sales/orders");
+  await add(page, "Новый заказ");
+  const form = page.locator(".uk-sp");
+  const take = async (i: number) => {
+    await form.locator(".uk-gp .m-row").nth(i).click();
+    await form.getByRole("button", { name: /^Больше/ }).first().click();
+    await finish(page).click();
+  };
+  await take(0);
+  const lines = form.locator(".m-rows .m-row");
+  await expect(lines).toHaveCount(1);
+  const first = await lines.first().innerText();
+  await swipe(page, lines.first(), -260);
+  const gone = form.getByRole("button", { name: "Удалить", exact: true });
+  if (await gone.count()) await gone.first().click();
+  await expect(form.getByText("Удалено")).toBeVisible();
+  await form.getByRole("button", { name: "Добавить товар" }).last().click();
+  await take(1);
+  await form.locator(".uk-undo").getByRole("button", { name: "Отменить" }).click();
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toContainText(first.split("\n")[0] ?? "");
+});

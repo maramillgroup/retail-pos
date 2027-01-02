@@ -219,7 +219,7 @@ export function CountPhone({
           onClose={() => setChoosing(false)}
         />
       )}
-      {inPlace && current && <PlacePage env={env} place={current} units={units} messages={messages} scan={scan} run={run} onClear={() => setClearing([current.location_id])} onClose={leavePlace} />}
+      {inPlace && current && <PlacePage key={current.location_id} env={env} place={current} units={units} messages={messages} scan={scan} run={run} onClear={() => setClearing([current.location_id])} onClose={leavePlace} />}
     </>
   );
 }
@@ -260,20 +260,21 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
     setQ("");
   };
   const add = (sku_id: string, n: number) => void run("add", { sku_id, qty: n }, "");
-  const drop = (keys: string[]) => {
+  const drop = async (keys: string[]) => {
     const lines = place.lines.filter((l) => keys.includes(l.sku_id));
-    setUndo(lines);
     pick.stop();
-    for (const l of lines) void run("remove", { sku_id: l.sku_id }, "");
+    const gone = await Promise.all(lines.map((l) => run("remove", { sku_id: l.sku_id }, "")));
+    // «Вернуть» — только то, что действительно удалилось.
+    const back = lines.filter((_, i) => gone[i]);
+    if (back.length) setUndo(back);
   };
   const less = (l: InventoryLine) => {
-    if (l.qty === 1) return drop([l.sku_id]);
-    void run("remove", { sku_id: l.sku_id }, "");
-    add(l.sku_id, l.qty - 1);
+    if (l.qty === 1) return void drop([l.sku_id]);
+    void run("remove", { sku_id: l.sku_id, qty: 1 }, "");
   };
   const here = (sku: string) => place.lines.find((l) => l.sku_id === sku)?.qty ?? 0;
   const dock: MoreItem[] = pick.on
-    ? [{ icon: "trash", label: tr("common.delete"), danger: true, disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => drop(pick.on ?? []) }]
+    ? [{ icon: "trash", label: tr("common.delete"), danger: true, disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => void drop(pick.on ?? []) }]
     : [
         { icon: "search", label: tr("stock.find_goods"), on: find, onClick: () => (find ? close() : setFind(true)) },
         ...scan,
@@ -284,6 +285,7 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
       doc
       place="page"
       step={!pick.on}
+      saved
       title={pick.on ? tr("kit.selected_count", { selected: pick.on.length }) : tr("inventory.place_named", { place: place.location_code })}
       subtitle={pick.on ? undefined : qty || tr("inventory.nothing_yet")}
       onClose={onClose}
@@ -332,7 +334,7 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
                   fresh: l.sku_id === place.last_sku,
                   picked: pick.on ? pick.has(l.sku_id) : undefined,
                   left: [{ key: "pick", label: tr("kit.choose_rows"), icon: "readAll", tone: "main", run: () => pick.start(l.sku_id) }],
-                  right: [{ key: "drop", label: tr("common.delete"), icon: "trash", tone: "bad", run: () => drop([l.sku_id]) }],
+                  right: [{ key: "drop", label: tr("common.delete"), icon: "trash", tone: "bad", run: () => void drop([l.sku_id]) }],
                   onHold: () => pick.start(l.sku_id),
                   onClick: pick.on ? () => pick.toggle(l.sku_id) : undefined,
                   control: pick.on ? undefined : <CountStepper label={goodsName(l)} qty={l.qty} removeLabel={tr("inventory.remove_line", { goods: goodsName(l) })} onLess={() => less(l)} onMore={() => add(l.sku_id, 1)} />,

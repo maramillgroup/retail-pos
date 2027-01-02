@@ -336,6 +336,10 @@ pub struct InventoryAdd {
 #[ts(export)]
 pub struct InventorySku {
     pub sku_id: Uuid,
+    /// Сколько убрать; без него — весь размер.
+    #[serde(default)]
+    #[ts(optional)]
+    pub qty: Option<i32>,
 }
 
 /// Вернуться от сверки к счёту. `skus` — «Пересчитать выбранные»: места, где их посчитали, и основные считаются

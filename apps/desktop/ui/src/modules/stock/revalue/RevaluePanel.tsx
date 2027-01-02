@@ -260,6 +260,13 @@ export function RevaluePanel({
       if (b.product_id !== product.product_id) setError(tr("common.other_product_scanned"));
       return;
     }
+    // Отмечают несколько — скан отмечает ещё один, и на странице общей цены тоже.
+    if (picking && picked.size > 0) {
+      const row = goods.goods?.find((g) => g.product_id === b.product_id);
+      if (!row) return setError(tr("common.nothing_in_stock"));
+      setPicked((ids) => new Set([...ids, row.product_id]));
+      return setMany((rows) => (rows && !rows.includes(row) ? [...rows, row] : rows));
+    }
     const c = await api.product(session, b.product_id);
     const p = (await api.searchProducts(session, c.article)).find((x) => x.product_id === b.product_id) ?? null;
     if (!p || p.skus.every((s) => s.qty <= 0)) return setError(tr("revalue.zero_stock", { c: c.name }));

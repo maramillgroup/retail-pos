@@ -53,7 +53,7 @@ export function GroupPrice({ session, goods, reasons, step, onSave, onClose }: {
           reason_id: reason,
           comment: null,
           photo_file_ids: [],
-          qty: Object.fromEntries(g.sizes.filter((s) => s.qty > 0).map((s) => [s.sku_id, s.qty])),
+          qty: Object.fromEntries(g.sizes.map((s) => [s.sku_id, s.qty])),
         })),
       );
     } catch (x) {

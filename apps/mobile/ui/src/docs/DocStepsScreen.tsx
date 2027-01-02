@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, EmptyPart, FormTabs, PickAll, PickHead, useRowPick, type MoreItem } from "@retail/ui-kit";
 import { countGoods, type DocStepRow, type DocSteps } from "@desktop/modules/stock/docSteps";
+import { hashParam } from "@desktop/modules/stock/kinds";
 import { HeadSub } from "../app/DesktopScreen";
 import { useEnv } from "../app/env";
 import { GoodsRow } from "../app/kit";
@@ -54,7 +55,8 @@ export function DocStepsScreen(d: DocSteps) {
   const start = useRef<() => void>(() => undefined);
   start.current = () => {
     const key = window.location.hash;
-    if (!editable || !none || busy || greeted.has(key)) return;
+    // Пришли с товаром или штрихкодом (из карточки, со сканера) — его открывает сам документ.
+    if (!editable || !none || busy || greeted.has(key) || hashParam(key, "product") || hashParam(key, "code")) return;
     greeted.add(key);
     onAdd();
   };
@@ -109,7 +111,20 @@ export function DocStepsScreen(d: DocSteps) {
             ]
           : [...(drop ? [{ ...drop, danger: true }] : []), ...(d.post && !none ? [{ icon: "check" as const, label: tr("common.post"), main: true, onClick: post }] : [])]),
       ];
-  const empty = (title: string, text: string) => <EmptyPart title={title} text={text} icon="plusBold" action={tr("common.add_product")} onClick={editable ? () => onAdd() : undefined} />;
+  const loads = editable && (excel || d.kind === "receipts") && (
+    <div className="m-gap">
+      <Block>
+        {excel && <Line icon="file" title={excel.label} onClick={() => (window.location.hash = excel.href ?? "")} />}
+        {d.kind === "receipts" && env.can("ai.chat") && <Line icon="photo" title={tr("m.add_by_photo")} onClick={() => void receiptByPhoto(env)} />}
+      </Block>
+    </div>
+  );
+  const empty = (title: string, text: string) => (
+    <>
+      <EmptyPart title={title} text={text} icon="plusBold" action={tr("common.add_product")} onClick={editable ? () => onAdd() : undefined} />
+      {loads}
+    </>
+  );
   return (
     <PhotosShown.Provider value={photos}>
       <div className="m-steps">
@@ -155,14 +170,7 @@ export function DocStepsScreen(d: DocSteps) {
                 ))}
               </div>
             )}
-            {editable && (excel || d.kind === "receipts") && (
-              <div className="m-gap">
-                <Block>
-                  {excel && <Line icon="file" title={excel.label} onClick={() => (window.location.hash = excel.href ?? "")} />}
-                  {d.kind === "receipts" && env.can("ai.chat") && <Line icon="photo" title={tr("m.add_by_photo")} onClick={() => void receiptByPhoto(env)} />}
-                </Block>
-              </div>
-            )}
+            {loads}
             {(d.history ?? []).length > 0 && (
               <>
                 <h2 className="m-group">{tr("common.history")}</h2>

@@ -18,6 +18,13 @@ export async function sizedOf(session: string, goods: ProductRow[], qty: Record<
 
 export const countOf = (x: SizedGoods) => Object.values(x.qty).reduce((a, b) => a + b, 0);
 
+/** Скан, пока задают размеры: новый товар встаёт в конец, у знакомого прибавляется размер — не больше, чем есть. */
+export function scannedInto(items: SizedGoods[], product: StockProduct, sku: string, max: number): SizedGoods[] {
+  const old = items.find((x) => x.product.product_id === product.product_id);
+  if (!old) return [...items, { product, qty: Object.fromEntries(product.skus.map((s) => [s.sku_id, s.sku_id === sku ? Math.min(1, max) : 0])) }];
+  return items.map((x) => (x === old ? { ...x, qty: { ...x.qty, [sku]: Math.min(max, (x.qty[sku] ?? 0) + 1) } } : x));
+}
+
 /** Телефон: размеры нескольких товаров одной страницей, друг под другом (ADR-0149). */
 export function SizesMany({ items, room, qtyHead, missing, onChange, onInvalid }: { items: SizedGoods[]; /** Сколько этого размера можно взять. */ room: (s: StockSku) => number; qtyHead: string; /** Нажали «Готово», а у товара нет количества. */ missing: boolean; onChange: (items: SizedGoods[]) => void; onInvalid: (sku: string, bad: boolean) => void }) {
   return (
@@ -31,7 +38,11 @@ export function SizesMany({ items, room, qtyHead, missing, onChange, onInvalid }
             title={`${product.name} · ${product.factory_article ?? product.article}`}
             tools={
               items.length > 1 && (
-                <IconButton label={tr("stock.drop_goods", { name: product.name })} onClick={() => onChange(items.filter((y) => y !== x))}>
+                <IconButton label={tr("stock.drop_goods", { name: product.name })} onClick={() => {
+                  // Ошибка в количестве уходит вместе с товаром.
+                  for (const s of product.skus) onInvalid(s.sku_id, false);
+                  onChange(items.filter((y) => y !== x));
+                }}>
                   <Icon name="close" size={18} strokeWidth={2} />
                 </IconButton>
               )
