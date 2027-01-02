@@ -146,7 +146,7 @@ export function GoodsPick({
             key: g.product_id,
             title: g.name,
             // Несколько — важен остаток и сколько лежит; один — его размеры и артикул.
-            sub: entire ? [sizesText(g.sizes.filter((s) => s.qty > 0).map((s) => ({ size_label: s.label, qty: s.qty }))), g.idle_days ? tr("promos.idle_for", { days: g.idle_days, forms: plural(g.idle_days, trForms("common.day_forms")) }) : ""].filter(Boolean).join(" · ") : [sizes.join(", "), g.factory_article ?? g.article].filter(Boolean).join(" · "),
+            sub: entire ? [sizesText(g.sizes.filter((s) => s.qty > 0).map((s) => ({ size_label: s.label, qty: s.qty }))), g.factory_article ?? g.article, g.idle_days ? tr("promos.idle_for", { days: g.idle_days, forms: plural(g.idle_days, trForms("common.day_forms")) }) : ""].filter(Boolean).join(" · ") : [sizes.join(", "), g.factory_article ?? g.article].filter(Boolean).join(" · "),
             value: formatMoney(g.price),
             photo: g.photo_file_id,
             tag: taken ? offTag : noteOf?.(g),

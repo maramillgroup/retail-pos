@@ -86,7 +86,7 @@ export function DocHeadPanel({ title, head, live = false, onSave, onClose }: { t
   );
   if (live) return <PanelFields label={tr("stock.head_short")}>{fields}</PanelFields>;
   return (
-    <FormPanel place="inline" title={title} subtitle={tr("stock.head_short")} onClose={onClose ?? (() => undefined)} dirty={date !== dmy(head.doc_date) || comment !== head.comment} primary={{ label: tr("kit.save"), onClick: save }}>
+    <FormPanel doc place="inline" title={title} subtitle={tr("stock.head_short")} onClose={onClose ?? (() => undefined)} dirty={date !== dmy(head.doc_date) || comment !== head.comment} primary={{ label: tr("kit.save"), onClick: save }}>
       {fields}
     </FormPanel>
   );

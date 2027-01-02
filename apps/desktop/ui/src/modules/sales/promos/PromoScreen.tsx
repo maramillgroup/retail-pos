@@ -146,6 +146,7 @@ export function PromoScreen({ env, id }: { env: StockEnv; id: string }) {
           meta={meta}
           actions={
             <DocActions
+              doc
               primary={live && <ToolButton icon="pencil" label={tr("common.edit")} text={tr("common.edit")} popup="dialog" onClick={() => setOpen("edit")} />}
               items={[
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") },

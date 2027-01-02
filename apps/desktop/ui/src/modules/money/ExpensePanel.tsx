@@ -261,6 +261,7 @@ function ExpenseForm({
 
   return (
     <FormPanel
+      doc
       place="page"
       onEdit={locked ? undefined : () => setEditing(true)}
       onCancel={id && editing ? onView : undefined}

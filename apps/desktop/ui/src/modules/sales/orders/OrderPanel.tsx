@@ -336,7 +336,9 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
 
   return (
     <FormPanel
+      doc
       place="page"
+      step={sized !== null || (picking && f.lines.length > 0)}
       title={picking ? tr("stock.pick_products") : sized ? tr("kit.sizes_and_qty") : choosing ? tr("kit.selected_count", { selected: pick.on?.length ?? 0 }) : view ? tr("orders.edit") : tr("orders.new")}
       subtitle={picking ? (picked.size ? tr("promos.picked", { count: picked.size }) : undefined) : sized ? countGoods(sized.length) : choosing ? undefined : view ? tr("orders.order_no", { no: orderNo(view.order.number) }) : undefined}
       onClose={onClose}

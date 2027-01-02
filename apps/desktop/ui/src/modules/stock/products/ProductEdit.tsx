@@ -269,6 +269,7 @@ function ProductEdit({
 
   return (
     <FormPanel
+      doc
       title={tr("common.edit_product")}
       subtitle={tr("common.price_article", { salePrice: c.name, article: c.article })}
       onClose={onClose}
@@ -478,7 +479,7 @@ export function ProductCorrect({ env, refs, id, onSaved, onClose }: { env: Stock
   }, [session, id]);
   if (data) return <ProductEdit env={env} refs={refs} data={data} onSaved={onSaved} onClose={onClose} />;
   return (
-    <FormPanel readOnly title={tr("common.edit_product")} onClose={onClose} error={error}>
+    <FormPanel doc readOnly title={tr("common.edit_product")} onClose={onClose} error={error}>
       {!error && <Skeleton />}
     </FormPanel>
   );

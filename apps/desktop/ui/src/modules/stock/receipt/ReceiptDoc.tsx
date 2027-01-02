@@ -845,6 +845,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
           // Узкое окно: «Провести» — кнопкой, остальное — в «⋯» (замечание 61 к b1.6).
           draft ? (
             <DocActions
+              doc
               primary={
                 <>
                   {editable && !fresh && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} onClick={() => setHeadPanel(true)} />}
@@ -864,7 +865,7 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
               items={menu}
             />
           ) : (
-            <DocActions items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
+            <DocActions doc items={[{ icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setShare("form") }, ...(doc.can_unpost ? [{ icon: "xCircle" as const, label: tr("common.unpost"), danger: true, onClick: () => void askUnpost() }] : [])]} />
           )
         }
       />

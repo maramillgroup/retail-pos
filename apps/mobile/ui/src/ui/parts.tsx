@@ -8,9 +8,9 @@ import { tr } from "../i18n";
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "mute";
 
-export function IconBtn({ icon, label, onClick, accent, ok, badge, disabled }: { icon: IconName; label: string; onClick: () => void; accent?: boolean; /** Завершает работу с экраном: «Провести», «Выдать» — зелёная. */ ok?: boolean; badge?: number; disabled?: boolean }) {
+export function IconBtn({ icon, label, onClick, accent, ok, badge, disabled, off }: { icon: IconName; label: string; onClick: () => void; accent?: boolean; /** Завершает работу с экраном: «Провести», «Сохранить» — в цвет темы. */ ok?: boolean; badge?: number; disabled?: boolean; /** Недоступна, но нажатие объясняет почему. */ off?: boolean }) {
   return (
-    <button type="button" className="m-ib" data-accent={accent || undefined} data-ok={ok || undefined} aria-label={label} disabled={disabled} onClick={onClick}>
+    <button type="button" className="m-ib" data-accent={accent || undefined} data-ok={ok || undefined} aria-label={label} aria-disabled={off || undefined} disabled={disabled} onClick={onClick}>
       <Icon name={icon} size={24} />
       {badge ? <span className="m-badge">{badge > 99 ? "99+" : badge}</span> : null}
     </button>
@@ -18,7 +18,7 @@ export function IconBtn({ icon, label, onClick, accent, ok, badge, disabled }: {
 }
 
 /** Шапка экрана: «Назад», название, значки действий. */
-export function Header({ title, sub, onBack, close, children }: { title: string; sub?: string; onBack?: () => void; /** Вместо стрелки — крестик: идёт выбор строк, `close` — его название. */ close?: string; children?: ReactNode }) {
+export function Header({ title, sub, onBack, close, children }: { title: string; sub?: string; onBack?: () => void; /** Вместо стрелки — крестик: идёт выбор строк, открыт черновик или форма; `close` — его название (ADR-0149). */ close?: string; children?: ReactNode }) {
   // Самое длинное слово помещается целиком: сколько бы значков ни стояло справа и какой бы крупный шрифт ни был в телефоне.
   const text = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {

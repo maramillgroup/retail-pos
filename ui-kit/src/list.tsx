@@ -472,8 +472,8 @@ export interface MoreItem {
   text?: string;
   /** Подпись внизу экрана телефона, одно короткое слово: «Отменить», «Удалить». Нет — `text` или `label`. */
   short?: string;
-  /** Телефон, низ экрана: `ok` — завершает (круг в цвет темы), `next` — ведёт дальше или добавляет (круг без фона). */
-  main?: "ok" | "next";
+  /** Телефон, документ: завершает экран или ведёт дальше — галочкой в шапке (ADR-0149). */
+  main?: boolean;
   /** Кнопка включена: открыт поиск, идёт выбор строк. */
   on?: boolean;
   /** Сколько мест ещё не заполнено. */
@@ -553,7 +553,7 @@ export function MoreMenu({ label = tr("kit.more_menu"), items, badge, children }
  * Действия шапки документа и карточки (§8.5 в редакции заказчика, замечание 61 к b1.6): на широком окне — значки,
  * на узком главное действие («Провести», «Изменить») остаётся, остальное — в «⋯» со значком и текстом.
  */
-export function DocActions({ primary, items }: { primary?: ReactNode; items: (MoreItem & { popup?: "dialog" | "menu" })[] }) {
+export function DocActions({ doc, primary, items }: { /** Документ: на телефоне главное — галочкой в шапке (ADR-0149). */ doc?: boolean; primary?: ReactNode; items: (MoreItem & { popup?: "dialog" | "menu" })[] }) {
   const narrow = useNarrow(900);
   const shown = items.filter(Boolean);
   const phone = usePhone();
@@ -571,13 +571,19 @@ export function DocActions({ primary, items }: { primary?: ReactNode; items: (Mo
   });
   if (phone) {
     if (act) return null;
-    // Главное — залитой кнопкой справа внизу, в ряду с остальными (ADR-0149).
-    const step: MoreItem[] = main && main.icon !== "pencil" ? [{ icon: main.icon === "pos" ? "pos" : "check", label: main.label, onClick: main.onClick, href: main.href, disabled: main.disabled, title: main.title, main: "ok" }] : [];
+    if (!doc)
+      return (
+        <>
+          {main?.icon !== "pencil" && primary}
+          {all.length > 0 && <phone.Bar items={[...all.filter((i) => !i.danger), ...all.filter((i) => i.danger)]} />}
+        </>
+      );
+    const step: MoreItem[] = main && main.icon !== "pencil" ? [{ icon: main.icon === "pos" ? "pos" : "check", label: main.label, onClick: main.onClick, href: main.href, disabled: main.disabled, title: main.title, main: true }] : [];
     const bar = [...all, ...step];
     return (
       <>
         {!main && primary}
-        {bar.length > 0 && <phone.Bar items={bar} />}
+        {bar.length > 0 && <phone.Bar doc items={bar} />}
       </>
     );
   }

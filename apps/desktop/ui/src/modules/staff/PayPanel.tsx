@@ -67,6 +67,7 @@ export function PayPanel({ session, rows, user, month, current, me, onSaved, onC
   };
   return (
     <FormPanel
+      doc
       // Телефон: во весь экран, как остальные формы (ADR-0149).
       place={phone ? "side" : "window"}
       title={KINDS.find(([k]) => k === kind)?.[1] ?? ""}

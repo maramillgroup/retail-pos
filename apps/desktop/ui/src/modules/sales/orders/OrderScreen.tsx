@@ -181,11 +181,12 @@ export function OrderScreen({ session, storeName, id, permissions, onLock }: { s
           meta={[orderFromText(o.channel), at, d.author, paid].filter(Boolean).join(" · ")}
           actions={
             <DocActions
+              doc
               primary={primary}
               items={[
                 ...(live ? [{ icon: "pencil" as const, label: tr("common.edit"), text: tr("common.edit"), popup: "dialog" as const, onClick: () => setOpen("edit") }] : []),
                 { icon: "share", label: tr("kit.share_all"), popup: "dialog", onClick: () => setOpen("share") },
-                ...(live && o.status !== "assembled" && canSell ? [{ icon: "pos" as const, label: tr("orders.issue"), href: `#/pos?order=${id}` }] : []),
+                ...(live && o.status !== "assembled" && canSell ? [{ icon: "pos" as const, label: tr("orders.issue"), short: tr("orders.issue_short"), href: `#/pos?order=${id}` }] : []),
                 ...(live ? [{ icon: "money" as const, label: tr(o.paid ? "orders.unmark_paid" : "orders.mark_paid"), onClick: () => void run(() => api.setOrderPaid(session, id, { paid: !o.paid })) }] : []),
                 ...(o.contact_phone ? [{ icon: "whatsapp" as const, label: tr("orders.write_whatsapp"), onClick: () => void openWhatsApp((o.contact_phone ?? "").replace(/\D/g, ""), tr("orders.whatsapp_text", { store: storeName, no: orderNo(o.number), status: statusText(o.status).toLowerCase(), total: formatMoney(o.total) })) }] : []),
                 ...(live ? [{ icon: "trash" as const, label: tr("orders.cancel"), short: tr("common.revert"), danger: true, popup: "dialog" as const, onClick: () => void askCancel() }] : []),

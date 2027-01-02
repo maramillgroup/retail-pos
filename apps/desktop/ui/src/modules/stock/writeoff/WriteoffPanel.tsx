@@ -356,6 +356,8 @@ export function WriteoffPanel({
     );
   return (
     <FormPanel
+      doc
+      step={mode.kind === "add" && !mode.scan && product !== null}
       readOnly={view}
       title={title}
       subtitle={subtitle}

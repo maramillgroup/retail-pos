@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ConfirmDialog, Icon, PhoneContext, PickAll, filtersDiffer, fold, otherLayout, plural, type IconName } from "@retail/ui-kit";
-import { CHANGED_EVENT, RequestError } from "@desktop/api/client";
-import { noBarcodeText } from "@desktop/app/scan";
+import { ConfirmDialog, Icon, PhoneContext, filtersDiffer, fold, otherLayout, plural, type IconName } from "@retail/ui-kit";
+import { CHANGED_EVENT } from "@desktop/api/client";
 import { prefs } from "@desktop/app/prefs";
 import { useFilters, type FilterDef } from "@desktop/app/filters";
 import { useServerTotals } from "@desktop/modules/stock/totals";
@@ -12,7 +11,6 @@ import { go } from "../app/nav";
 import { PhotosShown, usePhotos, type PhotoList } from "../app/photos";
 import { phonePrefs } from "../app/phone";
 import { tr, trForms } from "../i18n";
-import { CodeScanner } from "../scan/CodeScanner";
 import { Bar } from "../ui/Bar";
 import { FilterChoice } from "../ui/Filters";
 import { ActionSheet, Btn, Empty, Failed, Header, IconBtn, Loading, type ActionItem } from "../ui/parts";
@@ -59,8 +57,6 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   onTap?: (r: R, env: Env, reload: () => void) => boolean;
   filter?: ListFilter<D, F>;
   sorts?: SortDef<R>[];
-  /** Штрихкод в поле поиска: что искать по отсканированному коду; нет — кнопки штрихкода в поле нет (ADR-0149). */
-  scan?: (code: string, env: Env) => string | Promise<string>;
   /** Поиск на телефоне по загруженным строкам: у этого списка на сервере поиска нет. */
   match?: (r: R, q: string) => boolean;
   /** Фильтры на телефоне: сервер отдаёт этот список целиком. */
@@ -69,8 +65,8 @@ export interface ListDef<D, R, F extends { [K in keyof F]: string } = Filters> {
   name?: string;
   /** Сведения в строке — столбцы компьютера; какие показывать, выбирают в «Виде списков». */
   fields?: FieldDef<R>[];
-  /** Экран, чьё окно «Поделиться» открывается сдвигом вправо. */
-  act?: (r: R) => ActScreen;
+  /** Экран, чьё окно «Поделиться» открывается сдвигом вправо; `null` — черновик, делиться нечем. */
+  act?: (r: R) => ActScreen | null;
   /** «Поделиться» своим окном. */
   share?: (r: R, env: Env) => void;
   /** Человек: сдвиг вправо — «Позвонить», влево — WhatsApp. */
@@ -153,7 +149,6 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
   const [q, setQ] = useState(back?.q ?? q0);
   const [asked, setAsked] = useState(q.trim());
   const [search, setSearch] = useState(q !== "");
-  const [camera, setCamera] = useState(false);
   const [panel, setPanel] = useState<"plus" | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   /** Черновики, об удалении которых спрашивает окно. */
@@ -221,14 +216,12 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     },
     [def, asked],
   );
-  const ordered = useCallback(
-    (list: R[]) => {
-      const by = sorterOf(def, state.sort, env) ?? def.sorts?.find((s) => s.key === state.sort)?.by;
-      return by ? [...list].sort(by) : list;
-    },
-    [def, state.sort, env],
-  );
-  const rows = useMemo(() => (data ? ordered(found(data, state.f)) : []), [data, found, ordered, state.f]);
+  const rows = useMemo(() => {
+    if (!data) return [];
+    const list = found(data, state.f);
+    const by = sorterOf(def, state.sort, env) ?? def.sorts?.find((s) => s.key === state.sort)?.by;
+    return by ? [...list].sort(by) : list;
+  }, [data, def, found, state, env]);
 
   // Строки — порциями: у магазина их тысячи, а слабый телефон рисует все сразу больше десяти секунд.
   const [shown, setShown] = useState(back?.shown ?? PORTION);
@@ -321,43 +314,23 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
 
   const chosen = picked ? rows.filter((r) => picked.has(def.id(r))) : [];
   const pickedSum = useServerTotals(chosen.map(def.id), async () => (await def.picked?.(chosen, env, state.f, server)) ?? "");
-  /** Отмечено всё: «Поделиться» выводит список целиком, а не только загруженную часть. */
-  const every = chosen.length > 0 && chosen.length === rows.length;
-  const count = every && def.more && data ? Math.max(chosen.length, def.total?.(data) ?? 0) : chosen.length;
   const isDraft = (r: R) => def.draft?.(r, env) ?? false;
   /** Несколько строк — таблицей списка: столбцы те же, что в «Виде списков»; у товаров и мест — ещё этикетки. */
-  const shareRows = async (list: R[], selected = true) => {
+  const shareRows = async (list: R[]) => {
     const own = def.print?.(list, env);
     try {
       const sums = own?.forms ? undefined : await def.sums?.(list, env, state.f, server);
-      setJob({ title, rows: [], table: own?.forms ? undefined : tableOf(def, list, env, def.name ?? tr("common.name"), sums), ...own, whole: !selected });
+      setJob({ title, rows: [], table: own?.forms ? undefined : tableOf(def, list, env, def.name ?? tr("common.name"), sums), ...own });
     } catch (e) {
       const text = failText(env, e, tr("m.load_failed"));
       if (text) env.toast(text);
     }
   };
-  /** Список целиком, с текущим поиском и фильтрами: недостающие порции догружаются. */
-  const shareAll = async () => {
-    if (!data || !rows.length) return env.toast(tr("kit.nothing_found"));
-    let all: NonNullable<D> = data;
-    try {
-      while (def.more && def.rows(all).length < (def.total?.(all) ?? 0)) {
-        const next: D = await def.more(env, state.f, server, all);
-        if (!next) break;
-        if (def.rows(next).length === def.rows(all).length) break;
-        all = next;
-      }
-    } catch (e) {
-      const text = failText(env, e, tr("m.load_failed"));
-      return text ? env.toast(text) : undefined;
-    }
-    await shareRows(all === data ? rows : ordered(found(all, state.f)), false);
-  };
-  const canShare = Boolean(def.fields ?? def.print);
   const right = (r: R): SwipeAction[] => {
     if (def.person) return def.person(r, env).right;
-    if (!canShare) return [];
+    if (isDraft(r)) return [];
     const screen = def.act?.(r);
+    if (def.act && !screen) return [];
     return [{ key: "share", label: tr("kit.share"), icon: "share", tone: "main", run: () => (def.share ? def.share(r, env) : screen ? act(env, screen, def.id(r), "share") : void shareRows([r])) }];
   };
   const left = (r: R): SwipeAction[] => {
@@ -384,17 +357,6 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
     LEFT.set(def.key, { top: box.current?.scrollTop ?? 0, shown, q });
     go(href);
   };
-  const scanned = async (code: string) => {
-    setCamera(false);
-    try {
-      const text = (await def.scan?.(code, env)) ?? "";
-      setQ(text);
-      setAsked(text);
-    } catch (e) {
-      const text = e instanceof RequestError && e.status === 404 ? noBarcodeText(code, tr("app.barcode_not_found_check_label", { code })) : failText(env, e, tr("app.find_by_barcode_failed"));
-      if (text) env.toast(text);
-    }
-  };
   const plus = def.plus?.(env) ?? [];
   let group = "";
 
@@ -404,7 +366,7 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
         <header className="m-head">
           <IconBtn icon="close" label={tr("common.clear_selection")} onClick={() => setPicked(null)} />
           <h1>
-            <span>{tr("m.selected", { n: count })}</span>
+            <span>{tr("m.selected", { n: chosen.length })}</span>
             {pickedSum && <small>{pickedSum}</small>}
           </h1>
         </header>
@@ -413,7 +375,6 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
           <label className="m-search">
             <Icon name="search" size={20} />
             <input type="search" autoFocus data-keyboard aria-label={tr("kit.search")} placeholder={tr("kit.search")} value={q} onChange={(e) => setQ(e.target.value)} />
-            {def.scan && <IconBtn icon="barcode" label={tr("kit.scan_barcode")} onClick={() => setCamera(true)} />}
           </label>
           <IconBtn
             icon="close"
@@ -434,7 +395,6 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
         </Header>
       )}
       {!picked && chips}
-      {picked && <PickAll on={every} label={tr(every ? "stock.pick_none" : "stock.pick_all")} count={String(Math.max(rows.length, every ? count : 0))} onClick={() => setPicked(new Set(every ? [] : rows.map(def.id)))} />}
       <div ref={box} className="m-scroll" data-look={look} data-stale={stale || undefined}>
         {bar.on && (
           <div className="m-active">
@@ -502,20 +462,20 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
       </div>
 
       {bar.panel}
-      {camera && <CodeScanner title={title} onCode={scanned} onClose={() => setCamera(false)} />}
       {panel === "plus" && <ActionSheet title={tr("m.add")} actions={plus} onClose={() => setPanel((p) => (p === "plus" ? null : p))} />}
       {picked && (
         <Bar
           items={[
-            ...(canShare ? [{ icon: "share" as const, label: tr("kit.share"), disabled: !chosen.length, title: tr("m.pick_rows"), onClick: () => void (every ? shareAll() : shareRows(chosen)) }] : []),
-            ...(def.drop ? [{ icon: "trash" as const, label: tr("common.delete"), danger: true, disabled: !chosen.some(isDraft), title: tr(chosen.length ? "m.only_drafts" : "m.pick_rows"), onClick: () => setDropping(chosen.filter(isDraft)) }] : []),
+            { icon: "share", label: tr("kit.share"), disabled: !chosen.length || chosen.every(isDraft), title: tr(chosen.length ? "m.draft_no_share" : "m.pick_rows"), onClick: () => void shareRows(chosen) },
+            { icon: "readAll", label: tr("m.select_all"), onClick: () => setPicked(new Set(rows.map(def.id))) },
+            ...(def.drop ? [{ icon: "trash" as const, label: tr("common.delete"), danger: true, disabled: !chosen.length || !chosen.every(isDraft), title: tr(chosen.length ? "m.only_drafts" : "m.pick_rows"), onClick: () => setDropping(chosen) }] : []),
           ]}
         />
       )}
       {dropping && (
         <ConfirmDialog
           title={dropping.length === 1 ? tr("m.delete_draft_q") : tr("m.delete_drafts_q", { n: `${dropping.length} ${plural(dropping.length, DRAFTS)}` })}
-          text={chosen.length > dropping.length ? tr("m.posted_stay", { n: chosen.length - dropping.length }) : dropping.length === 1 && dropping[0] ? rowText(rowOf(def, dropping[0], env)) : undefined}
+          text={dropping.length === 1 && dropping[0] ? rowText(rowOf(def, dropping[0], env)) : undefined}
           okLabel={tr("common.delete")}
           pin={false}
           onConfirm={() => drop(dropping)}

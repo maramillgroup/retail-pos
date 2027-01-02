@@ -19,7 +19,7 @@ export interface PricedGoods {
 }
 
 /** Телефон: одна скидка или надбавка и одна причина на все выбранные товары (ADR-0149); цены считает сервер. */
-export function GroupPrice({ session, goods, reasons, onSave, onClose }: { session: string; goods: PricedGoods[]; reasons: ReasonView[]; onSave: (groups: RevalueGroup[]) => void; onClose: () => void }) {
+export function GroupPrice({ session, goods, reasons, step, onSave, onClose }: { session: string; goods: PricedGoods[]; reasons: ReasonView[]; /** Открыта из выбора товаров: стрелка возвращает к нему. */ step?: boolean; onSave: (groups: RevalueGroup[]) => void; onClose: () => void }) {
   const Goods = usePhone()?.Goods;
   const rules = { ...percentRules(useNumbers()), signed: false, min: 0 };
   const [way, setWay] = useState<"down" | "up">("down");
@@ -62,7 +62,7 @@ export function GroupPrice({ session, goods, reasons, onSave, onClose }: { sessi
     }
   };
   return (
-    <FormPanel title={tr("revalue.new_price")} subtitle={countGoods(goods.length)} onClose={onClose} error={error} primary={{ label: tr("revalue.add"), disabled: busy, checksAll: true, onClick: () => void save() }}>
+    <FormPanel doc step={step} title={tr("revalue.new_price")} subtitle={countGoods(goods.length)} onClose={onClose} error={error} primary={{ label: tr("revalue.add"), disabled: busy, checksAll: true, onClick: () => void save() }}>
       <PanelSection title={tr("revalue.price_word")}>
         <div className="uk-gp__turn">
           <PillRow

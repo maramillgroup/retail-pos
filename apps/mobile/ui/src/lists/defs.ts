@@ -32,7 +32,6 @@ import { NO_PLACE_FILTERS, placeFilters, placeQuery, type PlaceFilters } from "@
 import { NO_PRODUCT_FILTERS, pricesOk, productFilters, productQuery, type ProductFilters } from "@desktop/modules/stock/products/filters";
 import { NO_SUPPLIER_FILTERS, supplierFilters, supplierQuery, type SupplierFilters } from "@desktop/modules/stock/suppliers/filters";
 import { act, type ActScreen } from "../app/Act";
-import { isPlaceLabel, placeOfLabel } from "@desktop/app/scan";
 import { type Env } from "../app/env";
 import { go } from "../app/nav";
 import { tr, trForms } from "../i18n";
@@ -47,14 +46,6 @@ import { ExpensesTop, ShiftsTop } from "./tops";
 import type { ListDef } from "./ListScreen";
 
 /** Списки программы: что загрузить и как показать строку. Права, отбор и суммы — на сервере, те же, что на компьютере. */
-
-/** Штрихкод коробки — артикул товара: списки ищут по нему. */
-const goodsCode = async (code: string, env: Env) => {
-  if (isPlaceLabel(code)) return placeOfLabel(code);
-  const { article, name } = await api.barcode(env.session, code);
-  // Артикул из одних цифр нашёл бы документ с таким номером.
-  return /^\d+$/.test(article) ? `${name} ${article}` : article;
-};
 
 const PAIRS = trForms("common.pair_forms");
 const pairs = (n: number) => `${n} ${plural(n, PAIRS)}`;
@@ -104,7 +95,6 @@ const byDate = { key: "", label: tr("m.new_first"), by: () => 0 };
 type Goods = { list: ProductList; refs: References; suppliers: SupplierView[] };
 const products: ListDef<Goods, ProductRow, ProductFilters> = {
   key: "products",
-  scan: goodsCode,
   photos: "products",
   icon: "stock",
   load: async (env, f, q) => {
@@ -209,7 +199,6 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary, DocFilters> {
       tag: d.status === "posted" ? { text: info.posted, tone: "ok" } : { text: tr("kit.draft"), tone: "warn" },
       icon: kind === "receipts" ? "stock" : kind === "writeoffs" ? "trash" : "tag",
     }),
-    scan: goodsCode,
     name: "№",
     fields: [
       { key: "date", label: tr("common.date"), text: (d) => short(d.doc_date), long: (d) => dmy(d.doc_date) },
@@ -231,7 +220,7 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary, DocFilters> {
       { key: "posted", label: info.posted, off: true, named: true, text: (d) => day(d.posted_at), sort: (d) => d.posted_at ?? "" },
       { key: "comment", label: tr("common.comment"), off: true, text: (d) => d.comment },
     ],
-    act: () => `stock/${kind}`,
+    act: (d) => (d.status === "posted" ? `stock/${kind}` : null),
     left: (d, env, reload) => (d.can_unpost ? [undo(env, `stock/${kind}`, d.id, "xCircle", reload)] : []),
     draft: (d) => d.editable,
     drop: (d, env) => deleteDraft(env.session, kind, d.id),
@@ -278,7 +267,6 @@ function documents(kind: DocKind): ListDef<Docs, DocumentSummary, DocFilters> {
 /* Инвентаризация */
 const inventory: ListDef<InventoryList, InventoryRow, InventoryFilters> = {
   key: "inventory",
-  scan: placeOfLabel,
   icon: "checkCircle",
   load: (env, f, q) => api.inventories(env.session, inventoryQuery(f, q)),
   rows: (d) => d.rows,
@@ -303,7 +291,7 @@ const inventory: ListDef<InventoryList, InventoryRow, InventoryFilters> = {
     { key: "posted", label: tr("inventory.posted"), off: true, named: true, text: (r) => day(r.posted_at), sort: (r) => r.posted_at ?? "" },
     { key: "comment", label: tr("common.comment"), off: true, text: (r) => r.comment },
   ],
-  act: () => "stock/inventory",
+  act: (r) => (r.status === "draft" ? null : "stock/inventory"),
   left: (r, env, reload) => (r.decides && ["counting", "review"].includes(r.status) ? [undo(env, "stock/inventory", r.id, "xCircle", reload)] : []),
   draft: (r) => r.status === "draft" && r.decides,
   drop: (r, env) => api.deleteInventory(env.session, r.id),
@@ -317,7 +305,6 @@ const inventory: ListDef<InventoryList, InventoryRow, InventoryFilters> = {
 type Places = PlaceList & { zones: ZoneView[] };
 const places: ListDef<Places, PlaceRow, PlaceFilters> = {
   key: "places",
-  scan: placeOfLabel,
   icon: "stock",
   load: async (env, f, q) => {
     const [list, zones] = await Promise.all([api.placeList(env.session, placeQuery(f, q)), api.locations(env.session)]);
@@ -392,8 +379,6 @@ const PAY: Record<string, string> = { cash: tr("common.cash"), card: tr("common.
 const checkSum = (r: ReceiptRow) => (r.kind === "return" ? -r.total : r.total);
 const checks: ListDef<ReceiptList, ReceiptRow, ReceiptFilters> = {
   key: "checks",
-  // Штрихкод с чека — сам чек, штрихкод товара — чеки с ним.
-  scan: (code, env) => (/^99\d{10}$/.test(code) ? code : goodsCode(code, env)),
   icon: "sales",
   load: (env, f, q) => whole((offset) => api.receipts(env.session, { ...receiptQuery(f, q), offset })),
   rows: (d) => d.rows,
@@ -512,7 +497,6 @@ const customers: ListDef<CustomerList, Customer, CustomerFilters> = {
 /* Заказы онлайн */
 const orderList: ListDef<OrderRow[], OrderRow, OrderFilters> = {
   key: "orders",
-  scan: async (code, env) => (await api.barcode(env.session, code)).name,
   icon: "sales",
   load: (env, f, q) => api.orders(env.session, orderQuery(f, q)),
   rows: (d) => d,

@@ -29,8 +29,13 @@ export interface HeadText {
   sub: string;
   title?: string;
   onClose?: () => void;
+  /** Черновик или правка: вместо стрелки — крестик. */
+  edits?: boolean;
 }
 export const HeadSub = createContext<(head: HeadText | null) => void>(() => undefined);
+
+/** Документы: у них своя шапка — крестик или стрелка, название, галочка. */
+const DOCS = /^#\/(stock\/(receipts|writeoffs|revaluations|inventory)|sales\/(orders|promos))\b/;
 
 /**
  * Экран программы для компьютера внутри телефона — для того, чего у телефона своего ещё нет (настройки, правка
@@ -44,6 +49,8 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   const page = usePageForm();
   const name = page?.title ?? (inside ? crumbs?.at(-1)?.label : undefined) ?? title;
   const [sub, setSub] = useState<HeadText | null>(null);
+  // В документе лупа и сканер — внизу и только там, где ищут товар (ADR-0149).
+  const inDoc = page ? page.doc !== undefined : sub !== null || (inside && DOCS.test(hash));
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const scan = useScanTool(name);
   const [item, setItem] = useState<string | null>(null);
@@ -79,15 +86,14 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   }, [edit, page]);
   return (
     <>
-      <Header title={(!page && sub?.title) || (pager?.open ?? (pager?.item ? item : null) ?? name)} sub={page ? page.sub : sub?.sub} close={!page && sub?.onClose ? tr("common.clear_selection") : undefined} onBack={page ? page.exit : (sub?.onClose ?? onBack)}>
-        {page?.find && <IconBtn icon="search" label={page.find.label} onClick={page.find.onClick} />}
-        {sub === null && !page && (
+      <Header title={(!page && sub?.title) || (pager?.open ?? (pager?.item ? item : null) ?? name)} sub={page ? page.sub : sub?.sub} close={!page && sub?.onClose ? tr("common.clear_selection") : (page ? page.doc === "edit" : sub?.edits) ? tr("kit.close") : undefined} onBack={page ? page.exit : (sub?.onClose ?? onBack)}>
+        <div ref={setSlot} className="m-head__slot" hidden={page ? !page.doc : sub?.onClose !== undefined} />
+        {!inDoc && (
           <>
             {scan.button}
             <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
           </>
         )}
-        <div ref={setSlot} className="m-head__slot" hidden={page !== null || sub?.onClose !== undefined} />
       </Header>
       {sub?.onClose && !page && <BackLayer onClose={sub.onClose} />}
       {!page && chips}

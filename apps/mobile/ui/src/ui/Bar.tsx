@@ -8,7 +8,7 @@ import { IconBtn } from "./parts";
 /** Место внизу экрана для действий документа, карточки и выбранных строк: пока оно занято, меню программы не показано. */
 export const FootSlot = createContext<HTMLElement | null>(null);
 
-/** Место в шапке экрана для лупы: она всегда вверху справа, остальные действия — внизу (ADR-0149). */
+/** Место в шапке экрана справа: в документах и формах — для галочки (ADR-0149). */
 export const HeadSlot = createContext<HTMLElement | null>(null);
 
 /** Подпись под значком: при крупном шрифте телефона уменьшается до ширины кнопки, а не обрезается. */
@@ -44,65 +44,85 @@ export function BarButton({ icon, name, label, badge, current, onClick, ...rest 
   );
 }
 
-/** Пять постоянных мест: поделиться, сканер, добавить (фото, изменить), красное, дальше или готово (ADR-0149). */
-const spot = (i: MoreItem) => (i.main ? 5 : i.danger ? 4 : i.icon === "share" ? 1 : i.icon === "barcode" ? 2 : ["plusBold", "photo", "pencil"].includes(i.icon) ? 3 : 0);
-
-/** У карточки действий больше, чем мест, — тогда подряд: слева обычные, справа красное и главное. */
-const place = (items: MoreItem[]): { items: MoreItem[]; spots: number[] | null } => {
-  const spots = items.map(spot);
-  if (!spots.includes(0) && new Set(spots).size === spots.length) return { items, spots };
-  const first = (i: MoreItem) => i.icon === "share";
-  return { items: [...items.filter(first), ...items.filter((i) => !first(i) && !i.main && !i.danger), ...items.filter((i) => i.danger && !i.main), ...items.filter((i) => i.main)], spots: null };
+/** Одно действие — одна подпись во всех разделах. */
+const NAMES: Partial<Record<IconName, string>> = {
+  search: tr("m.find"),
+  barcode: tr("m.scanner"),
+  plusBold: tr("m.add"),
+  photo: tr("m.photo"),
+  share: tr("kit.share"),
+  call: tr("m.call"),
+  pencil: tr("kit.edit"),
+  trash: tr("common.delete"),
+  xCircle: tr("common.revert"),
+  whatsapp: "WhatsApp",
+  key: tr("m.bar_pin"),
+  lock: tr("m.bar_access"),
+  money: tr("orders.payment"),
 };
 
-/** Действия внизу: круглые значки без подписей, все сразу; недоступное — бледное, причина — по нажатию. */
-export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
+/** Своё место у действия на всех экранах: 1 найти, 2 сканер, 3 добавить, предпоследнее поделиться, последнее красное (ADR-0149). */
+const SPOTS: Partial<Record<IconName, number>> = { search: 1, call: 1, barcode: 2, whatsapp: 2, plusBold: 3, photo: 3, pencil: 3, percent: 3 };
+
+/** Занятое или не заданное место — первое свободное слева; действия нет — его место пустое. */
+function place(items: MoreItem[]): { it: MoreItem; at: number }[] {
+  const wide = Math.max(5, items.length);
+  const spots = new Map<number, MoreItem>();
+  const rest: MoreItem[] = [];
+  for (const it of items) {
+    const at = it.danger ? wide : it.icon === "share" ? wide - 1 : SPOTS[it.icon];
+    if (at === undefined || spots.has(at)) rest.push(it);
+    else spots.set(at, it);
+  }
+  for (const it of rest) for (let at = 1; at <= wide; at++) if (!spots.has(at)) { spots.set(at, it); break; }
+  return [...spots].map(([at, it]) => ({ at, it })).sort((a, b) => a.at - b.at);
+}
+
+/** Завершает экран или ведёт дальше — круглой галочкой в шапке: «Провести», «Сохранить», «К данным». */
+const finishes = (i: MoreItem) => Boolean(i.main);
+
+/**
+ * Действия внизу: значки с подписями; недоступное — бледное, причина — по нажатию. В документе (`doc`) у действия своё
+ * место, а завершающее стоит галочкой в шапке; в карточках и списках — все подряд, одной ширины.
+ */
+export const Bar: PhoneKit["Bar"] = ({ items, doc, inline, form, head }) => {
   const { toast } = useEnv();
   const slot = useContext(FootSlot);
-  const head = useContext(HeadSlot);
+  const screenHead = useContext(HeadSlot);
+  const top = inline ? head : screenHead;
   const run = (it: MoreItem) => {
     if (it.disabled) return it.title && toast(it.title);
     if (it.href?.includes("#")) window.location.hash = it.href.replace(/^.*#/, "");
     else if (it.href) window.open(it.href);
     else it.onClick?.();
   };
-  // Лупа — вверху справа, как в списках.
-  const top = head && !inline ? items.filter((i) => i.icon === "search") : [];
-  const { items: all, spots } = place(items.filter((i) => !top.includes(i)));
-  const side = all.findIndex((i) => i.danger || i.main);
-  const bar = (
-    <div className="m-bar" data-dock="" data-inline={inline || !slot || undefined} data-form={form || undefined} data-spots={spots ? "" : undefined} role="group" aria-label={tr("m.actions")}>
-      {all.map((it, i) => (
-        <button
-          key={it.label}
-          type="button"
-          aria-label={it.icon === "share" ? tr("kit.share") : it.label}
-          aria-disabled={it.disabled || undefined}
-          aria-pressed={it.on}
-          data-bad={it.danger || undefined}
-          data-main={it.main}
-          data-add={it.icon === "plusBold" || undefined}
-          data-side={(!spots && i === side) || undefined}
-          style={spots ? { gridColumn: spots[i] } : undefined}
-          onClick={() => run(it)}
-        >
+  const done = doc ? items.find(finishes) : undefined;
+  const rest = doc ? place(items.filter((i) => i !== done)) : items.map((it, i) => ({ it, at: i + 1 }));
+  const wide = doc ? Math.max(5, rest.length) : rest.length;
+  const bar = rest.length > 0 && (
+    <div className="m-bar" data-dock={doc ? "" : undefined} data-inline={inline || !slot || undefined} data-form={form || undefined} role="group" aria-label={tr("m.actions")} style={doc ? { gridTemplateColumns: `repeat(${wide}, minmax(0, 1fr))` } : undefined}>
+      {rest.map(({ it, at }) => (
+        <button key={it.label} type="button" aria-label={it.icon === "share" ? tr("kit.share") : it.label} aria-disabled={it.disabled || undefined} aria-pressed={it.on} data-bad={it.danger || undefined} data-add={(doc && it.icon === "plusBold") || undefined} style={doc ? { gridColumn: at } : undefined} onClick={() => run(it)}>
           <i>
-            <Icon name={it.icon} size={it.main ? 26 : 25} />
+            <Icon name={it.icon} size={24} />
             {it.badge ? <span className="m-badge">{it.badge}</span> : null}
           </i>
+          <Label text={it.short ?? NAMES[it.icon] ?? it.text ?? it.label} />
         </button>
       ))}
     </div>
   );
   return (
     <>
-      {top.length > 0 &&
-        head &&
+      {done &&
+        top &&
         createPortal(
-          top.map((i) => <IconBtn key={i.icon} icon={i.icon} label={i.label} onClick={() => run(i)} />),
-          head,
+          <span className="m-finish" data-form={form || undefined}>
+            <IconBtn icon="check" label={done.label} ok badge={done.badge} off={done.disabled} onClick={() => run(done)} />
+          </span>,
+          top,
         )}
-      {all.length > 0 && (inline || !slot ? bar : createPortal(bar, slot))}
+      {bar && (inline || !slot ? bar : createPortal(bar, slot))}
     </>
   );
 };

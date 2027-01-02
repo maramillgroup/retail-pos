@@ -95,7 +95,7 @@ export function ReviewPhone({ env, doc, review, tools, onShare, run, hint, onRec
         </div>
       )}
       <p className="uk-inv-note">{doc.kind === "full" ? tr("inventory.post_note_full") : rows.length ? tr("inventory.post_note_partial") : tr("inventory.post_note_places")}</p>
-      {pick.on ? <Bar items={[{ icon: "share", label: tr("kit.share"), disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => onShare(shown.map(diffKey).filter((k) => pick.has(k))) }, { icon: "undo", label: tr("inventory.recount_selected"), main: "next", disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => again(shown.filter((r) => pick.has(diffKey(r)))) }]} /> : <Bar items={[...tools, { icon: "check", label: tr("inventory.post"), main: "ok", onClick: onPost }]} />}
+      {pick.on ? <Bar doc items={[{ icon: "share", label: tr("kit.share"), disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => onShare(shown.map(diffKey).filter((k) => pick.has(k))) }, { icon: "undo", label: tr("inventory.recount_selected"), short: tr("inventory.recount_sold"), disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => again(shown.filter((r) => pick.has(diffKey(r)))) }]} /> : <Bar doc items={[...tools, { icon: "check", label: tr("inventory.post"), main: true, onClick: onPost }]} />}
       {row && (
         <DiffPage
           row={row}
@@ -126,7 +126,7 @@ export function ReviewPhone({ env, doc, review, tools, onShare, run, hint, onRec
 
 function DiffPage({ row, cost, hint, actions, onClose }: { row: InventoryDiff; cost: boolean; hint: string | null; actions: ReactNode; onClose: () => void }) {
   return (
-    <FormPanel place="page" title={kindName(row.kind)} subtitle={row.place_code ? tr("inventory.place_lower", { place: row.place_code }) : undefined} onClose={onClose}>
+    <FormPanel doc step place="page" title={kindName(row.kind)} subtitle={row.place_code ? tr("inventory.place_lower", { place: row.place_code }) : undefined} onClose={onClose}>
       <div className="uk-inv-part">
         <p>{goodsName(row)}</p>
         {cost && row.cost_diff !== null && <p className="uk-text-soft">{tr("inventory.by_cost", { sum: signedMoney(row.cost_diff) })}</p>}

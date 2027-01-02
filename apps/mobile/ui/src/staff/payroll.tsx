@@ -1,4 +1,4 @@
-import { ActionRow, Banner, dmy, formatMoney, plural } from "@retail/ui-kit";
+import { Banner, dmy, formatMoney, plural } from "@retail/ui-kit";
 import { ActionConfirm } from "@desktop/app/security";
 import { api, type PayEntry, type Timesheet, type TimesheetRow } from "@desktop/api/client";
 import { sheetOf } from "@desktop/app/listColumns";
@@ -15,7 +15,7 @@ import { card } from "../cards/CardScreen";
 import { Rows, cap, dots, facts } from "../cards/rows";
 import type { ListDef } from "../lists/ListScreen";
 import { PrintRows } from "../lists/PrintRows";
-import { Block, Facts, Tag } from "../ui/parts";
+import { Block, Btn, Facts, Tag } from "../ui/parts";
 
 const SHIFTS = trForms("pay.shift_forms");
 const canPay = (env: Env) => env.can("staff.payroll.pay");
@@ -121,13 +121,13 @@ export const payroll: ListDef<Timesheet & { shown: TimesheetRow[] }, PayRow> = {
         {pay && sheet.can_close && (
           <Block>
             <p className="m-note">{tr("pay.can_close", { month: monthTitle(sheet.can_close) })}</p>
-            <ActionRow icon="check" onClick={() => askMonth(env, sheet, "close", reload)}>{tr("money.close_month")}</ActionRow>
+            <Btn onClick={() => askMonth(env, sheet, "close", reload)}>{tr("money.close_month")}</Btn>
           </Block>
         )}
         {sheet.closed_at && <p className="m-group">{tr("pay.is_closed", { month: monthTitle(sheet.month) })}</p>}
         {pay && sheet.can_reopen && (
           <Block>
-            <ActionRow icon="undo" onClick={() => askMonth(env, sheet, "reopen", reload)}>{`${tr("money.reopen_month")}: ${monthTitle(sheet.can_reopen)}`}</ActionRow>
+            <Btn onClick={() => askMonth(env, sheet, "reopen", reload)}>{`${tr("money.reopen_month")}: ${monthTitle(sheet.can_reopen)}`}</Btn>
           </Block>
         )}
       </>

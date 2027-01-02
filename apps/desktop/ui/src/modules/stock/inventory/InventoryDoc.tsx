@@ -203,12 +203,12 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   // Метка места короче штрихкода: «LA2».
   useScanner(scan, counting && !dialog && !release && !manual && !sheets, undefined, 3, fail ?? note);
 
-  // Поиск и сканер счёта стоят внизу — в шапке их нет.
+  // Счёт идёт: в шапке крестик, галочка и что за инвентаризация; поиск и сканер — внизу.
   const headSub = phone?.sub;
   const running = doc?.status === "counting" || doc?.status === "review";
   useEffect(() => {
     if (!running || !headSub) return;
-    headSub([STATUS_TEXT[doc?.status ?? ""], tr(doc?.kind === "full" ? "inventory.full" : "inventory.partial").toLowerCase()].join(" · "));
+    headSub([STATUS_TEXT[doc?.status ?? ""], tr(doc?.kind === "full" ? "inventory.full" : "inventory.partial").toLowerCase()].join(" · "), { edits: true });
     return () => headSub(null);
   }, [running, headSub, doc?.kind, doc?.status]);
 
@@ -273,6 +273,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           meta={metaText(doc)}
           actions={
             <DocActions
+              doc
               primary={decides && status === "draft" && <ToolButton icon="checkCircle" kind="primary" label={tr("inventory.start")} text={tr("inventory.start")} onClick={() => setDialog("start")} />}
               items={actions}
             />
@@ -317,7 +318,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
           <>
             {status === "counting" && phone && early && (
               <>
-                <phone.Bar items={actions} />
+                <phone.Bar doc items={actions} />
                 <EmptyPart title={tr("inventory.not_finished")} text={tr(left ? "inventory.places_left" : "inventory.count_first", { n: doc.places_total - doc.places_done })} icon="barcode" action={tr("inventory.to_count")} onClick={() => setEarly(false)} />
               </>
             )}

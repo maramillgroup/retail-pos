@@ -107,7 +107,8 @@ export async function closeGoods(page: Page) {
 }
 /** Списание и переоценка: отметить товар в «Выберите товары» по поиску и открыть размеры или цену. */
 export async function pickGoods(page: Page, q: string) {
-  await page.locator(".m-head").getByRole("button", { name: "Найти товар" }).click();
+  // Страница выбора закрывает документ вместе с его шапкой: нужна верхняя лупа.
+  await page.locator(".m-head, .uk-sp__head").getByRole("button", { name: "Найти товар" }).last().click();
   await page.locator(".uk-gp__q").fill(q);
   await page.locator(".uk-sp .m-row").first().click();
 }

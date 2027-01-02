@@ -375,10 +375,12 @@ export function RevaluePanel({
 
   const title = picking ? tr("stock.pick_products") : view || edit ? tr("revalue.line_title") : tr("common.add_product");
   const subtitle = edit ? edit.name : product ? product.name : phone ? (picked.size ? tr("promos.picked", { count: picked.size }) : undefined) : tr("common.panel_hint");
-  if (many) return <GroupPrice session={session} goods={many} reasons={choices} onSave={onSaveMany} onClose={() => setMany(null)} />;
+  if (many) return <GroupPrice step session={session} goods={many} reasons={choices} onSave={onSaveMany} onClose={() => setMany(null)} />;
 
   return (
     <FormPanel
+      doc
+      step={mode.kind === "add" && !mode.scan && product !== null}
       readOnly={view}
       title={title}
       subtitle={subtitle}

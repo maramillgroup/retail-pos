@@ -108,6 +108,8 @@ test("1405, 1406: скан товара в приёмке — сразу раз�
   await page.getByRole("button", { name: /^Добавить( ·| в|$)/ }).last().click();
   const row = page.locator(".m-steps .m-row").first();
   await expect(row).toBeVisible();
+  // Пока строка сохраняется, вместо суммы — «…».
+  await expect(row).toContainText("₸");
   const draft = (await row.innerText()).replace(/\s+/g, " ");
   await docStep(page, "Данные").click();
   await page.getByRole("button", { name: "Провести", exact: true }).click();

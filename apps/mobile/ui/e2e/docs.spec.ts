@@ -70,7 +70,7 @@ test("лупа нового документа: ничего не добавил
 
 test("приёмка: товар со сканера, повторный скан — ещё одна пара, убрать и вернуть, данные, проведение", async () => {
   await create("receipts", "Новая приёмка");
-  await expect(page.getByText("Товаров пока нет")).toBeVisible();
+  await expect(page.getByText("Добавьте первый товар")).toBeVisible();
   expect(await actionNames(page)).toEqual(["Поделиться", "Сканер", "Добавить товар", "К данным"]);
   // Без товаров данные не заполняют: сначала товар.
   await step("Данные").click();

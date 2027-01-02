@@ -20,18 +20,22 @@ export interface PhoneKit {
   Groups: ComponentType<{ label: string; groups: readonly OptionGroup[]; value: string; onChange: (v: string) => void }>;
   Period: ComponentType<{ label: string; value: string; today: string; future?: boolean; terms?: [string, string][]; onChange: (v: string) => void }>;
   Menu: ComponentType<{ title: string; items: MoreItem[]; onClose: () => void }>;
-  /** Действия документа и карточки: внизу экрана, все сразу, красное последним (ADR-0127). */
+  /** Действия внизу экрана с подписями: все сразу, красное последним (ADR-0127). */
   Bar: ComponentType<{
     items: MoreItem[];
+    /** Документ: у действия своё место внизу, завершающее — галочкой в шапке (ADR-0149). */
+    doc?: boolean;
     /** Внизу окна или страницы поверх экрана, а не на месте меню программы. */
     inline?: boolean;
     /** Действия открытой формы: пока она на экране, действия экрана под ней не показаны. */
     form?: boolean;
+    /** Шапка окна или страницы поверх экрана: галочка встаёт в неё, а не в шапку экрана. */
+    head?: HTMLElement | null;
   }>;
   /** Строки товаров для выбора — те же, что в списках телефона. */
   Goods: ComponentType<{ rows: PhoneGoods[]; label?: string }>;
-  /** Поиск и сканер экрана стоят внизу: строка под названием вместо значков шапки; `null` — вернуть шапку. `pick` — идёт выбор строк: «Выбрано: 2» и крестик. */
-  sub?: (text: string | null, pick?: { title: string; onClose: () => void }) => void;
+  /** Строка под названием экрана; `null` — вернуть шапку. `pick` — идёт выбор строк: «Выбрано: 2»; `edits` — черновик или правка: крестик вместо стрелки. */
+  sub?: (text: string | null, pick?: { title?: string; onClose?: () => void; edits?: boolean }) => void;
   /** Открыть камеру для экрана, который ждёт код сканера (`useScanner`). */
   scan?: () => void;
   /** Экран открыт ради одного действия: сам он не показан, показано только окно или форма действия. `started` — уже открыто. */

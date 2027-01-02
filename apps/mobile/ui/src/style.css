@@ -71,7 +71,7 @@ body {
 .m-app:has(.m-bar) {
   --sab: 0px;
 }
-.m-app:has(.m-desk[data-covered]):not(:has(.m-foot > *)) {
+.m-app:has(.m-desk[data-covered]):not(:has(.m-foot > [data-form])) {
   --sab: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
 }
 .m-bar {
@@ -88,7 +88,7 @@ body {
 }
 /* У экрана свои действия, на нём страница с полями или открыта клавиатура — меню программы не показано. */
 .m-foot:not(:empty) ~ .m-bar,
-.m-app:has(.m-desk[data-covered]) .m-bar[data-nav],
+.m-app:has(.m-desk[data-covered]) .m-bar:not([data-form]),
 :root[data-osk] .m-app .m-bar:not([data-form]) {
   display: none;
 }
@@ -204,11 +204,11 @@ body {
   }
 }
 .m-app .m-ib[data-ok] {
-  width: 46px;
-  height: 46px;
-  margin-left: 4px;
-  background: var(--ok);
-  color: var(--surface);
+  width: 44px;
+  height: 44px;
+  margin: 0 4px;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .m-empty[data-bad],
 .m-empty[data-bad] p {
@@ -2016,7 +2016,7 @@ ol.m-steps li {
   display: flex;
   align-items: center;
 }
-.m-ib:has(+ .m-head__slot:not(:empty)) {
+.m-head__slot:not(:empty) ~ .m-ib:last-child {
   display: none;
 }
 

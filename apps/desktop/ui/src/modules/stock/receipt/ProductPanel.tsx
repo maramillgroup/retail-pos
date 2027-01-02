@@ -1187,6 +1187,7 @@ export function ProductPanel({
 
   return (
     <FormPanel
+      doc
       title={title}
       subtitle={subtitle}
       onClose={onClose}

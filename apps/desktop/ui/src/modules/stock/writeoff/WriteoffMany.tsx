@@ -22,7 +22,7 @@ export function WriteoffMany({ choices, items: first, count, onSave, onClose }: 
     onSave(reason, other ? text.trim() : null, items);
   };
   return (
-    <FormPanel title={first ? tr("kit.sizes_and_qty") : tr("kit.reason")} subtitle={countGoods(first ? items.length : count)} total={first ? countPairs(total) : undefined} onClose={onClose} primary={{ label: tr(first ? "writeoff.add" : "kit.save"), checksAll: true, onClick: save }}>
+    <FormPanel doc step={Boolean(first)} title={first ? tr("kit.sizes_and_qty") : tr("kit.reason")} subtitle={countGoods(first ? items.length : count)} total={first ? countPairs(total) : undefined} onClose={onClose} primary={{ label: tr(first ? "writeoff.add" : "kit.save"), checksAll: true, onClick: save }}>
       <SizesMany items={items} room={(s) => s.qty} qtyHead={tr("writeoff.write_off")} missing={tried} onChange={setItems} onInvalid={(sku, on) => setBad((b) => (on === b.includes(sku) ? b : on ? [...b, sku] : b.filter((k) => k !== sku)))} />
       <ReasonChoice
         choices={choices}

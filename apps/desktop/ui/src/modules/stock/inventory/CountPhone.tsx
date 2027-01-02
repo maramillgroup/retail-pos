@@ -183,7 +183,7 @@ export function CountPhone({
           </Button>
         </p>
       )}
-      {Bar && pick.on && <Bar items={[{ icon: "share", label: tr("kit.share"), disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => onShare(doc.places.filter((p) => pick.has(p.location_id)).map((p) => p.code)) }, { icon: "trash", label: tr("inventory.clear"), danger: true, disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => setClearing(pick.on) }]} />}
+      {Bar && pick.on && <Bar doc items={[{ icon: "share", label: tr("kit.share"), disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => onShare(doc.places.filter((p) => pick.has(p.location_id)).map((p) => p.code)) }, { icon: "trash", label: tr("inventory.clear"), short: tr("inventory.clear"), danger: true, disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => setClearing(pick.on) }]} />}
       {clearing && (
         <ConfirmDialog
           title={clearing.length === 1 ? tr("inventory.clear_one", { place: doc.places.find((p) => p.location_id === clearing[0])?.code ?? "" }) : tr("inventory.clear_many", { places: placesCount(clearing.length) })}
@@ -200,11 +200,12 @@ export function CountPhone({
       )}
       {Bar && !pick.on && (
         <Bar
+          doc
           items={[
             ...scan,
             ...(counter && !current && !full ? [{ icon: "plusBold" as const, label: tr("inventory.pick_from_list"), onClick: () => setChoosing(true) }] : []),
             ...tools,
-            ...(finishes ? [{ icon: "forward" as const, label: tr("inventory.finish"), main: "next" as const, disabled: doc.places_done === 0 || (full && left > 0), title: full && left > 0 ? tr("inventory.places_left", { n: left }) : tr("inventory.count_first"), onClick: onFinish }] : []),
+            ...(finishes ? [{ icon: "forward" as const, label: tr("inventory.finish"), main: true, disabled: doc.places_done === 0 || (full && left > 0), title: full && left > 0 ? tr("inventory.places_left", { n: left }) : tr("inventory.count_first"), onClick: onFinish }] : []),
           ]}
         />
       )}
@@ -276,11 +277,13 @@ function PlacePage({ env, place, units, messages, scan, run, onClear, onClose }:
     : [
         { icon: "search", label: tr("stock.find_goods"), on: find, onClick: () => (find ? close() : setFind(true)) },
         ...scan,
-        ...(place.lines.length > 0 && !find ? [{ icon: "trash" as const, label: tr("inventory.clear_place"), danger: true, onClick: onClear }] : []),
+        ...(place.lines.length > 0 && !find ? [{ icon: "trash" as const, label: tr("inventory.clear_place"), short: tr("inventory.clear"), danger: true, onClick: onClear }] : []),
       ];
   return (
     <FormPanel
+      doc
       place="page"
+      step={!pick.on}
       title={pick.on ? tr("kit.selected_count", { selected: pick.on.length }) : tr("inventory.place_named", { place: place.location_code })}
       subtitle={pick.on ? undefined : qty || tr("inventory.nothing_yet")}
       onClose={onClose}

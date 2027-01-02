@@ -13,10 +13,11 @@ import { PlacePanel, RackPanel } from "@desktop/modules/stock/places/PlacePanels
 import { SupplierPanel } from "@desktop/modules/stock/suppliers/SupplierPanel";
 import { tr } from "../i18n";
 import { useScanTool } from "../scan/ScanTool";
-import { Failed, Header, IconBtn, Loading } from "../ui/parts";
+import { Failed, Header, Loading } from "../ui/parts";
 import { useEnv, useLoad } from "./env";
 import { phoneKit } from "./kit";
 import { goBack } from "./nav";
+import { HeadSlot } from "../ui/Bar";
 
 export const dueKey = (d: Pick<ExpenseDue, "plan_id" | "month">) => `${d.plan_id}:${d.month}`;
 
@@ -33,14 +34,15 @@ export function NewForm({ what, parent, title, query }: { what: string; parent: 
   const kit = useMemo(() => phoneKit(slot, undefined, scan.open), [slot, scan.open]);
   return (
     <>
-      <Header title={page?.title ?? title} sub={page?.sub} onBack={page ? page.exit : close}>
+      <Header title={page?.title ?? title} sub={page?.sub} close={page?.doc === "edit" ? tr("kit.close") : undefined} onBack={page ? page.exit : close}>
         <div ref={setSlot} className="m-head__slot" />
-        {page?.find && <IconBtn icon="search" label={page.find.label} onClick={page.find.onClick} />}
-        {!page && scan.button}
+        {!page?.doc && scan.button}
       </Header>
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined}>
         <PhoneContext.Provider value={kit}>
-          <Form what={what} close={close} query={query} />
+          <HeadSlot.Provider value={slot}>
+            <Form what={what} close={close} query={query} />
+          </HeadSlot.Provider>
         </PhoneContext.Provider>
       </div>
       {scan.view}

@@ -246,6 +246,7 @@ const PostedDoc = card<{ d: DocumentView; history: Awaited<ReturnType<typeof api
       ];
     });
     return {
+      doc: true,
       kind: info.title,
       share: `stock/${kind}`,
       actions: d.can_unpost ? [{ icon: "xCircle", label: tr("common.unpost"), danger: true, onClick: () => act(env, `stock/${kind}`, d.id, "xCircle", reload) }] : [],
@@ -581,19 +582,7 @@ const Supplier = card<{ r: SupplierRow; docs: DocumentSummary[] }>(
   ({ r, docs }, env, _, __, gone) => {
     const s = r.supplier;
     const manage = env.can("stock.suppliers.manage");
-    const contacts = facts([
-                [tr("m.contact_person"), s.contact_name],
-                [tr("suppliers.phone"), s.phone && formatPhone(s.phone)],
-                ["WhatsApp", s.whatsapp && formatPhone(s.whatsapp)],
-                [tr("suppliers.city"), s.city],
-                [tr("common.address"), s.address],
-                [tr("common.bin_iin"), s.tax_id],
-                [tr("m.payment_delay"), s.payment_delay_days === null ? null : tr("m.days_n", { n: s.payment_delay_days })],
-                [tr("m.delivery_terms"), s.delivery_terms],
-              ]);
-    const bought = facts([[tr("suppliers.receipts_qty"), String(r.receipts)], [tr("suppliers.last_receipt"), r.last_receipt ? dmy(r.last_receipt.slice(0, 10)) : "—"], [tr("m.year_cost"), r.year_cost === null ? null : formatMoney(r.year_cost)], [tr("m.in_stock"), pairs(r.stock_qty)], [tr("m.sold_part"), r.sold_percent === null ? null : `${r.sold_percent} %`]]);
     return {
-      share: (close) => <PrintRows job={{ title: s.name, sub: tr("common.supplier"), rows: [], table: factsTable([...contacts, ...bought]) }} onClose={close} />,
       kind: tr("common.supplier"),
       edit: manage,
       title: s.name,
@@ -603,7 +592,16 @@ const Supplier = card<{ r: SupplierRow; docs: DocumentSummary[] }>(
           title: tr("m.contacts"),
           body: (
             <Facts
-              items={contacts}
+              items={facts([
+                [tr("m.contact_person"), s.contact_name],
+                [tr("suppliers.phone"), s.phone && formatPhone(s.phone)],
+                ["WhatsApp", s.whatsapp && formatPhone(s.whatsapp)],
+                [tr("suppliers.city"), s.city],
+                [tr("common.address"), s.address],
+                [tr("common.bin_iin"), s.tax_id],
+                [tr("m.payment_delay"), s.payment_delay_days === null ? null : tr("m.days_n", { n: s.payment_delay_days })],
+                [tr("m.delivery_terms"), s.delivery_terms],
+              ])}
             />
           ),
         },
@@ -612,7 +610,7 @@ const Supplier = card<{ r: SupplierRow; docs: DocumentSummary[] }>(
           title: tr("m.purchases"),
           body: (
             <>
-              <Facts items={bought} />
+              <Facts items={facts([[tr("suppliers.receipts_qty"), String(r.receipts)], [tr("suppliers.last_receipt"), r.last_receipt ? dmy(r.last_receipt.slice(0, 10)) : "—"], [tr("m.year_cost"), r.year_cost === null ? null : formatMoney(r.year_cost)], [tr("m.in_stock"), pairs(r.stock_qty)], [tr("m.sold_part"), r.sold_percent === null ? null : `${r.sold_percent} %`]])} />
               <Line title={tr("common.receipts")} onClick={() => go(`#/stock/receipts?supplier=${s.id}`)} />
               <Line title={tr("common.goods")} onClick={() => go(`#/stock/products?supplier=${s.id}`)} />
             </>
@@ -691,6 +689,7 @@ const Expense = card<ExpenseView>(
             ]);
     return {
     share: (close) => <PrintRows job={{ title: e.category, sub: tr("m.expense"), rows: [], table: factsTable([{ label: tr("kit.sum"), value: formatMoney(-e.amount) }, { label: tr("common.date"), value: dmy(e.date) }, ...items]) }} onClose={close} />,
+    doc: true,
     kind: tr("m.expense"),
     // Списание и изъятие правят там, где они созданы.
     edit: (e.source === "manual" || e.source === "payroll") && (locked ?? true),

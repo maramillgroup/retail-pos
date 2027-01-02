@@ -2703,6 +2703,7 @@ export const kk: Record<StringKey, string> = {
   "orders.ready": "Беруге дайын",
   "orders.pick_first": "Алдымен барлық тауарды жинаңыз",
   "orders.issue": "Кассада беру",
+  "orders.issue_short": "Беру",
   "orders.steps": "Тапсырыс қадамдары",
   "orders.by_check": "Кассада чекпен",
   "orders.scan_hint": "Жинағанда қорапты сканерлеңіз: бағдарлама өлшемнің тапсырыста бар-жоғын тексереді. Сканерсіз жолды қолмен белгілеңіз",

@@ -20,7 +20,7 @@ const greeted = new Set<string>();
 
 /**
  * Черновик приёмки, списания и переоценки (ADR-0149): сначала товары, потом данные и проведение. Действия — внизу,
- * справа то, что ведёт дальше: стрелка к данным, на данных — галочка «Провести». Правила и расчёты — экрана компьютера
+ * завершающее — галочкой в шапке: на товарах ведёт к данным, на данных проводит. Правила и расчёты — экрана компьютера
  * (`DocSteps`).
  */
 export function DocStepsScreen(d: DocSteps) {
@@ -45,7 +45,7 @@ export function DocStepsScreen(d: DocSteps) {
   const stopRef = useRef(stop);
   stopRef.current = stop;
   useEffect(() => {
-    if (count === null) setSub({ sub: [tr("kit.draft"), d.total].filter(Boolean).join(" · ") });
+    if (count === null) setSub({ sub: [tr("kit.draft"), d.total].filter(Boolean).join(" · "), edits: true });
     else setSub({ title: tr("m.selected", { n: count }), sub: "", onClose: () => stopRef.current() });
   }, [setSub, d.total, count]);
   useEffect(() => () => setSub(null), [setSub]);
@@ -92,7 +92,7 @@ export function DocStepsScreen(d: DocSteps) {
     ? [
         { icon: "share", label: tr("kit.share"), ...noPick, onClick: () => d.onShareMany(picked) },
         { icon: "trash", label: tr("m.remove_picked", { count: picked.length }), danger: true, ...noPick, onClick: () => setAsking(true) },
-        ...(group ? [{ icon: group.icon, label: group.label, main: "next" as const, ...noPick, onClick: () => group.run(picked, stop) }] : []),
+        ...(group ? [{ icon: group.icon, label: group.label, short: group.label, ...noPick, onClick: () => group.run(picked, stop) }] : []),
       ]
     : [
         ...(share ? [share] : []),
@@ -105,9 +105,9 @@ export function DocStepsScreen(d: DocSteps) {
                     { icon: "plusBold" as const, label: tr("common.add_product"), onClick: () => onAdd() },
                   ]
                 : []),
-              { icon: "forward" as const, label: tr("m.to_data"), main: "next" as const, badge: d.rows.filter((r) => r.warn).length || undefined, onClick: () => to("data") },
+              { icon: "forward" as const, label: tr("m.to_data"), main: true, badge: d.rows.filter((r) => r.warn).length || undefined, onClick: () => to("data") },
             ]
-          : [...(drop ? [{ ...drop, danger: true }] : []), ...(d.post && !none ? [{ icon: "check" as const, label: tr("common.post"), main: "ok" as const, onClick: post }] : [])]),
+          : [...(drop ? [{ ...drop, danger: true }] : []), ...(d.post && !none ? [{ icon: "check" as const, label: tr("common.post"), main: true, onClick: post }] : [])]),
       ];
   const empty = (title: string, text: string) => <EmptyPart title={title} text={text} icon="plusBold" action={tr("common.add_product")} onClick={editable ? () => onAdd() : undefined} />;
   return (
@@ -180,7 +180,7 @@ export function DocStepsScreen(d: DocSteps) {
             {d.saved}
           </p>
         )}
-        <Bar items={tools} />
+        <Bar doc items={tools} />
         {camera && <CodeScanner title={tr("m.scan_to_doc")} many hint={d.note ?? tr("m.scan_each_doc")} tray={<Btn kind="main" onClick={() => setCamera(false)}>{tr("m.scan_done")}</Btn>} onCode={d.onCode} onClose={() => setCamera(false)} />}
         {asking && picked && (
           <ConfirmDialog

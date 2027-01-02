@@ -73,13 +73,14 @@ test("«+»: форма новой записи открывается и зак
     ["stock/places?new=place", "Новое место"],
     ["stock/places?new=rack", "Новый стеллаж"],
     ["sales/promos?new=1", "Новая акция"],
-    ["sales/orders?new=1", "Новый заказ"],
+    ["sales/orders?new=1", "Выберите товары"],
     ["money/expenses?new=1", "Новый расход"],
     ["staff/employees?new=1", "Новый сотрудник"],
   ] as const) {
     await open(`#/${at}`);
     await expect(page.locator(".m-head h1"), at).toHaveText(title);
-    await expect(page.locator(".m-desk").getByRole("textbox").first(), at).toBeVisible();
+    // Заказ начинают с товаров: вместо полей — список.
+    await expect(page.locator(".m-desk").locator("input, textarea, .m-row").first(), at).toBeVisible();
     await fits(page, at);
     // Название — один раз, в шапке (замечание 835).
     const twice = page.locator(".uk-page > .uk-sp > .uk-sp__head .uk-sp__title");
