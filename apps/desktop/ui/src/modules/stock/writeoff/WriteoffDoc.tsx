@@ -172,6 +172,8 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const [unpostReasons, setUnpostReasons] = useState<string[]>([]);
   const [panel, setPanel] = useState<WriteoffPanelMode | null>(null);
   const [share, setShare] = useState(false);
+  /** Отмеченные товары: печать и отправка — только по ним; `null` — весь документ. */
+  const [only, setOnly] = useState<string[] | null>(null);
   /** Телефон: причина сразу нескольким отмеченным товарам. */
   const [changing, setChanging] = useState<{ keys: string[]; done: () => void } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -565,7 +567,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
   const postBlocked = noLines ? tr("common.add_one_product") : short.length ? tr("writeoff.fix_qty") : null;
 
   const sheetHead = [tr("kit.product"), tr("kit.size"), tr("kit.quantity"), tr("common.place"), tr("common.supplier"), tr("kit.reason"), tr("common.photo"), ...(seeCost ? [tr("writeoff.cost")] : [])];
-  const sheetLines = lines.map((l) => [
+  const inSheet = only ? lines.filter((l) => only.includes(groupKey(l))) : lines;
+  const sheetSub = only ? `${dmy(doc.doc_date)} · ${countGoods(only.length)}` : metaText;
+  const sheetCost = inSheet.reduce((a, l) => a + (l.amount ?? 0), 0);
+  const sheetLines = inSheet.map((l) => [
     tr("common.price_article", { salePrice: l.name, article: l.article }),
     l.size_label ?? "—",
     String(l.qty),
@@ -575,7 +580,7 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
     l.photo_file_ids.length ? tr("common.photo_count", { photoCount: l.photo_file_ids.length }) : "—",
     ...(seeCost ? [l.amount === null ? "—" : `−${formatMoney(l.amount)}`] : []),
   ]);
-  const sheetTotal = [tr("kit.total"), "", String(totalQty), "", "", "", "", ...(seeCost ? [totalCost ? `−${formatMoney(totalCost)}` : formatMoney(0)] : [])];
+  const sheetTotal = [tr("kit.total"), "", String(inSheet.reduce((a, l) => a + l.qty, 0)), "", "", "", "", ...(seeCost ? [sheetCost ? `−${formatMoney(sheetCost)}` : formatMoney(0)] : [])];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, h.comment || "—"]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
   const saveHead = (h: DocHead) => {
@@ -672,13 +677,16 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           session={session}
           storeName={env.me.store_name}
           title={title}
-          subtitle={metaText}
+          subtitle={sheetSub}
           forms={[
-            { key: "form", title: tr("writeoff.act"), name: tr("writeoff.act"), heading: `${tr("writeoff.act")} · ${title}`, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(lines.map(reasonLabel))].join(", ") }) },
+            { key: "form", title: tr("writeoff.act"), name: tr("writeoff.act"), heading: `${tr("writeoff.act")} · ${title}`, subtitle: sheetSub, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("writeoff.file", { doc: `${noText(doc.number) || tr("writeoff.new_n")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true, act: tr("writeoff.act_text", { reasons: [...new Set(inSheet.map(reasonLabel))].join(", ") }) },
           ]}
-          parts={docParts(histHead, histRows, lines)}
+          parts={docParts(histHead, histRows, inSheet)}
           onError={setNote}
-          onClose={() => setShare(false)}
+          onClose={() => {
+            setShare(false);
+            setOnly(null);
+          }}
         />
       )}
     </>
@@ -712,6 +720,10 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
           };
         })}
         onAdd={(find) => setPanel({ kind: "add", find })}
+        onShareMany={(keys) => {
+          setOnly(keys);
+          setShare(true);
+        }}
         onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(groupKey(x))), countGoods(keys.length))}
         group={{ icon: "pencil", label: tr("kit.reason"), run: (keys, done) => setChanging({ keys, done }) }}
         onCode={onCode}

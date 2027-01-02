@@ -8,7 +8,7 @@ import { IconBtn } from "./parts";
 /** Место внизу экрана для действий документа, карточки и выбранных строк: пока оно занято, меню программы не показано. */
 export const FootSlot = createContext<HTMLElement | null>(null);
 
-/** Место в шапке экрана для лупы и «Поделиться»: всегда вверху справа (ADR-0149). */
+/** Место в шапке экрана для лупы: она всегда вверху справа, остальные действия — внизу (ADR-0149). */
 export const HeadSlot = createContext<HTMLElement | null>(null);
 
 /** Подпись под значком: при крупном шрифте телефона уменьшается до ширины кнопки, а не обрезается. */
@@ -44,14 +44,15 @@ export function BarButton({ icon, name, label, badge, current, onClick, ...rest 
   );
 }
 
-/** Пять постоянных мест: найти, сканер, добавить (фото, изменить), красное, дальше или готово (ADR-0149). */
-const spot = (i: MoreItem) => (i.main ? 5 : i.danger ? 4 : i.icon === "search" ? 1 : i.icon === "barcode" ? 2 : ["plusBold", "photo", "pencil"].includes(i.icon) ? 3 : 0);
+/** Пять постоянных мест: поделиться, сканер, добавить (фото, изменить), красное, дальше или готово (ADR-0149). */
+const spot = (i: MoreItem) => (i.main ? 5 : i.danger ? 4 : i.icon === "share" ? 1 : i.icon === "barcode" ? 2 : ["plusBold", "photo", "pencil"].includes(i.icon) ? 3 : 0);
 
 /** У карточки действий больше, чем мест, — тогда подряд: слева обычные, справа красное и главное. */
 const place = (items: MoreItem[]): { items: MoreItem[]; spots: number[] | null } => {
   const spots = items.map(spot);
   if (!spots.includes(0) && new Set(spots).size === spots.length) return { items, spots };
-  return { items: [...items.filter((i) => !i.main && !i.danger), ...items.filter((i) => i.danger && !i.main), ...items.filter((i) => i.main)], spots: null };
+  const first = (i: MoreItem) => i.icon === "share";
+  return { items: [...items.filter(first), ...items.filter((i) => !first(i) && !i.main && !i.danger), ...items.filter((i) => i.danger && !i.main), ...items.filter((i) => i.main)], spots: null };
 };
 
 /** Действия внизу: круглые значки без подписей, все сразу; недоступное — бледное, причина — по нажатию. */
@@ -65,8 +66,8 @@ export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
     else if (it.href) window.open(it.href);
     else it.onClick?.();
   };
-  // Лупа и «Поделиться» — вверху справа, в этом порядке, как в списках.
-  const top = head && !inline ? ["search", "share"].flatMap((icon) => items.filter((i) => i.icon === icon)) : [];
+  // Лупа — вверху справа, как в списках.
+  const top = head && !inline ? items.filter((i) => i.icon === "search") : [];
   const { items: all, spots } = place(items.filter((i) => !top.includes(i)));
   const side = all.findIndex((i) => i.danger || i.main);
   const bar = (
@@ -75,7 +76,7 @@ export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
         <button
           key={it.label}
           type="button"
-          aria-label={it.label}
+          aria-label={it.icon === "share" ? tr("kit.share") : it.label}
           aria-disabled={it.disabled || undefined}
           aria-pressed={it.on}
           data-bad={it.danger || undefined}
@@ -98,11 +99,7 @@ export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
       {top.length > 0 &&
         head &&
         createPortal(
-          <span data-share>
-            {top.map((i) => (
-              <IconBtn key={i.icon} icon={i.icon} label={i.icon === "share" ? tr("kit.share") : i.label} onClick={() => run(i)} />
-            ))}
-          </span>,
+          top.map((i) => <IconBtn key={i.icon} icon={i.icon} label={i.label} onClick={() => run(i)} />),
           head,
         )}
       {all.length > 0 && (inline || !slot ? bar : createPortal(bar, slot))}

@@ -29,7 +29,7 @@ export function diffColumns(env: StockEnv, posted: boolean, what?: (r: Inventory
 }
 
 /** «Сверка» (макет InventoryDoc): расхождения, перемещения и «посчитайте основное место»; проведение — отсюда же. */
-export function ReviewStep({ env, doc, review, tools, run, onRecount, onPost }: { tools: MoreItem[]; env: StockEnv; doc: InventoryView; review: InventoryReview; run: RunStep; onRecount: (body: { skus: string[]; places: string[] }, say?: string) => void; onPost: () => void }) {
+export function ReviewStep({ env, doc, review, tools, onShare, run, onRecount, onPost }: { tools: MoreItem[]; /** Телефон: «Поделиться» отмеченными расхождениями. */ onShare: (diffs: string[]) => void; env: StockEnv; doc: InventoryView; review: InventoryReview; run: RunStep; onRecount: (body: { skus: string[]; places: string[] }, say?: string) => void; onPost: () => void }) {
   const phone = usePhone();
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -66,7 +66,7 @@ export function ReviewStep({ env, doc, review, tools, run, onRecount, onPost }: 
     );
   });
   const [view, setView] = useStoredView("inventory.review", columns);
-  if (phone) return <ReviewPhone env={env} doc={doc} review={review} tools={tools} run={run} hint={hint} onRecount={onRecount} onPost={onPost} />;
+  if (phone) return <ReviewPhone env={env} doc={doc} review={review} tools={tools} onShare={onShare} run={run} hint={hint} onRecount={onRecount} onPost={onPost} />;
   const mainPlaces = [...new Map(suggest.flatMap((s) => (s.from_id && s.from ? [[s.from_id, s.from] as const] : []))).entries()];
 
   return (

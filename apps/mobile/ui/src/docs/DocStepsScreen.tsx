@@ -90,6 +90,7 @@ export function DocStepsScreen(d: DocSteps) {
   const noPick = { disabled: !picked?.length, title: tr("m.pick_rows") };
   const tools: MoreItem[] = picked
     ? [
+        { icon: "share", label: tr("kit.share"), ...noPick, onClick: () => d.onShareMany(picked) },
         { icon: "trash", label: tr("m.remove_picked", { count: picked.length }), danger: true, ...noPick, onClick: () => setAsking(true) },
         ...(group ? [{ icon: group.icon, label: group.label, main: "next" as const, ...noPick, onClick: () => group.run(picked, stop) }] : []),
       ]

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ConfirmDialog, Icon, PhoneContext, filtersDiffer, fold, otherLayout, plural, type IconName } from "@retail/ui-kit";
+import { ConfirmDialog, Icon, PhoneContext, PickAll, filtersDiffer, fold, otherLayout, plural, type IconName } from "@retail/ui-kit";
 import { CHANGED_EVENT, RequestError } from "@desktop/api/client";
 import { noBarcodeText } from "@desktop/app/scan";
 import { prefs } from "@desktop/app/prefs";
@@ -321,6 +321,9 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
 
   const chosen = picked ? rows.filter((r) => picked.has(def.id(r))) : [];
   const pickedSum = useServerTotals(chosen.map(def.id), async () => (await def.picked?.(chosen, env, state.f, server)) ?? "");
+  /** Отмечено всё: «Поделиться» выводит список целиком, а не только загруженную часть. */
+  const every = chosen.length > 0 && chosen.length === rows.length;
+  const count = every && def.more && data ? Math.max(chosen.length, def.total?.(data) ?? 0) : chosen.length;
   const isDraft = (r: R) => def.draft?.(r, env) ?? false;
   /** Несколько строк — таблицей списка: столбцы те же, что в «Виде списков»; у товаров и мест — ещё этикетки. */
   const shareRows = async (list: R[], selected = true) => {
@@ -401,12 +404,9 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
         <header className="m-head">
           <IconBtn icon="close" label={tr("common.clear_selection")} onClick={() => setPicked(null)} />
           <h1>
-            <span>{tr("m.selected", { n: chosen.length })}</span>
+            <span>{tr("m.selected", { n: count })}</span>
             {pickedSum && <small>{pickedSum}</small>}
           </h1>
-          <span data-share>
-            <IconBtn icon="share" label={tr("kit.share")} onClick={() => (chosen.length ? void shareRows(chosen) : env.toast(tr("m.pick_rows")))} />
-          </span>
         </header>
       ) : search ? (
         <header className="m-head">
@@ -430,15 +430,11 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
           <IconBtn icon="search" label={tr("kit.search")} onClick={() => setSearch(true)} />
           {def.filter && <IconBtn icon="filter" label={tr("kit.filters")} badge={bar.chips.length} onClick={bar.toolbar.onToggleFilters} />}
           {def.tools?.(env, reload).map((t) => <IconBtn key={t.key} icon={t.icon} label={t.label} onClick={t.run} />)}
-          {canShare && (
-            <span data-share>
-              <IconBtn icon="share" label={tr("kit.share")} onClick={() => void shareAll()} />
-            </span>
-          )}
           {plus.length > 0 && <IconBtn icon="plusBold" label={plus.length > 1 ? tr("m.add") : plus[0].label} accent onClick={() => (plus.length === 1 ? plus[0].run() : setPanel("plus"))} />}
         </Header>
       )}
       {!picked && chips}
+      {picked && <PickAll on={every} label={tr(every ? "stock.pick_none" : "stock.pick_all")} count={String(Math.max(rows.length, every ? count : 0))} onClick={() => setPicked(new Set(every ? [] : rows.map(def.id)))} />}
       <div ref={box} className="m-scroll" data-look={look} data-stale={stale || undefined}>
         {bar.on && (
           <div className="m-active">
@@ -511,15 +507,15 @@ function Rows<D, R>({ def, title, chips, onBack, q0 = "", preset }: ScreenProps<
       {picked && (
         <Bar
           items={[
-            { icon: "readAll", label: tr("m.select_all"), onClick: () => setPicked(new Set(rows.map(def.id))) },
-            ...(def.drop ? [{ icon: "trash" as const, label: tr("common.delete"), danger: true, disabled: !chosen.length || !chosen.every(isDraft), title: tr(chosen.length ? "m.only_drafts" : "m.pick_rows"), onClick: () => setDropping(chosen) }] : []),
+            ...(canShare ? [{ icon: "share" as const, label: tr("kit.share"), disabled: !chosen.length, title: tr("m.pick_rows"), onClick: () => void (every ? shareAll() : shareRows(chosen)) }] : []),
+            ...(def.drop ? [{ icon: "trash" as const, label: tr("common.delete"), danger: true, disabled: !chosen.some(isDraft), title: tr(chosen.length ? "m.only_drafts" : "m.pick_rows"), onClick: () => setDropping(chosen.filter(isDraft)) }] : []),
           ]}
         />
       )}
       {dropping && (
         <ConfirmDialog
           title={dropping.length === 1 ? tr("m.delete_draft_q") : tr("m.delete_drafts_q", { n: `${dropping.length} ${plural(dropping.length, DRAFTS)}` })}
-          text={dropping.length === 1 && dropping[0] ? rowText(rowOf(def, dropping[0], env)) : undefined}
+          text={chosen.length > dropping.length ? tr("m.posted_stay", { n: chosen.length - dropping.length }) : dropping.length === 1 && dropping[0] ? rowText(rowOf(def, dropping[0], env)) : undefined}
           okLabel={tr("common.delete")}
           pin={false}
           onConfirm={() => drop(dropping)}

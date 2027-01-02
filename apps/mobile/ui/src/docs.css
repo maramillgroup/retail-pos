@@ -17,9 +17,6 @@
 .m-bar.m-bar[data-dock][data-spots] button {
   grid-row: 1;
 }
-.m-head__slot [data-share] {
-  display: contents;
-}
 .m-bar[data-dock][data-inline] {
   flex: none;
   padding-bottom: max(0px, env(safe-area-inset-bottom) - var(--view-bottom, 0px));
@@ -685,9 +682,6 @@
     white-space: nowrap;
   }
 }
-.m-head__slot [data-share] > * {
-  order: 9;
-}
 .uk-gp__quick [aria-pressed="true"] {
   border: 2px solid var(--accent-ink);
   background: var(--accent-soft);
@@ -1242,7 +1236,4 @@
 }
 .m-desk > .uk-ftabs {
   box-shadow: 0 0 0 14px var(--ground);
-}
-[data-share] {
-  display: contents;
 }

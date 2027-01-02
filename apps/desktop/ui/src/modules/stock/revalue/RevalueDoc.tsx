@@ -152,6 +152,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const [repricing, setRepricing] = useState<{ keys: string[]; done: () => void } | null>(null);
   // Окно «Печать и экспорт»: обычное, сразу на этикетках или печать этикеток без вопроса.
   const [share, setShare] = useState<"form" | "labels" | "auto" | null>(null);
+  /** Отмеченные товары: печать и отправка — только по ним; `null` — весь документ. */
+  const [only, setOnly] = useState<string[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
   // Поля шапки открыты «Изменить»; у нового документа без товаров они открыты сразу (ADR-0088).
   const [headPanel, setHeadPanel] = useState(false);
@@ -499,7 +501,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
   const postBlocked = noLines ? tr("common.add_one_product") : lines.some((l) => !l.reason_id) ? tr("revalue.reason_each") : null;
 
   const sheetHead = [tr("kit.product"), tr("kit.size"), tr("kit.quantity"), tr("common.place"), tr("revalue.was"), tr("revalue.became"), tr("common.change_col"), tr("revalue.change_sum")];
-  const sheetLines = lines.map((l) => [
+  const inSheet = only ? lines.filter((l) => only.includes(l.product_id)) : lines;
+  const sheetSub = only ? `${dmy(doc.doc_date)} · ${countGoods(only.length)}` : metaText;
+  const sheetLines = inSheet.map((l) => [
     tr("common.price_article", { salePrice: l.name, article: l.article }),
     l.size_label ?? "—",
     String(l.qty),
@@ -509,7 +513,8 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
     l.change_bp === null ? "—" : `${bpText(l.change_bp)} %`,
     l.amount === null ? "—" : formatMoney(l.amount, true),
   ]);
-  const sheetTotal = [tr("kit.total"), "", String(totalQty), "", "", "", "", doc.total_change === null ? "—" : formatMoney(doc.total_change, true)];
+  const sheetChange = only ? inSheet.reduce<number | null>((a, l) => (a === null || l.amount === null ? null : a + l.amount), 0) : doc.total_change;
+  const sheetTotal = [tr("kit.total"), "", String(inSheet.reduce((a, l) => a + l.qty, 0)), "", "", "", "", sheetChange === null ? "—" : formatMoney(sheetChange, true)];
   const histRows = (history ?? []).map((h) => [shortDateTime(h.at), ACTION_TEXT[h.action] ?? h.action, h.author || "—", CONFIRM_TEXT[h.confirmed_by] ?? h.confirmed_by, historyNote(h)]);
   const histHead = [tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")];
   const saveHead = (h: DocHead) => {
@@ -631,17 +636,20 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           session={session}
           storeName={env.me.store_name}
           title={title}
-          subtitle={metaText}
+          subtitle={sheetSub}
           forms={[
-            { key: "form", title: tr("revalue.act"), name: tr("common.revaluation"), heading: title, subtitle: metaText, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("common.revalue_file", { today: `${noText(doc.number) || tr("revalue.new_f")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
+            { key: "form", title: tr("revalue.act"), name: tr("common.revaluation"), heading: title, subtitle: sheetSub, table: { head: sheetHead, rows: sheetLines, total: sheetTotal }, fileName: tr("common.revalue_file", { today: `${noText(doc.number) || tr("revalue.new_f")} ${dmy(doc.doc_date)}` }), mark: draft ? tr("kit.draft") : undefined, sign: true },
           ]}
-          parts={docParts(histHead, histRows, lines)}
+          parts={docParts(histHead, histRows, inSheet)}
           labels={!draft && can(env, "stock.labels.print") ? { kind: "goods", byDoc: true, load: () => labelsOfDocs(session, [id]) } : undefined}
           initial={share === "form" ? undefined : "labels"}
           auto={share === "auto"}
           onError={setNote}
           onPrinted={() => void load()}
-          onClose={() => setShare(null)}
+          onClose={() => {
+            setShare(null);
+            setOnly(null);
+          }}
         />
       )}
     </>
@@ -675,6 +683,10 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
           };
         })}
         onAdd={(find) => setPanel({ kind: "add", find })}
+        onShareMany={(keys) => {
+          setOnly(keys);
+          setShare("form");
+        }}
         onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(x.product_id)), countGoods(keys.length))}
         group={{ icon: "percent", label: tr("revalue.new_price"), run: (keys, done) => setRepricing({ keys, done }) }}
         onCode={onCode}

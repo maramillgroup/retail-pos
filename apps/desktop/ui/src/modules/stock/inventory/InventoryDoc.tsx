@@ -42,7 +42,7 @@ import { ReviewStep } from "./ReviewStep";
 import { StartBlocked, useStartBlock } from "./StartBlocked";
 import { ForceStart, StartConfirm, registersOffline } from "./StartConfirm";
 import { useStopSales } from "./useStopSales";
-import { inventoryForms, type InventorySheets } from "./forms";
+import { inventoryForms, type InventoryPart, type InventorySheets } from "./forms";
 import { AlsoHere } from "../AlsoHere";
 import { STATUS_PILL, STATUS_TEXT, confirmation, countNote, diffKey, goodsName, metaText, rowStatus, useUnits } from "./text";
 import { ActionConfirm } from "../../../app/security";
@@ -77,6 +77,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const [early, setEarly] = useState(false);
   const [manual, setManual] = useState(false);
   const [sheets, setSheets] = useState<InventorySheets | null>(null);
+  /** Отмеченные места или расхождения: печать и отправка — только по ним. */
+  const [only, setOnly] = useState<InventoryPart | null>(null);
   const envRef = useRef(env);
   envRef.current = env;
   const unitsRef = useRef(units);
@@ -234,7 +236,8 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const finish = () => void run("finish");
   const recount = (body: { skus: string[]; places: string[] }, say?: string) => void run("recount", body, say);
 
-  const share = async () => {
+  const share = async (part: InventoryPart | null = null) => {
+    setOnly(part);
     try {
       const [sheet, act] = await Promise.all([api.inventorySheet(session, id, "sheet"), decides && doc.places_done > 0 ? api.inventorySheet(session, id, "act") : null]);
       setSheets({ sheet, act });
@@ -326,6 +329,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
                 finishes={decides}
                 messages={fail && <Banner kind="error">{fail}</Banner>}
                 tools={actions}
+                onShare={(places) => void share({ places })}
                 run={run}
                 onCounter={() => setDialog("counter")}
                 onFinish={finish}
@@ -333,7 +337,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               />
             )}
             {status === "counting" && !phone && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
-            {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} tools={actions} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
+            {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} tools={actions} onShare={(diffs) => void share({ diffs })} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
           </>
           {status === "posted" && <ReportStep env={env} doc={doc} units={units} onDecided={load} />}
           <Handovers doc={doc} units={units} />
@@ -447,7 +451,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
               storeName={env.me.store_name}
               title={title}
               subtitle={metaText(doc, true)}
-              forms={inventoryForms(units, doc, sheets, seeCost)}
+              forms={inventoryForms(units, doc, sheets, seeCost, only)}
               parts={docParts([tr("common.date_time"), tr("common.action"), tr("common.employee"), tr("common.confirmation"), tr("common.comment")], histRows, [])}
               onError={setFail}
               onClose={() => setSheets(null)}

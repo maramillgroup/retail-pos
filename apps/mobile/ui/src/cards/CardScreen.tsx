@@ -69,6 +69,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
     const share = m.share;
     const editHref = `${BY_PATH.test(own) ? `${own}/${id}?` : `${parent}${parent.includes("?") ? "&" : "?"}id=${id}&`}full=1&edit=1`;
     const items: MoreItem[] = [
+      ...(share ? [{ icon: "share" as const, label: tr("kit.share"), onClick: () => (typeof share === "string" ? act(env, share, id, "share", reload) : env.show(share)) }] : []),
       ...(m.actions ?? []).filter((a) => !a.danger),
       ...(m.edit ? [{ icon: "pencil" as const, label: tr("kit.edit"), disabled: m.edit !== true, title: m.edit === true ? undefined : m.edit, onClick: () => go(editHref) }] : []),
       ...(m.actions ?? []).filter((a) => a.danger),
@@ -76,11 +77,7 @@ export function card<T>(load: (env: Env, id: string, query: URLSearchParams) => 
     return (
       <>
         <Header title={m.title} sub={m.kind} onBack={back}>
-          {share ? (
-            <IconBtn icon="share" label={tr("kit.share")} onClick={() => (typeof share === "string" ? act(env, share, id, "share", reload) : env.show(share))} />
-          ) : (
-            <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
-          )}
+          <IconBtn icon="search" label={tr("kit.search")} onClick={() => go("#/search")} />
         </Header>
         {m.sections.length > 1 && <Chips label={m.title} items={m.sections.map((s) => ({ key: s.key, label: s.title }))} current={current?.key ?? ""} onPick={setTab} />}
         <div className="m-scroll">

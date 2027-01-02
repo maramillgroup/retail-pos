@@ -26,6 +26,8 @@ export interface DocSteps {
   rows: DocStepRow[];
   /** `find` — сразу поиск в базе. */
   onAdd: (find?: boolean) => void;
+  /** «Поделиться» отмеченными товарами: те же формы, только с ними. */
+  onShareMany: (keys: string[]) => void;
   /** Убрать отмеченные товары; «Вернуть» — как у одного. */
   onRemoveMany: (keys: string[]) => void;
   /** Общее действие с отмеченными: причина, новая цена; `done` — сделано, выбор закончен. */

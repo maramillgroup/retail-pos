@@ -55,6 +55,7 @@ export function CountPhone({
   finishes,
   messages,
   tools,
+  onShare,
   run,
   onCounter,
   onFinish,
@@ -69,6 +70,8 @@ export function CountPhone({
   messages: ReactNode;
   /** «Поделиться» и «Отменить счёт». */
   tools: MoreItem[];
+  /** «Поделиться» отмеченными местами: лист счёта и опись по ним. */
+  onShare: (places: string[]) => void;
   run: RunStep;
   onCounter: () => void;
   onFinish: () => void;
@@ -180,7 +183,7 @@ export function CountPhone({
           </Button>
         </p>
       )}
-      {Bar && pick.on && <Bar items={[{ icon: "trash", label: tr("inventory.clear"), danger: true, disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => setClearing(pick.on) }]} />}
+      {Bar && pick.on && <Bar items={[{ icon: "share", label: tr("kit.share"), disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => onShare(doc.places.filter((p) => pick.has(p.location_id)).map((p) => p.code)) }, { icon: "trash", label: tr("inventory.clear"), danger: true, disabled: !pick.on.length, title: tr("inventory.pick_places_first"), onClick: () => setClearing(pick.on) }]} />}
       {clearing && (
         <ConfirmDialog
           title={clearing.length === 1 ? tr("inventory.clear_one", { place: doc.places.find((p) => p.location_id === clearing[0])?.code ?? "" }) : tr("inventory.clear_many", { places: placesCount(clearing.length) })}

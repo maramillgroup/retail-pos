@@ -29,8 +29,6 @@ export function NewForm({ what, parent, title, query }: { what: string; parent: 
   const page = usePageForm();
   const close = () => goBack(parent);
   const scan = useScanTool(page?.title ?? title);
-  const { toast } = useEnv();
-  const unsaved = what === "sales/orders:1" ? tr("m.share_order_first") : what === "sales/promos:1" ? tr("m.share_promo_first") : what === "money/expenses:1" ? tr("m.share_expense_first") : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const kit = useMemo(() => phoneKit(slot, undefined, scan.open), [slot, scan.open]);
   return (
@@ -39,7 +37,6 @@ export function NewForm({ what, parent, title, query }: { what: string; parent: 
         <div ref={setSlot} className="m-head__slot" />
         {page?.find && <IconBtn icon="search" label={page.find.label} onClick={page.find.onClick} />}
         {!page && scan.button}
-        {unsaved && (page?.title ?? title) === title && <IconBtn icon="share" label={tr("kit.share")} onClick={() => toast(unsaved)} />}
       </Header>
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined}>
         <PhoneContext.Provider value={kit}>

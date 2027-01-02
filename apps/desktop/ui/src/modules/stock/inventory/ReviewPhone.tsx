@@ -11,7 +11,7 @@ const KINDS = ["shortage", "surplus", "regrade"];
 const kindName = (k: string) => (k === "surplus" ? tr("inventory.surplus") : (DIFF_TEXT[k] ?? k));
 
 /** «Сверка» на телефоне (ADR-0149): отбор, строки расхождений, у каждой — своя страница; «Провести» — кнопкой внизу. */
-export function ReviewPhone({ env, doc, review, tools, run, hint, onRecount, onPost }: { env: StockEnv; doc: InventoryView; review: InventoryReview; tools: MoreItem[]; run: RunStep; hint: (r: InventoryDiff) => string | null; onRecount: (body: { skus: string[]; places: string[] }, say?: string) => void; onPost: () => void }) {
+export function ReviewPhone({ env, doc, review, tools, onShare, run, hint, onRecount, onPost }: { env: StockEnv; doc: InventoryView; review: InventoryReview; tools: MoreItem[]; onShare: (diffs: string[]) => void; run: RunStep; hint: (r: InventoryDiff) => string | null; onRecount: (body: { skus: string[]; places: string[] }, say?: string) => void; onPost: () => void }) {
   const phone = usePhone();
   const [filter, setFilter] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -95,7 +95,7 @@ export function ReviewPhone({ env, doc, review, tools, run, hint, onRecount, onP
         </div>
       )}
       <p className="uk-inv-note">{doc.kind === "full" ? tr("inventory.post_note_full") : rows.length ? tr("inventory.post_note_partial") : tr("inventory.post_note_places")}</p>
-      {pick.on ? <Bar items={[{ icon: "undo", label: tr("inventory.recount_selected"), main: "next", disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => again(shown.filter((r) => pick.has(diffKey(r)))) }]} /> : <Bar items={[...tools, { icon: "check", label: tr("inventory.post"), main: "ok", onClick: onPost }]} />}
+      {pick.on ? <Bar items={[{ icon: "share", label: tr("kit.share"), disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => onShare(shown.map(diffKey).filter((k) => pick.has(k))) }, { icon: "undo", label: tr("inventory.recount_selected"), main: "next", disabled: !pick.on.length, title: tr("stock.pick_first"), onClick: () => again(shown.filter((r) => pick.has(diffKey(r)))) }]} /> : <Bar items={[...tools, { icon: "check", label: tr("inventory.post"), main: "ok", onClick: onPost }]} />}
       {row && (
         <DiffPage
           row={row}
