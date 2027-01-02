@@ -15,6 +15,7 @@ import {
   LineDoubt,
   ErrorBanner,
   formatMoney,
+  numberField,
   formatPercentBp,
   Icon,
   plural,
@@ -54,7 +55,7 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
-import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
+import { byKey, countGoods, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, hashParam, lineNote, numSuffix, stockHref } from "../kinds";
 import { HeadPanel, type Head } from "./HeadPanel";
@@ -763,28 +764,34 @@ export function ReceiptDoc({ env, id }: { env: StockEnv; id: string }) {
       <Steps.Draft
         editable={editable}
         kind="receipts"
-        headStep={tr("receipt.step_invoice")}
         head={editable && refs ? <HeadPanel live session={session} title={title} head={head} suppliers={suppliers} canCreateSupplier={can(env, "stock.suppliers.manage")} onSupplierCreated={supplierCreated} onSave={saveHead} /> : null}
         summary={subtitle}
+        total={noLines ? "" : [qtyText(doc.qty_units), formatMoney(doc.total_cost ?? doc.total_sale)].filter(Boolean).join(", ")}
         saved={editable ? savedText : undefined}
         banners={warnings}
         note={note}
         undo={undoRm.bar}
         rows={byKey(lines, (l) => l.product_id).map((ls) => {
           const l = ls[0];
+          const qty = ls.reduce((a, x) => a + x.qty, 0);
+          const sum = ls.some((x) => x.amount === null) ? null : ls.reduce((a, x) => a + (x.amount ?? 0), 0);
+          const noCost = l.cost_unknown || l.unit_cost === null;
           return {
             key: l.product_id,
             title: l.name,
             photo: l.photo,
             sizes: sizesText(ls),
-            sub: [l.article, seeCost && (l.cost_unknown || l.unit_cost === null ? tr("common.cost_not_set") : tr("receipt.step_cost", { cost: formatMoney(l.unit_cost) }))].filter(Boolean).join(" · "),
-            value: formatMoney(l.sale_price),
+            sub: l.article,
+            // Сумма закупа и из чего она; без права видеть закупку — цена продажи.
+            value: !seeCost || noCost ? formatMoney(l.sale_price) : sum === null ? "…" : formatMoney(sum),
+            tag: !seeCost ? `${qty}` : noCost ? tr("common.cost_not_set") : `${qty} × ${numberField((l.unit_cost ?? 0) / 100)}`,
             warn: ls.map((x) => x.doubt).filter(Boolean).join("; ") || undefined,
             onOpen: () => setPanel({ kind: "edit", productId: l.product_id, lines: ls }),
             onRemove: editable ? () => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name) : undefined,
           };
         })}
-        onAdd={() => setPanel({ kind: "add" })}
+        onAdd={(find) => setPanel({ kind: "add", find })}
+        onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(x.product_id)), countGoods(keys.length))}
         onCode={(code) => void scanToLines(code)}
         busy={panel !== null}
         totals={totals}

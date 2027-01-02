@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { fold } from "./format";
 import { Icon } from "./icons";
+import { usePhone } from "./phone";
 import { useListPlace } from "./place";
 import { tr } from "./i18n";
 
@@ -48,6 +49,9 @@ export function PickList({
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
+  const phone = usePhone();
+  /** В форме телефона список — окном снизу: под полем ему тесно, края уходят за экран (ADR-0149). */
+  const [sheet, setSheet] = useState(false);
   const [active, setActive] = useState(-1);
   const [q, setQ] = useState("");
   const box = useRef<HTMLSpanElement>(null);
@@ -74,6 +78,7 @@ export function PickList({
     // На Mac щелчок мышью не ставит курсор на кнопку, и стрелки с Enter уходили мимо списка (замечание 519).
     if (!withSearch) btn.current?.focus();
     put();
+    setSheet(Boolean(phone && btn.current?.closest("[data-dock]")));
     setOpen(true);
   };
   const close = () => {
@@ -122,7 +127,7 @@ export function PickList({
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      if (!box.current?.contains(e.target as Node) && !list.current?.closest("[role=dialog]:not([data-dock])")?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
@@ -164,6 +169,56 @@ export function PickList({
     }
   };
 
+  const body = (
+    <>
+      {withSearch && (
+        <input
+          className="uk-pick__search"
+          type="search"
+          autoFocus={!sheet}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={tr("kit.search")}
+          aria-label={tr("kit.search_in", { label })}
+          aria-controls={`${id}-list`}
+          data-no-dirty
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKey}
+        />
+      )}
+      <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label} aria-multiselectable={many || undefined}>
+        {shown.length === 0 && <li className="uk-pick__none">{tr("kit.nothing_found")}</li>}
+        {shown.map(([v, t, g], i) => [
+          g && g !== shown[i - 1]?.[2] ? (
+            <li key={`g:${g}:${i}`} role="presentation" className="uk-pick__group">
+              {g}
+            </li>
+          ) : null,
+          <li
+            key={v}
+            data-i={i}
+            role="option"
+            aria-selected={marked(v)}
+            aria-disabled={off?.[v] ? true : undefined}
+            title={off?.[v]}
+            className={`uk-pick__opt${i === active ? " uk-pick__opt--active" : ""}${off?.[v] ? " uk-pick__opt--off" : ""}`}
+            onMouseEnter={() => setActive(i)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => pick(i)}
+          >
+            <span className="uk-pick__text">{draw?.(v) ?? t}</span>
+            {marked(v) && <Icon name="check" size={16} strokeWidth={2.4} />}
+            {off?.[v] && <small className="uk-pick__why"> · {off[v]}</small>}
+          </li>,
+        ])}
+      </ul>
+    </>
+  );
+
   return (
     <span className="uk-pick" ref={box}>
       <button
@@ -182,55 +237,16 @@ export function PickList({
       >
         {(!many && draw?.(value)) || text}
       </button>
-      {open && (
+      {open && sheet && phone && (
+        <phone.Sheet title={label} onClose={close}>
+          <div className="uk-pick__sheet">{body}</div>
+        </phone.Sheet>
+      )}
+      {open && !(sheet && phone) && (
         // Щелчок в списке не доходит до <label> вокруг поля: иначе метка «нажимала» кнопку и список открывался снова
         // (замечание 75 к b1.6: «до» не закрывался после выбора).
         <span className={place?.up ? "uk-pick__pop uk-pick__pop--up" : "uk-pick__pop"} style={place?.style} onClick={(e) => e.preventDefault()}>
-          {withSearch && (
-            <input
-              className="uk-pick__search"
-              type="search"
-              autoFocus
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={tr("kit.search")}
-              aria-label={tr("kit.search_in", { label })}
-              aria-controls={`${id}-list`}
-              data-no-dirty
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setActive(0);
-              }}
-              onKeyDown={onKey}
-            />
-          )}
-          <ul ref={list} id={`${id}-list`} className="uk-pick__list" role="listbox" aria-label={label} aria-multiselectable={many || undefined}>
-            {shown.length === 0 && <li className="uk-pick__none">{tr("kit.nothing_found")}</li>}
-            {shown.map(([v, t, g], i) => [
-              g && g !== shown[i - 1]?.[2] ? (
-                <li key={`g:${g}:${i}`} role="presentation" className="uk-pick__group">
-                  {g}
-                </li>
-              ) : null,
-              <li
-                key={v}
-                data-i={i}
-                role="option"
-                aria-selected={marked(v)}
-                aria-disabled={off?.[v] ? true : undefined}
-                title={off?.[v]}
-                className={`uk-pick__opt${i === active ? " uk-pick__opt--active" : ""}${off?.[v] ? " uk-pick__opt--off" : ""}`}
-                onMouseEnter={() => setActive(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(i)}
-              >
-                <span className="uk-pick__text">{draw?.(v) ?? t}</span>
-                {marked(v) && <Icon name="check" size={16} strokeWidth={2.4} />}
-                {off?.[v] && <small className="uk-pick__why"> · {off[v]}</small>}
-              </li>,
-            ])}
-          </ul>
+          {body}
         </span>
       )}
     </span>

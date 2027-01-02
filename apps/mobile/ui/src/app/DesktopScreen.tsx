@@ -25,6 +25,8 @@ import { go, goBack, parseRoute } from "./nav";
 
 /** Место в шапке для значков открытого документа: пока оно занято, лупы нет. */
 export const HeadSlot = createContext<HTMLElement | null>(null);
+/** Открыт черновик документа: строка под названием; поиск и сканер у него свои, внизу (ADR-0149). */
+export const HeadSub = createContext<(sub: string | null) => void>(() => undefined);
 
 /**
  * Экран программы для компьютера внутри телефона — для того, чего у телефона своего ещё нет (настройки, правка
@@ -37,6 +39,7 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   // Документ или форма открыты страницей поверх списка — «Назад» возвращает к списку.
   const page = usePageForm();
   const name = page?.title ?? (inside ? crumbs?.at(-1)?.label : undefined) ?? title;
+  const [sub, setSub] = useState<string | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const scan = useScanTool(name);
   const [item, setItem] = useState<string | null>(null);
@@ -60,8 +63,10 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
               },
             }
           : undefined,
+        scan.open,
+        setSub,
       ),
-    [slot, edit, toast],
+    [slot, edit, toast, scan.open],
   );
   const was = useRef(false);
   useEffect(() => {
@@ -70,10 +75,14 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
   }, [edit, page]);
   return (
     <>
-      <Header title={pager?.open ?? (pager?.item ? item : null) ?? name} onBack={page ? page.exit : onBack}>
+      <Header title={pager?.open ?? (pager?.item ? item : null) ?? name} sub={page ? page.sub : (sub ?? undefined)} onBack={page ? page.exit : onBack}>
         <div ref={setSlot} className="m-head__slot" hidden={page !== null} />
-        {scan.button}
-        <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
+        {sub === null && !page && (
+          <>
+            {scan.button}
+            <IconBtn icon="search" label={tr("kit.search")} onClick={onSearch} />
+          </>
+        )}
       </Header>
       {!page && chips}
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page || edit ? "" : undefined} data-tabs={chips || pager ? "own" : undefined} data-page={pager?.open ? "" : undefined}>
@@ -82,9 +91,11 @@ export function DesktopScreen({ hash, section, title, chips, onBack, onSearch, o
             <SettingsPages.Provider value={pager}>
               <PhoneContext.Provider value={kit}>
               <HeadSlot.Provider value={slot}>
+              <HeadSub.Provider value={setSub}>
                 <CardTabsView.Provider value={CardChips}>
                 <Body hash={hash} section={section} session={session} me={me} onLock={onLock} onNumbers={onNumbers} onMe={onMe} onUnlink={onUnlink} />
                 </CardTabsView.Provider>
+              </HeadSub.Provider>
               </HeadSlot.Provider>
               </PhoneContext.Provider>
             </SettingsPages.Provider>

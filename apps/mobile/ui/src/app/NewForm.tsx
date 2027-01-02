@@ -30,12 +30,12 @@ export function NewForm({ what, parent, title, query }: { what: string; parent: 
   const close = () => goBack(parent);
   const scan = useScanTool(page?.title ?? title);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const kit = useMemo(() => phoneKit(slot), [slot]);
+  const kit = useMemo(() => phoneKit(slot, undefined, scan.open), [slot, scan.open]);
   return (
     <>
-      <Header title={page?.title ?? title} onBack={page ? page.exit : close}>
+      <Header title={page?.title ?? title} sub={page?.sub} onBack={page ? page.exit : close}>
         <div ref={setSlot} className="m-head__slot" />
-        {scan.button}
+        {!page && scan.button}
       </Header>
       <div ref={setPageHost} className="m-desk uk-frame__main" data-covered={page ? "" : undefined}>
         <PhoneContext.Provider value={kit}>

@@ -12,7 +12,7 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
     // Подсказки в полях и надписи кнопок — короче: на узком телефоне длинные обрезаются.
     "common.search_placeholder": "Товар или штрихкод",
     "receipt.find_in_base_hint": "Найти в базе",
-    "receipt.no_supplier_text": "Поставщик не указан: приёмка не попадёт в закуп у поставщиков. Указать его можно на шаге «Накладная».",
+    "receipt.no_supplier_text": "Поставщик не указан: приёмка не попадёт в закуп у поставщиков. Указать его можно на вкладке «Данные».",
     "receipt.as_in_invoice": "как в накладной",
     "receipt.as_supplier": "как в накладной",
     "receipt.name_example": "Ботильоны замша",
@@ -51,7 +51,7 @@ export const WORDS: Record<"ru" | "kk", Partial<Record<StringKey, string>>> = {
   kk: {
     "common.search_placeholder": "Тауар не штрихкод",
     "receipt.find_in_base_hint": "Базадан табу",
-    "receipt.no_supplier_text": "Жеткізуші көрсетілмеген: қабылдау жеткізушілерден сатып алуға кірмейді. Оны «Жүкқұжат» қадамында көрсетуге болады.",
+    "receipt.no_supplier_text": "Жеткізуші көрсетілмеген: қабылдау жеткізушілерден сатып алуға кірмейді. Оны «Деректер» қойындысында көрсетуге болады.",
     "receipt.as_in_invoice": "жүкқұжаттағыдай",
     "receipt.as_supplier": "жүкқұжаттағыдай",
     "receipt.name_example": "Күдері ботильондар",

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import {
+import { ActionRow,
   SelectBox,
   barcodeError,
   ColumnsMenu,
@@ -62,7 +62,7 @@ export interface ExistingLine {
 }
 
 export type PanelMode =
-  | { kind: "add"; scan?: { productId: string; skuId: string }; code?: string }
+  | { kind: "add"; scan?: { productId: string; skuId: string }; code?: string; find?: boolean }
   | { kind: "edit"; productId: string; lines: ExistingLine[] };
 
 interface Card {
@@ -208,8 +208,12 @@ export function ProductPanel({
   const [loading, setLoading] = useState(mode.kind === "edit" || Boolean(mode.kind === "add" && mode.scan));
   const photos = usePhotos(session, photoIds);
   // ⚙ таблицы размеров: «Код НКТ» по умолчанию выключен (ADR-0015 п. 5), выбор запоминается.
+  // Телефон: на коробке нужны размер и количество, коды — по желанию.
+  const onPhone = usePhone() !== null;
+  const SIZES = onPhone ? "receipt.sizes.phone" : "receipt.sizes";
+  const HIDDEN = onPhone ? ["barcode", "ntin"] : ["ntin"];
   const SIZE_COLS = ["size", "stock", "barcode", "ntin", "qty"];
-  const [sizeView, setSizeView] = useState(() => prefs.listView("receipt.sizes") ?? { order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
+  const [sizeView, setSizeView] = useState(() => prefs.listView(SIZES) ?? { order: SIZE_COLS, hidden: HIDDEN, perPage: 50 });
 
   const locations = useMemo(() => zones.flatMap((z) => z.locations.filter((l) => !l.disabled)), [zones]);
   const placeId = (code: string) => locations.find((l) => l.code.toLowerCase() === code.trim().toLowerCase())?.id ?? null;
@@ -217,7 +221,14 @@ export function ProductPanel({
   const category = refs.categories.find((c) => c.id === card.category_id);
   const scale = refs.size_scales.find((s) => s.id === category?.size_scale_id);
   const editable = !found;
-  const phone = usePhone() !== null;
+  const kit = usePhone();
+  const phone = kit !== null;
+  const Goods = kit?.Goods;
+  const Sheet = kit?.Sheet;
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [find, setFind] = useState(mode.kind === "add" && mode.find === true);
+  /** Телефон: похожие названия — чтобы второй раз не завести товар, который уже есть. */
+  const [twins, setTwins] = useState<StockProduct[]>([]);
   /** Товар заведён в этом черновике — карточка правится целиком (ADR-0015). */
   const [draftEdit, setDraftEdit] = useState(false);
 
@@ -412,6 +423,7 @@ export function ProductPanel({
 
   // Скан штрихкода в открытой панели — сразу этот товар и размер (+1), где бы ни был курсор (ТЗ 9.4).
   const openByCode = async (code: string) => {
+    setFind(false);
     setLoading(true);
     try {
       const b = await api.barcode(session, code);
@@ -427,6 +439,7 @@ export function ProductPanel({
   useScanner((code) => void openByCode(code), mode.kind === "add" && !found && !loading);
 
   const pick = async (p: StockProduct) => {
+    setFind(false);
     setLoading(true);
     try {
       await showFound(await api.product(session, p.product_id), p);
@@ -436,6 +449,17 @@ export function ProductPanel({
       setLoading(false);
     }
   };
+
+  const twinName = phone && editable && mode.kind === "add" ? card.name.trim() : "";
+  useEffect(() => {
+    if (twinName.length < 3) return setTwins([]);
+    let live = true;
+    const t = window.setTimeout(() => void api.searchProducts(session, twinName).then((r) => live && setTwins(r.slice(0, 3)), () => undefined), 400);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [session, twinName]);
 
   const addPhoto = async (f: File) => {
     setUploading(true);
@@ -741,7 +765,9 @@ export function ProductPanel({
         ? phone
           ? found.card.name
           : tr("receipt.known_product")
-        : tr("receipt.new_product_hint");
+        : phone
+          ? undefined
+          : tr("receipt.new_product_hint");
   // Неверное количество в каком-то размере — итог не показывается, он был бы неправдой (замечание 15 к b1.5).
   const okLabel =
     badQty.size > 0 || total === 0 ? (mode.kind === "edit" ? tr("kit.save") : tr("receipt.add_to_receipt")) : mode.kind === "edit" ? tr("common.save_total", { total, forms: plural(total, forms) }) : tr("receipt.add_to_receipt_total", { total });
@@ -766,11 +792,11 @@ export function ProductPanel({
             onChange={(n) => {
               const v = { ...sizeView, order: n.order, hidden: n.hidden };
               setSizeView(v);
-              prefs.saveListView("receipt.sizes", v);
+              prefs.saveListView(SIZES, v);
             }}
             onReset={() => {
-              setSizeView({ order: SIZE_COLS, hidden: ["ntin"], perPage: 50 });
-              prefs.saveListView("receipt.sizes", null);
+              setSizeView({ order: SIZE_COLS, hidden: HIDDEN, perPage: 50 });
+              prefs.saveListView(SIZES, null);
             }}
           />
         }
@@ -783,7 +809,7 @@ export function ProductPanel({
             </span>
             <div className="uk-sp__range">
               <label>
-                {tr("common.from")}
+                {tr(phone ? "common.sizes_from" : "common.from")}
                 <PickList
                   label={tr("common.sizes_from")}
                   value={range.from}
@@ -801,7 +827,7 @@ export function ProductPanel({
                 />
               </label>
               <label>
-                {tr("common.to_time")}
+                {tr(phone ? "common.sizes_to" : "common.to_time")}
                 {/* «до» — не меньше «от»: список начинается с выбранного «от». */}
                 <PickList
                   label={tr("common.sizes_to")}
@@ -818,6 +844,7 @@ export function ProductPanel({
                 <label>
                   <input
                     type="checkbox"
+                    data-switch={phone ? "" : undefined}
                     checked={range.half}
                     onChange={(e) => {
                       const next = { ...range, half: e.target.checked };
@@ -825,7 +852,7 @@ export function ProductPanel({
                       prefs.saveSizeRange(card.category_id, next);
                     }}
                   />
-                  {tr("common.half_sizes")}
+                  {tr(phone ? "receipt.halves" : "common.half_sizes")}
                 </label>
               )}
             </div>
@@ -833,7 +860,18 @@ export function ProductPanel({
         )}
         {/* Ошибка количества — одна надпись в строке под таблицей размеров, без второй ниже (замечания 238, 241). */}
         {/* Ошибки штрихкодов — в той же строке: место под неё есть, цена и место ниже не сдвигаются (замечание 406). */}
-        {rows.length > 0 ? <SizeTable rows={rows} note={[badQty.size > 0 || sizes.some((z) => z.qty > 999) ? "" : errs.sizes, ...codeErrs].filter(Boolean).join(" ")} showStock={!sizeView.hidden.includes("stock")} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
+        {rows.length > 0 ? <SizeTable rows={rows} note={[badQty.size > 0 || sizes.some((z) => z.qty > 999) ? "" : errs.sizes, ...codeErrs].filter(Boolean).join(" ")} showStock={!sizeView.hidden.includes("stock") && !(phone && editable)} showBarcode={!sizeView.hidden.includes("barcode")} showNtin={!sizeView.hidden.includes("ntin")} /> : errs.sizes ? <span className="uk-sp__err uk-sp__err--block" role="alert">{errs.sizes}</span> : <span className="uk-sp__note">{tr("receipt.choose_size_range")}</span>}
+        {phone && rows.length > 1 && (
+          <ActionRow
+            icon="plusBold"
+            onClick={() => {
+              setSizes((all) => all.map((x) => ({ ...x, qty: x.qty || 1 })));
+              clearErr("sizes");
+            }}
+          >
+            {tr("receipt.one_of_each")}
+          </ActionRow>
+        )}
       </PanelSection>
       <PanelSection title={tr("common.price_and_place")}>
         {seeCost && (
@@ -851,6 +889,7 @@ export function ProductPanel({
           {(id) => (
             <MoneyInput
               id={id}
+              placeholder={phone ? "0" : undefined}
               value={cost}
               onChange={(v) => {
                 setCost(v);
@@ -865,6 +904,7 @@ export function ProductPanel({
           {(id) => (
             <MoneyInput
               id={id}
+              placeholder={phone ? "0" : undefined}
               value={price}
               onChange={(v) => {
                 setPrice(v);
@@ -901,63 +941,10 @@ export function ProductPanel({
     </>
   );
 
-  return (
-    <FormPanel
-      title={title}
-      subtitle={subtitle}
-      onClose={onClose}
-      tools={found && onEditCard && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={() => onEditCard(found.card.id)} />}
-      // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
-      remove={mode.kind === "edit" ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(mode.productId) } : undefined}
-      total={`${total} ${plural(total, forms)}`}
-      // Кнопка не гаснет: нажатие показывает все ошибки сразу, курсор — к первой сверху (замечание 168).
-      primary={{ label: okLabel, disabled: busy || loading, checksAll: true, onClick: () => void submit() }}
-      error={error}
-    >
-      {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
-      {loading && (
-        <div className="uk-sp__loading" aria-busy="true" aria-label={tr("common.loading_one")}>
-          <Skeleton />
-          <Skeleton />
-          <Skeleton />
-          <Skeleton />
-        </div>
-      )}
-      {/* Здесь — строка этой приёмки; сам товар целиком — на своей странице (ADR-0088). */}
-      {mode.kind === "edit" && ro && (
-        <ProductSummary name={ro.name} meta={[goodsArticles(ro), ro.product_type].filter(Boolean).join(" · ")} photo={photos[0]} href={ro.is_draft ? undefined : `#/stock/products/${mode.productId}`} hint={ro.is_draft ? tr("common.card_after_post") : undefined} />
-      )}
-      {mode.kind === "add" && !mode.scan && (
-        <div className="uk-sp__find">
-          {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе (ТЗ 9.4). */}
-          <ProductSearch
-            label={tr("receipt.find_in_base")}
-            placeholder={tr("receipt.find_in_base_hint")}
-            search={(q) => api.searchProducts(session, q)}
-            exact={exactGoods}
-            keyOf={(p) => p.product_id}
-            onPick={(p) => void pick(p)}
-            onCode={(code) => void openByCode(code)}
-            empty={tr("receipt.not_found_fill")}
-            renderRow={(p) => (
-              <ProductResult
-                name={p.name}
-                // С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6).
-                meta={[goodsArticles(p), p.product_type, tr("receipt.on_stock_unit", { unitCode: stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code) })].filter(Boolean).join(" · ")}
-              />
-            )}
-          />
-          <span className="uk-sp__note">{note}</span>
-        </div>
-      )}
-      {ready && amounts}
-      {(!ready || photos.length > 0) && (
-        <PanelSection title={tr("common.photo")}>
-          <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
-        </PanelSection>
-      )}
-      <PanelSection title={tr("kit.product")}>
-        {text(tr("common.name"), ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: tr("receipt.name_example"), err: "name", max: 160 })}
+  // Поля формы: у компьютера — по разделам, у телефона — в порядке коробки и накладной (ADR-0149).
+  const nameField = text(tr("common.name"), ro?.name ?? card.name, (v) => set({ name: v }), { required: true, placeholder: tr("receipt.name_example"), err: "name", max: 160 });
+  const factoryField = (
+    <>
         {!editable ? (
           <PanelValue label={tr("common.factory_article")} value={ro?.factory_article ?? ""} />
         ) : (
@@ -993,6 +980,10 @@ export function ProductPanel({
             )}
           </>
         )}
+    </>
+  );
+  const articleField = (
+    <>
         {/* Товар из базы: артикул — значением, без звёздочки, как остальные поля (замечание 408). */}
         {!editable ? (
           <PanelValue label={tr("common.article")} value={ro?.article ?? card.article} />
@@ -1039,6 +1030,10 @@ export function ProductPanel({
             )}
           </PanelRow>
         )}
+    </>
+  );
+  const categoryField = (
+    <>
         {!editable ? (
           <PanelValue label={tr("common.category")} value={ro?.category ?? refs.categories.find((c) => c.id === card.category_id)?.name ?? ""} />
         ) : (
@@ -1066,7 +1061,11 @@ export function ProductPanel({
           )}
         </PanelRow>
         )}
-        {text(tr("common.type"), ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { placeholder: tr("receipt.type_example"), list: `${ids}-types`, err: "type", max: 60 })}
+    </>
+  );
+  const typeField = text(tr("common.type"), ro?.product_type ?? card.type_name, (v) => set({ type_name: v }), { placeholder: tr("receipt.type_example"), list: `${ids}-types`, err: "type", max: 60 });
+  const unitField = (
+    <>
         {canChooseUnit && editable ? (
           <>
             <PanelRow label={tr("common.unit")}>
@@ -1085,15 +1084,13 @@ export function ProductPanel({
             </span>
           </div>
         )}
-        {choice(tr("common.gender"), ro?.gender ?? card.gender, GENDERS, (v) => set({ gender: v }))}
-        {choice(tr("common.season"), ro?.season ?? card.season, SEASONS, (v) => set({ season: v }))}
-      </PanelSection>
-      <MoreFields
-        names={[tr("common.color"), tr("common.material"), tr("common.brand"), tr("common.country"), tr("kit.description")].join(", ")}
-        filled={Boolean(ro || card.color || card.material || card.brand || card.country || card.description || card.attributes.length)}
-      >
-      <PanelSection title={tr("common.attributes")}>
-        {text(tr("common.color"), ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: tr("receipt.color_example"), list: `${ids}-colors` })}
+    </>
+  );
+  const genderField = choice(tr("common.gender"), ro?.gender ?? card.gender, GENDERS, (v) => set({ gender: v }));
+  const seasonField = choice(tr("common.season"), ro?.season ?? card.season, SEASONS, (v) => set({ season: v }));
+  const colorField = text(tr("common.color"), ro ? (ro.color ?? "") : card.color, (v) => set({ color: v }), { placeholder: tr("receipt.color_example"), list: `${ids}-colors` });
+  const otherFields = (
+    <>
         {text(tr("common.material"), ro ? (ro.material ?? "") : card.material, (v) => set({ material: v }), { placeholder: tr("receipt.material_example"), list: `${ids}-materials` })}
         {text(tr("common.brand"), ro ? (ro.brand ?? "") : card.brand, (v) => set({ brand: v }), { placeholder: tr("receipt.brand_example"), list: `${ids}-brands` })}
         {text(tr("common.country"), ro ? (ro.country ?? "") : card.country, (v) => set({ country: v }), { placeholder: tr("receipt.country_example"), list: `${ids}-countries` })}
@@ -1140,7 +1137,10 @@ export function ProductPanel({
             <span className="uk-sp__note">{tr("common.attribute_hint")}</span>
           </>
         )}
-      </PanelSection>
+    </>
+  );
+  const descriptionField = (
+    <>
       <PanelSection title={tr("kit.description")}>
         <textarea
           className="uk-sp__textarea"
@@ -1153,8 +1153,144 @@ export function ProductPanel({
           onChange={(e) => set({ description: e.target.value })}
         />
       </PanelSection>
-      </MoreFields>
-      {!ready && amounts}
+    </>
+  );
+  const photoField = (
+    <>
+      {(!ready || photos.length > 0) && (
+        <PanelSection title={tr("common.photo")}>
+          <PhotoPicker urls={photos} busy={uploading} onAdd={editable ? (f) => void addPhoto(f) : undefined} onRemove={editable ? (i) => setPhotoIds((p) => p.filter((_, k) => k !== i)) : undefined} />
+        </PanelSection>
+      )}
+    </>
+  );
+  const photoPicker = <PhotoPicker urls={photos} busy={uploading} input={photoInput} onAdd={(f) => void addPhoto(f)} onRemove={(i) => setPhotoIds((p) => p.filter((_, k) => k !== i))} />;
+  const searchField = (
+          <ProductSearch
+            label={tr("receipt.find_in_base")}
+            placeholder={tr("receipt.find_in_base_hint")}
+            search={(q) => api.searchProducts(session, q)}
+            exact={exactGoods}
+            keyOf={(p) => p.product_id}
+            onPick={(p) => void pick(p)}
+            onCode={(code) => void openByCode(code)}
+            empty={tr("receipt.not_found_fill")}
+            renderRow={(p) => (
+              <ProductResult
+                name={p.name}
+                // С единицей, как в списании и переоценке: «на складе 5 пар» (замечание 53 к b1.6).
+                meta={[goodsArticles(p), p.product_type, tr("receipt.on_stock_unit", { unitCode: stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code) })].filter(Boolean).join(" · ")}
+              />
+            )}
+          />
+  );
+
+  return (
+    <FormPanel
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      tools={found && onEditCard && <ToolButton icon="pencil" label={tr("kit.edit")} text={tr("kit.edit")} popup="dialog" onClick={() => onEditCard(found.card.id)} />}
+      dockStart={
+        phone && editable
+          ? [
+              ...(mode.kind === "add" ? [{ icon: "search" as const, label: tr("stock.find_goods"), onClick: () => setFind(true) }, ...(kit.scan ? [{ icon: "barcode" as const, label: tr("stock.scan"), onClick: kit.scan }] : [])] : []),
+              { icon: "photo", label: tr("kit.add_photo"), disabled: uploading || photoIds.length >= 4, onClick: () => photoInput.current?.click() },
+            ]
+          : undefined
+      }
+      // «Итого: 2 пары» — что считается, видно сразу (замечание 80 к b1.6).
+      remove={mode.kind === "edit" ? { label: tr("common.remove_from_doc"), onClick: () => onRemove(mode.productId) } : undefined}
+      total={`${total} ${plural(total, forms)}`}
+      // Кнопка не гаснет: нажатие показывает все ошибки сразу, курсор — к первой сверху (замечание 168).
+      primary={{ label: okLabel, disabled: busy || loading, checksAll: true, onClick: () => void submit() }}
+      error={error}
+    >
+      {/* Товар ещё грузится: заглушка поверх формы, чтобы щелчок не попал в поле, которое сейчас сдвинется (замечание 11). */}
+      {loading && (
+        <div className="uk-sp__loading" aria-busy="true" aria-label={tr("common.loading_one")}>
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </div>
+      )}
+      {/* Здесь — строка этой приёмки; сам товар целиком — на своей странице (ADR-0088). */}
+      {mode.kind === "edit" && ro && (
+        <ProductSummary name={ro.name} meta={[goodsArticles(ro), ro.product_type].filter(Boolean).join(" · ")} photo={photos[0]} href={ro.is_draft ? undefined : `#/stock/products/${mode.productId}`} hint={ro.is_draft ? tr("common.card_after_post") : undefined} />
+      )}
+      {mode.kind === "add" && !mode.scan && !phone && (
+        <div className="uk-sp__find">
+          {/* Один поиск во всех документах (ADR-0031 п. 4); поле сканирования в фокусе (ТЗ 9.4). */}
+          {searchField}
+          <span className="uk-sp__note">{note}</span>
+        </div>
+      )}
+      {ready && amounts}
+      {!phone || !editable ? (
+        <>
+          {photoField}
+          <PanelSection title={tr("kit.product")}>
+            {nameField}
+            {factoryField}
+            {articleField}
+            {categoryField}
+            {typeField}
+            {unitField}
+            {genderField}
+            {seasonField}
+          </PanelSection>
+          <MoreFields names={[tr("common.color"), tr("common.material"), tr("common.brand"), tr("common.country"), tr("kit.description")].join(", ")} filled={Boolean(ro || card.color || card.material || card.brand || card.country || card.description || card.attributes.length)}>
+            <PanelSection title={tr("common.attributes")}>
+              {colorField}
+              {otherFields}
+            </PanelSection>
+            {descriptionField}
+          </MoreFields>
+          {!ready && amounts}
+        </>
+      ) : (
+        <>
+          <div className="uk-np">
+            <div className="uk-np__top">
+              {photoPicker}
+              <div>
+                {factoryField}
+                {categoryField}
+              </div>
+            </div>
+            {nameField}
+            {twins.length > 0 && Goods && (
+              <div className="uk-np__have">
+                <b>{tr("receipt.have_in_store")}</b>
+                <Goods rows={twins.map((p) => ({ key: p.product_id, title: p.name, sub: goodsArticles(p), value: formatMoney(p.sale_price), photo: null, tag: stockText(p.skus.reduce((a, x) => a + x.qty, 0), p.unit_code), onClick: () => void pick(p) }))} />
+              </div>
+            )}
+          </div>
+          <div className="uk-np uk-np--grid">
+            {typeField}
+            {colorField}
+            {seasonField}
+            {genderField}
+          </div>
+          {amounts}
+          <MoreFields names={[tr("common.material"), tr("common.brand"), tr("common.country"), tr("common.article"), tr("kit.description")].join(", ")} filled={Boolean(card.material || card.brand || card.country || card.article || card.description || card.attributes.length)}>
+            <PanelSection title={tr("common.attributes")}>
+              {articleField}
+              {unitField}
+              {otherFields}
+            </PanelSection>
+            {descriptionField}
+          </MoreFields>
+        </>
+      )}
+      {find && Sheet && (
+        <Sheet title={tr("common.find_product")} onClose={() => setFind(false)}>
+          <div className="uk-gp__sheet">
+            {searchField}
+          </div>
+        </Sheet>
+      )}
       {askMarkup && (
         <ConfirmDialog
           title={tr("common.are_you_sure")}

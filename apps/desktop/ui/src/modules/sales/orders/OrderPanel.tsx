@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
+import { ActionRow,
   Checkbox,
   CountedInput,
   FormPanel,
@@ -9,21 +9,28 @@ import {
   PanelRow,
   PanelSection,
   PickList,
+  ProductSummary,
+  SizeTable,
   PillRow,
   ProductResult,
   ProductSearch,
   QtyStepper,
   formatMoney,
   formatPhone,
+  FormTabs,
   phoneError,
   phoneText,
   scrollToFirstError,
+  usePhone,
   useScanner,
+  type MoreItem,
 } from "@retail/ui-kit";
-import { api, RequestError, type OrderQuote, type OrderView, type StockProduct, type StockSku } from "../../../api/client";
+import { api, RequestError, type OrderQuote, type OrderView, type ProductRow, type StockProduct, type StockSku } from "../../../api/client";
 import { noBarcodeText } from "../../../app/scan";
 import { exactGoods, goodsArticles } from "../../stock/goods";
 import { tr } from "../../../i18n";
+import { countPairs } from "../../stock/docSteps";
+import { GoodsPick, pickTools, stockOf, useGoods } from "../../stock/GoodsPick";
 import { freeOf } from "../../stock/kinds";
 import { CHANNELS, DELIVERIES, orderNo } from "./model";
 
@@ -58,6 +65,10 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState<OrderQuote | null>(null);
+  const [tab, setTab] = useState<"goods" | "data">("goods");
+  const [adding, setAdding] = useState(!view);
+  const [find, setFind] = useState(false);
+  const [sized, setSized] = useState<{ product: StockProduct; qty: Record<string, number> } | null>(null);
   const lock = useRef(onLock);
   lock.current = onLock;
   const fail = (e: unknown, fallback: string) => {
@@ -88,6 +99,8 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
       const s = p?.skus.find((x) => x.sku_id === b.sku_id);
       if (p && s) {
         add(p, s);
+        setAdding(false);
+        setSized(null);
         setScanned(s.sku_id);
       } else setError(tr("common.nothing_in_stock"));
     } catch (e) {
@@ -147,106 +160,206 @@ export function OrderPanel({ session, view, onLock, onSaved, onClose }: { sessio
     }
   };
 
+  // Телефон (ADR-0149): сначала товары — выбор, размеры, — потом покупатель и «Создать».
+  const phone = usePhone();
+  const picking = phone !== null && adding && !sized;
+  const list = useGoods(session, phone !== null);
+  const freeFor = (x: StockSku) => Math.max(0, freeOf(x) + (initial.lines.find((l) => l.sku_id === x.sku_id)?.qty ?? 0));
+  const take = async (g: ProductRow) => {
+    setError(null);
+    try {
+      const product = await stockOf(session, g);
+      if (!product) return setError(tr("common.nothing_in_stock"));
+      if (!product.skus.some((x) => freeFor(x) > 0)) return setError(tr("orders.nothing_free"));
+      setSized({ product, qty: Object.fromEntries(f.lines.map((l) => [l.sku_id, l.qty])) });
+    } catch (e) {
+      fail(e, tr("orders.goods_failed"));
+    }
+  };
+  const putSizes = () => {
+    if (!sized) return;
+    const own = new Set(sized.product.skus.map((x) => x.sku_id));
+    const next = sized.product.skus.filter((x) => (sized.qty[x.sku_id] ?? 0) > 0).map((x): Line => ({ sku_id: x.sku_id, name: sized.product.name, article: sized.product.article, size: x.size_label, qty: sized.qty[x.sku_id] ?? 0 }));
+    if (next.length === 0) return setError(tr("writeoff.qty_one_size"));
+    setLines((ls) => [...ls.filter((l) => !own.has(l.sku_id)), ...next]);
+    setSized(null);
+    setAdding(false);
+  };
+  const leaveStep = () => {
+    setError(null);
+    if (sized) return setSized(null);
+    setAdding(false);
+  };
+  const openList = () => {
+    setFind(false);
+    setAdding(true);
+  };
+  const tools: MoreItem[] = pickTools(phone, picking && find, (on) => {
+    setFind(on);
+    setAdding(true);
+  });
+  const nameField = (
+      <PanelRow label={tr("staff.first_name")} wide required error={errs.name}>
+        {(x) => <CountedInput id={x} value={f.name} maxLength={60} onChange={(v) => set({ name: v })} />}
+      </PanelRow>
+  );
+  const phoneField = (
+      <PanelRow label={tr("suppliers.phone")} wide required error={errs.phone} hint={tr("orders.phone_hint")} check={() => (f.phone.trim() ? phoneError(f.phone) : null)}>
+        {(x) => <input id={x} inputMode="tel" placeholder={PHONE_PLACEHOLDER} value={f.phone} onChange={(e) => set({ phone: phoneText(e.target.value) })} />}
+      </PanelRow>
+  );
+  const linesList = (
+    <>
+      {errs.lines && (
+        <p className="uk-sp__err uk-sp__err--block" role="alert" data-field-error="">
+          {errs.lines}
+        </p>
+      )}
+      {f.lines.length > 0 && (
+        <ul className="uk-ord-lines" aria-label={tr("orders.goods_in_order")}>
+          {f.lines.map((l) => {
+            const q = quote?.lines.find((x) => x.sku_id === l.sku_id);
+            const name = tr("common.line_size", { l: l.name, sizeLabel: l.size ?? "—" });
+            return (
+              <li key={l.sku_id}>
+                <span className="uk-nt-cell">
+                  <b>{[l.name, l.size].filter(Boolean).join(", ")}</b>
+                  <small>{[tr("common.article_short", { article: l.article }), q && formatMoney(q.price), q?.discount ? `${q.promo_name ?? tr("kit.discount")}: −${formatMoney(q.discount)}` : ""].filter(Boolean).join(" · ")}</small>
+                  {q && q.free < l.qty && (
+                    <small className="uk-ord-short" role="alert">
+                      {tr("orders.free_only", { count: q.free })}
+                    </small>
+                  )}
+                </span>
+                <QtyStepper label={name} value={l.qty} rules={{ decimals: 0, min: 1, max: 999 }} onChange={(qty) => setLines((ls) => ls.map((x) => (x.sku_id === l.sku_id ? { ...x, qty } : x)))} />
+                <span className="uk-ord-sum">{q ? formatMoney(q.amount) : "…"}</span>
+                <IconButton label={tr("orders.remove_line", { name })} onClick={() => setLines((ls) => ls.filter((x) => x.sku_id !== l.sku_id))}>
+                  <Icon name="close" size={16} strokeWidth={2} />
+                </IconButton>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {view && changed && <p className="uk-card-flds__note">{tr("orders.reprice_note")}</p>}
+    </>
+  );
+  const createStep = { label: view ? tr("kit.save") : tr("orders.create"), disabled: busy, onClick: () => void save() };
+
   return (
     <FormPanel
       place="page"
-      title={view ? tr("orders.edit") : tr("orders.new")}
+      title={picking ? tr("stock.pick_product") : sized ? tr("common.add_product") : view ? tr("orders.edit") : tr("orders.new")}
       subtitle={view ? tr("orders.order_no", { no: orderNo(view.order.number) }) : undefined}
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(initial)}
       total={quote && f.lines.length ? formatMoney(quote.total) : undefined}
-      primary={{ label: view ? tr("kit.save") : tr("orders.create"), disabled: busy, onClick: () => void save() }}
+      onCancel={picking || sized ? leaveStep : undefined}
+      dockStart={picking || (phone && !sized && tab === "goods") ? [...tools, ...(picking ? [] : [{ icon: "plusBold" as const, label: tr("common.add_product"), onClick: openList }])] : undefined}
+      primary={
+        picking
+          ? undefined
+          : sized
+            ? { label: tr("kit.add_parts"), onClick: putSizes }
+            : phone && tab === "goods"
+              ? { label: tr("orders.data"), next: true, disabled: f.lines.length === 0, tip: tr("orders.add_goods"), onClick: () => setTab("data") }
+              : createStep
+      }
       error={error}
     >
-      <PanelSection title={tr("common.goods")}>
-        <ProductSearch
-          label={tr("common.find_product")}
-          placeholder={tr("common.search_placeholder")}
-          search={(q) => api.searchProducts(session, q)}
-          exact={exactGoods}
-          keyOf={(p) => p.product_id}
-          onPick={(p) => {
-            // Размер один — добавляем сразу, иначе выбирают таблеткой размера.
-            const free = p.skus.filter((s) => freeOf(s) > 0);
-            if (free.length === 1) return add(p, free[0]);
-            setError(tr(free.length ? "orders.choose_size" : "orders.nothing_free"));
-            return false;
-          }}
-          onCode={(code) => void scan(code)}
-          empty={tr("common.nothing_in_stock")}
-          renderRow={(p) => {
-            const free = p.skus.reduce((n, s) => n + freeOf(s), 0);
-            return (
-              <ProductResult
-                name={p.name}
-                meta={[goodsArticles(p), formatMoney(p.sale_price), tr("orders.free", { count: free })].join(" · ")}
-                sizes={p.skus
-                  .filter((s) => freeOf(s) > 0)
-                  .map((s) => ({ key: s.sku_id, label: s.size_label ?? "—", ariaLabel: tr("common.line_size", { l: p.name, sizeLabel: s.size_label ?? "—" }), onClick: () => add(p, s) }))}
-              />
-            );
-          }}
+      {phone && !picking && !sized && (
+        <FormTabs
+          label={tr("stock.form_parts")}
+          value={tab}
+          items={[
+            ["goods", tr("common.goods"), f.lines.length],
+            ["data", tr("orders.data")],
+          ]}
+          onChange={setTab}
         />
-        {errs.lines && (
-          <p className="uk-sp__err uk-sp__err--block" role="alert" data-field-error="">
-            {errs.lines}
-          </p>
-        )}
-        {f.lines.length > 0 && (
-          <ul className="uk-ord-lines" aria-label={tr("orders.goods_in_order")}>
-            {f.lines.map((l) => {
-              const q = quote?.lines.find((x) => x.sku_id === l.sku_id);
-              const name = tr("common.line_size", { l: l.name, sizeLabel: l.size ?? "—" });
+      )}
+      {picking && <GoodsPick list={list} find={find} onPick={(g) => void take(g)} />}
+      {sized && (
+        <>
+          <ProductSummary name={sized.product.name} meta={[goodsArticles(sized.product), formatMoney(sized.product.sale_price)].join(" · ")} />
+          <PanelSection title={tr("kit.sizes_and_qty")}>
+            <SizeTable
+              rows={sized.product.skus
+                .map((x) => ({ x, max: freeFor(x) }))
+                .filter(({ x, max }) => max > 0 || (sized.qty[x.sku_id] ?? 0) > 0)
+                .map(({ x, max }) => ({ key: x.sku_id, size: x.size_label ?? "—", stock: countPairs(max), barcode: null, qty: sized.qty[x.sku_id] ?? 0, max, onQty: (v) => setSized({ ...sized, qty: { ...sized.qty, [x.sku_id]: v } }) }))}
+              qtyHead={tr("orders.in_order")}
+              showBarcode={false}
+            />
+          </PanelSection>
+        </>
+      )}
+      {phone && !picking && !sized && tab === "goods" && (
+        <>
+          {linesList}
+          <ActionRow icon="plusBold" big={!f.lines.length} onClick={openList}>
+            {tr("common.add_product")}
+          </ActionRow>
+        </>
+      )}
+      {!phone && (
+        <PanelSection title={tr("common.goods")}>
+          <ProductSearch
+            label={tr("common.find_product")}
+            placeholder={tr("common.search_placeholder")}
+            search={(q) => api.searchProducts(session, q)}
+            exact={exactGoods}
+            keyOf={(p) => p.product_id}
+            onPick={(p) => {
+              // Размер один — добавляем сразу, иначе выбирают таблеткой размера.
+              const free = p.skus.filter((s) => freeOf(s) > 0);
+              if (free.length === 1) return add(p, free[0]);
+              setError(tr(free.length ? "orders.choose_size" : "orders.nothing_free"));
+              return false;
+            }}
+            onCode={(code) => void scan(code)}
+            empty={tr("common.nothing_in_stock")}
+            renderRow={(p) => {
+              const free = p.skus.reduce((n, s) => n + freeOf(s), 0);
               return (
-                <li key={l.sku_id}>
-                  <span className="uk-nt-cell">
-                    <b>{[l.name, l.size].filter(Boolean).join(", ")}</b>
-                    <small>{[tr("common.article_short", { article: l.article }), q && formatMoney(q.price), q?.discount ? `${q.promo_name ?? tr("kit.discount")}: −${formatMoney(q.discount)}` : ""].filter(Boolean).join(" · ")}</small>
-                    {q && q.free < l.qty && (
-                      <small className="uk-ord-short" role="alert">
-                        {tr("orders.free_only", { count: q.free })}
-                      </small>
-                    )}
-                  </span>
-                  <QtyStepper label={name} value={l.qty} rules={{ decimals: 0, min: 1, max: 999 }} onChange={(qty) => setLines((ls) => ls.map((x) => (x.sku_id === l.sku_id ? { ...x, qty } : x)))} />
-                  <span className="uk-ord-sum">{q ? formatMoney(q.amount) : "…"}</span>
-                  <IconButton label={tr("orders.remove_line", { name })} onClick={() => setLines((ls) => ls.filter((x) => x.sku_id !== l.sku_id))}>
-                    <Icon name="close" size={16} strokeWidth={2} />
-                  </IconButton>
-                </li>
+                <ProductResult
+                  name={p.name}
+                  meta={[goodsArticles(p), formatMoney(p.sale_price), tr("orders.free", { count: free })].join(" · ")}
+                  sizes={p.skus
+                    .filter((s) => freeOf(s) > 0)
+                    .map((s) => ({ key: s.sku_id, label: s.size_label ?? "—", ariaLabel: tr("common.line_size", { l: p.name, sizeLabel: s.size_label ?? "—" }), onClick: () => add(p, s) }))}
+                />
               );
-            })}
-          </ul>
-        )}
-        {view && changed && <p className="uk-card-flds__note">{tr("orders.reprice_note")}</p>}
-      </PanelSection>
-      <PanelSection title={tr("sales.customer")}>
-        <PanelRow label={tr("staff.first_name")} wide required error={errs.name}>
-          {(x) => <CountedInput id={x} value={f.name} maxLength={60} onChange={(v) => set({ name: v })} />}
-        </PanelRow>
-        <PanelRow label={tr("suppliers.phone")} wide required error={errs.phone} hint={tr("orders.phone_hint")} check={() => (f.phone.trim() ? phoneError(f.phone) : null)}>
-          {(x) => <input id={x} inputMode="tel" placeholder={PHONE_PLACEHOLDER} value={f.phone} onChange={(e) => set({ phone: phoneText(e.target.value) })} />}
-        </PanelRow>
-        <PanelRow label={tr("sales.channel")} wide>
-          {(x) => <PickList id={x} label={tr("sales.channel")} value={f.channel} options={CHANNELS} onChange={(channel) => set({ channel })} />}
-        </PanelRow>
-        <PanelRow label={tr("orders.delivery")} wide>
-          {() => <PillRow label={tr("orders.delivery")} value={f.delivery} options={DELIVERIES} onChange={(delivery) => set({ delivery })} />}
-        </PanelRow>
-        {f.delivery !== "pickup" && (
-          <PanelRow label={tr("orders.address")} wide required error={errs.address} hint={tr("orders.delivery_hint")}>
-            {(x) => <CountedInput id={x} value={f.address} maxLength={300} onChange={(address) => set({ address })} />}
+            }}
+          />
+          {linesList}
+        </PanelSection>
+      )}
+      {(!phone || (!picking && !sized && tab === "data")) && (
+        <PanelSection title={tr("sales.customer")}>
+          {phone ? phoneField : nameField}
+          {phone ? nameField : phoneField}
+          <PanelRow label={tr("sales.channel")} wide>
+            {(x) => <PickList id={x} label={tr("sales.channel")} value={f.channel} options={CHANNELS} onChange={(channel) => set({ channel })} />}
           </PanelRow>
-        )}
-        <PanelRow label={tr("common.comment")} wide>
-          {(x) => <textarea id={x} rows={2} maxLength={300} value={f.comment} onChange={(e) => set({ comment: e.target.value })} />}
-        </PanelRow>
-        <label className="uk-set-chk">
-          <Checkbox label={tr("orders.paid_before")} checked={f.paid} onChange={() => set({ paid: !f.paid })} />
-          {tr("orders.paid_before")}
-        </label>
-        <p className="uk-card-flds__note">{tr("orders.paid_hint")}</p>
-      </PanelSection>
+          <PanelRow label={tr("orders.delivery")} wide>
+            {() => <PillRow label={tr("orders.delivery")} value={f.delivery} options={DELIVERIES} onChange={(delivery) => set({ delivery })} />}
+          </PanelRow>
+          {f.delivery !== "pickup" && (
+            <PanelRow label={tr("orders.address")} wide required error={errs.address} hint={tr("orders.delivery_hint")}>
+              {(x) => <CountedInput id={x} value={f.address} maxLength={300} onChange={(address) => set({ address })} />}
+            </PanelRow>
+          )}
+          <PanelRow label={tr("common.comment")} wide>
+            {(x) => <textarea id={x} rows={2} maxLength={300} value={f.comment} onChange={(e) => set({ comment: e.target.value })} />}
+          </PanelRow>
+          <label className="uk-set-chk">
+            <Checkbox label={tr("orders.paid_before")} checked={f.paid} onChange={() => set({ paid: !f.paid })} />
+            {tr(phone ? "orders.paid_short" : "orders.paid_before")}
+          </label>
+          <p className="uk-card-flds__note">{tr("orders.paid_hint")}</p>
+        </PanelSection>
+      )}
     </FormPanel>
   );
 }

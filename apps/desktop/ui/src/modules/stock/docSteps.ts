@@ -1,29 +1,33 @@
 import { createContext, type ComponentType, type ReactNode } from "react";
-import type { MoreItem } from "@retail/ui-kit";
+import { plural, type MoreItem } from "@retail/ui-kit";
 import type { HistoryEntry } from "../../api/client";
+import { trForms } from "../../i18n";
 
 /**
- * Черновик документа по шагам — телефон (ADR-0095). Правила, расчёты и окна — те же, что у экрана компьютера; здесь
+ * Черновик документа на телефоне: вкладки «Товары» и «Данные» (ADR-0149). Правила, расчёты и окна — те же, что у экрана компьютера; здесь
  * только то, что телефон показывает по-своему: шапка, товары, проверка, история.
  */
 export type DocMenuItem = MoreItem & { popup?: "dialog" | "menu" };
 
 export interface DocSteps {
   kind: "receipts" | "writeoffs" | "revaluations";
-  /** Первый шаг: «Накладная», «Дата». */
-  headStep: string;
   editable: boolean;
   /** Поля шапки, сохраняются сами; чужой черновик — только `summary`. */
   head: ReactNode;
   /** «26.12.2026 · поставщик · 12 пар». */
   summary: string;
+  /** «8 пар, 148 000 ₸» — под названием документа. */
+  total: string;
   saved?: string;
   /** Предупреждения и ошибки сохранения. */
   banners: ReactNode;
   note: string | null;
   undo: ReactNode;
   rows: DocStepRow[];
-  onAdd: () => void;
+  /** `find` — сразу поиск в базе. */
+  onAdd: (find?: boolean) => void;
+  /** Убрать отмеченные товары; «Вернуть» — как у одного. */
+  onRemoveMany: (keys: string[]) => void;
   /** Отсканированный код — те же правила, что у сканера компьютера. */
   onCode: (code: string) => void;
   /** Открыта панель товара: камера больше не нужна. */
@@ -45,6 +49,8 @@ export interface DocStepRow {
   sizes: string;
   sub: string;
   value: string;
+  /** «8 × 18 500», причина. */
+  tag?: string;
   warn?: string;
   onOpen: () => void;
   onRemove?: () => void;
@@ -52,6 +58,10 @@ export interface DocStepRow {
 
 /** Экран шагов черновика и того, что показать, когда документ проведён; без них документ рисуется как на компьютере. */
 export const DocStepsView = createContext<{ Draft: ComponentType<DocSteps>; Posted: ComponentType } | null>(null);
+
+/** «3 товара», «5 пар». */
+export const countGoods = (n: number) => `${n} ${plural(n, trForms("common.product_forms"))}`;
+export const countPairs = (n: number) => `${n} ${plural(n, trForms("common.pair_forms"))}`;
 
 /** «36, 37 × 2, 38» — размеры товара с количеством. */
 export const sizesText = (lines: { size_label: string | null; qty: number }[]): string => lines.map((l) => (l.qty === 1 ? (l.size_label ?? "—") : `${l.size_label ?? "—"} × ${l.qty}`)).join(", ");

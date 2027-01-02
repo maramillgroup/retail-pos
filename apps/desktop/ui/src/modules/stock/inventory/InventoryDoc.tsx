@@ -15,6 +15,7 @@ import {
   StatusPill,
   StepNav,
   ToolButton,
+  usePhone,
   useScanner,
   type Column,
   type ConfirmBy,
@@ -31,6 +32,7 @@ import { docParts } from "../../print/model";
 import { can, errorText, type StockEnv } from "../env";
 import { stockHref, unitsText } from "../kinds";
 import { ACTION_TEXT, CONFIRM_TEXT, shortDateTime, useStoredView } from "../receipt/ReceiptDoc";
+import { CountPhone, InventoryTabs } from "./CountPhone";
 import { CountStep, type RunStep } from "./CountStep";
 import { Handovers } from "./Handovers";
 import { NoPlaces, useNoPlaces } from "./NoPlaces";
@@ -56,6 +58,7 @@ type Window = "counter" | "start" | "cancel" | "post" | "delete";
 
 export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const { session } = env;
+  const phone = usePhone();
   const units = useUnits(session);
   const [doc, setDoc] = useState<InventoryView | null>(null);
   const decides = doc?.decides ?? false;
@@ -195,6 +198,15 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   // Метка места короче штрихкода: «LA2».
   useScanner(scan, counting && !dialog && !release && !manual && !sheets, undefined, 3, fail ?? note);
 
+  // Поиск и сканер счёта стоят внизу — в шапке их нет.
+  const headSub = phone?.sub;
+  const running = doc?.status === "counting" || doc?.status === "review";
+  useEffect(() => {
+    if (!running || !headSub) return;
+    headSub([STATUS_TEXT[doc?.status ?? ""], tr(doc?.kind === "full" ? "inventory.full" : "inventory.partial").toLowerCase()].join(" · "));
+    return () => headSub(null);
+  }, [running, headSub, doc?.kind, doc?.status]);
+
   const title = doc ? tr("inventory.title", { n: noText(doc.number) }) : tr("common.inventory");
   useCrumbs([{ label: tr("kit.stock"), href: "#/stock" }, { label: tr("common.inventory"), href: stockHref("inventory") }, { label: title }]);
 
@@ -215,6 +227,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   const open = status === "counting" || status === "review";
   const step = status === "posted" ? "report" : status === "review" ? "review" : "count";
   const left = full && doc.places_done < doc.places_total;
+  const canReview = !left && doc.places_done > 0;
   const finish = () => void run("finish");
   const recount = (body: { skus: string[]; places: string[] }, say?: string) => void run("recount", body, say);
 
@@ -248,7 +261,7 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
   return (
     <DocumentScreen
       header={
-        <DocHeader
+        !(phone && open) && <DocHeader
           title={title}
           status={<StatusPill kind={doc.reviews_open ? "warn" : (STATUS_PILL[status] ?? "info")}>{doc.reviews_open ? rowStatus(doc) : (STATUS_TEXT[status] ?? status)}</StatusPill>}
           meta={metaText(doc)}
@@ -263,14 +276,15 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
       banners={
         <>
           {(open || status === "draft") && <AlsoHere others={doc.others} />}
-          {open && (
+          {open && !phone && (
             <Banner kind={full && stops ? "warn" : "info"}>
               <strong>{tr(full ? "inventory.banner_full_strong" : "inventory.banner_partial_strong")}</strong> {tr(!full ? "inventory.banner_partial" : stops ? "inventory.banner_full" : "inventory.banner_full_sell")}
             </Banner>
           )}
           {status === "draft" && <Banner kind="info">{tr("inventory.banner_draft")}</Banner>}
           {fail && <Banner kind="error">{fail}</Banner>}
-          {status !== "draft" && (
+          {open && phone && decides && <InventoryTabs step={step === "review" ? "review" : "count"} onStep={(s) => (s === "count" ? recount({ skus: [], places: [] }, tr("inventory.note_back")) : canReview ? finish() : setNote(tr(left ? "inventory.places_left" : "inventory.count_first", { n: doc.places_total - doc.places_done })))} />}
+          {status !== "draft" && !phone && (
             <StepNav
               current={step}
               items={[
@@ -295,8 +309,22 @@ export function InventoryDoc({ env, id }: { env: StockEnv; id: string }) {
             </div>
           )}
           <>
-            {status === "counting" && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
-            {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
+            {status === "counting" && phone && (
+              <CountPhone
+                env={env}
+                doc={doc}
+                units={units}
+                finishes={decides}
+                messages={fail && <Banner kind="error">{fail}</Banner>}
+                tools={actions}
+                run={run}
+                onCounter={() => setDialog("counter")}
+                onFinish={finish}
+                onRelease={setRelease}
+              />
+            )}
+            {status === "counting" && !phone && <CountStep env={env} doc={doc} units={units} finishes={decides} run={run} onScan={scan} onCounter={() => setDialog("counter")} onFinish={finish} onRelease={setRelease} onManual={setManual} />}
+            {status === "review" && (review ? <ReviewStep env={env} doc={doc} review={review} tools={actions} run={run} onRecount={recount} onPost={() => setDialog("post")} /> : <Banner kind="info">{tr("inventory.review_by_other")}</Banner>)}
           </>
           {status === "posted" && <ReportStep env={env} doc={doc} units={units} onDecided={load} />}
           <Handovers doc={doc} units={units} />

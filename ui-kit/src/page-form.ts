@@ -7,6 +7,8 @@ import { useSyncExternalStore } from "react";
  */
 export interface PageForm {
   title: string;
+  /** Строкой под названием: итог формы («8 пар»). */
+  sub?: string;
   /** Уйти со страницы: при несохранённых изменениях — с вопросом. */
   exit: () => void;
 }

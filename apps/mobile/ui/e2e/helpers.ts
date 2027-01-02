@@ -104,8 +104,8 @@ export async function add(page: Page, name: string) {
   await many.click();
   await page.getByRole("dialog", { name: "Добавить" }).getByRole("button", { name, exact: true }).click();
 }
-/** Шаг документа: «Шаг 2 Товары». */
-export const docStep = (page: Page, name: string) => page.getByRole("navigation", { name: "Шаги документа" }).getByRole("button", { name: new RegExp(`${name}$`) });
+/** Вкладка документа: «Товары 3» или «Данные» (ADR-0149). */
+export const docStep = (page: Page, name: string) => page.getByRole("navigation", { name: "Разделы документа" }).getByRole("button", { name: new RegExp(`^${name}`) });
 /** Раздел — плиткой на «Главной». */
 export async function tile(page: Page, name: string) {
   await page.evaluate(() => (window.location.hash = "#/home"));

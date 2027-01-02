@@ -27,7 +27,7 @@ export { DateField, PeriodField, dateError, dmy, maskDate, normalizeDate, parseD
 export { keepFullScreen } from "./escape";
 export { GroupList, GroupPick, groupsText, type OptionGroup } from "./grouppick";
 export { ChangeTable, ItemTable, RecordLinks, type ChangeLine, type ItemLine, type RecordLink } from "./history";
-export { PhoneContext, usePhone, type PhoneKit } from "./phone";
+export { PhoneContext, usePhone, type PhoneGoods, type PhoneKit } from "./phone";
 export { DataTable, Pager, alignOfTitle, nextSort, sortRows, type Align, type Column, type SortDir, type SortState } from "./table";
 export { DutyIcon, DutyList, type DutyRow } from "./duty";
 export { BadgeCameraContext, ConfirmDialog, ConfirmPeopleContext, FaceButton, FaceConfirmContext, PinCorner, type ConfirmBy, type ConfirmPeople, type FaceConfirm, useFaceAtOnce } from "./confirm";
@@ -141,3 +141,4 @@ export { NOTIFY_CATEGORIES, NOTIFY_TYPES, NotifyChips, NotifyField, AreaTabs, SE
 export { ChatAnswer, ChatDay, ChatDoc, ChatFeed, ChatFoot, ChatFrame, ChatHello, ChatRate, ChatSources, ChatUser, Composer, FileTiles, KbArticle, KbList, RemovableNote, RichText, TicketMessage, type ChatFile, type ChatRow } from "./assistant";
 export { KIT_STRINGS, lang, translator, type KitKey, type Lang, type Vars } from "./i18n";
 export { NoBreak } from "./nobreak";
+export { ActionRow, CountStepper, FormTabs, PickAll, QuickPercents, StateRows, type StateRow } from "./phone-parts";

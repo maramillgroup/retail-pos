@@ -36,7 +36,7 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
-import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
+import { byKey, countGoods, countPairs, DocStepsView, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, numSuffix, hashParam, lineNote, reasonTitle, stockHref } from "../kinds";
@@ -564,6 +564,11 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             fromCard.current = null;
             return setGroup(...args);
           }}
+          inDoc={lines.map((l) => l.product_id)}
+          onSaveMany={(groups) => {
+            for (const g of groups) setGroup(null, g);
+            setNote(tr("revalue.prices_set", { goods: countGoods(groups.length) }));
+          }}
           onRemove={(g) => removeProduct(g.product_id, g.name)}
           onClose={() => {
             setPanel(null);
@@ -625,9 +630,9 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
       <Steps.Draft
         editable={editable}
         kind="revaluations"
-        headStep={tr("common.date")}
         head={editable ? <DocHeadPanel live title={title} head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }} onSave={saveHead} /> : null}
         summary={metaText}
+        total={noLines ? "" : [`${totalQty} ${plural(totalQty, FORMS)}`, totals[3].value].join(", ")}
         saved={editable ? savedText : undefined}
         banners={warnings}
         note={note}
@@ -639,14 +644,16 @@ export function RevalueDoc({ env, id }: { env: StockEnv; id: string }) {
             key: l.product_id,
             title: l.name,
             photo: l.photo,
-            sizes: sizesText(ls),
-            sub: [l.article, reasonOf(l) || tr("revalue.no_reason")].join(" · "),
-            value: `${formatMoney(l.sale_price)} → ${formatMoney(l.new_price)}`,
+            sizes: countPairs(ls.reduce((a, x) => a + x.qty, 0)),
+            sub: tr("revalue.was_price", { price: formatMoney(l.sale_price) }),
+            value: formatMoney(l.new_price),
+            tag: reasonOf(l) || tr("revalue.no_reason"),
             onOpen: () => g && setPanel({ kind: editable ? "edit" : "view", group: g }),
             onRemove: editable ? () => undoRm.remove(lines, lines.filter((x) => x.product_id !== l.product_id), l.name) : undefined,
           };
         })}
-        onAdd={() => setPanel({ kind: "add" })}
+        onAdd={(find) => setPanel({ kind: "add", find })}
+        onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(x.product_id)), countGoods(keys.length))}
         onCode={onCode}
         busy={panel !== null}
         totals={totals}

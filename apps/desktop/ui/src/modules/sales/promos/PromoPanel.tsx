@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import {
+import { QuickPercents,
   Button,
   Checkbox,
   CountedInput,
   DateField,
   FormPanel,
+  FormTabs,
   MoneyInput,
   NumberField,
   PanelRow,
@@ -27,12 +28,14 @@ import {
   scrollToFirstError,
   todayIso,
   useNumbers,
+  usePhone,
   useScanner,
   type NumberRules,
 } from "@retail/ui-kit";
 import { noBarcodeText } from "../../../app/scan";
 import { api, type ProductRow, type PromoInput, type PromoKind, type PromoPreview, type PromoView } from "../../../api/client";
 import { can, errorText, type StockEnv } from "../../stock/env";
+import { GoodsPick, pickTools } from "../../stock/GoodsPick";
 import { SEASONS } from "../../stock/kinds";
 import { PROMO_KINDS, byMoney, hasUnitPrice, kindText, percentText, wholeCheck } from "./model";
 import { tr, trForms } from "../../../i18n";
@@ -40,6 +43,8 @@ import { tr, trForms } from "../../../i18n";
 const PAIRS: [string, string, string] = trForms("common.pair_forms");
 const DAYS: [string, string, string] = trForms("common.day_forms");
 const IDLE = 60;
+/** Телефон: частые проценты — нажатием. */
+const QUICK = [5, 10, 20, 30, 50];
 /** Сколько товаров видно в списке панели; остальные — поиском. */
 const SHOWN = 50;
 
@@ -93,6 +98,9 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
   const [picked, setPicked] = useState<Set<string>>(() => new Set(promo?.products ?? []));
   const [q, setQ] = useState("");
   const [labels, setLabels] = useState(true);
+  const phone = usePhone();
+  const [tab, setTab] = useState<"terms" | "goods">("terms");
+  const [find, setFind] = useState(false);
   const [preview, setPreview] = useState<PromoPreview | null>(null);
 
   useEffect(() => {
@@ -212,7 +220,11 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
     setError(null);
     const e = check();
     setErrs(e);
-    if (Object.keys(e).length > 0) return scrollToFirstError();
+    if (Object.keys(e).length > 0) {
+      // Ошибка на другой вкладке — показать её.
+      if (tabs) setTab(Object.keys(e).some((k) => k !== "goods") ? "terms" : "goods");
+      return void window.setTimeout(scrollToFirstError);
+    }
     setBusy(true);
     try {
       const saved = promo ? await api.updatePromo(session, promo.promo.id, input()) : await api.createPromo(session, input());
@@ -245,6 +257,87 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
     </PanelRow>
   );
 
+  // Телефон (ADR-0149): сначала условия, потом товары — списком с отбором.
+  const tabs = phone !== null && !wholeCheck(f.kind);
+  const stocked = useMemo(() => goods?.filter((g) => g.qty > 0 || order.has(g.product_id)) ?? null, [goods, order]);
+  const pickAll = (ids: Set<string>) => {
+    setPicked(ids);
+    setErrs((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== "goods")));
+  };
+  const toGoods = () => {
+    const e = Object.fromEntries(Object.entries(check()).filter(([k]) => k !== "goods"));
+    setErrs(e);
+    if (Object.keys(e).length > 0) return scrollToFirstError();
+    setTab("goods");
+  };
+  const dates = (
+    <>
+      <PanelRow label={tr("kit.period_from")} wide required error={errs.from}>
+        {(id) => <DateField id={id} value={f.from} invalid={Boolean(errs.from)} onChange={(v) => set({ from: v })} />}
+      </PanelRow>
+      <PanelRow label={tr("kit.period_to")} wide error={errs.to} hint={tr("promos.no_end_hint")}>
+        {(id) => <DateField id={id} value={f.to} invalid={Boolean(errs.to)} onChange={(v) => set({ to: v })} />}
+      </PanelRow>
+    </>
+  );
+  const nameField = (
+    <PanelRow label={tr("common.name")} wide required error={errs.name}>
+      {(id) => <CountedInput id={id} value={f.name} maxLength={80} placeholder={tr("promos.name_example")} onChange={(v) => set({ name: v })} />}
+    </PanelRow>
+  );
+  const goodsList = !wholeCheck(f.kind) && (
+    <PanelSection title={tr("promos.goods")} tools={<span role="status">{f.all ? tr("promos.all_goods") : tr("promos.picked", { count: picked.size })}</span>}>
+      <div className="uk-promo-tools">
+        <Button variant="secondary" disabled={!goods} onClick={() => addWhere((g) => (g.idle_days ?? 0) >= IDLE)}>
+          {tr("promos.idle", { days: `${IDLE}+ ${plural(IDLE, DAYS)}` })}
+        </Button>
+        <PickList label={tr("promos.add_category")} placeholder={tr("promos.category_dots")} value="" options={categories.map((c): [string, string] => [c, c])} onChange={(v) => addWhere((g) => g.category === v || `${g.category} › ${g.product_type}` === v)} />
+        <PickList label={tr("promos.add_season")} placeholder={tr("promos.season_dots")} value="" options={SEASONS} onChange={(v) => addWhere((g) => g.season === v)} />
+        <Button variant="secondary" aria-pressed={f.all} onClick={() => set({ all: !f.all })}>
+          {f.all ? tr("promos.choose_from_list") : tr("promos.all_goods")}
+        </Button>
+      </div>
+      {errs.goods && (
+        <p className="uk-promo-warn uk-sp__field--err" role="alert">
+          {errs.goods}
+        </p>
+      )}
+      {f.all ? (
+        <p className="uk-promo-note">{tr("promos.all_hint")}</p>
+      ) : goods === null ? (
+        <Skeleton />
+      ) : (
+        <>
+          <input type="search" className="uk-fp__input uk-promo-search" aria-label={tr("promos.find_goods")} placeholder={tr("common.search_placeholder")} value={q} onChange={(e) => setQ(e.target.value)} />
+          {/* Кнопка на месте всегда: с первым выбранным товаром список не сдвигается (замечание 492). */}
+          <Button variant="text" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>
+            {tr("promos.clear_picked")}
+          </Button>
+          {list.length > 0 && (
+            <ul className="uk-promo-goods" aria-label={tr("promos.goods")}>
+              {list.slice(0, SHOWN).map((g) => (
+                <li key={g.product_id}>
+                  <label>
+                    <Checkbox label={g.name} checked={picked.has(g.product_id)} onChange={() => choose([g.product_id], !picked.has(g.product_id))} />
+                    <span className="uk-nt-cell">
+                      <b>{g.name}</b>
+                      <small>
+                        {[tr("common.article_short", { article: g.article }), `${g.qty} ${plural(g.qty, PAIRS)}`, g.idle_days ? tr("promos.idle_for", { days: g.idle_days, forms: plural(g.idle_days, DAYS) }) : ""].filter(Boolean).join(" · ")}
+                      </small>
+                    </span>
+                    <span>{formatMoney(g.price)}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          {list.length === 0 && <p className="uk-promo-note">{tr("promos.goods_none")}</p>}
+          {list.length > SHOWN && <p className="uk-promo-note">{tr("promos.goods_more", { count: list.length - SHOWN })}</p>}
+        </>
+      )}
+    </PanelSection>
+  );
+
   return (
     <FormPanel
       place="page"
@@ -254,102 +347,74 @@ export function PromoPanel({ env, promo, onSaved, onClose }: { env: StockEnv; pr
       dirty={dirty}
       error={error}
       note={preview?.margin_bp != null ? tr("promos.margin_about", { margin: percentText(Math.round(preview.margin_bp / 100) * 100) }) : undefined}
-      primary={{ label: promo ? tr("kit.save") : tr("promos.launch"), disabled: busy, checksAll: true, onClick: () => void save() }}
+      dockStart={tabs && tab === "goods" && !f.all ? pickTools(phone, find, setFind) : undefined}
+      primary={tabs && tab === "terms" && !promo ? { label: tr("common.goods"), next: true, checksAll: true, onClick: toGoods } : { label: promo ? tr("kit.save") : tr("promos.launch"), disabled: busy, checksAll: true, onClick: () => void save() }}
     >
-      <PanelRow label={tr("common.name")} wide required error={errs.name}>
-        {(id) => <CountedInput id={id} value={f.name} maxLength={80} placeholder={tr("promos.name_example")} onChange={(v) => set({ name: v })} />}
-      </PanelRow>
-      {promo ? (
-        <PanelValue label={tr("common.kind")} value={kindText(f.kind)} />
-      ) : (
-        <PanelRow label={tr("common.kind")}>
-          {(id) => <PickList id={id} label={tr("common.kind")} value={f.kind} options={PROMO_KINDS} onChange={(v) => set({ kind: v as PromoKind, percent: "", money: "" })} />}
-        </PanelRow>
+      {tabs && (
+        <FormTabs
+          label={tr("stock.form_parts")}
+          value={tab}
+          items={[
+            ["terms", tr("promos.terms")],
+            ["goods", tr("common.goods"), f.all ? undefined : picked.size],
+          ]}
+          onChange={setTab}
+        />
       )}
-      {f.kind === "amount" && money(tr("promos.amount_each"), "money", tr("promos.amount_hint"))}
-      {f.kind === "fixed_price" && money(tr("promos.kind_fixed_price"), "money", tr("promos.fixed_price_hint"))}
-      {!byMoney(f.kind) && (
-        <PanelRow label={f.kind === "second_item" ? tr("promos.second_percent") : tr("promos.percent")} wide required error={errs.percent ?? (f.percent.trim() ? numberError(f.percent, percentR) : null)} hint={f.kind === "second_item" ? tr("promos.second_hint") : undefined}>
-          {(id) => <NumberField id={id} showError={false} rules={percentR} value={f.percent} onChange={(v) => set({ percent: v })} />}
-        </PanelRow>
-      )}
-      {f.kind === "check_sum" && money(tr("promos.check_from"), "checkFrom", tr("promos.check_hint"))}
-      {f.kind === "birthday" && (
+      {phone && tabs && tab === "goods" ? (
         <>
-          {days(tr("promos.window_days"), "window", 30)}
-          {days(tr("promos.signup_days"), "signup", 365)}
-        </>
-      )}
-      <PanelRow label={tr("kit.period_from")} wide required error={errs.from}>
-        {(id) => <DateField id={id} value={f.from} invalid={Boolean(errs.from)} onChange={(v) => set({ from: v })} />}
-      </PanelRow>
-      <PanelRow label={tr("kit.period_to")} wide error={errs.to} hint={tr("promos.no_end_hint")}>
-        {(id) => <DateField id={id} value={f.to} invalid={Boolean(errs.to)} onChange={(v) => set({ to: v })} />}
-      </PanelRow>
-      {preview !== null && preview.below_cost > 0 && (
-        <p className="uk-promo-warn" role="status">
-          {tr("promos.below_cost", { count: preview.below_cost })}
-        </p>
-      )}
-      {f.kind === "birthday" && <p className="uk-promo-note">{tr("promos.birthday_hint")}</p>}
-      {!wholeCheck(f.kind) && (
-        <PanelSection title={tr("promos.goods")} tools={<span role="status">{f.all ? tr("promos.all_goods") : tr("promos.picked", { count: picked.size })}</span>}>
-          <div className="uk-promo-tools">
-            <Button variant="secondary" disabled={!goods} onClick={() => addWhere((g) => (g.idle_days ?? 0) >= IDLE)}>
-              {tr("promos.idle", { days: `${IDLE}+ ${plural(IDLE, DAYS)}` })}
-            </Button>
-            <PickList label={tr("promos.add_category")} placeholder={tr("promos.category_dots")} value="" options={categories.map((c): [string, string] => [c, c])} onChange={(v) => addWhere((g) => g.category === v || `${g.category} › ${g.product_type}` === v)} />
-            <PickList label={tr("promos.add_season")} placeholder={tr("promos.season_dots")} value="" options={SEASONS} onChange={(v) => addWhere((g) => g.season === v)} />
-            <Button variant="secondary" aria-pressed={f.all} onClick={() => set({ all: !f.all })}>
-              {f.all ? tr("promos.choose_from_list") : tr("promos.all_goods")}
-            </Button>
-          </div>
           {errs.goods && (
-            <p className="uk-promo-warn uk-sp__field--err" role="alert">
+            <p className="uk-sp__err uk-sp__err--block" role="alert" data-field-error="">
               {errs.goods}
             </p>
           )}
-          {f.all ? (
-            <p className="uk-promo-note">{tr("promos.all_hint")}</p>
-          ) : goods === null ? (
-            <Skeleton />
+          <PanelRow label={tr("promos.whole_store")} hint={f.all ? tr("promos.all_hint") : null}>
+            {(id) => <Checkbox id={id} label={tr("promos.whole_store")} checked={f.all} onChange={() => set({ all: !f.all })} />}
+          </PanelRow>
+          {!f.all && <GoodsPick list={{ goods: stocked, failed: false, retry: () => undefined }} find={find} picked={picked} onPicked={pickAll} />}
+        </>
+      ) : (
+        <>
+          {!phone && nameField}
+          {promo ? (
+            <PanelValue label={tr("common.kind")} value={kindText(f.kind)} />
           ) : (
+            <PanelRow label={tr("common.kind")}>
+              {(id) => <PickList id={id} label={tr("common.kind")} value={f.kind} options={PROMO_KINDS} onChange={(v) => set({ kind: v as PromoKind, percent: "", money: "" })} />}
+            </PanelRow>
+          )}
+          {f.kind === "amount" && money(tr("promos.amount_each"), "money", tr("promos.amount_hint"))}
+          {f.kind === "fixed_price" && money(tr("promos.kind_fixed_price"), "money", tr("promos.fixed_price_hint"))}
+          {!byMoney(f.kind) && (
+            <PanelRow label={f.kind === "second_item" ? tr("promos.second_percent") : tr("promos.percent")} wide required error={errs.percent ?? (f.percent.trim() ? numberError(f.percent, percentR) : null)} hint={f.kind === "second_item" ? tr("promos.second_hint") : undefined}>
+              {(id) => <NumberField id={id} showError={false} rules={percentR} value={f.percent} onChange={(v) => set({ percent: v })} />}
+            </PanelRow>
+          )}
+          {phone && !byMoney(f.kind) && <QuickPercents value={f.percent} items={QUICK} onPick={(percent) => set({ percent })} />}
+          {f.kind === "check_sum" && money(tr("promos.check_from"), "checkFrom", tr("promos.check_hint"))}
+          {f.kind === "birthday" && (
             <>
-              <input type="search" className="uk-fp__input uk-promo-search" aria-label={tr("promos.find_goods")} placeholder={tr("common.search_placeholder")} value={q} onChange={(e) => setQ(e.target.value)} />
-              {/* Кнопка на месте всегда: с первым выбранным товаром список не сдвигается (замечание 492). */}
-              <Button variant="text" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>
-                {tr("promos.clear_picked")}
-              </Button>
-              {list.length > 0 && (
-                <ul className="uk-promo-goods" aria-label={tr("promos.goods")}>
-                  {list.slice(0, SHOWN).map((g) => (
-                    <li key={g.product_id}>
-                      <label>
-                        <Checkbox label={g.name} checked={picked.has(g.product_id)} onChange={() => choose([g.product_id], !picked.has(g.product_id))} />
-                        <span className="uk-nt-cell">
-                          <b>{g.name}</b>
-                          <small>
-                            {[tr("common.article_short", { article: g.article }), `${g.qty} ${plural(g.qty, PAIRS)}`, g.idle_days ? tr("promos.idle_for", { days: g.idle_days, forms: plural(g.idle_days, DAYS) }) : ""].filter(Boolean).join(" · ")}
-                          </small>
-                        </span>
-                        <span>{formatMoney(g.price)}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {list.length === 0 && <p className="uk-promo-note">{tr("promos.goods_none")}</p>}
-              {list.length > SHOWN && <p className="uk-promo-note">{tr("promos.goods_more", { count: list.length - SHOWN })}</p>}
+              {days(tr("promos.window_days"), "window", 30)}
+              {days(tr("promos.signup_days"), "signup", 365)}
             </>
           )}
-        </PanelSection>
-      )}
-      {promo && <p className="uk-promo-note">{tr("promos.edit_hint")}</p>}
-      {canLabels && (
-        <label className="uk-promo-labels">
-          <Checkbox label={tr("promos.labels_after")} checked={labels} onChange={() => setLabels(!labels)} />
-          <span>{tr("promos.labels_after")}</span>
-        </label>
+          {phone ? <div className="uk-np--grid">{dates}</div> : dates}
+          {preview !== null && preview.below_cost > 0 && (
+            <p className="uk-promo-warn" role="status">
+              {tr("promos.below_cost", { count: preview.below_cost })}
+            </p>
+          )}
+          {f.kind === "birthday" && <p className="uk-promo-note">{tr("promos.birthday_hint")}</p>}
+          {phone && nameField}
+          {!phone && goodsList}
+          {promo && <p className="uk-promo-note">{tr("promos.edit_hint")}</p>}
+          {canLabels && (
+            <label className="uk-promo-labels">
+              <Checkbox label={tr("promos.labels_after")} checked={labels} onChange={() => setLabels(!labels)} />
+              <span>{tr("promos.labels_after")}</span>
+            </label>
+          )}
+        </>
       )}
     </FormPanel>
   );

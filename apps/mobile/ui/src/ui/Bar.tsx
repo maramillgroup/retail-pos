@@ -40,37 +40,50 @@ export function BarButton({ icon, name, label, badge, current, onClick, ...rest 
   );
 }
 
-/** Одно действие — одна подпись во всех разделах. */
-const NAMES: Partial<Record<IconName, string>> = {
-  share: tr("kit.share"),
-  call: tr("m.call"),
-  pencil: tr("kit.edit"),
-  trash: tr("common.delete"),
-  xCircle: tr("common.revert"),
-  whatsapp: "WhatsApp",
-  key: tr("m.bar_pin"),
-  lock: tr("m.bar_access"),
-  money: tr("orders.payment"),
+/** Слева — чем работают, справа — красное и то, что завершает или ведёт дальше (ADR-0149). */
+const place = (items: MoreItem[]) => {
+  // «Поделиться» — главное у проведённого: других завершающих действий у него нет.
+  const main = items.find((i) => i.main) ?? items.find((i) => i.icon === "share");
+  const rest = items.filter((i) => i !== main);
+  return [...rest.filter((i) => !i.danger), ...rest.filter((i) => i.danger), ...(main ? [{ ...main, main: main.main ?? ("next" as const) }] : [])];
 };
 
-/** Действия внизу: все сразу, одной ширины; недоступное — бледное, причина — по нажатию. */
-export const Bar: PhoneKit["Bar"] = ({ items }) => {
+/** Действия внизу: круглые значки без подписей, все сразу; недоступное — бледное, причина — по нажатию. */
+export const Bar: PhoneKit["Bar"] = ({ items, inline, form }) => {
   const { toast } = useEnv();
+  const slot = useContext(FootSlot);
   const run = (it: MoreItem) => {
     if (it.disabled) return it.title && toast(it.title);
     if (it.href?.includes("#")) window.location.hash = it.href.replace(/^.*#/, "");
     else if (it.href) window.open(it.href);
     else it.onClick?.();
   };
-  return (
-    <Foot>
-      <div className="m-bar" role="group" aria-label={tr("m.actions")}>
-        {items.map((it) => (
-          <BarButton key={it.label} icon={it.icon} name={it.short ?? NAMES[it.icon] ?? it.text ?? it.label} label={it.label} off={it.disabled} bad={it.danger} onClick={() => run(it)} />
-        ))}
-      </div>
-    </Foot>
+  const all = place(items);
+  const side = all.findIndex((i) => i.danger || i.main);
+  const bar = (
+    <div className="m-bar" data-dock="" data-inline={inline || !slot || undefined} data-form={form || undefined} role="group" aria-label={tr("m.actions")}>
+      {all.map((it, i) => (
+        <button
+          key={it.label}
+          type="button"
+          aria-label={it.label}
+          aria-disabled={it.disabled || undefined}
+          aria-pressed={it.on}
+          data-bad={it.danger || undefined}
+          data-main={it.main}
+          data-add={it.icon === "plusBold" || undefined}
+          data-side={i === side || undefined}
+          onClick={() => run(it)}
+        >
+          <i>
+            <Icon name={it.icon} size={it.main ? 26 : 25} />
+            {it.badge ? <span className="m-badge">{it.badge}</span> : null}
+          </i>
+        </button>
+      ))}
+    </div>
   );
+  return inline || !slot ? bar : createPortal(bar, slot);
 };
 
 export function Foot({ children }: { children: ReactNode }) {

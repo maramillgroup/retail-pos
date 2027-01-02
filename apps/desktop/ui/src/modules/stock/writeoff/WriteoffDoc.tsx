@@ -36,7 +36,7 @@ import { replaceHash } from "../../../app/nav";
 import { can, errorText, type StockEnv } from "../env";
 import { AlsoHere } from "../AlsoHere";
 import { useUndoRemove } from "../undo";
-import { byKey, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
+import { byKey, countGoods, DocStepsView, sizesText, type DocMenuItem } from "../docSteps";
 import { DocHeadPanel, type DocHead } from "../DocHeadPanel";
 import { deleteDraft, useDropEmptyDraft, useFollow } from "../drafts";
 import { KINDS, docTitle, numSuffix, lineNote, stockHref, reasonTitle } from "../kinds";
@@ -665,9 +665,9 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
       <Steps.Draft
         editable={editable}
         kind="writeoffs"
-        headStep={tr("common.date")}
         head={editable ? <DocHeadPanel live title={title} head={{ doc_date: doc.doc_date, comment: doc.comment ?? "" }} onSave={saveHead} /> : null}
         summary={metaText}
+        total={noLines ? "" : [`${totalQty} ${plural(totalQty, FORMS)}`, ...totals.slice(1).map((t) => t.value)].join(", ")}
         saved={editable ? savedText : undefined}
         banners={warnings}
         note={note}
@@ -679,14 +679,16 @@ export function WriteoffDoc({ env, id }: { env: StockEnv; id: string }) {
             title: l.name,
             photo: l.photo,
             sizes: sizesText(ls),
-            sub: [l.article, l.reason_id ? reasonLabel(l) : tr("revalue.no_reason")].join(" · "),
+            sub: l.article,
+            tag: l.reason_id ? reasonLabel(l) : tr("revalue.no_reason"),
             value: !seeCost ? "" : ls.some((x) => x.amount === null) ? "…" : `−${formatMoney(ls.reduce((a, x) => a + (x.amount ?? 0), 0))}`,
             warn: ls.some((x) => shortSku.has(x.sku_id)) ? tr("writeoff.not_enough_label") : undefined,
             onOpen: () => setPanel({ kind: editable ? "edit" : "view", group: groupOf(l) }),
             onRemove: editable ? () => undoRm.remove(lines, lines.filter((x) => groupKey(x) !== groupKey(l)), l.name) : undefined,
           };
         })}
-        onAdd={() => setPanel({ kind: "add" })}
+        onAdd={(find) => setPanel({ kind: "add", find })}
+        onRemoveMany={(keys) => undoRm.remove(lines, lines.filter((x) => !keys.includes(groupKey(x))), countGoods(keys.length))}
         onCode={onCode}
         busy={panel !== null}
         totals={totals}
